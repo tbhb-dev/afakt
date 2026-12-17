@@ -11,7 +11,7 @@ const meta: Meta<typeof DiffViewer> = {
   parameters: { layout: 'fullscreen' },
   render: (args, context) => (
     <ScreenShell defaultCollapsed defaultCurrent="Pull requests" showHeading={false}>
-      <div style={{ padding: 'var(--afakt-space-16)', maxWidth: context.name === 'Phone' ? '24rem' : undefined }}>
+      <div style={{ padding: 'var(--afakt-space-16)', maxWidth: context.name === 'Phone' ? 'var(--afakt-width-phone-diff)' : undefined }}>
         <DiffViewer {...args} />
       </div>
     </ScreenShell>

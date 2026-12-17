@@ -19,7 +19,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 .file-tree {
   container-type: inline-size;
   overflow: auto;
-  max-height: 60vh;
+  max-height: var(--afakt-height-scroll-region);
   overflow-anchor: none;
 }
 .file-tree [role=tree] { position: relative; }
@@ -73,11 +73,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 }
 .file-tree-demo {
   padding: var(--afakt-space-16);
-  max-width: 48rem;
+  max-width: var(--afakt-width-demo);
   margin-inline: auto;
   background: var(--afakt-grid-dots);
 }
-.file-tree-demo[data-phone=true] { max-width: 22rem; }
+.file-tree-demo[data-phone=true] { max-width: var(--afakt-width-phone); }
 .file-tree-demo h2 { justify-content: space-between; }
 .file-tree-demo section { margin-top: var(--afakt-space-12); }
 .file-tree-demo code { display: block; font: var(--afakt-text-code-small); margin-bottom: var(--afakt-space-8); }

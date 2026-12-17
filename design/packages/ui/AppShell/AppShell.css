@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: var(--afakt-width-navigation) minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
-  height: 100dvh;
+  height: var(--afakt-height-viewport);
 }
 .shell[data-compact='true'] {
   grid-template-columns: var(--afakt-width-rail) minmax(0, 1fr);
@@ -184,7 +184,7 @@
   font-family: var(--afakt-text-code-medium-family);
   font-variant-numeric: tabular-nums;
   font-weight: var(--afakt-text-label-medium-weight);
-  min-width: 2.5ch;
+  min-width: var(--afakt-width-counter);
   padding: 0 var(--afakt-space-4);
   text-align: center;
   border: var(--afakt-border-width-rule) solid var(--afakt-edge);

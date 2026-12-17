@@ -110,6 +110,18 @@ js_test(
 )
 
 js_test(
+    name = "raw_values_test",
+    chdir = "design",
+    data = [
+        "raw-values.fixtures.mjs",
+        ":node_modules",
+        ":site_files",
+        "//design/packages/tokens:tokens.css",
+    ],
+    entry_point = "raw-values.mjs",
+)
+
+js_test(
     name = "browser_test",
     size = "large",
     chdir = "design",

@@ -4,7 +4,7 @@
   transform: translateY(-110%);
   background: var(--afakt-panel);
   color: var(--afakt-link);
-  z-index: 1;
+  z-index: var(--afakt-z-index-sticky);
 }
 .audience-frame .jump:focus {
   position: static;
@@ -59,6 +59,7 @@
   flex: 1 1 var(--afakt-width-navigation);
 }
 .audience-frame .route-detail > section:nth-child(2) {
+  /* token-check: allow flex grow factor, a ratio with no token */
   flex: 2 1 var(--afakt-width-lane);
 }
 .audience-frame .shell[data-compact='true'] > nav .layer-menu :is(button, a) > span:first-of-type {

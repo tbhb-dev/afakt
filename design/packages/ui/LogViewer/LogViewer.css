@@ -22,12 +22,12 @@
   font-variant-numeric: tabular-nums;
   padding: var(--afakt-space-4) var(--afakt-space-8);
 }
-.lv-tools input { min-width: 0; flex: 1 1 20ch; }
+.lv-tools input { min-width: 0; flex: 1 1 var(--afakt-width-search); }
 .lv-count, .lv-count b[data-zero=true], .lv-row time { color: var(--afakt-muted); }
 .lv-count b[data-zero=false] { font-weight: var(--afakt-text-title-large-weight); }
 .lv-view {
   margin-top: var(--afakt-space-12);
-  height: 54vh;
+  height: var(--afakt-height-log);
   overflow: auto;
   background: var(--afakt-canvas);
   font: var(--afakt-text-code-small);
