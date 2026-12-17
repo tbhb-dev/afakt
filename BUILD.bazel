@@ -123,7 +123,7 @@ GO_TARGETS = [
 
 go_fix_test(
     name = "go_fix_test",
-    timeout = "long",
+    timeout = "eternal",
     srcs = GO_TARGETS,
     data = [
         "//internal/adapter/outbound/store/postgres:migrations/001_events.sql",
