@@ -1,7 +1,7 @@
 .arrival .shell > .strip {
   flex-wrap: wrap;
   white-space: normal;
-  gap: var(--tbhbdev-space-8);
+  gap: var(--afakt-space-8);
 }
 .arrival .strip > b {
   display: none;

@@ -40,7 +40,7 @@ function value(v: Value) {
 function facts(r: Evidence, fields: string[]) {
   return <dl className="ov-facts">{fields.map(field =>
     <div key={field}>
-      <dt className="tbhbdev-label">{field}</dt>
+      <dt className="afakt-label">{field}</dt>
       <dd data-field={field}>{value(r.values[field])}</dd>
     </div>
   )}</dl>
@@ -124,7 +124,7 @@ function RecordView({ record: r, layout, label, fields, className, selected, act
       preview.current?.showModal()
     }}><RecordText>{r.title}</RecordText></a>
   const identity = <div className="ov-identity">
-    <span className="ov-type tbhbdev-label">{r.kind}{selected && ' · ✓ Selected'}</span>
+    <span className="ov-type afakt-label">{r.kind}{selected && ' · ✓ Selected'}</span>
     <div className="ov-line">
       <h2 className="ov-name">{detail ? <RecordText>{r.title}</RecordText> : link}</h2>
       {status}
@@ -142,7 +142,7 @@ function RecordView({ record: r, layout, label, fields, className, selected, act
   </>
   const frame = 'ov-frame ' + className
   const open = <dialog ref={preview} className="ov-dialog" aria-label={name}>
-    <span className="ov-type tbhbdev-label">{r.kind}<code> · {r.id} · Revision {r.revision ?? 'unavailable'}</code></span>
+    <span className="ov-type afakt-label">{r.kind}<code> · {r.id} · Revision {r.revision ?? 'unavailable'}</code></span>
     <h2><RecordText>{r.title}</RecordText></h2>{status}
     {facts(r, Object.keys(r.values))}
     <p><RecordText>{r.relation}</RecordText></p>
@@ -151,7 +151,7 @@ function RecordView({ record: r, layout, label, fields, className, selected, act
   if (citation) return <>
     <span className={className + ' ov-cite'}>
     {r.revision == null ? 'Unavailable' : <>
-      <span className="ov-type tbhbdev-label">{r.kind}</span> {link} {status} <code>{r.id} · r{r.revision}</code>
+      <span className="ov-type afakt-label">{r.kind}</span> {link} {status} <code>{r.id} · r{r.revision}</code>
       {' · '}<span className="muted">{fields[0]}</span> <span data-field={fields[0]}>{value(r.values[fields[0]])}</span>
       {active && <> · <RecordText>{priority}</RecordText> · <RecordText>{r.values['time left']}</RecordText> left</>}
     </>}
@@ -160,9 +160,9 @@ function RecordView({ record: r, layout, label, fields, className, selected, act
   </>
   if (layout === 'list-row') return <div className={frame} data-selected={selected}>
     <table aria-label={r.kind}>
-      <thead><tr>{[label, ...fields].map(f => <th key={f} scope="col" className="tbhbdev-label">{f}</th>)}</tr></thead>
+      <thead><tr>{[label, ...fields].map(f => <th key={f} scope="col" className="afakt-label">{f}</th>)}</tr></thead>
       <tbody><tr><th scope="row">{identity}</th>
-        {fields.map(f => <td key={f}><span className="ov-mobile tbhbdev-label">{f}</span><span data-field={f}>{value(r.values[f])}</span></td>)}
+        {fields.map(f => <td key={f}><span className="ov-mobile afakt-label">{f}</span><span data-field={f}>{value(r.values[f])}</span></td>)}
       </tr></tbody>
     </table>
     {context}{open}
@@ -191,8 +191,8 @@ function RecordView({ record: r, layout, label, fields, className, selected, act
   return <section className={frame} aria-label={name}>
     {identity}{facts(r, fields)}{context}
     <div className="ov-evidence">
-      <div><span className="ov-type tbhbdev-label">Relationships</span><RecordText>{r.relation}</RecordText></div>
-      <div><span className="ov-type tbhbdev-label">History<code> · {r.id} · {r.revision ? 'r' + r.revision : 'Revision unavailable'}</code></span><RecordText>{r.history}</RecordText> · <Time iso={r.updated}/></div>
+      <div><span className="ov-type afakt-label">Relationships</span><RecordText>{r.relation}</RecordText></div>
+      <div><span className="ov-type afakt-label">History<code> · {r.id} · {r.revision ? 'r' + r.revision : 'Revision unavailable'}</code></span><RecordText>{r.history}</RecordText> · <Time iso={r.updated}/></div>
     </div>
     {r.parts?.map(part => <div key={part}><RecordText>{part}</RecordText></div>)}
     {action === 'Acknowledge' && <div role="status">{ack

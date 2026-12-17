@@ -73,7 +73,7 @@ function luminance(...layers: string[]) {
 }
 
 function Contrast({ steps }: { steps: string[] }) {
-  const canvas = tokens.tbhbdev.canvas.$value.hex
+  const canvas = tokens.afakt.canvas.$value.hex
   return (
     <div className="ratios">
       {[0, 1].map((i) =>
@@ -119,7 +119,7 @@ function Group({
       <h1>{title}</h1>
       <p className="muted">
         Steps 3–5 are component backgrounds. Alpha layers use the canvas (
-        {tokens.tbhbdev.canvas.$value.hex}). WCAG ratios use sRGB. P3 hex values
+        {tokens.afakt.canvas.$value.hex}). WCAG ratios use sRGB. P3 hex values
         are sRGB approximations. Hover for the source value.
       </p>
       {variants.map(({ suffix, label }) => {

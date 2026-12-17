@@ -1,13 +1,13 @@
 .rx-toolbar {
   display: flex;
-  gap: var(--tbhbdev-space-8);
+  gap: var(--afakt-space-8);
   align-items: center;
 }
 .rx-toolbar[data-orientation='vertical'] {
   flex-direction: column;
 }
 .rx-toolbar [role='separator'] {
-  background: var(--tbhbdev-edge);
-  width: var(--tbhbdev-border-width-rule);
+  background: var(--afakt-edge);
+  width: var(--afakt-border-width-rule);
   align-self: stretch;
 }

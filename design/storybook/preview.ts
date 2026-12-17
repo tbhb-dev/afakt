@@ -61,7 +61,7 @@ export default {
         return rank(left[depth] ?? a.name) - rank(right[depth] ?? b.name)
       },
     },
-    docs: { theme: create({ base: 'dark', fontBase: 'var(--tbhbdev-text-body-medium-family)', fontCode: 'var(--tbhbdev-text-code-small-family)' }) },
+    docs: { theme: create({ base: 'dark', fontBase: 'var(--afakt-text-body-medium-family)', fontCode: 'var(--afakt-text-code-small-family)' }) },
     backgrounds: { disable: true },
   },
 }

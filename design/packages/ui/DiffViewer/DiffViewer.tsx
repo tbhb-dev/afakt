@@ -104,7 +104,7 @@ export function DiffViewer({ patch = '', expandedPatch, initialView = 'Unified',
         const size = file.blocks.reduce((total, block) => total + block.lines.length, 0)
         return <div className="dv-file" key={path}>
           <div className="dv-header">
-            <span className="tbhbdev-label">{status}</span>
+            <span className="afakt-label">{status}</span>
             <strong>{file.isRename && file.oldName + ' → '}{path}</strong>
             <span className="dv-counts">
               Added <span data-zero={!file.addedLines}>{file.addedLines}</span>

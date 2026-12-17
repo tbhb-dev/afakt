@@ -17,7 +17,7 @@ export function StatusChip({
   children?: React.ReactNode
 }) {
   return (
-    <span className={children == null ? 'chip tbhbdev-label' : 'chip'} data-state={state}>
+    <span className={children == null ? 'chip afakt-label' : 'chip'} data-state={state}>
       <b aria-hidden>{marks[state]}</b>
       <RecordText>{children ?? state}</RecordText>
     </span>

@@ -1,8 +1,8 @@
 .flow-demo {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--tbhbdev-space-16);
-  max-width: var(--tbhbdev-width-pair);
+  gap: var(--afakt-space-16);
+  max-width: var(--afakt-width-pair);
   margin-inline: auto;
   overflow-wrap: anywhere;
 }
@@ -10,57 +10,57 @@
   margin: 0;
 }
 .flow-demo h1 {
-  font: var(--tbhbdev-text-heading-medium);
+  font: var(--afakt-text-heading-medium);
 }
 .flow-demo h2,
 .flow-demo legend {
-  font: var(--tbhbdev-text-heading-small);
+  font: var(--afakt-text-heading-small);
 }
 .flow-demo .signal {
-  font: var(--tbhbdev-text-label-medium);
-  color: var(--tbhbdev-muted);
+  font: var(--afakt-text-label-medium);
+  color: var(--afakt-muted);
 }
 .flow-demo :is(.cell, fieldset, dialog) {
   min-width: 0;
-  background: var(--tbhbdev-panel);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  padding: var(--tbhbdev-space-16);
+  background: var(--afakt-panel);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  padding: var(--afakt-space-16);
   margin: 0;
 }
 .flow-demo :is(.cell, .stack, dialog[open]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--tbhbdev-space-12);
+  gap: var(--afakt-space-12);
   align-content: start;
 }
 .flow-demo .cell {
-  border-inline-start: var(--tbhbdev-border-width-focus) solid
-    var(--tbhbdev-edge);
-  clip-path: var(--tbhbdev-clip-panel);
+  border-inline-start: var(--afakt-border-width-focus) solid
+    var(--afakt-edge);
+  clip-path: var(--afakt-clip-panel);
 }
 .flow-demo dialog[open] {
   margin: auto;
-  width: min(var(--tbhbdev-width-chat), 94vw);
+  width: min(var(--afakt-width-chat), 94vw);
   max-height: 85dvh;
-  color: var(--tbhbdev-text);
-  border-top-color: var(--tbhbdev-edge);
+  color: var(--afakt-text);
+  border-top-color: var(--afakt-edge);
 }
 .flow-demo dialog::backdrop {
-  background: var(--tbhbdev-canvas);
+  background: var(--afakt-canvas);
   opacity: 0.78;
 }
 .flow-demo .pairing {
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, var(--tbhbdev-width-lane)), 1fr)
+    minmax(min(100%, var(--afakt-width-lane)), 1fr)
   );
-  gap: var(--tbhbdev-space-16);
+  gap: var(--afakt-space-16);
 }
 .flow-demo :is(input:not([type='radio'], [type='checkbox']), textarea, select) {
-  padding: var(--tbhbdev-space-8);
-  background: var(--tbhbdev-canvas);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  padding: var(--afakt-space-8);
+  background: var(--afakt-canvas);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
   max-width: 100%;
   min-width: 0;
 }
@@ -68,56 +68,56 @@
   width: 100%;
 }
 .flow-demo :is(a, summary, [aria-pressed='true']) {
-  color: var(--tbhbdev-link);
+  color: var(--afakt-link);
   cursor: pointer;
 }
 .flow-demo .figure {
-  color: var(--tbhbdev-muted);
+  color: var(--afakt-muted);
   display: inline-flex;
   align-items: center;
-  gap: var(--tbhbdev-space-8);
+  gap: var(--afakt-space-8);
 }
 .flow-demo .figure b {
-  padding-inline: var(--tbhbdev-space-8);
-  font: var(--tbhbdev-text-code-small);
+  padding-inline: var(--afakt-space-8);
+  font: var(--afakt-text-code-small);
   font-variant-numeric: tabular-nums;
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
 }
 .flow-demo .figure b[data-active='true'] {
-  color: var(--tbhbdev-text);
-  font-weight: var(--tbhbdev-text-label-medium-weight);
+  color: var(--afakt-text);
+  font-weight: var(--afakt-text-label-medium-weight);
 }
 .flow-demo .btn {
   max-width: 100%;
   white-space: normal;
 }
 .flow-demo [role='option'] {
-  padding: var(--tbhbdev-space-12);
+  padding: var(--afakt-space-12);
   cursor: pointer;
 }
 .flow-demo [aria-selected='true'] {
-  background: var(--tbhbdev-selected);
+  background: var(--afakt-selected);
 }
 .flow-demo .warn .alarm {
-  color: var(--tbhbdev-watch);
+  color: var(--afakt-watch);
   border-color: currentColor;
 }
 .flow-demo .high .alarm {
-  background: var(--tbhbdev-alarm-fill);
-  border-color: var(--tbhbdev-alarm-edge);
+  background: var(--afakt-alarm-fill);
+  border-color: var(--afakt-alarm-edge);
 }
 .flow-demo .paused {
   border-style: dashed;
-  color: var(--tbhbdev-muted);
+  color: var(--afakt-muted);
 }
 .flow-demo .stream {
   max-height: 40dvh;
   overflow: auto;
-  padding: var(--tbhbdev-space-4);
+  padding: var(--afakt-space-4);
 }
 .flow-demo .compose {
-  background: var(--tbhbdev-panel);
-  padding: var(--tbhbdev-space-12);
+  background: var(--afakt-panel);
+  padding: var(--afakt-space-12);
 }
 @media (max-width: 46rem) {
   .flow-demo dialog[open] {
@@ -134,14 +134,14 @@
   clip-path: inset(50%);
 }
 .flow-demo dialog .btn:focus-visible {
-  outline-offset: calc(-1 * var(--tbhbdev-border-width-focus));
+  outline-offset: calc(-1 * var(--afakt-border-width-focus));
 }
 .flow-demo :is(input, progress) {
-  accent-color: var(--tbhbdev-selection-mark);
+  accent-color: var(--afakt-selection-mark);
 }
 @media (max-width: 46rem) {
   .shell[data-compact='true']:has(.flow-demo) nav {
-    max-height: var(--tbhbdev-density-relaxed-height);
+    max-height: var(--afakt-density-relaxed-height);
   }
   .flow-demo .stream {
     max-height: 30dvh;
@@ -164,9 +164,9 @@
 .flow-demo .session-chat .personal {
   justify-self: end;
   max-inline-size: 90%;
-  background: var(--tbhbdev-panel);
-  padding: var(--tbhbdev-space-8);
-  border-inline-end: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-edge);
+  background: var(--afakt-panel);
+  padding: var(--afakt-space-8);
+  border-inline-end: var(--afakt-border-width-focus) solid var(--afakt-edge);
 }
 @media (max-width: 46rem) {
   .flow-demo .session-chat .stream {

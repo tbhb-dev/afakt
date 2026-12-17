@@ -1,7 +1,7 @@
 .rx-menubar {
   display: flex;
-  background: var(--tbhbdev-panel);
+  background: var(--afakt-panel);
 }
 .rx-menubar-content {
-  min-width: var(--tbhbdev-width-label);
+  min-width: var(--afakt-width-label);
 }

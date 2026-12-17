@@ -1,5 +1,5 @@
 .rx-portal {
   position: fixed;
-  inset-inline-end: var(--tbhbdev-space-16);
-  bottom: var(--tbhbdev-space-16);
+  inset-inline-end: var(--afakt-space-16);
+  bottom: var(--afakt-space-16);
 }

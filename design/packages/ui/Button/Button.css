@@ -1,28 +1,28 @@
 .btn {
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  background: var(--tbhbdev-fill);
-  clip-path: var(--tbhbdev-clip-control);
-  padding: calc(var(--tbhbdev-density-standard-block) - var(--tbhbdev-border-width-rule)) var(--tbhbdev-density-standard-inline);
-  font: var(--tbhbdev-text-label-medium);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  background: var(--afakt-fill);
+  clip-path: var(--afakt-clip-control);
+  padding: calc(var(--afakt-density-standard-block) - var(--afakt-border-width-rule)) var(--afakt-density-standard-inline);
+  font: var(--afakt-text-label-medium);
 }
 .btn[data-primary='true'] {
-  color: var(--tbhbdev-canvas);
-  background: var(--tbhbdev-primary);
+  color: var(--afakt-canvas);
+  background: var(--afakt-primary);
 }
 .btn[data-primary='true']:hover:not(:disabled) {
-  background: var(--tbhbdev-primary);
+  background: var(--afakt-primary);
   text-decoration: underline;
 }
 .btn.hash-button {
-  font: var(--tbhbdev-text-code-small);
+  font: var(--afakt-text-code-small);
   text-transform: none;
   letter-spacing: normal;
-  padding: var(--tbhbdev-space-4);
+  padding: var(--afakt-space-4);
 }
 
 .btn.armed-confirm:enabled {
-  background: var(--tbhbdev-decision);
-  color: var(--tbhbdev-canvas);
+  background: var(--afakt-decision);
+  color: var(--afakt-canvas);
 }
 @media (forced-colors: active) {
   .btn.armed-confirm:enabled {

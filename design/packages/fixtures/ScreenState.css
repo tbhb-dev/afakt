@@ -1,13 +1,13 @@
 .screen-notice {
-  clip-path: var(--tbhbdev-clip-panel);
+  clip-path: var(--afakt-clip-panel);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  gap: var(--tbhbdev-space-12);
-  padding: var(--tbhbdev-space-16);
-  margin-bottom: var(--tbhbdev-space-16);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
-  background: var(--tbhbdev-panel);
+  gap: var(--afakt-space-12);
+  padding: var(--afakt-space-16);
+  margin-bottom: var(--afakt-space-16);
+  border: var(--afakt-border-width-rule) solid var(--afakt-line);
+  background: var(--afakt-panel);
   overflow-wrap: anywhere;
 }
 .screen-notice > div {
@@ -15,20 +15,20 @@
 }
 .screen-skeleton {
   display: grid;
-  gap: var(--tbhbdev-space-16);
+  gap: var(--afakt-space-16);
 }
 .screen-skeleton span {
-  background: var(--tbhbdev-fill);
-  height: var(--tbhbdev-space-24);
+  background: var(--afakt-fill);
+  height: var(--afakt-space-24);
 }
 .screen-skeleton span:first-child {
   width: 40%;
 }
 .screen-notice .affected-count {
-  font: var(--tbhbdev-text-code-medium);
-  font-weight: var(--tbhbdev-text-label-medium-weight);
+  font: var(--afakt-text-code-medium);
+  font-weight: var(--afakt-text-label-medium-weight);
   font-variant-numeric: tabular-nums;
-  color: var(--tbhbdev-text);
-  padding-inline: var(--tbhbdev-space-4);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  color: var(--afakt-text);
+  padding-inline: var(--afakt-space-4);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
 }

@@ -13,15 +13,15 @@ Use the <a href={asset1}>token definitions</a> to trace a component through its 
 
 ## Theme selection
 
-Use sci-fi by default. Set `data-theme="cockpit"` on the document root to apply the cockpit overrides. A nested theme attribute alone leaves the font and clip shorthands bound to the root theme. Resolve the `tbhbdev` roles from the selected theme first. Inherit any missing roles from the default palette. The same attribute selects the Linked panel layout and the type for identifiers and numbers in prose.
+Use sci-fi by default. Set `data-theme="cockpit"` on the document root to apply the cockpit overrides. A nested theme attribute alone leaves the font and clip shorthands bound to the root theme. Resolve the `afakt` roles from the selected theme first. Inherit any missing roles from the default palette. The same attribute selects the Linked panel layout and the type for identifiers and numbers in prose.
 
 ## Naming and resolution
 
-1. Give each primitive a stable name such as `tbhbdev.panel` or a scale path such as `tbhbdev.space.16`. Preserve hyphens and distinct variants.
-2. Use semantic names that describe purpose. An example role `tbhbdev.role.panel` can refer to `tbhbdev.panel`, and `tbhbdev.color.panel` can refer to `tbhbdev.role.panel`. Preserve separate roles even when values match. Resolve typed references before use.
-3. Add a component alias for repeated use. Identify the component, part, and state as needed. A card at rest can reference `tbhbdev.color.panel` for its background. Define the literal value only on the primitive.
+1. Give each primitive a stable name such as `afakt.panel` or a scale path such as `afakt.space.16`. Preserve hyphens and distinct variants.
+2. Use semantic names that describe purpose. An example role `afakt.role.panel` can refer to `afakt.panel`, and `afakt.color.panel` can refer to `afakt.role.panel`. Preserve separate roles even when values match. Resolve typed references before use.
+3. Add a component alias for repeated use. Identify the component, part, and state as needed. A card at rest can reference `afakt.color.panel` for its background. Define the literal value only on the primitive.
 
-For CSS, replace the root with `--tbhbdev-` and join the remaining segments with hyphens. The path `tbhbdev.color.panel` gives `--tbhbdev-color-panel`. Reject two paths that produce the same name. See tokens in CSS.
+For CSS, replace the root with `--afakt-` and join the remaining segments with hyphens. The path `afakt.color.panel` gives `--afakt-color-panel`. Reject two paths that produce the same name. See tokens in CSS.
 
 ## Across platforms
 

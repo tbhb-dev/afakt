@@ -4,15 +4,15 @@ import './spacing.css'
 
 export default { title: 'Foundation/Spacing' }
 
-const { space, density } = tokens.tbhbdev
+const { space, density } = tokens.afakt
 const columns: React.CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))',
-  gap: 'var(--tbhbdev-space-16)',
+  gap: 'var(--afakt-space-16)',
 }
 const scales = {
   'sci-fi': Object.values(space).map(token => token.$value.value * 4),
-  cockpit: Object.values({ ...space, ...tokens.$extensions['dev.tbhb.themes'].cockpit.tbhbdev.space }).map(token => token.$value.value * 4),
+  cockpit: Object.values({ ...space, ...tokens.$extensions['dev.tbhb.themes'].cockpit.afakt.space }).map(token => token.$value.value * 4),
   Carbon: [0.5, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 40],
   Radix: [1, 2, 3, 4, 6, 8, 10, 12, 16],
   Atlassian: [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20],
@@ -27,8 +27,8 @@ export const Scale = () => (
         <section key={system}>
           <h2>{system}</h2>
           {values.map(value => (
-            <div className="space-bar tbhbdev-text-data-small" key={value}>
-              {value}× <span style={{ width: `calc(var(--tbhbdev-space-4) * ${value})` }} />
+            <div className="space-bar afakt-text-data-small" key={value}>
+              {value}× <span style={{ width: `calc(var(--afakt-space-4) * ${value})` }} />
             </div>
           ))}
         </section>
@@ -46,8 +46,8 @@ export const Density = () => (
         {Object.keys(density).map(mode => (
           <section className="density-example" key={mode} style={{
             ...Object.fromEntries(Object.keys(density.compact).map(key =>
-              ['--' + key, `var(--tbhbdev-density-${mode}-${key})`])),
-            font: mode === 'compact' ? 'var(--tbhbdev-text-label-small)' : 'var(--tbhbdev-text-body-medium)',
+              ['--' + key, `var(--afakt-density-${mode}-${key})`])),
+            font: mode === 'compact' ? 'var(--afakt-text-label-small)' : 'var(--afakt-text-body-medium)',
           }}>
             <h3>{mode}</h3>
             <table aria-label={mode + ' delivery'}>

@@ -13,14 +13,14 @@ Use the same order on every screen. Each layer can cover only earlier layers wit
 
 | Token | Value | Use and focus |
 | --- | --- | --- |
-| `tbhbdev.z-index.content` | 0 | Start with the page, [work lists](./?path=/docs/components-work-table-list--docs), and [evidence cards](./?path=/docs/components-evidence-card--docs). Follow reading order. |
-| `tbhbdev.z-index.sticky` | 1 | Pin sticky headers and the [factory strip](./?path=/docs/patterns-home-and-recall--docs) over scrolling content. Reserve space for each. Pinning never moves focus. |
-| `tbhbdev.z-index.banner` | 2 | Reserve this value for ordering only. Keep the scoped [notification banner](./?path=/docs/patterns-notifications--docs) in the page flow before content without overlap. Keep the strip clear. Leave focus in place. Let Tab reach banner actions. |
-| `tbhbdev.z-index.panel` | 3 | Keep the [side panel](./?path=/docs/components-side-panel--docs) beside or inline with its selection. A preview leaves focus on the selector. Open moves focus to the heading. Back restores the selector. On phones, detail sheets can cover content below the strip. |
-| `tbhbdev.z-index.toast` | 4 | Place a toast, a brief [confirmation](./?path=/docs/patterns-notifications--docs), beside its command. Announce it without moving focus. |
-| `tbhbdev.z-index.popover` | 5 | Anchor popovers and [term help](./?path=/docs/components-term-help--docs) to their triggers. Leave focus in place for help, [sidebar tooltips](./?path=/docs/components-sidebar--docs), and unpinned [chart tooltips](./?path=/docs/data-visualization-interactivity--docs). Move focus to the first control for an interactive popover. When someone pins a chart tooltip, focus Close. |
-| `tbhbdev.z-index.menu` | 6 | Open the [More action list](./?path=/docs/patterns-overflow-content--docs) over its record. Focus the first enabled button. Tab reaches the other actions. |
-| `tbhbdev.z-index.dialog` | 7 | Open one [modal dialog](./?path=/docs/patterns-dialogs--docs) or modal sheet on request. Make the background inert, focus the heading or a safe first control, and contain focus inside the modal. |
+| `afakt.z-index.content` | 0 | Start with the page, [work lists](./?path=/docs/components-work-table-list--docs), and [evidence cards](./?path=/docs/components-evidence-card--docs). Follow reading order. |
+| `afakt.z-index.sticky` | 1 | Pin sticky headers and the [factory strip](./?path=/docs/patterns-home-and-recall--docs) over scrolling content. Reserve space for each. Pinning never moves focus. |
+| `afakt.z-index.banner` | 2 | Reserve this value for ordering only. Keep the scoped [notification banner](./?path=/docs/patterns-notifications--docs) in the page flow before content without overlap. Keep the strip clear. Leave focus in place. Let Tab reach banner actions. |
+| `afakt.z-index.panel` | 3 | Keep the [side panel](./?path=/docs/components-side-panel--docs) beside or inline with its selection. A preview leaves focus on the selector. Open moves focus to the heading. Back restores the selector. On phones, detail sheets can cover content below the strip. |
+| `afakt.z-index.toast` | 4 | Place a toast, a brief [confirmation](./?path=/docs/patterns-notifications--docs), beside its command. Announce it without moving focus. |
+| `afakt.z-index.popover` | 5 | Anchor popovers and [term help](./?path=/docs/components-term-help--docs) to their triggers. Leave focus in place for help, [sidebar tooltips](./?path=/docs/components-sidebar--docs), and unpinned [chart tooltips](./?path=/docs/data-visualization-interactivity--docs). Move focus to the first control for an interactive popover. When someone pins a chart tooltip, focus Close. |
+| `afakt.z-index.menu` | 6 | Open the [More action list](./?path=/docs/patterns-overflow-content--docs) over its record. Focus the first enabled button. Tab reaches the other actions. |
+| `afakt.z-index.dialog` | 7 | Open one [modal dialog](./?path=/docs/patterns-dialogs--docs) or modal sheet on request. Make the background inert, focus the heading or a safe first control, and contain focus inside the modal. |
 
 <Canvas of={DialogStories.Open} meta={DialogStories} />
 
@@ -46,4 +46,4 @@ For an irreversible action, focus the safe choice first. Keep the background ine
 
 ## Distinguish overlapping surfaces
 
-Follow the [color rules for overlays](./?path=/docs/foundation-color--docs#surfaces). Step from the canvas or panel to `tbhbdev.fill`. Keep the overlay’s `tbhbdev.edge` border visible at [3:1 contrast](./?path=/docs/foundation-accessibility--docs) or better against both surfaces. Don’t use shadows, simulated lighting, or lift. The frame and the dimmed page set the help overlay apart. It has no shadow.
+Follow the [color rules for overlays](./?path=/docs/foundation-color--docs#surfaces). Step from the canvas or panel to `afakt.fill`. Keep the overlay’s `afakt.edge` border visible at [3:1 contrast](./?path=/docs/foundation-accessibility--docs) or better against both surfaces. Don’t use shadows, simulated lighting, or lift. The frame and the dimmed page set the help overlay apart. It has no shadow.

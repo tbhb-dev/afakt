@@ -2,31 +2,31 @@
   display: flex;
   position: relative;
   align-items: center;
-  width: var(--tbhbdev-width-label);
-  height: var(--tbhbdev-target-pointer);
+  width: var(--afakt-width-label);
+  height: var(--afakt-target-pointer);
   touch-action: none;
 }
 .rx-slider > span:first-child {
   position: relative;
   flex: 1;
-  height: var(--tbhbdev-space-4);
-  background: var(--tbhbdev-edge);
+  height: var(--afakt-space-4);
+  background: var(--afakt-edge);
 }
 .rx-slider > span:first-child span {
   position: absolute;
   height: 100%;
-  background: var(--tbhbdev-watch);
+  background: var(--afakt-watch);
 }
 .rx-slider [role='slider'] {
   display: block;
-  width: var(--tbhbdev-icon-medium);
-  height: var(--tbhbdev-icon-medium);
-  border-radius: var(--tbhbdev-radius-circle);
-  background: var(--tbhbdev-text);
+  width: var(--afakt-icon-medium);
+  height: var(--afakt-icon-medium);
+  border-radius: var(--afakt-radius-circle);
+  background: var(--afakt-text);
 }
 .rx-slider [role='slider']:is(:hover, [data-preview-hover]) {
-  background: var(--tbhbdev-watch);
+  background: var(--afakt-watch);
 }
 .rx-slider [aria-invalid='true'] {
-  background: var(--tbhbdev-alarm);
+  background: var(--afakt-alarm);
 }

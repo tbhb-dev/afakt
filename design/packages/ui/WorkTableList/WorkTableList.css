@@ -7,15 +7,15 @@
 }
 .work-list :is(td, th, caption) {
   text-align: left;
-  padding: var(--tbhbdev-space-8);
-  border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding: var(--afakt-space-8);
+  border-bottom: var(--afakt-border-width-rule) solid var(--afakt-line);
 }
 .work-list td > span:first-child,
 .mobile-sort {
   display: none;
 }
 .work-list [aria-selected='true'] {
-  background: var(--tbhbdev-selected);
+  background: var(--afakt-selected);
 }
 @container (max-width:39rem) {
   [data-theme="cockpit"] .work-list caption,
@@ -27,9 +27,9 @@
   }
   .work-list td > span:first-child {
     display: inline;
-    color: var(--tbhbdev-muted);
+    color: var(--afakt-muted);
   }
   .work-list tr {
-    margin-block: var(--tbhbdev-space-16);
+    margin-block: var(--afakt-space-16);
   }
 }

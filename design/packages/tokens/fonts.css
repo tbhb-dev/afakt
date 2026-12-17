@@ -7,5 +7,5 @@
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
 @import "@fontsource/ibm-plex-mono/600.css";
-.tbhbdev-doc, .sbdocs, .sbdocs-content { font-family: var(--tbhbdev-text-body-medium-family); }
-.tbhbdev-doc code, .tbhbdev-doc pre, .sbdocs code { font-family: var(--tbhbdev-text-code-medium-family); }
+.afakt-doc, .sbdocs, .sbdocs-content { font-family: var(--afakt-text-body-medium-family); }
+.afakt-doc code, .afakt-doc pre, .sbdocs code { font-family: var(--afakt-text-code-medium-family); }

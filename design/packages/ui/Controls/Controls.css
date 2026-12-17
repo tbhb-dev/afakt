@@ -1,32 +1,32 @@
 .rx-control,
 .rx-panel,
 .rx-input {
-  background: var(--tbhbdev-panel);
-  color: var(--tbhbdev-text);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  clip-path: var(--tbhbdev-clip-control);
-  padding: calc(var(--tbhbdev-density-standard-block) - var(--tbhbdev-border-width-rule)) var(--tbhbdev-density-standard-inline);
+  background: var(--afakt-panel);
+  color: var(--afakt-text);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  clip-path: var(--afakt-clip-control);
+  padding: calc(var(--afakt-density-standard-block) - var(--afakt-border-width-rule)) var(--afakt-density-standard-inline);
 }
 .rx-control,
 .rx-row {
   display: inline-flex;
   align-items: center;
-  gap: var(--tbhbdev-space-8);
+  gap: var(--afakt-space-8);
 }
 .rx-stack {
   display: grid;
-  gap: var(--tbhbdev-space-8);
+  gap: var(--afakt-space-8);
 }
 .rx-panel {
-  clip-path: var(--tbhbdev-clip-panel);
-  box-shadow: var(--tbhbdev-shadow-flat);
-  z-index: var(--tbhbdev-z-index-popover);
+  clip-path: var(--afakt-clip-panel);
+  box-shadow: var(--afakt-shadow-flat);
+  z-index: var(--afakt-z-index-popover);
 }
 .rx-item {
   display: block;
-  padding: var(--tbhbdev-space-4) var(--tbhbdev-space-8);
-  clip-path: var(--tbhbdev-clip-control);
-  color: var(--tbhbdev-text);
+  padding: var(--afakt-space-4) var(--afakt-space-8);
+  clip-path: var(--afakt-clip-control);
+  color: var(--afakt-text);
   cursor: pointer;
 }
 .rx-item[data-highlighted],
@@ -37,39 +37,39 @@
 .rx-item:hover:not(:disabled),
 .rx-input:hover,
 [data-preview-hover='true']:is(button, a, input, [role]) {
-  background: var(--tbhbdev-selected);
-  border-color: var(--tbhbdev-muted);
+  background: var(--afakt-selected);
+  border-color: var(--afakt-muted);
 }
 .rx-control[data-state='on'],
 .rx-item[data-state='checked'] {
-  color: var(--tbhbdev-selection-mark);
+  color: var(--afakt-selection-mark);
 }
 :is(.rx-control, .rx-input, .rx-stack, .rx-row)[aria-invalid='true'],
 .rx-input:user-invalid {
-  border-color: var(--tbhbdev-alarm);
-  color: var(--tbhbdev-alarm);
+  border-color: var(--afakt-alarm);
+  color: var(--afakt-alarm);
 }
 .rx-error {
-  color: var(--tbhbdev-alarm);
-  font: var(--tbhbdev-text-label-small);
+  color: var(--afakt-alarm);
+  font: var(--afakt-text-label-small);
 }
 .btn[data-preview-hover],
 .tabs button[data-preview-hover] {
-  background: var(--tbhbdev-selected);
+  background: var(--afakt-selected);
 }
 
 .rx-input, .rx-control, .btn {
-  --corner: var(--tbhbdev-shape-chamfer-control);
+  --corner: var(--afakt-shape-chamfer-control);
 }
 /* Each cut crosses the center of a square with the same side as the cut. */
 :is(.rx-panel, .designed article, .designed aside, .designed fieldset, .alarm) {
-  --corner: var(--tbhbdev-shape-chamfer-panel);
+  --corner: var(--afakt-shape-chamfer-panel);
 }
 :is(.rx-input, .rx-control, .btn, .rx-panel, .designed article, .designed aside, .designed fieldset, .alarm):not(:disabled, .issue-title) {
-  --rule-end: calc(50% + var(--tbhbdev-border-width-rule));
+  --rule-end: calc(50% + var(--afakt-border-width-rule));
   background-image:
-    linear-gradient(to bottom right, var(--tbhbdev-edge) var(--rule-end), transparent 0),
-    linear-gradient(to top left, var(--tbhbdev-edge) var(--rule-end), transparent 0);
+    linear-gradient(to bottom right, var(--afakt-edge) var(--rule-end), transparent 0),
+    linear-gradient(to top left, var(--afakt-edge) var(--rule-end), transparent 0);
   background-origin: border-box;
   background-size: var(--corner) var(--corner);
   background-position: left top, right bottom;
@@ -77,5 +77,5 @@
 }
 
 [data-theme="cockpit"] :is(.rx-checkbox, .rx-radio, .rx-switch, .rx-slider, .rx-progress) {
-  --tbhbdev-watch: var(--tbhbdev-selection-mark);
+  --afakt-watch: var(--afakt-selection-mark);
 }

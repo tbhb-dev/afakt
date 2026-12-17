@@ -23,7 +23,7 @@ export function Stop({ name, state, queue, minutes, faults, selected, descriptio
         <CountBadge value={minutes} unit=" m" />
       </span>
       <strong>{name}</strong>
-      <span className="tbhbdev-label">{selected && '✓ '}{display}</span>
+      <span className="afakt-label">{selected && '✓ '}{display}</span>
     </button>
   )
 }

@@ -13,10 +13,10 @@ export const StatusWallTile = () => (
       ['Navigation', 'Unknown', 'Evidence expired'],
     ].map(([check, status, value]) => (
       <section className="ground" key={check}>
-        <h2 className="tbhbdev-text-label-small">{check}</h2>
+        <h2 className="afakt-text-label-small">{check}</h2>
         <div className="instrument" data-status={status}>
           <i aria-hidden="true" /><strong>{status}</strong>
-          <span className={status === 'Unknown' ? 'muted' : 'tbhbdev-text-data-large'}>{value}</span>
+          <span className={status === 'Unknown' ? 'muted' : 'afakt-text-data-large'}>{value}</span>
         </div>
       </section>
     ))}

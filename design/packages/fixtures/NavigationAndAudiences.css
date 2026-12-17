@@ -1,15 +1,15 @@
 .audience-frame .jump {
   position: absolute;
-  inset-inline-start: var(--tbhbdev-space-12);
+  inset-inline-start: var(--afakt-space-12);
   transform: translateY(-110%);
-  background: var(--tbhbdev-panel);
-  color: var(--tbhbdev-link);
+  background: var(--afakt-panel);
+  color: var(--afakt-link);
   z-index: 1;
 }
 .audience-frame .jump:focus {
   position: static;
   display: block;
-  padding: var(--tbhbdev-space-8);
+  padding: var(--afakt-space-8);
   transform: none;
 }
 .audience-frame .shell nav > :not(.reticle:has(> .btn), .layer-menu),
@@ -19,20 +19,20 @@
 }
 .audience-frame .shell header {
   flex-wrap: wrap;
-  gap: var(--tbhbdev-space-4);
+  gap: var(--afakt-space-4);
 }
 .audience-frame header .btn {
-  font: var(--tbhbdev-text-label-small);
+  font: var(--afakt-text-label-small);
 }
 .audience-frame .layer-menu b {
-  color: var(--tbhbdev-muted);
-  font: var(--tbhbdev-text-code-small);
+  color: var(--afakt-muted);
+  font: var(--afakt-text-code-small);
 }
 .audience-frame [data-here='true'] {
-  background: var(--tbhbdev-fill);
+  background: var(--afakt-fill);
 }
 .audience-frame .shell nav a {
-  padding-inline-start: var(--tbhbdev-space-12);
+  padding-inline-start: var(--afakt-space-12);
 }
 .audience-frame .shell main {
   min-height: 0;
@@ -45,7 +45,7 @@
   font-size: 0;
 }
 .audience-frame header strong {
-  font: var(--tbhbdev-text-body-medium);
+  font: var(--afakt-text-body-medium);
 }
 .audience-frame .shell > .strip > b {
   display: none;
@@ -53,18 +53,18 @@
 .audience-frame .route-detail {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--tbhbdev-space-12);
+  gap: var(--afakt-space-12);
 }
 .audience-frame .route-detail > section {
-  flex: 1 1 var(--tbhbdev-width-navigation);
+  flex: 1 1 var(--afakt-width-navigation);
 }
 .audience-frame .route-detail > section:nth-child(2) {
-  flex: 2 1 var(--tbhbdev-width-lane);
+  flex: 2 1 var(--afakt-width-lane);
 }
 .audience-frame .shell[data-compact='true'] > nav .layer-menu :is(button, a) > span:first-of-type {
   display: none;
 }
 .audience-frame .shell[data-compact='true'] > nav .layer-menu a {
   justify-content: center;
-  padding-inline: var(--tbhbdev-space-4);
+  padding-inline: var(--afakt-space-4);
 }

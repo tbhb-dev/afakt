@@ -180,7 +180,7 @@ export const DurationHistogram = () => (
               x2: (_, i) => 5 * i + 5,
               y: (d) => d,
               fill: neutral,
-              stroke: 'var(--tbhbdev-panel)',
+              stroke: 'var(--afakt-panel)',
             }),
           ],
         })}

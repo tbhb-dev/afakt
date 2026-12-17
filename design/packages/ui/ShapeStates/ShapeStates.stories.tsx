@@ -49,7 +49,7 @@ export const SelectedAndFocused = () => <Report selected focus />
 export const Disabled = () => <Report disabled selected />
 export const Urgent = () => (
   <Screen title="Receiver coverage" counts={{ 'Active alarms': 1 }}>
-    <section className="cell" style={{ borderInlineStartWidth: 'var(--tbhbdev-border-width-urgent)' }}>
+    <section className="cell" style={{ borderInlineStartWidth: 'var(--afakt-border-width-urgent)' }}>
       <AlarmBadge priority={1} count="INC-42" cause="Route updates stopped · Switch to standby" />
     </section>
   </Screen>

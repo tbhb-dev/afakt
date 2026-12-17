@@ -1,13 +1,13 @@
 .rx-notices {
   position: fixed;
-  bottom: var(--tbhbdev-space-16);
-  right: var(--tbhbdev-space-16);
+  bottom: var(--afakt-space-16);
+  right: var(--afakt-space-16);
   list-style: none;
   padding: 0;
 }
 .rx-toast {
   display: grid;
-  gap: var(--tbhbdev-space-8);
+  gap: var(--afakt-space-8);
 }
 .rx-toast button {
   justify-self: end;

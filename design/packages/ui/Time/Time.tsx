@@ -5,7 +5,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react'
 // and the label always names the zone, so a screenshot never hides which clock it shows.
 type Zone = 'local' | 'UTC'
 const ZoneContext = createContext<{ zone: Zone; setZone: (z: Zone) => void }>({ zone: 'local', setZone: () => {} })
-const KEY = 'tbhbdev.time-zone'
+const KEY = 'afakt.time-zone'
 
 export function TimeZoneProvider({ children, initial }: { children: React.ReactNode; initial?: Zone }) {
   const [zone, setZoneState] = useState<Zone>(() => initial ?? ((typeof localStorage !== 'undefined' && (localStorage.getItem(KEY) as Zone)) || 'local'))
