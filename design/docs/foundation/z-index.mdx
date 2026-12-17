@@ -14,7 +14,7 @@ Use the same order on every screen. Each layer can cover only earlier layers wit
 | Token | Value | Use and focus |
 | --- | --- | --- |
 | `tbhbdev.z-index.content` | 0 | Start with the page, [work lists](./?path=/docs/components-work-table-list--docs), and [evidence cards](./?path=/docs/components-evidence-card--docs). Follow reading order. |
-| `tbhbdev.z-index.sticky` | 1 | Pin sticky headers and the [factory strip](./?path=/docs/patterns-on-arrival--docs) over scrolling content. Reserve space for each. Pinning never moves focus. |
+| `tbhbdev.z-index.sticky` | 1 | Pin sticky headers and the [factory strip](./?path=/docs/patterns-home-and-recall--docs) over scrolling content. Reserve space for each. Pinning never moves focus. |
 | `tbhbdev.z-index.banner` | 2 | Reserve this value for ordering only. Keep the scoped [notification banner](./?path=/docs/patterns-notifications--docs) in the page flow before content without overlap. Keep the strip clear. Leave focus in place. Let Tab reach banner actions. |
 | `tbhbdev.z-index.panel` | 3 | Keep the [side panel](./?path=/docs/components-side-panel--docs) beside or inline with its selection. A preview leaves focus on the selector. Open moves focus to the heading. Back restores the selector. On phones, detail sheets can cover content below the strip. |
 | `tbhbdev.z-index.toast` | 4 | Place a toast, a brief [confirmation](./?path=/docs/patterns-notifications--docs), beside its command. Announce it without moving focus. |
@@ -42,7 +42,7 @@ For an irreversible action, focus the safe choice first. Keep the background ine
 - Keep the focused control, the decision, and its evidence visible. Move a popover or show a confirmation inline if it would obscure them.
 - Keep menus and popovers inside the layer that opened them. A menu inside a dialog can cover dialog content. A page menu can never cover the dialog. Show confirmations for dialog actions inside the dialog. Defer page toasts until it closes.
 - On dismissal, return focus to the trigger if focus was inside the closing layer. If the trigger no longer exists, focus the receipt or the next logical control.
-- An [alarm](./?path=/docs/patterns-alarms--docs) signals a condition that needs human action to prevent harm. For [priority 1](./?path=/docs/patterns-attention-and-recovery--docs) (P1), announce the alarm once and pin it in the sticky strip. An arriving alarm never covers a [decision](./?path=/docs/components-decide--docs) or takes focus. Update the priority label and [alarm badge](./?path=/docs/components-alarm-badge--docs) in place. Never raise a card when its priority changes.
+- An [alarm](./?path=/docs/patterns-alarms--docs) signals a condition that needs human action to prevent harm. For [priority 1](./?path=/docs/patterns-attention-and-recovery--docs) (P1), announce the alarm once and pin it in the sticky strip. An arriving alarm never covers a [decision](./?path=/docs/components-operator-confirmation--docs) or takes focus. Update the priority label and [alarm badge](./?path=/docs/components-alarm-badge--docs) in place. Never raise a card when its priority changes.
 
 ## Distinguish overlapping surfaces
 

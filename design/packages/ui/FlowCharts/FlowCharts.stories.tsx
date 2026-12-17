@@ -3,7 +3,7 @@ import React from 'react'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { Chart, Values } from '../Charts/Charts'
-import { Metro } from '../Metro/Metro'
+import { LineOverview } from '../line-overview/line-overview'
 export default { title: 'Data visualization/Flow charts' }
 export const Default = () => (
   <Chart
@@ -34,7 +34,7 @@ export const Default = () => (
       ]}
     />
     <p id="feed">SG-179 · Release feed timed out at <Time iso={sample.retry} /></p>
-    <Metro workflow="issue" snapshot={workflowSnapshots.issue} />
+    <LineOverview workflow="issue" snapshot={workflowSnapshots.issue} />
   </Chart>
 )
 
@@ -67,6 +67,6 @@ export const CitationAndDecision = () => (
 )
 export const BuildRoute = () => (
   <Surface>
-    <Metro workflow="build" snapshot={workflowSnapshots.build} />
+    <LineOverview workflow="build" snapshot={workflowSnapshots.build} />
   </Surface>
 )

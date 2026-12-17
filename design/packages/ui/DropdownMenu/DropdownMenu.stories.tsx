@@ -4,7 +4,7 @@ import { DropdownMenu } from './DropdownMenu'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  title: 'Components/Dropdown Menu',
+  title: 'Components/Dropdown menu',
   tags: ['autodocs'],
   component: DropdownMenu,
   parameters: {

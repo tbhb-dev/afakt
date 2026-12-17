@@ -8,7 +8,7 @@ import * as P from '@observablehq/plot'
 import { Chart, Plot, Values, ink, neutral } from '../Charts/Charts'
 import { History, at } from '@afakt/fixtures'
 import { SbC33DatavizStatesComparisons as comparisons, SbC33DatavizStatesSeries as s } from '@afakt/fixtures'
-import { CountBadge } from '../Metro/primitives'
+import { CountBadge } from '../CountBadge'
 function Compare({ area }: { area: string }) {
   const [title, labels, a, b, record, detail] = comparisons[area]
   const names = labels.split(' / ')

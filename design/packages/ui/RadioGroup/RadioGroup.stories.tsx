@@ -3,7 +3,7 @@ import { RadioGroup } from './RadioGroup'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  title: 'Components/Radio Group',
+  title: 'Components/Radio group',
   tags: ['autodocs'],
   component: RadioGroup,
   parameters: {

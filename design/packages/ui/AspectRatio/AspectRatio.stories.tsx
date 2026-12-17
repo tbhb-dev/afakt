@@ -3,7 +3,7 @@ import { AspectRatio } from './AspectRatio'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 
 export default {
-  title: 'Components/Aspect Ratio',
+  title: 'Components/Aspect ratio',
   tags: ['autodocs'],
   component: AspectRatio,
   parameters: {
