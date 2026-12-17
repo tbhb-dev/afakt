@@ -1,0 +1,31 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Insights/Metric detail" />
+
+# Metric detail
+
+Answer “What counts?” before interpreting the trend. Keep the [metric](./?path=/docs/experiences-shared-model-metric--docs) name, value, unit, analyst, state, and sample time together.
+
+## Read from result to evidence
+
+| Section | Required content |
+| --- | --- |
+| Scope | Show the period, zone, segment, aggregation, and [coverage](./?path=/docs/data-visualization-freshness--docs). |
+| Definition | Identify the counted item, entry event, exclusions, clock, formula, and revision. Follow the [dashboard ratio rules](./?path=/docs/data-visualization-dashboards--docs) for both counts and empty denominators. |
+| Target | Give the owner, direction, limit, and effective period. Link the [key result](./?path=/docs/experiences-insights-objectives-and-key-results--docs). Use **Target unset** for a measure without a target. |
+| History | Plot the [trend](./?path=/docs/data-visualization-trends--docs) with its [target](./?path=/docs/data-visualization-ranges-and-targets--docs). Mark changes to the definition or target at their effective dates. |
+| Evidence | Offer [Inspect contributors](./?path=/docs/experiences-insights-inspect-contributors--docs) for the full result and each selected interval. Show exclusions and pending records separately. |
+
+## Check an acceptance rate
+
+Eight of ten needs due this week passed the required checks by the deadline without human help. Show **80% · 8 of 10**. A late pass still misses the deadline. A second check on the same need doesn't increase the count.
+
+For a week with no needs due, show **Unknown · 0 of 0** and explain why. If check history goes missing, show **Unknown** with the gap. Keep the last verified result under its own dates. Exclude it from the current score.
+
+## Inspect a measure
+
+Announce loading before showing a sample. Before the first sample arrives, show **Collecting first samples** and leave the value and trend blank. Distinguish an empty period from a failed read. Offer **Retry** for the failed section. Keep discontinued measures read-only with the end date and last sample. Let readers inspect permitted history and explain any access restriction without showing protected values.
+
+Provide keyboard links to Scope, Definition, Target, History, and Evidence. Enter moves focus to the section heading. Tab to **Inspect contributors** and return focus to the same interval on close.
+
+Give screen readers one summary with value, unit, numerator and denominator, target, trend, and gaps. Follow it with the definition and revision. On a phone at 320 CSS pixels, place the summary before the five sections in table order and stack each label with its value.

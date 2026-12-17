@@ -1,0 +1,76 @@
+[data-theme="cockpit"] .promotion h2 a { color: var(--tbhbdev-link); }
+.promotion {
+  container-type: inline-size;
+  font: var(--tbhbdev-text-body-medium);
+  overflow-wrap: anywhere;
+}
+.promotion-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-12);
+}
+.promotion ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16ch), 1fr));
+  list-style: none;
+  padding: 0;
+  gap: var(--tbhbdev-space-8);
+}
+.promotion li {
+  display: grid;
+  align-content: start;
+  gap: var(--tbhbdev-space-4);
+  border-top: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-primary);
+  padding-block: var(--tbhbdev-space-8);
+}
+.promotion li strong::before {
+  content: '◆ ';
+  color: var(--tbhbdev-primary);
+}
+.promotion :is(time, small, li > span) {
+  display: block;
+  font: var(--tbhbdev-text-code-small);
+  color: var(--tbhbdev-muted);
+}
+.promotion section {
+  background: var(--tbhbdev-panel);
+  clip-path: var(--tbhbdev-clip-panel);
+  padding: var(--tbhbdev-space-12);
+  margin-bottom: var(--tbhbdev-space-16);
+}
+.promotion h2 { margin: 0; }
+.promotion section .promotion-line { margin-bottom: var(--tbhbdev-space-12); }
+.promotion section time { display: inline; }
+.promotion dl {
+  display: grid;
+  grid-template-columns: 1.3fr repeat(5, 1fr) .8fr;
+  align-items: center;
+  border-top: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding-block: var(--tbhbdev-space-8);
+  gap: var(--tbhbdev-space-8);
+  margin: 0;
+}
+.promotion dt {
+  font: var(--tbhbdev-text-label-small);
+  color: var(--tbhbdev-muted);
+  margin-bottom: var(--tbhbdev-space-4);
+}
+.promotion dd { margin: 0; }
+.promotion [data-watch=true] :is(strong, small), .promotion [data-blocked=true] strong {
+  color: var(--tbhbdev-watch);
+}
+@container (min-width: 120ch) {
+  .promotion dl:first-of-type { align-items: start; }
+  .promotion dl + dl dt {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1ch;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+@container (max-width: 120ch) {
+  .promotion dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15ch), 1fr)); }
+  .promotion dl > div:first-child { grid-column: 1 / -1; }
+}

@@ -1,0 +1,13 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Journeys/From alarm to decision" />
+
+# From alarm to decision
+
+Trace an abnormal condition that needs a human response to prevent harm.
+
+1. Open the active [alarm](./?path=/docs/experiences-shared-model-alarm--docs) in Factory. Read priority, consequence, affected scope, and time left. Acknowledge means to record recognition and stop repeat notifications. The operator can acknowledge while the condition remains active.
+2. Open the host in Platform and compare sample times with the deployment and Change receipts. Keep the alarm pinned. If samples are stale, show Unknown and seek independent evidence before acting.
+3. Open the Incident for the same fault family and subject. Compare the last good digest with the first failing one. Follow the PR to its review and the cited [decision](./?path=/docs/experiences-shared-model-decision--docs) in Knowledge. Record the causal evidence separately from timing. If proof is missing, leave cause open in a Problem.
+4. Follow the runbook. Request mitigation under current policy. On an uncertain reply look up the existing receipt before retrying. Verify recovery from independent observations. If recovery came first, keep the pending recognition.
+5. Return to the Incident. Link the Problem and verify the detector, fault node, runbook, and passing regression test. Close only after the quiet interval holds. Return to the original alarm history and check the recovery time.

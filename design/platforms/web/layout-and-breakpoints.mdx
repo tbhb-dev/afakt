@@ -1,0 +1,21 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/Web/Layout and breakpoints" />
+
+# Layout and breakpoints
+
+Change layout when the content stops fitting in its container.
+
+Choose the widest [arrangement](./?path=/docs/patterns-on-arrival--docs) that fits the container without clipping names, deadlines, or actions. Treat the reference widths there as test viewports. Check fit again on resize and text growth.
+
+Contain horizontal scrolling for raw diffs in a named region that accepts keyboard focus.
+
+## Queue and detail
+
+Use a native table with a caption, scoped headers, sort buttons and `aria-sort` on the sorted header. Use item links and separate preview buttons. On collapse mount one group per item with heading, definition list, and labelled sort select. Preserve sort, owner, wait, deadline, action, and focus by item and field.
+
+Render the [side panel](./?path=/docs/components-side-panel--docs) as a labelled `<section>`. When Open moves focus to the heading, give it a temporary `tabindex="-1"`.
+
+Render each [evidence card](./?path=/docs/components-evidence-card--docs) as an `<article>` with a native definition list (`<dl>`).
+
+Mount one [queue](./?path=/docs/components-work-table-list--docs) at a time. Preserve cell roles when stacking table markup, and omit simulated table roles on standalone cards. Keep inspection inline.

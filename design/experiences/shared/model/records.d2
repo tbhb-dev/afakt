@@ -1,0 +1,228 @@
+direction: right
+vars: {d2-config: {theme-id: 201}}
+Products.oproduct: Product
+Products.ocomponent: Component
+Products.orepository: Repository
+Products.ofeedback: Feedback
+Intent.osession: Session
+Intent.ostatement: Statement
+Planning.oroadmap: Roadmap
+Planning.oplan: Plan
+Planning.omilestone: Milestone
+Planning.ocycle: Cycle
+Planning.oestimate: Estimate
+Planning.oinitiative: Initiative
+Planning.oepic: Epic
+Factory.oissue: Issue
+Factory.ofeature: Feature
+Factory.odefect: Defect
+Factory.ochore: Chore
+Factory.ospike: Spike
+Factory.oresearch: Research
+Factory.otask: Task
+Factory.opr: PR
+Factory.ocommit: Commit
+Factory.ocheck-run: Check run
+Factory.oreview: Review
+Factory.obuild: Build
+Factory.orelease: Release
+Factory.oincident: Incident
+Factory.oproblem: Problem
+Factory.orequest: Request
+Factory.ochange: Change
+Factory.orun: Run
+Factory.obrief: Brief
+Factory.oimprovement: Improvement
+Factory.oalarm: Alarm
+Platform.oenvironment: Environment
+Platform.odeployment: Deployment
+Platform.ohost: Host
+Platform.oaccount: Account
+Platform.ocredential: Credential
+Platform.oflag: Flag
+Platform.oconfiguration: Configuration
+Platform.oworkflow: Workflow
+Platform.opark-record: Park record
+Platform.orole: Role
+Platform.opolicy: Policy
+Platform.ostanding-grant: Standing grant
+Platform.oapproval: Approval
+Platform.oaudit-event: Audit event
+Platform.oservice-level-objective: Service level objective
+Platform.operson: Person
+Platform.oagent: Agent
+Insights.ometric: Metric
+Insights.oobjective: Objective
+Insights.okey-result: Key result
+Knowledge.odecision: Decision
+Knowledge.odesign: Design
+Knowledge.ostandard: Standard
+Knowledge.orunbook: Runbook
+Knowledge.oglossary-term: Glossary term
+Knowledge.omemory: Memory
+Products.oproduct -> Products.ocomponent: "contains 0..many"
+Products.oproduct -> Platform.oenvironment: "operates in 0..many"
+Products.oproduct -> Planning.oroadmap: "tracks 0..many"
+Products.oproduct -> Products.ofeedback: "receives 0..many"
+Products.oproduct -> Insights.oobjective: "pursues 0..many"
+Products.ocomponent -> Products.orepository: "uses source from 1..many"
+Products.orepository -> Factory.oissue: "tracks 0..many"
+Products.orepository -> Factory.opr: "hosts 0..many"
+Products.orepository -> Factory.ocommit: "contains 0..many"
+Products.ofeedback -> Factory.oissue: "prompts 0..many"
+Products.ofeedback -> Intent.ostatement: "informs 0..many"
+Intent.osession -> Platform.operson: "acts for 1"
+Intent.osession -> Platform.oagent: "delegates to 0..many"
+Intent.osession -> Intent.ostatement: "preserves 0..many"
+Intent.osession -> Factory.orun: "starts 0..many"
+Intent.ostatement -> Planning.oplan: "motivates 0..many"
+Intent.ostatement -> Factory.oissue: "requests 0..many"
+Intent.ostatement -> Knowledge.odecision: "prompts 0..many"
+Planning.oroadmap -> Planning.oinitiative: "orders 0..many"
+Planning.oroadmap -> Planning.omilestone: "targets 0..many"
+Planning.oplan -> Factory.oissue: "observes 1..many"
+Planning.oplan -> Planning.oinitiative: "serves 0..many"
+Planning.omilestone -> Factory.oissue: "groups 0..many"
+Planning.omilestone -> Factory.orelease: "targets 0..many"
+Planning.ocycle -> Factory.oissue: "schedules 0..many"
+Planning.oestimate -> Factory.oissue: "sizes 1"
+Planning.oinitiative -> Insights.oobjective: "advances 0..many"
+Factory.oissue -> Factory.orun: "starts 0..many"
+Factory.oissue -> Factory.oissue: "depends on 0..many"
+Factory.odefect -> Factory.ocommit: "traces to 0..many"
+Factory.odefect -> Factory.ocheck-run: "reproduces in 0..many"
+Factory.ochore -> Products.ocomponent: "maintains 1..many"
+Factory.ospike -> Knowledge.odecision: "informs 0..many"
+Factory.ospike -> Factory.orun: "tests through 0..many"
+Factory.oresearch -> Knowledge.odecision: "informs 0..many"
+Factory.oresearch -> Knowledge.odesign: "cites 0..many"
+Factory.otask -> Factory.oissue: "parent 1"
+Factory.otask -> Factory.oissue: "same issue identity 1"
+Factory.otask -> Factory.orun: "starts 0..many"
+Factory.opr -> Factory.ocommit: "includes 0..many"
+Factory.opr -> Factory.ocheck-run: "requires evidence from 0..many"
+Factory.ocommit -> Factory.ocommit: "has parent 0..many"
+Factory.ocheck-run -> Factory.ocommit: "tests 1"
+Factory.oreview -> Factory.opr: "assesses 1"
+Factory.obuild -> Factory.oissue: "attempts 1"
+Factory.obuild -> Factory.opr: "produces 0..many"
+Factory.obuild -> Factory.orun: "starts 1..many"
+Factory.orelease -> Products.ocomponent: "versions 1"
+Factory.orelease -> Factory.opr: "includes 0..many"
+Factory.oincident -> Factory.oalarm: "correlates with 0..many"
+Factory.oincident -> Factory.oproblem: "investigates through 0..many"
+Factory.oincident -> Platform.odeployment: "implicates 0..many"
+Factory.oincident -> Knowledge.odecision: "cites 0..many"
+Factory.oproblem -> Factory.odefect: "explains 0..many"
+Factory.oproblem -> Factory.ochange: "requests 0..many"
+Factory.orequest -> Factory.ochange: "precedes 0..many"
+Factory.orequest -> Platform.oapproval: "seeks 0..many"
+Factory.ochange -> Factory.opr: "checks 1"
+Factory.ochange -> Platform.ohost: "targets 0..many"
+Factory.ochange -> Platform.oapproval: "requires 0..many"
+Factory.ochange -> Platform.odeployment: "verifies 0..many"
+Factory.ochange -> Knowledge.odecision: "cites 0..many"
+Factory.orun -> Factory.obrief: "takes input from 1"
+Factory.orun -> Platform.ohost: "executes on 0..1"
+Factory.orun -> Platform.oaccount: "uses 0..1"
+Factory.orun -> Platform.oagent: "invokes 1"
+Factory.obrief -> Intent.ostatement: "quotes 0..many"
+Factory.obrief -> Factory.oissue: "describes 0..many"
+Factory.oimprovement -> Platform.oworkflow: "tests 1"
+Factory.oimprovement -> Insights.ometric: "measures through 1..many"
+Factory.oimprovement -> Factory.opr: "proposes 0..many"
+Factory.oalarm -> Platform.ohost: "reports on 0..many"
+Factory.oalarm -> Factory.orun: "concerns 0..many"
+Factory.oalarm -> Platform.odeployment: "implicates 0..many"
+Factory.oalarm -> Knowledge.orunbook: "points to 0..many"
+Factory.oalarm -> Insights.ometric: "observes 0..many"
+Platform.oenvironment -> Platform.ohost: "includes 0..many"
+Platform.oenvironment -> Platform.oservice-level-objective: "tracks 0..many"
+Platform.odeployment -> Platform.oenvironment: "targets 1"
+Platform.odeployment -> Factory.orelease: "installs 0..1"
+Platform.odeployment -> Factory.opr: "previews 0..1"
+Platform.odeployment -> Platform.ohost: "reaches 0..many"
+Platform.odeployment -> Platform.oconfiguration: "applies 0..1"
+Platform.ohost -> Platform.oaccount: "uses 0..many"
+Platform.ohost -> Platform.oconfiguration: "loads 0..many"
+Platform.oaccount -> Platform.orole: "holds 0..many"
+Platform.oaccount -> Platform.operson: "belongs to 0..1"
+Platform.ocredential -> Platform.oaccount: "authenticates 1"
+Platform.oflag -> Platform.oenvironment: "applies in 1..many"
+Platform.oflag -> Products.ocomponent: "controls 1"
+Platform.oflag -> Knowledge.odecision: "cites 0..many"
+Platform.oconfiguration -> Factory.ochange: "changes through 0..many"
+Platform.oconfiguration -> Platform.oflag: "sets 0..many"
+Platform.oworkflow -> Factory.orun: "starts 0..many"
+Platform.oworkflow -> Platform.opolicy: "follows 0..many"
+Platform.opark-record -> Platform.oworkflow: "blocks delivery to 1"
+Platform.orole -> Platform.opolicy: "operates under 0..many"
+Platform.opolicy -> Knowledge.odecision: "rests on 0..many"
+Platform.ostanding-grant -> Platform.orole: "covers 1..many"
+Platform.ostanding-grant -> Platform.opolicy: "derives from 1"
+Platform.oapproval -> Platform.operson: "records choice by 0..1"
+Platform.oapproval -> Platform.opolicy: "checks against 1"
+Platform.oaudit-event -> Platform.oaccount: "identifies 0..1"
+Platform.oaudit-event -> Platform.opolicy: "applies 0..1"
+Platform.oaudit-event -> Platform.oapproval: "cites 0..1"
+Platform.oaudit-event -> Factory.orun: "traces to 0..1"
+Platform.oaudit-event -> Intent.osession: "originates in 0..1"
+Platform.oservice-level-objective -> Insights.ometric: "measures 1"
+Platform.oservice-level-objective -> Products.ocomponent: "protects 1"
+Platform.operson -> Platform.orole: "holds 0..many"
+Platform.oagent -> Platform.operson: "acts for 0..1"
+Platform.oagent -> Platform.oaccount: "uses 0..many"
+Platform.oagent -> Platform.orole: "holds 0..many"
+Insights.ometric -> Factory.orun: "samples 0..many"
+Insights.ometric -> Platform.odeployment: "measures 0..many"
+Insights.ometric -> Platform.oaccount: "counts usage by 0..many"
+Insights.ometric -> Products.oproduct: "describes 0..many"
+Insights.oobjective -> Insights.okey-result: "tracks 1..many"
+Insights.okey-result -> Insights.ometric: "uses 1"
+Knowledge.odecision -> Factory.oissue: "resolves 0..many"
+Knowledge.odecision -> Factory.oissue: "parent 0..1"
+Knowledge.odecision -> Factory.oissue: "same issue identity 1"
+Knowledge.odecision -> Knowledge.odesign: "guides 0..many"
+Knowledge.odecision -> Knowledge.odecision: "supersedes 0..many"
+Knowledge.odesign -> Knowledge.ostandard: "follows 0..many"
+Knowledge.odesign -> Products.ocomponent: "specifies 0..many"
+Knowledge.odesign -> Factory.oissue: "informs 0..many"
+Knowledge.ostandard -> Knowledge.orunbook: "applies to 0..many"
+Knowledge.ostandard -> Knowledge.odecision: "cites 0..many"
+Knowledge.orunbook -> Knowledge.odecision: "cites 0..many"
+Knowledge.orunbook -> Factory.ochange: "guides 0..many"
+Knowledge.oglossary-term -> Knowledge.ostandard: "appears in 0..many"
+Knowledge.oglossary-term -> Knowledge.oglossary-term: "relates to 0..many"
+Knowledge.omemory -> Platform.oagent: "serves 1"
+Knowledge.omemory -> Intent.ostatement: "quotes 0..many"
+Knowledge.omemory -> Knowledge.odecision: "cites 0..many"
+Planning.oinitiative -> Factory.oissue: "same issue identity 1"
+Planning.oepic -> Factory.oissue: "same issue identity 1"
+Factory.ofeature -> Factory.oissue: "same issue identity 1"
+Factory.odefect -> Factory.oissue: "same issue identity 1"
+Factory.ochore -> Factory.oissue: "same issue identity 1"
+Factory.ospike -> Factory.oissue: "same issue identity 1"
+Factory.oresearch -> Factory.oissue: "same issue identity 1"
+Factory.oincident -> Factory.oissue: "same issue identity 1"
+Factory.oproblem -> Factory.oissue: "same issue identity 1"
+Factory.orequest -> Factory.oissue: "same issue identity 1"
+Factory.ochange -> Factory.oissue: "same issue identity 1"
+Factory.odefect -> Factory.ofeature: "parent 0..1"
+Factory.odefect -> Planning.oepic: "parent 0..1"
+Factory.ochore -> Factory.ofeature: "parent 0..1"
+Factory.ochore -> Planning.oepic: "parent 0..1"
+Factory.ospike -> Factory.ofeature: "parent 0..1"
+Factory.ospike -> Planning.oepic: "parent 0..1"
+Factory.oincident -> Factory.ofeature: "parent 0..1"
+Factory.oincident -> Planning.oepic: "parent 0..1"
+Factory.oproblem -> Factory.ofeature: "parent 0..1"
+Factory.oproblem -> Planning.oepic: "parent 0..1"
+Factory.orequest -> Factory.ofeature: "parent 0..1"
+Factory.orequest -> Planning.oepic: "parent 0..1"
+Factory.ochange -> Factory.ofeature: "parent 0..1"
+Factory.ochange -> Planning.oepic: "parent 0..1"
+Factory.oresearch -> Planning.oepic: "parent 0..1"
+Factory.oresearch -> Planning.oinitiative: "parent 0..1"
+Planning.oepic -> Planning.oinitiative: "parent 1"
+Factory.ofeature -> Planning.oepic: "parent 1"
+Factory.opr -> Factory.oissue: "addresses 0..1"

@@ -1,0 +1,25 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/iOS/Input and keyboard" />
+
+# Input and keyboard
+
+Give each control a hit area of at least 44 × 44 points. Include help and route stops. [Expand the hit area](./?path=/docs/platforms-ios-generate-assets-and-constants--docs) without changing the visible mark. Keep native focus distinct from selection and clear of pinned content.
+
+## Choose a sibling
+
+Use a labelled segmented `Picker` with a visible selection to switch between [sibling hosts or runs](./?path=/docs/components-sibling-tabs--docs) in one workflow. Update the selection in place. With Full Keyboard Access, keep the selection reachable and allow focus to leave the control. Use a searchable picker list when the full labels can't fit in one row at the current text size.
+
+## Activate controls
+
+| Component | SwiftUI control |
+| --- | --- |
+| [Metro](./?path=/docs/components-metro--docs) | Use ordered `Button` controls with a visible key. Stack stops vertically on phones. Hide decorative tracks from VoiceOver. |
+| [Term help](./?path=/docs/components-term-help--docs) | A tap on a named `Button` opens a native popover that adapts to a sheet. Provide toolbar Close and support Escape. Restore focus to the trigger. |
+| [Decide](./?path=/docs/components-decide--docs) | Group native `Button` controls after proof. Use full width on phones. Never bind consent to Return or `.keyboardShortcut(.defaultAction)`. A normal tap must suffice. |
+
+## Submit a decision
+
+Bind button availability to the [consent and recovery rules](./?path=/docs/patterns-attention-and-recovery--docs) and [evidence freshness](./?path=/docs/data-visualization-freshness--docs). Disable repeat submission while the request runs. Keep the original write identity to reconcile an uncertain result before retry.
+
+Apply the [writing rules](./?path=/docs/content-writing-for-interfaces--docs) to button labels, identifiers, deadlines, and spoken feedback.

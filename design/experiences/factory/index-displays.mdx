@@ -1,0 +1,68 @@
+import * as Stories from '../../patterns/index-displays.stories.tsx'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Factory/Index displays" />
+
+# Index displays
+
+Compare records of one kind in a list or board. Use the same pattern for products, hosts, metrics, decisions, and documents.
+
+## Choose a view
+
+Open a dashboard comparison at its contributing rows. Give articles a title, revision, and section preview before opening the reading column. Use a list for precise comparison and a board for stage and bottleneck checks. Switching preserves scope, selection, and filters. Keep a properties column for owner, stage, planning priority, and due date. Put the same facts on board cards. Group by stage, owner, or cycle with counts. Save a named view with filters, grouping, layout, and sort.
+
+Show actual against target with unit and observation time. Align numeric columns. Place recent trend beside the value. Use neutral normal rows. Show planning lateness as Watch only. Pin [alarms](./?path=/docs/patterns-alarms--docs) by response priority before locally sorted rows. Preserve scope totals across filters.
+
+## Triage
+
+Preview in place and open [item detail](./?path=/docs/experiences-factory-work-items--docs) on request. Offer Move to stage alongside drag where the workflow permits a manual change. Verify permission before a move. Show pending changes until confirmed. Preserve focused rows during live updates and offer Show new items. Distinguish a quiet queue, no matches, and missing coverage.
+
+## Across views
+
+An issue from the [session](./?path=/docs/experiences-intent-session-workspace--docs) takes its parent and estimate from [planning](./?path=/docs/experiences-planning-plans-and-hierarchy--docs). Its index row adds observed checks and linked runs. Return to the same statement to steer work.
+
+## Components and access
+
+[Work table/list](./?path=/docs/components-work-table-list--docs) · [Side panel](./?path=/docs/components-side-panel--docs) · [Range indicator](./?path=/docs/components-range-indicator--docs) · [Trend](./?path=/docs/components-sparkline--docs) · [Alarm badge](./?path=/docs/components-alarm-badge--docs) · [common accessibility contract](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Tab to group buttons and row actions. Enter opens detail. Provide Previous and Next controls for triage. Speak group counts, position, and move results. Back restores focus and filters.
+
+**Phone.** Use grouped rows with stage and target visible. Put properties under each title and offer filters in a sheet.
+
+<Canvas of={Stories.StageBoard} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.GroupedByOwner} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.CycleBoard} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.FilteredList} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ViewSettings} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.QuietQueue} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.NoMatches} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MissingCoverage} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.IssueDetail} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MoveDenied} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MovePending} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ArticlePreview} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.KeyboardFocus} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Products} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Hosts} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Metrics} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Decisions} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Documents} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.LiveUpdate} meta={Stories} story={{ inline: false, height: '80vh' }} />

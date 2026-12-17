@@ -1,0 +1,33 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Products/Releases and versions" />
+
+# Releases and versions
+
+Group [releases](./?path=/docs/experiences-shared-model-release--docs) by component on [product home](./?path=/docs/experiences-products-product-home--docs). A version labels a build. Link each build to its [Factory release](./?path=/docs/experiences-factory-factory-layer--docs) at `/factory/release/{id}` for distribution history. A [deployment](./?path=/docs/experiences-products-product-environments-and-deployments--docs) records what a target runs.
+
+## Select the latest release
+
+For the [catalog](./?path=/docs/experiences-products-products-catalog--docs), choose the verified release with the most recent verification time across product components. Identify the component beside its version. Exclude withdrawn releases. Show ties together and flag missing verification times as unknown ordering. Sorting version strings can put an older maintenance branch first.
+
+Keep preparing, publishing, and verifying rows visible beside the last verified result. Show tag time, publisher, digest, and state. When two builds share a version label, require the digest to select one.
+
+## Check reach
+
+Expand the version into one row per destination. During a partial failure, public destinations remain visible. Show audience, availability, last attempt, result, and evidence link. Separate the eligible audience from measured adoption in [Insights](./?path=/docs/experiences-insights-metric-detail--docs).
+
+A registry can offer version 2.4 while a mirror still offers 2.3. Keep both results visible. Only a publisher can retry missing destinations in [Factory](./?path=/docs/experiences-factory-factory-layer--docs) for the same digest. Record a withdrawal in Factory release history and check running targets separately.
+
+## Compare versions
+
+Select two releases of one component. Label the baseline and comparison. Link changed [pull requests](./?path=/docs/experiences-factory-change-summary--docs) to their runs and [checks](./?path=/docs/experiences-factory-checks-and-logs--docs). Open included [Factory issues](./?path=/docs/experiences-factory-factory-layer--docs) at `/factory/issue/{id}`. Link the [Planning milestone](./?path=/docs/experiences-planning-planning-layer--docs) to the comparison and release notes to the [Knowledge document](./?path=/docs/experiences-knowledge-reading-a-document--docs). Show missing links as unknown scope. Compare [user reports](./?path=/docs/experiences-products-users-and-feedback--docs) over equal windows after availability.
+
+## Navigate releases
+
+Tab through component lists in heading order. Enter or Space toggles destinations and leaves focus on the version button. Expose its expanded state. Read component, version, digest, and state together. Announce partial failure with the affected destinations, unknown ordering for missing times, and unknown scope for missing links.
+
+Use separate radio groups for Baseline and Comparison. Arrow between builds labeled by version and full digest. Require two distinct builds of the same component and block ambiguous choices until the reader selects an exact digest. Activate Compare to focus the results heading and announce both selections and the change summary.
+
+At 320 CSS pixels, stack labeled destinations below each version. For each difference read baseline then comparison in one column. Wrap digests without truncation.
+
+Apply the [shared states](./?path=/docs/experiences-products-products-layer--docs#reading-and-access) to each list and destination. Show Loading, No releases yet after a complete empty read, or a read error with Retry. Mark denied destinations Restricted and omit private details and totals.

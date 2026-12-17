@@ -1,0 +1,38 @@
+.session-window {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.window-controls, .window-content {
+  display: flex;
+  gap: var(--tbhbdev-space-8);
+}
+.window-controls i {
+  width: var(--tbhbdev-space-12);
+  aspect-ratio: 1;
+  border-radius: var(--tbhbdev-radius-circle);
+  background: var(--tbhbdev-reference-ink, var(--tbhbdev-alarm-edge));
+}
+.window-controls i:nth-child(2) { background: var(--tbhbdev-reference-ink, var(--tbhbdev-watch)); }
+.window-controls i:last-child { background: var(--tbhbdev-primary); }
+.window-content > nav {
+  flex: 0 0 var(--tbhbdev-width-label);
+  padding: var(--tbhbdev-space-16);
+  background: var(--tbhbdev-panel);
+  border-right: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  overflow: auto;
+}
+.window-content summary {
+  cursor: pointer;
+  margin-block: var(--tbhbdev-space-12);
+}
+.window-content [aria-current] {
+  padding: var(--tbhbdev-space-8);
+  border-radius: var(--tbhbdev-space-8);
+  background: var(--tbhbdev-selected);
+}
+.window-content > main { flex: 1; }
+@media (max-width: 64rem) {
+  .window-content > nav, .session-window > header > button[aria-label="Toggle sidebar"] { display: none; }
+}

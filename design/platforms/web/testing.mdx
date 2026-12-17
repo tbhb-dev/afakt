@@ -1,0 +1,62 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/Web/Web testing" />
+
+# Web testing
+
+Check rendered screens, behavior, and speech before release.
+
+Review the app shell with the sidebar expanded and collapsed. Establish visual baselines from rendered screens.
+
+## Token and control checks
+
+### Generated assets
+
+Check [title tracking](./?path=/docs/platforms-web-density--docs). Compare the source digest and paths with the approved [tokens](./?path=/docs/foundation-tokens--docs). Generate CSS twice from clean inputs. Require identical output and one property per resolved token. Check `--tbhbdev-panel` against `tbhbdev.panel`. Compare typed colors and computed styles with resolved values. Check rem scaling and instant duration. Verify that `tbhbdev.shadow.flat` resolves to `none`.
+
+Reject unresolved variables, copied palette values, and theme branches. Test both [contrast tables](./?path=/docs/foundation-accessibility--docs#contrast-checks) and rendered pairs. Apply the 3∶1 boundary test only to the listed P1 High alarm boundaries.
+
+### Shared controls
+
+Test every button variant and state with only the [shared style sheet](./?path=/docs/platforms-web-tokens-in-css--docs). Compare native and custom controls. Verify that controls outside the scope keep their defaults.
+
+Cover status, alarm badge, range indicator, trend line, disclosure, help, sibling tabs, and pinned strip. In grayscale inspect the full chip key, the last good time for Unknown and both muted dashed marks for [Shelved and Disabled](./?path=/docs/patterns-alarms--docs#withhold-announcements) (timed pauses and stopped evaluations). Exercise table, panel, evidence, Metro, and Decide together. Verify submit cancellation, reset, `disabled` state, focused name and Enter/Space behavior across the shadow boundary. Test hover, keyboard dismissal, and taps independently.
+
+### Client routes
+
+Verify session handling and version information. Block each merge that affects an operator route until the production build loads only the approved tokens on every route and both sign-in and version screens pass the first paint checks below.
+
+Start with read-only overview through proof. Allow decision writes only after stale revision, authority refusal, lost response and undo tests pass against controlled responses. Exercise history navigation and reload from a deep link.
+
+### Visual comparisons
+
+Use repeatable route data and a fixed version of the screenshot comparison tool.
+
+Keep baselines with their tests. Review the expected, actual, and difference images for each change. Fail on unexpected pixels under fixed test conditions. Update only reviewed cases with the reason in the change. Never auto-accept a new baseline.
+
+## Desktop navigation checks
+
+Before integrating a route, complete these checks. Verify the pinned shortcuts and [sidebar](./?path=/docs/platforms-web-app-shell--docs#desktop-sidebar) on every route. At 1440 × 900 compare 240px and 64px against resolved token formulas. Compare group order and every permitted link against the [menu order](./?path=/docs/patterns-navigation-and-audiences--docs). Check that unauthorized choices and empty areas disappear. Verify unavailable links announce reasons and resist pointer and keyboard activation. Test search at one viewport of rows and one row beyond. Follow deep links and distinguish compact area chevrons from smaller destination icons in both disclosure states. Verify current link, closed parent, independent focus brackets, and icon names. Traverse forward and backward from Skip to content. Exercise Enter, Space, hover, tooltip focus and Escape, focus return on close, heading focus, and Back.
+
+Test first visit, explicit toggle, reload, storage denial, operator, and factory changes. Preserve open groups across width changes. Resize across the single-column fit boundary in both sidebar widths and back without writing a preference. Exercise stacked Open and Back, sibling tabs, 2∶1 overview and 1∶2 detail navigation when space permits. From a scrolled detail with every area closed and the measurements offscreen under the zoom exception, activate Factory and Active alarms independently in one action and verify all four counts remain pinned and the pinned Measurements link returns to the comparisons.
+
+## Route checks
+
+Use the [alarm lifecycle](./?path=/docs/patterns-alarms--docs) for fixtures.
+
+Freeze the clock, zone, locale, fonts, browser build, device scale, and response sequence. Wait for fonts and the fixture’s expected state. Capture the viewport for sticky content and the full page for overflow. Keep deadlines and evidence visible in comparisons.
+
+| Route | Cases and assertions |
+| --- | --- |
+| Factory overview | Quiet, simultaneous incidents, and missing coverage. Verify one rollup per cause, rank, range, trend gap, next check, and links. Check Acknowledged (operator saw the alarm), Shelved, Disabled, and recovered states separately. |
+| Loop | Three-digit ages, long IDs, selected failure, loading, empty, filter miss, and failed read. Sort then filter while an update arrives. Verify stable focus, unchanged totals, one accessible list, and restored selection. |
+| Item | Safe wait, new alarm during consent, changed head, pending write, uncertain receipt, and expired undo. Check “Dry run” before consent, proof order, visible actions, one write, and one announcement per result. |
+| Proof | Mismatched and superseded attempts, missing source, and long diff. Verify pair order, revision-specific names, contained scrolling, and Back to the originating control. |
+
+Capture each level at 390 × 844 and 1440 × 900. Also test 320, 800, 1024, 1280, 1600, and 1920 CSS pixels. Use DOM bounds, scroll dimensions and overlap assertions to fail on clipped text or actions even when images match. Sweep container widths and check either side of each observed layout change for clipping and lost focus. On login, version and each operator route compare first paint with scripts delayed and fully loaded views under both browser appearance preferences against the same dark baseline. Run image comparisons in Chromium. Repeat first-paint checks manually in Safari on macOS and iOS. Test forced colors separately in Windows Chromium and Firefox and in WebKit where supported. Record unsupported modes separately.
+
+In every view, filter, scroll and drill down on desktop and phone. Assert all three linked strip comparisons keep factory values, scope and observation time remain visible while pinned, and all four counts remain pinned when the strip shrinks. Follow Factory, active alarms, and each separate count for [withheld announcements](./?path=/docs/patterns-alarms--docs#withhold-announcements). Include Shelved, Suppressed by design (operating mode), Out of service (maintenance) and Disabled. Verify permissions, inline acknowledgement, zoned shelf expiry, Disabled, restoration, and reevaluation.
+
+Mix all priorities with Routine and Decision. Verify shapes, ink, priority words and numbers, scoped pins, queue order, and review time. Observe live regions and service notification records. Expect one interruption and push for a new P1 eligible for notification and none for P2, P3, silenced events, or duplicate symptoms. Exercise escalation and missed deadlines.
+
+Run the [accessibility checks](./?path=/docs/platforms-web-web-accessibility--docs) on each task. Block release on a lost fact, inaccessible action, false outcome, or unexplained visual change. Record browser, viewport, fixture and failing step so reviewers can replay the case.

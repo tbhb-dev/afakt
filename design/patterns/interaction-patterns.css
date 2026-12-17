@@ -1,0 +1,175 @@
+.flow-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tbhbdev-space-16);
+  max-width: var(--tbhbdev-width-pair);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.flow-demo :is(h1, h2, p) {
+  margin: 0;
+}
+.flow-demo h1 {
+  font: var(--tbhbdev-text-heading-medium);
+}
+.flow-demo h2,
+.flow-demo legend {
+  font: var(--tbhbdev-text-heading-small);
+}
+.flow-demo .signal {
+  font: var(--tbhbdev-text-label-medium);
+  color: var(--tbhbdev-muted);
+}
+.flow-demo :is(.cell, fieldset, dialog) {
+  min-width: 0;
+  background: var(--tbhbdev-panel);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  padding: var(--tbhbdev-space-16);
+  margin: 0;
+}
+.flow-demo :is(.cell, .stack, dialog[open]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tbhbdev-space-12);
+  align-content: start;
+}
+.flow-demo .cell {
+  border-inline-start: var(--tbhbdev-border-width-focus) solid
+    var(--tbhbdev-edge);
+  clip-path: var(--tbhbdev-clip-panel);
+}
+.flow-demo dialog[open] {
+  margin: auto;
+  width: min(var(--tbhbdev-width-chat), 94vw);
+  max-height: 85dvh;
+  color: var(--tbhbdev-text);
+  border-top-color: var(--tbhbdev-edge);
+}
+.flow-demo dialog::backdrop {
+  background: var(--tbhbdev-canvas);
+  opacity: 0.78;
+}
+.flow-demo .pairing {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--tbhbdev-width-lane)), 1fr)
+  );
+  gap: var(--tbhbdev-space-16);
+}
+.flow-demo :is(input:not([type='radio'], [type='checkbox']), textarea, select) {
+  padding: var(--tbhbdev-space-8);
+  background: var(--tbhbdev-canvas);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  max-width: 100%;
+  min-width: 0;
+}
+.flow-demo :is(textarea, input:not([type='radio'], [type='checkbox'])) {
+  width: 100%;
+}
+.flow-demo :is(a, summary, [aria-pressed='true']) {
+  color: var(--tbhbdev-link);
+  cursor: pointer;
+}
+.flow-demo .figure {
+  color: var(--tbhbdev-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tbhbdev-space-8);
+}
+.flow-demo .figure b {
+  padding-inline: var(--tbhbdev-space-8);
+  font: var(--tbhbdev-text-code-small);
+  font-variant-numeric: tabular-nums;
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+}
+.flow-demo .figure b[data-active='true'] {
+  color: var(--tbhbdev-text);
+  font-weight: var(--tbhbdev-text-label-medium-weight);
+}
+.flow-demo .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+.flow-demo [role='option'] {
+  padding: var(--tbhbdev-space-12);
+  cursor: pointer;
+}
+.flow-demo [aria-selected='true'] {
+  background: var(--tbhbdev-selected);
+}
+.flow-demo .warn .alarm {
+  color: var(--tbhbdev-watch);
+  border-color: currentColor;
+}
+.flow-demo .high .alarm {
+  background: var(--tbhbdev-alarm-fill);
+  border-color: var(--tbhbdev-alarm-edge);
+}
+.flow-demo .paused {
+  border-style: dashed;
+  color: var(--tbhbdev-muted);
+}
+.flow-demo .stream {
+  max-height: 40dvh;
+  overflow: auto;
+  padding: var(--tbhbdev-space-4);
+}
+.flow-demo .compose {
+  background: var(--tbhbdev-panel);
+  padding: var(--tbhbdev-space-12);
+}
+@media (max-width: 46rem) {
+  .flow-demo dialog[open] {
+    width: 100%;
+    max-width: none;
+    margin: auto 0 0;
+  }
+  .flow-demo .stations {
+    display: grid;
+  }
+}
+.flow-demo .reply-announcement {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.flow-demo dialog .btn:focus-visible {
+  outline-offset: calc(-1 * var(--tbhbdev-border-width-focus));
+}
+.flow-demo :is(input, progress) {
+  accent-color: var(--tbhbdev-selection-mark);
+}
+@media (max-width: 46rem) {
+  .shell[data-compact='true']:has(.flow-demo) nav {
+    max-height: var(--tbhbdev-density-relaxed-height);
+  }
+  .flow-demo .stream {
+    max-height: 30dvh;
+  }
+}
+
+.flow-demo .session-chat {
+  min-inline-size: 0;
+  align-self: start;
+}
+.flow-demo .session-chat .stream {
+  block-size: 40dvh;
+  max-height: none;
+  overflow: auto;
+  align-content: safe end;
+}
+.flow-demo .session-chat .row {
+  flex-wrap: wrap;
+}
+.flow-demo .session-chat .personal {
+  justify-self: end;
+  max-inline-size: 90%;
+  background: var(--tbhbdev-panel);
+  padding: var(--tbhbdev-space-8);
+  border-inline-end: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-edge);
+}
+@media (max-width: 46rem) {
+  .flow-demo .session-chat .stream {
+    block-size: 30dvh;
+  }
+}

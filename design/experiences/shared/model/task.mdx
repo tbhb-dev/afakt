@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Task" />
+
+# Task
+
+Give one part of a leaf issue its own run.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include title, work slice, assignee, completion test, and state.
+- Metadata includes parent revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Start work** requires the assignee or delegated agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Require one leaf parent. Reject Task, Epic, and Initiative parents. Link that parent separately from the Task’s own issue identity.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | leaf parent |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | same issue identity |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | starts |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | queued, running |
+| ✓ Ended | finished, canceled |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | title, work slice, assignee | Open |
+| List row | title, work slice, completion test, parent revision | Open |
+| Detail | title, work slice, assignee, completion test, parent revision | Start work |
+| Session panel entry | title, work slice, assignee, last update | Open in context |
+| Citation | title, ID, revision, parent revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-task-card--docs), [List row](./?path=/docs/platforms-web-views-task-list-row--docs), [Detail](./?path=/docs/platforms-web-views-task-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-task-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-task-citation--docs).

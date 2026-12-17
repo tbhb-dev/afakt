@@ -1,0 +1,32 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as ColorStories from './color.stories.tsx'
+
+import asset1 from './tokens.json?url'
+
+<Meta title="Foundation/Tokens" />
+
+# Tokens
+
+Use the <a href={asset1}>token definitions</a> to trace a component through its semantic role to a primitive value.
+
+<Canvas of={ColorStories.Palette} meta={ColorStories} />
+
+## Theme selection
+
+Use sci-fi by default. Set `data-theme="cockpit"` on the document root to apply the cockpit overrides. A nested theme attribute alone leaves the font and clip shorthands bound to the root theme. Resolve the `tbhbdev` roles from the selected theme first. Inherit any missing roles from the default palette. The same attribute selects the Linked panel layout and the type for identifiers and numbers in prose.
+
+## Naming and resolution
+
+1. Give each primitive a stable name such as `tbhbdev.panel` or a scale path such as `tbhbdev.space.16`. Preserve hyphens and distinct variants.
+2. Use semantic names that describe purpose. An example role `tbhbdev.role.panel` can refer to `tbhbdev.panel`, and `tbhbdev.color.panel` can refer to `tbhbdev.role.panel`. Preserve separate roles even when values match. Resolve typed references before use.
+3. Add a component alias for repeated use. Identify the component, part, and state as needed. A card at rest can reference `tbhbdev.color.panel` for its background. Define the literal value only on the primitive.
+
+For CSS, replace the root with `--tbhbdev-` and join the remaining segments with hyphens. The path `tbhbdev.color.panel` gives `--tbhbdev-color-panel`. Reject two paths that produce the same name. See [tokens in CSS](./?path=/docs/platforms-web-tokens-in-css--docs).
+
+## Across platforms
+
+Use typed color values and [fixed spacing steps](./?path=/docs/foundation-spacing--docs) on the web. On iOS and macOS, map roles to native colors, type, and dimensions. Support native text scaling in the dark theme. In terminals without color, show words, priority numbers, and symbols. Web dimensions don’t apply there.
+
+Test resolved [foreground and background colors](./?path=/docs/foundation-color--docs) on each platform against the [contrast checks](./?path=/docs/foundation-accessibility--docs#contrast-checks).
+
+See [Quiet routine work](./?path=/docs/foundation-principles--docs#quiet-routine-work), [Priority without color](./?path=/docs/foundation-principles--docs#priority-without-color), [Shared definitions](./?path=/docs/foundation-principles--docs#shared-definitions), and [Every task on every screen](./?path=/docs/foundation-principles--docs#every-task-on-every-screen).

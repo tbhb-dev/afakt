@@ -1,0 +1,36 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './ground-control.stories'
+
+<Meta of={Stories} />
+
+# Ground control
+
+Keep each station in place so a team can scan readiness before a shared action.
+
+## Keyboard and speech
+
+Tab skips the read-only tiles and rows. Press Enter or Space on the countdown button to hold or resume. Screen reader users can move by heading and list item. Hide each lamp from screen readers and include its meaning in text.
+
+## Status wall tile
+
+Show the station, Go or Caution, and a measured value with its unit. Use Go only after a positive check. Show Unknown when evidence expires. Read the station heading, status, and value in order. Replace an expired value with the reason for the gap.
+
+<Canvas of={Stories.StatusWallTile} />
+
+## Caution and warning list
+
+List warnings before cautions in one list. Within each priority, put the oldest first. Show the condition, the next action, and the severity in each row. Read the priority, condition, next action, age, and acknowledgment state in list order. Acknowledgment means someone has seen the alarm. It doesn’t clear the condition.
+
+<Canvas of={Stories.CautionAndWarningList} />
+
+## Countdown
+
+Show time remaining at each checkpoint. Freeze the countdown at each hold point. Show the missing condition. Resume only after the responsible person verifies it. Only that person can restart the countdown. Other viewers see the hold status. Mark the current item in the ordered list with `aria-current="step"`. Announce a hold or resume in a status region. Avoid announcing each tick.
+
+<Canvas of={Stories.Countdown} />
+
+## Go or no-go poll
+
+Show one response per station. Use the no-go lamp for a negative vote and give the reason. Both themes use caution amber for the lamp. Always show the vote in words. Reserve red for a P1 High alarm. Keep the hold while any required response is missing or negative. A complete poll still requires separate authorization for the action. Read each station with its reason and response. Say “No response” for a missing vote and use the unknown lamp. The sci-fi theme uses a neutral lamp for both go and unknown. Read the status word to distinguish them.
+
+<Canvas of={Stories.GoNoGoPoll} />

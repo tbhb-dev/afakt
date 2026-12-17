@@ -1,0 +1,45 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as WorkItemsStories from '../patterns/work-items.stories.tsx'
+
+<Meta title="Foundation/Layout" />
+
+# Layout
+
+Choose the scope and content by [display level](./?path=/docs/foundation-display-levels--docs). Put the evidence before its action in reading order. Preserve the selected record, draft, focus, and scroll anchor when panes move. Give readers a way back to the list without losing a filter.
+
+<Canvas of={WorkItemsStories.IndexAndDetail} meta={WorkItemsStories} />
+
+## Budget the outer area
+
+Subtract safe areas first. A navigation rail needs 64 pixels to center a 44 pixel target. Allow eight pixels on each side plus room for the focus brackets. Budget 20 characters at an average of eight pixels each for a short label at 14 pixels. Expanded navigation needs 240 pixels for a 20 pixel icon, a 12 pixel gap, a 160 pixel label, a 16 pixel disclosure, and 32 pixels of combined padding.
+
+| Available width | Navigation | Margin on each side |
+| --- | --- | --- |
+| Below 42rem | Drawer | 16 |
+| 42rem to below 46rem | Drawer | 24 |
+| 46rem to below 57rem | Rail | 24 |
+| From 57rem | Expanded, with a collapse control | 24 |
+
+The rail fits at 624 + 48 + 64 = 736 pixels. Expansion needs 624 + 48 + 240 = 912. Apply the [grid](./?path=/docs/foundation-grid--docs) to the inner width. At 1232 pixels the inner width is 944, enough for two panes. At 1920 the width reaches 1632, enough for three with wider work. At 320 the drawer leaves 288. Stack named fields with one action per line. Wrap long identifiers without changing the copied value. Stack earlier if translation or text scaling needs room.
+
+## Spend extra width by task
+
+| Layer | Primary task | Add alongside |
+| --- | --- | --- |
+| Products | Read a catalog or visitor page | Related releases |
+| Intent | Reply without moving the composer | Linked evidence |
+| Planning | Scan cards or a backlog | More lanes or time intervals, with a list alternative |
+| Factory | Follow a log or compare changes | Aligned line numbers and a second revision |
+| Platform | Inspect equipment or edit settings | History beside the selected host |
+| Insights | Compare measures | Plots with a shared time axis |
+| Knowledge | Read an article | Contents and citations |
+
+Limit conversation to 60ch and articles to 68ch. Let extra space separate the reading column from secondary material. Provide a menu action for every drag operation.
+
+## Verify access
+
+Test 200% text and a 1280 pixel window at 400% zoom. Check a 320 pixel width and a 256 pixel height for vertical text. Apply line spacing of 1.5, paragraph spacing of 2em, letter spacing of 0.12em, and word spacing of 0.16em together. Unpin any bar that hides focus. Allow scrolling in both directions only inside essential comparisons with a keyboard stop.
+
+On iOS, test all accessibility text sizes with the keyboard open. On macOS, resize the window and test zoom through 200%. Honor native control sizes and safe areas.
+
+In an 80 cell terminal reserve 12 cells each for time and state. Allow 16 for the identifier and 34 for the cause. Separate fields with two spaces. Stack fields below 80. At 120 give the extra 40 to evidence. Print priority and cause in words even without symbols or color.

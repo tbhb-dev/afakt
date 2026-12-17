@@ -1,0 +1,39 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Factory/Diff viewer" />
+
+# Diff viewer
+
+Inspect one file at L4 evidence. Choose a file in [Changes](./?path=/docs/experiences-factory-change-summary--docs) in the Intent session’s Linked panel. A finding can also link directly to a line. Show the path and both revision IDs. **Open on GitHub** targets the same comparison and file, with a line anchor when available. For unpublished changes, link to the base commit and identify the local snapshot that GitHub lacks.
+
+## Find a change
+
+Show a file tree beside the code. Count changed files per folder and show additions and deletions per text file. Give each row a change label. Use the new path for a rename and show the old path alongside it. Count it once. On narrow screens open **Files** before the code and return focus to the chosen file heading.
+
+Use Up and Down to move through visible tree rows. Right expands a folder or enters its first child. Left collapses it or moves to its parent. Enter opens a file. Provide **Previous file**, **Next file**, **Previous hunk** and **Next hunk** as buttons reachable with Tab and active with Enter or Space. A hunk groups nearby edits. Move focus to the destination heading and announce its position. Stop hunk navigation at file boundaries. Mark unavailable directions at each end.
+
+## Read the lines
+
+Default to unified rows with old and new line numbers. Put removals before additions. Offer split columns with old text on the left and new text on the right. Align matching context and leave gaps for absent lines. Keep the selected line when switching. Use unified rows when the panel can't fit both sides.
+
+On the [dark theme](./?path=/docs/foundation-color--docs), highlight keywords in bold `tbhbdev.text` and comments in italic `tbhbdev.muted` on `tbhbdev.panel`. Keep unknown languages plain. Mark removed lines with a minus and added lines with a plus. Strike only the removed span and underline only the inserted span. Keep alarm colors out of code.
+
+Use one background for additions, removals, and selection. Keep rows, gutters and changed spans on `tbhbdev.panel` without tint or row borders. Use `tbhbdev.text` for signs, span decorations and the selected line’s double gutter rule (15.15∶1 against the panel). Keep syntax colors on changed spans. On the panel, `tbhbdev.muted` gives 8.45∶1 contrast. Label the selected line in text.
+
+Tab to **Unified**, **Split**, context controls, **Show diff**, and **Load next block**. Press Enter or Space to activate each button. Expose the pressed mode and expansion state. Keep focus on the mode button when switching. After expansion or loading, focus the first revealed line and announce the range. At 320 CSS pixels, wrap controls before unified rows. Allow horizontal scrolling only inside the code pane. Let Tab reach the pane.
+
+| File state | What to show |
+|---|---|
+| Loading | Identify the file or comparison in progress. Keep the revision pair visible. |
+| Empty | Say “No changes” for equal endpoints. Keep an empty file in the tree with “Added empty file” or “Deleted empty file.” |
+| Read failure | Identify the failed file or block. Offer **Retry** at the same revisions. |
+| Unavailable revision | Identify the missing endpoint. Keep the recorded IDs and omit the comparison. |
+| Hidden context | Give the omitted line count and controls to expand from either edge or reveal all. Anchor the scroll position to the visible line. |
+| Large | Show the loaded range and total when known. Load the next block on request. Label any source cutoff. |
+| Generated | Collapse the body under a Generated label. Keep counts and **Show diff** available. |
+| Rename | Show both paths and any edits. For a pure move say “Content unchanged.” |
+| Binary | Show type and old and new sizes when known. Offer each available version. Omit line counts. |
+
+## Hear a change
+
+Expose one reading order in both modes. Read context once. Skip layout gaps and decorative signs. Announce the path, hunk position, side, line number, and full text. Identify the changed words in a paired edit. A reader might hear “Queue.ts, hunk 2 of 3. Removed, old line 18, return false. Added, new line 20, return true. Replaced false with true.” Keep line text available for character navigation.

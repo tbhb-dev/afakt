@@ -1,0 +1,6 @@
+.ov-build-list-row [data-field="build key"],
+.ov-build-list-row [data-field="part count"],
+.ov-build-list-row [data-field="attempt number"],
+.ov-build-list-row .ov-name {
+  font: var(--tbhbdev-text-code-medium);
+}

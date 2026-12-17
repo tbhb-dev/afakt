@@ -1,0 +1,49 @@
+import * as Stories from '../../patterns/plans-and-hierarchy.stories.tsx'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Planning/Plans and hierarchy" />
+
+# Plans and hierarchy
+
+Connect a plan’s intended outcome to work people can assign and verify.
+
+## Choose the parent
+
+| Level | Purpose | Show |
+| --- | --- | --- |
+| Initiative | Set an outcome | Owner and target measure |
+| Epic | Group related delivery under an initiative | Milestones and issue count |
+| Issue | Define an assignable result within an epic | Acceptance criteria and estimate |
+| Task | Track a step under an issue | Owner and completion |
+
+Create a child inline. Leave unassigned work in the backlog until someone chooses a parent. Show the path before a move. Prevent circular links and update counts for both parents on confirmation. Preserve cross-links separately from ownership.
+
+Show planned, in progress, blocked, and done against the same scope. Surface unfinished children before closing a parent. Treat lateness as Watch, never an alarm.
+
+## Across views
+
+File a statement as an issue in the [session](./?path=/docs/experiences-intent-session-workspace--docs). Attach the same issue to an epic. Follow its checks in the [factory index](./?path=/docs/experiences-factory-index-displays--docs) and link observed results back to the plan.
+
+## Components and access
+
+[Work table/list](./?path=/docs/components-work-table-list--docs) · [Disclosure](./?path=/docs/components-disclosure--docs) · [Side panel](./?path=/docs/components-side-panel--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Use Enter or Space on named child disclosures. Provide Move with a parent picker. Speak the new path and updated counts.
+
+**Phone.** Show the current parent first, then its children. Open ancestors in a sheet and return to the same child after a move.
+
+<Canvas of={Stories.UnassignedBacklog} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Ancestors} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MovePreview} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.CircularLink} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.UnfinishedChildren} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Completed} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ManyTasks} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.LinkedChecks} meta={Stories} story={{ inline: false, height: '80vh' }} />

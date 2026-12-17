@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './session-panel-entry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Alarm in the session panel on the web
+
+Respond to an abnormal condition that needs human action to avert harm.
+
+## Layout and action
+
+In the session aside, link cause before priority. Put responder beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Alarm permissions and anatomy](./?path=/docs/experiences-shared-model-alarm--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. Show priority and time left while active. Acknowledge records recognition without clearing the condition. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Alarm, cause, and state in that order. Read priority with its label.

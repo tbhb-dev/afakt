@@ -1,0 +1,50 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Spike" />
+
+# Spike
+
+Test a hypothesis through an experiment.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include hypothesis, experiment, investigator, result, and state.
+- Metadata includes trial revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Submit result** requires the investigator or delegated agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Keep the report and discard experimental code.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | informs |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | tests through |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | same issue identity |
+| [Feature](./?path=/docs/experiences-shared-model-feature--docs) | 0..1 | parent |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | 0..1 | parent |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | proposed, testing |
+| ✓ Ended | reported, abandoned |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | hypothesis, experiment, investigator | Open |
+| List row | hypothesis, experiment, result, trial revision | Open |
+| Detail | hypothesis, experiment, investigator, result, trial revision | Submit result |
+| Session panel entry | hypothesis, experiment, investigator, last update | Open in context |
+| Citation | hypothesis, ID, revision, trial revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-spike-card--docs), [List row](./?path=/docs/platforms-web-views-spike-list-row--docs), [Detail](./?path=/docs/platforms-web-views-spike-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-spike-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-spike-citation--docs).

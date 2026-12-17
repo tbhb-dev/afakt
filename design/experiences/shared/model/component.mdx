@@ -1,0 +1,52 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Component" />
+
+# Component
+
+Identify a unit with its own release.
+
+**Owning layer** [Products](./?path=/docs/experiences-products-products-layer--docs)
+
+## Attributes and actions
+
+- Core fields include name, manifest path, maintainer, version, and state.
+- Metadata includes manifest revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Update manifest** requires the maintainer role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Compare the manifest revision with the deployed artifact.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Product](./?path=/docs/experiences-shared-model-product--docs) | 0..many | Product contains this record |
+| [Repository](./?path=/docs/experiences-shared-model-repository--docs) | 1..many | uses source from |
+| [Chore](./?path=/docs/experiences-shared-model-chore--docs) | 0..many | Chore maintains this record |
+| [Release](./?path=/docs/experiences-shared-model-release--docs) | 0..many | Release versions this record |
+| [Flag](./?path=/docs/experiences-shared-model-flag--docs) | 0..many | Flag controls this record |
+| [Service level `objective`](./?path=/docs/experiences-shared-model-service-level-target--docs) | 0..many | Service level `objective` protects this record |
+| [Design](./?path=/docs/experiences-shared-model-design--docs) | 0..many | Design specifies this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | registered, supported |
+| ✓ Ended | withdrawn |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | name, manifest path, maintainer | Open |
+| List row | name, manifest path, version, manifest revision | Open |
+| Detail | name, manifest path, maintainer, version, manifest revision | Update manifest |
+| Session panel entry | name, manifest path, maintainer, last update | Open in context |
+| Citation | name, ID, revision, manifest revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-component-card--docs), [List row](./?path=/docs/platforms-web-views-component-list-row--docs), [Detail](./?path=/docs/platforms-web-views-component-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-component-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-component-citation--docs).

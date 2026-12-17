@@ -1,0 +1,29 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Insights/Insights" />
+
+# Insights
+
+Carry the product, period, and filters into each supporting observation. Use Insights to decide what to change after a period of work. Find the need in Intent and its due date in Planning. Check delivery in Factory and service history in Platform. Keep the time and source of each observation.
+
+## Choose a display
+
+| Question | Display | What to check |
+| --- | --- | --- |
+| What changed? | [Explore and query](./?path=/docs/experiences-insights-explore-and-query--docs) | Compare the same measure across periods or groups. |
+| What does this value mean? | [Metric detail](./?path=/docs/experiences-insights-metric-detail--docs) | Read the definition, target, trend, and counts together. |
+| Is the goal within reach? | [Objectives and key results](./?path=/docs/experiences-insights-objectives-and-key-results--docs) | Compare progress with the owner’s confidence and evidence. |
+| What was the decision last time? | [Reports and saved views](./?path=/docs/experiences-insights-reports-and-saved-views--docs) | Read a fixed report or run a saved query again. |
+| Which items explain the difference? | [Inspect contributors](./?path=/docs/experiences-insights-inspect-contributors--docs) | Check the records that contribute to each side. |
+
+Insights manages [metrics](./?path=/docs/experiences-shared-model-metric--docs), [objectives](./?path=/docs/experiences-shared-model-goal-and-key-results--docs), and [key results](./?path=/docs/experiences-shared-model-key-result--docs). **Metrics** opens Explore. **Goals** opens Objectives and key results. **Flow** opens the [queue review](./?path=/docs/experiences-insights-flow-measures--docs#read-the-queue). **Quality** opens [flow measures](./?path=/docs/experiences-insights-flow-measures--docs) at yield, rework, scrap, and deployment failures. **Usage** and **Cost** open the [account review](./?path=/docs/experiences-insights-model-usage-and-costs--docs) at consumption and unit costs respectively.
+
+Start a [dashboard](./?path=/docs/data-visualization-dashboards--docs) with the outcome and volume. Use [flow measures](./?path=/docs/experiences-insights-flow-measures--docs) to check for delays, repairs, and service failures. Compare that work with [usage and costs](./?path=/docs/experiences-insights-model-usage-and-costs--docs). The [cost review journey](./?path=/docs/experiences-insights-journeys-review-a-cost-increase--docs) shows how to check an increase.
+
+## Keep review separate from response
+
+Never show live alarms in Insights. Use only [historical markers](./?path=/docs/data-visualization-alarm-and-event-markers--docs). The dashboard alarm section, live banner, and [alarm updates during pause](./?path=/docs/data-visualization-interactivity--docs) don't apply here. Link to the affected workflow in [Factory](./?path=/docs/experiences-factory-factory-layer--docs) or the host or service display in [Platform](./?path=/docs/experiences-platform-platform-layer--docs) for current conditions and response. Keep the historical window on return.
+
+## Read every display
+
+Use only the dark theme with `tbhbdev.text` on `tbhbdev.panel`. Meet the [Web Content Accessibility Guidelines (WCAG) 2.2 AA contrast and keyboard rules](./?path=/docs/foundation-accessibility--docs). Show direction, confidence, and missing data in words. At narrow widths stack the question, scope, result, and evidence in that order. Keep all query and record actions available by keyboard through the [chart and table controls](./?path=/docs/data-visualization-interactivity--docs).

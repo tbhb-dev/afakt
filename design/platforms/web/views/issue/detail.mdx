@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './detail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Issue detail on the web
+
+Track one unit of work across planning and execution.
+
+## Layout and action
+
+Lead with title and state in the main region. Pair Status with assignee. Put Readiness and node ID in a description list before relationships and history. Place Submit for refinement after the evidence.
+
+Offer **Submit for refinement** under the [Issue permissions and anatomy](./?path=/docs/experiences-shared-model-issue--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For Backlog, show the next check. Include the result with Done. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Submit for refinement. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Issue, title, and state in that order. Read Status with its label.

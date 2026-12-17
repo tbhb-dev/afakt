@@ -1,0 +1,23 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/macOS/App shell and navigation" />
+
+# App shell and navigation
+
+Use a WindowGroup with a NavigationSplitView and value destinations. Title each window by scope and item. Group the resizable sidebar by task (`Monitor`, `Decide`, `Investigate`) and system (`Loops`, `Hosts`, `Sessions`). Include Factory and Active alarms. Mark the current destination, list every permitted option, explain temporary unavailability, and make long lists searchable. Let View hide or restore the sidebar. Use SwiftUI `TabView` for sibling attempts and hosts. Preserve selection and scroll position per tab.
+
+Pin the [factory strip](./?path=/docs/patterns-global-header-and-app-shell--docs) before scrolling content in the overview, work list, decision, and evidence views. Keep it pinned across tab changes. Keep Factory and Active alarms one action away even with the sidebar hidden. If a focused action and its ring can't fit below the strip, keep only Factory and the active count pinned and put the remaining fields first in scrolling content. Restore full pinning when it fits again.
+
+Use [On arrival](./?path=/docs/patterns-on-arrival--docs) for strip contents and what to show first in each view.
+
+## Window state
+
+Keep a private per-window route, sort, filters, selection, scroll anchor, focus, and draft. Restore them on Back within the session. Open deep links directly in scope after checking access. Restore only safe window geometry across launches. Never persist protected snapshots, drafts, or consent in scene restoration.
+
+See [sign-in](./?path=/docs/platforms-macos-mac-sign-in--docs) for access checks and [updates](./?path=/docs/platforms-macos-notifications-and-live-updates--docs) for changes to visible rows.
+
+## Review changes and inspect output
+
+Pass the review panes as `children` to `MacWindow`. Keep the changed files in the source list. Select a file to update the diff in the detail pane. Hiding the source list preserves the selection. Open the searchable run log in a separate window.
+
+Use `defaultAccount` to set the initial account state in the toolbar. Keep the account menu beside the time zone control in each window.

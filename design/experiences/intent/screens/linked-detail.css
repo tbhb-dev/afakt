@@ -1,0 +1,13 @@
+.flow-demo .btn.linked-record-row {
+  display: grid;
+  gap: var(--tbhbdev-space-8);
+  width: 100%;
+  white-space: normal;
+  text-align: start;
+  text-transform: none;
+  font: var(--tbhbdev-text-body-medium);
+}
+.flow-demo[data-phone-preview=true] dialog[open] {
+  width: var(--tbhbdev-width-lane);
+  margin-block-end: 0;
+}

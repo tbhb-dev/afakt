@@ -1,0 +1,71 @@
+.pl-screen {
+  overflow-wrap: anywhere;
+  font: var(--tbhbdev-text-body-medium);
+}
+.pl-screen h1 { margin-block: var(--tbhbdev-space-12); }
+.pl-screen h2 { margin: 0; }
+.pl-line .ov-environment-citation :is(code, [data-field="region"]) { white-space: nowrap; }
+.pl-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-8);
+}
+.pl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 42ch), 1fr));
+  gap: var(--tbhbdev-space-16);
+  align-items: start;
+  margin-top: var(--tbhbdev-space-24);
+}
+.pl-grid > section {
+  min-width: 0;
+  background: var(--tbhbdev-panel);
+  clip-path: var(--tbhbdev-clip-panel);
+  padding: var(--tbhbdev-space-16);
+  border-top: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-muted);
+}
+.pl-screen input, .pl-row {
+  width: 100%;
+  text-align: left;
+  padding: var(--tbhbdev-space-12);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  background: var(--tbhbdev-canvas);
+  clip-path: var(--tbhbdev-clip-control);
+}
+.pl-choice {
+  display: grid;
+  margin-top: var(--tbhbdev-space-8);
+}
+.pl-screen input { margin-top: var(--tbhbdev-space-8); border-color: var(--tbhbdev-muted); }
+.pl-row[aria-pressed=true] {
+  background: var(--tbhbdev-selected);
+}
+.pl-row .pl-line + .pl-line { margin-top: var(--tbhbdev-space-8); }
+.pl-screen dt, .pl-screen .tbhbdev-text-label-medium { color: var(--tbhbdev-muted); }
+.pl-screen dl > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18ch), 1fr));
+  gap: var(--tbhbdev-space-4);
+  padding-block: var(--tbhbdev-space-12);
+  border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+}
+.pl-screen dd, .pl-screen time {
+  margin: 0;
+  font: var(--tbhbdev-text-code-medium);
+  font-variant-numeric: tabular-nums;
+}
+.pl-count {
+  display: inline-block;
+  padding-inline: var(--tbhbdev-space-8);
+  font: var(--tbhbdev-text-code-medium);
+  font-weight: var(--tbhbdev-text-label-medium-weight);
+  font-variant-numeric: tabular-nums;
+  color: var(--tbhbdev-text);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-muted);
+}
+.pl-count[data-zero=true] {
+  color: var(--tbhbdev-muted);
+  border-color: var(--tbhbdev-line);
+}

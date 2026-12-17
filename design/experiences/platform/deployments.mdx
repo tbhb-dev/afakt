@@ -1,0 +1,62 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Platform/Deployments" />
+
+# Deployments
+
+## When to use
+
+Use this display for version changes and rollout gates. Inspect ongoing service limits in [health and capacity](./?path=/docs/experiences-platform-health-and-capacity--docs). Open a component from the [resource console](./?path=/docs/experiences-platform-resource-console--docs). Compare the requested version with the one each target reports. Keep the environment visible during every action.
+
+## Follow a promotion
+
+A release publishes an image digest for each component. The promoter signs the `dqt` (test) lock, which pairs each digest with a source commit. Show the lock serial, signer, and signing time. Each host agent reports the digest it applied and the result of its version check.
+
+The bake time is the period that every component must keep passing its checks. Show the time left and identify each component that blocks promotion. Once all components pass for the full period, the promoter signs the `prd` (production) lock with the same digests. Record the actor and time for each event. Keep future steps pending until they occur.
+
+For a rollback, show the new production lock serial and the previous digest it restores. Confirm the applied digest from the host report.
+
+## Trace the rollout
+
+Link the passing commit to the manifest revision that maps build targets to components. Give each affected deployable component its own workflow link. Show the artifact digest so operators can verify that deployment and release use the same build.
+
+| Display | Evidence |
+| --- | --- |
+| Deployment list | Component, environment, requested version, running versions, stage, and start time |
+| Stage history | Target group, start and end times, actor, result, and next gate |
+| Target list | Host, observed digest, last report, and failure reason |
+| Gate detail | Measure, window, limit, actual value, and policy decision |
+
+Show mixed versions as counts by digest. If eight targets report the new version, one reports the old version, and one has no sample, show all three groups. Keep the last target unknown until it reports.
+
+## Review a gate
+
+Link new environments and manifest changes that add a deployment or widen a gate to [approval](./?path=/docs/experiences-platform-settings-and-access--docs). Show the exact scope change. A narrower gate can proceed without that approval.
+
+Between stages compare the [rate at which the service spends its error budget](./?path=/docs/experiences-platform-health-and-capacity--docs) with the gate limit. Treat missing evidence as unknown. Display the workflow’s decision and link to the sample that drove it. A hold stops advancement. Identify who or what can release it.
+
+## Preview a rollout
+
+Select **Dry run** before a manifest or gate edit. Require the same preview for promotion, stage advancement, hold release, and manual rollback. Compare current and proposed digests, target groups, stage order, gate outcomes, and required approvals. Check policy and artifact availability. Block advancement on missing gate evidence. Record the plan, operator, hold reason, attempt and observed target results in a durable change record.
+
+Open **Undo** on the record to preview a new revision of the manifest or gate. Reapply a hold to stop further advancement. This leaves completed stages intact. For targets already changed, preview rollback to the last known good digest. Reversing a rollback requires a new gated deployment. Warn before confirmation when a migration prevents reversal and link the forward repair plan.
+
+## Verify recovery
+
+When a gate trips, show automatic rollback as a separate attempt linked to the failed stage. Identify the last known good digest. Keep both attempts visible while targets converge. If recovery fails, show remaining targets and the response guide.
+
+Check the observed versions and service health before reporting recovery. Link the rollout event to observation and any follow-up fault. Rollback changes the deployed artifact. A source fix goes through a new commit.
+
+## States
+
+Show Loading for stage history. Distinguish “No deployments yet” from zero matches. Offer Retry after a read failure. Mark stale reports Unknown. Explain denied history separately from read-only monitoring. Verify a hold against workflow state and a plan edit against the active revision.
+
+Track [changes](./?path=/docs/experiences-platform-platform-layer--docs#change-records) from Submitting through Accepted and Executing to Verified or, after reversal, Undone.
+
+## Components and access
+
+[Work table](./?path=/docs/components-work-table-list--docs) · [Status chip](./?path=/docs/components-status-chip--docs) · [Range indicator](./?path=/docs/components-range-indicator--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Decide](./?path=/docs/components-decide--docs)
+
+**Keyboard and speech.** Tab from component to stage to the evidence for each gate. Continue to Dry run and then to the release control. Read each digest with its count and the unknown count separately. Read burn rate, window, limit, and decision together. Announce stage transitions once without moving focus.
+
+**Phone.** Lead with the held or failed stage, environment, and version counts. Stack expected and observed digests per target. Keep gate evidence before release or rollback controls.

@@ -1,0 +1,36 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Run list row on the web
+
+Inspect one agent execution from a brief.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Use job kind as the row header. Align stage, output, and run key under column headers. Stack labeled cells in that order on narrow screens.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open** under the [Run permissions and anatomy](./?path=/docs/experiences-shared-model-run--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For start, show the next check. Include the result with ended. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Selected} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+<Canvas of={Stories.Fault} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Run, job kind, and state in that order. Read stage with its label.

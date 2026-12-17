@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Defect list row on the web
+
+Show where behavior broke a promise.
+
+## Layout and action
+
+Use summary as the row header. Align broken contract, reproduction steps, and observed version under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Defect permissions and anatomy](./?path=/docs/experiences-shared-model-defect--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For unverified, show the next check. Include the result with fixed. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Defect, summary, and state in that order. Read broken contract with its label.

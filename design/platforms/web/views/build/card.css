@@ -1,0 +1,4 @@
+.ov-build-card [data-field="build key"],
+.ov-build-card .ov-name {
+  font: var(--tbhbdev-text-code-medium);
+}

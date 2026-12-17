@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Approval list row on the web
+
+Decide whether an exact proposed act may proceed.
+
+## Layout and action
+
+Use act as the row header. Align target, digest, and expiry under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Approval permissions and anatomy](./?path=/docs/experiences-shared-model-approval--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For a pending decision, show the next check. Include the result with approved. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Approval, act, and state in that order. Read target with its label.

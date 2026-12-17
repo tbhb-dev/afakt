@@ -1,0 +1,34 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './citation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Run citation on the web
+
+Inspect one agent execution from a brief.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Link the job kind with the record ID and revision. Include run key in the reference. Wrap long identifiers without truncating the copy value.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open cited revision** under the [Run permissions and anatomy](./?path=/docs/experiences-shared-model-run--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.MissingRevision} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+<Canvas of={Stories.Fault} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Run, job kind, and recorded state in that order. Read run key with its label.

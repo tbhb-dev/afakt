@@ -1,0 +1,88 @@
+.mac, .mac-auth {
+  --mac-rule: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  margin: auto;
+  overflow-wrap: anywhere;
+  font: var(--tbhbdev-text-body-medium);
+}
+.mac[data-size=compact] { max-width: var(--tbhbdev-width-pane); }
+.mac[data-size=regular] { max-width: var(--tbhbdev-width-triple); }
+.mac .shell[data-compact] { display: flex; flex-direction: column; border-inline: var(--mac-rule); }
+.mac .shell > :is(nav, .strip), .mac .shell > header > .reticle { display: none; }
+.mac .shell > header { flex-wrap: wrap; }
+.mac .shell main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  padding: 0;
+}
+.mac-bar { padding: var(--tbhbdev-space-8); background: var(--tbhbdev-panel); }
+.mac-bar strong { margin-right: auto; font: var(--tbhbdev-text-code-medium); }
+.mac .strip { gap: var(--tbhbdev-space-4) var(--tbhbdev-space-12); padding: var(--tbhbdev-space-8); }
+.mac .strip button, .mac-source button { min-height: var(--tbhbdev-target-pointer); }
+.mac-scroll { position: relative; overflow: auto; flex: 1; min-height: var(--tbhbdev-width-label); }
+.mac-panes, .mac-split { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.mac-panes { min-height: 100%; }
+.mac-source {
+  flex: 1 1 var(--tbhbdev-width-label);
+  align-self: stretch;
+  background: var(--tbhbdev-panel);
+  border-right: var(--mac-rule);
+  padding: var(--tbhbdev-space-16);
+}
+.mac-source button {
+  width: 100%;
+  text-align: left;
+  padding: var(--tbhbdev-space-8);
+  clip-path: var(--tbhbdev-clip-control);
+}
+.mac-source section { margin-bottom: var(--tbhbdev-space-16); }
+.mac [aria-current=page], .mac [aria-pressed=true] {
+  background: var(--tbhbdev-selected);
+  box-shadow: inset var(--tbhbdev-border-width-urgent) 0 var(--tbhbdev-selection-mark);
+}
+.mac-body { flex: 6 1 var(--tbhbdev-width-pane); padding: var(--tbhbdev-space-16); min-width: 0; }
+.mac-split, .mac-list, .mac-detail, .mac-panel, .mac-body { gap: var(--tbhbdev-space-16); }
+.mac-list, .mac-detail, .mac-panel, .mac-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.mac-list, .mac-split > aside { flex: 1 1 var(--tbhbdev-width-lane); min-width: 0; }
+.mac-detail { flex: 2 1 calc(2 * var(--tbhbdev-width-lane)); min-width: 0; }
+.mac-detail .designed { width: 100%; margin: 0; }
+.mac-detail .pair { display: grid; grid-template-columns: minmax(0, 1fr); }
+.mac-panel {
+  background: var(--tbhbdev-panel);
+  border: var(--mac-rule);
+  padding: var(--tbhbdev-space-16);
+  clip-path: var(--tbhbdev-clip-panel);
+}
+.mac-panel :is(h1,h2,p,.eyebrow) { margin: 0; }
+.mac-panel h1 { font: var(--tbhbdev-text-title-small); }
+.mac-panel h2 { font: var(--tbhbdev-text-heading-small); }
+.mac-panel hr { width: 100%; border: 0; border-top: var(--mac-rule); }
+.mac-panel :is(time,kbd) { font: var(--tbhbdev-text-code-small); }
+.mac-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tbhbdev-space-12);
+  border-top: var(--mac-rule);
+  padding-block: var(--tbhbdev-space-4);
+}
+.mac-line > :first-child { margin-right: auto; }
+.mac-line[data-state=Unknown] { border: var(--tbhbdev-border-width-rule) dashed var(--tbhbdev-muted); padding: var(--tbhbdev-space-8); }
+.mac-menu {
+  position: absolute;
+  z-index: 1;
+  inset: var(--tbhbdev-space-8) var(--tbhbdev-space-8) auto auto;
+  width: min(var(--tbhbdev-width-pane), calc(100% - var(--tbhbdev-space-16)));
+  border-color: var(--tbhbdev-edge);
+  background: var(--tbhbdev-fill);
+}
+.mac input { background: var(--tbhbdev-canvas); border: var(--mac-rule); padding: var(--tbhbdev-space-8); min-width: 0; }
+.mac-auth { min-height: 100dvh; display: grid; place-items: center; padding: var(--tbhbdev-space-16); background: var(--tbhbdev-grid-dots); }
+.mac-auth section { max-width: var(--tbhbdev-width-pane); padding: var(--tbhbdev-space-32); }
+.mac-auth code { font: var(--tbhbdev-text-title-large); font-family: var(--tbhbdev-text-code-medium-family); }
+.mac[data-page=shell] .mac-split > aside { flex-basis: var(--tbhbdev-width-label); }
+.mac[data-page=shell] .mac-detail { flex-basis: calc(2 * var(--tbhbdev-width-label)); }
+.mac .tabs { flex-wrap: wrap; }
+.mac .mac-panel [data-state=Watch] { color: var(--tbhbdev-watch); }
+.mac .mac-panel [data-state=Decision] { color: var(--tbhbdev-decision); }

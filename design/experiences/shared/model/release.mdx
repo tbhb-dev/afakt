@@ -1,0 +1,49 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Release" />
+
+# Release
+
+Follow one component version through distribution.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include version, destination results, publisher, artifact digest, and state.
+- Metadata includes tag time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Retry distribution** requires the publisher role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Keep public destinations visible. Retry only missing destinations for the same digest.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Milestone](./?path=/docs/experiences-shared-model-milestone--docs) | 0..many | Milestone targets this record |
+| [Component](./?path=/docs/experiences-shared-model-component--docs) | 1 | versions |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 0..many | includes |
+| [Deployment](./?path=/docs/experiences-shared-model-deployment--docs) | 0..many | Deployment installs this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | preparing, publishing, verifying |
+| ✓ Ended | verified, withdrawn |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | version, destination results, publisher | Open |
+| List row | version, destination results, artifact digest, tag time | Open |
+| Detail | version, destination results, publisher, artifact digest, tag time | Retry distribution |
+| Session panel entry | version, destination results, publisher, last update | Open in context |
+| Citation | version, ID, revision, tag time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-release-card--docs), [List row](./?path=/docs/platforms-web-views-release-list-row--docs), [Detail](./?path=/docs/platforms-web-views-release-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-release-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-release-citation--docs).

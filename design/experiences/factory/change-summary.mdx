@@ -1,0 +1,27 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Factory/Change summary" />
+
+# Change summary
+
+At L3 item detail, open **Changes** on a pull request, commit, or agent run in the Intent session’s Linked panel. Show repository, base, and head before the totals. **Open on GitHub** opens the files in the pull request, commit, or matching comparison. For unpublished edits label the link with the base commit and identify the local snapshot.
+
+## Count the difference once
+
+Use the merge base and head for a pull request, a commit’s selected parent and commit, or the run’s starting and ending snapshots. Show the parent for a merge. Count the net difference between endpoints. Repeated edits to one file count once.
+
+Count distinct files and affected areas. Report additions and deletions in lines. Group by repository area when known and otherwise by top-level folder. Count a move under its destination and identify the source area. Keep binary files in the file total. State how many files lack line data. Label partial totals and distinguish an empty comparison from unavailable data.
+
+## Choose what to read
+
+A summary might read “Billing and tests · 4 files · 31 lines added · 9 deleted.” Put a neutral **Risk** mark beside the affected area with a specific reason such as “Billing schema changes” and its rule or reviewer. Show “Risk unknown” when the assessment has yet to run. Size alone can't establish risk.
+
+Select an area to filter the files. Keep item totals visible and label the subset count. Select a file or risk location to open the [diff](./?path=/docs/experiences-factory-diff-viewer--docs) at L4. Back restores the filter and focused row.
+
+## Filter and open files
+
+Tab to the area selector. Use arrow keys to choose an area or **All areas**. Tab through file and risk links and press Enter to inspect a location. Keep the risk reason visible even when there is no location to open.
+
+Read the full totals first with units. State which counts are missing. Announce filter changes politely. A reader might hear “Billing, showing 2 of 4 files.” Read each area with **Risk**, its reason and source, or **Risk unknown** when applicable. Name file links by path and change type.
+
+At 320 CSS pixels, stack totals, selector, and area groups. Wrap paths before line counts and risk details. Show “Loading changes” until the comparison arrives. Show “No changes” for equal endpoints and “No files in this area” for an empty subset. On read failure, identify the unavailable comparison and offer **Retry** with the same endpoints and filter.

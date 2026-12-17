@@ -1,0 +1,27 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Factory/Commit history" />
+
+# Commit history
+
+Choose **Commits** on the item in the Intent session’s Linked panel. At L3 item detail, show the repository, branch, and current head first. **Open on GitHub** opens the commit list. Select a row for L4 evidence, where the link opens that commit. If GitHub no longer serves a commit after a force push, keep the link to the list of commits for the item and explain that the recorded revision is unavailable there.
+
+## Locate the decision
+
+List newest commits first with subject, author, time, and a unique short ID. Mark **Current head** in text. Provide the full ID for reading and copying. Show parents and a [change summary](./?path=/docs/experiences-factory-change-summary--docs) for the selected commit. Select a parent to inspect the [diff](./?path=/docs/experiences-factory-diff-viewer--docs).
+
+Attach each verdict to its recorded head with the reviewer or check, outcome, attempt, and time. Match full IDs within the repository. When a check tests a temporary merge commit, show that ID alongside the proposed head and base. Require an explicit association before crediting the result to that pair.
+
+## New revisions
+
+If a review accepted head A and the branch advances to B, keep “Accepted on A” beside A. Show “Awaiting review on B” until a verdict covers B. Link to [checks](./?path=/docs/experiences-factory-checks-and-logs--docs) for B. Keep A accessible as earlier evidence even if a force push removes it from the branch. Label unavailable content and show its recorded ID.
+
+Announce a new head without moving focus or changing the open comparison. Offer **View current head**. Back returns to the same commit and verdict.
+
+## Inspect a revision
+
+Tab through commit links and press Enter to open the selected revision. Focus its heading. Tab to **Copy full ID** and press Space or Enter. Announce success after the copy completes. Give each merge parent a link with its position and ID. Enter opens that comparison. Tab to **View current head** and press Enter to focus the current row.
+
+Read each subject, author, time, short ID, and head status together. Label the full ID separately in detail. Read each verdict with its revision, source, attempt and time, including “Accepted on A” or “Awaiting review on B.” Announce “Removed from branch” for a displaced commit and “Content unavailable” with the recorded ID if the source no longer serves it.
+
+At 320 CSS pixels, stack the subject, metadata, and attached verdicts. Wrap full IDs without changing the copied value. Put each parent on its own line. Show “Loading commits” during the first read and “No commits” only for a confirmed empty history. On failure, identify the list or revision that failed to load and offer **Retry** without losing the selected parent.

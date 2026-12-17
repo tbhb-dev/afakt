@@ -1,0 +1,73 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './typography.stories.tsx'
+import * as Typography2Stories from './typography2.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Typography
+
+Choose a role before setting a size. An identifier should remain recognizable when copied from a dense row into a conversation or article. Keep document heading levels independent of visual size.
+
+<Canvas of={Stories.CharacterSet} />
+
+<Canvas of={Typography2Stories.TypographyInContext} meta={Typography2Stories} />
+
+## Choose a family
+
+Choose title for the page, heading for groups, and body for continuous reading. Label covers short keys and captions at the same legible floor. Code preserves exact strings. Data aligns changing values independently of nearby text. A separate display family would compete with the primary fact. Limit each group to one large title or metric.
+
+The table gives default CSS pixels at a 16 pixel root. Keep the browser root unchanged. Each style exposes size, leading, weight, tracking, and family. Read the size alone from `tbhbdev.text.body.medium.size`. Apply the complete style to a line of text. Read paired weights in theme order. For sci-fi, Sans means `Chivo` and Mono means `Chivo Mono`.
+
+| Style | Sci-fi size / line | Cockpit size / line | Weight | Tracking | Face | Use |
+| --- | --- | --- | --- | --- | --- | --- |
+| `tbhbdev.text.title.large` | 32 / 40 | 26 / 34 | 700 / 600 | normal | Sans | Wide page title |
+| `tbhbdev.text.title.small` | 26 / 32 | 22 / 30 | 600 | normal | Sans | Narrow page title |
+| `tbhbdev.text.heading.medium` | 22 / 28 | 18 / 24 | 600 | normal | Sans | Section |
+| `tbhbdev.text.heading.small` | 18 / 24 | 15 / 20 | 600 | normal | Sans | Group |
+| `tbhbdev.text.body.large` | 18 / 28 | 15 / 24 | 400 | normal | Sans | Article or visitor copy |
+| `tbhbdev.text.body.medium` | 16 / 24 | 13 / 18 | 400 | normal | Sans | Message, form, or card |
+| `tbhbdev.text.label.medium` | 14 / 20 | 12 / 16 | 600 | normal | Sans | Action or column heading |
+| `tbhbdev.text.label.small` | 14 / 20 | 12 / 16 | 400 / 500 | normal | Sans | Short field or axis label |
+| `tbhbdev.text.code.medium` | 16 / 24 | 13 / 18 | 400 | normal | Mono | Sustained review |
+| `tbhbdev.text.code.small` | 14 / 20 | 12 / 16 | 400 | normal | Mono | Identifier or log |
+| `tbhbdev.text.data.large` | 22 / 28 | 18 / 24 | 600 | normal | Mono | Primary metric |
+| `tbhbdev.text.data.medium` | 16 / 24 | 12 / 16 | 400 | normal | Mono | Measure beside prose |
+| `tbhbdev.text.data.small` | 14 / 20 | 12 / 16 | 400 | normal | Mono | Numeric column |
+
+## Derive the steps
+
+Both sci-fi faces have a lowercase height of 0.511 em and a capital height of 0.686 em. At 14 pixels a lowercase x reaches 7.2 pixels in either face. Both label steps share a line so emphasis changes weight without shifting adjacent rows. A jump from 400 to 600 marks emphasis without filling small counters. Reserve 700 for the largest title.
+
+<Canvas of={Stories.TypeScale} />
+
+Start at one rem. Move an eighth of a rem either way for scanning and reading. A 20 pixel line at 1.4 times the size fits 14 whole pixels. Above 18, multiply each size by 1.2 and round to the nearest even pixel. Stop at 32 to leave room for evidence. Round line heights up to the next four pixel step after multiplying by 1.4 for scanning, 1.5 for reading or 1.2 for headings and titles. Divide line height by size for relative leading. This gives 24 for an 18 pixel heading and 28 for prose at the same size.
+
+## Cockpit typography
+
+Use `IBM Plex Sans` for prose and headings. Set small labels at 500 and stronger labels at 600. Use `IBM Plex Mono` with tabular figures for identifiers, times, counts, and durations. Both families support 400, 500, and 600. Set the largest title at 600.
+
+Both faces measure 0.516 em for a lowercase x and 0.698 em for a capital H. At arm’s length, allow six pixels for the lowercase x in a short label or value. Divide by 0.516 and round up to 12. Keep measures beside prose on the same 12 pixel size and 16 pixel line as table values so the same number takes the same width in both places. Add one pixel for running text and code review so the x approaches seven pixels. Add two more for sustained reading. Start group headings at that same 15 pixel size. Multiply by 1.2 and round to even pixels for sections, primary metrics, and titles. Stop after two title sizes to leave room for evidence.
+
+Allow 1.3 em for font ascent and descent. Round up to the next even pixel for a tight line that splits evenly around its center. Allow 1.5 em for article text. Keep both label weights on the same line and use normal tracking in both themes.
+
+## Compact labels
+
+Use sentence case and normal tracking for both label sizes in both themes. Set actions and column headings at weight 600. Write field and axis labels in sentence case too. Let long labels wrap. Match the accessible name to the visible label.
+
+Use sentence case for states and alarms, such as “Go” and “Caution”. Show alarm severity with color, shape, and text.
+
+Reserve uppercase for short fixed codes, such as a two-letter category tag. Type the code in capitals. Never transform its case. Keep the original case of prose, identifiers, and units.
+
+<Canvas of={Stories.MatchingHeights} />
+
+## Check the reading task
+
+Use standard body text for Products catalogs, Intent messages, and Platform forms. Give Planning cards small headings. Use compact code in Factory logs, data on Insights plots and large body text in Knowledge articles. Keep chat within 60ch and articles within 68ch. Check for about ten to twelve words per line with real translations.
+
+<Canvas of={Stories.Legibility} />
+
+Keep exact keys in mono with ligatures off. `Chivo Mono` has no slashed zero. Use lining tabular figures for data. Align numbers to the right and give units their own column. Separate a muted count label from its framed mono cell. Mute zero and give a nonzero count full text contrast.
+
+<Canvas of={Stories.Figures} />
+
+Check `Il1 O0 rn m 5S 8B` at normal size and 200% with both faces and fallback fonts. Swap ones and eights. Reject shifting decimals, clipped accents, or ambiguous keys. Keep native text scaling on phones and desktops. Let terminal readers choose their font.

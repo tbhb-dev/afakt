@@ -1,0 +1,11 @@
+.intent-screen :is(.stack, .row, .reticle, .pairing > *) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.intent-screen .row {
+  flex-wrap: wrap;
+}
+.flow-demo.intent-screen .stream:not(.session-chat .stream) {
+  max-height: none;
+  overflow: visible;
+}

@@ -1,0 +1,23 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/iOS/Layout and size classes" />
+
+# Layout and size classes
+
+Use one column at 390 × 844 points. Set side gutters to `tbhbdev.space.16`, gaps between related facts to `tbhbdev.space.4` and gaps between groups to `tbhbdev.space.16`. Align tabular counts. Pair short facts only while both fit. Stack before truncating a label. Only raw diffs scroll horizontally.
+
+## Keep the selection across widths
+
+In a compact `NavigationStack`, push detail by ID. Put history below it. One Back returns to the selector. Use `NavigationSplitView` for previews and detail when the selector and proof both fit at the current text size. Put history beside or below detail. Check fit again after rotation, keyboard changes, and window resizing. Back restores selection, scroll position, focus, filters, and draft within the authorized session.
+
+## Adapt the shared components
+
+| Component | SwiftUI control |
+| --- | --- |
+| Range indicator and trend line | Custom Swift Charts views following the [range](./?path=/docs/components-range-indicator--docs) and [trend](./?path=/docs/components-sparkline--docs) rules. Wrap plots below values on phones. |
+| [Work table/list](./?path=/docs/components-work-table-list--docs) | Use `List`, `NavigationLink` and a sort `Picker` with direction. Switch to `Table` only when columns fit. |
+| [Side panel](./?path=/docs/components-side-panel--docs) | Use the detail column of `NavigationSplitView` or push a destination in `NavigationStack`. |
+| [Evidence card](./?path=/docs/components-evidence-card--docs) | Use a flat bordered group with `tbhbdev.space.16` padding and `tbhbdev.shape.chamfer.panel` corners. |
+| [Disclosure](./?path=/docs/components-disclosure--docs) | Use `DisclosureGroup` for past attempts, raw output, and dated chart values. |
+
+Use [measure placement and coverage](./?path=/docs/foundation-data-visualization--docs) for rates and [continuity](./?path=/docs/patterns-continuity--docs) for capacity and missing observations. Run the [screen checks](./?path=/docs/platforms-ios-test-the-app-on-ios--docs) for missing targets, outliers, and gaps.

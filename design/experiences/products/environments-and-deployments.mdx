@@ -1,0 +1,39 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Products/Product environments and deployments" />
+
+# Product environments and deployments
+
+Start with production. Group [environments](./?path=/docs/experiences-shared-model-environment--docs) by tier and region under the [product](./?path=/docs/experiences-products-product-home--docs). Link each name to its [Platform environment](./?path=/docs/experiences-platform-platform-layer--docs) at `/platform/environment/{id}`. Identify the operator and audience. Give a temporary preview its lease expiry and [pull request](./?path=/docs/experiences-factory-change-summary--docs).
+
+## Spot a stale component
+
+Compare the release digest with the signed environment lock, then compare the lock with the digest each host reports. A passing version check can still describe an older release. Mark a component stale when the test lock misses its release. Show the locked version beside the new one.
+
+While the test release completes its checks, label the previous production version as awaiting promotion. Identify an intentional rollback separately. Open [Deployments](./?path=/docs/experiences-platform-deployments--docs) to trace each signature and host report.
+
+## Compare what runs
+
+Use a row per component and environment. Show the requested version and digest, observed groups by digest, last report, rollout stage, and [health](./?path=/docs/experiences-products-product-health-and-service-levels--docs). A digest identifies the exact artifact. Link each known digest to its [release](./?path=/docs/experiences-products-releases-and-versions--docs) or preview build.
+
+| Example for a search component | Request | Target reports | Conclusion |
+| --- | --- | --- | --- |
+| Production east | 2.4 | Six on 2.4, three on 2.3, one silent | Mixed, one unknown |
+| Production west | 2.3 | All ten on 2.3 | Matches request |
+| Test | 2.4 | No fresh reports | Unknown |
+
+Count each target once using its latest fresh report. Keep stale observations with their age outside current totals. Display “No targets” only when the inventory confirms an empty set. If inventory fails, mark coverage unknown. Never infer traffic share from host counts.
+
+## Inspect a difference
+
+Expand a group to see host names, exact digests, observation times, and failure reasons. Open the [host](./?path=/docs/experiences-platform-resource-console--docs) for capacity or the [Platform deployment](./?path=/docs/experiences-platform-deployments--docs) for stage history, policy checks, and rollback. Preserve the selected group on return.
+
+Compare regions for the same component and release over a common window in [Insights](./?path=/docs/experiences-insights-inspect-contributors--docs). Stop the comparison if either sample expires. Keep both selections through refresh. After a rollback, show the new request immediately and wait for fresh reports before claiming recovery.
+
+## Inspect by keyboard or phone
+
+Tab through environment links and component rows in table order. Use the environment and component as row headers. Enter or Space toggles a digest group. Expose its expanded state and keep focus on the button. Tab into host links. Read the requested digest before observed digests, target counts, Mixed status, unknown count, and stale ages. After rollback announce the changed request and then the fresh result separately.
+
+Select two labeled region checkboxes with Space and activate Compare to open Insights. At 320 CSS pixels, stack regions under the common window. Repeat the region and component before each request and observation. Wrap full digests and stack host details under their group.
+
+Apply the [shared states](./?path=/docs/experiences-products-products-layer--docs#reading-and-access) separately to environments and hosts. Show Loading, a read error with Retry, or Restricted on denial. Hide denied names and counts. Show “No environments” only after a complete empty read.

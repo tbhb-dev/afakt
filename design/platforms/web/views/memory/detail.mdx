@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './detail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Memory detail on the web
+
+Inspect context an agent may reuse.
+
+## Layout and action
+
+Lead with summary and state in the main region. Pair source with sponsor. Put retention limit and capture time in a description list before relationships and history. Place Remove from recall after the evidence.
+
+Offer **Remove from recall** under the [Memory permissions and anatomy](./?path=/docs/experiences-shared-model-memory--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with expired. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Remove from recall. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Memory, summary, and state in that order. Read source with its label.

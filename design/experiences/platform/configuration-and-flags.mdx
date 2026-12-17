@@ -1,0 +1,42 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Platform/Configuration and flags" />
+
+# Configuration and flags
+
+## When to use
+
+Use this display for live overrides. Change build inputs through [deployments](./?path=/docs/experiences-platform-deployments--docs). Inspect the value a runner actually uses before editing a key. Keep each environment separate. Link secrets, startup inputs, schema, and hard safety limits to their deployment records. Exclude them from live edits.
+
+## Read the effective value
+
+Show key, type, owner, default, overrides, and current revision. For a flag, select a sample context and show the matching rule, variant, and reason. Distinguish a fallback from an explicit off value. Omit sensitive context fields.
+
+Compare the published revision with each runner’s last applied revision and time. Mark a cached snapshot stale during a store outage. A disconnected runner can miss a hold. Once a runner sees a newer revision, it blocks new work until it applies that revision. Show local refusals even after all runners catch up.
+
+## Change a value
+
+1. Use the [edit form](./?path=/docs/patterns-forms--docs) to choose the environment and scope. Enter the proposed value, reason, and expiry for a temporary hold.
+2. Select **Dry run** against the current revision. Show validation errors beside each field. Compare old and proposed values for matching and unaffected sample contexts. List affected runners and any policy blocks. Publish nothing.
+3. Invalidate the preview if the inputs change. **Apply** must check permission and revision again. If another edit won, show its diff and require a fresh preview.
+4. Link the result to a durable change record with actor, reason, scope, time, expiry, field diff, and old and new revisions. Track adoption separately. If the reply never arrives, look up the change identifier before retrying.
+
+## Undo a change
+
+Open **Undo** from the change record in the key’s revision history. Preview the inverse against the latest revision. Refuse fields that changed again or whose restoration has expired or lost permission. Offer a fresh edit for conflicts. On success, append a revision linked to the original change.
+
+Undoing a twelve-hour account hold removes only that hold. If a later quota refusal still blocks launches, show “Hold removed” and “Blocked by quota” together. Work that already started continues.
+
+## States
+
+Show Loading while fetching keys. Distinguish an empty environment from zero matches with Clear filters. If the read fails, offer Retry. Block Apply on stale data. Explain denied reads separately from read-only access. Show the number of runners still behind. Verify adoption only when every affected runner reports the revision.
+
+Track [changes](./?path=/docs/experiences-platform-platform-layer--docs#change-records) from Submitting through Accepted and Executing to Verified or, after reversal, Undone.
+
+## Components and access
+
+[Work table](./?path=/docs/components-work-table-list--docs) · [Status chip](./?path=/docs/components-status-chip--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Decide](./?path=/docs/components-decide--docs)
+
+**Keyboard and speech.** Tab from scope and fields to Dry run and activate it. Focus the first invalid field or the preview heading. Read key, previous value, proposed value, and affected count before Apply. Announce the receipt and undo deadline once. Reach Undo by keyboard from the revision link.
+
+**Phone.** Keep environment and key before the editor. Stack old and proposed values by field, then policy results and Apply. Show lagging runners first below the receipt.

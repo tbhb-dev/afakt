@@ -1,0 +1,52 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Host" />
+
+# Host
+
+Check machine availability before placing work.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include name, capacity, operator, last sample, and state.
+- Metadata includes machine class, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Drain host** requires the operator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Compare free slots with requests and show current leases before draining.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Change](./?path=/docs/experiences-shared-model-change--docs) | 0..many | Change targets this record |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | Run executes on this record |
+| [Alarm](./?path=/docs/experiences-shared-model-alarm--docs) | 0..many | Alarm reports on this record |
+| [Environment](./?path=/docs/experiences-shared-model-environment--docs) | 0..many | Environment includes this record |
+| [Deployment](./?path=/docs/experiences-shared-model-deployment--docs) | 0..many | Deployment reaches this record |
+| [Account](./?path=/docs/experiences-shared-model-account--docs) | 0..many | uses |
+| [Configuration](./?path=/docs/experiences-shared-model-configuration--docs) | 0..many | loads |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | available, leased, draining |
+| ✓ Ended | retired |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | name, capacity, operator | Open |
+| List row | name, capacity, last sample, machine class | Open |
+| Detail | name, capacity, operator, last sample, machine class | Drain host |
+| Session panel entry | name, capacity, operator, last update | Open in context |
+| Citation | name, ID, revision, machine class | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-host-card--docs), [List row](./?path=/docs/platforms-web-views-host-list-row--docs), [Detail](./?path=/docs/platforms-web-views-host-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-host-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-host-citation--docs).

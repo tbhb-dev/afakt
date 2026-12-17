@@ -1,0 +1,48 @@
+import { DropdownMenu as R } from 'radix-ui'
+import React from 'react'
+import { DropdownMenu } from './dropdown-menu'
+import { issues } from '../_lib/fixtures'
+import { interaction } from '../_lib/interaction'
+export default {
+  title: 'Components/Dropdown Menu',
+  tags: ['autodocs'],
+  component: DropdownMenu,
+  parameters: {
+    layout: 'centered',
+    docs: {
+      story: { inline: false, height: 340 },
+      description: {
+        component:
+          'Enter or Space opens the menu. Use arrows to navigate, Enter to choose and Escape to close.',
+      },
+    },
+  },
+}
+const Example = (
+  props: Omit<React.ComponentProps<typeof DropdownMenu>, 'label' | 'children'>,
+) => (
+  <DropdownMenu label={issues[0].id} {...props}>
+    <span className="reticle"><R.Item className="rx-item">Assign to {issues[1].assignee}</R.Item></span>
+    <span className="reticle">
+      <R.CheckboxItem className="rx-item" defaultChecked>
+        <R.ItemIndicator>✓ </R.ItemIndicator>Watch issue
+      </R.CheckboxItem>
+    </span>
+    <span className="reticle">
+      <R.Item disabled className="rx-item">
+        Archive issue
+      </R.Item>
+    </span>
+  </DropdownMenu>
+)
+export const Default = () => <Example />
+export const Open = () => <Example defaultOpen />
+export const Disabled = () => <Example disabled />
+export const Hover = {
+  render: () => <Default />,
+  play: interaction('button', 'hover'),
+}
+export const Focus = {
+  render: () => <Default />,
+  play: interaction('button', 'focus'),
+}

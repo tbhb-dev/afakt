@@ -1,0 +1,55 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/macOS/Testing the console on macOS" />
+
+# Testing the console on macOS
+
+Use fixed inputs to check the build and each running Mac window.
+
+## Check generation
+
+The foundation publisher supplies the versioned artifact. The app team adds the Bazel action and Swift Testing checks. Generate twice from clean inputs and compare bytes. Walk the source independently and require one manifest entry per leaf. Compare resolved asset components with the input in both frameworks. Test supplied and omitted alpha. Compare every text descriptor with the [role table](./?path=/docs/platforms-macos-generate-swift-assets-from-tokens--docs#generated-text-roles). At 100% verify copy and labels meet their source floors and both section roles exceed labels. At 200% require twice the resolved point sizes. Compare each generated stacking value with its `tbhbdev.z-index.*` source number. Change a fixture token and verify the consumer changes. Delete a required color, collide two normalized names and introduce an invalid unit in separate fixtures. Each build must fail with the offending path.
+
+## Exercise controls in a working window
+
+Build the work table and decision proof first. Reuse those controls in the overview and evidence views.
+
+Inject synthetic records through the model adapter. Fix the clock, locale, time zone, source revisions, and event order. Exercise every [component state](./?path=/docs/components-components--docs). Use Swift Testing for state transitions. Snapshot tests and UI automation require a shared SwiftUI component library, a Bazel test that loads `runfiles`, and a reliable hosted UI test runner. Until all three are ready, you can skip both. Run the following trials manually on the built app until then. Once all three are ready, use `XCTest` for UI behavior. Give UI targets stable, unique `accessibilityIdentifier` values for `XCTest` lookups. Keep spoken labels independent.
+
+Check the trials against the [alarm rules](./?path=/docs/patterns-alarms--docs).
+
+| Trial | Pass condition |
+| --- | --- |
+| Show two symptoms of the same new [P1 High incident eligible for interruption](./?path=/docs/patterns-alarms--docs#withhold-announcements) across windows | Pin the incident once. Expect one VoiceOver interruption and one phone notification. Choose Acknowledge. The app keeps the active alarm visible without repeats. Recovery clears it. |
+| Add P2 Medium and P3 Low separately | P2 pins with time left. P3 enters the visible queue with review time. The app and service skip interruptions and pushes for both. Read each badge with VoiceOver and verify priority number and word before cause. |
+| Hide the sidebar and drill from overview to evidence | Factory and Active alarms each take one action. Restore the sidebar and verify `Monitor`, `Decide`, `Investigate` and `Loops`, `Hosts`, `Sessions` against permissions. |
+| Unset target, outliers on both sides, and one sample | “Target unset” replaces the band. Each outlier has direction and value at its edge. “Insufficient history” replaces the line. |
+| Choose Shelve for one P1 incident and Disable for another rule | Verify separate counts and links, actor, reason, expiry with time zone for Shelved and indefinite duration for Disabled. The shelved alarm mustn’t interrupt. Filtering doesn't suppress delivery. Restore each through the service. |
+| Trigger Suppressed by design through an operating mode and take another alarm Out of service for maintenance | Verify separate counts and links and no announcements for either alarm. End the mode to restore the first. Verify readiness and explicitly restore the second. |
+| Missed target in the overview with a gap in samples | The line breaks at the gap. Check every [VoiceOver summary field](./?path=/docs/platforms-macos-layout-and-size-classes--docs#measures-and-trends) against dated samples and hear each once. Follow the target into Sessions and verify source, delegation, budget, and expiry. Sending an instruction leaves actual unchanged and renewal affects only that session. |
+| Work list with a long branch, three-digit counts, and one blocked child | Sort by wait, filter a stop, and resize through each layout. Counts, owner, deadline, and cause remain readable. Check that totals remain constant. Clear filter restores rows. |
+| Decision in two windows with different selections | Check the request and expiry beside gates and decisive proof. Commands affect only the active window. Change the revision during review. Neither window can submit old consent. |
+| Switch sibling tabs, then submit twice while pending | Each tab restores its context. Focus stays on the pending action and only one write occurs. |
+| Sleep after submit and wake offline | The app doesn't repeat the write. Reconnect and recover one receipt. Acceptance alone never shows verification. |
+| Evidence with two attempts and one mismatch | Each expected value remains beside or immediately before its observation. The source opens the correct attempt. Back restores focus and scroll. |
+| Loading, empty, filter miss, pending, and missing coverage | Each state has distinct words and the correct recovery. Unknown blocks only dependent actions. |
+
+## Check each screen visually
+
+Review the running app at 640 × 480 pt of window content and at usable pane widths of 800, 1024, 1280, 1440, 1600, and 1920 pt where the display permits. Drag slowly across each transition with the sidebar open and closed. At 1× and 2× display scales check active and inactive windows. Start at View → Actual Size, invoke Larger Text four times to reach 200%, then enable Increased Text Spacing. At each step scroll to the last action. In the overview, work list, decision, and evidence views check the pinned scope, observation time, active alarms against zero, separate counts for each [withheld state](./?path=/docs/patterns-alarms--docs), oldest queue age against idle limit, and merges/hour against target band. Follow every link. Filter, switch tabs, and drill down without changing factory totals. At 640 × 480 pt with 200% text and spacing force wrapping. If a focused action and ring can't fit, verify Factory and active count stay pinned, all other fields remain linked at the top of scrolling content and full pinning returns on enlargement.
+
+At three columns change selection and verify the right column shows its dated history. At two columns check detail occupies twice the preview width and history follows detail. In one column verify that proof comes before actions. Back must restore the preview. Measure custom hit areas in points at both scales and reject either dimension below 24 pt. Change system appearance during use and relaunch. Check that the app remains dark throughout.
+
+Record build, macOS and Xcode versions, window size, display scale, fixture, accessibility settings, and result per trial. Reject clipped focus, overlapping text, hidden actions, horizontal scrolling outside diffs, or loss of selection. Measure rendered color pairs against [contrast requirements](./?path=/docs/platforms-macos-mac-accessibility--docs), including selected rows under different accent colors. Repeat with each accessibility setting there.
+
+With red and yellow system accents select a Routine row beside Watch and Alarm rows. Only the selected row gains the selection checkmark and outline. It still reads Routine with a minus. Check grayscale with Differentiate Without Color off and then on. Verify all six word and glyph pairs against [native controls](./?path=/docs/platforms-macos-native-controls--docs). Check ▲ P1 High, ◆ P2 Medium and ● P3 Low in chips and rows with numbers and words intact. In color verify only P1 uses alarm ink, fill, and edge. P2, P3, Watch, and Decision use amber. Selection and focus must remain distinguishable from each other and from severity.
+
+Complete a decision by keyboard with Keyboard Navigation off, then on, then with Full Keyboard Access and separately with VoiceOver. With navigation off use View → Focus Decision and arrows. Verify no submission until Space. With navigation on also test Tab and Shift-Tab. Verify group order, table headers, sort direction, help dismissal, Back, and exactly one receipt reading. Check every opened screen with Accessibility Inspector. Once UI automation is ready, run `performAccessibilityAudit()` on each supported screen and record any missing Mac automation coverage. An iOS audit can't verify a Mac window.
+
+## Introduce snapshots only when ready
+
+Once all three prerequisites are in place, use `swift-snapshot-testing` only for components in the shared library.
+
+Pin Xcode, the native macOS image, display scale, fonts, and fixtures. Compare deterministic content regions without window shadows. Turn recording off. Verify that the test fails both when a reference is missing and when a column shifts.
+
+Review the expected, actual, and difference images before you explicitly replace references on the pinned host. Repeat interaction and speech trials even when images match.

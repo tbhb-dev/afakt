@@ -1,0 +1,31 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Products/Users and feedback" />
+
+# Users and feedback
+
+Start with the [product](./?path=/docs/experiences-products-product-home--docs), audience, version, and reporting window. Define an active user by the qualifying event and how the source counts distinct people. Show the eligible population, and coverage beside the active count. Link to the [Insights measure](./?path=/docs/experiences-insights-metric-detail--docs).
+
+## Inspect reports
+
+Filter by audience, component, version, channel, triage owner, and state. Keep unknown versions selectable. Count distinct reports separately from distinct reporters. One person can report the same effect twice. A quiet channel tells little about satisfaction.
+
+Open a [feedback record](./?path=/docs/experiences-shared-model-feedback--docs) by summary. Show the reported effect, received time, channel, triage owner, state, and permitted source excerpt. Keep the reported version separate from the current [environment](./?path=/docs/experiences-products-product-environments-and-deployments--docs). Remove personal details before sharing. Apply source permissions to excerpts and exports. Omit restricted identities from search results and counts.
+
+## Trace a response
+
+1. Start at Received. During Assessing, link the report to the [Intent statement](./?path=/docs/experiences-intent-intent-layer--docs) it informed. Only the triage owner in scope can link an existing [Factory issue](./?path=/docs/experiences-factory-factory-layer--docs) at `/factory/issue/{id}`. Confirm the product and issue before saving. After success, both records must show the link.
+2. Follow the issue through its [Factory change](./?path=/docs/experiences-factory-change-summary--docs) to the [release](./?path=/docs/experiences-products-releases-and-versions--docs) available to the reporting audience. Allow retry after a failed link attempt. If access changes, reload permissions before offering another attempt.
+3. Addressed requires a response with evidence. Dismissed requires a reason with a link to the relevant [decision](./?path=/docs/experiences-knowledge-decision-records--docs). A merged change alone leaves the report open.
+
+For a report about failed exports, compare successful exports per attempt before and after adoption for the same audience. Keep the [service measure](./?path=/docs/experiences-products-product-health-and-service-levels--docs) separate from follow-up comments. Show Awaiting evidence if the new version has no observations.
+
+## Navigate reports
+
+Tab through the six labeled filters in the listed order. Press Enter on a summary to focus the report heading. Read active users with event, window, eligible population, and coverage. Announce distinct report and reporter counts by name after filtering. Read Redacted in place of removed text and announce state changes with the report summary.
+
+From Link issue, focus the issue picker. After selection focus the confirmation heading and announce the product and issue together. Tab to Save or Cancel. On failure focus the error, announce that the link failed and offer Retry with the selection intact while access permits. On success announce the link and focus it. Cancel returns focus to Link issue.
+
+At 320 CSS pixels, stack audience measures, filters, and report summaries. For each measure, stack Before and After in time order and label both windows.
+
+Apply the [shared states](./?path=/docs/experiences-products-products-layer--docs#reading-and-access) separately to metrics and reports. Show Loading, a read error with Retry, or Restricted on denial. Distinguish “No observations” for usage from “No reports” for feedback. For No matches keep the query and offer Clear filters.

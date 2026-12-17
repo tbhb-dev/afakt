@@ -1,0 +1,32 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Knowledge/Graph exploration" />
+
+# Graph exploration
+
+Use [incoming links or citations](./?path=/docs/experiences-knowledge-reading-a-document--docs) for a list of references. Offer a graph when the question depends on where paths converge, branch, or form a cycle.
+
+## Trace a shared dependency
+
+Suppose a review and an incident both mention release checks. Start at the review. Follow **cites** to a standard, then **cites** to a decision. Expand incoming links on the decision. A runbook cites it too. Follow the runbook back to the incident that used it. Compare revisions and effective periods before concluding the same rule applied.
+
+| View | What it shows |
+| --- | --- |
+| Knowledge | Indexed sources and explicit links between passages in drafts and project guides |
+| Context | Work records, their state and decisions connected to those sources by relations such as **resolves** and **cites** |
+
+Keep the selected source in place when adding context. Label each node with type, title, and state. Give each directed link a verb and an arrowhead. Selecting a link reveals the passage or event that establishes it. Use equal spacing regardless of relevance.
+
+## Control the view
+
+Start one step from the selected record. Expand one branch at a time. Filter by relation and direction. Draw each record once and label the return path in a cycle. Distinguish collapsed branches from a complete result. Exclude inaccessible links and records before laying out either view.
+
+Provide **Zoom in**, **Zoom out**, **Fit selection**, and **Reset** without dragging. Keep a synchronized keyboard list of paths in subject, verb, object order with the same expansion and evidence controls. Announce the selected path. Preserve selection when switching views and restore the branch on return. If drawing fails, keep the list usable.
+
+## Navigate a branch
+
+Tab to a branch button and press Enter or Space. Keep focus there, expose its expanded state and announce the branch name and whether it opened or closed. Insert child paths immediately after the button. For a cycle, announce “Returns to” and the earlier record’s title. **Inspect evidence** moves focus to the evidence heading. Closing the detail restores its trigger.
+
+Announce “Loading links” while fetching a branch. On failure, keep other paths open and offer **Retry** at the failed branch. After a successful read with no visible links, say “No links available”. If filters hide every path, say “No matching paths” and offer **Clear filters**. Announce the relation, direction, and result count after filtering. If the drawing fails, announce that paths remain available and move focus from the failed drawing to the list heading.
+
+At 320 CSS pixels, put the Knowledge and Context switch before stacked relation and direction filters. Show the synchronized path list first. Open evidence beneath its path. Offer **Show drawing** below the list. Keep the canvas within the column and wrap **Zoom in**, **Zoom out**, **Fit selection**, and **Reset** before it.

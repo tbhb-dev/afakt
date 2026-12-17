@@ -1,0 +1,34 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Knowledge/Inline knowledge citations" />
+
+# Inline knowledge citations
+
+Place a citation card immediately after the claim it supports. Keep it in the reading order of its host. A compact card shows source type, linked title, section, record identifier, revision, source date, and state at citation. Label any change in current validity separately.
+
+| Host | Place the card beside | Restore on return |
+| --- | --- | --- |
+| Session | The answer that quotes a definition | Message and draft reply |
+| Plan | The constraint that sets a milestone | Expanded item and selection |
+| Review | The finding that invokes a standard | Thread and line in the reviewed revision |
+| Incident | The timeline entry that used a runbook | Event and time range |
+
+## Verify the claim
+
+Use a [disclosure](./?path=/docs/components-disclosure--docs) for the exact excerpt, scope, and reason for citing it. Label a paraphrase as a summary. Give **Open cited revision** an accessible name that includes the source title. Open the [reader](./?path=/docs/experiences-knowledge-reading-a-document--docs) at the saved passage.
+
+A review cites the section “Required reviewers” in an earlier standard. Show “Active when cited” and “Now retired” together. Offer the replacement as a separate link. Keep the original passage in the review.
+
+If loading fails, keep the claim visible and offer **Retry**. If access fails, hide protected metadata and cached excerpts. Show “Source unavailable” without revealing a private title. If the citation lacks a revision, say “Revision unknown” and label any link to current text explicitly.
+
+## Operate the card
+
+In each host, group the card under its source title. Include both validity labels as visible text in the group’s reading order immediately after the source date. Announce a change to current validity with the state at citation.
+
+Tab from the title link to the excerpt button, then through **Open cited revision** in the expanded content and any replacement link. Enter follows links. Enter or Space toggles the excerpt and keeps focus on the button. Return from the reader to the link that opened it.
+
+## Load the source
+
+Show “Loading citation” in a polite status region. Use the same region to announce “Citation failed to load. Retry available”, the outcome of **Retry**, or “Source unavailable”. Tab to **Retry** and press Enter or Space. On success, focus the restored title link.
+
+At 320 CSS pixels or in a narrow host column, stack type, title and section before the identifier, revision, and date. Wrap each value, including long identifiers. Keep the two validity labels together on successive lines. Expand the excerpt and actions below them within the column, without horizontal scrolling.

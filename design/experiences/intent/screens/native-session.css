@@ -1,0 +1,109 @@
+.ios-device[data-page=session] { max-height: 100dvh; }
+.native-session {
+  height: 100%;
+  font: var(--tbhbdev-text-body-medium);
+  font-family: system-ui;
+}
+.native-session .flow-demo {
+  height: 100%;
+  max-width: none;
+  gap: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.native-session .flow-demo:has(> .session-window) { grid-template-rows: minmax(0, 1fr); }
+.native-session header, .native-session .native-reply {
+  display: flex;
+  align-items: center;
+  gap: var(--tbhbdev-space-12);
+}
+.native-session header {
+  padding: var(--tbhbdev-space-8) var(--tbhbdev-space-16);
+  background: var(--tbhbdev-panel);
+  border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+}
+.native-session .flow-demo :is(h1,h2) {
+  flex: 1;
+  font: var(--tbhbdev-text-heading-small);
+  font-family: system-ui;
+}
+.native-session .flow-demo button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tbhbdev-space-8);
+  padding: var(--tbhbdev-space-4) var(--tbhbdev-space-8);
+  color: var(--tbhbdev-primary);
+  background: transparent;
+  border: none;
+  border-radius: var(--tbhbdev-space-8);
+  clip-path: none;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.native-session .flow-demo button:hover,
+.native-session .session-window button { background: var(--tbhbdev-fill); }
+.native-session .linked-tool, .native-session button svg { flex: none; }
+.native-session .linked-tool .figure { color: inherit; }
+.native-session main {
+  min-width: 0;
+  padding: var(--tbhbdev-space-16);
+  overflow: auto;
+}
+.native-session main > div {
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+.native-session main > .pairing {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+.native-session .flow-demo .session-chat {
+  align-self: stretch;
+  grid-template-rows: minmax(0, 1fr);
+}
+.native-session .flow-demo .session-chat .stream {
+  block-size: auto;
+  align-self: stretch;
+}
+.native-session aside.cell { overflow: auto; }
+.native-session .flow-demo .native-reply input {
+  background: var(--tbhbdev-fill);
+  border-radius: var(--tbhbdev-space-24);
+  padding-inline: var(--tbhbdev-space-16);
+  clip-path: none;
+}
+.native-session .native-reply button {
+  width: var(--tbhbdev-target-touch);
+  height: var(--tbhbdev-target-touch);
+  flex: none;
+  border-radius: var(--tbhbdev-radius-circle);
+  background: var(--tbhbdev-primary);
+  color: var(--tbhbdev-canvas);
+}
+.ios-device .native-session .flow-demo dialog[open] {
+  width: min(100cqi, var(--tbhbdev-width-pane));
+  margin-block: auto max(0rem, calc(100dvh - var(--device-height)));
+  height: 50dvh;
+  overflow: auto;
+  clip-path: none;
+  border-radius: var(--tbhbdev-space-24) var(--tbhbdev-space-24) 0 0;
+  border-color: var(--tbhbdev-line);
+}
+.ios-device .native-session dialog[open]:has(.detent[aria-expanded=true]) { height: 85dvh; }
+.native-session dialog .detent {
+  grid-row: 1;
+  justify-self: center;
+  border-top: var(--tbhbdev-space-4) solid var(--tbhbdev-muted);
+}
+.ios-device[data-tablet=true] .native-session dialog[open] {
+  margin-block: auto;
+  border-radius: var(--tbhbdev-space-24);
+}
+
+.native-session .session-window dialog[open] {
+  margin: 0 0 0 auto;
+  width: min(100%, var(--tbhbdev-width-lane));
+  height: 100dvh;
+  max-height: 100dvh;
+  clip-path: none;
+}

@@ -1,0 +1,58 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Run" />
+
+# Run
+
+Inspect one agent execution from a brief.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include job kind, stage, agent, output, and state.
+- Metadata includes run key, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Inspect output** requires the reader role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show the end reason and every attempt. Leave host blank until assignment.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Session](./?path=/docs/experiences-shared-model-session--docs) | 0..many | Session starts this record |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 0..many | Issue starts this record |
+| [Spike](./?path=/docs/experiences-shared-model-spike--docs) | 0..many | Spike tests through this record |
+| [Task](./?path=/docs/experiences-shared-model-task--docs) | 0..many | Task starts this record |
+| [Build](./?path=/docs/experiences-shared-model-build--docs) | 0..many | Build starts this record |
+| [Brief](./?path=/docs/experiences-shared-model-brief--docs) | 1 | takes input from |
+| [Host](./?path=/docs/experiences-shared-model-host--docs) | 0..1 | executes on |
+| [Account](./?path=/docs/experiences-shared-model-account--docs) | 0..1 | uses |
+| [Agent](./?path=/docs/experiences-shared-model-agent--docs) | 1 | invokes |
+| [Alarm](./?path=/docs/experiences-shared-model-alarm--docs) | 0..many | Alarm concerns this record |
+| [Workflow](./?path=/docs/experiences-shared-model-workflow--docs) | 0..many | Workflow starts this record |
+| [Audit event](./?path=/docs/experiences-shared-model-audit-event--docs) | 0..many | Audit event traces to this record |
+| [Metric](./?path=/docs/experiences-shared-model-metric--docs) | 0..many | Metric samples this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | start, placing, claiming, opening, running, cancelling, closing, fencing, quarantined |
+| ✓ Ended | ended |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | job kind, stage, agent | Open |
+| List row | job kind, stage, output, run key | Open |
+| Detail | job kind, stage, agent, output, run key | Inspect output |
+| Session panel entry | job kind, stage, agent, last update | Open in context |
+| Citation | job kind, ID, revision, run key | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-run-card--docs), [List row](./?path=/docs/platforms-web-views-run-list-row--docs), [Detail](./?path=/docs/platforms-web-views-run-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-run-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-run-citation--docs).

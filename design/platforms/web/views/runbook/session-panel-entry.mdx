@@ -1,0 +1,32 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './session-panel-entry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Runbook in the session panel on the web
+
+Find the next safe step in a procedure.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+In the session aside, link title before entry condition. Put maintainer beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open in context** under the [Runbook permissions and anatomy](./?path=/docs/experiences-shared-model-runbook--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with withdrawn. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Runbook, title, and state in that order. Read entry condition with its label.

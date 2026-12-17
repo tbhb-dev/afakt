@@ -1,0 +1,3 @@
+.ov-audit-event-detail [data-field="event time"] {
+  font: var(--tbhbdev-text-code-medium);
+}

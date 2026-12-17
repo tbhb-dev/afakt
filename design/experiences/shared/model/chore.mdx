@@ -1,0 +1,49 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Chore" />
+
+# Chore
+
+Describe upkeep that preserves behavior.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include title, maintenance scope, owner, invariant, and state.
+- Metadata includes base revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Record verification** requires the maintainer or delegated agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show the check that protects existing behavior.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Component](./?path=/docs/experiences-shared-model-component--docs) | 1..many | maintains |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | same issue identity |
+| [Feature](./?path=/docs/experiences-shared-model-feature--docs) | 0..1 | parent |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | 0..1 | parent |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | planned, underway |
+| ✓ Ended | verified, dropped |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | title, maintenance scope, owner | Open |
+| List row | title, maintenance scope, invariant, base revision | Open |
+| Detail | title, maintenance scope, owner, invariant, base revision | Record verification |
+| Session panel entry | title, maintenance scope, owner, last update | Open in context |
+| Citation | title, ID, revision, base revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-chore-card--docs), [List row](./?path=/docs/platforms-web-views-chore-list-row--docs), [Detail](./?path=/docs/platforms-web-views-chore-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-chore-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-chore-citation--docs).

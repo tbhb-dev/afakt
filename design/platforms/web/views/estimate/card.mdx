@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './card.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Estimate card on the web
+
+Track a forecast against a specific scope revision.
+
+## Layout and action
+
+Use an article with a linked heading for scope label. Stack value before estimator. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Estimate permissions and anatomy](./?path=/docs/experiences-shared-model-estimate--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with replaced. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Estimate, scope label, and state in that order. Read value with its label.

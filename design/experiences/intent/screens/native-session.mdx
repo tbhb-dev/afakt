@@ -1,0 +1,29 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './native-session.stories'
+
+<Meta of={Stories} />
+
+# Native session
+
+Review production evidence and approve a change without leaving the conversation. Open a card to check the record. Choose Back to return to the Linked groups.
+
+## Toggle the inspector on macOS
+
+Use Linked in the toolbar to hide or show the inspector. Keep the draft in place when the inspector closes.
+
+<Canvas of={Stories.MacProduction} />
+<Canvas of={Stories.MacApproval} />
+
+## Open the sheet on iPhone
+
+Tap Linked to open the sheet. Tap a record to expand the sheet and read its details. Close the sheet to resume the conversation.
+
+<Canvas of={Stories.PhoneProduction} />
+<Canvas of={Stories.PhoneApproval} />
+
+## Use the split view on iPad
+
+Keep Linked beside the chat when both fit. At compact widths, use the same sheet as on iPhone.
+
+<Canvas of={Stories.TabletProduction} />
+<Canvas of={Stories.TabletApproval} />

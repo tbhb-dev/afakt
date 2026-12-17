@@ -1,0 +1,3 @@
+.ov-brief-card [data-field="required output"] {
+  font: var(--tbhbdev-text-label-medium);
+}

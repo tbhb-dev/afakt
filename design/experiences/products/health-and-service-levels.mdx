@@ -1,0 +1,56 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Products/Product health and service levels" />
+
+# Product health and service levels
+
+Start with a task such as completing checkout. Keep product, environment, observation age, and [Factory alarm](./?path=/docs/experiences-factory-factory-layer--docs) count visible through [display levels](./?path=/docs/foundation-display-levels--docs).
+
+## Read a service level
+
+Group each [service level target](./?path=/docs/experiences-shared-model-service-level-target--docs) by component and environment. Identify the service owner. Show the indicator, target direction, window, evaluation time, and sample coverage. Link the actual value to its [Insights metric](./?path=/docs/experiences-insights-metric-detail--docs) and the target to [Platform](./?path=/docs/experiences-platform-health-and-capacity--docs).
+
+Checkout must succeed on at least 99.9% of eligible attempts over 30 days. With 100,000 attempts the error budget allows 100 failures. After 80 failures show 99.92% success and 20 failures left. Show burn rate, the pace of budget use relative to the allowed pace, with its own window.
+
+## Summarize production
+
+| Evidence | Summary |
+| --- | --- |
+| Any fresh breach | Show Missed target with the affected task. Flag incomplete coverage alongside it. |
+| Missing or stale required samples without a known breach | Show Unknown with last good time and source. Break the trend at gaps. |
+| Complete current evidence within all measured targets | Show Meeting targets in neutral text. |
+| No applicable target | Show Target unset. |
+
+Treat zero attempts as insufficient evidence. Keep staging separate. Open the [deployment](./?path=/docs/experiences-products-product-environments-and-deployments--docs) beside the trend on a common time axis. A matching time alone can't establish cause.
+
+## Follow an alarm
+
+Keep [alarm](./?path=/docs/patterns-alarms--docs) state separate from performance. Use ✓ Ended for closed events and ! Watch for investigation.
+
+A missed target alone doesn’t trigger an alarm.
+
+Reuse the source priority, onset, consequence, and time left. Pin ▲ P1 High first. Keep ◆ P2 Medium and ● P3 Low visible. Use `tbhbdev.alarm` for high priority and pair color with shape and text.
+
+Link rollout alarms to the exact [Platform stage](./?path=/docs/experiences-platform-deployments--docs).
+
+Route resource alarms to [equipment](./?path=/docs/experiences-platform-health-and-capacity--docs). Send delivery alarms to the [Factory item](./?path=/docs/experiences-factory-factory-layer--docs).
+
+Keep response controls and notifications at the source. To acknowledge means to record who saw the alarm and when. Opening a link leaves that state unchanged. Keep “Returned to normal, unacknowledged” visible until recognition.
+
+## Inspect incident groups
+
+During an [alarm flood](./?path=/docs/foundation-principles--docs#group-by-cause), use incident groups and counts from [Factory alarm records](./?path=/docs/experiences-shared-model-alarm--docs). Show each incident once per scope with highest priority, first onset, and affected product count. Keep every symptom reachable. Announce priority changes without moving focus or repeating the source interruption.
+
+Keep maintenance counts outside active totals. Use the [alarm badge definitions](./?path=/docs/components-alarm-badge--docs) for Shelved, Suppressed by design, Out of service, and Disabled. Show the restoration condition and link to [source history](./?path=/docs/patterns-attention-and-recovery--docs).
+
+## Read live evidence
+
+Tab from the task summary through target and metric links to the trend and incident groups. Associate each summary with its evidence row header. Read the task, actual value, target direction and threshold, window, remaining error budget with units, burn rate, and its window. Announce coverage gaps with their time range.
+
+Offer a chronological table alongside the chart. Tab to the table link and press Enter to focus its heading. Pair each sample or gap with deployment events at its timestamp. At 320 CSS pixels, stack the summary rows, then show the time, sample, and deployment together for each interval. Keep priority before the incident details.
+
+## Inspect symptoms
+
+Read the scoped incident count, then each group’s highest priority and symptom count. Enter or Space toggles the group and announces its expanded state. Keep focus on the button and Tab through symptom links.
+
+Apply the [shared states](./?path=/docs/experiences-products-products-layer--docs#reading-and-access) independently to targets, samples, and alarms. Show Loading, a read error with Retry, or Restricted for denied access. A failed alarm read leaves the count unknown. Only a complete empty read supports “No active alarms”.

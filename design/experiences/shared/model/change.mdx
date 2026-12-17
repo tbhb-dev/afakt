@@ -1,0 +1,57 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Change" />
+
+# Change
+
+Verify a planned modification on each live target.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include summary, risk class, approver, rollback plan, and state.
+- Metadata includes dry run digest, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Approve digest** requires the authorized human approver role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show standard prior authority, normal approval or emergency follow-up review. Compare each target with the merged revision. File a new Change after completion.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Problem](./?path=/docs/experiences-shared-model-problem--docs) | 0..many | Problem requests this record |
+| [Request](./?path=/docs/experiences-shared-model-request--docs) | 0..many | Request precedes this record |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 1 | checks |
+| [Host](./?path=/docs/experiences-shared-model-host--docs) | 0..many | targets |
+| [Approval](./?path=/docs/experiences-shared-model-approval--docs) | 0..many | requires |
+| [Deployment](./?path=/docs/experiences-shared-model-deployment--docs) | 0..many | verifies |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | cites |
+| [Configuration](./?path=/docs/experiences-shared-model-configuration--docs) | 0..many | Configuration changes through this record |
+| [Runbook](./?path=/docs/experiences-shared-model-runbook--docs) | 0..many | Runbook guides this record |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | same issue identity |
+| [Feature](./?path=/docs/experiences-shared-model-feature--docs) | 0..1 | parent |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | 0..1 | parent |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | filed, checking, applying, verifying |
+| ✓ Ended | verified, canceled, rolled back |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | summary, risk class, approver | Open |
+| List row | summary, risk class, rollback plan, dry run digest | Open |
+| Detail | summary, risk class, approver, rollback plan, dry run digest | Approve digest |
+| Session panel entry | summary, risk class, approver, last update | Open in context |
+| Citation | summary, ID, revision, dry run digest | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-change-card--docs), [List row](./?path=/docs/platforms-web-views-change-list-row--docs), [Detail](./?path=/docs/platforms-web-views-change-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-change-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-change-citation--docs).

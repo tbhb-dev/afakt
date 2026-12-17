@@ -1,0 +1,49 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Standard" />
+
+# Standard
+
+Find the rules that apply to a scope.
+
+**Owning layer** [Knowledge](./?path=/docs/experiences-knowledge-knowledge-layer--docs)
+
+## Attributes and actions
+
+- Core fields include title, rule, owner, scope, and state.
+- Metadata includes effective revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Publish rule** requires the standards owner role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Pair each rule with a test and list exceptions.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Design](./?path=/docs/experiences-shared-model-design--docs) | 0..many | Design follows this record |
+| [Runbook](./?path=/docs/experiences-shared-model-runbook--docs) | 0..many | applies to |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | cites |
+| [Glossary term](./?path=/docs/experiences-shared-model-glossary-term--docs) | 0..many | Glossary term appears in this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | draft, active |
+| ✓ Ended | retired |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | title, rule, owner | Open |
+| List row | title, rule, scope, effective revision | Open |
+| Detail | title, rule, owner, scope, effective revision | Publish rule |
+| Session panel entry | title, rule, owner, last update | Open in context |
+| Citation | title, ID, revision, effective revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-standard-card--docs), [List row](./?path=/docs/platforms-web-views-standard-list-row--docs), [Detail](./?path=/docs/platforms-web-views-standard-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-standard-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-standard-citation--docs).

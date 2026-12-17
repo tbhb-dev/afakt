@@ -1,0 +1,34 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Spike list row on the web
+
+Test a hypothesis through an experiment.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Use hypothesis as the row header. Align experiment, result, and trial revision under column headers. Stack labeled cells in that order on narrow screens.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open** under the [Spike permissions and anatomy](./?path=/docs/experiences-shared-model-spike--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with reported. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Selected} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Spike, hypothesis, and state in that order. Read experiment with its label.

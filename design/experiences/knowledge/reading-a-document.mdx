@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Knowledge/Reading a document" />
+
+# Reading a document
+
+Let readers judge whether a passage applies before they follow it. Put type, title, state, scope, and revision before the first paragraph. Link the source and identify the owner. Show when the revision took effect and when it ceased to apply. Label missing evidence “Validity unknown”. Keep edit time separate.
+
+## Read in context
+
+Use `tbhbdev.text.body.large` for prose up to 68ch wide. Give each heading a stable link. On wide displays, keep the outline beside the article. On phones, put a collapsible outline before the first section. Move focus to the heading selected from the outline.
+
+| Record | Lead with | Check before reuse |
+| --- | --- | --- |
+| [Design](./?path=/docs/experiences-shared-model-design--docs) | Approach, author, and constraints | Is this the current design or a draft under review? |
+| [Standard](./?path=/docs/experiences-shared-model-standard--docs) | Rule, owner, and scope | Is the rule active for this project? |
+| [Runbook](./?path=/docs/experiences-shared-model-runbook--docs) | Entry condition, maintainer, stop conditions, and recovery before the first action | Show verification after the steps. Mark withdrawn instructions before the first step. |
+| [Glossary term](./?path=/docs/experiences-shared-model-glossary-term--docs) | Definition, domain, and editor | Show the preferred term for a deprecated name. |
+| [Decision](./?path=/docs/experiences-knowledge-decision-records--docs) | Question and answer | Who decided and which cases does it govern? |
+| [Agent memory](./?path=/docs/experiences-shared-model-memory--docs) | Summary, agent, sponsor, source, and capture time | Show retention limit and state. Only the sponsor can remove it from recall. |
+
+Exclude proposed, expired, and removed memories from recall. Recheck access to the source before reusing retained context. Follow the source to verify a claim.
+
+## Inspect the evidence
+
+{/* vale Vale.Spelling = NO */}
+
+- **History** opens [activity history](./?path=/docs/patterns-activity-history--docs). Select two revisions to compare changed passages in reading order. Label additions and removals in text. Keep the original section available on return.
+- **Backlinks** lists incoming document links with the referring heading and surrounding sentence. A matching name alone belongs in search.
+- **Cited by** lists records with explicit [citations](./?path=/docs/experiences-knowledge-inline-knowledge-citations--docs). Show record type, title, cited revision, and passage. Start with this revision and offer all revisions. Open the referring passage directly.
+
+When a newer revision exists, keep the cited text in place and offer **Open current revision**. If the heading disappeared, explain that the section has no match and offer the revision outline. Never substitute a nearby paragraph.
+
+## Navigate the reader
+
+Show “Loading document” while waiting. If the read fails, offer **Retry**. If the reader lacks access, show “Document unavailable” and clear cached text and metadata. Put validity and any withdrawal notice in the screen reader reading order immediately after the title. Announce changes to validity.
+
+Tab to **Outline** and press Enter or Space to toggle it. Expose the expanded state on the button. Name each heading link “Link to” followed by the heading. Enter follows the link. Include the document title in the accessible name of **Open current revision**. If the section is missing, focus the notice explaining the missing heading and place the outline link next.
+
+Tab through **History**, **Backlinks**, and **Cited by** in order. Enter opens the section and focuses its heading. For empty sections, show “No revision history”, “No incoming links”, or “No citations for this revision”. If one section fails, offer **Retry** there and keep the article visible.
+
+{/* vale Vale.Spelling = YES */}
+
+## Compare revisions
+
+In **History**, use Space to select two checkboxes named by revision and date. Enable **Compare** only with two selections. Enter on **Compare** focuses a heading that identifies the older and newer revisions in that order. Announce when the comparison is ready. For each changed heading, read “Removed” with the old passage and then “Added” with the new one. Omit the absent side of a one-sided change.
+
+At 320 CSS pixels, stack the evidence sections below the article. Wrap revision labels and referring links. Show the old passage before the new one in one column.

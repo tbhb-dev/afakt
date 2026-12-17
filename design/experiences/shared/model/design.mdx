@@ -1,0 +1,50 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Design" />
+
+# Design
+
+Describe how a proposed solution fits its constraints.
+
+**Owning layer** [Knowledge](./?path=/docs/experiences-knowledge-knowledge-layer--docs)
+
+## Attributes and actions
+
+- Core fields include title, approach, author, constraints, and state.
+- Metadata includes revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Submit revision** requires the author or delegated agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Cite the revision that reviewers read and show later edits separately.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Research](./?path=/docs/experiences-shared-model-research--docs) | 0..many | Research cites this record |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | Decision guides this record |
+| [Standard](./?path=/docs/experiences-shared-model-standard--docs) | 0..many | follows |
+| [Component](./?path=/docs/experiences-shared-model-component--docs) | 0..many | specifies |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 0..many | informs |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | draft, in review, current |
+| ✓ Ended | superseded |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | title, approach, author | Open |
+| List row | title, approach, constraints, revision | Open |
+| Detail | title, approach, author, constraints, revision | Submit revision |
+| Session panel entry | title, approach, author, last update | Open in context |
+| Citation | title, ID, revision, revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-design-card--docs), [List row](./?path=/docs/platforms-web-views-design-list-row--docs), [Detail](./?path=/docs/platforms-web-views-design-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-design-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-design-citation--docs).

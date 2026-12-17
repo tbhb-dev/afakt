@@ -1,0 +1,34 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Insights/Reports and saved views" />
+
+# Reports and saved views
+
+Choose a report to preserve what readers saw. Save a view to repeat the query.
+
+| Choice | Keep | On open |
+| --- | --- | --- |
+| Saved view | Name, owner, measure, filters, groups, time rule, zone, interval, and comparison | Resolve rolling dates again. Show the actual windows and latest source time. |
+| Report | Question, author, finding, decision, resolved query, measure definition and revision, values, coverage, target, and source revisions | Show the original result and its cutoff. Keep later corrections in a separate revision. |
+
+## Repeat a review
+
+List the name, kind, owner, scope, and last change. Mark unsaved edits. Offer **Save as new** to preserve the original. When a field or definition changes, explain the difference and require a new choice before running the affected query. Never drop a filter silently.
+
+In a report, put the decision beside its supporting comparison. Follow it with exceptions, sample sizes, and [records](./?path=/docs/experiences-insights-inspect-contributors--docs). Give each panel its own dates when windows differ. **Open in Explore** starts from those fixed dates. Running it again leaves the report intact.
+
+Check access on every open. A saved link doesn't change permissions. Explain unavailable evidence without exposing restricted values or substituting a smaller population.
+
+## Open and save
+
+Announce loading, then the list count or **No reports or saved views** with a link to [Explore](./?path=/docs/experiences-insights-explore-and-query--docs). Offer **Retry** after a failed read. Non-owners have read-only access and may save a copy if permitted.
+
+Tab through named list links and press Enter to open one. Tab to **Save**, **Save as new**, or **Open in Explore**. Focus the name field for a copy and the query heading in Explore.
+
+When a definition changes, focus the changed field, announce both versions, and require an explicit selection and **Confirm**. Escape returns to the opener without running.
+
+## Resolve save conflicts
+
+Announce unsaved changes and save outcomes to screen readers. Keep edits on failure and offer **Retry**. If another author saved first, show the newer revision alongside the draft and offer **Reload** or **Save as new** before replacing anything. After saving, focus the saved title.
+
+On a phone at 320 CSS pixels, stack list fields under each name. Show the decision first, then one panel at a time in reading order with dates, comparison, exceptions, and record links together.

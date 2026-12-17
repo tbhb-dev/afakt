@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Plan" />
+
+# Plan
+
+Follow a fixed set of issue executions through delivery.
+
+**Owning layer** [Planning](./?path=/docs/experiences-planning-planning-layer--docs)
+
+## Attributes and actions
+
+- Core fields include tracker title, member progress, planner, startup deadline, and state.
+- Metadata includes tracker node, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Request admission** requires the planner role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Freeze every direct member and execution together. Separate plans can observe one execution. Reopen starts a separate execution.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Statement](./?path=/docs/experiences-shared-model-statement--docs) | 0..many | Statement motivates this record |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1..many | observes |
+| [Initiative](./?path=/docs/experiences-shared-model-initiative--docs) | 0..many | serves |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | waiting, admitted, observing |
+| ✓ Ended | done, startup fault |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | tracker title, member progress, planner | Open |
+| List row | tracker title, member progress, startup deadline, tracker node | Open |
+| Detail | tracker title, member progress, planner, startup deadline, tracker node | Request admission |
+| Session panel entry | tracker title, member progress, planner, last update | Open in context |
+| Citation | tracker title, ID, revision, tracker node | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-plan-card--docs), [List row](./?path=/docs/platforms-web-views-plan-list-row--docs), [Detail](./?path=/docs/platforms-web-views-plan-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-plan-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-plan-citation--docs).

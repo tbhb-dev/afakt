@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './citation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Alarm citation on the web
+
+Respond to an abnormal condition that needs human action to avert harm.
+
+## Layout and action
+
+Link cause inline with the record ID and revision. Include onset time in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Alarm permissions and anatomy](./?path=/docs/experiences-shared-model-alarm--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Alarm, cause, and recorded state in that order. Read onset time with its label.

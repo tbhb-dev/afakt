@@ -1,0 +1,28 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Content/Messages/Errors" />
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+# Errors
+
+Say what happened, why and what to do next. Give the known cause without guessing. If the cause is unknown, say so and point to evidence or support. Keep secrets, private paths, host names and raw exceptions out of public text. Give a safe reference for investigation.
+
+{/* vale project.Acronyms = NO */}
+| Failure | Message | Action |
+| --- | --- | --- |
+| Read timeout | Approval request count unknown. The connection timed out. Last update Nov 1, 2026, 14:05 UTC−05:00. | Retry |
+| Access denied | You can’t view these approval requests. Your role lacks inbox access. | Ask the repository owner for access only if that owner can grant it. |
+| Unknown cause | Build 2 failed. Cause unknown. | Include reference K7QX9M in a support ticket. |
+{/* vale project.Acronyms = YES */}
+
+## Missing confirmation
+
+For an uncertain write, use this message.
+
+{/* vale ai-tells-experimental.PassiveVoice = NO */}
+> Approval for build 2 is unconfirmed. The connection closed. Check the receipt before trying again.
+{/* vale ai-tells-experimental.PassiveVoice = YES */}
+
+Offer “View receipt”. Reconcile before enabling another submission. Never turn a timeout into a claim that nothing changed.

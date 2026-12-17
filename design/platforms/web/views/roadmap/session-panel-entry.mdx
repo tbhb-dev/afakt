@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './session-panel-entry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Roadmap in the session panel on the web
+
+Order intended outcomes across a product horizon.
+
+## Layout and action
+
+In the session aside, link title before horizon. Put planner beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Roadmap permissions and anatomy](./?path=/docs/experiences-shared-model-roadmap--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with archived. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Roadmap, title, and state in that order. Read horizon with its label.

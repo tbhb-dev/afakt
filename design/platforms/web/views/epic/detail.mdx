@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './detail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Epic detail on the web
+
+Group independent changes that deliver one capability.
+
+## Layout and action
+
+Lead with capability and state in the main region. Pair acceptance criteria with owner. Put child progress and target date in a description list before relationships and history. Place Accept capability after the evidence.
+
+Offer **Accept capability** under the [Epic permissions and anatomy](./?path=/docs/experiences-shared-model-epic--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For planned, show the next check. Include the result with accepted. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Accept capability. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Epic, capability, and state in that order. Read acceptance criteria with its label.

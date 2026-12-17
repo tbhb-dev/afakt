@@ -1,0 +1,19 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/Web/Navigation" />
+
+# Navigation
+
+Give every item and attempt a stable link for reload and Back.
+
+Follow [navigation and audiences](./?path=/docs/patterns-navigation-and-audiences--docs) for destinations and permissions and [workspace layouts](./?path=/docs/patterns-on-arrival--docs) for the factory overview, loop, item, and proof views. Mark the current link with `aria-current="page"`. Offer search when the unfiltered list exceeds one available viewport.
+
+Label authentication in `SessionPanel` as sign-in. Reserve operator session for delegated work.
+
+Link directly from the factory overview to urgent items. Link each scoped incident summary to the factory total. Keep Factory and Active alarms one action away from every view.
+
+Use URLs for scope, item, attempt, sort, and filters. Preserve drafts locally within the session. Back restores filters, selection, scroll, focus, and draft. Never put draft text in a URL.
+
+Use [sibling tabs](./?path=/docs/components-sibling-tabs--docs) within one context and ordinary links for independent destinations. See [keyboard behavior](./?path=/docs/platforms-web-interaction-and-keyboard--docs).
+
+Use React for routing and data. Read routes from workflow transitions. Keep readiness separate from eligibility, review approval separate from merge authority and plan membership separate from travel order. See the [factory experience layer](./?path=/docs/experiences-factory-factory-layer--docs).

@@ -1,0 +1,43 @@
+.session-browser.flow-demo,
+.session-browser.flow-demo :is(h1, h2, button, input) {
+  font-family: var(--tbhbdev-text-body-medium-family);
+}
+.session-browser header { flex-wrap: wrap; }
+.native-session .flow-demo.session-browser header h1 { flex: 1 1 var(--tbhbdev-width-label); }
+.session-browser .window-content > nav { flex-basis: var(--tbhbdev-width-pane); max-width: 32%; }
+.session-browser main > .stack { height: auto; grid-template-rows: auto; }
+.session-browser .session-index {
+  width: min(100%, var(--tbhbdev-width-pane));
+  gap: var(--tbhbdev-space-8);
+}
+.flow-demo.session-browser button.session-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tbhbdev-space-8);
+  text-align: start;
+  padding: var(--tbhbdev-space-12);
+  font: var(--tbhbdev-text-body-medium);
+  color: var(--tbhbdev-text);
+  background: var(--tbhbdev-panel);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  border-radius: 0;
+  cursor: pointer;
+}
+.session-browser .session-entry .row { justify-content: space-between; }
+.session-browser .session-entry time {
+  font: var(--tbhbdev-text-code-small);
+  color: var(--tbhbdev-muted);
+}
+.flow-demo.session-browser button.session-entry:is(:hover, :focus-visible, [aria-current]),
+.flow-demo.session-browser button[aria-pressed=true] {
+  background: var(--tbhbdev-selected);
+  border-color: var(--tbhbdev-primary);
+}
+.session-browser summary { cursor: pointer; }
+.session-browser details:not([open]) > p { display: none; }
+.session-browser .personal {
+  justify-self: end;
+  background: var(--tbhbdev-fill);
+  padding: var(--tbhbdev-space-12);
+}
+.session-browser .session-entry { clip-path: var(--tbhbdev-clip-control); }

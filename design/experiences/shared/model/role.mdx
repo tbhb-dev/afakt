@@ -1,0 +1,50 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Role" />
+
+# Role
+
+Inspect the authority attached to a function.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include name, permitted acts, administrator, scope, and state.
+- Metadata includes revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Propose assignment** requires the identity administrator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+List effective scope and expiry for each assignment.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Account](./?path=/docs/experiences-shared-model-account--docs) | 0..many | Account holds this record |
+| [Policy](./?path=/docs/experiences-shared-model-policy--docs) | 0..many | operates under |
+| [Standing grant](./?path=/docs/experiences-shared-model-standing-grant--docs) | 0..many | Standing grant covers this record |
+| [Person](./?path=/docs/experiences-shared-model-person--docs) | 0..many | Person holds this record |
+| [Agent](./?path=/docs/experiences-shared-model-agent--docs) | 0..many | Agent holds this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | proposed, active |
+| ✓ Ended | withdrawn |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | name, permitted acts, administrator | Open |
+| List row | name, permitted acts, scope, revision | Open |
+| Detail | name, permitted acts, administrator, scope, revision | Propose assignment |
+| Session panel entry | name, permitted acts, administrator, last update | Open in context |
+| Citation | name, ID, revision, revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-role-card--docs), [List row](./?path=/docs/platforms-web-views-role-list-row--docs), [Detail](./?path=/docs/platforms-web-views-role-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-role-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-role-citation--docs).

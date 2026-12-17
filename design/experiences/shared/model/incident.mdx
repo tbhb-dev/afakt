@@ -1,0 +1,52 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Incident" />
+
+# Incident
+
+Coordinate response to harm already observed.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include summary, impact, responder, next action, and state.
+- Metadata includes onset time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Record mitigation** requires the responder role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show the timeline and require a Problem reference at closure. Require sustained recovery, a fault node, detector, runbook, and passing regression test.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Alarm](./?path=/docs/experiences-shared-model-alarm--docs) | 0..many | correlates with |
+| [Problem](./?path=/docs/experiences-shared-model-problem--docs) | 0..many | investigates through |
+| [Deployment](./?path=/docs/experiences-shared-model-deployment--docs) | 0..many | implicates |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | cites |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | same issue identity |
+| [Feature](./?path=/docs/experiences-shared-model-feature--docs) | 0..1 | parent |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | 0..1 | parent |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | open, mitigating, monitoring |
+| ✓ Ended | closed |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | summary, impact, responder | Open |
+| List row | summary, impact, next action, onset time | Open |
+| Detail | summary, impact, responder, next action, onset time | Record mitigation |
+| Session panel entry | summary, impact, responder, last update | Open in context |
+| Citation | summary, ID, revision, onset time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-incident-card--docs), [List row](./?path=/docs/platforms-web-views-incident-list-row--docs), [Detail](./?path=/docs/platforms-web-views-incident-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-incident-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-incident-citation--docs).

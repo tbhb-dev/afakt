@@ -1,0 +1,4 @@
+.ov-check-run-list-row [data-field="head revision"],
+.ov-check-run-list-row [data-field="attempt number"] {
+  font: var(--tbhbdev-text-code-medium);
+}

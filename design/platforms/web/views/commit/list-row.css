@@ -1,0 +1,3 @@
+.ov-commit-list-row [data-field="hash"] {
+  font: var(--tbhbdev-text-code-small);
+}

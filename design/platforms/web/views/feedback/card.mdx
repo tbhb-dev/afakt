@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './card.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Feedback card on the web
+
+Trace a user report to the work it informed.
+
+## Layout and action
+
+Use an article with a linked heading for summary. Stack reported effect before triage owner. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Feedback permissions and anatomy](./?path=/docs/experiences-shared-model-feedback--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For received, show the next check. Include the result with addressed. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Feedback, summary, and state in that order. Read reported effect with its label.

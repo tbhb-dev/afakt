@@ -1,0 +1,51 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Commit" />
+
+# Commit
+
+Identify one source snapshot by its full hash.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include subject, hash, author, tree, and state.
+- Metadata includes commit time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Compare parent** requires the reader role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+List each parent of a merge and keep the full hash available.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Repository](./?path=/docs/experiences-shared-model-repository--docs) | 1 | Repository contains this record |
+| [Defect](./?path=/docs/experiences-shared-model-defect--docs) | 0..many | Defect traces to this record |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 0..many | PR includes this record |
+| [Commit](./?path=/docs/experiences-shared-model-commit--docs) | 0..many | has parent |
+| [Commit](./?path=/docs/experiences-shared-model-commit--docs) | 0..many | incoming links |
+| [Check run](./?path=/docs/experiences-shared-model-check-run--docs) | 0..many | Check run tests this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | recorded |
+| ✓ Ended | unreachable |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | subject, hash, author | Open |
+| List row | subject, hash, tree, commit time | Open |
+| Detail | subject, hash, author, tree, commit time | Compare parent |
+| Session panel entry | subject, hash, author, last update | Open in context |
+| Citation | subject, ID, revision, commit time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-commit-card--docs), [List row](./?path=/docs/platforms-web-views-commit-list-row--docs), [Detail](./?path=/docs/platforms-web-views-commit-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-commit-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-commit-citation--docs).

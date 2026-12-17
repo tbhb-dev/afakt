@@ -1,0 +1,95 @@
+import * as Stories from '../../patterns/work-items.stories.tsx'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Factory/Work items" />
+
+# Work items
+
+Open one record from an [index display](./?path=/docs/experiences-factory-index-displays--docs) to inspect or change it.
+
+## Rules and states
+
+Lead with title, identifier, current state, and next action. For an issue, keep status, planning priority, owner, estimate, labels, project, and cycle in a properties rail. Show the description before sub-items with completed and total counts. Create children inline under their parent.
+
+For a pull request, show branch, revision, diff, checks, review, and linked issues. Block a stale decision when the revision changes. Put the activity feed and comment box after the evidence. Attribute edits, comments, and state transitions with actor and time.
+
+Show open, blocked, and closed issues separately from draft, reviewing, merged, and closed pull requests. Preserve unsent edits on conflict. Keep Previous and Next in the originating view order.
+
+Pair each product’s release and health. Show each host’s current configuration and access before change controls. Open a metric at the selected period. Give a decision or document a reading column with revision, section links, and sources. Return to the same paragraph after inspecting a citation.
+
+## Issue and review routes
+
+Follow an issue from Backlog (intake) through Refinement (scope), Work (execution) and Closure (verification) to Closed. Stop at transfer or closure. Distinguish work on the to-do list from work marked Ready. Check launch eligibility separately.
+
+- Ready leads to Review when eligible or Fix when automated checks need repair. If policy lets the app approve the current revision without a review run, go directly to Merge after that approval.
+- In Review, Go means the reviewer recommends merging. Route to Merge but check merge authority separately. A block leads to Fix and interruption returns to Ready.
+- After a repair in Fix, return to Ready. Resume at Review or Merge.
+- From Merge, return an outside push to Ready and route repairs to Fix.
+
+A plan can map these transitions. Show all matches and the one plan that receives credit in linked rows. Membership alone implies no order.
+
+## Across views
+
+Open full detail in the [session panel](./?path=/docs/experiences-intent-session-workspace--docs) from a card. Link the planning parent and factory runs. Keep stated or inferred origin read-only. A merged request alone can't prove deployment.
+
+## Components and access
+
+[Side panel](./?path=/docs/components-side-panel--docs) · [Work table/list](./?path=/docs/components-work-table-list--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Decide](./?path=/docs/components-decide--docs) · [common accessibility contract](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Give properties a heading. Tab through edits and sub-items. Speak the item position and saved changes. Back restores the index row.
+
+**Phone.** Keep owner, wait, deadline, blockers, and next action visible under the title. Put remaining properties in a disclosure. Stack activity below children.
+
+<Canvas of={Stories.Index} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.BlockedIssue} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Conflict} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.PlanCredit} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.LinkedRun} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.RefinementIssue} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.WorkIssue} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ClosureIssue} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ClosedIssue} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.TransferredIssue} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.DraftRequest} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ToDoRequest} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReadyRequest} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReviewRequest} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.FixRequest} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MergeRequest} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MergedRequest} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ClosedRequest} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.LaunchEligible} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MergeAuthorized} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.OutsidePush} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ProductRelease} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.HostAccess} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MetricPeriod} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReadingColumn} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Citation} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ManyChildren} meta={Stories} story={{ inline: false, height: '80vh' }} />

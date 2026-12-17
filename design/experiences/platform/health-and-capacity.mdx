@@ -1,0 +1,63 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Platform/Health and capacity" />
+
+# Health and capacity
+
+## When to use
+
+Use this view to locate a constraint within a group. Start at the factory overview for stage progress and [deployments](./?path=/docs/experiences-platform-deployments--docs) for rollout decisions. Show the constraint that determines whether work can start. A host can report a fresh heartbeat and still refuse work.
+
+## Compare equipment
+
+Give each row a resource link, operating state, actual value, unit, limit, sample age, and owner. Use a [range indicator](./?path=/docs/components-range-indicator--docs) with a common scale for peers. When limits differ, compare shares of each positive limit. Keep exact readings and units. Mark off-scale values at the edge with direction and value.
+
+| Resource | Example reading | What to inspect |
+| --- | --- | --- |
+| Host | 6 of 8 slots busy, 2 free, 0 available to new work | Admission hold and expiry |
+| Account | 90 of 100 requests used this minute | Quota reset and local refusals |
+| Task queue | Oldest wait 75 s, limit 60 s, 12 waiting | Eligible workers and their last poll |
+| Service | 99.8% successful requests against a 99.9% target over 30 days | Failed requests and rollout events |
+
+Sum only slots eligible for the same demand. Show held and unknown capacity separately. Never count a disconnected worker as free. Show “Target unset” when policy supplies no limit. Use “Unknown” and the last good time when samples stop. Break the [trend line](./?path=/docs/components-sparkline--docs) at gaps. Show “Insufficient history” below two observations.
+
+## Inspect a breach
+
+Define the service level target and its time window in [term help](./?path=/docs/components-term-help--docs). Show the measure, source, window, and direction of improvement. The error budget is the allowed amount of failure. For a 99.9% success target, 100 failures per 100,000 requests use the whole budget. Show the burn rate, the speed of use relative to the allowed pace, next to the gate threshold. Include the burn window.
+
+Open the row to align demand, capacity, and changes on one time axis. Link to affected runs and the response guide. Raise an [alarm](./?path=/docs/patterns-alarms--docs) only when a person must act to prevent harm beyond automatic recovery. Show [priority](./?path=/docs/components-alarm-badge--docs), onset, consequence, and time left. Keep healthy equipment neutral. Use Record for history and ! Watch for diagnostic review. A threshold crossing alone never creates a second alarm.
+
+## Respond to equipment alarms
+
+Keep the factory alarm count, scope, and freshness visible as you inspect equipment. Count each incident once at each level from resource through group and environment to factory. During an alarm flood, arrivals exceed response capacity. Group symptoms by incident key. For a pool outage show one cause, highest priority, affected count, and first onset. Expand to inspect every host without acknowledging any alarm.
+
+Pin ▲ P1 High, interrupt once per cause, and send a phone push. Keep ◆ P2 Medium and ● P3 Low in the display without push. Most alarms should be low priority.
+
+**Acknowledge** records who saw the alarm and when, then stops repeat notifications. **Silence** stops sound only. Clear the condition only after confirmed recovery. If recovery comes first, show “Returned to normal, unacknowledged” until recognition. A latched alarm keeps its marker after recovery until an authorized reset. Show reset eligibility.
+
+## Maintenance
+
+Count these states separately outside active totals. Use muted labels with dashed outlines.
+
+| State | Effect and restoration |
+| --- | --- |
+| Ⅱ Shelved | An operator pauses announcements. Show expiry and time zone. Restore at expiry or end the pause early. |
+| Suppressed by design | Operating mode withholds announcements until the mode ends. |
+| Out of service | A maintainer withdraws the alarm for maintenance. Verify readiness and explicitly restore it. |
+| ⊘ Disabled | Evaluation stops until someone explicitly enables the rule. |
+
+For manual actions, dry run the scope, permission, and notification effects. Confirm the reason and record actor, time, and result in the alarm history. Offer early restoration from the receipt for reversible pauses. Recheck current conditions and announce outstanding alarms on restoration. Warn that acknowledgement and reset can't be undone. Preserve their history.
+
+## States
+
+Show Loading while fetching equipment. Separate an empty pool from zero matches and missing samples. Offer Retry on read failure and label stale readings with their age. Explain denied telemetry and allow inspection in read-only mode. Verify manual changes against the alarm source.
+
+Track [changes](./?path=/docs/experiences-platform-platform-layer--docs#change-records) from Submitting through Accepted and Executing to Verified or, after reversal, Undone.
+
+## Components and access
+
+[Work table](./?path=/docs/components-work-table-list--docs) · [Range indicator](./?path=/docs/components-range-indicator--docs) · [Trend line](./?path=/docs/components-sparkline--docs) · [Alarm badge](./?path=/docs/components-alarm-badge--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Decide](./?path=/docs/components-decide--docs)
+
+**Keyboard and speech.** Read resource, actual, unit, limit, available capacity, and sample age together. Read burn rate with window and threshold. Tab to a cause and press Enter for symptoms. Name Acknowledge by cause. Announce new P1 priority, scope, and response once. Summarize flood counts without moving focus.
+
+**Phone.** Keep highest priority and count in the strip. Lead with constrained rows and exact readings. Open a sheet with the response, trend, and evidence before controls.

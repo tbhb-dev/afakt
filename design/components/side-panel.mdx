@@ -1,0 +1,40 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './side-panel.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Side panel
+
+Keep the source in view. Show a thread beside its linked record, a board beside the selected card or a passage beside its citation. Preserve the draft and reading position when the panel closes.
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+Follow the [common contract](./?path=/docs/components-components--docs#common-contract).
+
+## Anatomy and states
+
+Named selection, scope, holds, evidence link, next step. Unselected, loading, current, unavailable.
+
+<Canvas of={Stories.Unavailable} meta={Stories} />
+
+<Canvas of={Stories.Unselected} meta={Stories} />
+
+<Canvas of={Stories.Loading} meta={Stories} />
+
+<Canvas of={Stories.Current} meta={Stories} />
+
+<Canvas of={Stories.LongText} meta={Stories} />
+
+<Canvas of={Stories.ReadOnly} meta={Stories} />
+
+## From desktop to phone
+
+Keep the panel beside the selection. On phones insert it after the selection or before the route for a decision.
+
+## Keyboard and speech
+
+Label region by heading. Keep focus on selector for previews. Explicit Open moves to heading, Back restores trigger.
+
+<Canvas of={Stories.Hover} meta={Stories} />
+
+<Canvas of={Stories.Focus} meta={Stories} />

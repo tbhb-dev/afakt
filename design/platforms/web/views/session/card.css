@@ -1,0 +1,2 @@
+.rs.rs-session-card { max-width: var(--tbhbdev-width-pane); }
+.rs.rs-session-card dl { grid-template-columns: 1fr; }

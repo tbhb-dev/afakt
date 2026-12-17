@@ -1,0 +1,3 @@
+.ov-deployment-card [data-field="observed digest"] {
+  font: var(--tbhbdev-text-code-small);
+}

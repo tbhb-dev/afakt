@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './session-panel-entry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Design in the session panel on the web
+
+Describe how a proposed solution fits its constraints.
+
+## Layout and action
+
+In the session aside, link title before approach. Put author beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Design permissions and anatomy](./?path=/docs/experiences-shared-model-design--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with superseded. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Design, title, and state in that order. Read approach with its label.

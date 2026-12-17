@@ -1,0 +1,14 @@
+.rx-progress {
+  height: var(--tbhbdev-space-8);
+  width: var(--tbhbdev-width-label);
+  background: var(--tbhbdev-fill);
+  overflow: hidden;
+  clip-path: var(--tbhbdev-clip-control);
+}
+.rx-progress div {
+  height: 100%;
+  background: var(--tbhbdev-watch);
+}
+.rx-progress[data-state='complete'] div {
+  background: var(--tbhbdev-text);
+}

@@ -1,0 +1,34 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Runbook list row on the web
+
+Find the next safe step in a procedure.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Use title as the row header. Align entry condition, verification, and last rehearsal under column headers. Stack labeled cells in that order on narrow screens.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open** under the [Runbook permissions and anatomy](./?path=/docs/experiences-shared-model-runbook--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with withdrawn. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Selected} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Runbook, title, and state in that order. Read entry condition with its label.

@@ -1,0 +1,11 @@
+.flow-demo .cell.issue-comparison {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--tbhbdev-width-navigation)), 1fr)
+  );
+  align-items: center;
+}
+.flow-demo .issue-comparison .figure b {
+  min-width: 3ch;
+  text-align: end;
+}

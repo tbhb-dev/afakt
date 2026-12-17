@@ -1,0 +1,52 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Alarm" />
+
+# Alarm
+
+Respond to an abnormal condition that needs human action to avert harm.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include cause, priority, responder, time left, and state.
+- Metadata includes onset time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Acknowledge** requires the operator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Acknowledge records recognition and stops repeat notifications. Show consequence and affected scope. Keep the priority until recovery, even after recognition. After recovery show Returned to normal, unacknowledged until recognition.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Incident](./?path=/docs/experiences-shared-model-incident--docs) | 0..many | Incident correlates with this record |
+| [Host](./?path=/docs/experiences-shared-model-host--docs) | 0..many | reports on |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | concerns |
+| [Deployment](./?path=/docs/experiences-shared-model-deployment--docs) | 0..many | implicates |
+| [Runbook](./?path=/docs/experiences-shared-model-runbook--docs) | 0..many | points to |
+| [Metric](./?path=/docs/experiences-shared-model-metric--docs) | 0..many | observes |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| ▲ P1 High, ◆ P2 Medium, ● P3 Low | active before or after recognition |
+| ! Watch | returned to normal awaiting recognition |
+| ✓ Ended | cleared and recognized |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | cause, priority, responder | Open |
+| List row | cause, priority, time left, onset time | Open |
+| Detail | cause, priority, responder, time left, onset time | Acknowledge |
+| Session panel entry | cause, priority, responder, last update | Open in context |
+| Citation | cause, ID, revision, onset time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-alarm-card--docs), [List row](./?path=/docs/platforms-web-views-alarm-list-row--docs), [Detail](./?path=/docs/platforms-web-views-alarm-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-alarm-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-alarm-citation--docs).

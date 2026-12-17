@@ -1,0 +1,54 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Feature" />
+
+# Feature
+
+Specify a new behavior someone can use.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include behavior, acceptance criteria, owner, user goal, and state.
+- Metadata includes criteria revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Propose criteria** requires the owner or delegated agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Require one Epic and evidence for each criterion.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | same issue identity |
+| [Defect](./?path=/docs/experiences-shared-model-defect--docs) | 0..many | child |
+| [Chore](./?path=/docs/experiences-shared-model-chore--docs) | 0..many | child |
+| [Spike](./?path=/docs/experiences-shared-model-spike--docs) | 0..many | child |
+| [Incident](./?path=/docs/experiences-shared-model-incident--docs) | 0..many | child |
+| [Problem](./?path=/docs/experiences-shared-model-problem--docs) | 0..many | child |
+| [Request](./?path=/docs/experiences-shared-model-request--docs) | 0..many | child |
+| [Change](./?path=/docs/experiences-shared-model-change--docs) | 0..many | child |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | 1 | parent |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | proposed, in development |
+| ✓ Ended | delivered, dropped |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | behavior, acceptance criteria, owner | Open |
+| List row | behavior, acceptance criteria, user goal, criteria revision | Open |
+| Detail | behavior, acceptance criteria, owner, user goal, criteria revision | Propose criteria |
+| Session panel entry | behavior, acceptance criteria, owner, last update | Open in context |
+| Citation | behavior, ID, revision, criteria revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-feature-card--docs), [List row](./?path=/docs/platforms-web-views-feature-list-row--docs), [Detail](./?path=/docs/platforms-web-views-feature-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-feature-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-feature-citation--docs).

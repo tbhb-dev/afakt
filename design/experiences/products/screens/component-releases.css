@@ -1,0 +1,29 @@
+.component-releases article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tbhbdev-space-12);
+  border-top: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding-top: var(--tbhbdev-space-16);
+}
+.component-releases dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-16);
+  margin: 0;
+}
+.component-releases dl > div {
+  flex: 1 1 16ch;
+}
+.component-releases dl > div:first-child {
+  flex: 3 1 34ch;
+}
+.component-releases dt,
+.component-releases time {
+  color: var(--tbhbdev-muted);
+}
+.component-releases dd {
+  margin: var(--tbhbdev-space-4) 0 0;
+}
+.component-releases details code {
+  white-space: pre-wrap;
+}

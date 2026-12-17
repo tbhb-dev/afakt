@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Goal and key results" />
+
+# `Objective`
+
+Assess a measurable business or factory outcome.
+
+**Owning layer** [Insights](./?path=/docs/experiences-insights-insights--docs)
+
+## Attributes and actions
+
+- Core fields include outcome, target, owner, period, and state.
+- Metadata includes baseline date, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Update target** requires the owner role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Compare each result with its baseline over the same period.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Product](./?path=/docs/experiences-shared-model-product--docs) | 0..many | Product pursues this record |
+| [Initiative](./?path=/docs/experiences-shared-model-initiative--docs) | 0..many | Initiative advances this record |
+| [Key result](./?path=/docs/experiences-shared-model-key-result--docs) | 1..many | tracks |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | draft, active |
+| ✓ Ended | scored, abandoned |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | outcome, target, owner | Open |
+| List row | outcome, target, period, baseline date | Open |
+| Detail | outcome, target, owner, period, baseline date | Update target |
+| Session panel entry | outcome, target, owner, last update | Open in context |
+| Citation | outcome, ID, revision, baseline date | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-objective-card--docs), [List row](./?path=/docs/platforms-web-views-objective-list-row--docs), [Detail](./?path=/docs/platforms-web-views-objective-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-objective-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-objective-citation--docs).

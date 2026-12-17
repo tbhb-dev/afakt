@@ -1,0 +1,33 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Knowledge/Knowledge search and browse" />
+
+# Knowledge search and browse
+
+Start with the selected project or collection in view. Let readers browse by type and then by domain without entering a query. Offer an alphabetical glossary with aliases and domain labels. Keep agent memory in a distinct group with its sponsor and retention state.
+
+## Narrow the list
+
+Follow [search](./?path=/docs/patterns-search--docs) and [filtering](./?path=/docs/patterns-filtering--docs). Keep the query when changing source, type, status, or scope. Offer **Titles only** and show active filters before results. Require an explicit choice to widen the scope.
+
+1. Put exact identifiers first, then matching titles and aliases, then passage matches.
+2. Show type, title, identifier, source, scope, and status in each row. Include the matching heading and a short excerpt with the match marked in text. Group passages under their document.
+3. Distinguish drafts and historical revisions from current guidance. For two terms named “Release”, show the domain before the excerpt. Open a match at its heading and restore the query, filters, position, and focused row on return.
+
+## Explain gaps
+
+Apply access rules before ranking, suggesting names, or counting hits. Announce result changes without moving focus. Frame counts separately from muted labels, using tabular monospace figures. Mute zero and give other values full weight.
+
+For no matches, offer to clear one filter. If indexing lags, show the last successful update. If a source fails, keep available results, label coverage incomplete, and offer **Retry**. Never report an empty collection from a failed request.
+
+## Browse with a keyboard or screen reader
+
+Tab through labelled type and domain selectors. Use arrow keys to choose options. In the glossary, group letter links in a named navigation region. Enter moves focus to the letter heading. Space toggles the **Titles only** checkbox. Give each filter removal button a name that includes its value. Enter on **Widen scope** opens the scope selector.
+
+Use a heading link for each document and a nested list of passage links named by section. Enter opens the selected match. Mark the matching words visually and include “Matched” and the matching phrase in the excerpt’s accessible description.
+
+## Report search progress
+
+Show “Loading results” and mark the list busy during a request. Use a polite status region for the result count, applied scope, incomplete coverage and the last successful update when indexing lags. Keep these notices visible before the list.
+
+At 320 CSS pixels, stack type, domain, and **Titles only** before the results. Wrap glossary letters and active filters onto new lines. Keep **Widen scope** on its own line. Stack each document’s fields and passages under its title. Wrap long identifiers and excerpts.

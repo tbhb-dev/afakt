@@ -1,0 +1,20 @@
+.rx-accordion h3 {
+  margin: 0;
+  font: inherit;
+}
+.rx-accordion button {
+  width: 100%;
+  text-align: left;
+}
+.rx-accordion button:after {
+  content: '+';
+  float: right;
+  margin-left: var(--tbhbdev-space-16);
+}
+.rx-accordion button[data-state='open']:after {
+  content: '−';
+}
+.rx-accordion [role='region'] {
+  padding: var(--tbhbdev-space-8);
+  color: var(--tbhbdev-muted);
+}

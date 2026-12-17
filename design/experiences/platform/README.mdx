@@ -1,0 +1,44 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Platform/Platform layer" />
+
+# Platform layer
+
+Manage governance and administration in the same account and environment as the affected resources.
+
+**Objects** [Environment](./?path=/docs/experiences-shared-model-environment--docs), [Deployment](./?path=/docs/experiences-shared-model-deployment--docs), [Host](./?path=/docs/experiences-shared-model-host--docs), [Account](./?path=/docs/experiences-shared-model-account--docs), [Credential](./?path=/docs/experiences-shared-model-credential--docs), [Flag](./?path=/docs/experiences-shared-model-flag--docs), [Configuration](./?path=/docs/experiences-shared-model-configuration--docs), [Workflow](./?path=/docs/experiences-shared-model-workflow--docs), [Park record](./?path=/docs/experiences-shared-model-park-record--docs), [Role](./?path=/docs/experiences-shared-model-role--docs), [Policy](./?path=/docs/experiences-shared-model-policy--docs), [Standing grant](./?path=/docs/experiences-shared-model-standing-grant--docs), [Approval](./?path=/docs/experiences-shared-model-approval--docs), [Audit event](./?path=/docs/experiences-shared-model-audit-event--docs), [Service level target](./?path=/docs/experiences-shared-model-service-level-target--docs), [Person](./?path=/docs/experiences-shared-model-person--docs), [Agent](./?path=/docs/experiences-shared-model-agent--docs).
+
+Put screens for this layer in `screens/`.
+
+[Layer journeys](./?path=/docs/experiences-platform-journeys-platform-journeys--docs)
+
+Use Platform to manage shared services, access, configuration, and delivery. Compare service health on the environment dashboard. Preview the affected resources and verify each change. Open the same host from any layer and keep a return link to the source.
+
+## Displays
+
+Start with the environment and its equipment. Group hosts, accounts, workflow queues, and services by function. Show the worst active condition, the number of resources with unknown state and the time of the last sample for each group. Open a group to compare its members. Open a member to inspect its limits, dependencies, and history.
+
+| Operator question | Display |
+| --- | --- |
+| Which service manages this resource? | [Resource console](./?path=/docs/experiences-platform-resource-console--docs) |
+| Can the pool take another run? | [Health and capacity](./?path=/docs/experiences-platform-health-and-capacity--docs) |
+| Which runners use this flag value? | [Configuration and flags](./?path=/docs/experiences-platform-configuration-and-flags--docs) |
+| Which version serves traffic? | [Deployments](./?path=/docs/experiences-platform-deployments--docs) |
+| Can this account still authenticate? | [Credentials and access](./?path=/docs/experiences-platform-credentials-and-access--docs) |
+| Who can approve this change and who did? | [Settings and access](./?path=/docs/experiences-platform-settings-and-access--docs) |
+
+## Shared display rules
+
+Follow the [equipment layout](./?path=/docs/foundation-layout--docs). Keep the active alarm count, current scope, and freshness visible through every detail view, including phone sheets. An alarm calls for human action to prevent harm beyond automatic recovery. Keep healthy equipment neutral. Move from service to filtered list to resource detail. Back restores selection, focus, and scroll.
+
+Use one dark theme. Use `tbhbdev.*` names such as `tbhbdev.space.16` for a 16-unit gap. Never send secrets to the display. Use public references in evidence and records.
+
+Meet [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/foundation-accessibility--docs) on every display. Check text contrast at 4.5 to 1 for normal text and 3 to 1 for large text. Check essential graphics and control boundaries at 3 to 1. Pair color with text and a symbol. Test keyboard access, visible focus clear of fixed headers and reflow at 320 CSS pixels. Announce results once without moving focus on refresh.
+
+Use [shared patterns](./?path=/docs/patterns-patterns--docs) for actions across [experience layers](./?path=/docs/experiences-experience-layers--docs). Keep work scope in the planning layer and run progress in the factory layer.
+
+## Change records
+
+1. Require a dry run before confirmation. Check the proposed effect against current scope, revision, and policy without changing state. Flag irreversible effects before the control. Recheck authority and inputs on submit. Repeat the preview after any change.
+2. Show Submitting until the service responds. On a lost reply, look up the request by identifier before retrying. Show Rejected with the reason or Accepted with a durable receipt. Record actor, time, reason, targets, safe diff, revision, and policy decision. Link execution outcomes and evidence per target.
+3. Show Executing while work continues. Mark Verified only after observing the expected effect. Keep failures and unknown results separate. Offer Undo from the receipt with its deadline and time zone. Preview the inverse under the same checks. Block conflicts with later edits. Mark Undone only after verifying the linked reversal. For irreversible actions explain how to recover.

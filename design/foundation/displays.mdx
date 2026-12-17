@@ -1,0 +1,96 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as IndexDisplaysStories from '../patterns/index-displays.stories.tsx'
+
+<Meta title="Foundation/Display levels" />
+
+# Display levels
+
+Match the scope to the reader’s question. Readers can skip levels. Adjacent columns can show a selection and its details together.
+
+<Canvas of={IndexDisplaysStories.StageComparison} meta={IndexDisplaysStories} />
+
+## Choose a level
+
+Start with the overview (level 1). Select an area or loop (level 2) to compare work. Open one item (level 3), then inspect the evidence for a specific observation or action (level 4). Link a known problem directly to the relevant level. Keep the path back visible.
+
+### Index displays at level 2
+
+Use [lists and boards](./?path=/docs/experiences-factory-index-displays--docs) for issues, pull requests (PRs), releases, incidents, changes, and runs. Combine live conditions and waits with project-management sorting, grouping, and selection. Operations and project views share these displays. There’s no separate project interface.
+
+### Platform displays
+
+At level 1 show service health and capacity by environment. At level 2 filter a [resource list](./?path=/docs/experiences-platform-resource-console--docs) to the affected service or host group. At level 3 inspect one host, credential, or policy and preview the scope of a change. At level 4 verify the observation or audit event for that resource. Preserve account and environment throughout.
+
+## Display types
+
+| Type | What the reader can do |
+|---|---|
+| Overview | Scan normal flow from left to right. Put the most consequential exception first. |
+| Detail | Locate a constraint in one area or inspect the current step and possible transitions for one item. |
+| Trend | Open a small plot to compare values with limits over time. Keep the scope, units, gaps, and selected time visible. |
+| Alarm summary | Find conditions that require human action to prevent harm. Show priority, cause, age, owner, and response. Open the source from each row. |
+| Faceplate | Open the same compact item panel from a list or diagram. Keep identity, state, and controls together. |
+
+Start a faceplate on Overview with the actions. Follow with Evidence or Logs, Trends, and Configuration where applicable. Put Alarms last and mark its highest active priority. Give each command a stable position. Keep configuration switches separate from commands.
+
+Change the list, trends, and alarm summary together when scope changes. Keep the factory alarm count visible. In the [summary](./?path=/docs/patterns-alarms--docs), **Acknowledge** records recognition. **Shelve** pauses announcements for a stated reason and duration. The `Unshelve` command ends the pause early.
+
+## Scope across experiences
+
+Readers can move from context to detail in each [experience layer](./?path=/docs/experiences-experience-layers--docs). Match the [layout](./?path=/docs/foundation-layout--docs) to the task, from dense comparisons to sustained reading.
+
+| Experience | From context to detail |
+|---|---|
+| Factory | Trace a missed target from the overview through a loop and an item to one failed check. |
+| Products | Open one release from a product overview and inspect its checks. |
+| Insights | Compare dashboard measures, then inspect the observations behind one value. |
+| Planning | Select one issue on a board. |
+| Intent | Follow a conversation to a linked decision. |
+| Platform | Check the audit record for a policy change. |
+| Knowledge | Find the passage in an article that supports a claim. |
+
+## Where to start in Factory
+
+Open the [factory overview](./?path=/docs/experiences-factory-factory-layer--docs) at level 1 (L1) on desktop. On phones, show active [alarms](./?path=/docs/patterns-alarms--docs) first, then decisions, then factory status immediately below. An alarm signals an abnormal condition that needs a human response to prevent harm beyond automatic recovery. Open a notification directly on its item.
+
+Keep the factory alarm count, current scope, and [data freshness](./?path=/docs/data-visualization-freshness--docs) visible at every level. Back restores filters, the selected row, keyboard focus, and scroll position. Keep the row under the pointer still during live updates. Offer **Show new items** if sorting would move it.
+
+## Screen content by level
+
+| Level and question | Desktop | Phone |
+|---|---|---|
+| L1 · Factory · Can the factory run unattended? | Show what needs [attention](./?path=/docs/foundation-color--docs#who-needs-to-act) and the last update across the top. Below, place the live flow beside the decision queue. Follow intent through issue, pull request, main branch, delivery, and observation. Align [target and actual values](./?path=/docs/data-visualization-ranges-and-targets--docs) and trend under each step. | Lead with the highest consequence, then remaining counts and due decisions. Show compact stage rows with age and exceptions. |
+| L2 · Loop · Where’s the constraint? | Put stage counts and waits before a sortable [work table](./?path=/docs/components-work-table-list--docs). Show downstream capacity, upstream impact, and the selected exception alongside it. Show how the loop responds to steering. | Show affected rows first. Give each item’s wait, owner, deadline, and next action alongside its name. Let stage counts filter the list. |
+| L3 · Item · What decision does the operator face? | Put the current request or outcome across the top. Show the route and live gates beside the intent, proposed action, and consequences. Link directly to related items. | Lead with the request, scope, expiry, and decisive evidence. Put controls immediately after that evidence, then the route and related work. |
+| L4 · Item evidence · What proves it? | Compare expected and observed results side by side for one revision, attempt, or check. Align timestamps with decisions and show the source record. | Stack expected and observed results for each failed check. Follow with the dated event sequence and link to raw output. |
+
+## How much to show
+
+At every width, show a fact on arrival at that level if hiding it could change the decision or hide a wait. Also show every fact needed for comparison. Use [disclosure](./?path=/docs/patterns-disclosures--docs) for long logs and superseded attempts with specific labels such as “3 prior attempts”. Put definitions in [term help](./?path=/docs/components-term-help--docs). Never leave a tooltip as the only evidence.
+
+Follow the [layout rules](./?path=/docs/foundation-layout--docs) when space changes. See [Short paths](./?path=/docs/foundation-principles--docs#short-paths), [Find work by task or system](./?path=/docs/foundation-principles--docs#find-work-by-task-or-system), [Tabs for peers](./?path=/docs/foundation-principles--docs#tabs-for-peers), [Factory overview](./?path=/docs/foundation-principles--docs#factory-overview), [Selection in context](./?path=/docs/foundation-principles--docs#selection-in-context), [Pinned comparisons](./?path=/docs/foundation-principles--docs#pinned-comparisons), [Operator first](./?path=/docs/foundation-principles--docs#operator-first), and [Every task on every screen](./?path=/docs/foundation-principles--docs#every-task-on-every-screen).
+
+## Steer from a missed target
+
+1. Offer **New intent** and **Sessions** beside the L1 flow. On phones, put them below urgent items. Start a new [intent workspace](./?path=/docs/experiences-intent-intent-layer--docs) with the operator’s goal and target. Show “No observation yet” until a result arrives.
+2. At L1 or L2, select a target and its actual result to open **Steer** in the linked L3 workspace. Keep the selected item and comparison in view.
+3. In the [session workspace](./?path=/docs/experiences-intent-session-workspace--docs), show the current brief and version, target, actual result, and selected session in view before the composer. Let the operator state or revise intent in chat, inspect linked work, and send a correction for the selected item.
+4. Label each decision **stated** when the operator made it or **inferred** when the agent inferred it. Link each label to its source in the timeline. Show the recorded instruction separately from the next observed result. The operator must still approve reserved actions in the app.
+
+On wide screens, compare two arrangements of the **Linked** panel. Show grouped work beside chat in one. Give chat the main view and open a selected card’s details alongside it in the other. Keep the draft visible in both. On phones, stack the comparison, decision, and source label before the reply field. Preserve the draft when readers open linked work or evidence and return.
+
+## Manage one session’s authority
+
+**Sessions** opens the L2 list across intents. Select a session there or in the workspace to manage its L3 delegation, the authority the operator grants that session.
+
+Show intent, session ID, role, allowed approval classes, budget use, and expiry beside **Narrow**, **Renew**, and **Revoke**. Group each session’s controls with its facts on phones. Show the changed scope, new expiry, or revoked state on that session and in the workspace. Keep **Revoke** one click away in the workspace. Link requests that only the operator can approve to the approvals inbox.
+
+## Review the queue at each size
+
+Find the oldest wait and its owner at every screen size without expanding anything. On a desktop, keep the queue in view while comparing that wait with downstream capacity. On a phone, complete a decision reserved for the operator and read its receipt without scrolling sideways.
+
+## Check the round trip
+
+At each screen size, start an intent and reopen it from a missed target. Identify a stated decision and trace an inferred decision to its source. Open linked work while drafting a reply, return, and redirect the session. Verify that the timeline records the correction and the actual value is unchanged until the next observation.
+
+With two sessions on one intent, narrow, renew, then revoke one delegation. Check each result in both views. Verify that the other session’s authority stays the same.

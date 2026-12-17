@@ -1,0 +1,54 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Deployment" />
+
+# Deployment
+
+Track which artifact reached an environment.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include target, observed digest, operator, desired digest, and state.
+- Metadata includes rollout time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Verify target** requires the operator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show preview PR or release as source. Require observed evidence before claiming success.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Incident](./?path=/docs/experiences-shared-model-incident--docs) | 0..many | Incident implicates this record |
+| [Change](./?path=/docs/experiences-shared-model-change--docs) | 0..many | Change verifies this record |
+| [Alarm](./?path=/docs/experiences-shared-model-alarm--docs) | 0..many | Alarm implicates this record |
+| [Environment](./?path=/docs/experiences-shared-model-environment--docs) | 1 | targets |
+| [Release](./?path=/docs/experiences-shared-model-release--docs) | 0..1 | installs |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 0..1 | previews |
+| [Host](./?path=/docs/experiences-shared-model-host--docs) | 0..many | reaches |
+| [Configuration](./?path=/docs/experiences-shared-model-configuration--docs) | 0..1 | applies |
+| [Metric](./?path=/docs/experiences-shared-model-metric--docs) | 0..many | Metric measures this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | queued, rolling out, checking |
+| ✓ Ended | verified, failed, reversed |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | target, observed digest, operator | Open |
+| List row | target, observed digest, desired digest, rollout time | Open |
+| Detail | target, observed digest, operator, desired digest, rollout time | Verify target |
+| Session panel entry | target, observed digest, operator, last update | Open in context |
+| Citation | target, ID, revision, rollout time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-deployment-card--docs), [List row](./?path=/docs/platforms-web-views-deployment-list-row--docs), [Detail](./?path=/docs/platforms-web-views-deployment-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-deployment-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-deployment-citation--docs).

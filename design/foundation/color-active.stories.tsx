@@ -1,0 +1,41 @@
+import { useCockpit } from '../_lib/theme'
+import React from 'react'
+import { scales } from '../_lib/radix'
+import './color.css'
+
+export default { title: 'Foundation/Color/1 Scales' }
+
+const groups = ['Page', 'Pane', 'Rest', 'Hover', 'Press', 'Divider', 'Border', 'Strong', 'Solid', 'Hover', 'Label', 'Body']
+
+export function Theme() {
+  if (useCockpit()) return (
+    <section className="color-demo">
+      <h1>Cockpit</h1>
+      <p>Neutral controls and surfaces. Color reports status.</p>
+      <div className="color-grid">
+        {['canvas', 'panel', 'fill', 'hover', 'pressed', 'text', 'go', 'no-go', 'watch', 'alarm', 'advisory'].map(role =>
+          <article key={role}><span style={{ background: 'var(--tbhbdev-' + role + ')' }} />{role}</article>)}
+      </div>
+    </section>
+  )
+  return (
+  <section className="color-demo">
+    <h1>Theme scales</h1>
+    <p>Dark · opaque sRGB. Only cyan 11 marks primary actions, the current stage and focus.</p>
+    {Object.entries({ slate: 'Slate', cyan: 'Cyan', amber: 'Amber', red: 'Red' }).map(([name, label]) => (
+      <section key={name}>
+        <h2>{label}</h2>
+        <div className="color-ramp">
+          {Object.values(scales[name + 'Dark']).map((hex, index) => (
+            <div key={hex}>
+              <span style={{ background: hex }} title={hex} />
+              <b>{index + 1}</b>
+              <small>{groups[index]}</small>
+            </div>
+          ))}
+        </div>
+      </section>
+    ))}
+  </section>
+)
+}

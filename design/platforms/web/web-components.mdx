@@ -1,0 +1,25 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/Web/Web components" />
+
+# Web components
+
+Represent each service state with a typed input and handle every case. Follow the [component contracts](./?path=/docs/components-components--docs) and inherit [token properties](./?path=/docs/platforms-web-tokens-in-css--docs) across shadow roots.
+
+A control reports the requested action. The app and service check permission, apply workflow transitions, group incidents, and record changes. Never infer eligibility from display text.
+
+| Part | Markup and behavior |
+| --- | --- |
+| [Status chip](./?path=/docs/components-status-chip--docs) | Use static text and inline SVG. Include the [run outcome for ✓ Ended](./?path=/docs/experiences-intent-background-runs-and-sessions--docs). |
+| [Alarm badge](./?path=/docs/components-alarm-badge--docs) | Render custom inline SVG and text before the cause. Use the [alarm lifecycle](./?path=/docs/patterns-alarms--docs) for state labels. |
+| [Metro](./?path=/docs/components-metro--docs) | Use native filter buttons with `aria-pressed`. Set `aria-current="step"` on the current stop on item routes. |
+
+Hide duplicate SVG marks from speech. Give icon buttons target-specific names.
+
+## Measures
+
+Use [measure placement and coverage](./?path=/docs/data-visualization-dashboards--docs#measure-placement-and-coverage), [counting rules](./?path=/docs/patterns-continuity--docs), and [chart rules](./?path=/docs/data-visualization-data-visualization--docs).
+
+For a [range indicator](./?path=/docs/components-range-indicator--docs) with a bounded value use a named [`role="meter"`](https://www.w3.org/TR/wai-aria-1.2/#meter) container with `aria-valuemin`, `aria-valuemax`, `aria-valuenow` and value plus units in `aria-valuetext`. Draw a decorative SVG inside to avoid browser success and warning colors. Put exact text alongside. On the panel, draw muted target ticks or brackets and a text-colored triangular value marker on a separate track. Leave gaps at crossings.
+
+Draw the [trend line](./?path=/docs/components-sparkline--docs) in muted ink. Include extrema in its text summary.

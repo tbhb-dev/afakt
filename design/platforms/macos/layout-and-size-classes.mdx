@@ -1,0 +1,23 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/macOS/Layout and size classes" />
+
+# Layout and size classes
+
+Start with a 640 × 480 pt content floor to allow a narrow console beside another window while testing one wrapped record and its action below the strip. Revisit thresholds and control choices after [window trials](./?path=/docs/platforms-macos-testing-the-console-on-macos--docs). Measure usable width after the sidebar, dividers, and insets. Try these [layouts](./?path=/docs/patterns-on-arrival--docs) and switch earlier when labels or actions collide.
+
+- Around 1920 pt show selectable previews with ID, state and key comparison on the left, selected detail with decisive proof and action in the center and dated history for that selection on the right.
+- Around 1280 to 1600 pt give previews one part and detail two. Move history below detail. Put longer evidence below the decision within detail.
+- Around 800 to 1024 pt stack sections and pair short facts. Below that use one column. When panes no longer fit, Open leads from previews to detail followed by history. Keep selected identity and a sidebar toggle.
+
+Use regular system controls. Give custom content controls at least 24 × 24 pt of hit area. Start rows with `tbhbdev.space.4` as vertical padding per side, `tbhbdev.space.12` between columns and `tbhbdev.space.16` between sections. Grow rows to fit wrapped text. Align numbers on the trailing edge. Wrap causes and identifiers, and keep full IDs selectable. Use the generated roles.
+
+## Measures and trends
+
+Use Swift Charts for the shared [range indicator](./?path=/docs/components-range-indicator--docs) and [trend line](./?path=/docs/components-sparkline--docs). Keep strip comparisons numeric. Follow [data visualization](./?path=/docs/data-visualization-data-visualization--docs) for target bands, outliers, gaps, and missing readings.
+
+On `tbhbdev.panel`, draw target ticks or brackets and the trend line in `tbhbdev.muted`. Put the triangular marker for the actual value on its own track in `tbhbdev.text`. Leave gaps at crossings. Give VoiceOver one chart summary with the value, unit, target, interval, coverage, delta, direction, and gaps. Hide duplicate graphics and offer dated samples in a table.
+
+## Reading order by task
+
+Follow [on arrival](./?path=/docs/patterns-on-arrival--docs) for the overview, work list, decision, and evidence views. Use [continuity](./?path=/docs/patterns-continuity--docs) for session controls and context across pane changes. In the decision view keep the request and its expiry beside the gates and decisive proof. In one column put proof before the decision buttons. Place the route after them. Stack each expected value immediately before its observation.

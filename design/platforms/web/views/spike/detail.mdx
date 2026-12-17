@@ -1,0 +1,32 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './detail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Spike detail on the web
+
+Test a hypothesis through an experiment.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Lead with hypothesis and state in the main region. Pair experiment with investigator. Put result and trial revision in a description list before relationships and history. Place Submit result after the evidence.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Submit result** under the [Spike permissions and anatomy](./?path=/docs/experiences-shared-model-spike--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with reported. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Submit result. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Spike, hypothesis, and state in that order. Read experiment with its label.

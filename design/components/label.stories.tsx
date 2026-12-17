@@ -1,0 +1,45 @@
+import React from 'react'
+import { Label } from './label'
+import { issues } from '../_lib/fixtures'
+import { interaction } from '../_lib/interaction'
+export default {
+  title: 'Components/Label',
+  tags: ['autodocs'],
+  component: Label,
+  parameters: {
+    layout: 'centered',
+    docs: {
+      story: { inline: false, height: 340 },
+      description: {
+        component:
+          'Tab focuses the associated input. Clicking the label focuses it too.',
+      },
+    },
+  },
+}
+const Example = ({ disabled = false }) => {
+  const id = React.useId()
+  return (
+    <div className="rx-stack">
+      <Label htmlFor={id}>Assignee for {issues[0].id}</Label>
+      <span className="reticle">
+        <input
+          className="rx-input"
+          id={id}
+          disabled={disabled}
+          defaultValue={issues[0].assignee}
+        />
+      </span>
+    </div>
+  )
+}
+export const Default = () => <Example />
+export const Disabled = () => <Example disabled />
+export const Hover = {
+  render: () => <Default />,
+  play: interaction('input', 'hover'),
+}
+export const Focus = {
+  render: () => <Default />,
+  play: interaction('input', 'focus'),
+}

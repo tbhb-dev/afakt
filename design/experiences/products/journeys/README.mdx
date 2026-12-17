@@ -1,0 +1,18 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Products/Journeys/Products journeys" />
+
+# Products journeys
+
+Keep journeys here when every step stays within Products.
+
+Start with the actor’s goal and end with evidence of the result. Include a blocked path and the point where work resumes. Put journeys that change layers in [shared journeys](./?path=/docs/experiences-shared-journeys-cross-layer-journeys--docs).
+
+## Verify a production rollout
+
+A support lead checks which build serves a component in one production environment before answering a report.
+
+1. From [product home](./?path=/docs/experiences-products-product-home--docs), open the component’s [release](./?path=/docs/experiences-products-releases-and-versions--docs) and note its digest.
+2. Open [environments](./?path=/docs/experiences-products-product-environments-and-deployments--docs) for that component. Select the production environment and compare the requested digest with each observed group.
+3. If reports expire, keep the selection and resume at the same group when fresh reports arrive. If they never arrive, record Unknown with the last observation time and missing coverage. Leave the rollout unconfirmed.
+4. For complete coverage, record the component, environment, requested digest, observed digests, target counts and observation times in the support findings. Confirm a match only if every target reports the requested build.

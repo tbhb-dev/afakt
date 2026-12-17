@@ -1,0 +1,25 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Actors/Actors and permissions" />
+
+# Actors and permissions
+
+Identify who acted and whose authority allowed it.
+
+Use [Person](./?path=/docs/experiences-shared-model-person--docs) for a human and [Agent](./?path=/docs/experiences-shared-model-agent--docs) for a software worker. Check the account for identity and the role for scope. Check both at read time and again on submit.
+
+| Actor | May see | May do | Boundary |
+| --- | --- | --- | --- |
+| Person with read access | Permitted records and evidence | Open, compare, and cite permitted revisions | A link doesn't expand access. |
+| Person with a work role | Assigned scope and permitted history | Use the actions for that role in the [model](./?path=/docs/experiences-shared-model-object-model--docs) | Check each target when the selection spans scopes. |
+| Operator or approver | Authorized requests with safe differences and evidence | Answer reserved questions or approve an exact act within assigned duty | Don't approve your own proposal. |
+| Delegated agent | Inputs allowed by its brief, session, account, and policy together | Propose work and submit permitted results | Stop at a request for human judgment. A session can't approve. |
+| Workflow | Events and receipts in its service scope | Record observed facts and execute allowed transitions | Attribute mechanical acts to the workflow itself. |
+
+## Attribution
+
+Write “Person · Lee” or “Agent · Finch for Lee” beside the verb on cards, rows, detail pages, panel entries, and citations. Repeat the words in accessible names, history, notifications, and confirmations. Use a person or agent icon only as a supplement. Link an agent act to the session or run and show the account. Label automatic steps “Workflow” with the execution link. Show the proposer and approver on separate lines.
+
+## Policy result
+
+Allow proceeds after required checks. Ask holds the exact action for a permitted person. Deny blocks it and shows a safe reason. A standing grant covers only its stated bounds. Changing the revision invalidates the old approval. Record the principal, target, time, policy result, and receipt. Hide restricted links and counts from search and summaries. Never render credential values.

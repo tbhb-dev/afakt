@@ -1,0 +1,50 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Request" />
+
+# Request
+
+Ask another role for action, access, or information.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include subject, requested action, recipient, variant, and state.
+- Metadata includes request time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Fulfill request** requires the designated recipient role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Use the general variant unless the request concerns a change or command. Keep choices in Decision.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Change](./?path=/docs/experiences-shared-model-change--docs) | 0..many | precedes |
+| [Approval](./?path=/docs/experiences-shared-model-approval--docs) | 0..many | seeks |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | same issue identity |
+| [Feature](./?path=/docs/experiences-shared-model-feature--docs) | 0..1 | parent |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | 0..1 | parent |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | filed, routed |
+| ✓ Ended | fulfilled, declined |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | subject, requested action, recipient | Open |
+| List row | subject, requested action, variant, request time | Open |
+| Detail | subject, requested action, recipient, variant, request time | Fulfill request |
+| Session panel entry | subject, requested action, recipient, last update | Open in context |
+| Citation | subject, ID, revision, request time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-request-card--docs), [List row](./?path=/docs/platforms-web-views-request-list-row--docs), [Detail](./?path=/docs/platforms-web-views-request-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-request-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-request-citation--docs).

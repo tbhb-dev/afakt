@@ -1,0 +1,70 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './metro.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Metro
+
+Use stops for ordered transitions such as release stages or moves across a planning board. Show a document hierarchy or a set of related records as links without a travel order.
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+Follow the [common contract](./?path=/docs/components-components--docs#common-contract).
+
+## Anatomy and states
+
+Station symbol, name, count, oldest age, faults, next condition. Distinguish current, possible, traversed, stale, selected, and terminal. Label moving legs separately.
+
+<Canvas of={Stories.Busy} meta={Stories} />
+
+<Canvas of={Stories.Stale} meta={Stories} />
+
+<Canvas of={Stories.Selected} meta={Stories} />
+
+<Canvas of={Stories.Terminal} meta={Stories} />
+
+<Canvas of={Stories.Disabled} meta={Stories} />
+
+<Canvas of={Stories.Current} meta={Stories} />
+
+<Canvas of={Stories.Possible} meta={Stories} />
+
+<Canvas of={Stories.Traversed} meta={Stories} />
+
+<Canvas of={Stories.Unconfirmed} meta={Stories} />
+
+<Canvas of={Stories.Moving} meta={Stories} />
+
+## From desktop to phone
+
+Connect stops horizontally. On phones stack them in order and put each branch destination beside its origin.
+
+<Canvas of={Stories.Phone} meta={Stories} />
+
+## Keyboard and speech
+
+Ordered list of buttons with pressed state, current step on item routes. Hide decorative track. Read all counts with units. Clear filter restores all rows.
+
+<Canvas of={Stories.Hover} meta={Stories} />
+
+<Canvas of={Stories.Focus} meta={Stories} />
+
+## Route grammar
+
+Show the key on arrival. In compact diagrams put faults upper left, waiting count upper right, and oldest wait lower right. Allow space for three digits and a unit. Label each value in a text row. Use a solid actual path, dashed unknown with text, and explicitly labelled conditional branches. Avoid crossing a label with a line.
+
+<Canvas of={Stories.IssueWorkflow} meta={Stories} />
+
+<Canvas of={Stories.PRWorkflow} meta={Stories} />
+
+<Canvas of={Stories.BuildWorkflow} meta={Stories} />
+
+<Canvas of={Stories.Plan} meta={Stories} />
+
+<Canvas of={Stories.Incident} meta={Stories} />
+
+<Canvas of={Stories.Change} meta={Stories} />
+
+<Canvas of={Stories.Compact} meta={Stories} />
+
+List branches by origin. Mark the last stage on exit. Link moving records or their count. Anchor retries and credit to their actual endpoints. See [issue and review routes](./?path=/docs/experiences-factory-work-items--docs#issue-and-review-routes).

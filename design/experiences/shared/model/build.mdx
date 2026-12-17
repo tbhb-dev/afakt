@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Build" />
+
+# Build
+
+Follow one attempt to deliver an issue.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include branch, build key, author agent, part count, and state.
+- Metadata includes attempt number, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Inspect parts** requires the reader role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Allow one active build per issue. List each part and its PR.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | attempts |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 0..many | produces |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 1..many | starts |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | authoring, waiting for PRs |
+| ✓ Ended | merged, stopped |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | branch, build key, author agent | Open |
+| List row | branch, build key, part count, attempt number | Open |
+| Detail | branch, build key, author agent, part count, attempt number | Inspect parts |
+| Session panel entry | branch, build key, author agent, last update | Open in context |
+| Citation | branch, ID, revision, attempt number | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-build-card--docs), [List row](./?path=/docs/platforms-web-views-build-list-row--docs), [Detail](./?path=/docs/platforms-web-views-build-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-build-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-build-citation--docs).

@@ -1,0 +1,50 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Session" />
+
+# Session
+
+Resume delegated work in an operator session.
+
+**Owning layer** [Intent](./?path=/docs/experiences-intent-intent-layer--docs)
+
+## Attributes and actions
+
+- Core fields include subject, current goal, delegating person, active agent, and state.
+- Metadata includes last activity, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Pause delegation** requires the delegating person role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Keep the session identity distinct from the signed-in person.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Person](./?path=/docs/experiences-shared-model-person--docs) | 1 | acts for |
+| [Agent](./?path=/docs/experiences-shared-model-agent--docs) | 0..many | delegates to |
+| [Statement](./?path=/docs/experiences-shared-model-statement--docs) | 0..many | preserves |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | starts |
+| [Audit event](./?path=/docs/experiences-shared-model-audit-event--docs) | 0..many | Audit event originates in this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | open, paused |
+| ✓ Ended | ended |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | subject, current goal, delegating person | Open |
+| List row | subject, current goal, active agent, last activity | Open |
+| Detail | subject, current goal, delegating person, active agent, last activity | Pause delegation |
+| Session panel entry | subject, current goal, delegating person, last update | Open in context |
+| Citation | subject, ID, revision, last activity | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-session-card--docs), [List row](./?path=/docs/platforms-web-views-session-list-row--docs), [Detail](./?path=/docs/platforms-web-views-session-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-session-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-session-citation--docs).

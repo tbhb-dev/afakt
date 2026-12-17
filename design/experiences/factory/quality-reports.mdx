@@ -1,0 +1,40 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Factory/Quality reports" />
+
+# Quality reports
+
+Choose **Quality** in the Intent session’s Linked panel for L3 item detail. Show the tested commit, attempt, scope, and observation time. Select a row to open L4 evidence. Compare the result with the rule at each affected location. **Open on GitHub** opens the source check or review at either level. Show the parent check when only Factory has the detailed report.
+
+## Read the gate
+
+A gate determines whether work can proceed. State the rule in force at observation time. Include units and state whether equality counts. These examples illustrate possible policies. Use the actual policy for each item.
+
+| Report | Actual and example gate | Evidence |
+|---|---|---|
+| Tests | 97 passed, 2 failed, 1 skipped. Required failures must equal 0. | List each failed test and link to its [log](./?path=/docs/experiences-factory-checks-and-logs--docs). Show retries separately. |
+| Coverage | 84 of 100 lines, 84%. Require at least 85%. Down 2 percentage points from 86% at the base commit. | Show the baseline commit and show uncovered lines by file. |
+| Lint | 3 new errors and 8 warnings. Allow 0 new errors. | Show rule, path, line, and message. |
+| Security scans | 1 new high severity finding. Allow 0 new findings at high or critical severity. | Show the scanner, affected dependency or path, and any policy exception. |
+| Mutation tests | Tests caught 36 of 40 eligible mutations, 90%. Require at least 90%. | Show surviving edits and explain exclusions from the denominator. |
+| Reviewer findings | 2 open blocking findings. Require 0. | Link each thread to the reviewer, revision, line, and resolution state. |
+
+## Compare like measures
+
+Follow [ranges and targets](./?path=/docs/data-visualization-ranges-and-targets--docs). Use a [range indicator](./?path=/docs/components-range-indicator--docs) for coverage and mutation percentages. Align comparable rows on the same scale. Mark the actual with a triangle and the target with a labelled tick. If policy specifies a normal interval, bracket it and label both ends. For the four zero limits in the table, give the count, limit, and absolute excess in words.
+
+If no goal exists, say “Target unset” and omit the tick. For missing data show Unknown and the last good time. Omit the coverage delta and explain why when the baseline or scope differs in kind. Keep earlier [attempts](./?path=/docs/experiences-factory-checks-and-logs--docs) separate from current results.
+
+Keep severity, trends, passing results, and advisory findings neutral. Label a missed advisory target in words. Only a failed gate can use attention color here. Follow the [color rules](./?path=/docs/foundation-color--docs). Mark a failed gate `! Watch` in `tbhbdev.watch` unless policy assigns an alarm. An alarm requires human action to prevent harm.
+
+- Show ▲ P1 High in `tbhbdev.alarm` on `tbhbdev.alarm-fill` with a `tbhbdev.alarm-edge` outline.
+- Show ◆ P2 Medium in `tbhbdev.alarm-medium` or ● P3 Low in `tbhbdev.alarm-low`.
+- Give the consequence, time left, and action beside each alarm.
+
+## Inspect a result
+
+Tab through report links. Keep static indicators out of the tab order. Associate each link with its comparison in text and hide duplicate graphics from screen readers. Read the report, actual and unit, target or interval with both bounds, equality rule, outcome, and any Watch or alarm priority. A reader might hear “Coverage is 84 percent. The gate requires at least 85 percent. Gate failed, Watch.” Announce changes to the selected gate politely.
+
+Enter opens the evidence heading at L4. Tab to test, file, or thread links and press Enter to follow them. Back restores the originating link at each level. At 320 CSS pixels, stack the report name, comparison, scale, and outcome. Wrap each path before its finding in the evidence view.
+
+Show “Loading reports” during the read. Distinguish “No reports configured” from a completed report with no findings. On read failure, identify the unavailable report or evidence and offer **Retry** for the same revision and attempt.

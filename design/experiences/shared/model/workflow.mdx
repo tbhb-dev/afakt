@@ -1,0 +1,49 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Workflow" />
+
+# Workflow
+
+Inspect the rules and queues that drive work.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include name, current stage, operator, task queue, and state.
+- Metadata includes definition version, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Inspect history** requires the reader role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Distinguish a workflow execution from each agent run it starts.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Improvement](./?path=/docs/experiences-shared-model-improvement--docs) | 0..many | Improvement tests this record |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | starts |
+| [Policy](./?path=/docs/experiences-shared-model-policy--docs) | 0..many | follows |
+| [Park record](./?path=/docs/experiences-shared-model-park-record--docs) | 0..many | Park record blocks delivery to this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | waiting, executing |
+| ✓ Ended | completed, failed |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | name, current stage, operator | Open |
+| List row | name, current stage, task queue, definition version | Open |
+| Detail | name, current stage, operator, task queue, definition version | Inspect history |
+| Session panel entry | name, current stage, operator, last update | Open in context |
+| Citation | name, ID, revision, definition version | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-workflow-card--docs), [List row](./?path=/docs/platforms-web-views-workflow-list-row--docs), [Detail](./?path=/docs/platforms-web-views-workflow-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-workflow-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-workflow-citation--docs).

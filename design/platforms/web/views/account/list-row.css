@@ -1,0 +1,5 @@
+.ov-account-list-row [data-field="quota"],
+.ov-account-list-row [data-field="last use"],
+.ov-account-list-row .ov-name {
+  font: var(--tbhbdev-text-code-medium);
+}

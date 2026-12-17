@@ -1,0 +1,92 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Information architecture/Navigation and deep links" />
+
+# Navigation and deep links
+
+Move between layers while keeping the same record and return point.
+
+## Sidebar
+
+Use each layer as a disclosure and its destinations as links. Keep instances in the workspace. Pin Factory and Active alarms outside the tree. An alarm calls for human action to avert harm beyond automatic recovery. Hide empty groups after permission checks. Keep the [sidebar keyboard behavior](./?path=/docs/components-sidebar--docs).
+
+| Layer | Destinations |
+| --- | --- |
+| Products | Catalog, Components, Repositories, Feedback, Live versions |
+| Intent | Sessions, New intent, Statements |
+| Planning | Roadmaps, Initiatives, Epics, Plans, Milestones, Cycles, Estimates |
+| Factory | Overview, Active alarms, Issues, Boards, PRs, Checks, Reviews, Builds, Releases, Incidents, Changes, Runs, Improvements |
+| Platform | Environments, Deployments, Hosts, Accounts, Credentials, People, Agents, Roles, Policies, Grants, Approvals, Audit, Configuration, Flags, Workflows, Service levels |
+| Insights | Metrics, Goals, Flow, Quality, Usage, Cost |
+| Knowledge | Decisions, Designs, Standards, Runbooks, Glossary, Graph, Memory |
+
+Keep search, inbox, command palette, and history global. Within Factory keep shortcuts for monitoring and investigation. Show one current destination. Use the record’s home layer for direct entry. For an issue subtype resolve its type before selecting the layer.
+
+## Link contract
+
+Use the paths below relative to the app origin. Replace `{id}` with one encoded stable record key. Use the provider node for issues across renames. Keep the same path for every issue type. Use `?revision={revision}` to cite an exact version and `?attempt={attempt}` to select an execution attempt. A fragment such as `#evidence` selects a section. A missing revision must never redirect to the latest one.
+
+Keep product scope, sort, and filters in the list URL. Keep scroll, selection, focus, and draft in session history. Never put credentials or draft text in links. Open a panel link beside the turn. On full navigation keep a return link with the source name. Back restores the prior list and focus. If the row disappeared, focus the list heading and announce the change. On direct entry offer the index for that layer. Recheck access on return.
+
+| Layer | Object | Path |
+| --- | --- | --- |
+| Products | [Product](./?path=/docs/experiences-shared-model-product--docs) |  `/products/product/{id}` |
+| Products | [Component](./?path=/docs/experiences-shared-model-component--docs) |  `/products/component/{id}` |
+| Products | [Repository](./?path=/docs/experiences-shared-model-repository--docs) |  `/products/repository/{id}` |
+| Products | [Feedback](./?path=/docs/experiences-shared-model-feedback--docs) |  `/products/feedback/{id}` |
+| Intent | [Session](./?path=/docs/experiences-shared-model-session--docs) |  `/intent/session/{id}` |
+| Intent | [Statement](./?path=/docs/experiences-shared-model-statement--docs) |  `/intent/statement/{id}` |
+| Planning | [Roadmap](./?path=/docs/experiences-shared-model-roadmap--docs) |  `/planning/roadmap/{id}` |
+| Planning | [Plan](./?path=/docs/experiences-shared-model-plan--docs) |  `/planning/plan/{id}` |
+| Planning | [Milestone](./?path=/docs/experiences-shared-model-milestone--docs) |  `/planning/milestone/{id}` |
+| Planning | [Cycle](./?path=/docs/experiences-shared-model-cycle--docs) |  `/planning/cycle/{id}` |
+| Planning | [Estimate](./?path=/docs/experiences-shared-model-estimate--docs) |  `/planning/estimate/{id}` |
+| Planning | [Initiative](./?path=/docs/experiences-shared-model-initiative--docs) |  `/factory/issue/{id}` |
+| Planning | [Epic](./?path=/docs/experiences-shared-model-epic--docs) |  `/factory/issue/{id}` |
+| Factory | [Issue](./?path=/docs/experiences-shared-model-issue--docs) |  `/factory/issue/{id}` |
+| Factory | [Feature](./?path=/docs/experiences-shared-model-feature--docs) |  `/factory/issue/{id}` |
+| Factory | [Defect](./?path=/docs/experiences-shared-model-defect--docs) |  `/factory/issue/{id}` |
+| Factory | [Chore](./?path=/docs/experiences-shared-model-chore--docs) |  `/factory/issue/{id}` |
+| Factory | [Spike](./?path=/docs/experiences-shared-model-spike--docs) |  `/factory/issue/{id}` |
+| Factory | [Research](./?path=/docs/experiences-shared-model-research--docs) |  `/factory/issue/{id}` |
+| Factory | [Task](./?path=/docs/experiences-shared-model-task--docs) |  `/factory/issue/{id}` |
+| Factory | [PR](./?path=/docs/experiences-shared-model-pr--docs) |  `/factory/pr/{id}` |
+| Factory | [Commit](./?path=/docs/experiences-shared-model-commit--docs) |  `/factory/commit/{id}` |
+| Factory | [Check run](./?path=/docs/experiences-shared-model-check-run--docs) |  `/factory/check-run/{id}` |
+| Factory | [Review](./?path=/docs/experiences-shared-model-review--docs) |  `/factory/review/{id}` |
+| Factory | [Build](./?path=/docs/experiences-shared-model-build--docs) |  `/factory/build/{id}` |
+| Factory | [Release](./?path=/docs/experiences-shared-model-release--docs) |  `/factory/release/{id}` |
+| Factory | [Incident](./?path=/docs/experiences-shared-model-incident--docs) |  `/factory/issue/{id}` |
+| Factory | [Problem](./?path=/docs/experiences-shared-model-problem--docs) |  `/factory/issue/{id}` |
+| Factory | [Request](./?path=/docs/experiences-shared-model-request--docs) |  `/factory/issue/{id}` |
+| Factory | [Change](./?path=/docs/experiences-shared-model-change--docs) |  `/factory/issue/{id}` |
+| Factory | [Run](./?path=/docs/experiences-shared-model-run--docs) |  `/factory/run/{id}` |
+| Factory | [Brief](./?path=/docs/experiences-shared-model-brief--docs) |  `/factory/brief/{id}` |
+| Factory | [Improvement](./?path=/docs/experiences-shared-model-improvement--docs) |  `/factory/improvement/{id}` |
+| Factory | [Alarm](./?path=/docs/experiences-shared-model-alarm--docs) |  `/factory/alarm/{id}` |
+| Platform | [Environment](./?path=/docs/experiences-shared-model-environment--docs) |  `/platform/environment/{id}` |
+| Platform | [Deployment](./?path=/docs/experiences-shared-model-deployment--docs) |  `/platform/deployment/{id}` |
+| Platform | [Host](./?path=/docs/experiences-shared-model-host--docs) |  `/platform/host/{id}` |
+| Platform | [Account](./?path=/docs/experiences-shared-model-account--docs) |  `/platform/account/{id}` |
+| Platform | [Credential](./?path=/docs/experiences-shared-model-credential--docs) |  `/platform/credential/{id}` |
+| Platform | [Flag](./?path=/docs/experiences-shared-model-flag--docs) |  `/platform/flag/{id}` |
+| Platform | [Configuration](./?path=/docs/experiences-shared-model-configuration--docs) |  `/platform/configuration/{id}` |
+| Platform | [Workflow](./?path=/docs/experiences-shared-model-workflow--docs) |  `/platform/workflow/{id}` |
+| Platform | [Park record](./?path=/docs/experiences-shared-model-park-record--docs) |  `/platform/park-record/{id}` |
+| Platform | [Role](./?path=/docs/experiences-shared-model-role--docs) |  `/platform/role/{id}` |
+| Platform | [Policy](./?path=/docs/experiences-shared-model-policy--docs) |  `/platform/policy/{id}` |
+| Platform | [Standing grant](./?path=/docs/experiences-shared-model-standing-grant--docs) |  `/platform/standing-grant/{id}` |
+| Platform | [Approval](./?path=/docs/experiences-shared-model-approval--docs) |  `/platform/approval/{id}` |
+| Platform | [Audit event](./?path=/docs/experiences-shared-model-audit-event--docs) |  `/platform/audit-event/{id}` |
+| Platform | [Service level `objective`](./?path=/docs/experiences-shared-model-service-level-target--docs) |  `/platform/service-level-objective/{id}` |
+| Platform | [Person](./?path=/docs/experiences-shared-model-person--docs) |  `/platform/person/{id}` |
+| Platform | [Agent](./?path=/docs/experiences-shared-model-agent--docs) |  `/platform/agent/{id}` |
+| Insights | [Metric](./?path=/docs/experiences-shared-model-metric--docs) |  `/insights/metric/{id}` |
+| Insights | [`Objective`](./?path=/docs/experiences-shared-model-goal-and-key-results--docs) |  `/insights/objective/{id}` |
+| Insights | [Key result](./?path=/docs/experiences-shared-model-key-result--docs) |  `/insights/key-result/{id}` |
+| Knowledge | [Decision](./?path=/docs/experiences-shared-model-decision--docs) |  `/factory/issue/{id}` |
+| Knowledge | [Design](./?path=/docs/experiences-shared-model-design--docs) |  `/knowledge/design/{id}` |
+| Knowledge | [Standard](./?path=/docs/experiences-shared-model-standard--docs) |  `/knowledge/standard/{id}` |
+| Knowledge | [Runbook](./?path=/docs/experiences-shared-model-runbook--docs) |  `/knowledge/runbook/{id}` |
+| Knowledge | [Glossary term](./?path=/docs/experiences-shared-model-glossary-term--docs) |  `/knowledge/glossary-term/{id}` |
+| Knowledge | [Memory](./?path=/docs/experiences-shared-model-memory--docs) |  `/knowledge/memory/{id}` |

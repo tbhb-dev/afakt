@@ -1,0 +1,36 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Insights/Objectives and key results" />
+
+# Objectives and key results
+
+Lead with the [goal](./?path=/docs/experiences-shared-model-goal-and-key-results--docs), owner, period, state, and intended outcome. List its [key results](./?path=/docs/experiences-shared-model-key-result--docs) underneath. Keep goals without results visible with a count of zero.
+
+## Read a result
+
+Link the measure name to [metric detail](./?path=/docs/experiences-insights-metric-detail--docs) at the scored revision. Show a short definition and its revision in each row. Offer [Inspect contributors](./?path=/docs/experiences-insights-inspect-contributors--docs) separately on the baseline and current value. Open each with its own period, scope, and target in force.
+
+Show the baseline and its date, current value and score time, target, direction, and due date in one row. Express the remaining gap in the measure’s unit. For a [zero target](./?path=/docs/data-visualization-ranges-and-targets--docs) over 24 hours, two interruptions that require human action put the count two over target. Pair the count with distinct issues delivered and the last successful monitoring check. Let readers inspect the two interruptions and the delivered issues separately for the same 24 hours.
+
+Keep confidence separate from progress. Show the owner’s assessment of reaching the target by the deadline, who made it, when and why. Use **Not assessed** if absent. A missed check can weaken confidence even when the last score met the target. Never derive confidence from a progress bar or average unlike results into a goal score.
+
+## Decide whether to score
+
+| Evidence | Display and decision |
+| --- | --- |
+| Baseline in progress | Show qualifying weeks against the required series length. For factory measures that require 25 consecutive eligible full weeks in Coordinated Universal Time (UTC), show breaks in that sequence. Leave the target unset until approval. |
+| Complete due week | Compare unattended acceptance with due volume, late work, and repair cost. |
+| Admission week with all exits known | Compare rolled yield by route with scrap and throughput. Show pending exits before the week qualifies. |
+| Missing or stale input | Withhold the score. Identify the missing source and link the last verified period. |
+
+Keep exploratory filters separate from the official scope. Restrict **Record score** and **Update target** to the owners with permission. Keep earlier scores tied to the targets in force then.
+
+## Review and save
+
+When the scope has no goals, display **This scope has no goals** and offer **Change scope**. If the reader lacks access, show **You don’t have access to these goals** and hide counts and scores.
+
+Label drafts before scoring begins. Score active goals only when evidence qualifies. Keep scored and abandoned goals read-only with the final score or reason for stopping. Announce loading and offer **Retry** after a failed read.
+
+Tab from the measure link to the baseline and current evidence buttons, then to **Record score** or **Update target** when permitted. Include the measure and period in each button’s accessible name. Enter on an edit action opens the form at its first field. Tab to **Save** or cancel with Escape. On failure keep the draft, focus the error, and offer **Retry**. On success announce the saved value and effective date. Return focus to the invoking button after save or cancel.
+
+On a phone at 320 CSS pixels, stack each result under its name. Use the same order for screen readers. Read baseline and dated progress first, then target, direction, deadline, and gap with unit. Give confidence its own heading, assessment, author, date, and reason.

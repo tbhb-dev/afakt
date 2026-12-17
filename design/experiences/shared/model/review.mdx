@@ -1,0 +1,46 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Review" />
+
+# Review
+
+Read a judgment against one pull request head.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include summary, verdict, reviewer, head revision, and state.
+- Metadata includes submission time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Submit verdict** requires the assigned reviewer or review agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Label stale judgments with the reviewed hash. Exclude self-approval.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 1 | assesses |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | draft, pending |
+| ✓ Ended | submitted, dismissed |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | summary, verdict, reviewer | Open |
+| List row | summary, verdict, head revision, submission time | Open |
+| Detail | summary, verdict, reviewer, head revision, submission time | Submit verdict |
+| Session panel entry | summary, verdict, reviewer, last update | Open in context |
+| Citation | summary, ID, revision, submission time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-review-card--docs), [List row](./?path=/docs/platforms-web-views-review-list-row--docs), [Detail](./?path=/docs/platforms-web-views-review-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-review-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-review-citation--docs).

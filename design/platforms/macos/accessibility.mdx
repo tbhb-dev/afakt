@@ -1,0 +1,19 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/macOS/Mac accessibility" />
+
+# Mac accessibility
+
+## Text size and spacing
+
+Check resizing against Web Content Accessibility Guidelines (WCAG) 2.2 criterion 1.4.4 (Resize Text) and spacing against 1.4.12 (Text Spacing). Resolve preferred Mac fonts with the [generated text roles](./?path=/docs/platforms-macos-generate-swift-assets-from-tokens--docs).
+
+In View offer Larger Text and Smaller Text in 25 percentage point steps from 100% to 200%, and Actual Size to reset. Scale app content and its symbols together. Offer Increased Text Spacing with at least 1.5× line height, 2× paragraph spacing, 0.12 em letter spacing and 0.16 em word spacing. Apply paragraph metrics and letter kerning in attributed text. Add the word increment to the kern on space runs without changing copied text. Remeasure rows and panes after either change. Never shrink text to fit.
+
+## Names and announcements
+
+Follow the [accessibility rules](./?path=/docs/foundation-accessibility--docs) for names and symbols, the [decision control](./?path=/docs/components-decide--docs) for receipt focus, and the [writing rules](./?path=/docs/content-writing-for-interfaces--docs) for announcements. Expose headings, selected and current states, sort order, expanded state, units, and associated errors to VoiceOver. Use `.default` for results. Reserve `.high` for a new [P1 High incident eligible for interruption](./?path=/docs/patterns-alarms--docs#withhold-announcements). Interrupt only once across windows.
+
+## Contrast and motion
+
+Check the [contrast requirements](./?path=/docs/foundation-accessibility--docs) in active and inactive windows. With Increase Contrast strengthen edges that convey state using text ink. With Reduce Transparency use opaque panels. Keep the same words and symbols with Differentiate Without Color on or off. Mark selected rows with a separate neutral checkmark and outline regardless of accent. Follow the [motion rules](./?path=/docs/foundation-motion--docs). Update state instantly, with no sliding rows, blinking alarms, or animated route travel. Under Reduce Motion suppress optional transitions and preserve the same final state.

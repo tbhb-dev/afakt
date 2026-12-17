@@ -1,0 +1,26 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/macOS/Native controls" />
+
+# Native controls
+
+Follow the [component contracts](./?path=/docs/components-components--docs) for content, states, and [route grammar](./?path=/docs/components-metro--docs).
+
+Pair every state word with a monochrome SF Symbol. Use Routine `minus`, Watch `clock`, Decision `arrow.triangle.branch`, Unknown `questionmark` inside a muted dashed boundary with last good time and Ended `flag.checkered` with the outcome. Reserve filled priority shapes for alarms so Routine and Decision remain distinct in grayscale. Chips and alarm rows follow the [status chip](./?path=/docs/components-status-chip--docs) and [alarm badge](./?path=/docs/components-alarm-badge--docs) contracts for priority shapes, counts, and spoken text. Check glyph availability on macOS 14. Keep words visible even if a glyph fails.
+
+## SwiftUI views
+
+Use the [alarm pattern](./?path=/docs/patterns-alarms--docs) for state labels.
+
+| Component | SwiftUI control |
+| --- | --- |
+| [Status chip](./?path=/docs/components-status-chip--docs) | Style a `Label` with the SF Symbol for the state. Skip static labels during keyboard traversal. |
+| [Metro](./?path=/docs/components-metro--docs) | Lay out native buttons along custom paths. Keep paths clear of labels and hide them from VoiceOver. Follow the workflow route even when review ends early. |
+| [Work table and list](./?path=/docs/components-work-table-list--docs) | Use a `Table` with selection and sort descriptors. Switch to a `List` with labeled groups and a sort picker when stacked. Expose only the active view. Bridge to `NSTableView` if variable row heights or accessible sorting fail the checks. |
+| [Side panel](./?path=/docs/components-side-panel--docs) | Use the detail pane of a `NavigationSplitView`. Keep focus on the row for preview. Move focus to the heading on Open and restore it to the trigger on Back. |
+| [Evidence card](./?path=/docs/components-evidence-card--docs) | Arrange `LabeledContent` and links in a `Grid`. |
+| [Term help](./?path=/docs/components-term-help--docs) | On macOS only activation opens the popover. Use a `Button` at least `tbhbdev.target.pointer` square. Offer VoiceOver help on focus and a tooltip on hover. Press Space or click to open. Escape or a click outside closes it and restores focus to the button. |
+| [Disclosure](./?path=/docs/components-disclosure--docs) | Use a `DisclosureGroup` and expose its expanded state to VoiceOver. |
+| [Decide](./?path=/docs/components-decide--docs) | Use native buttons in a custom section. Aim for a height of `tbhbdev.target.touch`. |
+
+Group related work as described in [plans and hierarchy](./?path=/docs/experiences-planning-plans-and-hierarchy--docs).

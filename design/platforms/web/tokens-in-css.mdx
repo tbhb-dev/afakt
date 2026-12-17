@@ -1,0 +1,37 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+import asset1 from './../../foundation/tokens.json?url'
+
+<Meta title="Platforms/Web/Tokens in CSS" />
+
+# Tokens in CSS
+
+Generate one dark style sheet for the app and its shared controls.
+
+## Resolve the token layers
+
+Copy the approved <a href={asset1}>tokens</a> byte for byte and record the digest. Repeat both steps whenever the foundation approves a change. Generate all outputs from that copy alone. Never edit the copy. Resolve primitive values, semantic roles, and component aliases in order. Preserve distinct names even when two values match.
+
+Export one custom property per resolved token. Replace the root with `--tbhbdev-` and join the remaining segments with hyphens. Map `tbhbdev.panel` to `--tbhbdev-panel` and `tbhbdev.space.4` to `--tbhbdev-space-4`. Reject collisions, missing references, and unsupported types.
+
+## Emit custom properties
+
+Declare the sRGB fallback first for each [color pair](./?path=/docs/foundation-color--docs). Use that fallback alone where Display P3 values are unavailable.
+
+Override the same properties inside `@supports (color: color(display-p3 1 1 1))` and `@media (color-gamut: p3)` only for colors with a wider gamut.
+
+Emit dimensions with units, font stacks, weights and leading without units, and durations. Convert `tbhbdev.text.*.*.size` to rem at 16 CSS pixels per rem. Leave the root font size alone. Emit `none` for `tbhbdev.shadow.flat`. Keep fluid formulas in CSS and use width tokens for constraints.
+
+## Connect controls before first paint
+
+Declare `<meta name="color-scheme" content="only dark">` before styles. Set `color-scheme: only dark` on the root. Load the token properties in the document head so canvas and text resolve before first paint. Omit appearance queries, theme switches, and alternate palettes.
+
+Inherit the same properties across shadow roots. Match native and custom buttons for size, spacing, type, borders, chamfers, and colors in every variant. Include hover, focus, pending, and `disabled` states. Scope styles to participating controls.
+
+## Apply colors and dimensions
+
+TypeScript passes typed states to components. CSS selects the appropriate variables. For graphics use SVG with `currentColor`. If a non-CSS consumer needs dimensions, generate a typed export from the same resolved tree. Never transcribe token values into TS, styles, stories, or test fixtures.
+
+Apply `clip-path: var(--tbhbdev-clip-control)` to a control or `clip-path: var(--tbhbdev-clip-panel)` to a panel. Keep the outer focus and selection marks clear of the [chamfer polygon](./?path=/docs/foundation-shapes--docs#corners-and-targets).
+
+Use [approved pairs](./?path=/docs/foundation-accessibility--docs) on flat canvas and panel surfaces. Navigation uses `tbhbdev.panel`. Limit pull request and plan surfaces to the views they belong to. Use `tbhbdev.text` on `tbhbdev.fill` for secondary actions and `tbhbdev.canvas` on `tbhbdev.primary` for primary actions. Pair `tbhbdev.watch` with `tbhbdev.panel`. Keep causes in text ink even on selected stops. Use `tbhbdev.line` for decoration and `tbhbdev.edge` for required control boundaries. Help uses `tbhbdev.shadow.flat`.

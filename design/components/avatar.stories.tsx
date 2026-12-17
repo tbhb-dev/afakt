@@ -1,0 +1,32 @@
+import React from 'react'
+import { Avatar } from './avatar'
+import { issues } from '../_lib/fixtures'
+
+export default {
+  title: 'Components/Avatar',
+  tags: ['autodocs'],
+  component: Avatar,
+  parameters: {
+    layout: 'centered',
+    docs: {
+      story: { inline: false, height: 340 },
+      description: {
+        component:
+          'The image has an accessible name and takes no keyboard focus.',
+      },
+    },
+  },
+}
+const portrait =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><circle cx="20" cy="14" r="8" fill="white"/><circle cx="20" cy="40" r="15" fill="white"/></svg>`,
+  )
+const Example = Avatar
+export const Default = () => (
+  <Example name={issues[0].assignee} src={portrait} />
+)
+export const Fallback = () => <Example name={issues[1].assignee} />
+export const Loading = () => (
+  <Example name={issues[0].assignee} delayMs={3000} />
+)

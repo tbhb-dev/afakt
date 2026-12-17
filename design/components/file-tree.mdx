@@ -1,0 +1,58 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './file-tree.stories'
+
+<Meta of={Stories} name="Docs" />
+
+# File tree
+
+Browse a repository or choose a file to review. Show the change status beside each file. Count added and deleted lines separately. Keep both counts visible even when one is zero.
+
+<Canvas of={Stories.PRChanges} />
+
+## Move through files
+
+Focus marks the current keyboard position. Selection marks the file open in the viewer. Moving focus leaves that file open.
+
+| Key | Action |
+| --- | --- |
+| Up or Down | Move to the previous or next visible row. |
+| Right | Open a closed folder or enter its first child. |
+| Left | Close an open folder or move to the parent. |
+| Home or End | Move to the first or last visible row. |
+| Letters | Jump to a visible name that starts with those letters. |
+| Enter or Space | Select a file or toggle a folder. |
+
+<Canvas of={Stories.KeyboardFocus} />
+
+## Share a selection
+
+Give each file a unique relative path. Pass the open path as `selectedPath` and update the viewer when `onSelect` returns a path. Use **Next file** to see the tree follow a change from outside the tree.
+
+<Canvas of={Stories.SelectionSynced} />
+
+## Show the hierarchy
+
+Combine a folder and its only child when that child is a folder. Stop at a branch or a file. Keep the full path for selection.
+
+<Canvas of={Stories.CompactedFolders} />
+<Canvas of={Stories.DeepNesting} />
+
+For large repositories, render the visible rows and keep the focused row available as the reader scrolls.
+
+<Canvas of={Stories.Repository} />
+
+Keep file extensions visible. Icons supplement the names.
+
+<Canvas of={Stories.ManyFileTypes} />
+
+On narrow screens, wrap long names and move the status and counts below the name.
+
+<Canvas of={Stories.Phone} />
+
+## Explain missing files
+
+Show progress while files load. Once the request finishes, distinguish an empty result from a failure. Give the reader a recovery step when the request fails.
+
+<Canvas of={Stories.Loading} />
+<Canvas of={Stories.Empty} />
+<Canvas of={Stories.Error} />

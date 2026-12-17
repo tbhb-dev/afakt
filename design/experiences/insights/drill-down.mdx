@@ -1,0 +1,42 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Insights/Inspect contributors" />
+
+# Inspect contributors
+
+Choose **Inspect contributors** from a result, point, or table cell. Open a [side panel](./?path=/docs/components-side-panel--docs) or a full page on narrow screens. Repeat the value, unit, definition revision, interval, zone, and segment. Show the target in force for that interval or **Target unset**. Identify which comparison period the reader chose.
+
+## Reconcile the rows
+
+| Measure | Rows to show | Check |
+| --- | --- | --- |
+| Throughput | One row per delivered issue with its final required merge | Expand an issue to see all required changes. Count the issue once. |
+| Yield | One row per entrant with its first failed step or first-pass success | Include failures in the denominator. Keep pending exits visible. |
+| Lead time | Start, end, and elapsed time per issue | Recompute the selected statistic over the full set. Show unfinished waits apart. |
+| Interruptions | One event requiring human action per row with time, kind, and issue | Check monitoring coverage across the full window. |
+| Work in progress and waits | Issue, step, entry, exit, blocked spans, and eligibility | Count each issue present at cutoff once. Separate eligible wait from total wait. |
+| Acceptance | Need, due date, checks, and interventions | Count each due need once against its deadline. |
+| Rework and scrap | Route entrant, corrective attempts, and exit reason | Distinguish defect scrap from withdrawal. |
+| Deployment frequency and failure rates | Production rollout, service, digest, commit, intervention, and remedial purpose | Count rollouts per window. Check failures and remedial rollouts separately against all rollouts. |
+| Recovery | Failed rollout, restoration, and linked incident | Show unresolved failures apart from completed durations. |
+| Service | Observation interval, eligible and bad events, latency, and usable capacity | Reconcile each node over its own window. |
+| Availability and use | Slot, scheduled interval, state changes, fault, and recovery | Divide uptime or productive seconds by scheduled operations seconds. |
+| Clean merges | Originating build, changes, repairs, and follow-up dates | Check maturity and count distinct qualifying origins alongside all linked spend. |
+| Defects and trials | Run with assigned defect cause or trial assignment and version | Count defect runs once. Group retries under the same trial assignment. |
+| Spend | Charge, run, account, window, and role | Match charges to the selected total before rounding. |
+
+Use the [work table](./?path=/docs/components-work-table-list--docs) for sortable evidence. Show the full count apart from the visible page. Label a local search with its match count. Keep the original total fixed.
+
+## Follow the evidence
+
+Link issues and milestones to [Planning](./?path=/docs/experiences-planning-planning-layer--docs). Link runs, changes, and checks to [Factory](./?path=/docs/experiences-factory-factory-layer--docs). Link rollouts, services, nodes, and accounts to [Platform](./?path=/docs/experiences-platform-platform-layer--docs). Open the cited revision when available. Label a link to the latest state separately.
+
+Require read access in scope. If evidence becomes unavailable, explain that the reader can't verify the total. Never reveal restricted rows or infer a zero. Follow [evidence navigation](./?path=/docs/data-visualization-interactivity--docs) on return. Also restore both periods and the sort order.
+
+## Inspect by keyboard
+
+Press Enter on **Inspect contributors** to focus the panel heading. Announce the measure and period. Provide links between the main result and panel. Tab to search, sort buttons, and row controls. Type to filter locally. Enter changes sort order or expands a row. Escape or **Close** dismisses the panel.
+
+Announce loading, then give screen readers the full count, visible page count, sort direction, and local matches separately. Explain when the period has no contributing records. For zero matches offer **Clear search**. Announce unavailable evidence and offer **Retry** for a failed read.
+
+On a phone at 320 CSS pixels, stack value and unit, revision, period and zone, then segment before search. Group each row under its record name with labeled fields and the source link last. **Back** restores the invoking value.

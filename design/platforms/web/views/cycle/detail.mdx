@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './detail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Cycle detail on the web
+
+Compare selected work with capacity in a time interval.
+
+## Layout and action
+
+Lead with name and state in the main region. Pair date range with planner. Put capacity and time zone in a description list before relationships and history. Place Select scope after the evidence.
+
+Offer **Select scope** under the [Cycle permissions and anatomy](./?path=/docs/experiences-shared-model-cycle--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For upcoming, show the next check. Include the result with past. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Select scope. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Cycle, name, and state in that order. Read date range with its label.

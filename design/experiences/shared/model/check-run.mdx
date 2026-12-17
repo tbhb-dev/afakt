@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Check run" />
+
+# Check run
+
+Read a machine verdict for a specific revision.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include check name, conclusion, provider, head revision, and state.
+- Metadata includes attempt number, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Request rerun** requires the maintainer or delegated agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Pair completed with the actual conclusion. Keep previous attempts.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Defect](./?path=/docs/experiences-shared-model-defect--docs) | 0..many | Defect reproduces in this record |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 0..many | PR requires evidence from this record |
+| [Commit](./?path=/docs/experiences-shared-model-commit--docs) | 1 | tests |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | queued, in progress |
+| ✓ Ended | completed, canceled |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | check name, conclusion, provider | Open |
+| List row | check name, conclusion, head revision, attempt number | Open |
+| Detail | check name, conclusion, provider, head revision, attempt number | Request rerun |
+| Session panel entry | check name, conclusion, provider, last update | Open in context |
+| Citation | check name, ID, revision, attempt number | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-check-run-card--docs), [List row](./?path=/docs/platforms-web-views-check-run-list-row--docs), [Detail](./?path=/docs/platforms-web-views-check-run-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-check-run-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-check-run-citation--docs).

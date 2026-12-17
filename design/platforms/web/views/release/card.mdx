@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './card.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Release card on the web
+
+Follow one component version through distribution.
+
+## Layout and action
+
+Use an article with a linked heading for version. Stack destination results before publisher. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Release permissions and anatomy](./?path=/docs/experiences-shared-model-release--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For preparing, show the next check. Include the result with verified. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Release, version, and state in that order. Read destination results with its label.

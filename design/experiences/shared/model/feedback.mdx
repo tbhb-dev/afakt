@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Feedback" />
+
+# Feedback
+
+Trace a user report to the work it informed.
+
+**Owning layer** [Products](./?path=/docs/experiences-products-products-layer--docs)
+
+## Attributes and actions
+
+- Core fields include summary, reported effect, triage owner, channel, and state.
+- Metadata includes received time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Link issue** requires the triage owner role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Remove personal details before sharing an excerpt.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Product](./?path=/docs/experiences-shared-model-product--docs) | 0..many | Product receives this record |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 0..many | prompts |
+| [Statement](./?path=/docs/experiences-shared-model-statement--docs) | 0..many | informs |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | received, assessing |
+| ✓ Ended | addressed, dismissed |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | summary, reported effect, triage owner | Open |
+| List row | summary, reported effect, channel, received time | Open |
+| Detail | summary, reported effect, triage owner, channel, received time | Link issue |
+| Session panel entry | summary, reported effect, triage owner, last update | Open in context |
+| Citation | summary, ID, revision, received time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-feedback-card--docs), [List row](./?path=/docs/platforms-web-views-feedback-list-row--docs), [Detail](./?path=/docs/platforms-web-views-feedback-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-feedback-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-feedback-citation--docs).

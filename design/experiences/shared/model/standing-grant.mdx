@@ -1,0 +1,47 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Standing grant" />
+
+# Standing grant
+
+Check which acts can proceed without individual approval.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include name, permitted act, issuer, bounds, and state.
+- Metadata includes expiry, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Revoke grant** requires the authorized administrator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show exclusions and check the current target against the bounds.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Role](./?path=/docs/experiences-shared-model-role--docs) | 1..many | covers |
+| [Policy](./?path=/docs/experiences-shared-model-policy--docs) | 1 | derives from |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | effective |
+| ✓ Ended | expired, revoked |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | name, permitted act, issuer | Open |
+| List row | name, permitted act, bounds, expiry | Open |
+| Detail | name, permitted act, issuer, bounds, expiry | Revoke grant |
+| Session panel entry | name, permitted act, issuer, last update | Open in context |
+| Citation | name, ID, revision, expiry | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-standing-grant-card--docs), [List row](./?path=/docs/platforms-web-views-standing-grant-list-row--docs), [Detail](./?path=/docs/platforms-web-views-standing-grant-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-standing-grant-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-standing-grant-citation--docs).

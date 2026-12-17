@@ -1,0 +1,31 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Factory/Checks and logs" />
+
+# Checks and logs
+
+Open **Checks** from an item in the Intent session’s Linked panel. At L3 item detail, show the current head before the list. **Open on GitHub** opens the item’s checks. Select a run to open L4 evidence in the panel. There the same link opens that attempt’s job or step. For a local check, link to the tested commit and label the output as available only in Factory.
+
+## Match the run
+
+List each expected check with its required or optional status, tested commit, attempt, start time, duration, and result. Lead with required failures. Keep queued, running, skipped, canceled, and missing results distinct. A missing required result leaves the gate unresolved.
+
+Compare each result with [commit history](./?path=/docs/experiences-factory-commit-history--docs). Label an earlier head **Stale**. Label an attempt **Superseded** when a replacement takes its place for the same check and head. Show both labels when both apply. Link to the replacement and offer prior output. Never count either state toward a current pass. While a replacement runs, show its progress and show the earlier result in history.
+
+## Find the failure
+
+Open the first failed step with links to its failure lines before the chronological log. Give each link the step, timestamp, line number, and message. Jump to the original line with surrounding output. If the runner supplies no failure line, open the failed step and say so.
+
+Search the entire available attempt across collapsed steps. Show match count and position. **Next match** and **Previous match** reveal the step and focus the line. Clear search to restore the prior position. Label incomplete search when output has expired or the source cut it short. Keep secrets masked in results and excerpts.
+
+Offer wrap and **Follow output**. Pause following when someone moves back or searches. Announce new line counts without reading the stream aloud. Keep the selected attempt open when the head changes.
+
+## Navigate a run
+
+Tab through check links. Read each name with its result, required or optional status, commit, attempt, and any **Stale** or **Superseded** label. Enter opens the run and focuses its heading. Back restores the check link.
+
+Tab to step buttons and press Enter or Space to toggle them. Expose the step name and expanded or collapsed state. Read each failure link with the step, time, line, and message. Enter focuses that line. **Return to failures** restores the originating link. Announce search totals and match position politely even when the count is zero. Tab to **Wrap** and **Follow output**. Space toggles each button. Expose its pressed state even when following pauses automatically.
+
+At 320 CSS pixels, stack each check’s name and result before labelled details. Wrap search controls and failure links. Wrap output by default and keep one number per source line. With wrapping off, allow horizontal scrolling inside the log only. Let Tab reach the log.
+
+Show “Loading checks” or “Loading log” during a read. Distinguish “No checks configured” from a missing run and “No output yet” from expired output. If a read fails, keep available rows or lines and offer **Retry** for the same head or attempt.

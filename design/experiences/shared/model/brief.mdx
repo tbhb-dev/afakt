@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Brief" />
+
+# Brief
+
+Inspect the exact input to a run.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include goal, required output, issuer, run profile, and state.
+- Metadata includes input digest, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Prepare revision** requires the issuer or delegated agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Freeze issued inputs and link revisions to new runs.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | Run takes input from this record |
+| [Statement](./?path=/docs/experiences-shared-model-statement--docs) | 0..many | quotes |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 0..many | describes |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | draft, issued |
+| ✓ Ended | superseded |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | goal, required output, issuer | Open |
+| List row | goal, required output, run profile, input digest | Open |
+| Detail | goal, required output, issuer, run profile, input digest | Prepare revision |
+| Session panel entry | goal, required output, issuer, last update | Open in context |
+| Citation | goal, ID, revision, input digest | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-brief-card--docs), [List row](./?path=/docs/platforms-web-views-brief-list-row--docs), [Detail](./?path=/docs/platforms-web-views-brief-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-brief-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-brief-citation--docs).

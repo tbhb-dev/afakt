@@ -1,0 +1,25 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/Web/Interaction and keyboard" />
+
+# Interaction and keyboard
+
+Keep controls reachable in document order across layout changes.
+
+Follow the [shell reading order](./?path=/docs/patterns-on-arrival--docs), [sidebar keyboard controls](./?path=/docs/components-sidebar--docs), and [navigation focus rules](./?path=/docs/patterns-navigation-and-audiences--docs). Keep the DOM in that order at both sidebar widths.
+
+For [sibling tabs](./?path=/docs/components-sibling-tabs--docs), use roving `tabindex` within the `tablist`. Home and End move focus to the first and last tabs. Keep arrow keys local to the list. Fetch a panel only on activation with Enter, Space, or a click.
+
+Pair the selected fill with slate corner brackets of width `tbhbdev.border.width.selection`. Place cyan [focus brackets](./?path=/docs/foundation-shapes--docs#states) of width `tbhbdev.border.width.focus` outside them. Leave a gap of `tbhbdev.border.offset`. Use a system outline in forced colors.
+
+## Targets and controls
+
+Require at least `tbhbdev.target.touch` on both axes for primary actions and all Decide actions. Use `tbhbdev.target.pointer` square for term help. Keep every standalone target at least 24 × 24 CSS pixels.
+
+| Control | Behavior |
+| --- | --- |
+| [Term help](./?path=/docs/components-term-help--docs) | Use a named native button. Ignore synthetic hover on taps and handle focus and tap together so the first tap opens help only once. |
+| [Disclosure](./?path=/docs/components-disclosure--docs) | Use native `<details>` and `<summary>` elements. |
+| [Decide](./?path=/docs/components-decide--docs) | Build a custom form. Use the existing library button for simple form activation. Use native buttons when `aria-*` attributes or pending focus must reach the button directly. No default approval on Enter in a field. |
+
+Use native labelled inputs, selects, and links. Keep Radix Separator decorative between groups.

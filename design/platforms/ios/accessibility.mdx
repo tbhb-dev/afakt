@@ -1,0 +1,19 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/iOS/Accessible controls" />
+
+# Accessible controls
+
+Use Dynamic Type throughout. Map screen title to .title, sections to .headline, copy and actions to .body, operational labels to .subheadline and raw code to monospaced .body. At default size, check labels against the 14 pt floor. The lighter `.subheadline` style distinguishes labels from headings. Honor smaller user-selected sizes below that floor. Never shrink to fit. Use monospaced digits for changing counts. Allow Bold Text, wrapping, and every accessibility size. Keep prose near 70 characters per line where space allows.
+
+## Display and motion
+
+Use instant updates without pulsing, animated counts, or automatic scrolling. Use the native interactive Back transition through completion or cancellation and respect Reduce Motion. Always render foundation pairs on opaque surfaces. Keep bar backgrounds opaque in both Reduce Transparency settings. Under Increase Contrast strengthen edges that convey state with text ink. Verify the [contrast thresholds](./?path=/docs/foundation-accessibility--docs) on rendered backgrounds. Check Differentiate Without Color.
+
+## Spoken feedback and focus
+
+Shelved means an operator pauses announcements until expiry. Suppressed by design means the current mode withholds them. Out of service means the rule is under maintenance. Only active alarms outside these states qualify for interruption. Disabled rules stop evaluation.
+
+Speak each alarm priority number and word once. Hide decorative shapes. Give VoiceOver the [trend line summary](./?path=/docs/components-sparkline--docs) and expose dated values through `DisclosureGroup`.
+
+Traverse in reading order with headings. Label icon buttons by effect and entity. Group facts without swallowing child actions. Expose selected, expanded, unavailable, and busy states and associate errors with fields. VoiceOver reads consequence before proof and action. Keep ticks silent. Post results and undo expiry once at normal priority with `AccessibilityNotification.Announcement`. Follow [Decide](./?path=/docs/components-decide--docs) for receipt focus when a control disappears. Use high speech priority only for a new P1 High alarm that qualifies for interruption. Never cover the decision or steal focus.

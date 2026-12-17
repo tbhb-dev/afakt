@@ -1,0 +1,31 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Insights/Explore and query" />
+
+# Explore and query
+
+Start with a question such as “Did wait time rise within each route, or did more work take the slower route?” Keep the applied query before the answer.
+
+## Set the query
+
+1. Choose a measure by name and unit. Show what counts, the default calculation and which event puts an item in a period. Offer only calculations the measure supports.
+2. Choose a fixed or rolling range, time zone, and interval. Show the resolved start and end. Include the start and exclude the end. Select complete seven-day allowance windows for account comparisons.
+3. Use [filters](./?path=/docs/patterns-filtering--docs) to limit the population. Group the remaining records by a field such as route, service, model, or account. Keep missing labels in **Unknown**. Identify overlapping groups before anyone adds the rows.
+4. Choose **No comparison**, **Previous period**, or **Custom dates**. Use the [trend window rules](./?path=/docs/data-visualization-trends--docs) for both comparisons, including partial intervals. Apply the same filters, grouping, and definition to both periods.
+5. Choose **Apply**. Announce the result count and coverage. Keep changes visibly pending until then. If the query fails, keep the draft and label any prior result with its own query.
+
+## Read the difference
+
+Show both date ranges and values alongside the change. If a route definition changes, split the series and explain the break.
+
+A rise from 8 of 10 to 9 of 10 is 10 percentage points. Pool eligible counts to compute the combined rate. A zero prior value has no relative change. Wait for a confirmed count before comparing a missing group.
+
+For each period show the effective target or **Target unset** beside the definition and revision. Offer [Inspect contributors](./?path=/docs/experiences-insights-inspect-contributors--docs) on each result, point, and group row for that period. Open [metric detail](./?path=/docs/experiences-insights-metric-detail--docs) from either period. Keep the selected group and both windows. Offer **Clear filters** for an empty selection and **Retry** for a failed read.
+
+## Run the query
+
+Tab through measure, range, zone, interval, filters, grouping, comparison, custom dates, and **Apply** in order. Allow typed dates. Use arrows to move through choices and Enter to select. Focus the first invalid field and read its error. Keep focus on **Apply** during loading and announce failures with the retry action. From **Apply**, Tab to **Inspect contributors** and the metric detail link for each result. For an empty selection, Tab to **Clear filters**.
+
+Let read-only viewers explore permitted records without saving. If access expires, clear restricted results and announce the denial. Give screen readers each group’s dates, values, targets, signed difference with unit, and any partial span or reason for withholding change.
+
+On a phone at 320 CSS pixels, stack controls before the applied scope. Within each group stack selected period, comparison period, change, and evidence.

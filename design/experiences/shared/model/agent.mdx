@@ -1,0 +1,51 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Agent" />
+
+# Agent
+
+Identify a software worker and the limits on its actions.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include name, delegated scope, sponsor, model, and state.
+- Metadata includes profile revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Withdraw delegation** requires the delegating person role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show the sponsor and executing account separately.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Session](./?path=/docs/experiences-shared-model-session--docs) | 0..many | Session delegates to this record |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | Run invokes this record |
+| [Person](./?path=/docs/experiences-shared-model-person--docs) | 0..1 | acts for |
+| [Account](./?path=/docs/experiences-shared-model-account--docs) | 0..many | uses |
+| [Role](./?path=/docs/experiences-shared-model-role--docs) | 0..many | holds |
+| [Memory](./?path=/docs/experiences-shared-model-memory--docs) | 0..many | Memory serves this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | available, busy, paused |
+| ✓ Ended | retired |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | name, delegated scope, sponsor | Open |
+| List row | name, delegated scope, model, profile revision | Open |
+| Detail | name, delegated scope, sponsor, model, profile revision | Withdraw delegation |
+| Session panel entry | name, delegated scope, sponsor, last update | Open in context |
+| Citation | name, ID, revision, profile revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-agent-card--docs), [List row](./?path=/docs/platforms-web-views-agent-list-row--docs), [Detail](./?path=/docs/platforms-web-views-agent-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-agent-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-agent-citation--docs).

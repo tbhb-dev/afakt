@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Memory" />
+
+# Memory
+
+Inspect context an agent may reuse.
+
+**Owning layer** [Knowledge](./?path=/docs/experiences-knowledge-knowledge-layer--docs)
+
+## Attributes and actions
+
+- Core fields include summary, source, sponsor, retention limit, and state.
+- Metadata includes capture time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Remove from recall** requires the sponsor role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Check source access at recall and exclude expired context.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Agent](./?path=/docs/experiences-shared-model-agent--docs) | 1 | serves |
+| [Statement](./?path=/docs/experiences-shared-model-statement--docs) | 0..many | quotes |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | cites |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | proposed, retained |
+| ✓ Ended | expired, removed |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | summary, source, sponsor | Open |
+| List row | summary, source, retention limit, capture time | Open |
+| Detail | summary, source, sponsor, retention limit, capture time | Remove from recall |
+| Session panel entry | summary, source, sponsor, last update | Open in context |
+| Citation | summary, ID, revision, capture time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-memory-card--docs), [List row](./?path=/docs/platforms-web-views-memory-list-row--docs), [Detail](./?path=/docs/platforms-web-views-memory-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-memory-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-memory-citation--docs).

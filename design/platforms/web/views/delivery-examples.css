@@ -1,0 +1,10 @@
+.delivery-examples .rv-detail dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tbhbdev-width-lane)), 1fr));
+}
+.delivery-examples .rv-entry { max-width: var(--tbhbdev-width-pane); }
+.delivery-examples .rv-cite .chip { vertical-align: middle; }
+body:has(.delivery-examples) .dialog {
+  overflow-wrap: anywhere;
+  max-height: 90dvh;
+  overflow-y: auto;
+}

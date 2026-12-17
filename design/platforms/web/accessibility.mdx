@@ -1,0 +1,18 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/Web/Web accessibility" />
+
+# Web accessibility
+
+Check complete tasks against the Web Content Accessibility Guidelines (WCAG) 2.2 AA.
+
+Provide a skip link, landmarks, ordered headings, and logical Tab order. Keep the visible label in each accessible name. Associate instructions and errors with fields.
+
+Honor forced colors even when backgrounds turn light. Use system colors for outlines and keep words and shapes. Never set `forced-color-adjust: none` on content.
+
+Apply [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) to complete tasks. Pair automated name, role, state, contrast, and geometry assertions with manual checks.
+
+- **1.4.1, 1.4.3, 1.4.11.** Remove color and identify every severity and selection. Require 4.5∶1 ordinary text, 3∶1 large text and 3∶1 boundaries that convey state, graphics, and focus against adjacent surfaces. Check selected, hover, and error combinations.
+- **1.4.4, 1.4.10, 1.4.12, 1.4.13.** Resize text to 200%, zoom a 1280px viewport to 400% and apply WCAG text spacing overrides. Move from trigger onto help and verify that it remains open. Check Escape, no synthetic hover, first tap with focus, second tap, and outside dismissal. Check wrapping, help persistence, and dismissal. All actions must fit without horizontal page scrolling.
+- **2.1.1, 2.4.3, 2.4.7, 2.4.11, 2.5.8.** Complete the route with keyboard alone, then with taps. Measure the focus brackets, offset, selection brackets, and target sizes against [keyboard rules](./?path=/docs/platforms-web-interaction-and-keyboard--docs). Require simultaneous focus and selection cues at sticky edges and during reverse Tab.
+- **2.5.3, 3.3.1, 4.1.2, 4.1.3.** With VoiceOver in Safari and NVDA in Firefox, read the table, change sort, open detail, trigger rejection, and recover. Verify label matching, associated errors, silent ticks, spoken priority numbers and words, one assertive announcement for a new P1 eligible for notification and one receipt. With both readers verify the meter’s name, value, units, and accessible bounds. Check computed SVG colors against factory tokens across low, middle, and high readings. Verify separate tracks, crossing gaps, matching scales, edge labels, Target unset, and Insufficient history. In forced colors require a visible reading, range, and exact text. With VoiceOver in iOS Safari and TalkBack in Android Chrome, explore with a finger, open and dismiss help, then reach each Decide action by name without activating it.

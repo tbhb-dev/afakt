@@ -1,0 +1,39 @@
+import React from 'react'
+import { HoverCard } from './hover-card'
+import { issues } from '../_lib/fixtures'
+import { interaction } from '../_lib/interaction'
+export default {
+  title: 'Components/Hover Card',
+  tags: ['autodocs'],
+  component: HoverCard,
+  parameters: {
+    layout: 'centered',
+    docs: {
+      story: { inline: false, height: 340 },
+      description: {
+        component:
+          'Tab focuses the link and reveals the preview. The preview is supplemental and contains no focusable controls.',
+      },
+    },
+  },
+}
+const Example = (
+  props: Omit<React.ComponentProps<typeof HoverCard>, 'label' | 'children'>,
+) => (
+  <HoverCard label={issues[0].assignee} {...props}>
+    <strong>{issues[0].title}</strong>
+    <span className="muted">
+      {issues[0].phase} · {issues[0].assignee}
+    </span>
+  </HoverCard>
+)
+export const Default = () => <Example />
+export const Open = () => <Example defaultOpen />
+export const Hover = {
+  render: () => <Default />,
+  play: interaction('a', 'hover'),
+}
+export const Focus = {
+  render: () => <Default />,
+  play: interaction('a', 'focus'),
+}

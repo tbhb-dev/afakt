@@ -1,0 +1,27 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Intent/Agent questions" />
+
+# Agent questions
+
+Ask for a structured answer when a step depends on the operator’s choice.
+
+## Rules and states
+
+Place the question before the composer. Explain what waits and what can proceed. Use radio buttons for one answer and checkboxes for one or more answers. Describe the consequence beside each option. Mark a recommendation explicitly. Require Submit even with a default.
+
+Always offer Something else with a labelled text field. Preserve its draft while comparing options. Offer Skip only when the question permits it and state what follows. Leave required questions pending until answered.
+
+Show pending, sending, answered, and superseded states. Record the answer as an operator statement. On a changed premise show the new question before accepting another answer.
+
+## Across views
+
+Show the affected [session item](./?path=/docs/experiences-intent-session-workspace--docs) beside the question. A reply can guide a run. Route requests for factory authority through the [decision flow](./?path=/docs/patterns-inbox-and-triage--docs).
+
+## Components and access
+
+[Decide](./?path=/docs/components-decide--docs) · [Disclosure](./?path=/docs/components-disclosure--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Use the question as the group legend. Arrow keys move among radio choices. Tab reaches free text and Submit. Announce the waiting step once without stealing focus.
+
+**Phone.** Stack whole labelled choices before the composer. Scroll free text into view and keep Submit reachable with the keyboard open.

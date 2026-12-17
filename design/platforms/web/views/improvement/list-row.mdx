@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Improvement list row on the web
+
+Test whether one change reduces a recurring fault.
+
+## Layout and action
+
+Use prediction as the row header. Align `SLO fault class`, measured rate, and trigger generation under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Improvement permissions and anatomy](./?path=/docs/experiences-shared-model-improvement--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For nominated, show the next check. Include the result with verified. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Improvement, prediction, and state in that order. Read `SLO fault class` with its label.

@@ -1,0 +1,4 @@
+.ov-approval-detail [data-field="digest"],
+.ov-approval-detail [data-field="expiry"] {
+  font: var(--tbhbdev-text-code-medium);
+}

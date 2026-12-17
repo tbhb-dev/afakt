@@ -1,0 +1,38 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './evidence-card.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Evidence card
+
+Attach the source to the claim. Pair a product release with observed health, a dashboard value with its sample window and a quoted passage with its document revision. Keep the pair together inside a message.
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+Follow the [common contract](./?path=/docs/components-components--docs#common-contract).
+
+## Anatomy and states
+
+Revision, attempt, time, expected, observed, source. Pass, mismatch, pending, missing, superseded.
+
+<Canvas of={Stories.Pass} meta={Stories} />
+
+<Canvas of={Stories.Mismatch} meta={Stories} />
+
+<Canvas of={Stories.Pending} meta={Stories} />
+
+<Canvas of={Stories.Missing} meta={Stories} />
+
+<Canvas of={Stories.Superseded} meta={Stories} />
+
+## From desktop to phone
+
+Align each pair for comparison. On phones stack the two values before the next check.
+
+## Keyboard and speech
+
+Label values in a definition list. Name links by check and revision. Keep standalone border and padding.
+
+<Canvas of={Stories.Hover} meta={Stories} />
+
+<Canvas of={Stories.Focus} meta={Stories} />

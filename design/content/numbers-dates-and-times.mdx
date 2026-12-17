@@ -1,0 +1,27 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Examples from './stories/numbers-dates-and-times.stories'
+
+<Meta of={Examples} />
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+# Numbers, dates, and times
+
+Store instants in Coordinated Universal Time (UTC). Use digits for counts and measurements. Match singular and plural (“1 approval request”, “0 approval requests”). Group large quantities for the operator’s locale. Leave IDs, versions, and copyable commands unchanged. Put units beside values. Write “Timeout 5 s” and “12,000 builds” in American English.
+
+## Rates and coverage
+
+Give rates a window, source time and coverage (“9 of 10 builds passed in the past hour ending Nov 1, 2026, 14:00 UTC−05:00 · 90%”). A zero denominator means Unknown. Never round across an action threshold. At a 90% gate, keep 899 of 1,000 at 89.9%. See [chart labels](./?path=/docs/data-visualization-axes-and-labels--docs).
+
+## Local time and deadlines
+
+Emit UTC timestamps ending in Z in machine output. Render dates and times in the operator’s selected zone, falling back to the device zone and then visibly labeled UTC. Use the operator’s locale and clock preference. Avoid ambiguous numeric dates. Use UTC or a numeric UTC offset on deadlines, alerts, and standalone output. A shared heading can supply it for a table.
+
+`2026-11-01T05:30:00Z` and `2026-11-01T06:30:00Z` both read 01:30 in New York. Show “Nov 1, 2026, 01:30 UTC−04:00” and “Nov 1, 2026, 01:30 UTC−05:00”. Keep the exact UTC value available in details. Pair countdowns with the absolute deadline. Preserve calendar-only dates without shifting days.
+
+<Canvas of={Examples.LocalAndUTC} story={{ inline: false, height: 540 }} />
+
+<Canvas of={Examples.Counts} />
+
+<Canvas of={Examples.DurationsAndRanges} />

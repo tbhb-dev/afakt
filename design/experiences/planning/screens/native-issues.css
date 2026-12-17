@@ -1,0 +1,15 @@
+.phone-review .record .columns { grid-template-columns: minmax(0, 1fr); }
+.phone-review .record .entry { flex-wrap: wrap; }
+.phone-review .issues thead { display: none; }
+.phone-review .issues tr {
+  display: flex;
+  flex-wrap: wrap;
+  padding-block: var(--tbhbdev-space-12);
+  border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+}
+.phone-review .issues td { padding: var(--tbhbdev-space-4); box-shadow: none; }
+.phone-review .issues td:first-child { width: 100%; }
+.phone-review .issues td[data-label]::before {
+  content: attr(data-label) ' ';
+  color: var(--tbhbdev-muted);
+}

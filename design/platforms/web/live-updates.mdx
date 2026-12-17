@@ -1,0 +1,25 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/Web/Live updates" />
+
+# Live updates
+
+Refresh observations without moving focus or displacing work in progress.
+
+Use [interface writing rules](./?path=/docs/content-writing-for-interfaces--docs) throughout. Show the operator’s zone, then device zone, then labelled Coordinated Universal Time as fallback. Pair countdowns with absolute deadlines and keep ticks silent. Hold rows steady and offer Show new items. Use `tbhbdev.motion.instant` for all changes, including reduced motion. Avoid pulsing, animated rearrangement, and smooth scrolling.
+
+Follow [attention and recovery](./?path=/docs/patterns-attention-and-recovery--docs) for loading, empty results, filter misses, failed reads, and the alarm test for lost visibility. Set `aria-busy="true"` on the changing region until the update finishes.
+
+## Consent and receipts
+
+Use the [Decide form](./?path=/docs/components-decide--docs) and [consent and recovery rules](./?path=/docs/patterns-attention-and-recovery--docs). Label the preview “Dry run”. Prevent duplicate submissions without moving focus. Preserve entered values on rejection. Date each receipt step separately. Distinguish Accepted, Executing, and Applied from Verified or Check failed. Show undo separately. Announce expiry once.
+
+For session steering, follow [session continuity](./?path=/docs/patterns-continuity--docs).
+
+## Freshness and speech
+
+Update scoped lists, trends, and summaries together. Keep factory totals independent. Follow [source freshness](./?path=/docs/data-visualization-freshness--docs).
+
+Use the [alarm lifecycle](./?path=/docs/patterns-alarms--docs) and [incident ranking and notification rules](./?path=/docs/patterns-attention-and-recovery--docs) to select announcements. Keep blocking children, affected count, and oldest wait visible as siblings finish.
+
+Never move focus on refresh. Use one polite status region for results. Reserve assertive alerts for eligible P1 interruptions and include the changed count there only once. If a control disappears, focus its persistent receipt once and suppress the duplicate live message.

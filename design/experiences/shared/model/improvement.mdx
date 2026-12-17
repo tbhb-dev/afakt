@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Improvement" />
+
+# Improvement
+
+Test whether one change reduces a recurring fault.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include prediction, `SLO fault class`, maker, measured rate, and state.
+- Metadata includes trigger generation, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Nominate candidate** requires the operator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Compare the rate a day after adoption. Keep approval independent of the maker.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Workflow](./?path=/docs/experiences-shared-model-workflow--docs) | 1 | tests |
+| [Metric](./?path=/docs/experiences-shared-model-metric--docs) | 1..many | measures through |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 0..many | proposes |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | nominated, testing, observing |
+| ✓ Ended | verified, rejected |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | prediction, `SLO fault class`, maker | Open |
+| List row | prediction, `SLO fault class`, measured rate, trigger generation | Open |
+| Detail | prediction, `SLO fault class`, maker, measured rate, trigger generation | Nominate candidate |
+| Session panel entry | prediction, `SLO fault class`, maker, last update | Open in context |
+| Citation | prediction, ID, revision, trigger generation | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-improvement-card--docs), [List row](./?path=/docs/platforms-web-views-improvement-list-row--docs), [Detail](./?path=/docs/platforms-web-views-improvement-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-improvement-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-improvement-citation--docs).

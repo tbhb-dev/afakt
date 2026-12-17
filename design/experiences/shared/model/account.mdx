@@ -1,0 +1,53 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Account" />
+
+# Account
+
+Inspect an identity that can consume service capacity.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include handle, quota, custodian, provider, and state.
+- Metadata includes last use, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Suspend access** requires the identity administrator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show remaining quota and affected runs before suspension.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | Run uses this record |
+| [Host](./?path=/docs/experiences-shared-model-host--docs) | 0..many | Host uses this record |
+| [Role](./?path=/docs/experiences-shared-model-role--docs) | 0..many | holds |
+| [Person](./?path=/docs/experiences-shared-model-person--docs) | 0..1 | belongs to |
+| [Credential](./?path=/docs/experiences-shared-model-credential--docs) | 0..many | Credential authenticates this record |
+| [Audit event](./?path=/docs/experiences-shared-model-audit-event--docs) | 0..many | Audit event identifies this record |
+| [Agent](./?path=/docs/experiences-shared-model-agent--docs) | 0..many | Agent uses this record |
+| [Metric](./?path=/docs/experiences-shared-model-metric--docs) | 0..many | Metric counts usage by this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | enabled, suspended |
+| ✓ Ended | closed |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | handle, quota, custodian | Open |
+| List row | handle, quota, provider, last use | Open |
+| Detail | handle, quota, custodian, provider, last use | Suspend access |
+| Session panel entry | handle, quota, custodian, last update | Open in context |
+| Citation | handle, ID, revision, last use | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-account-card--docs), [List row](./?path=/docs/platforms-web-views-account-list-row--docs), [Detail](./?path=/docs/platforms-web-views-account-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-account-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-account-citation--docs).

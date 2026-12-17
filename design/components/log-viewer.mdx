@@ -1,0 +1,41 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Log from './log-viewer.stories'
+
+<Meta of={Log} />
+
+# Log viewer
+
+Read build output and agent activity, find a failure, and share the exact line.
+
+## Rendering engine
+
+Use [TanStack Virtual](https://tanstack.com/virtual/latest/docs/api/virtualizer). It measures rows when text wraps and can scroll to a line by index. [React LogViewer](https://github.com/melloware/react-logviewer) includes a control to follow new output. TanStack lets each row use the shared clock, color tokens and line link while keeping only nearby rows on the page.
+
+<Canvas of={Log.Typical} />
+
+## Inspect output
+
+| Control | Behavior |
+| --- | --- |
+| Wrap | Keep long messages within the panel. Turn it off to scroll horizontally. |
+| Follow tail | Show the latest line as output arrives. Scroll up to pause. |
+| Search log | Count matching lines regardless of case. Highlight the first match on each line. |
+| Next and Previous | Move between matching lines with Enter and Shift + Enter. Continue at the opposite end. |
+| First error | Jump to the first line the producer marked as an error. |
+| Line number | Copy a link to that line. New output never changes earlier line numbers. |
+
+Use the shell’s Local or Coordinated Universal Time (UTC) setting for every timestamp. Keep keyboard focus visible when moving between controls and the log.
+
+<Canvas of={Log.Search} />
+
+## Color and errors
+
+Map standard and bright American National Standards Institute (ANSI) foreground colors to theme tokens. Use `tbhbdev.alarm` for red, `tbhbdev.watch` for yellow and `tbhbdev.primary` for green and cyan. Keep the error label visible without color. A colored message alone never determines which line **First error** selects.
+
+<Canvas of={Log.ANSIColors} />
+
+## Availability
+
+Show a loading message while waiting for the log. Show an empty state when the log has no lines. If the request fails, explain how to retry. Keep failures within the run visible alongside the surrounding output.
+
+<Canvas of={Log.ErrorLines} />

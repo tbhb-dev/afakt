@@ -1,0 +1,4 @@
+.ov-build-session-panel-entry [data-field="build key"],
+.ov-build-session-panel-entry .ov-name {
+  font: var(--tbhbdev-text-code-medium);
+}

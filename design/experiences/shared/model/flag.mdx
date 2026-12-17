@@ -1,0 +1,49 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Flag" />
+
+# Flag
+
+Inspect who receives a behavior change.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include key, allocation, maintainer, fallback, and state.
+- Metadata includes rule revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Propose rollout** requires the maintainer role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show the affected cohort and fallback before changing allocation.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Environment](./?path=/docs/experiences-shared-model-environment--docs) | 1..many | applies in |
+| [Component](./?path=/docs/experiences-shared-model-component--docs) | 1 | controls |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | cites |
+| [Configuration](./?path=/docs/experiences-shared-model-configuration--docs) | 0..many | Configuration sets this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | off, partial, on |
+| ✓ Ended | retired |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | key, allocation, maintainer | Open |
+| List row | key, allocation, fallback, rule revision | Open |
+| Detail | key, allocation, maintainer, fallback, rule revision | Propose rollout |
+| Session panel entry | key, allocation, maintainer, last update | Open in context |
+| Citation | key, ID, revision, rule revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-flag-card--docs), [List row](./?path=/docs/platforms-web-views-flag-list-row--docs), [Detail](./?path=/docs/platforms-web-views-flag-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-flag-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-flag-citation--docs).

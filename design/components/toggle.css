@@ -1,0 +1,3 @@
+.rx-toggle[data-state='on']:before {
+  content: '✓';
+}

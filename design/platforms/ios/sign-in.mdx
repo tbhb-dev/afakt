@@ -1,0 +1,17 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/iOS/Sign in to the app" />
+
+# Sign in to the app
+
+Check the version, sign in and confirm identity before a bounded screen read.
+
+Keep all app screens dark from launch through sign-in, errors, and receipts. System prompts and external identity pages control their own appearance. Keep the surrounding app dark throughout the handoff.
+
+## Protect each scene
+
+Keep protected state in memory only. Cover every inactive scene and sheet with opaque canvas before the app switcher takes a snapshot. On lock or background entry, cancel requests. Discard protected views. On return, check authorization again and fetch fresh data before revealing content. Don’t show protected content if access fails.
+
+## Work offline
+
+Keep offline views read-only until expiry. Block writes offline and never queue them. Refresh on return.

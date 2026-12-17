@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './citation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Review citation on the web
+
+Read a judgment against one pull request head.
+
+## Layout and action
+
+Link summary inline with the record ID and revision. Include submission time in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Review permissions and anatomy](./?path=/docs/experiences-shared-model-review--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Review, summary, and recorded state in that order. Read submission time with its label.

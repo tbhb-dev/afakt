@@ -1,0 +1,60 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './shapes.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Shapes
+
+Use an edge to show what belongs together. Place related fields close together. Keep adjoining table cells square so a reader can follow a row across columns. Use the same boundaries in catalogs, conversations, boards, logs, administration forms, charts, and articles.
+
+<Canvas of={Stories.FramesAndReticles} />
+
+## Cockpit
+
+Set both corner cuts and all panel, button, input, and chip radii to zero. Use a continuous inner outline for selection and a separate outer outline for focus. Omit brackets, glow, and grid dots. The corner rules below apply to sci-fi.
+
+## Corners and targets
+
+| Token | Value | Fit |
+| --- | --- | --- |
+| `tbhbdev.shape.chamfer.control` | 4 pixels | One spacing unit on buttons, inputs, and chips |
+| `tbhbdev.shape.chamfer.panel` | 8 pixels | Cards and panels span two spacing units at each cut |
+| `tbhbdev.radius.circle` | 50% | Equal sides for a radio mark or avatar |
+
+Cut the top left and bottom right corners at 45°. Measure the same distance along both edges from the corner and join the endpoints. Keep shared edges square.
+
+Apply the polygon to the inner frame. Put the corner brackets on a separate outer element. A clip on the same element cuts off the brackets, including those on its pseudo-elements. Allow room for the brackets inside any scrolling region. If a control has no wrapper, draw a solid two pixel cyan outline inside its edge so the clip preserves the focus indicator. Keep primary actions in a wrapper so the cyan brackets sit against slate.
+
+Use `clip-path: var(--tbhbdev-clip-control)` for a control and `clip-path: var(--tbhbdev-clip-panel)` for a panel. Both properties use this polygon. For a panel, substitute `--tbhbdev-shape-chamfer-panel` for the control cut.
+
+```css
+.frame {
+  --cut: var(--tbhbdev-shape-chamfer-control);
+  clip-path: polygon(
+    var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)
+  );
+}
+```
+
+Continue the border across each cut with a diagonal gradient one rule width thick.
+
+Use diamonds for metro stops. Keep the stop name beside the diamond.
+
+Start a glyph at 16 pixels. Add one or two four pixel units for regular and prominent glyphs. Center the smallest glyph with four pixels on each side for a 24 pixel pointer target. Give phone targets at least 44 pixels or 44 points on iOS. Let the whole row activate its single action.
+
+## States
+
+| State | Check |
+| --- | --- |
+| Rest | Draw a one pixel solid rule inside the box. Use a flat surface without a shadow. |
+| Selected or pressed | Draw two pixel slate brackets at the four corners. Keep the check and the word Selected. |
+| Focus | Draw two pixel cyan brackets beyond a two pixel gap. Leave four pixels clear on each side. Keep selection visible. |
+| Urgent | Double the selection mark to four pixels beside a priority symbol and word. Keep the rest of the row quiet. |
+| Disabled | Use `tbhbdev.border.style.disabled` for a dashed edge and `tbhbdev.muted` for text. Clear the solid fill and keep full opacity. |
+
+Reserve dashed control borders for actions with `disabled`. Give buttons, fields, selects, toggles, switches and slider tracks the faint diagonal pattern in `tbhbdev.fill.disabled`. Each four pixel repeat has one pixel of muted ink at 16% strength. Leave checkboxes, radio marks and menu rows clear inside the edge. Keep the checked mark visible. Require at least 4.5∶1 label contrast on the stripe and the gap. Check hover, selected, and forced color states. Expose the `disabled` state to assistive technology and prevent activation by pointer and keyboard.
+
+Mark an optional field with muted “Optional” after its persistent label. Leave required labels unmarked. Keep borders solid for both while enabled. See [forms](./?path=/docs/patterns-forms--docs).
+
+Keep layers local. Order content, sticky elements, banners, panels, notices, popovers, menus, and dialogs from zero through seven. Start the order again inside a dialog so a page menu can't cover it. Preserve state words in terminal output.

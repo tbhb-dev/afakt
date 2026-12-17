@@ -1,0 +1,53 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Metric" />
+
+# Metric
+
+Trace a measured value to its contributing records.
+
+**Owning layer** [Insights](./?path=/docs/experiences-insights-insights--docs)
+
+## Attributes and actions
+
+- Core fields include measure, value, analyst, unit, and state.
+- Metadata includes sample time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Inspect contributors** requires the reader role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Keep the window, aggregation, and segment with the value. Distinguish missing samples from zero.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Improvement](./?path=/docs/experiences-shared-model-improvement--docs) | 0..many | Improvement measures through this record |
+| [Alarm](./?path=/docs/experiences-shared-model-alarm--docs) | 0..many | Alarm observes this record |
+| [Service level `objective`](./?path=/docs/experiences-shared-model-service-level-target--docs) | 0..many | Service level `objective` measures this record |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | samples |
+| [Deployment](./?path=/docs/experiences-shared-model-deployment--docs) | 0..many | measures |
+| [Account](./?path=/docs/experiences-shared-model-account--docs) | 0..many | counts usage by |
+| [Product](./?path=/docs/experiences-shared-model-product--docs) | 0..many | describes |
+| [Key result](./?path=/docs/experiences-shared-model-key-result--docs) | 0..many | Key result uses this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | collecting, current |
+| ✓ Ended | discontinued |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | measure, value, analyst | Open |
+| List row | measure, value, unit, sample time | Open |
+| Detail | measure, value, analyst, unit, sample time | Inspect contributors |
+| Session panel entry | measure, value, analyst, last update | Open in context |
+| Citation | measure, ID, revision, sample time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-metric-card--docs), [List row](./?path=/docs/platforms-web-views-metric-list-row--docs), [Detail](./?path=/docs/platforms-web-views-metric-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-metric-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-metric-citation--docs).

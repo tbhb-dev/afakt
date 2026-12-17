@@ -1,0 +1,4 @@
+.ov-account-card [data-field="quota"],
+.ov-account-card .ov-name {
+  font: var(--tbhbdev-text-code-medium);
+}

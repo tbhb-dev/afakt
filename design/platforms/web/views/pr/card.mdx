@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './card.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# PR card on the web
+
+Inspect a pull request and its merge evidence.
+
+## Layout and action
+
+Use an article with a linked heading for title. Stack head revision before author. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [PR permissions and anatomy](./?path=/docs/experiences-shared-model-pr--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with merged. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce PR, title, and state in that order. Read head revision with its label.

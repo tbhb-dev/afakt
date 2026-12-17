@@ -1,0 +1,37 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Factory/Factory layer" />
+
+# Factory layer
+
+Use Factory to find where work has stopped. Decide whether to intervene and check the result. Follow one item from intent through a pull request, delivery, and observation.
+
+Put screens for this layer in `screens/`.
+
+## Displays
+
+Follow the [display levels](./?path=/docs/foundation-display-levels--docs). Keep scope, freshness, and the alarm count visible. An alarm signals a condition that needs human action to prevent harm beyond automatic recovery.
+
+| Level | Start here | Open next |
+|---|---|---|
+| L1 Factory overview | Scan flow, alarms, and pending decisions. On phones lead with alarms. | Select a stage to see its loop. |
+| L2 Loop | Compare waits, capacity and affected items in the [work list](./?path=/docs/components-work-table-list--docs). | Select the item that holds up the queue. |
+| L3 Item detail | Read the request, consequence, and required gates. A gate is a rule that work must pass to proceed. | Inspect the [change summary](./?path=/docs/experiences-factory-change-summary--docs), [commit history](./?path=/docs/experiences-factory-commit-history--docs), [checks](./?path=/docs/experiences-factory-checks-and-logs--docs), or [quality results](./?path=/docs/experiences-factory-quality-reports--docs). |
+| L4 Evidence | Compare one result with the rule for that revision. | Read the [diff viewer](./?path=/docs/experiences-factory-diff-viewer--docs), [step log](./?path=/docs/experiences-factory-checks-and-logs--docs), or [report details](./?path=/docs/experiences-factory-quality-reports--docs). |
+
+For a worked example, [trace a delay to a check](./?path=/docs/experiences-factory-journeys-factory-journeys--docs).
+
+## Open an item from the session
+
+Select a record card or its row in the [Linked panel](./?path=/docs/experiences-intent-session-workspace--docs). Open item detail inside the panel. A file, failure, or finding can open evidence directly. Carry the repository, item, revision pair, and attempt through related views. **Open full page** keeps that selection. Back restores the prior row, filters, scroll, and focus. Preserve the conversation and draft.
+
+GitHub holds the authoritative record. Keep **Open on GitHub** in every view header, including narrow panels. Link to the exact source when available. For local evidence without a GitHub counterpart, identify the linked parent and state what exists only in Factory. Never imply that the parent contains that evidence.
+
+## Reading and navigation
+
+Use the [dark theme](./?path=/docs/foundation-color--docs) and meet [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/foundation-accessibility--docs). Use `tbhbdev.panel` behind `tbhbdev.text` and `tbhbdev.text.code.small` for code. Keep text contrast at least 4.5:1 and status marks and focus indicators at least 3:1 against adjacent surfaces. Give each action a keyboard path and a visible focus indicator clear of sticky headers. Stack comparisons at 320 CSS pixels. Wrap controls. Keep horizontal scrolling local to code.
+
+## Factory patterns
+
+- [Index displays](./?path=/docs/experiences-factory-index-displays--docs) Use an index to compare records of one kind, from products and hosts to metrics, decisions, and documents.
+- [Work items](./?path=/docs/experiences-factory-work-items--docs) Use item detail to inspect or change one record from an index display.

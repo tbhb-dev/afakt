@@ -1,0 +1,30 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Insights/Model usage and costs" />
+
+# Model usage and costs
+
+Start with the account, model, role and seven-day allowance window. Show metered units, allowance, reset time, and share used. Split charges at resets and divide each slice by its own allowance. Keep unknown models visible. Never add percentages across unlike account budgets.
+
+For each usage and cost value, show its definition, revision, and [target](./?path=/docs/data-visualization-ranges-and-targets--docs) or **Target unset**. Label the allowance separately. Link the measure to [metric detail](./?path=/docs/experiences-insights-metric-detail--docs). Offer [Inspect contributors](./?path=/docs/experiences-insights-inspect-contributors--docs) for each total and group to trace charges to runs and qualifying origins or trial assignments.
+
+## Choose a cost question
+
+| Question | Calculation |
+| --- | --- |
+| Where did usage grow? | Compare complete windows for one account. Group by model and role. Show runs and metered units together so readers can separate more work from more use per run. |
+| What did a clean merge cost? | Group originating builds by launch week in Coordinated Universal Time. For each account and role divide all linked lifecycle charges in budget percentage points by distinct qualifying origins that account served in that role. Include failures and retries. |
+| What did defects cost? | Within each complete seven-day allowance window, count each run once. Assign the first matching cause in priority order (production recovery, repeat review for a defect, repair, then an original build lost to defect scrap). Exclude routine review and withdrawals. |
+| What did a trial cost? | In a report for one evaluation version, divide account spend on trials by distinct assignments executed in that allowance window. Include retries in spend. |
+
+Wait for all builds and changes to finish and for 14 days after each merge. Allow at most one fix round. Disqualify a merge for a check repair run or a linked follow-up fix, revert, or incident in that span. Count launched builds even if they failed before opening a change.
+
+Count an origin once per account and role even across resets. Never add the build and review counts together. With no clean merges show spend, zero qualifying origins, and **Unknown** for unit cost under the [dashboard ratio rules](./?path=/docs/data-visualization-dashboards--docs). Unlinked charges block the score. Show money only with a recorded currency and price basis. Keep estimates separate from billed amounts.
+
+## Check billing coverage
+
+Announce loading by account. Verify that the window has no charges before reporting spend as 0. For [partial or stale billing](./?path=/docs/data-visualization-freshness--docs), date the last verified charge, identify gaps, and withhold unit costs and comparisons. Offer **Retry** after a failed read. Explain denied access without exposing account totals.
+
+Tab through account, model, role, and window. Choose options with arrows and Enter. Open charge rows with Enter on **Inspect contributors** and return focus there on close. Give screen readers the account, window, role, model, units, allowance, share, target, coverage, and qualifying count for each cost.
+
+Start the phone layout at 320 CSS pixels with the account and its window. Stack model and role next. Keep spend, denominator, unit cost, and charge link together for each group.

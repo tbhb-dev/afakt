@@ -1,0 +1,28 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/iOS/Live updates and notifications" />
+
+# Live updates and notifications
+
+Apply the [read and recovery states](./?path=/docs/patterns-attention-and-recovery--docs) and [freshness rules](./?path=/docs/data-visualization-freshness--docs) to the SwiftUI model. Preserve row identity across refreshes and follow the [layout rules for new items](./?path=/docs/foundation-layout--docs).
+
+## Present status in SwiftUI
+
+Use a custom `Label` for each [status chip](./?path=/docs/components-status-chip--docs). Pair words with monochrome SF Symbols in chips and rows. Repeat those symbols on routes. Scale symbols with text and check availability on iOS 17. Keep the word if a glyph fails.
+
+| State | Symbol and treatment |
+| --- | --- |
+| Routine | `minus` |
+| Watch | `clock` with amber label |
+| Decision | `arrow.triangle.branch` with amber arrows and label even when waiting is safe. Keep the cause neutral. |
+| Unknown | `questionmark` with muted text inside a dashed muted boundary. Include the last good time. |
+| Ended | `flag.checkered` with outcome |
+| Alarm | Only the [priority badge](./?path=/docs/components-alarm-badge--docs) before the cause. Use a custom `Label` and keep counts separate. |
+
+Read each symbol meaning once with the state and its cause. Include the count. Follow the [status chip](./?path=/docs/components-status-chip--docs) rules for parent rows.
+
+## Notify by incident
+
+Shelved means an operator pauses announcements until expiry. Suppressed by design means the current mode withholds them. Out of service means the rule is under maintenance. Only active alarms outside these states qualify for interruption. Disabled rules stop evaluation.
+
+Follow the [alarm rules](./?path=/docs/patterns-alarms--docs) for [priority](./?path=/docs/patterns-attention-and-recovery--docs), grouping, and recovery. Never use a local filter for alarm suppression (withholding announcements). Announce onset once per incident. Repeat only for greater danger or a missed deadline. When push has a service contract, send phone notifications only for P1 High alarms that qualify for interruption (material harm underway or imminent). Hide protected details on the lock screen. Treat push as a hint and refresh on open. Follow the [VoiceOver rules](./?path=/docs/platforms-ios-accessible-controls--docs) for speech priority.

@@ -1,0 +1,39 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Knowledge/Decision records" />
+
+# Decision records
+
+Lead with the question, state, and answer. Show the human decider and decision time separately from the person or agent that recorded the answer. If the source only infers the answer, label it “Inferred” and show its basis. Leave an unknown decider explicit.
+
+## Read the ruling
+
+| State | What the reader sees |
+| --- | --- |
+| Proposed | Open question, options, recommendation and who can answer. Keep the answer empty. |
+| Decided | Answer, rationale, effective period, conditions for reversal, and supporting passages. |
+| Superseded | Original answer and period, followed by **Superseded by** links with the scope and start of each replacement. |
+
+Under **Governs**, list the products, policies, designs, or work covered by the ruling. Include conditions and exclusions. Keep records that merely cite it under **Cited by**. Show the work it resolves separately and verify closure on that work.
+
+## Follow a replacement
+
+On the newer record, link back under **Supersedes**. Check scope and effective time at each step. A new review rule for public releases leaves the earlier rule in force for private releases. Label the affected scope on both records and keep the original decision active for other cases.
+
+When scopes overlap without a clear successor, show both answers and “Unresolved scope”. If the chain loops or access ends, stop there and mark current authority unknown. Preserve the [cited revision](./?path=/docs/experiences-knowledge-inline-knowledge-citations--docs) throughout.
+
+Only a human decider with the required scope can **Record answer**. Revising an operator ruling requires the operator. Preserve each dated answer in [history](./?path=/docs/patterns-activity-history--docs). A ruling doesn't grant permission to execute a Change. See the [decision model](./?path=/docs/experiences-shared-model-decision--docs).
+
+## Navigate and record an answer
+
+Show “Loading decision” until the record arrives. On read failure, offer **Retry**. For denied access, show “Decision unavailable” and omit protected details. For each empty section, say what's missing, such as “No governed records listed”, “No citations” or “No earlier decisions replaced”.
+
+Use the question as the page heading. Follow it with visible, screen reader accessible text for Proposed, Decided, or Superseded. Read “Inferred” with its basis, “Decider unknown” with the answer, and “Unresolved scope” or “Current authority unknown” with the affected cases. Announce changes to these labels.
+
+Tab through **Record answer**, then links in **Governs**, **Cited by**, **Supersedes**, and **Superseded by**. Label each replacement link by direction, question, and scope. Enter follows it and focuses the destination question. Back restores the originating link.
+
+## Save an answer
+
+Enter or Space on **Record answer** focuses the answer field. If permission is missing, keep the button inactive and associate a visible reason with it. Announce “Saving answer”. Block repeat submissions until the request finishes or the reader can retry the failed save. If saving fails, keep the draft and focus the error beside **Retry**. After saving, focus the saved answer and announce the new state.
+
+At 320 CSS pixels, stack the question, state, answer, decider, and sections in reading order. Give each predecessor or successor its own row and wrap its scope and dates beneath the link.

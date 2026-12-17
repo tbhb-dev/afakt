@@ -1,0 +1,75 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Issue" />
+
+# Issue
+
+Track one unit of work across planning and execution.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include title, Status, assignee, Readiness, and state.
+- Metadata includes node ID, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Submit for refinement** requires the triage owner or delegated agent role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show Backlog, Refinement, Work, and Closure as phases. Ready can remain `Todo` while blocked. Link duplicates to the survivor. Use the self-link for dependencies. Keep parentage separate.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Repository](./?path=/docs/experiences-shared-model-repository--docs) | 1 | Repository tracks this record |
+| [Feedback](./?path=/docs/experiences-shared-model-feedback--docs) | 0..many | Feedback prompts this record |
+| [Statement](./?path=/docs/experiences-shared-model-statement--docs) | 0..many | Statement requests this record |
+| [Plan](./?path=/docs/experiences-shared-model-plan--docs) | 0..many | Plan observes this record |
+| [Milestone](./?path=/docs/experiences-shared-model-milestone--docs) | 0..many | Milestone groups this record |
+| [Cycle](./?path=/docs/experiences-shared-model-cycle--docs) | 0..many | Cycle schedules this record |
+| [Estimate](./?path=/docs/experiences-shared-model-estimate--docs) | 0..many | Estimate sizes this record |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | 0..many | starts |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 0..many | depends on |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 0..many | incoming links |
+| [Task](./?path=/docs/experiences-shared-model-task--docs) | 0..many | child of leaf |
+| [Task](./?path=/docs/experiences-shared-model-task--docs) | 0..1 | subtype |
+| [Build](./?path=/docs/experiences-shared-model-build--docs) | 0..many | Build attempts this record |
+| [Brief](./?path=/docs/experiences-shared-model-brief--docs) | 0..many | Brief describes this record |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | resolving choices |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | child |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..1 | subtype |
+| [Design](./?path=/docs/experiences-shared-model-design--docs) | 0..many | Design informs this record |
+| [Initiative](./?path=/docs/experiences-shared-model-initiative--docs) | 0..1 | subtype |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | 0..1 | subtype |
+| [Feature](./?path=/docs/experiences-shared-model-feature--docs) | 0..1 | subtype |
+| [Defect](./?path=/docs/experiences-shared-model-defect--docs) | 0..1 | subtype |
+| [Chore](./?path=/docs/experiences-shared-model-chore--docs) | 0..1 | subtype |
+| [Spike](./?path=/docs/experiences-shared-model-spike--docs) | 0..1 | subtype |
+| [Research](./?path=/docs/experiences-shared-model-research--docs) | 0..1 | subtype |
+| [Incident](./?path=/docs/experiences-shared-model-incident--docs) | 0..1 | subtype |
+| [Problem](./?path=/docs/experiences-shared-model-problem--docs) | 0..1 | subtype |
+| [Request](./?path=/docs/experiences-shared-model-request--docs) | 0..1 | subtype |
+| [Change](./?path=/docs/experiences-shared-model-change--docs) | 0..1 | subtype |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | 0..many | PR addresses this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | Backlog, `Todo`, In progress, In review |
+| ✓ Ended | Done, Not planned, Duplicate |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | title, Status, assignee | Open |
+| List row | title, Status, Readiness, node ID | Open |
+| Detail | title, Status, assignee, Readiness, node ID | Submit for refinement |
+| Session panel entry | title, Status, assignee, last update | Open in context |
+| Citation | title, ID, revision, node ID | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-issue-card--docs), [List row](./?path=/docs/platforms-web-views-issue-list-row--docs), [Detail](./?path=/docs/platforms-web-views-issue-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-issue-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-issue-citation--docs).

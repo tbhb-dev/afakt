@@ -1,0 +1,51 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Policy" />
+
+# Policy
+
+Explain which rule controls an action.
+
+**Owning layer** [Platform](./?path=/docs/experiences-platform-platform-layer--docs)
+
+## Attributes and actions
+
+- Core fields include name, effect, policy owner, conditions, and state.
+- Metadata includes revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Propose revision** requires the policy owner role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Show allow, ask or deny with the matching rule and policy obligations.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Workflow](./?path=/docs/experiences-shared-model-workflow--docs) | 0..many | Workflow follows this record |
+| [Role](./?path=/docs/experiences-shared-model-role--docs) | 0..many | Role operates under this record |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | rests on |
+| [Standing grant](./?path=/docs/experiences-shared-model-standing-grant--docs) | 0..many | Standing grant derives from this record |
+| [Approval](./?path=/docs/experiences-shared-model-approval--docs) | 0..many | Approval checks against this record |
+| [Audit event](./?path=/docs/experiences-shared-model-audit-event--docs) | 0..many | Audit event applies this record |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | draft, effective |
+| ✓ Ended | superseded |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | name, effect, policy owner | Open |
+| List row | name, effect, conditions, revision | Open |
+| Detail | name, effect, policy owner, conditions, revision | Propose revision |
+| Session panel entry | name, effect, policy owner, last update | Open in context |
+| Citation | name, ID, revision, revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-policy-card--docs), [List row](./?path=/docs/platforms-web-views-policy-list-row--docs), [Detail](./?path=/docs/platforms-web-views-policy-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-policy-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-policy-citation--docs).

@@ -1,0 +1,46 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Estimate" />
+
+# Estimate
+
+Track a forecast against a specific scope revision.
+
+**Owning layer** [Planning](./?path=/docs/experiences-planning-planning-layer--docs)
+
+## Attributes and actions
+
+- Core fields include scope label, value, estimator, unit, and state.
+- Metadata includes scope revision, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Revise forecast** requires the estimator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Never add values with different units.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | sizes |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | proposed, current |
+| ✓ Ended | replaced |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | scope label, value, estimator | Open |
+| List row | scope label, value, unit, scope revision | Open |
+| Detail | scope label, value, estimator, unit, scope revision | Revise forecast |
+| Session panel entry | scope label, value, estimator, last update | Open in context |
+| Citation | scope label, ID, revision, scope revision | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-estimate-card--docs), [List row](./?path=/docs/platforms-web-views-estimate-list-row--docs), [Detail](./?path=/docs/platforms-web-views-estimate-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-estimate-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-estimate-citation--docs).

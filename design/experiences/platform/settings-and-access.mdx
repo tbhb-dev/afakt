@@ -1,0 +1,55 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Platform/Settings and access" />
+
+# Settings and access
+
+## When to use
+
+Use this view for governance and audit. Check provider failures in [credentials and access](./?path=/docs/experiences-platform-credentials-and-access--docs). Use settings to answer who can act on a resource and why. Keep organization, environment, and resource scope visible when moving between roles, policies, agent accounts, approvals, and the audit trail.
+
+## Inspect effective access
+
+Select a person or agent, an action, and a target. Show the decision, matching policy revision, direct grants, inherited roles, and applicable restrictions. Distinguish Denied from Unknown when the evaluator can't respond. Link authentication failures to [credential state](./?path=/docs/experiences-platform-credentials-and-access--docs).
+
+| View | What to check before a change |
+| --- | --- |
+| Roles | Members, inherited grants, scope, and permissions gained or lost |
+| Policies | Current rule, proposed diff, and sample decisions that change |
+| Agent accounts | Human owner, delegated scope, expiry, linked workflows, and active sessions |
+
+Require **Dry run** for role, policy and agent account edits, including suspension. Check scope and policy. Compare grants and sample decisions for affected people and agents before saving. For suspension, separate the effect on new work from the fate of active sessions. Keep inspection available in [read-only mode](./?path=/docs/patterns-read-only-states--docs).
+
+## Decide an approval
+
+Show requester, requested scope, reason, before and after permissions, evidence, expiry, and eligible reviewers. Highlight any wider access. Link each request to the exact proposed revision. Keep approval separate from execution.
+
+Keep **Approve once**, **Widen**, and **Decline** separate. Require a dry run for each choice before confirmation. Show the operation allowed once, new standing grants and their duration, or the work that remains blocked, respectively. Check reviewer authority and policy. Never turn a one-time decision into a standing grant. Check reviewer eligibility and any separation of duties rule at submission. If the proposal changed, expired, or already has a decision, prevent a second decision. Display the current record. Record reviewer, time, reason, and outcome. Link to the resulting operation or its failure.
+
+## Follow the audit trail
+
+Offer a read-only [table](./?path=/docs/components-work-table-list--docs) in time order. Filter by time range, actor, target, environment, action, and outcome. Show the initiating person and acting agent separately when one delegates to the other.
+
+Open an event to see its stable identifier, timestamp with zone, policy decision, safe field diff, and links to the request and result. Keep denied attempts and failed operations visible. Omit secrets from every representation. Mark gaps in coverage so a partial result can't imply that no one acted.
+
+Follow a role change from request through approval to the applied revision. A later reversal adds a linked event and preserves the original evidence.
+
+## Reverse a change
+
+Link each audit event to its durable change record. Offer **Undo** there for eligible edits, suspensions, and wider grants. Show the deadline. Preview restoring the prior fields against current policy. Block conflicts with later edits and require fresh approval where needed. Verify restored access with the same sample decisions.
+
+Warn before deciding when a decision is final. A decline requires a new request. A consumed approval can't be undone. Link to recovery for the resulting operation. Preserve the decision even when a later change removes access.
+
+## States
+
+Show Loading for requests and events. Distinguish an empty approval queue from zero filter matches. Show “No events” only for a fully covered interval without events. Mark gaps, failed reads, and stale decisions explicitly. Offer Retry before deciding. Explain denied views and read-only access separately. Verify a decision against its recorded revision independently of execution.
+
+Track [changes](./?path=/docs/experiences-platform-platform-layer--docs#change-records) from Submitting through Accepted and Executing to Verified or, after reversal, Undone.
+
+## Components and access
+
+[Work table](./?path=/docs/components-work-table-list--docs) · [Status chip](./?path=/docs/components-status-chip--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Decide](./?path=/docs/components-decide--docs)
+
+**Keyboard and speech.** Read subject, action, target, decision, and matching rule in order. Tab through evidence to each choice. Enter opens its dry run. Focus the scope comparison before confirmation. Announce the result once or focus the receipt if the action disappears.
+
+**Phone.** Keep subject and scope before the decision. Stack changed grants and expiry before separate full-width choices. Open an audit row to read the event sequence and follow its receipt.

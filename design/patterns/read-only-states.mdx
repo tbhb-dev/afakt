@@ -1,0 +1,40 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './read-only-states.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Read-only states
+
+Show a value as read-only when people can inspect or copy it but can’t edit it here.
+
+<Canvas of={Stories.RecordedResult} />
+
+<Canvas of={Stories.LockReleased} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MixedForm} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.SavedNote} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.SourceSelection} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MissingEvidence} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.StaleEvidence} story={{ inline: false, height: '80vh' }} />
+
+## Rules and states
+
+Show recorded facts as labelled text on the background. Keep units, source, and observation time. In a mixed form keep the field label and use a native read-only input for selectable text.
+
+Explain whether the value comes from another system, a closed revision, or a temporary lock. Remove edit cues. On release of a lock offer Edit explicitly. Mark stale values with the last good time. Show Unknown for missing data.
+
+## Across views
+
+Keep the original statement visible beside the measured result. A session instruction can't rewrite factory evidence.
+
+## Components and access
+
+[Evidence card](./?path=/docs/components-evidence-card--docs) · [Side panel](./?path=/docs/components-side-panel--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Let Tab reach selectable fields and Copy. Expose the read-only state, label, and lock reason to speech. Leave static facts in reading order.
+
+**Phone.** Stack labels before values and allow selection. Offer Copy for long identifiers.

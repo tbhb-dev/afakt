@@ -1,0 +1,4 @@
+.ov-approval-list-row [data-field="digest"],
+.ov-approval-list-row [data-field="expiry"] {
+  font: var(--tbhbdev-text-code-medium);
+}

@@ -1,0 +1,30 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './detail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Statement detail on the web
+
+Preserve the exact words that started or redirected work.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Lead with excerpt and state in the main region. Pair intent with author. Put source turn and utterance time in a description list before relationships and history. Place Propose plan after the evidence.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Propose plan** under the [Statement permissions and anatomy](./?path=/docs/experiences-shared-model-statement--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For recorded, show the next check. Include the result with superseded. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Propose plan. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Statement, excerpt, and state in that order. Read intent with its label.

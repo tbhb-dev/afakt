@@ -1,0 +1,4 @@
+.ov-alarm-list-row [data-field="time left"],
+.ov-alarm-list-row [data-field="onset time"] {
+  font: var(--tbhbdev-text-code-medium);
+}

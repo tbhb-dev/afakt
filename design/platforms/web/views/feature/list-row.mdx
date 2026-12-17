@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Feature list row on the web
+
+Specify a new behavior someone can use.
+
+## Layout and action
+
+Use behavior as the row header. Align acceptance criteria, user goal, and criteria revision under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Feature permissions and anatomy](./?path=/docs/experiences-shared-model-feature--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with delivered. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Feature, behavior, and state in that order. Read acceptance criteria with its label.

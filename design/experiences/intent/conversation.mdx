@@ -1,0 +1,27 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Intent/Conversation" />
+
+# Conversation
+
+Keep the brief, corrections, and review in one conversation.
+
+## Rules and states
+
+Keep one composer below the chronological stream. Separate operator statements, agent replies, [questions](./?path=/docs/experiences-intent-agent-questions--docs), and [tool steps](./?path=/docs/experiences-intent-agent-activity--docs). Label every pushed update Event with actor, time, and source. Never attribute it to either speaker.
+
+Record each statement before sending it to the agent. Show sending, recorded, streaming, and interrupted states. Reconcile an uncertain send by statement identifier before offering Retry. Preserve a draft while a reply streams.
+
+Follow new text only at the end. Otherwise show Jump to latest. On reconnect resume the recorded session when supported. Mark a fresh start from the brief explicitly. For terminal sessions show recorded calls without a chat composer.
+
+## Across views
+
+Pair every touched item with a [card and panel entry](./?path=/docs/experiences-intent-session-workspace--docs). When steering from a missed target show target, actual, and source before the composer. An alarm arrives as an Event without interrupting typing.
+
+## Components and access
+
+[Status chip](./?path=/docs/components-status-chip--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Side panel](./?path=/docs/components-side-panel--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Offer Send alongside Enter and Shift+Enter for a newline. Wait until text composition ends before sending. Name speakers and announce complete replies once. Let Tab reach Jump to latest.
+
+**Phone.** Keep Send within view while typing. Wrap cards and open full details in the linked sheet without losing a draft.

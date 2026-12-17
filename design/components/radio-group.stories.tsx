@@ -1,0 +1,35 @@
+import React from 'react'
+import { RadioGroup } from './radio-group'
+import { hosts } from '../_lib/fixtures'
+import { interaction } from '../_lib/interaction'
+export default {
+  title: 'Components/Radio Group',
+  tags: ['autodocs'],
+  component: RadioGroup,
+  parameters: {
+    layout: 'centered',
+    docs: {
+      story: { inline: false, height: 340 },
+      description: {
+        component:
+          'Tab to the control. Arrow keys move between choices. Space selects the focused option.',
+      },
+    },
+  },
+}
+const Example = (
+  props: Omit<React.ComponentProps<typeof RadioGroup>, 'options'>,
+) => <RadioGroup aria-label="Run host" options={hosts} {...props} />
+export const Default = () => <Example />
+export const Selected = () => <Example defaultValue={hosts[1]} />
+export const Horizontal = () => <Example orientation="horizontal" />
+export const Invalid = () => <Example invalid />
+export const Disabled = () => <Example disabled />
+export const Hover = {
+  render: () => <Default />,
+  play: interaction('button', 'hover'),
+}
+export const Focus = {
+  render: () => <Default />,
+  play: interaction('button', 'focus'),
+}

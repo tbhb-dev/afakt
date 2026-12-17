@@ -1,0 +1,17 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/macOS/Notifications and live updates" />
+
+# Notifications and live updates
+
+Follow [alarm handling](./?path=/docs/patterns-alarms--docs) for grouping, priority, delivery, and history. Interrupt once across Mac windows for a new [P1 High incident eligible for interruption](./?path=/docs/patterns-alarms--docs#withhold-announcements). The service sends the phone notification. Lower priorities follow the [delivery table](./?path=/docs/patterns-attention-and-recovery--docs). Leave focus and proof in place.
+
+Link each factory strip count to the affected rules and available actions. Apply [attention and recovery](./?path=/docs/patterns-attention-and-recovery--docs) to restoration, decision order, and failed reads. Local filters never change delivery.
+
+## Refresh
+
+Inject a main-actor observable model. Use a task to load updates through the adapter for the generated service client. Keep I/O out of view bodies.
+
+Apply [continuity](./?path=/docs/patterns-continuity--docs) to row updates, selection, and refresh states.
+
+On wake follow [access checks](./?path=/docs/platforms-macos-mac-sign-in--docs). Recover [pending decisions](./?path=/docs/platforms-macos-input-and-keyboard--docs) before retrying. Use the [VoiceOver priorities](./?path=/docs/platforms-macos-mac-accessibility--docs) across windows.

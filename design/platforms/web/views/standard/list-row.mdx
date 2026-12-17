@@ -1,0 +1,32 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Standard list row on the web
+
+Find the rules that apply to a scope.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Use title as the row header. Align rule, scope, and effective revision under column headers. Stack labeled cells in that order on narrow screens.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open** under the [Standard permissions and anatomy](./?path=/docs/experiences-shared-model-standard--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with retired. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Selected} />
+
+<Canvas of={Stories.Ended} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Standard, title, and state in that order. Read rule with its label.

@@ -1,0 +1,90 @@
+.shell main:has(> .record) {
+  padding: var(--tbhbdev-space-24) var(--tbhbdev-space-32);
+}
+.shell main:has(> .record) > :is(h1, .eyebrow) {
+  display: none;
+}
+.record {
+  font: var(--tbhbdev-text-label-small);
+}
+.record h1 {
+  font: var(--tbhbdev-text-title-small);
+  margin: var(--tbhbdev-space-8) 0 var(--tbhbdev-space-16);
+}
+.record h2 {
+  font: var(--tbhbdev-text-heading-small);
+  font-weight: var(--tbhbdev-text-label-medium-weight);
+  margin: 0 0 var(--tbhbdev-space-8);
+}
+.record .columns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  gap: var(--tbhbdev-space-24);
+  margin-top: var(--tbhbdev-space-16);
+}
+.record section {
+  border-top: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding: var(--tbhbdev-space-16) 0;
+}
+.record aside {
+  align-self: start;
+  background: var(--tbhbdev-panel);
+  padding: 0 var(--tbhbdev-space-16);
+  clip-path: var(--tbhbdev-clip-panel);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+}
+.record aside section:first-child { border: none; }
+.record .entry {
+  display: flex;
+  align-items: baseline;
+  gap: var(--tbhbdev-space-12);
+  padding: var(--tbhbdev-space-4) 0;
+}
+.record .push { margin-left: auto; }
+.record .push.reticle { margin-right: var(--tbhbdev-space-4); }
+.record :is(code, time, pre) {
+  font: var(--tbhbdev-text-code-small);
+}
+.record :is(time, .context) { color: var(--tbhbdev-muted); }
+.record a { color: inherit; text-underline-offset: var(--tbhbdev-space-4); }
+.record .warning { color: var(--tbhbdev-watch); }
+.record pre {
+  white-space: pre-wrap;
+  background: var(--tbhbdev-panel);
+  padding: var(--tbhbdev-space-12);
+  margin: var(--tbhbdev-space-4) 0;
+}
+.record summary { cursor: pointer; padding: var(--tbhbdev-space-8) 0; }
+.record summary:hover { background: var(--tbhbdev-selected); }
+.record details { border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line); }
+.record summary .context { float: right; }
+
+@media (max-width: 46rem) {
+  .shell main:has(> .record) {
+    padding: var(--tbhbdev-space-16);
+  }
+  .record .columns {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+  .record .entry {
+    flex-wrap: wrap;
+  }
+}
+.issue-facets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tbhbdev-space-12);
+}
+.record .issue-transition {
+  margin-top: var(--tbhbdev-space-16);
+  padding-bottom: 0;
+}
+.issue-check-count {
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  padding: 0 var(--tbhbdev-space-4);
+  font: var(--tbhbdev-text-code-small);
+  font-weight: var(--tbhbdev-text-label-medium-weight);
+  font-variant-numeric: tabular-nums;
+}

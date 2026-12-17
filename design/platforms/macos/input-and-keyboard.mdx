@@ -1,0 +1,17 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Platforms/macOS/Input and keyboard" />
+
+# Input and keyboard
+
+Keep standard app, File, Edit, View, Window, and Help menus. Bind New Window (⌘N), Close (⌘W), Find (⌘F) and Refresh (⌘R) to the appropriate window. Use title case for menu items and sentence case for inline controls. Use searchable menus. Omit the [command palette](./?path=/docs/patterns-command-palette--docs) unless keyboard trials reveal a task the menus can't serve. Put Back, sidebar visibility, search, and refresh in the toolbar. Allow customization and automatic overflow. Use focused scene values so menu, context menu and toolbar share one handler and availability check. Disable commands without a valid target. Use Open in New Window in menus and Open in new window on the row. A decision command takes the operator to proof. Selection alone never commits a decision. Never bind consent to a global shortcut or default Return.
+
+Respect Keyboard Navigation and Full Keyboard Access. With Keyboard Navigation on, Tab and Shift-Tab move through enabled groups in reading order. With either setting, View → Focus Decision moves focus to the first enabled decision button without activating it. Within that group arrow keys move focus between available actions. Arrows move through native rows, Space activates a focused button, and Escape dismisses transient UI. Preserve text editing shortcuts. Keep native focus rings visible. For custom controls use [focus brackets](./?path=/docs/foundation-shapes--docs#states) outside the selection brackets. Scroll the focused item clear of pinned content.
+
+## Decision submission
+
+Follow [Decide](./?path=/docs/components-decide--docs) and keep consequential actions visibly labeled.
+
+Apply [attention and recovery](./?path=/docs/patterns-attention-and-recovery--docs) to consent, validation, and receipts. Follow the [interface writing rules](./?path=/docs/content-writing-for-interfaces--docs) for “Dry run” and recovery messages.
+
+Keep the focused button in place with focus intact. Expose its pending state and ignore repeat activation in the handler. If the result is uncertain, recover the receipt by the original write identity before retrying.

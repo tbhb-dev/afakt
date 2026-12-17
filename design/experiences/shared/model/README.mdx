@@ -1,0 +1,134 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+import asset1 from './paths.svg?url'
+import asset2 from './records.svg?url'
+import asset3 from './paths.d2?url'
+import asset4 from './records.d2?url'
+
+<Meta title="Experiences/Shared/Model/Object model" />
+
+# Object model
+
+Find the record behind a view and the layer responsible for it.
+
+Use Sophia Prater’s object-oriented UX method. Identify objects, relationships, calls to action, and attributes (`ORCA`). Test each action against the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs). Use the same fields in [web views](./?path=/docs/platforms-web-views-web-views--docs).
+
+## Relationship map
+
+<img src={asset1} alt="A statement leads to a plan. Issues lead through a build to release and deployment. An alarm links the affected host to an incident and a decision." />
+
+Open the <a href={asset2}>full map</a> at full size or read the relationship tables in this index’s pages. In the full map each arrow shows the relationship and the count at its destination. The tables give the reverse counts. See the D2 sources for the <a href={asset3}>overview</a> and <a href={asset4}>full map</a>.
+
+An Issue has one type. The types in the subtype rows share its ID, Status, history, and permissions. Use type fields alongside those shared fields. Show type progress separately from project Status. Treat display labels as summaries. Read actual transitions from the workflow.
+
+Allow at most one parent across all alternatives. Reject cycles. A Feature or Epic must have its required parent. For optional Feature and Epic parents choose at most one. A Decision may have one parent. Keep evidence links separate. Limit an issue to 100 direct children and a tree to eight levels. Plan membership never sets a parent.
+
+## Status
+
+Keep the lifecycle label beside the [status mark](./?path=/docs/components-status-chip--docs). Apply these rules to every record.
+
+| Mark | Rule |
+| --- | --- |
+| → Routine | Work proceeds within limits. |
+| ! Watch | Show who handles a missed target or blocked step. Include the next check. Late plans stay here. |
+| ⇄ Decision | Identify the person who must choose and the question. |
+| ? Unknown | Show the last reliable time. Block actions that need missing facts. |
+| ✓ Ended | Show how work ended. Include failures and cancellations. |
+| ▲ P1 High, ◆ P2 Medium, ● P3 Low | An alarm means a person must act to avert harm beyond automatic recovery. Repeat the service priority on affected records. |
+
+Keep active alarms visible even after a run ends. Mark missing evidence separately. Follow [alarm handling](./?path=/docs/patterns-alarms--docs).
+
+## Products
+
+| Record | Purpose |
+| --- | --- |
+| [Product](./?path=/docs/experiences-shared-model-product--docs) | Find who manages a product and what users can use today. |
+| [Component](./?path=/docs/experiences-shared-model-component--docs) | Identify a unit with its own release. |
+| [Repository](./?path=/docs/experiences-shared-model-repository--docs) | Locate the source and default branch for work. |
+| [Feedback](./?path=/docs/experiences-shared-model-feedback--docs) | Trace a user report to the work it informed. |
+
+## Intent
+
+| Record | Purpose |
+| --- | --- |
+| [Session](./?path=/docs/experiences-shared-model-session--docs) | Resume delegated work in an operator session. |
+| [Statement](./?path=/docs/experiences-shared-model-statement--docs) | Preserve the exact words that started or redirected work. |
+
+## Planning
+
+| Record | Purpose |
+| --- | --- |
+| [Roadmap](./?path=/docs/experiences-shared-model-roadmap--docs) | Order intended outcomes across a product horizon. |
+| [Plan](./?path=/docs/experiences-shared-model-plan--docs) | Follow a fixed set of issue executions through delivery. |
+| [Milestone](./?path=/docs/experiences-shared-model-milestone--docs) | Check delivery against a dated target. |
+| [Cycle](./?path=/docs/experiences-shared-model-cycle--docs) | Compare selected work with capacity in a time interval. |
+| [Estimate](./?path=/docs/experiences-shared-model-estimate--docs) | Track a forecast against a specific scope revision. |
+| [Initiative](./?path=/docs/experiences-shared-model-initiative--docs) | Group capabilities by measurable outcome. |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | Group independent changes that deliver one capability. |
+
+## Factory
+
+| Record | Purpose |
+| --- | --- |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | Track one unit of work across planning and execution. |
+| [Feature](./?path=/docs/experiences-shared-model-feature--docs) | Specify a new behavior someone can use. |
+| [Defect](./?path=/docs/experiences-shared-model-defect--docs) | Show where behavior broke a promise. |
+| [Chore](./?path=/docs/experiences-shared-model-chore--docs) | Describe upkeep that preserves behavior. |
+| [Spike](./?path=/docs/experiences-shared-model-spike--docs) | Test a hypothesis through an experiment. |
+| [Research](./?path=/docs/experiences-shared-model-research--docs) | Answer a question from existing evidence. |
+| [Task](./?path=/docs/experiences-shared-model-task--docs) | Give one part of a leaf issue its own run. |
+| [PR](./?path=/docs/experiences-shared-model-pr--docs) | Inspect a pull request and its merge evidence. |
+| [Commit](./?path=/docs/experiences-shared-model-commit--docs) | Identify one source snapshot by its full hash. |
+| [Check run](./?path=/docs/experiences-shared-model-check-run--docs) | Read a machine verdict for a specific revision. |
+| [Review](./?path=/docs/experiences-shared-model-review--docs) | Read a judgment against one pull request head. |
+| [Build](./?path=/docs/experiences-shared-model-build--docs) | Follow one attempt to deliver an issue. |
+| [Release](./?path=/docs/experiences-shared-model-release--docs) | Follow one component version through distribution. |
+| [Incident](./?path=/docs/experiences-shared-model-incident--docs) | Coordinate response to harm already observed. |
+| [Problem](./?path=/docs/experiences-shared-model-problem--docs) | Investigate recurrence across incidents. |
+| [Request](./?path=/docs/experiences-shared-model-request--docs) | Ask another role for action, access, or information. |
+| [Change](./?path=/docs/experiences-shared-model-change--docs) | Verify a planned modification on each live target. |
+| [Run](./?path=/docs/experiences-shared-model-run--docs) | Inspect one agent execution from a brief. |
+| [Brief](./?path=/docs/experiences-shared-model-brief--docs) | Inspect the exact input to a run. |
+| [Improvement](./?path=/docs/experiences-shared-model-improvement--docs) | Test whether one change reduces a recurring fault. |
+| [Alarm](./?path=/docs/experiences-shared-model-alarm--docs) | Respond to an abnormal condition that needs human action to avert harm. |
+
+## Platform
+
+| Record | Purpose |
+| --- | --- |
+| [Environment](./?path=/docs/experiences-shared-model-environment--docs) | Locate a deployment target and its current service limits. |
+| [Deployment](./?path=/docs/experiences-shared-model-deployment--docs) | Track which artifact reached an environment. |
+| [Host](./?path=/docs/experiences-shared-model-host--docs) | Check machine availability before placing work. |
+| [Account](./?path=/docs/experiences-shared-model-account--docs) | Inspect an identity that can consume service capacity. |
+| [Credential](./?path=/docs/experiences-shared-model-credential--docs) | Check whether an account can authenticate. |
+| [Flag](./?path=/docs/experiences-shared-model-flag--docs) | Inspect who receives a behavior change. |
+| [Configuration](./?path=/docs/experiences-shared-model-configuration--docs) | Compare intended settings with observed settings. |
+| [Workflow](./?path=/docs/experiences-shared-model-workflow--docs) | Inspect the rules and queues that drive work. |
+| [Park record](./?path=/docs/experiences-shared-model-park-record--docs) | Explain why delivery skipped one routing rule. |
+| [Role](./?path=/docs/experiences-shared-model-role--docs) | Inspect the authority attached to a function. |
+| [Policy](./?path=/docs/experiences-shared-model-policy--docs) | Explain which rule controls an action. |
+| [Standing grant](./?path=/docs/experiences-shared-model-standing-grant--docs) | Check which acts can proceed without individual approval. |
+| [Approval](./?path=/docs/experiences-shared-model-approval--docs) | Decide whether an exact proposed act may proceed. |
+| [Audit event](./?path=/docs/experiences-shared-model-audit-event--docs) | Reconstruct who attempted an action and its result. |
+| [Service level `objective`](./?path=/docs/experiences-shared-model-service-level-target--docs) | Compare service performance with a reliability target. |
+| [Person](./?path=/docs/experiences-shared-model-person--docs) | Identify a human contributor and their authority. |
+| [Agent](./?path=/docs/experiences-shared-model-agent--docs) | Identify a software worker and the limits on its actions. |
+
+## Insights
+
+| Record | Purpose |
+| --- | --- |
+| [Metric](./?path=/docs/experiences-shared-model-metric--docs) | Trace a measured value to its contributing records. |
+| [`Objective`](./?path=/docs/experiences-shared-model-goal-and-key-results--docs) | Assess a measurable business or factory outcome. |
+| [Key result](./?path=/docs/experiences-shared-model-key-result--docs) | Score one measurable part of a goal. |
+
+## Knowledge
+
+| Record | Purpose |
+| --- | --- |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | Preserve a question and the authority for its answer. |
+| [Design](./?path=/docs/experiences-shared-model-design--docs) | Describe how a proposed solution fits its constraints. |
+| [Standard](./?path=/docs/experiences-shared-model-standard--docs) | Find the rules that apply to a scope. |
+| [Runbook](./?path=/docs/experiences-shared-model-runbook--docs) | Find the next safe step in a procedure. |
+| [Glossary term](./?path=/docs/experiences-shared-model-glossary-term--docs) | Resolve a term within its domain. |
+| [Memory](./?path=/docs/experiences-shared-model-memory--docs) | Inspect context an agent may reuse. |

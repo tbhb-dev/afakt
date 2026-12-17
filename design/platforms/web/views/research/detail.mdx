@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './detail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Research detail on the web
+
+Answer a question from existing evidence.
+
+## Layout and action
+
+Lead with question and state in the main region. Pair source summary with investigator. Put report and source dates in a description list before relationships and history. Place Publish report after the evidence.
+
+Offer **Publish report** under the [Research permissions and anatomy](./?path=/docs/experiences-shared-model-research--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For collecting, show the next check. Include the result with reported. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Publish report. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Research, question, and state in that order. Read source summary with its label.

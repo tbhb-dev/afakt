@@ -1,0 +1,43 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+
+<Meta title="Experiences/Products/Products layer" />
+
+# Products layer
+
+Start with a product and follow its release into the target environment before comparing outcomes.
+
+Start with the [product](./?path=/docs/experiences-shared-model-product--docs) people use. Keep its purpose and accountable owner visible even when a team changes repositories or releases components independently.
+
+## Connect ownership to outcomes
+
+Use a software catalog to track ownership across repository changes. Pair it with a delivery console that separates where a build runs from who can download it. Connect feedback to roadmap decisions so readers can check the intended outcome against usage.
+
+Apply the [operations display hierarchy and alarm rules](./?path=/docs/foundation-principles--docs#influences) to live evidence. Start with the affected task and lead to the response display so each incident generates one call for action.
+
+## Choose a view
+
+| Question | Start here | Check |
+| --- | --- | --- |
+| Who manages this service? | [Products catalog](./?path=/docs/experiences-products-products-catalog--docs) | Owner and lifecycle across all products |
+| What makes up the product? | [Product home](./?path=/docs/experiences-products-product-home--docs) | Components, source, plans, and decisions |
+| What runs here? | [Environments and deployments](./?path=/docs/experiences-products-product-environments-and-deployments--docs) | Target observations against the requested build |
+| What can people get? | [Releases and versions](./?path=/docs/experiences-products-releases-and-versions--docs) | Evidence for each destination |
+| Who feels the failure? | [Product health and service levels](./?path=/docs/experiences-products-product-health-and-service-levels--docs) | Affected task and measured service |
+| Did the change help? | [Users and feedback](./?path=/docs/experiences-products-users-and-feedback--docs) | Reports and usage after delivery |
+
+Products owns Product, Component, Repository, and Feedback. Open the [sidebar](./?path=/docs/experiences-shared-information-architecture-navigation-and-deep-links--docs). Catalog opens the list and each name opens home. Components and Repositories lead to the source records on home. Feedback opens Users and feedback. Live versions opens Environments and deployments with links to release details and health for the selected component.
+
+## Keep the product in scope
+
+Carry the product key through each link. Include the component, environment, release, and time window when they apply. A shared component can lead back to more than one product. Keep the originating product selected. If a reader enters through a shared record without a product, offer the permitted products by name.
+
+Read live observations and rollout stages directly from Platform and release destinations from Factory. Products doesn’t store an independent copy of live state. Open actions in the layer that manages the record. Back restores the selection, filters, scroll position, and keyboard focus. Keep a cited revision fixed and offer a separate link to current evidence. Test this path with the [release comparison journey](./?path=/docs/experiences-products-journeys-products-journeys--docs).
+
+## Reading and access
+
+Use one dark theme with `tbhbdev.canvas`, `tbhbdev.panel`, `tbhbdev.text` and `tbhbdev.focus`. Follow [accessibility](./?path=/docs/foundation-accessibility--docs) for Web Content Accessibility Guidelines (WCAG) 2.2 AA. Check normal text at 4.5:1 and large text, focus and control boundaries at 3:1. Pair marks with words. Make every link and control reachable by keyboard with visible focus clear of sticky headers.
+
+At 320 CSS pixels, stack fields under the record name and repeat labels. Keep exact values available without hover. Mute the label. Put the count in its own framed cell with monospaced tabular digits. Use muted zeroes and full weight for other counts. Follow the [time standard](./?path=/docs/content-numbers-dates-and-times--docs) and follow the shell’s `Local/UTC` toggle. Start in Local.
+
+Show Loading until a source responds. Keep other sections usable on failure. Show the last good time and Retry for a failed read. Mark denied sections Restricted and omit private names and totals. Wait for a complete read before displaying zero.

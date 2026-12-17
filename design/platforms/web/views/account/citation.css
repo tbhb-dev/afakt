@@ -1,0 +1,4 @@
+.ov-account-citation [data-field="last use"],
+.ov-account-citation .ov-name {
+  font: var(--tbhbdev-text-code-medium);
+}

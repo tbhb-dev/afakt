@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Person list row on the web
+
+Identify a human contributor and their authority.
+
+## Layout and action
+
+Use display name as the row header. Align role, scope, and identity key under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Person permissions and anatomy](./?path=/docs/experiences-shared-model-person--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For invited, show the next check. Include the result with deactivated. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Person, display name, and state in that order. Read role with its label.

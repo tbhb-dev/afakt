@@ -1,0 +1,57 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Platform/Resource console" />
+
+# Resource console
+
+## When to use
+
+Use the console to locate equipment across services. Compare demand with limits in [health and capacity](./?path=/docs/experiences-platform-health-and-capacity--docs). Start with a service when you know its job. Search by resource name or identifier when you already know the target.
+
+## Environment overview
+
+Show each group’s worst condition, unknown count, and last sample. Open a group to compare members. Keep the active alarm count, scope and freshness visible even inside detail tabs.
+
+## Service directory
+
+Hide destinations the operator lacks permission to open, including recent links. Highlight the current location in navigation. Keep the environment visible beside the directory search. Each service link shows its owner, resource count, and a short description. List recent destinations separately so a first visit still exposes every available service.
+
+| Service group | First list | Follow a link to |
+| --- | --- | --- |
+| Compute | Hosts by pool | Slots, holds, and current runs |
+| Workflow engine | Task queues by namespace | Workers, oldest wait, and affected workflows |
+| Identity | Accounts by provider | Credential state and effective policy |
+| Telemetry | Services by target | Samples, limits, and gaps |
+| Delivery | Components by manifest entry | Source targets, artifacts, and deployments |
+| Configuration | Keys by scope | Effective values and revisions |
+| Administration | Roles and policies | Approvals and audit events |
+
+## Resource list
+
+Use a [work table](./?path=/docs/components-work-table-list--docs). Lead with a linked name and stable identifier. Follow with state, limiting measure, owner, tags, and sample time. On phones keep name, state and limit together before the remaining fields.
+
+Apply [filters](./?path=/docs/patterns-filtering--docs) across the full authorized list before paging. Show each tag as a key and value. Combine pool “build” with tag `team = tools` and state “Held”. Show the match count and let users remove one condition or clear all. Offer Clear filters for zero matches. Explain missing access separately.
+
+## Detail and actions
+
+Keep name, environment, identifier, [state](./?path=/docs/components-status-chip--docs), and Actions before [sibling tabs](./?path=/docs/components-sibling-tabs--docs). Open Overview first. Link directly to Health, Configuration, Access, and History where they apply. Link a queue to its filtered worker list. Back restores filters, sort, page, and focus on the resource link.
+
+Use the same [action names](./?path=/docs/patterns-common-actions--docs) and order on rows and detail pages. Group inspection first, changes next, and destructive actions last. Label the menu for its target. Escape returns focus to its trigger. Explain [unavailable actions](./?path=/docs/patterns-disabled-states--docs) before confirmation.
+
+For bulk actions show the exact selection count and environment. Clear selection when scope changes. Review targets before submission and report each outcome. Keep failed targets available for review.
+
+For one target or many, select **Dry run** per resource. Show proposed effects, validation, and policy results before confirmation. List irreversible effects and recovery steps. Attach each observed result to the durable change record. After partial success offer **Undo** only for verified changes that still qualify. Preview those targets separately and leave failures out of the reversal.
+
+## States
+
+Show Loading for the directory and each list. Distinguish “No services configured”, “No recent visits” and “No resources in this group” from zero filter matches. Offer Retry on read failure. Date stale counts and refresh before acting. Explain denied direct links and keep read-only detail available to viewers. Verify each change against the resource’s reported state.
+
+Track [changes](./?path=/docs/experiences-platform-platform-layer--docs#change-records) from Submitting through Accepted and Executing to Verified or, after reversal, Undone.
+
+## Components and access
+
+[Work table](./?path=/docs/components-work-table-list--docs) · [Status chip](./?path=/docs/components-status-chip--docs) · [Sibling tabs](./?path=/docs/components-sibling-tabs--docs) · [Decide](./?path=/docs/components-decide--docs)
+
+**Keyboard and speech.** Tab from search through filters to named row links and selection boxes. Announce match and selection counts once per change. Use arrows within menus and tabs, then Enter to activate. Focus the target summary on review and return to the trigger on cancel.
+
+**Phone.** List affected groups first, then searchable services and recent links. Put filters in a sheet with a match count. Wrap tabs under the resource heading. Open Actions in a target-specific sheet. Stack selected targets and effects before bulk confirmation.

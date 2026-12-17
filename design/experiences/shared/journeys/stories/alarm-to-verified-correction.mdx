@@ -1,0 +1,18 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import * as Journey from './alarm-to-verified-correction.stories'
+
+<Meta of={Journey} />
+
+# Alarm to verified correction
+
+An alarm requires a human response. Mark the incident group, the conversation card, and the **Linked** control so the person can see the alarm even with the panel closed.
+
+[Follow a disk alarm](./?path=/story/experiences-shared-journeys-alarm-to-verified-correction--tripped) from the first bad samples to a safe return to service.
+
+1. Check the persistence filter. It requires two distinct bad samples in the last three observations. In Degraded mode, the factory suspends new builds on the affected host while independent work continues.
+2. Match the alarm ID to the incident. Replay the export with and without the staging copy to isolate the fault.
+3. Build and merge the fix. Check that disk life recovers. A clear alarm alone can't release the drain.
+4. Review the failure reporting, analysis and corrective action system (FRACAS) record. Require an independent replay that fails before the fix and passes after it. Check field results at comparable export volume.
+5. Return to Nominal only after the probe passes, two clean intervals confirm recovery, grants renew, and no hold remains.
+
+At [Diagnosis](./?path=/story/experiences-shared-journeys-alarm-to-verified-correction--diagnosis), choose **Repeat finding on three heads**. When the same normalized finding occurs three times on one pull request, FRACAS marks it as a **stuck correction**. The factory asks Alex for triage. The drain stays in place.

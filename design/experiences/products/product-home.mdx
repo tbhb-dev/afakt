@@ -1,0 +1,40 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Products/Product home" />
+
+# Product home
+
+Lead with the product name, catalog key, lifecycle and the task people use it for. Show the accountable owner and show how to reach the support team. Only a catalog owner in scope can edit the purpose. Show the saved revision after an edit.
+
+## Find the source
+
+List each [component](./?path=/docs/experiences-shared-model-component--docs) with its lifecycle (Registered, Supported or Withdrawn), maintainer, manifest path, revision, and version. Expand it to see every [repository](./?path=/docs/experiences-shared-model-repository--docs) with organization, name, owner, visibility, and default branch. Link back from the repository to all permitted components. Restrict manifest updates and repository links to maintainers.
+
+Link each component to its [Platform flags](./?path=/docs/experiences-platform-configuration-and-flags--docs). From each repository open [Factory issues](./?path=/docs/experiences-factory-factory-layer--docs), [pull requests](./?path=/docs/experiences-factory-change-summary--docs), and [commits](./?path=/docs/experiences-factory-commit-history--docs).
+
+## Follow the evidence
+
+Keep production impact and observed versions before the work lists. Give each section its own source time and a link to the full set in product scope.
+
+| Section | Preview | Open |
+| --- | --- | --- |
+| [Health](./?path=/docs/experiences-products-product-health-and-service-levels--docs) | Affected task, actual value, target, and window | [Platform service levels](./?path=/docs/experiences-platform-health-and-capacity--docs) and [Insights metrics](./?path=/docs/experiences-insights-metric-detail--docs) |
+| [Environments](./?path=/docs/experiences-products-product-environments-and-deployments--docs) | Component versions by environment and region | [Platform deployments](./?path=/docs/experiences-platform-deployments--docs) and [hosts](./?path=/docs/experiences-platform-resource-console--docs) |
+| [Releases](./?path=/docs/experiences-products-releases-and-versions--docs) | Latest verified version and incomplete destinations | [Factory runs](./?path=/docs/experiences-factory-factory-layer--docs) and [pull requests](./?path=/docs/experiences-factory-change-summary--docs) for that build |
+| [Users and feedback](./?path=/docs/experiences-products-users-and-feedback--docs) | Active audience, reporting window, and unresolved effects | [Product reports](./?path=/docs/experiences-products-users-and-feedback--docs#inspect-reports) and [Insights observations](./?path=/docs/experiences-insights-inspect-contributors--docs) |
+| [Roadmap](./?path=/docs/experiences-shared-model-roadmap--docs) | Next milestone, intended outcome, and open issues | [Factory issues](./?path=/docs/experiences-factory-factory-layer--docs), [Planning milestones and plans](./?path=/docs/experiences-planning-planning-layer--docs), and the [roadmap](./?path=/docs/experiences-planning-roadmaps-and-milestones--docs) |
+| Documentation | Guide for the selected version and latest relevant decision | [Knowledge documents](./?path=/docs/experiences-knowledge-reading-a-document--docs) and [decision records](./?path=/docs/experiences-knowledge-decision-records--docs) |
+
+Link the intended outcome to its goal in [Insights objectives and key results](./?path=/docs/experiences-insights-objectives-and-key-results--docs). Open each issue at `/factory/issue/{id}`. Follow a report to the [Intent](./?path=/docs/experiences-intent-intent-layer--docs) statement it informed. Use explicit issue and build links to trace delivery. A repository match alone can include another product’s work.
+
+When a proposed product has no components, keep the purpose, roadmap, and guides available. Label the source section No components yet. Keep [access and loading states](./?path=/docs/experiences-products-products-layer--docs) local to each section.
+
+## Edit the purpose
+
+Tab to Edit purpose and press Enter to focus the field. On invalid input focus the field and read its error. Announce Saving and prevent repeat submissions. On failure keep the draft and offer Retry. If the revision changed, show both versions and require review before resubmission. Announce the saved revision and return focus to Edit purpose on success or cancel.
+
+## Read the sections
+
+Tab through section links in preview order and press Enter to focus a heading. Use Enter or Space on a component button to toggle repositories. Keep focus on the button and expose its expanded state. At 320 CSS pixels, stack the product summary, source list, and six previews in reading order. Nest repositories under their component. Read each heading, freshness, preview, and links in that order.
+
+Announce Loading or a read error with Retry by section. Show Restricted on denial. After a complete empty read, show an empty message in each affected section. Use “No environments”, “No releases”, “No feedback”, “No roadmap”, or “No documents” as appropriate. Keep missing usage data distinct from zero reports.

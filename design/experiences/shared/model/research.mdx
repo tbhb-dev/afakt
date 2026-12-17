@@ -1,0 +1,50 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Research" />
+
+# Research
+
+Answer a question from existing evidence.
+
+**Owning layer** [Factory](./?path=/docs/experiences-factory-factory-layer--docs)
+
+## Attributes and actions
+
+- Core fields include question, source summary, investigator, report, and state.
+- Metadata includes source dates, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Publish report** requires the investigator role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Offer an Epic or no parent. Preserve existing Initiative links for owner review.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [Decision](./?path=/docs/experiences-shared-model-decision--docs) | 0..many | informs |
+| [Design](./?path=/docs/experiences-shared-model-design--docs) | 0..many | cites |
+| [Issue](./?path=/docs/experiences-shared-model-issue--docs) | 1 | same issue identity |
+| [Epic](./?path=/docs/experiences-shared-model-epic--docs) | 0..1 | parent |
+| [Initiative](./?path=/docs/experiences-shared-model-initiative--docs) | 0..1 | parent |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | collecting, synthesizing |
+| ✓ Ended | reported, withdrawn |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | question, source summary, investigator | Open |
+| List row | question, source summary, report, source dates | Open |
+| Detail | question, source summary, investigator, report, source dates | Publish report |
+| Session panel entry | question, source summary, investigator, last update | Open in context |
+| Citation | question, ID, revision, source dates | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-research-card--docs), [List row](./?path=/docs/platforms-web-views-research-list-row--docs), [Detail](./?path=/docs/platforms-web-views-research-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-research-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-research-citation--docs).

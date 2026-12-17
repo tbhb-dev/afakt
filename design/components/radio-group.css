@@ -1,0 +1,34 @@
+.rx-radio-group {
+  display: grid;
+  gap: var(--tbhbdev-space-4);
+}
+.rx-radio-group[aria-invalid='true'] {
+  box-shadow: 0 0 0 var(--tbhbdev-border-width-rule) var(--tbhbdev-alarm);
+  padding: var(--tbhbdev-space-4);
+}
+.rx-radio {
+  display: flex;
+  gap: var(--tbhbdev-space-8);
+  align-items: center;
+  padding: var(--tbhbdev-space-4);
+}
+.rx-radio:before {
+  content: '';
+  width: var(--tbhbdev-icon-small);
+  height: var(--tbhbdev-icon-small);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-muted);
+  border-radius: var(--tbhbdev-radius-circle);
+}
+.rx-radio[data-state='checked']:before {
+  background: var(--tbhbdev-watch);
+  box-shadow: inset 0 0 0 var(--tbhbdev-border-width-focus) var(--tbhbdev-panel);
+}
+.rx-radio:disabled {
+  color: var(--tbhbdev-muted);
+}
+.rx-radio > span[data-state] {
+  display: none;
+}
+.rx-radio-group[data-orientation='horizontal'] {
+  display: flex;
+}

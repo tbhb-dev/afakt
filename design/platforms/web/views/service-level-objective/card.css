@@ -1,0 +1,2 @@
+.rs.rs-service-level-objective-card { max-width: var(--tbhbdev-width-pane); }
+.rs.rs-service-level-objective-card dl { grid-template-columns: 1fr; }

@@ -1,0 +1,2 @@
+.rs.rs-statement-card { max-width: var(--tbhbdev-width-pane); }
+.rs.rs-statement-card dl { grid-template-columns: 1fr; }

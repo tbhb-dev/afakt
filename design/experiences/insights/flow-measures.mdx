@@ -1,0 +1,38 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Insights/Flow measures" />
+
+# Flow measures
+
+Start with verified observations. Ready marks work in the queue for a launch check. Show eligibility separately. Follow the [dashboard counting rules](./?path=/docs/data-visualization-dashboards--docs) for events and replays. Count each delivered issue once at its final required merge. For deployment frequency, count successful production rollouts per service day. For change lead time, measure from each commit to its first successful production rollout. Verify acceptance against the observed result. A run exit or a closed plan alone proves none of these.
+
+For every measure below, show a short definition, revision, and [target](./?path=/docs/data-visualization-ranges-and-targets--docs) in force or **Target unset**. Link the name to [metric detail](./?path=/docs/experiences-insights-metric-detail--docs). Offer [Inspect contributors](./?path=/docs/experiences-insights-inspect-contributors--docs) on every total and interval with its group and dates intact.
+
+Use [flow charts](./?path=/docs/data-visualization-flow-charts--docs) for route exits and [trends](./?path=/docs/data-visualization-trends--docs) for changes over time. Read queue and capacity snapshots at the review cutoff. For failures and outages still open then, show elapsed time as a lower bound. Exclude them from completed durations. Never show live alarms here. Open [Factory](./?path=/docs/experiences-factory-factory-layer--docs) for current work or [Platform](./?path=/docs/experiences-platform-platform-layer--docs) for service response.
+
+| Review | Measures and display | How to read it |
+|---|---|---|
+| Autonomy | Interruptions that require human action over 24 h against zero beside distinct issues delivered by final required merge over the same window. Show when monitoring last checked. | Distinguish autonomy from silence. Mark volume unavailable until records match. |
+| Queue | Work in progress including blocked issues, longest wait in Ready, and overdue count by step. Show direction against the prior equal window. | Locate accumulating work. |
+| Outcomes | Of the needs due, show the share that met acceptance criteria without human intervention. For each group that completed a route, show rolled throughput yield (the share of entrants that pass every required step on the first try). Show counts, pending, volume, scrap, and linked cost context. | Check delivered value and hidden repairs. If coverage is incomplete, report the gap in review and withhold scores. |
+| Intake and build | Queue ages by item, total and eligible wait, observed breach fraction and provisional readiness margin (4 h less oldest wait). Align free slots, Ready items, items eligible to launch, and starts per pass with the share of successful starts. | Find the missing handoff. State which blocked intervals count. Keep the margin advisory. |
+| Route quality | Trend lead time and flow efficiency beside exit mix by class. Show first-pass yield, rework, scrap, withdrawals and review rounds per submitted change by route. | Separate changing demand from repair. Include abandoned submissions. |
+| Delivery | Per service, pair deployment frequency and commit-to-production lead time with change fail rate, deployment rework rate, and failed deployment recovery duration. Show ongoing failures separately. | Review these five measures together. Never infer deployment from merge. |
+| Service | Align traffic (eligible events per interval), latency (success and failure tails), errors (bad share) and saturation (queue versus usable capacity) where instrumented. Show good events over eligible events and the rate of error budget use over time. Keep each node’s own window and target. | Label queue proxies and missing latency. Never average the tree. |
+| Capacity | With slot histories, chart availability and productive use over operations time, mean time between failures and mean repair time beside open outages. | Separate idle, working, and down. Show unused opportunity only for simultaneous free slots and eligible work. |
+| Cost review | Show 14-day mature clean merge share, quota per clean merge including failed work and weekly poor-quality quota by cause. Split totals by account and window. | Check the cost of improvement. Count each run once. |
+| One item | Show first Ready, age at cutoff, active versus waiting intervals, attempt and review counts, gate outcomes, due check, intervention, and observed result on one timeline. | Explain a total with its contributing work. |
+| Proof | Use [timeline endpoints](./?path=/docs/data-visualization-timeline-charts--docs) for attempt duration and slot occupancy. Link verdict, commit, rollout digest, recovery, and check evidence. | Trace the calculation. |
+| Demand | Keep the required pace in Planning. Compare it with delivery only when demand and working calendars match. Keep task success and cost per task in versioned evaluation reports. | Avoid mixing trials with production. |
+
+## Read the queue
+
+Free slots with Ready work and no eligible issues point first to eligibility. Select the wait to see missing prerequisites. Adding slots can’t clear that queue.
+
+## Review flow and quality
+
+**Flow** starts with Queue. Flag the affected service indicator and show beside it how fast the service is using its error budget so readers can see where work is piling up or service is at risk. **Quality** starts with Route quality, then Delivery and Service. Show loading by panel. Distinguish no entrants from entrants still waiting for an exit. Date stale observations and withhold comparisons across gaps. Offer **Retry** on a failed panel and explain restricted access without revealing rows.
+
+Tab between review headings via section links and then through measure links, waits, and evidence buttons. Press Enter on a wait to focus its prerequisites. Escape restores focus to that wait. Give screen readers the step or service, window, value, target, change, and coverage. Announce pending exits and open durations separately.
+
+On a phone at 320 CSS pixels, stack the selected review first and the remaining panels in table order. Keep each measure with its counts, trend, and evidence action.

@@ -1,0 +1,47 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Shared/Model/Key result" />
+
+# Key result
+
+Score one measurable part of a goal.
+
+**Owning layer** [Insights](./?path=/docs/experiences-insights-insights--docs)
+
+## Attributes and actions
+
+- Core fields include measure, progress, owner, target, and state.
+- Metadata includes score time, ID, revision, and update time.
+- Readers with scope can open the record and its permitted revisions. **Record score** requires the owner role within that scope. Apply the [actor rules](./?path=/docs/experiences-shared-actors-actors-and-permissions--docs).
+
+Keep the baseline and direction of improvement beside the score.
+
+## Relationships
+
+| Related record | Count per record | Link |
+| --- | --- | --- |
+| [`Objective`](./?path=/docs/experiences-shared-model-goal-and-key-results--docs) | 0..many | `Objective` tracks this record |
+| [Metric](./?path=/docs/experiences-shared-model-metric--docs) | 1 | uses |
+
+## Lifecycle
+
+| Mark | State |
+| --- | --- |
+| → Routine | tracking |
+| ✓ Ended | scored |
+
+Apply the [shared marks](./?path=/docs/experiences-shared-model-object-model--docs#status) for missing evidence, delays, and intervention. Keep the outcome beside the mark.
+
+## View anatomy
+
+Show type and state on each view. Keep the cited state at its recorded revision.
+
+| Surface | Fields | Actions |
+| --- | --- | --- |
+| Card | measure, progress, owner | Open |
+| List row | measure, progress, target, score time | Open |
+| Detail | measure, progress, owner, target, score time | Record score |
+| Session panel entry | measure, progress, owner, last update | Open in context |
+| Citation | measure, ID, revision, score time | Open cited revision |
+
+Web views include [Card](./?path=/docs/platforms-web-views-key-result-card--docs), [List row](./?path=/docs/platforms-web-views-key-result-list-row--docs), [Detail](./?path=/docs/platforms-web-views-key-result-detail--docs), [Session panel entry](./?path=/docs/platforms-web-views-key-result-session-panel-entry--docs), [Citation](./?path=/docs/platforms-web-views-key-result-citation--docs).

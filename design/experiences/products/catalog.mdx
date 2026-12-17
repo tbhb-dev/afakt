@@ -1,0 +1,34 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Products/Products catalog" />
+
+# Products catalog
+
+List every product the reader can see. Include proposed and retired products. Start in name order. Give each product one row even if two teams work on it.
+
+## Read across a row
+
+| Column | Content and destination |
+| --- | --- |
+| Product | Link the name to [home](./?path=/docs/experiences-products-product-home--docs). Add the catalog key and a line of purpose. |
+| Owner | Show the accountable team and link to the [Platform person or role](./?path=/docs/experiences-platform-settings-and-access--docs) for contact details. Show Unassigned if the record lacks an owner. |
+| Lifecycle | Show Proposed, Live, or Retired from the product record. Keep a retired product’s history available. |
+| Health | Link the production [health summary](./?path=/docs/experiences-products-product-health-and-service-levels--docs) to the affected task. Show coverage and sample age. |
+| Latest release | Link the component, version, and verification time to [distribution results](./?path=/docs/experiences-products-releases-and-versions--docs). |
+| Running in production | Show the observed version or link Mixed to the [environment breakdown](./?path=/docs/experiences-products-product-environments-and-deployments--docs). |
+
+A live product can miss its target. A retired product can still have running hosts. Keep both facts visible. Display “No verified release” for a complete history without a qualifying version. Use Unknown when history fails to load.
+
+## Find and return
+
+Search names, keys, owners, components, and qualified repository names. Show the matching component or repository under the product. Offer [filters](./?path=/docs/patterns-filtering--docs) for owner, lifecycle, and health. Match any choice within each field. Require a match in every active field. Keep unknown values selectable.
+
+Show sort direction in the column header and announce it to screen readers. Break ties by catalog key. Keep the row in place during live updates until the reader reapplies the sort. Use separate links for home and evidence.
+
+If nothing matches, keep the query. Offer Clear filters. For an empty catalog, explain that the scope contains no products. Follow the [shared states](./?path=/docs/experiences-products-products-layer--docs#reading-and-access) for the list and each evidence source. Announce Loading, offer Retry on failure and show Restricted for denied access without revealing totals.
+
+## Navigate the catalog
+
+Tab from search through filters, Clear filters, sortable header buttons and each row’s home and evidence links. Enter or Space sorts without moving focus. Clear filters returns focus to search. On Back restore the originating link or focus the results heading if the row disappeared.
+
+Use product names as row headers. Include the product and destination in each link name. Announce the result count or empty message after filtering. Read Unknown with the field and reason. At 320 CSS pixels, stack each row in column order with visible labels.

@@ -1,0 +1,4 @@
+.ov-account-session-panel-entry [data-field="quota"],
+.ov-account-session-panel-entry .ov-name {
+  font: var(--tbhbdev-text-code-medium);
+}

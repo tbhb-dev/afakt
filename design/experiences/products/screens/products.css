@@ -1,0 +1,98 @@
+.pd-screen,
+.pd-panel,
+.pd-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tbhbdev-space-16);
+  overflow-wrap: anywhere;
+  font: var(--tbhbdev-text-body-medium);
+}
+.pd-screen :is(h1, h2) {
+  margin: 0;
+  font: var(--tbhbdev-text-heading-small);
+}
+.pd-screen h1 {
+  font: var(--tbhbdev-text-title-large);
+}
+.pd-screen :is(a, summary) {
+  color: var(--tbhbdev-link);
+  cursor: pointer;
+}
+.pd-panel,
+.pd-foot {
+  background: var(--tbhbdev-panel);
+  padding: var(--tbhbdev-space-16);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  clip-path: var(--tbhbdev-clip-panel);
+}
+.pd-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 38ch), 1fr));
+}
+.pd-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tbhbdev-space-12);
+}
+.pd-screen :is(code, time, .pd-count b, [data-field], .release-list-row td:nth-child(4)) {
+  font: var(--tbhbdev-text-code-small);
+  font-variant-numeric: tabular-nums;
+}
+.pd-count {
+  color: var(--tbhbdev-muted);
+}
+.pd-count b {
+  display: inline-block;
+  padding-inline: var(--tbhbdev-space-8);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+}
+.pd-count b[data-zero='false'] {
+  color: var(--tbhbdev-text);
+  font-weight: var(--tbhbdev-text-label-medium-weight);
+}
+.pd-screen :is(fieldset, form, details, label) {
+  min-width: 0;
+}
+.pd-screen label {
+  display: block;
+}
+.pd-screen :is(input:not([type='checkbox'], [type='radio']), select) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  background: var(--tbhbdev-canvas);
+  color: var(--tbhbdev-text);
+  font: inherit;
+  padding: var(--tbhbdev-space-8);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+}
+.pd-screen :is(fieldset, th, td) {
+  text-align: start;
+  border: 0;
+}
+.pd-screen :focus-visible {
+  outline-color: var(--tbhbdev-focus);
+}
+.pd-shell .shell > .strip {
+  flex-wrap: wrap;
+}
+.pd-screen > header {
+  display: grid;
+  gap: var(--tbhbdev-space-4);
+}
+@media (max-width: 59rem) {
+  .pd-screen .rs thead {
+    height: var(--tbhbdev-border-width-rule);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 46rem) {
+  .pd-shell .shell {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .pd-shell .shell main {
+    overflow: visible;
+  }
+}

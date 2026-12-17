@@ -1,0 +1,4 @@
+.ov-build-citation [data-field="attempt number"],
+.ov-build-citation .ov-name {
+  font: var(--tbhbdev-text-code-medium);
+}

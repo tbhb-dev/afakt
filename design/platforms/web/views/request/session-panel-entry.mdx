@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './session-panel-entry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Request in the session panel on the web
+
+Ask another role for action, access, or information.
+
+## Layout and action
+
+In the session aside, link subject before requested action. Put recipient beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Request permissions and anatomy](./?path=/docs/experiences-shared-model-request--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For filed, show the next check. Include the result with fulfilled. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Request, subject, and state in that order. Read requested action with its label.

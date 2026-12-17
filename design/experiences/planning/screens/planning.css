@@ -1,0 +1,111 @@
+.pl-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tbhbdev-space-16);
+  font: var(--tbhbdev-text-body-medium);
+  overflow-wrap: anywhere;
+}
+.pl-screen :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.pl-screen h1 {
+  font: var(--tbhbdev-text-title-large);
+}
+.pl-screen :is(h2, h3) {
+  font: var(--tbhbdev-text-heading-small);
+}
+.pl-screen summary {
+  cursor: pointer;
+  color: var(--tbhbdev-link);
+}
+.pl-screen details p {
+  margin-block: var(--tbhbdev-space-12);
+}
+.pl-line,
+.pl-count {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-12);
+}
+.pl-count,
+.pl-board h2 {
+  color: var(--tbhbdev-muted);
+  font: var(--tbhbdev-text-label-small);
+}
+.pl-count b {
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding: var(--tbhbdev-space-4) var(--tbhbdev-space-8);
+  font: var(--tbhbdev-text-data-small);
+  font-variant-numeric: tabular-nums;
+}
+.pl-count b[data-zero='false'] {
+  color: var(--tbhbdev-text);
+  font-weight: var(--tbhbdev-text-title-large-weight);
+}
+.pl-board,
+.pl-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--tbhbdev-width-label)), 1fr)
+  );
+  gap: var(--tbhbdev-space-12);
+}
+.pl-board {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--tbhbdev-width-lane)), 1fr)
+  );
+}
+.pl-board > section,
+.pl-box,
+.pl-row > div {
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  align-content: start;
+  gap: var(--tbhbdev-space-12);
+  min-width: 0;
+}
+.pl-board > section {
+  border-top: var(--tbhbdev-border-width-selection) solid var(--tbhbdev-edge);
+  padding-top: var(--tbhbdev-space-12);
+}
+.pl-box,
+.pl-row {
+  background: var(--tbhbdev-panel);
+  clip-path: var(--tbhbdev-clip-panel);
+  padding: var(--tbhbdev-space-16);
+}
+.pl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tbhbdev-width-label) var(
+      --tbhbdev-width-navigation
+    );
+  align-items: center;
+  gap: var(--tbhbdev-space-16);
+}
+.pl-screen .rx-progress {
+  max-width: 100%;
+}
+.pl-box .rx-progress {
+  width: 100%;
+}
+.pl-screen .rx-progress div {
+  background: var(--tbhbdev-edge);
+}
+.pl-box strong {
+  font: var(--tbhbdev-text-data-large);
+}
+@media (min-width: 72rem) {
+  .pl-board {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 64rem) {
+  .pl-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

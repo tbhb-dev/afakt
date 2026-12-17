@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from './list-row.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Key result list row on the web
+
+Score one measurable part of a goal.
+
+## Layout and action
+
+Use measure as the row header. Align progress, target, and score time under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Key result permissions and anatomy](./?path=/docs/experiences-shared-model-key-result--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For tracking, show the next check. Include the result with scored. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Key result, measure, and state in that order. Read progress with its label.
