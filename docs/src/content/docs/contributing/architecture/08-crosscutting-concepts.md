@@ -20,7 +20,7 @@ The domain names what it needs as interfaces in `internal/domain/port`. Adapters
 
 ## Configuration
 
-`internal/config` resolves settings in this order: defaults, the system TOML file, the user TOML file, a TOML file committed to the repository, environment variables and flags. Unknown keys are rejected. See the [configuration standard](../reference/standards/configuration.md).
+`internal/config` resolves settings in this order: defaults, the system TOML file, the user TOML file, a TOML file committed to the repository, environment variables and flags. Unknown keys are rejected. See the [configuration standard](../standards/configuration.md).
 
 ## Network exposure
 
@@ -36,8 +36,8 @@ The store keeps agent records as JSON bodies by kind. Each write also adds a row
 
 ## Observability
 
-Processes log JSON with `slog` to standard error. The server receives OTLP traces. See the [observability standard](../reference/standards/observability.md).
+Processes log JSON with `slog` to standard error. The server receives OTLP traces. See the [observability standard](../standards/observability.md).
 
 ## Errors
 
-See the [errors and exit codes standard](../reference/standards/errors-and-exit-codes.md).
+See the [errors and exit codes standard](../standards/errors-and-exit-codes.md).

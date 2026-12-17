@@ -10,7 +10,7 @@ repo_files()
 standards_docs(
     name = "standards_docs_test",
     srcs = glob(["*.md"]),
-    strip_prefix = "docs/src/content/docs/reference/standards",
+    strip_prefix = "docs/src/content/docs/contributing/standards",
 )
 
 copy_to_bin(

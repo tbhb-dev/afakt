@@ -11,10 +11,10 @@ repo_files()
 arc42_docs(
     name = "arc42_docs_test",
     srcs = glob(["*.md"]),
-    strip_prefix = "docs/src/content/docs/architecture",
+    strip_prefix = "docs/src/content/docs/contributing/architecture",
 )
 
-# `bazel run //docs/src/content/docs/architecture:workspace` refreshes workspace.json and the
+# `bazel run //docs/src/content/docs/contributing/architecture:workspace` refreshes workspace.json and the
 # diagrams after a change to workspace.dsl. PNG bytes come from Linux x86_64.
 structurizr_workspace(
     name = "workspace",

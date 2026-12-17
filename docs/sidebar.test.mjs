@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Every section of the site has an index page labeled "Overview" in the
+// sidebar. A section is a directory under src/content/docs that holds pages
+// of its own; a directory that only groups other sections is exempt.
+
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { parse } from "yaml"
+
+const root = "docs/src/content/docs"
+const page = /\.mdx?$/
+const failures = []
+
+function check(dir) {
+  const entries = readdirSync(dir, { withFileTypes: true })
+  const pages = entries.filter(e => e.isFile() && page.test(e.name))
+  if (dir !== root && pages.length > 0) {
+    const index = pages.find(e => /^index\.mdx?$/.test(e.name))
+    if (!index) {
+      failures.push(`${dir}: section has no index page`)
+    } else {
+      const text = readFileSync(join(dir, index.name), "utf8")
+      const head = /^---\n([\s\S]*?)\n---/.exec(text)
+      const label = head ? parse(head[1])?.sidebar?.label : undefined
+      if (label !== "Overview") {
+        failures.push(`${join(dir, index.name)}: sidebar.label is ${JSON.stringify(label)}, want "Overview"`)
+      }
+    }
+  }
+  for (const e of entries) if (e.isDirectory()) check(join(dir, e.name))
+}
+
+check(root)
+if (failures.length > 0) {
+  console.error(failures.join("\n"))
+  process.exit(1)
+}

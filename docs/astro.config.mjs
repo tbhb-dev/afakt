@@ -10,8 +10,13 @@ export default {
   integrations: [starlight({
     title: "afakt",
     sidebar: [
-      { label: "Architecture", items: [{ autogenerate: { directory: "architecture" } }] },
-      { label: "Standards", items: [{ autogenerate: { directory: "reference/standards" } }] },
+      {
+        label: "Contributing",
+        items: [
+          { label: "Architecture", items: [{ autogenerate: { directory: "contributing/architecture" } }] },
+          { label: "Standards", items: [{ autogenerate: { directory: "contributing/standards" } }] },
+        ],
+      },
     ],
     plugins: [frontmatter, links(parse)],
   })],

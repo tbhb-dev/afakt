@@ -19,10 +19,10 @@ type: Architecture Overview
 | Constraint | Background |
 | --- | --- |
 | Go for every process | The server, the worker and the guest init are Go. The module is `go.tbhb.dev/afakt`. |
-| Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target, so CI runs only `bazel test`. See the [Bazel standard](../reference/standards/bazel.md). |
+| Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target, so CI runs only `bazel test`. See the [Bazel standard](../standards/bazel.md). |
 | Temporal for all automation | Each stage of the factory is a Temporal workflow. Nothing runs on a timer or keeps state outside a workflow. |
 | Linux microVM guests | Agents run in Linux guests. On macOS the hypervisor is Virtualization.framework, so the guest image is built per architecture. |
-| Layered packages | `internal/domain`, `internal/app`, `internal/adapter` and `internal/bootstrap` keep their dependency direction, which `.go-arch-lint.yml` checks. See the [Go layout standard](../reference/standards/go-layout.md). |
+| Layered packages | `internal/domain`, `internal/app`, `internal/adapter` and `internal/bootstrap` keep their dependency direction, which `.go-arch-lint.yml` checks. See the [Go layout standard](../standards/go-layout.md). |
 
 ## Organizational constraints
 
@@ -34,4 +34,4 @@ type: Architecture Overview
 
 ## Conventions
 
-The pages follow the [repository standards](../reference/standards/standards.md). Diagrams come from [workspace.dsl](workspace.dsl), and decisions are recorded as [decision records](../reference/standards/decision-records.md).
+The pages follow the [repository standards](../standards/standards.md). Diagrams come from [workspace.dsl](workspace.dsl), and decisions are recorded as [decision records](../standards/decision-records.md).

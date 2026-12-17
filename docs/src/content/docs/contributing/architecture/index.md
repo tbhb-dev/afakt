@@ -1,6 +1,8 @@
 ---
 type: Index
 title: afakt architecture
+sidebar:
+  label: Overview
 description: Explore the twelve arc42 sections and the Structurizr diagrams.
 tags: [afakt, architecture]
 status: draft
@@ -16,7 +18,7 @@ generated:
 
 # afakt architecture
 
-The architecture of afakt in the twelve sections of arc42. The diagrams come from one Structurizr workspace, [workspace.dsl](workspace.dsl). Run `bazel run //docs/src/content/docs/architecture:workspace` after changing it to refresh the exports.
+The architecture of afakt in the twelve sections of arc42. The diagrams come from one Structurizr workspace, [workspace.dsl](workspace.dsl). Run `bazel run //docs/src/content/docs/contributing/architecture:workspace` after changing it to refresh the exports.
 
 - [Introduction and goals](01-introduction-and-goals.md): what afakt is for and its quality goals.
 - [Constraints](02-constraints.md): the technical and organizational limits.
