@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import stylesheet from "astro/components/viewtransitions.css?url&no-inline";
+
 const greeting: string = "Hello from afakt_rules_astro";
 ---
 
@@ -9,6 +11,7 @@ const greeting: string = "Hello from afakt_rules_astro";
   <head>
     <meta charset="utf-8" />
     <title>Smoke</title>
+    <link rel="stylesheet" href={stylesheet} />
   </head>
   <body>
     <h1>{greeting}</h1>
