@@ -26,9 +26,22 @@ func TestHelloWorkflow(t *testing.T) {
 
 	opts.TaskQueue = helloQueue
 
-	run, err := srv.GetDefaultClient().ExecuteWorkflow(ctx, opts, workflow.HelloWorkflow, "Ada")
+	temporalClient := srv.GetDefaultClient()
+	if temporalClient == nil {
+		t.Error("Temporal returned a nil client")
+
+		return
+	}
+
+	run, err := temporalClient.ExecuteWorkflow(ctx, opts, workflow.HelloWorkflow, "Ada")
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	if run == nil {
+		t.Error("Temporal returned a nil workflow run")
+
+		return
 	}
 
 	var got string
