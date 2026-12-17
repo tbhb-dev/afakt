@@ -17,16 +17,21 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	err := checkStore(ctx)
+	store, err := openStore(ctx)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
+	defer func() { _ = store.Close() }()
+
 	srv := startTemporal()
+
+	registerAgents(srv, &activities.Agents{Store: store, Driver: nil, Leases: nil, Commands: nil})
 	defer srv.Stop()
 
 	bus, err := nats.Start()
