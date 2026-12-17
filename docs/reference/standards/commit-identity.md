@@ -94,4 +94,4 @@ No additional exceptions apply.
 
 ## Related
 
-[Repository standards](index.md)
+[Repository standards](standards.md)

@@ -45,4 +45,4 @@ Use the manifest exceptions described above.
 
 ## Related
 
-[Repository standards](index.md)
+[Repository standards](standards.md)
