@@ -1,6 +1,7 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Examples from './stories/command-line.stories.tsx'
 
-<Meta title="Content/Command-line messages" />
+<Meta of={Examples} />
 
 {/* SPDX-License-Identifier: Apache-2.0 */}
 {/* Copyright Tony Burns */}
@@ -46,3 +47,5 @@ error: outcome-unknown: The connection closed before confirmation. Check session
 In JSON mode emit one result object on stdout for success or one error object on stderr for failure. Leave the other stream empty. Put the failure and cause in `message`, recovery in `hint`. Agents branch on stable codes and typed fields. Preserve schema version, exit class, identifiers, event kinds, and instants in Coordinated Universal Time (UTC) across copy changes. Keep `pr_head_moved` while displaying “PR #18 head changed”. Never infer an action from translated text.
 
 {/* vale tbhbdev.IssueReferences = YES */}
+
+<Canvas of={Examples.FailureAndRecovery} />

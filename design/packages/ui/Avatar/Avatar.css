@@ -1,0 +1,12 @@
+.rx-avatar {
+  display: grid;
+  place-items: center;
+  width: var(--tbhbdev-target-touch);
+  height: var(--tbhbdev-target-touch);
+  background: var(--tbhbdev-selected);
+  border-radius: var(--tbhbdev-radius-circle);
+  overflow: hidden;
+}
+.rx-avatar img {
+  width: 100%;
+}

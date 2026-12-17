@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "ObjectView",
+    srcs = [
+        "ObjectView.tsx",
+        "index.ts",
+    ],
+    assets = ["ObjectView.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/ui/Button",
+        "//design/packages/ui/Disabled:styles",
+        "//design/packages/ui/RecordText",
+        "//design/packages/ui/StatusChip",
+        "//design/packages/ui/Time",
+    ],
+)
+
+design_project(
+    name = "ObjectView_tests",
+    testonly = True,
+    srcs = ["ObjectView.test.tsx"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":ObjectView",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/vitest",
+    ],
+)

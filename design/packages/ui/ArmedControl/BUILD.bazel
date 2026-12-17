@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "ArmedControl",
+    srcs = [
+        "ArmedControl.tsx",
+        "index.ts",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/ui/Button",
+    ],
+)
+
+design_project(
+    name = "ArmedControl_tests",
+    testonly = True,
+    srcs = [
+        "ArmedControl.stories.tsx",
+        "ArmedControl.test.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":ArmedControl",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/vitest",
+    ],
+)

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "Button",
+    srcs = [
+        "Button.tsx",
+        "index.ts",
+    ],
+    assets = ["Button.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/radix-ui",
+        "//design:node_modules/react",
+        "//design/packages/ui/Controls:styles",
+        "//design/packages/ui/RecordText",
+    ],
+)
+
+design_project(
+    name = "Button_tests",
+    testonly = True,
+    srcs = [
+        "Button.stories.tsx",
+        "Button.test.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":Button",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/vitest",
+        "//design/packages/fixtures",
+    ],
+)

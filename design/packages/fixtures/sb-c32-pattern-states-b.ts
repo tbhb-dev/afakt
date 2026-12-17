@@ -1,0 +1,1 @@
+export const autumnChange = ['2026-11-01T05:30:00Z', '2026-11-01T06:30:00Z']

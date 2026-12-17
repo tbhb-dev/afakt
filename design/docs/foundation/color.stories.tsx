@@ -1,7 +1,7 @@
 import React from 'react'
 import { tokens } from '@afakt/tokens'
 import './color.css'
-import { useCockpit } from './theme'
+import { useCockpit } from '@afakt/ui'
 import { contrast } from './contrast'
 
 type Pair = { against: string; scale?: string; step?: number; ratio?: string; lc?: number }

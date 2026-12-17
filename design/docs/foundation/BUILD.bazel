@@ -7,22 +7,13 @@ package(default_visibility = ["//design/docs:__subpackages__"])
 
 design_project(
     name = "foundation",
-    srcs = [
-        "contrast.ts",
-        "scales.ts",
-        "theme.ts",
-    ],
+    srcs = ["contrast.ts"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
     preserve_jsx = False,
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
-    deps = [
-        "//design:node_modules/@radix-ui/colors",
-        "//design:node_modules/@types/react",
-        "//design:node_modules/react",
-    ],
 )
 
 design_project(
@@ -54,5 +45,6 @@ design_project(
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
         "//design/packages/tokens",
+        "//design/packages/ui",
     ],
 )

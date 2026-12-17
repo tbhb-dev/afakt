@@ -1,0 +1,33 @@
+.btn {
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  background: var(--tbhbdev-fill);
+  clip-path: var(--tbhbdev-clip-control);
+  padding: calc(var(--tbhbdev-density-standard-block) - var(--tbhbdev-border-width-rule)) var(--tbhbdev-density-standard-inline);
+  font: var(--tbhbdev-text-label-medium);
+}
+.btn[data-primary='true'] {
+  color: var(--tbhbdev-canvas);
+  background: var(--tbhbdev-primary);
+}
+.btn[data-primary='true']:hover:not(:disabled) {
+  background: var(--tbhbdev-primary);
+  text-decoration: underline;
+}
+.btn.hash-button {
+  font: var(--tbhbdev-text-code-small);
+  text-transform: none;
+  letter-spacing: normal;
+  padding: var(--tbhbdev-space-4);
+}
+
+.btn.armed-confirm:enabled {
+  background: var(--tbhbdev-decision);
+  color: var(--tbhbdev-canvas);
+}
+@media (forced-colors: active) {
+  .btn.armed-confirm:enabled {
+    background: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+  }
+}

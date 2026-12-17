@@ -8,6 +8,9 @@ export default {
         'Introduction',
         'Foundation',
         ['Color', ['1 Scales', '2 Semantic roles']],
+        'Components',
+        'Patterns',
+        'Platforms',
         'Content',
         '*',
       ],
@@ -26,7 +29,7 @@ export default {
   ],
   viteFinal(config) {
     config.resolve ??= {}
-    config.resolve.alias = { ...config.resolve.alias, '@afakt/tokens': new URL('../packages/tokens/index.ts', import.meta.url).pathname }
+    config.resolve.alias = { ...config.resolve.alias, ...Object.fromEntries(["ui","fixtures","tokens"].map(name => ["@afakt/"+name, new URL("../packages/"+name+"/index.ts", import.meta.url).pathname])) }
     // Linked files (token JSON and diagrams) open as files, never as data: URLs, which browsers refuse to navigate to.
     config.build = { ...(config.build ?? {}), assetsInlineLimit: 0 }
     return config

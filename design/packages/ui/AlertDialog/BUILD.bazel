@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "AlertDialog",
+    srcs = [
+        "AlertDialog.tsx",
+        "index.ts",
+    ],
+    assets = ["AlertDialog.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/radix-ui",
+        "//design:node_modules/react",
+        "//design/packages/ui/Controls:styles",
+        "//design/packages/ui/Dialog",
+        "//design/packages/ui/RecordText",
+    ],
+)
+
+design_project(
+    name = "AlertDialog_tests",
+    testonly = True,
+    srcs = [
+        "AlertDialog.stories.tsx",
+        "AlertDialog.test.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":AlertDialog",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/vitest",
+        "//design/packages/fixtures",
+    ],
+)

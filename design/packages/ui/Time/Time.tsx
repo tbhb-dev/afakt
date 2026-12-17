@@ -1,0 +1,35 @@
+import React, { createContext, useContext, useEffect, useState } from 'react'
+
+// Times render in the operator's selected zone: the device's local zone by default, or UTC.
+// The app shell holds the one global toggle. Every rendered time keeps the exact UTC instant in its title,
+// and the label always names the zone, so a screenshot never hides which clock it shows.
+type Zone = 'local' | 'UTC'
+const ZoneContext = createContext<{ zone: Zone; setZone: (z: Zone) => void }>({ zone: 'local', setZone: () => {} })
+const KEY = 'tbhbdev.time-zone'
+
+export function TimeZoneProvider({ children, initial }: { children: React.ReactNode; initial?: Zone }) {
+  const [zone, setZoneState] = useState<Zone>(() => initial ?? ((typeof localStorage !== 'undefined' && (localStorage.getItem(KEY) as Zone)) || 'local'))
+  const setZone = (z: Zone) => { setZoneState(z); try { localStorage.setItem(KEY, z) } catch {} }
+  useEffect(() => { if (initial) setZoneState(initial) }, [initial])
+  return <ZoneContext.Provider value={{ zone, setZone }}>{children}</ZoneContext.Provider>
+}
+
+export const useTimeZone = () => useContext(ZoneContext)
+
+export function formatTime(iso: string, zone: Zone, opts: { date?: boolean } = {}) {
+  const d = new Date(iso)
+  const timeZone = zone === 'UTC' ? 'UTC' : undefined
+  const parts = new Intl.DateTimeFormat(undefined, {
+    timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    ...(opts.date ? { month: 'short', day: 'numeric', year: 'numeric' } : {}),
+    timeZoneName: zone === 'UTC' ? undefined : 'short',
+  }).formatToParts(d)
+  const text = parts.filter(p => p.type !== 'timeZoneName').map(p => p.value).join('').replace(/[, ]+$/, '')
+  const name = zone === 'UTC' ? 'UTC' : parts.find(p => p.type === 'timeZoneName')?.value ?? ''
+  return `${text} ${name}`.trim()
+}
+
+export function Time({ iso, date = false }: { iso: string; date?: boolean }) {
+  const { zone } = useTimeZone()
+  return <time dateTime={iso} title={iso}>{formatTime(iso, zone, { date })}</time>
+}

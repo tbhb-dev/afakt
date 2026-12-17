@@ -1,0 +1,7 @@
+.rx-menubar {
+  display: flex;
+  background: var(--tbhbdev-panel);
+}
+.rx-menubar-content {
+  min-width: var(--tbhbdev-width-label);
+}

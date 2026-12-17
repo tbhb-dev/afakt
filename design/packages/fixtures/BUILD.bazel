@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design:__subpackages__"])
+
+design_project(
+    name = "fixtures",
+    srcs = [
+        "AgentActivity.tsx",
+        "Chat.tsx",
+        "Interaction.ts",
+        "InteractionPatterns.tsx",
+        "ScreenState.tsx",
+        "StoryExamples.tsx",
+        "detail.ts",
+        "fixtures.ts",
+        "index.ts",
+        "sb-c08-patterns.ts",
+        "sb-c18-states-sweep.ts",
+        "sb-c24-component-gaps.ts",
+        "sb-c30-content-examples.ts",
+        "sb-c32-pattern-states-b.ts",
+        "sb-c36-diff-viewer-component.ts",
+        "sb-c37-file-tree-component.ts",
+        "sb-c39-diff-syntax-highlighting.ts",
+        "sb-c40-log-viewer.ts",
+        "sb-c42-account-and-sign-in-states.ts",
+        "sb-c46-native-issue-status.ts",
+        "sb-c49-empty-and-error-states-new-screens.ts",
+        "times.ts",
+    ],
+    assets = [
+        "InteractionPatterns.css",
+        "ScreenState.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/storybook",
+        "//design/packages/ui",
+    ],
+)

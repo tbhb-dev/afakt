@@ -1,0 +1,35 @@
+.work-list {
+  container-type: inline-size;
+}
+.work-list table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.work-list :is(td, th, caption) {
+  text-align: left;
+  padding: var(--tbhbdev-space-8);
+  border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+}
+.work-list td > span:first-child,
+.mobile-sort {
+  display: none;
+}
+.work-list [aria-selected='true'] {
+  background: var(--tbhbdev-selected);
+}
+@container (max-width:39rem) {
+  [data-theme="cockpit"] .work-list caption,
+  .work-list :is(table, tbody, tr, td, .mobile-sort) {
+    display: block;
+  }
+  .work-list thead {
+    display: none;
+  }
+  .work-list td > span:first-child {
+    display: inline;
+    color: var(--tbhbdev-muted);
+  }
+  .work-list tr {
+    margin-block: var(--tbhbdev-space-16);
+  }
+}

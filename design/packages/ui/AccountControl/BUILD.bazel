@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "AccountControl",
+    srcs = [
+        "AccountControl.tsx",
+        "index.ts",
+    ],
+    assets = ["AccountControl.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@radix-ui/react-icons",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/radix-ui",
+        "//design:node_modules/react",
+        "//design/packages/tokens",
+        "//design/packages/ui/Avatar",
+        "//design/packages/ui/Button",
+    ],
+)
+
+design_project(
+    name = "AccountControl_tests",
+    testonly = True,
+    srcs = ["AccountControl.test.tsx"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":AccountControl",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/vitest",
+    ],
+)

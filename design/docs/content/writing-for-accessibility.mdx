@@ -1,6 +1,7 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Examples from './stories/writing-for-accessibility.stories.tsx'
 
-<Meta title="Content/Writing for accessibility" />
+<Meta of={Examples} />
 
 {/* SPDX-License-Identifier: Apache-2.0 */}
 {/* Copyright Tony Burns */}
@@ -14,3 +15,7 @@ Keep the visible label in the accessible name. Distinguish repeated controls by 
 On the web, announce results politely once. Match the result and reading order in VoiceOver on iOS and macOS. Reserve assertive web announcements and high-priority VoiceOver speech for a new [P1 High alarm](./?path=/docs/content-messages-alarms--docs) that nobody has silenced. This priority requires action to prevent immediate harm. Announce undo expiry once when the undo window closes. Keep focus steady and countdown ticks silent. If the control disappears, focus its persistent receipt once and suppress the duplicate announcement. Terminal output must remain understandable without color, animation, or column alignment.
 
 Check [accessibility](./?path=/docs/foundation-accessibility--docs) and reading order on the web, iOS, and macOS.
+
+<Canvas of={Examples.LinkText} />
+
+<Canvas of={Examples.AltText} />
