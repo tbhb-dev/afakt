@@ -1,0 +1,50 @@
+.viz {
+  max-width: var(--tbhbdev-width-pair);
+  margin: auto;
+  font: var(--tbhbdev-text-body-medium);
+}
+.viz .plot,
+.viz .values {
+  overflow: auto;
+  margin-block: var(--tbhbdev-space-16);
+}
+.viz .plot {
+  background: var(--tbhbdev-panel);
+  clip-path: var(--tbhbdev-clip-panel);
+}
+.viz svg {
+  display: block;
+}
+.viz .plot svg {
+  width: 100%;
+}
+.viz .plot text { font: var(--tbhbdev-text-data-small); }
+.viz table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.viz :is(caption, th, td) {
+  text-align: left;
+  padding: var(--tbhbdev-space-8);
+  border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+}
+.viz :is(caption, thead) {
+  background: var(--tbhbdev-panel);
+}
+.viz :is(a, button):not(.route-stop) {
+  color: var(--tbhbdev-link);
+}
+.viz :is(button, label):not(.route-stop) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tbhbdev-target-touch);
+  gap: var(--tbhbdev-space-8);
+}
+.viz .values { container-type: inline-size; }
+@container (max-width: 45rem) {
+  .viz .values :is(table, caption, tbody, tr, th, td) { display: block; }
+  .viz .values thead { display: none; }
+  .viz .values td::before { content: attr(data-label) " · "; color: var(--tbhbdev-muted); }
+  .viz .values th { background: var(--tbhbdev-panel); }
+}
