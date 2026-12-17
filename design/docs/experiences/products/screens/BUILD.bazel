@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "screens",
+    srcs = [
+        "component-releases.tsx",
+        "native-products.tsx",
+        "products.tsx",
+    ],
+    assets = [
+        "component-releases.css",
+        "products.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/docs/experiences/shared",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+        "//design/packages/views",
+    ],
+)
+
+design_project(
+    name = "screens_tests",
+    testonly = True,
+    srcs = [
+        "catalog.stories.tsx",
+        "environments-and-deployments.stories.tsx",
+        "health-and-service-levels.stories.tsx",
+        "ios-environments-and-deployments.stories.tsx",
+        "ios-releases-and-versions.stories.tsx",
+        "macos-environments-and-deployments.stories.tsx",
+        "macos-releases-and-versions.stories.tsx",
+        "product-home.stories.tsx",
+        "products-overview.stories.tsx",
+        "releases-and-versions.stories.tsx",
+        "users-and-feedback.stories.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":screens",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/fixtures",
+    ],
+)

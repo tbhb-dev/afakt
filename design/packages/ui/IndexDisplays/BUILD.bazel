@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "IndexDisplays_tests",
+    testonly = True,
+    srcs = ["IndexDisplays.stories.tsx"],
+    assets = ["IndexDisplays.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/fixtures",
+        "//design/packages/ui/AppShell",
+        "//design/packages/ui/Button",
+        "//design/packages/ui/RecordText",
+        "//design/packages/ui/Sparkline",
+        "//design/packages/ui/StatusChip",
+        "//design/packages/ui/Time",
+    ],
+)

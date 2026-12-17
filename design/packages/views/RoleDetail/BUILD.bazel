@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/views:__subpackages__"])
+
+design_project(
+    name = "RoleDetail",
+    srcs = [
+        "RoleDetail.tsx",
+        "index.ts",
+    ],
+    assets = ["RoleDetail.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/ui",
+    ],
+)
+
+design_project(
+    name = "RoleDetail_tests",
+    testonly = True,
+    srcs = ["RoleDetail.stories.tsx"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":RoleDetail",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/fixtures",
+    ],
+)

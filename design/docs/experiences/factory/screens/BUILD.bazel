@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "screens",
+    srcs = [
+        "evidence.tsx",
+        "health-management.tsx",
+        "native-review.tsx",
+        "pr-detail.tsx",
+    ],
+    assets = [
+        "evidence.css",
+        "native-health.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@radix-ui/react-icons",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/diff2html",
+        "//design:node_modules/react",
+        "//design/docs/experiences/planning/screens",
+        "//design/docs/experiences/screens",
+        "//design/docs/experiences/shared",
+        "//design/docs/platforms/ios/stories",
+        "//design/docs/platforms/macos/stories",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)
+
+design_project(
+    name = "screens_tests",
+    testonly = True,
+    srcs = [
+        "change-summary.stories.tsx",
+        "checks-and-logs.stories.tsx",
+        "commit-history.stories.tsx",
+        "diff-viewer.stories.tsx",
+        "health-management.stories.tsx",
+        "ios-health-management.stories.tsx",
+        "ios-pull-request.stories.tsx",
+        "ios-run-log.stories.tsx",
+        "macos-health-management.stories.tsx",
+        "macos-pull-request.stories.tsx",
+        "macos-run-log.stories.tsx",
+        "pr-detail.stories.tsx",
+        "quality-reports.stories.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":screens",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/docs/experiences/platform/screens",
+        "//design/docs/experiences/screens",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)

@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/storybook:__subpackages__"])
+
+design_project(
+    name = "storybook",
+    srcs = [
+        "main.ts",
+        "manager.ts",
+        "preview.ts",
+    ],
+    assets = ["doc-page.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@storybook/react-vite",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/remark-gfm",
+        "//design:node_modules/storybook",
+        "//design:test_support",
+        "//design/packages/tokens",
+        "//design/packages/ui",
+    ],
+)

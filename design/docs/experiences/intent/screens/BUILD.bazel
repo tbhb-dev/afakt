@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "screens",
+    srcs = [
+        "intent.tsx",
+        "live-session.tsx",
+        "native-controls.tsx",
+        "session-edges.tsx",
+        "session-states.tsx",
+    ],
+    assets = [
+        "intent.css",
+        "linked-detail.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@radix-ui/react-icons",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/docs/experiences/screens",
+        "//design/docs/platforms/macos/stories",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)
+
+design_project(
+    name = "screens_tests",
+    testonly = True,
+    srcs = [
+        "agent-activity.stories.tsx",
+        "agent-questions.stories.tsx",
+        "background-runs-and-sessions.stories.tsx",
+        "conversation.stories.tsx",
+        "linked-detail.stories.tsx",
+        "native-session.stories.tsx",
+        "session-list.stories.tsx",
+        "session-workspace.stories.tsx",
+    ],
+    assets = [
+        "native-session.css",
+        "session-list.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":screens",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/docs/experiences/shared/journeys/stories",
+        "//design/docs/platforms/ios/stories",
+        "//design/docs/platforms/macos/stories",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)

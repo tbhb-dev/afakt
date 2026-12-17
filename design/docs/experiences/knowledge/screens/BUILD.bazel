@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "screens",
+    srcs = ["knowledge.tsx"],
+    assets = ["knowledge.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+        "//design/packages/views",
+    ],
+)
+
+design_project(
+    name = "screens_tests",
+    testonly = True,
+    srcs = [
+        "citations.stories.tsx",
+        "decision-records.stories.tsx",
+        "graph-exploration.stories.tsx",
+        "overview.stories.tsx",
+        "reading-a-document.stories.tsx",
+        "search-and-browse.stories.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":screens",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+    ],
+)

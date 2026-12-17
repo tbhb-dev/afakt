@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "stories",
+    srcs = [
+        "journey.tsx",
+        "session-journey.tsx",
+    ],
+    assets = ["journey.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/storybook",
+        "//design/docs/experiences/intent/screens",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)
+
+design_project(
+    name = "stories_tests",
+    testonly = True,
+    srcs = [
+        "alarm-to-verified-correction.stories.tsx",
+        "delivery.stories.tsx",
+        "issue-to-production.stories.tsx",
+        "recovery.stories.tsx",
+        "trend.stories.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":stories",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/storybook",
+        "//design/packages/fixtures",
+    ],
+)

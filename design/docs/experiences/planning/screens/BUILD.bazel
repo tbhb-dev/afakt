@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "screens",
+    srcs = [
+        "issue-detail.tsx",
+        "issue-list.tsx",
+        "native-issues.tsx",
+        "planning.tsx",
+    ],
+    assets = [
+        "issue-detail.css",
+        "issue-list.css",
+        "native-issues.css",
+        "planning.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/docs/experiences/shared",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)
+
+design_project(
+    name = "screens_tests",
+    testonly = True,
+    srcs = [
+        "cycles.stories.tsx",
+        "epic-detail.stories.tsx",
+        "inbox.stories.tsx",
+        "initiative-detail.stories.tsx",
+        "ios-issue-detail.stories.tsx",
+        "ios-issue-list.stories.tsx",
+        "issue-detail.stories.tsx",
+        "issue-list.stories.tsx",
+        "macos-issue-detail.stories.tsx",
+        "macos-issue-list.stories.tsx",
+        "milestones.stories.tsx",
+        "plan-board.stories.tsx",
+        "roadmap.stories.tsx",
+        "triage.stories.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":screens",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/fixtures",
+    ],
+)

@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "stories_tests",
+    testonly = True,
+    srcs = [
+        "idea-to-plan.stories.tsx",
+        "notification-to-decision.stories.tsx",
+        "session.stories.tsx",
+    ],
+    assets = ["notification-to-decision.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@radix-ui/react-icons",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/docs/experiences/intent/screens",
+        "//design/docs/experiences/intent/screens:screens_tests",
+        "//design/docs/experiences/shared/journeys/stories",
+        "//design/docs/platforms/ios/stories",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)

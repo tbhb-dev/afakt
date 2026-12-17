@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "shared",
+    srcs = [
+        "native-screens.tsx",
+        "promotion.tsx",
+    ],
+    assets = [
+        "promotion.css",
+        "native-review.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@radix-ui/react-icons",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/docs/platforms/ios/stories",
+        "//design/docs/platforms/macos/stories",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)

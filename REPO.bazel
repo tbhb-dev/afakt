@@ -8,4 +8,7 @@ ignore_directories([
     ".bazel-*",
     "bazel-*",
     "rules",
+    "design/node_modules",
+    "design/storybook-static",
+    "design/storybook-shots",
 ])

@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "foundation",
+    srcs = ["contrast.ts"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+)
+
+design_project(
+    name = "foundation_tests",
+    testonly = True,
+    srcs = [
+        "Accessibility.stories.tsx",
+        "color.stories.tsx",
+        "color-active.stories.tsx",
+        "color-scales.stories.tsx",
+        "color-use.stories.tsx",
+        "shapes.stories.tsx",
+        "spacing.stories.tsx",
+        "typography.stories.tsx",
+        "typography2.stories.tsx",
+    ],
+    assets = [
+        "color-scales.css",
+        "color.css",
+        "spacing.css",
+        "typography.css",
+        "Accessibility.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":foundation",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/storybook",
+        "//design/docs/experiences/factory/screens",
+        "//design/docs/experiences/planning/screens",
+        "//design/packages/fixtures",
+        "//design/packages/tokens",
+        "//design/packages/ui",
+    ],
+)

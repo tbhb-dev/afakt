@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "stories",
+    srcs = ["preview.tsx"],
+    assets = ["preview.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+        "//design/packages/views",
+    ],
+)
+
+design_project(
+    name = "stories_tests",
+    testonly = True,
+    srcs = [
+        "input.stories.tsx",
+        "layout.stories.tsx",
+        "live.stories.tsx",
+        "shell.stories.tsx",
+        "signin.stories.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":stories",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+    ],
+)
