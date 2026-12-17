@@ -1,0 +1,11 @@
+.rx-toggle-group {
+  display: flex;
+  gap: var(--tbhbdev-space-4);
+}
+.rx-toggle-group[aria-invalid='true'] {
+  box-shadow: 0 0 0 var(--tbhbdev-border-width-rule) var(--tbhbdev-alarm);
+  padding: var(--tbhbdev-space-4);
+}
+.rx-toggle-group[data-orientation='vertical'] {
+  flex-direction: column;
+}

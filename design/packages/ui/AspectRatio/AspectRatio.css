@@ -1,0 +1,7 @@
+.rx-ratio {
+  display: grid;
+  place-content: center;
+  background: var(--tbhbdev-panel);
+  clip-path: var(--tbhbdev-clip-panel);
+  color: var(--tbhbdev-muted);
+}

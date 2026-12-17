@@ -1,0 +1,232 @@
+:root {
+  color-scheme: dark;
+  color: var(--tbhbdev-text);
+  background: var(--tbhbdev-canvas);
+}
+body.sb-show-main,
+.sbdocs-wrapper.sbdocs {
+  font: var(--tbhbdev-text-body-medium);
+  background: var(--tbhbdev-canvas);
+  color: var(--tbhbdev-text);
+}
+.sbdocs table {
+  display: block;
+  overflow: auto;
+}
+.sb-show-main * {
+  box-sizing: border-box;
+}
+button,
+input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+/* Bare controls also appear in composed screens and native forms. */
+:where(button, input:not([type=radio], [type=checkbox], [type=range]), textarea, select) {
+  border-radius: 0;
+  clip-path: var(--tbhbdev-clip-control);
+}
+:where(aside, fieldset, dialog) {
+  border-radius: 0;
+  clip-path: var(--tbhbdev-clip-panel);
+}
+button {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+button:hover:not(:disabled),
+a:hover {
+  background: var(--tbhbdev-selected);
+}
+:focus-visible {
+  outline: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-focus);
+  /* Keep the fallback inside chamfered frames without a reticle. */
+  outline-offset: calc(-1 * var(--tbhbdev-border-width-focus));
+}
+/* Radix suppresses the menu container outline with an inline style. */
+.rx-panel[role='menu']:focus-visible {
+  outline: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-focus) !important;
+}
+a[href]:not([role]):focus-visible {
+  outline-offset: var(--tbhbdev-border-offset);
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0 0 var(--tbhbdev-space-12);
+}
+code,
+.mono {
+  font-family: var(--tbhbdev-text-code-medium-family);
+}
+.muted,
+small {
+  color: var(--tbhbdev-muted);
+}
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-12);
+}
+.spec {
+  max-width: var(--tbhbdev-width-pair);
+  margin: var(--tbhbdev-space-32) auto;
+  padding: var(--tbhbdev-space-24);
+}
+.eyebrow {
+  font: var(--tbhbdev-text-label-medium);
+  color: var(--tbhbdev-muted);
+  margin-bottom: var(--tbhbdev-space-12);
+}
+h1 { font: var(--tbhbdev-text-title-large); }
+h2 { font: var(--tbhbdev-text-heading-medium); }
+h3 { font: var(--tbhbdev-text-heading-small); }
+small { font: var(--tbhbdev-text-label-small); }
+.tbhbdev-label:where(:not(.issue-title)), .eyebrow {
+  text-transform: var(--tbhbdev-text-label-small-case);
+  letter-spacing: var(--tbhbdev-text-label-small-tracking);
+}
+code, .mono, pre, time, kbd, samp {
+  text-transform: none;
+  letter-spacing: normal;
+}
+code, .mono, pre {
+  font-variant-ligatures: none;
+  font-feature-settings: 'zero';
+}
+pre { font: var(--tbhbdev-text-code-medium); }
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --tbhbdev-motion-disclosure: var(--tbhbdev-motion-instant);
+    --tbhbdev-motion-entry: var(--tbhbdev-motion-instant);
+    --tbhbdev-motion-exit: var(--tbhbdev-motion-instant);
+  }
+}
+
+[aria-current='step'] {
+  color: var(--tbhbdev-current-stage);
+}
+
+/* The frame clips its corners. Its parent paints the two independent marks. */
+.reticle {
+  display: inline-grid;
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.rx-panel > .reticle,
+.rx-accordion h3 > .reticle,
+.reticle:has(> [role='option']),
+.reticle:has(> textarea) {
+  display: grid;
+}
+.reticle > :is(input:not([type='radio'], [type='checkbox']), textarea, select) {
+  min-width: 0;
+  clip-path: var(--tbhbdev-clip-control);
+}
+.reticle > :focus-visible {
+  outline: none;
+}
+/* A selected frame paints its brackets inside the cuts. */
+:is(.rs, .ov-frame)[data-selected=true],
+button[aria-pressed=true]:not(.reticle > *) {
+  position: relative;
+}
+:is(.rs, .ov-frame)[data-selected=true]::before,
+button[aria-pressed=true]:not(.reticle > *)::after,
+.reticle.selected::before,
+.reticle:has(> :is([aria-selected='true'], [aria-pressed='true'], [role='radio'][data-state='on']))::before,
+.reticle:has(> :focus-visible)::after,
+body:has(:focus-visible:not(.reticle > *))::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--tbhbdev-z-index-sticky);
+  pointer-events: none;
+  --ink: var(--tbhbdev-selection-mark);
+  background: var(--tbhbdev-frame-decoration, var(--brackets));
+  --stroke: linear-gradient(var(--ink) 0 0);
+  --arm: var(--tbhbdev-space-8);
+  --weight: var(--tbhbdev-border-width-focus);
+  --brackets:
+    var(--stroke) left top / var(--arm) var(--weight) no-repeat,
+    var(--stroke) left top / var(--weight) var(--arm) no-repeat,
+    var(--stroke) right top / var(--arm) var(--weight) no-repeat,
+    var(--stroke) right top / var(--weight) var(--arm) no-repeat,
+    var(--stroke) left bottom / var(--arm) var(--weight) no-repeat,
+    var(--stroke) left bottom / var(--weight) var(--arm) no-repeat,
+    var(--stroke) right bottom / var(--arm) var(--weight) no-repeat,
+    var(--stroke) right bottom / var(--weight) var(--arm) no-repeat;
+}
+.reticle:has(> :focus-visible)::after {
+  inset: calc(-1 * var(--tbhbdev-space-4));
+  --ink: var(--tbhbdev-focus);
+}
+:is(.rs, .ov-frame)[data-selected=true]::before {
+  inset: var(--tbhbdev-shape-chamfer-panel);
+}
+button[aria-pressed=true]:not(.reticle > *)::after {
+  inset: var(--tbhbdev-shape-chamfer-control);
+}
+body:has(:focus-visible:not(.reticle > *))::after {
+  content: none;
+}
+/* Anchor the outer mark to an unwrapped control without clipping it or
+   changing its layout. Keep the inset outline in browsers without anchors. */
+@supports (top: anchor(top)) {
+  :focus-visible:not(.reticle > *) {
+    anchor-name: --focused-control;
+  }
+  @media (forced-colors: none) {
+    :focus-visible:not(.reticle > *, dialog *, dialog) {
+      outline: none;
+    }
+  }
+  body:has(:focus-visible:not(.reticle > *))::after {
+    content: '';
+    position: fixed;
+    position-anchor: --focused-control;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    margin: calc(-1 * var(--tbhbdev-space-4));
+    z-index: var(--tbhbdev-z-index-dialog);
+    --ink: var(--tbhbdev-focus);
+    position-visibility: anchors-visible;
+  }
+}
+@media (forced-colors: active) {
+  .reticle:has(> :focus-visible)::after {
+    outline: var(--tbhbdev-border-width-focus) solid Highlight;
+  }
+  .reticle::before {
+    outline: var(--tbhbdev-border-width-selection) solid CanvasText;
+  }
+}
+
+[data-theme="cockpit"] :is(.reticle, .rs, .ov-frame)::before,
+[data-theme="cockpit"] button[aria-pressed=true]:not(.reticle > *)::after,
+[data-theme="cockpit"] .reticle::after,
+[data-theme="cockpit"] body::after {
+  outline: var(--tbhbdev-border-width-selection) solid var(--ink);
+  outline-offset: calc(-1 * var(--tbhbdev-border-width-selection));
+}
+html[data-theme="cockpit"] body :is(code, time, .mono, .count, .affected-count, .promotion small, .pl-box strong, [data-zero], .chip[data-state="Alarm"] > b, .hash-button, .patch-sheet :is(.diff-gutter, .d2h-code-line, .line-num1, .line-num2), .dv-lines, .record-id, [data-field="Reference"], [data-field="region"]) {
+  font-family: var(--tbhbdev-text-data-small-family);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+html[data-theme="cockpit"] :where(a[href]) {
+  color: var(--tbhbdev-primary);
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+html[data-theme="cockpit"] :is(summary, a[href], .source code[tabindex="0"], button, input:not([type=hidden]), select, textarea, [role=button], [role=switch], [role=tab], [role=checkbox], [role=radio]) {
+  min-inline-size: var(--target-floor, var(--tbhbdev-target-pointer));
+  min-block-size: var(--target-floor, var(--tbhbdev-target-pointer));
+}
+@media (max-width: 44rem), (pointer: coarse) {
+  html[data-theme="cockpit"] { --target-floor: var(--tbhbdev-target-touch); }
+}

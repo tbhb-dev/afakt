@@ -1,0 +1,61 @@
+.factory-shell {
+  display: flex;
+  align-items: flex-start;
+}
+.factory-shell nav {
+  clip-path: var(--tbhbdev-clip-panel);
+  width: var(--tbhbdev-width-navigation);
+  max-height: 70vh;
+  overflow: auto;
+  flex: none;
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-muted);
+  background: var(--tbhbdev-panel);
+}
+.factory-shell ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.factory-shell :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: var(--tbhbdev-space-4);
+  width: 100%;
+  text-decoration: none;
+}
+.factory-shell a {
+  padding-left: var(--tbhbdev-space-24);
+}
+.factory-shell .current,
+.factory-shell [aria-current] {
+  box-shadow: inset 0 0 0 var(--tbhbdev-border-width-selection) var(--tbhbdev-muted);
+}
+.factory-shell main {
+  padding: var(--tbhbdev-space-16);
+}
+.factory-shell nav.compact {
+  width: var(--tbhbdev-width-rail);
+}
+.compact .nav-label {
+  display: none;
+}
+.factory-shell .compact :is(a, button) {
+  padding: var(--tbhbdev-space-4);
+  justify-content: center;
+}
+.factory-shell b {
+  font: var(--tbhbdev-text-heading-small);
+}
+@media (max-width: 46rem) {
+  .factory-shell {
+    display: block;
+  }
+  .factory-shell nav.compact,
+  .factory-shell nav {
+    width: 100%;
+    max-height: 40vh;
+  }
+  .compact .nav-label {
+    display: inline;
+  }
+}

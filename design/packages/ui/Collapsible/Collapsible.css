@@ -1,0 +1,10 @@
+.rx-collapse button:before {
+  content: '▸';
+}
+.rx-collapse button[data-state='open']:before {
+  content: '▾';
+}
+.rx-collapse [data-state='open']:not(button) {
+  padding: var(--tbhbdev-space-12);
+  color: var(--tbhbdev-muted);
+}

@@ -1,6 +1,7 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Examples from './stories/vocabulary.stories.tsx'
 
-<Meta title="Content/Vocabulary" />
+<Meta of={Examples} />
 
 {/* SPDX-License-Identifier: Apache-2.0 */}
 {/* Copyright Tony Burns */}
@@ -76,3 +77,5 @@ Preserve event kinds. Distinguish a GitHub event from a factory event such as `p
 | Host and account | Label the machine “Host” and the identity running the work “Account”. |
 
 The repository router grants merge slots and routes check results to PR workflows. The circuit breaker stops calls to a failing service until a probe passes. Keep the names “repository router”, “circuit breaker” and “improvement workflow” consistent across views. See [progress and status](./?path=/docs/content-messages-progress-and-status--docs) for state labels.
+
+<Canvas of={Examples.GlossaryHelp} />

@@ -1,0 +1,13 @@
+.rx-checkbox.rx-control {
+  width: var(--tbhbdev-target-pointer);
+  height: var(--tbhbdev-target-pointer);
+  padding: 0;
+  justify-content: center;
+}
+.rx-checkbox span:before {
+  content: '✓';
+  color: var(--tbhbdev-watch);
+}
+.rx-checkbox[data-state='indeterminate'] span:before {
+  content: '−';
+}

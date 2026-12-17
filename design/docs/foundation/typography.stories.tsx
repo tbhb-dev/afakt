@@ -1,5 +1,5 @@
 import React from 'react'
-import { useCockpit } from './theme'
+import { useCockpit } from '@afakt/ui'
 import { tokens } from '@afakt/tokens'
 import './typography.css'
 

@@ -1,0 +1,3 @@
+.rx-alert-dialog button:last-child {
+  color: var(--tbhbdev-alarm);
+}

@@ -1,0 +1,8 @@
+.rx-label {
+  font-weight: var(--tbhbdev-text-label-medium-weight);
+  cursor: pointer;
+}
+.rx-label:hover,
+.rx-label[data-preview-hover] {
+  text-decoration: underline;
+}

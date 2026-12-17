@@ -1,0 +1,30 @@
+/* Keep state cues stable across component variants and hover styles. */
+:is(button, input, textarea, select, a, [role], .rx-item, .rx-input, .rx-control):is(:disabled, [data-disabled], [aria-disabled='true']):not([role='group'], [role='radiogroup'], .rx-slider, label),
+.rx-slider[data-disabled] > span:first-child {
+  border: var(--tbhbdev-border-width-rule) var(--tbhbdev-border-style-disabled) var(--tbhbdev-muted) !important;
+  background: transparent !important;
+  color: var(--tbhbdev-muted) !important;
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
+:is(button, input, textarea, select, .rx-control, .rx-input, [role='button'], [role='switch'], [role='combobox']):is(:disabled, [data-disabled], [aria-disabled='true']):not(.rx-menubar .rx-item, .rx-navigation-menu .rx-item, .rx-checkbox, .rx-radio, [type='checkbox'], [type='radio'], [role='checkbox'], [role='radio']:not(.rx-toggle-group *), [role^='menuitem']),
+.rx-slider[data-disabled] > span:first-child {
+  background-image: var(--tbhbdev-fill-disabled) !important;
+}
+.rx-slider[data-disabled] > span:first-child {
+  height: var(--tbhbdev-space-8);
+}
+.rx-slider[data-disabled] > span:first-child span {
+  background: transparent;
+}
+.rx-radio:disabled::before {
+  border-style: var(--tbhbdev-border-style-disabled);
+}
+.rx-checkbox:disabled span::before {
+  color: var(--tbhbdev-muted);
+}
+.rx-switch:disabled span {
+  background: var(--tbhbdev-muted);
+}

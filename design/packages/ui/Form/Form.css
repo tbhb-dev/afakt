@@ -1,0 +1,9 @@
+.rx-form {
+  width: min(100%, var(--tbhbdev-width-lane));
+}
+.rx-form button {
+  justify-self: start;
+}
+.rx-form [data-invalid] input {
+  border-color: var(--tbhbdev-alarm);
+}

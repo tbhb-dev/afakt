@@ -1,0 +1,33 @@
+.chip {
+  clip-path: var(--tbhbdev-clip-control);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tbhbdev-space-4);
+  font: var(--tbhbdev-text-label-small);
+  font-weight: var(--tbhbdev-text-label-medium-weight);
+}
+.chip b {
+  display: grid;
+  place-items: center;
+  width: var(--tbhbdev-target-pointer);
+  height: var(--tbhbdev-target-pointer);
+  clip-path: var(--tbhbdev-clip-control);
+  background: var(--tbhbdev-selected);
+  font-family: var(--tbhbdev-text-code-medium-family);
+}
+.chip[data-state='Decision'] {
+  color: var(--tbhbdev-decision);
+}
+.chip[data-state='Watch'] {
+  color: var(--tbhbdev-watch);
+}
+.chip[data-state='Watch'] b {
+  background: var(--tbhbdev-fill);
+}
+.chip[data-state='Alarm'] {
+  color: var(--tbhbdev-alarm);
+}
+.chip[data-state='Alarm'] b {
+  background: var(--tbhbdev-alarm-fill);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-alarm-edge);
+}

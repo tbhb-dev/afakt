@@ -1,6 +1,7 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Examples from './stories/voice-and-tone.stories.tsx'
 
-<Meta title="Content/Voice and tone" />
+<Meta of={Examples} />
 
 {/* SPDX-License-Identifier: Apache-2.0 */}
 {/* Copyright Tony Burns */}
@@ -18,3 +19,11 @@ Keep routine updates brief, as in “Build 2 started”. When work stalls, ident
 {/* vale project.Acronyms = YES */}
 
 When danger threatens, start with the harm. Give the time left. Match the [message](./?path=/docs/content-messages-choosing-a-message--docs) to the evidence. Never imply urgency to get attention. Skip jokes, congratulations, and filler such as “Oops” and `Please be advised`.
+
+<Canvas of={Examples.Alarm} />
+
+<Canvas of={Examples.Success} />
+
+<Canvas of={Examples.Empty} />
+
+<Canvas of={Examples.ErrorMessage} />
