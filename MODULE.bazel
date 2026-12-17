@@ -37,12 +37,6 @@ local_path_override(
     path = "rules/astro",
 )
 
-bazel_dep(name = "afakt_rules_cloudflare", version = "0.0.0")
-local_path_override(
-    module_name = "afakt_rules_cloudflare",
-    path = "rules/cloudflare",
-)
-
 bazel_dep(name = "afakt_rules_d2", version = "0.0.0")
 local_path_override(
     module_name = "afakt_rules_d2",

@@ -4,8 +4,6 @@ rules/.mise/
 rules/lint/private/cspell/pnpm-lock.yaml
 rules/astro/pnpm-lock.yaml
 rules/astro/e2e/*/pnpm-lock.yaml
-rules/cloudflare/pnpm-lock.yaml
-rules/cloudflare/e2e/*/pnpm-lock.yaml
 rules/playwright/e2e/*/pnpm-lock.yaml
 rules/storybook/pnpm-lock.yaml
 rules/storybook/e2e/*/pnpm-lock.yaml

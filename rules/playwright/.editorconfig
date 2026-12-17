@@ -41,12 +41,6 @@ max_line_length = off
 [*.d2.{svg,png,sha256}]
 trim_trailing_whitespace = false
 
-# wrangler types output (afakt_rules_cloudflare), which worker_types_test
-# compares with a fresh run byte for byte: tabs and trailing spaces included.
-[worker-configuration.d.ts]
-trim_trailing_whitespace = false
-indent_style = unset
-
 # Structurizr exports retain the bytes emitted by the pinned tools.
 [{structurizr-*.svg,structurizr-*.png,workspace.json}]
 trim_trailing_whitespace = false

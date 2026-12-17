@@ -18,7 +18,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | runtime | `@afakt_rules//runtime:defs.bzl` | the pinned Python runtime (python-build-standalone and uv) that the Python-based checks share |
 | testing | `@afakt_rules//testing:defs.bzl` | `expect_failure_test` |
 
-Language and diagram rules live in nested modules. A repository takes on only the toolchains it uses: `afakt_rules_go` in `go/`, `afakt_rules_python` in `python/`, `afakt_rules_typescript` in `typescript/`, `afakt_rules_cloudflare` in `cloudflare/`, which builds on the TypeScript module, `afakt_rules_astro` in `astro/`, `afakt_rules_playwright` in `playwright/`, which pins Playwright's browsers, `afakt_rules_storybook` in `storybook/`, which builds, tests and serves Storybooks on those browsers, `afakt_rules_tokens` in `tokens/`, which checks W3C design tokens and builds them into CSS with Terrazzo, `afakt_rules_d2` in `diagrams/d2/`, and `afakt_rules_structurizr` in `diagrams/structurizr/`.
+Language and diagram rules live in nested modules. A repository takes on only the toolchains it uses: `afakt_rules_go` in `go/`, `afakt_rules_python` in `python/`, `afakt_rules_typescript` in `typescript/`, `afakt_rules_astro` in `astro/`, `afakt_rules_playwright` in `playwright/`, which pins Playwright's browsers, `afakt_rules_storybook` in `storybook/`, which builds, tests and serves Storybooks on those browsers, `afakt_rules_tokens` in `tokens/`, which checks W3C design tokens and builds them into CSS with Terrazzo, `afakt_rules_d2` in `diagrams/d2/`, and `afakt_rules_structurizr` in `diagrams/structurizr/`.
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).
 

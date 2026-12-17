@@ -129,7 +129,6 @@ repo_files(
     exclude_subpackages = [
         "testdata",
         "astro/**",
-        "cloudflare/**",
         "diagrams/d2/**",
         "diagrams/structurizr/**",
         "e2e/**",
@@ -351,7 +350,6 @@ FORMAT_EXCLUDE = [
     "repo/baseline/seed/*",
     "*/testdata/*",
     "astro/*",
-    "cloudflare/*",
     "diagrams/d2/*",
     "diagrams/structurizr/*",
     "go/*",
@@ -385,7 +383,6 @@ repo_layout_test(
     srcs = [":repo_files"],
     top_level_dirs = [
         "astro",
-        "cloudflare",
         "diagrams",
         "docs",
         "e2e",

@@ -16,7 +16,6 @@ PATTERNS = (
         f"@afakt_rules_{name}//..."
         for name in [
             "astro",
-            "cloudflare",
             "d2",
             "go",
             "playwright",

@@ -179,7 +179,6 @@ test_suite(
         "@afakt_rules//tools:package_tests",
         "@afakt_rules_astro//:package_tests",
         "@afakt_rules_astro//tests:package_tests",
-        "@afakt_rules_cloudflare//:package_tests",
         "@afakt_rules_d2//:package_tests",
         "@afakt_rules_d2//tests:package_tests",
         "@afakt_rules_go//:package_tests",
