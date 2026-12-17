@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Build for actual callers. Omit handling for cases that cannot occur here
+# and options, layers, or abstractions with one user. Record doubt about
+# whether a case can occur under Decisions in the pull request body.
+
+prefix_rule(
+    pattern = ["gh", "pr", ["create", "edit", "merge"]],
+    decision = "prompt",
+    justification = "Confirm the pull request change and follow .github/PULL_REQUEST_TEMPLATE.md for descriptions.",
+)
