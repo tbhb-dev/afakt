@@ -26,6 +26,7 @@ structurizr_workspace(
 copy_to_bin(
     name = "pages",
     srcs = glob([
+        "*.d2",
         "*.md",
         "diagrams/*.svg",
     ]),

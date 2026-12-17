@@ -2,10 +2,10 @@
 description: How afakt behaves at startup and through an agent launch.
 generated:
   - role: generated
-    harness: claude-code:2.1.351
-    model: anthropic:claude-opus-5-5
-    surface: cli
-    at: "2026-12-17T14:25:39Z"
+    harness: codex:0.177.4
+    model: openai:gpt-6.3-astra
+    surface: exec
+    at: "2026-12-17T20:47:37Z"
 status: draft
 tags: [afakt, architecture]
 title: Runtime view
@@ -25,6 +25,8 @@ type: Architecture Overview
 
 ## Agent launch
 
+![AgentDispatcher queues a request for AgentLauncher](./launch.d2)
+
 The launch path exists as workflows and activities, tested with the fake VM provider. No API route or command starts it yet.
 
 1. `AgentDispatcher`, workflow ID `agent-launch-request/<id>`, records the request and queues it.
@@ -34,6 +36,10 @@ The launch path exists as workflows and activities, tested with the fake VM prov
 Each step is an activity on `activities.Agents`: `QueueLaunch`, `PlaceLaunch`, `ProvisionWorkload`, `PrepareWorkspace`, `RunHarness`, `Kill`, `Collect`, `Cleanup` and `ReleaseWorkload`.
 
 ## Guest control
+
+```d2 The guest dials the host over vsock
+guest -> host: vsock
+```
 
 1. The guest's PID 1 configures its network, then dials the host over vsock (host CID 2, port 29173).
 2. yamux carries one stream per call. Each frame is a big-endian `uint32` length followed by the payload.

@@ -47,6 +47,9 @@ local_path_override(
     path = "rules/diagrams/d2",
 )
 
+d2_tools = use_extension("@afakt_rules_d2//private:tools.bzl", "tools")
+use_repo(d2_tools, "afakt_rules_d2_cli")
+
 bazel_dep(name = "afakt_rules_structurizr", version = "0.0.0")
 local_path_override(
     module_name = "afakt_rules_structurizr",
@@ -262,6 +265,7 @@ npm.npm_translate_lock(
         "//:package.json",
         "//:pnpm-workspace.yaml",
         "//design:package.json",
+        "//design/packages/starlight-d2:package.json",
         "//docs:package.json",
         "//docs/plugins/frontmatter:package.json",
         "//docs/plugins/links:package.json",

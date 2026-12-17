@@ -9,6 +9,7 @@ import formats from "ajv-formats"
 import fields from "@fields/fields.mjs"
 import schema from "@fields/schema.json"
 import { generateId } from "@afakt/links"
+import { withDiagrams } from "@afakt/starlight-d2/loader"
 
 const validate = formats(new Ajv2020({ strict: false })).compile(schema)
 const extend = fields.superRefine((data, ctx) => {
@@ -27,5 +28,5 @@ const extend = fields.superRefine((data, ctx) => {
 })
 
 export const collections = {
-  docs: defineCollection({ loader: docsLoader({ generateId }), schema: docsSchema({ extend }) }),
+  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend }) }),
 }

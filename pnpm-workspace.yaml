@@ -1,5 +1,6 @@
 packages:
   - design
+  - design/packages/starlight-d2
   - docs
   - docs/plugins/*
 

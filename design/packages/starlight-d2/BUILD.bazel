@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
+
+# gazelle:ignore
+load("//design:project.bzl", "site_files")
+
+repo_files()
+
+site_files()
+
+exports_files(["package.json"])
+
+genrule(
+    name = "renderer",
+    outs = ["d2"],
+    cmd = "cp $(execpath @afakt_rules_d2_cli//:d2) $@ && chmod +x $@",
+    executable = True,
+    tools = ["@afakt_rules_d2_cli//:d2"],
+)
+
+npm_package(
+    name = "pkg",
+    srcs = glob([
+        "*.mjs",
+        "*.astro",
+        "*.mts",
+    ]) + [
+        "package.json",
+        ":renderer",
+    ],
+    visibility = ["//visibility:public"],
+)
