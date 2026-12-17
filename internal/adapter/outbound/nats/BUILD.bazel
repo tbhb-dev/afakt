@@ -16,8 +16,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/port",
-        "@com_github_nats_io_nats_go//:go_default_library",
-        "@com_github_nats_io_nats_server_v2//server:go_default_library",
+        "@com_github_nats_io_nats_go//:nats_go",
+        "@com_github_nats_io_nats_server_v2//server",
     ],
 )
 
