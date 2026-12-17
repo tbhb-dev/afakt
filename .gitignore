@@ -16,7 +16,7 @@ bazel-*
 /design/packages/tokens/tokens.css
 /design/packages/ui/line-overview/layout.json
 
-/docs/node_modules/
+/docs/node_modules
 /docs/.astro/
 /docs/dist/
 /docs/.cache/

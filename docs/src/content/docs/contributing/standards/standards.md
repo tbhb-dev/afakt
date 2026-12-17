@@ -26,7 +26,7 @@ Stable rule IDs let a check, review, or exception refer to the same rule as its 
 
 ## Scope
 
-This standard applies to new and revised standards in `docs/src/content/docs/reference/standards/`, including this page.
+This standard applies to new and revised standards in `docs/src/content/docs/contributing/standards/`, including this page.
 
 ## Rules
 

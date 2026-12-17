@@ -28,8 +28,8 @@ SITE = glob(["src/**"]) + [
     "package.json",
     "tsconfig.json",
     ":schema",
-    "//docs/src/content/docs/architecture:pages",
-    "//docs/src/content/docs/reference/standards:pages",
+    "//docs/src/content/docs/contributing/architecture:pages",
+    "//docs/src/content/docs/contributing/standards:pages",
 ]
 
 astro_build(
@@ -57,4 +57,14 @@ js_test(
         ":node_modules/parse5",
     ],
     entry_point = "links.test.mjs",
+)
+
+js_test(
+    name = "sidebar_test",
+    data = [
+        ":node_modules/yaml",
+        "//docs/src/content/docs/contributing/architecture:pages",
+        "//docs/src/content/docs/contributing/standards:pages",
+    ],
+    entry_point = "sidebar.test.mjs",
 )

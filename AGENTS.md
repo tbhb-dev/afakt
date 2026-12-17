@@ -64,10 +64,10 @@ Run the root checks and the tests for each rules module you change before pushin
 
 ## Standards
 
-Read the [repository standards](docs/src/content/docs/reference/standards/). Follow the [Go layout standard](docs/src/content/docs/reference/standards/go-layout.md) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
+Read the [repository standards](docs/src/content/docs/contributing/standards/). Follow the [Go layout standard](docs/src/content/docs/contributing/standards/go-layout.md) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
 
 ## Commits and pull requests
 
-Use Conventional Commits and follow the [commit identity standard](docs/src/content/docs/reference/standards/commit-identity.md). Omit sign-off trailers.
+Use Conventional Commits and follow the [commit identity standard](docs/src/content/docs/contributing/standards/commit-identity.md). Omit sign-off trailers.
 Use `Issue:` lines in commits and pull requests for linkage only. Omit closing keywords.
 Close an issue only when evidence shows it meets its acceptance criteria.

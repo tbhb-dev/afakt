@@ -16,7 +16,7 @@ generated:
 
 # 9. Architecture decisions
 
-afakt records its decisions in `docs/src/content/docs/decisions/`, one file per decision, as the [decision records standard](../reference/standards/decision-records.md) describes. That directory has no records yet.
+afakt records its decisions in `docs/src/content/docs/decisions/`, one file per decision, as the [decision records standard](../standards/decision-records.md) describes. That directory has no records yet.
 
 The choices in [section 4](04-solution-strategy.md) are the first candidates for records:
 
