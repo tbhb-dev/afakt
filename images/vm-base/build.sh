@@ -9,21 +9,12 @@ arm64)
   hash=cc5be026b4113d670d4355f719b7a0103297a36e59717e45a89d0fbd985af041
   ;;
 amd64)
-  busybox=1.37.0-r23
+  busybox=1.37.0-r24
   hash=3b80d047f4d70d5f85d834f370b0e4b1bf689ee958c69018a570319b77f49301
   ;;
 *) exit 1 ;;
 esac
-version=6.12.117+deb13-$arch
-apk add --no-cache erofs-utils dpkg cpio zstd kmod curl gzip xz
-curl -fsSL "https://deb.debian.org/debian/pool/main/l/linux/linux-image-$version-unsigned_6.12.117-1_$arch.deb" -o linux.deb
-echo "$hash  linux.deb" | sha256sum -c -
-dpkg-deb -x linux.deb linux
-ln -s usr/lib linux/lib
-depmod -b /linux "$version"
-mkdir -p root/etc/apk
-cp -R /etc/apk/keys /etc/apk/repositories root/etc/apk/
-apk --root /root --no-cache --initdb --no-scripts add brotli-libs=1.1.1-r0 busybox="$busybox" busybox-binsh="$busybox" \
+set -- brotli-libs=1.1.1-r0 busybox="$busybox" busybox-binsh="$busybox" \
   c-ares=1.34.9-r0 ca-certificates-bundle=20261020-r0 containerd=2.1.5-r2 \
   containerd-ctr=2.1.5-r2 e2fsprogs=1.47.2-r2 e2fsprogs-libs=1.47.2-r2 \
   git=2.49.1-r0 git-init-template=2.49.1-r0 iproute2=6.15.0-r0 \
@@ -36,6 +27,20 @@ apk --root /root --no-cache --initdb --no-scripts add brotli-libs=1.1.1-r0 busyb
   libxtables=1.8.11-r1 musl=1.2.5-r13 nghttp2-libs=1.69.0-r0 \
   pcre2=10.46-r1 runc=1.3.7-r0 ssl_client="$busybox" \
   zlib=1.4-r0 zstd-libs=1.6.0-r1
+if [ "${PRINT_PINS:-}" = 1 ]; then
+  printf '%s\n' "$@"
+  exit 0
+fi
+version=6.12.117+deb13-$arch
+apk add --no-cache erofs-utils dpkg cpio zstd kmod curl gzip xz
+curl -fsSL "https://deb.debian.org/debian/pool/main/l/linux/linux-image-$version-unsigned_6.12.117-1_$arch.deb" -o linux.deb
+echo "$hash  linux.deb" | sha256sum -c -
+dpkg-deb -x linux.deb linux
+ln -s usr/lib linux/lib
+depmod -b /linux "$version"
+mkdir -p root/etc/apk
+cp -R /etc/apk/keys /etc/apk/repositories root/etc/apk/
+apk --root /root --no-cache --initdb --no-scripts add "$@"
 mkdir -p root/dev root/sys root/proc root/run root/tmp root/work root/var/lib root/root
 ln -sf busybox root/bin/sh
 for tool in mkdir cat sleep ln rm env id chmod cp mv grep sed tr basename dirname; do ln -sf busybox "root/bin/$tool"; done

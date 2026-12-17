@@ -51,6 +51,18 @@ go_binary(
 ]
 
 sh_test(
+    name = "pins_test",
+    srcs = ["pins_test.sh"],
+    args = ["$(location build.sh)"],
+    data = ["build.sh"],
+    tags = [
+        "manual",
+        "no-cache",
+        "requires-network",
+    ],
+)
+
+sh_test(
     name = "vz_test",
     srcs = ["boot.sh"],
     args = [
