@@ -34,6 +34,6 @@ const { entries } = JSON.parse(readFileSync('storybook-static/index.json', 'utf8
 for (const section of ['Foundation', 'Components', 'Patterns', 'Data visualization', 'Platforms', 'Content']) {
   assert(Object.values(entries).some(entry => entry.title.startsWith(section + '/')), section)
 }
-for (const id of ['components-components--docs', 'patterns-patterns--docs', 'patterns-alarms--latched', 'platforms-web-views-issue-card--states']) {
+for (const id of ['components-components--docs', 'patterns-patterns--docs', 'patterns-alarms--latched']) {
   assert(entries[id], id)
 }

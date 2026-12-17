@@ -1,7 +1,0 @@
-.record-examples :is([data-field$="digest"], [data-field$="revision"], [data-field="tree"], [data-field$="version"]) {
-  font: var(--tbhbdev-text-code-small);
-}
-.record-examples .ov-cite {
-  background: var(--tbhbdev-panel);
-  padding-inline: var(--tbhbdev-space-12);
-}
