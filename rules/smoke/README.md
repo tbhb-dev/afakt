@@ -7,4 +7,4 @@ its manual govulncheck proofs. Downloads require network access.
 
 The extension discovers MODULE.bazel files directly in e2e or one level below.
 For example, `bazel test //:rules_smoke_python_e2e_single` checks the single
-Python project. The nightly workflow reruns the suite without cached results.
+Python project. CI runs the suite through the root `bazel test //...`.

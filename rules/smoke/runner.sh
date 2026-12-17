@@ -23,7 +23,7 @@ if [[ $mirror == "$workspace_dir" ]]; then
 fi
 
 # Short, so the server's socket path stays within the limit on macOS.
-work=$(mktemp -d "${TMPDIR:-/tmp}/rsmk.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/test.XXXXXX")
 # The CI's ~/.bazelrc sets `startup --output_base` to the outer Bazel's own
 # output base, which that server has locked, so name this one's explicitly; a
 # startup option on the command line overrides the rc files.

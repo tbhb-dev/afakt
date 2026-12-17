@@ -3,7 +3,7 @@
 
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 
-package(default_visibility = ["//:__pkg__"])
+package(default_visibility = ["//visibility:public"])
 
 # The runner for the //:rules_smoke_* tests.
 sh_binary(

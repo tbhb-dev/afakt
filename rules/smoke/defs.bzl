@@ -3,10 +3,6 @@
 
 """One Bazel test for each rules e2e workspace."""
 
-load("@bazel_binaries//:defs.bzl", "bazel_binaries")
-load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
-load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
-
 visibility("public")
 
 # Run in each workspace, in order. A query loads the module graph, so a
@@ -19,7 +15,7 @@ _EXTRA_COMMANDS = {
     "rules/go/e2e/smoke": ["test //:govulncheck_proofs"],
 }
 
-def rules_smoke_tests(name, runner = "//smoke:runner"):
+def rules_smoke_tests(name, workspaces, bazel_binaries, bazel_integration_test):
     """Defines `rules_smoke_<workspace>` for each e2e workspace, and the `rules_smoke` suite.
 
     The workspaces are found by path (see extension.bzl), so a new one is
@@ -27,12 +23,14 @@ def rules_smoke_tests(name, runner = "//smoke:runner"):
 
     Args:
         name: The name of the suite of all the tests.
-        runner: The test runner, which runs the commands in a copy of the workspace.
+        workspaces: Consumer workspaces discovered by the extension.
+        bazel_binaries: Bazel versions registered by the root.
+        bazel_integration_test: Integration test macro from the root module.
     """
-    for workspace in WORKSPACES:
+    for workspace in workspaces:
         bazel_integration_test(
             name = "rules_smoke_" + workspace.name,
-            test_runner = runner,
+            test_runner = Label("//smoke:runner"),
             bazel_version = bazel_binaries.versions.current,
             bazel_binaries = bazel_binaries,
             workspace_path = workspace.path,

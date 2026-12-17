@@ -396,6 +396,7 @@ repo_layout_test(
         "repo",
         "runtime",
         "shell",
+        "smoke",
         "storybook",
         "testing",
         "tokens",

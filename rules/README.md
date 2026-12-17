@@ -73,7 +73,7 @@ printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base
 
 Run rules tests from the afakt root with `bazel test --build_tests_only
 @afakt_rules//...` or use the corresponding repository name for a nested
-module. Run `bazel test //:rules_smoke` for all consumer workspaces.
+module. The harness lives in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
 
 ### Whole-tree checks
 

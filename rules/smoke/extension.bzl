@@ -16,7 +16,7 @@ A BUILD file would make a package of its directory in the mirror, so the
 mirror keeps it as `BUILD.bazel.mirror` and the test runner restores the name.
 """
 
-visibility("//...")
+visibility("public")
 
 RULES = "rules"
 MIRROR_SUFFIX = ".mirror"
