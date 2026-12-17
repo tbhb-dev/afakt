@@ -33,3 +33,12 @@ paths = ['''^rules/lint/gitleaks/base\.toml$''', '''(^|/)\.gitleaks-rules\.toml$
 regexTarget = "line"
 # cspell:ignore Vkcm
 regexes = ["(?m)^regex = '''bedrock-api-key-(?:YmVkcm9jay5hbWF6b25hd3MuY29t)'''$"]
+
+# Module names containing auth or token can make public Go checksums look like keys.
+[[allowlists]]
+description = "Go module checksums in the root dependency manifest"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^go\.sum$''']
+regexTarget = "line"
+regexes = ['''(?m)^\S+ v\S+ h1:[A-Za-z0-9+/]{43}=$''']

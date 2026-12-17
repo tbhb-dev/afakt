@@ -81,7 +81,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/temporalserver",
     "//internal/app",
     "//internal/bootstrap/cli",
-    "//internal/bootstrap/server",
+    "//internal/bootstrap/server:server_test",
     "//internal/bootstrap/worker",
     "//internal/config:config_test",
     "//internal/domain/execution",

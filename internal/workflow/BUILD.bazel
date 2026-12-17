@@ -8,7 +8,11 @@ repo_files()
 
 go_library(
     name = "workflow",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "hello.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/workflow",
     visibility = ["//:__subpackages__"],
+    deps = ["@io_temporal_go_sdk//workflow:go_default_library"],
 )

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -11,11 +11,27 @@ go_library(
     srcs = [
         "doc.go",
         "run.go",
+        "temporal.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
+        "//internal/adapter/outbound/temporalserver",
         "//internal/config",
+        "//internal/workflow",
+        "//internal/workflow/activities",
+        "@io_temporal_go_sdk//worker:go_default_library",
+    ],
+)
+
+go_test(
+    name = "server_test",
+    srcs = ["temporal_internal_test.go"],
+    embed = [":server"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/workflow",
+        "@io_temporal_go_sdk//client:go_default_library",
     ],
 )
