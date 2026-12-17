@@ -1,0 +1,16 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Content/Writing for accessibility" />
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+# Writing for accessibility
+
+Keep the visible label in the accessible name. Distinguish repeated controls by target (“Approve once for build 2”). Name icon actions, hide redundant symbols, and read counts with units. Give status a word alongside its symbol. Let text wrap at zoom and larger system text sizes. Preserve the target and consequence on small screens. Use the action as the text alternative for an icon button. For a check mark beside “Passed”, hide the mark from speech.
+
+## Announcements
+
+On the web, announce results politely once. Match the result and reading order in VoiceOver on iOS and macOS. Reserve assertive web announcements and high-priority VoiceOver speech for a new [P1 High alarm](./?path=/docs/content-messages-alarms--docs) that nobody has silenced. This priority requires action to prevent immediate harm. Announce undo expiry once when the undo window closes. Keep focus steady and countdown ticks silent. If the control disappears, focus its persistent receipt once and suppress the duplicate announcement. Terminal output must remain understandable without color, animation, or column alignment.
+
+Check [accessibility](./?path=/docs/foundation-accessibility--docs) and reading order on the web, iOS, and macOS.

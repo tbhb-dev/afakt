@@ -8,3 +8,9 @@ bazel-*
 .vale/ai-tells-experimental/
 .vale/proselint/
 .vale/write-good/
+
+/design/node_modules/
+/design/storybook-static/
+/design/storybook-shots/
+/design/packages/tokens/tokens.css
+/design/packages/ui/Metro/layout.json

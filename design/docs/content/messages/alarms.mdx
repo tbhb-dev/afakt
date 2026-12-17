@@ -1,0 +1,45 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Content/Messages/Alarms" />
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+# Alarms
+
+An alarm calls for human action to prevent harm. Acknowledgment records who recognized the alarm and when. Follow the attention pattern for priority and delivery and the alarm pattern for grouping, acknowledgment, and recovery.
+
+## Priority and speech
+
+Put the badge before the cause. Use “▲ P1 High”, “◆ P2 Medium”, or “● P3 Low”. Speak the priority number and word once without the symbol. Announce once with assertive priority only for a new P1 High alarm that nobody has silenced.
+
+## Alarm text
+
+For alarms, use a short title naming harm and up to three short sentences for the absolute deadline, failed recovery, and action. Keep the deadline and zone in saved notifications even with a countdown. Use a descriptive action that opens fresh evidence. Show the responsible operator, attempts, and affected scope there. Test truncation at large text sizes.
+
+{/* vale project.Acronyms = NO */}
+> **▲ P1 High · Production deployments stop**
+>
+> Nov 1, 2026, 14:15 UTC−05:00 (10 min left). Automatic renewal failed. Renew the signing certificate.
+>
+> **View certificate details**
+{/* vale project.Acronyms = YES */}
+
+## Changes to alarm coverage
+
+Label each count separately. Follow the alarm pattern for withholding announcements. Keep these labels distinct from active totals.
+
+{/* vale project.Acronyms = NO */}
+
+| Label | Meaning | Action when authorized |
+| --- | --- | --- |
+| Ⅱ Shelved until Nov 1, 2026, 15:00 UTC−05:00 | “Shelve” pauses announcements until the stated time. | `Unshelve` |
+| ⊘ Disabled | “Disable” stops evaluation indefinitely. | Enable |
+| Suppressed by design | The system withholds announcements in this mode. | |
+| Out of service | A maintainer withdrew the alarm for maintenance. | |
+
+{/* vale project.Acronyms = YES */}
+
+Omit badge symbols from speech. Show scope, actor, reason, start, and expiry with zone or indefinite duration. At expiry or restoration, run the rule again and report any remaining alarm at its current priority.
+
+Suppression withholds alarm announcements. Suppression never means recovery. Filtering never suppresses an alarm.

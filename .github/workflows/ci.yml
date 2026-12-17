@@ -41,6 +41,8 @@ jobs:
           --test_env=BASE_SHA //:hooks_test
       - name: Run all tests
         run: timeout -k 30s 80m bazel test --config=ci //...
+      - name: Check Gazelle drift
+        run: bazel run //:gazelle.check
 
   binary:
     name: afakt (${{ matrix.os }})

@@ -1,0 +1,48 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Content/Command-line messages" />
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+# Command-line messages
+
+Preserve the behavior of result commands when editing their wording. Keep human text separate from machine fields. Leave hooks and forwarded arguments alone.
+
+## Help
+
+List children for groups. Start leaf help with an imperative summary. Give usage, operands, flags, defaults, units, stdin, output, effects, exit statuses and a safe example within 80 columns. Explain how to get more detail. Here, “tool” stands for the executable. Help stays text on stdout even with `--json`.
+
+```text
+View a repository's visibility.
+Usage: tool repo view [--json] OWNER/REPO
+Example: tool repo view --json example/flight
+```
+
+## Results and failures
+
+Send results to stdout. Allow progress and experimental warnings only on interactive human stderr. In text modes, `--verbose` adds scrubbed steps on stderr. `--quiet` suppresses progress and all text acknowledgments. Keep JSON results, data, dry-run output, required prompts, errors, and status. An empty list succeeds. For successful plain-mode applies emit exactly `ok` plus LF unless quiet.
+
+Send one text failure line to stderr in the form `error: <code>: <message>`, including recovery. The following example returns status 1.
+
+```text
+error: invalid-argument: Repository name must be OWNER/REPO. Run tool repo view --help for an example.
+```
+
+## Destructive writes
+
+For destructive writes without explicit `--yes`, prompt on stderr only in human mode with all three streams on terminals, stdin free, and no agent marker. “Revoke operator session 7 and permanently end its delegated access to repository A? [y/N]” defaults to no. Decline or end of input returns `confirmation-declined`, status 2, and zero writes. When prompting is unavailable return `confirmation-required`, status 1, with a `--dry-run` hint and no write. A dry run never prompts. Reject `--yes` with `--dry-run`.
+
+Both examples return status 1 on text stderr.
+
+```text
+error: confirmation-required: No write made. Prompt unavailable. Review with --dry-run before using --yes.
+error: outcome-unknown: The connection closed before confirmation. Check session 7 by ID before resubmitting the revocation.
+```
+
+## Machine output
+
+{/* vale tbhbdev.IssueReferences = NO */}
+In JSON mode emit one result object on stdout for success or one error object on stderr for failure. Leave the other stream empty. Put the failure and cause in `message`, recovery in `hint`. Agents branch on stable codes and typed fields. Preserve schema version, exit class, identifiers, event kinds, and instants in Coordinated Universal Time (UTC) across copy changes. Keep `pr_head_moved` while displaying “PR #18 head changed”. Never infer an action from translated text.
+
+{/* vale tbhbdev.IssueReferences = YES */}
