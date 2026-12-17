@@ -11,14 +11,17 @@ go_library(
     srcs = [
         "doc.go",
         "run.go",
+        "store.go",
         "temporal.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
+        "//internal/adapter/outbound/store/sqlite",
         "//internal/adapter/outbound/temporalserver",
         "//internal/config",
+        "//internal/domain/port",
         "//internal/workflow",
         "//internal/workflow/activities",
         "@io_temporal_go_sdk//worker:go_default_library",

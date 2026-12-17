@@ -14,7 +14,7 @@ def _files(ctx):
         dirs = []
         for directory in pending:
             for entry in root.get_child(directory).readdir(watch = "yes"):
-                if entry.basename.startswith((".bazel-", "bazel-")) or entry.basename in [".git", ".venv", "__pycache__"]:
+                if entry.basename.startswith((".bazel-", "bazel-")) or entry.basename in [".git", ".ruff_cache", ".venv", "__pycache__"]:
                     continue
                 path = directory + "/" + entry.basename
                 if entry.is_dir:

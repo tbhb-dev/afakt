@@ -34,11 +34,20 @@ regexTarget = "line"
 # cspell:ignore Vkcm
 regexes = ["(?m)^regex = '''bedrock-api-key-(?:YmVkcm9jay5hbWF6b25hd3MuY29t)'''$"]
 
-# Module names containing auth or token can make public Go checksums look like keys.
 [[allowlists]]
-description = "Go module checksums in the root dependency manifest"
+description = "Public Go module checksums for Temporal and SQLite"
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^go\.sum$''']
+paths = ['^go\.sum$']
 regexTarget = "line"
-regexes = ['''(?m)^\S+ v\S+ h1:[A-Za-z0-9+/]{43}=$''']
+regexes = [
+  '(?m)^cloud\.google\.com/go/auth v0\.20\.0 h1:kXTssoVb4azsVDoUiF8KvxAqrsQcQtB53DcSgta74CA=$',
+  '(?m)^cloud\.google\.com/go/auth/oauth2adapt v0\.2\.8 h1:keo8NaayQZ6wimpNSmW5OPc283g65QNIiLpZnkHRbnc=$',
+  '(?m)^github\.com/aws/aws-sdk-go-v2/credentials v1\.19\.15 h1:fyvgWTszojq8hEnMi8PPBTvZdTtEVmAVyo\+NFLHBhH4=$',
+  '(?m)^go\.temporal\.io/api v1\.63\.5 h1:c11\+kPYHkXXL3UiShPdbMD\+xtvqGsbTibUA9ypmiCa4=$',
+  '(?m)^golang\.org/x/oauth2 v0\.36\.0 h1:peZ/1z27fi9hUOFCAZaHyrpWG5lwe0RJEEEeH0ThlIs=$',
+  '(?m)^google\.golang\.org/api v0\.276\.0 h1:nVArUtfLEihtW\+b0DdcqRGK1xoEm2\+ltAihyztq7MKY=$',
+  '(?m)^k8s\.io/api v0\.35\.4 h1:P7nFYKl5vo9AGUp1Z\+Pmd3p2tA7bX2wbFWCvDeRv988=$',
+  '(?m)^k8s\.io/apimachinery v0\.35\.4 h1:xtdom9RG7e\+yDp71uoXoJDWEE2eOiHgeO4GdBzwWpds=$',
+  '(?m)^modernc\.org/token v1\.1\.0 h1:Xl7Ap9dKaEs5kLoOQeQmPWevfnk/DM5qcLcYlA8ys6Y=$',
+]

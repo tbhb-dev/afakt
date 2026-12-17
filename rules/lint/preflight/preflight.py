@@ -470,7 +470,6 @@ async def prose() -> None:
     await run(*BAZEL_TEST, "//:vale_test", "//:rumdl_test", "//:cspell_test")
 
 
-
 async def pr_size(revisions: Revisions, checkout: Path) -> None:
     policy_base, _merge_base, head, ref = revisions
     base = policy_base
