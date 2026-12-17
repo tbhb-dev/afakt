@@ -316,9 +316,16 @@
     "@@afakt_rules_go+//:extensions.bzl%go_mod_proxy": {
       "general": {
         "bzlTransitiveDigest": "Nz/cOaG9F0kKJS7fkSjsr/dEUYzUnZIpC372ykKwYd4=",
-        "usagesDigest": "Ag69lS+z95YhvgtaWYmJov5A8lnYRHjD2aXrELjbYxs=",
+        "usagesDigest": "E0wwzkZbb/ttOUi/8Umg8/+a6CpBNCOBs6oDsgGixms=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
+          "go_mod_proxy": {
+            "repoRuleId": "@@afakt_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "attributes": {
+              "go_sum": "@@//:go.sum",
+              "proxy_url": "https://proxy.golang.org"
+            }
+          },
           "gomod_fixture_proxy": {
             "repoRuleId": "@@afakt_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
             "attributes": {

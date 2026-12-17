@@ -6,6 +6,7 @@ module(
     bazel_compatibility = [">=9.0.0"],
 )
 
+bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_go", version = "0.65.0")
 
 go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
@@ -187,10 +188,21 @@ go_deps.module(
     sum = "h1:a3C1ke2ohxFymNlb2HWAHjDeKCI90scRskErZkR0ezA=",
     version = "v1.20.0",
 )
-use_repo(go_deps, "com_fillmore_labs_errortype", "org_uber_go_nilaway")
+go_deps.module(
+    path = "go.temporal.io/sdk/contrib/tools/workflowcheck",
+    sum = "h1:1N1RhjiV2X7Xj3pStoJEjaBJpUA0puV4iVMxaY5L+0M=",
+    version = "v0.7.0",
+)
+go_deps.module(
+    indirect = True,
+    path = "gopkg.in/yaml.v2",
+    sum = "h1:D8xgwECY7CYvx+Y2n4sBz93Jn9JRvxdiyyo8CTfuKaY=",
+    version = "v2.4.0",
+)
+use_repo(go_deps, "com_fillmore_labs_errortype", "com_github_pelletier_go_toml_v2", "io_temporal_go_sdk_contrib_tools_workflowcheck", "org_modernc_sqlite", "org_uber_go_nilaway")
 
 tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
-use_repo(tools, "afakt_rules_vale")
+use_repo(tools, "afakt_rules_cog", "afakt_rules_vale")
 
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
@@ -246,3 +258,46 @@ bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
 typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
 typescript.deps(version_from = "//design:package.json")
 use_repo(typescript, "npm_typescript")
+
+# Match mise.lock for the hook checks.
+http_archive(
+    name = "prek_linux",
+    build_file_content = 'exports_files(["prek"])',
+    sha256 = "4b227c3b6c6d0cba663971b1e0ad5a9c10eae0cc40bf5690778201e08be5c9b5",
+    strip_prefix = "prek-x86_64-unknown-linux-gnu",
+    urls = ["https://github.com/j178/prek/releases/download/v0.6.1/prek-x86_64-unknown-linux-gnu.tar.gz"],
+)
+
+http_archive(
+    name = "ruff_linux",
+    build_file_content = 'exports_files(["ruff"])',
+    sha256 = "1dedddb9cf7cf14b1e15192a5b8fc916a0fcab9517ada3a1a861f9cbcdd3a3cf",
+    strip_prefix = "ruff-x86_64-unknown-linux-gnu",
+    urls = ["https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-x86_64-unknown-linux-gnu.tar.gz"],
+)
+
+http_archive(
+    name = "prek_mac",
+    build_file_content = 'exports_files(["prek"])',
+    sha256 = "eb5fbb30a3e66f0c574dc2aa2459151809a47c5263f9979f20a9a991036441e8",
+    strip_prefix = "prek-aarch64-apple-darwin",
+    urls = ["https://github.com/j178/prek/releases/download/v0.6.1/prek-aarch64-apple-darwin.tar.gz"],
+)
+
+http_archive(
+    name = "ruff_mac",
+    build_file_content = 'exports_files(["ruff"])',
+    sha256 = "85eeaf4bebec0a151e030f923096612a2a4eb6b55c676a8842f407ad2fac5ccf",
+    strip_prefix = "ruff-aarch64-apple-darwin",
+    urls = ["https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-aarch64-apple-darwin.tar.gz"],
+)
+
+go_tools = use_extension("@afakt_rules_go//private:tools.bzl", "tools")
+use_repo(go_tools, "afakt_rules_go_arch_lint")
+
+go_mod_proxy = use_extension("@afakt_rules_go//:extensions.bzl", "go_mod_proxy")
+go_mod_proxy.from_file(
+    name = "go_mod_proxy",
+    go_sum = "//:go.sum",
+)
+use_repo(go_mod_proxy, "go_mod_proxy")

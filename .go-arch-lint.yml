@@ -2,15 +2,134 @@
 # Copyright Tony Burns
 
 ---
-# Import contracts for Go packages in this repository.
 version: 3
 
 allow:
   depOnAnyVendor: false
-  deepScan: false
+  deepScan: false  # The Bazel test parses imports without invoking Go.
 
 components:
-  afakt: {in: cmd/afakt}
+  cmd_afakt: {in: cmd/afakt}
+  cmd_guest: {in: cmd/afakt-guest-init}
+  domain: {in: internal/domain/**}  # one component: domain packages may import each other
+  app: {in: internal/app/**}
+  workflow: {in: internal/workflow}
+  activities: {in: internal/workflow/activities}
+  config: {in: internal/config}
+  # inbound adapters, one each
+  in_httpapi: {in: internal/adapter/inbound/httpapi/**}
+  in_webhook: {in: internal/adapter/inbound/webhook/**}
+  in_otlp: {in: internal/adapter/inbound/otlp/**}
+  in_cli: {in: internal/adapter/inbound/cli/**}
+  # outbound adapters, one each
+  out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
+  out_sqlite: {in: internal/adapter/outbound/store/sqlite/**}
+  out_postgres: {in: internal/adapter/outbound/store/postgres/**}
+  out_storetest: {in: internal/adapter/outbound/store/storetest/**}
+  out_secretstore: {in: internal/adapter/outbound/secretstore/**}
+  out_llmauth: {in: internal/adapter/outbound/llmauth/**}
+  out_acp: {in: internal/adapter/outbound/acp/**}
+  out_nats: {in: internal/adapter/outbound/nats/**}
+  out_oci: {in: internal/adapter/outbound/oci/**}
+  out_cedar: {in: internal/adapter/outbound/cedar/**}
+  out_egress: {in: internal/adapter/outbound/egress/**}
+  out_sandbox: {in: internal/adapter/outbound/sandbox/**}
+  out_cow: {in: internal/adapter/outbound/cow/**}
+  out_netstack: {in: internal/adapter/outbound/netstack/**}
+  out_git: {in: internal/adapter/outbound/git/**}
+  out_github: {in: internal/adapter/outbound/github/**}
+  # support, one each
+  s_errs: {in: internal/support/errs}
+  s_files: {in: internal/support/files}
+  s_process: {in: internal/support/process}
+  s_telemetry: {in: internal/support/telemetry}
+  s_output: {in: internal/support/output}
+  s_testkit: {in: internal/support/testkit}
+  s_tlsutil: {in: internal/support/tlsutil}
+  s_muxconn: {in: internal/support/muxconn}
+  # guest
+  guest: {in: internal/guest/**}
+  # composition roots
+  boot_server: {in: internal/bootstrap/server}
+  boot_worker: {in: internal/bootstrap/worker}
+  boot_cli: {in: internal/bootstrap/cli}
+
+
+vendors:
+  temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
+  temporal_server: {in: go.temporal.io/server/**}
+  grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
+  otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
+  yamux: {in: github.com/hashicorp/yamux}
+  vsock: {in: github.com/mdlayher/vsock}
+  gvisor: {in: gvisor.dev/gvisor/**}
+  hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
+  sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
+  pgx: {in: github.com/jackc/pgx/v5/**}
+  nats: {in: [github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
+  oras: {in: oras.land/oras-go/v2/**}
+  cedar: {in: github.com/cedar-policy/cedar-go/**}
+  netlink: {in: github.com/vishvananda/netlink/**}
+  xsys: {in: golang.org/x/sys/**}
+  toml: {in: github.com/pelletier/go-toml/v2}
+  testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
-  afakt: {anyProjectDeps: true}
+  domain: {mayDependOn: [domain]}
+  app: {mayDependOn: [domain, app]}
+  workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
+  activities: {mayDependOn: [domain, app, activities, s_telemetry], canUse: [temporal_sdk]}
+  config: {mayDependOn: [domain, config], canUse: [toml]}
+
+  in_httpapi: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
+  in_webhook: {mayDependOn: [s_errs, domain]}
+  in_otlp: {mayDependOn: [s_errs, domain, s_telemetry], canUse: [grpc, otel]}
+  in_cli: {mayDependOn: [s_errs, domain, config, s_output]}
+
+  out_temporalserver: {mayDependOn: [s_errs, domain, s_process], canUse: [temporal_server]}
+  out_sqlite: {mayDependOn: [s_errs, domain, out_sqlite, out_storetest, s_files], canUse: [sqlite]}
+  out_postgres: {mayDependOn: [s_errs, domain], canUse: [pgx]}
+  out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
+  out_secretstore: {mayDependOn: [s_errs, domain, s_files], canUse: [xsys]}
+  out_llmauth: {mayDependOn: [s_errs, domain, s_files, s_process, s_tlsutil]}
+  out_acp: {mayDependOn: [s_errs, domain, s_muxconn]}
+  out_nats: {mayDependOn: [s_errs, domain], canUse: [nats]}
+  out_oci: {mayDependOn: [s_errs, domain, s_files], canUse: [oras]}
+  out_cedar: {mayDependOn: [s_errs, domain], canUse: [cedar]}
+  out_egress: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
+  out_sandbox: {mayDependOn: [s_errs, domain, s_process, s_muxconn], canUse: [hcsshim, vsock, xsys]}
+  out_cow: {mayDependOn: [s_errs, domain], canUse: [xsys]}
+  out_netstack: {mayDependOn: [s_errs, domain, s_muxconn], canUse: [gvisor, yamux]}
+  out_git: {mayDependOn: [s_errs, domain, s_muxconn, s_process]}
+  out_github: {mayDependOn: [s_errs, domain]}
+
+  s_errs: {mayDependOn: [s_errs]}
+  s_files: {mayDependOn: [s_errs, s_files]}
+  s_process: {mayDependOn: [s_errs, s_process], canUse: [otel, xsys]}
+  s_telemetry: {mayDependOn: [s_errs, s_telemetry], canUse: [otel]}
+  s_output: {mayDependOn: [s_errs, s_output]}
+  s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
+  s_tlsutil: {mayDependOn: [s_errs, s_tlsutil, s_files]}
+  s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
+
+  guest:
+    mayDependOn: [s_errs, domain, guest, s_files, s_process, s_muxconn]
+    canUse: [grpc, netlink, xsys, yamux, vsock]
+
+  cmd_guest: {mayDependOn: [s_errs, guest]}
+  cmd_afakt: {mayDependOn: [s_errs, boot_server, boot_worker, boot_cli, in_cli, config]}
+
+  boot_server:
+    anyProjectDeps: false
+    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp,
+                  out_temporalserver, out_sqlite, out_postgres, out_secretstore, out_llmauth, out_acp,
+                  out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
+                  s_telemetry, s_tlsutil]
+    canUse: [temporal_sdk]
+  boot_worker:
+    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_sandbox, out_cow, out_netstack,
+                  out_git, out_oci,
+                  s_telemetry, s_process, s_muxconn]
+    canUse: [temporal_sdk]
+  boot_cli:
+    mayDependOn: [s_errs, domain, app, config, in_cli, out_llmauth, out_secretstore, s_output, s_tlsutil]

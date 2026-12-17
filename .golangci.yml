@@ -51,12 +51,29 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: "^time\\.Now$"
+          msg: "Pass the clock into domain code"
     depguard:
       rules:
+        "domain":
+          files: ["**/internal/domain/**/*.go"]
+          deny:
+            - pkg: net/http
+            - pkg: database/sql
+            - pkg: os$
+            - pkg: os/exec
+        "all files":
+          deny:
+            - pkg: go.tbhb.dev/tbhbdev
+            - pkg: github.com/tbhb-dev/tbhbdev
         "non-test files":
           files:
             - "!$test"
           deny:
+            - pkg: go.tbhb.dev/afakt/internal/support/testkit
             - pkg: math/rand$
               desc: "Use math/rand/v2 instead"
         "non-main files":
@@ -65,3 +82,8 @@ linters:
           deny:
             - pkg: log$
               desc: "Use log/slog instead"
+  exclusions:
+    rules:
+      - path-except: '(^|/)internal/domain/'
+        linters: [forbidigo]
+        text: 'Pass the clock into domain code'

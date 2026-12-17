@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+exports_files(
+    ["migrations/001_events.sql"],
+    visibility = ["//:__pkg__"],
+)
+
+go_library(
+    name = "sqlite",
+    srcs = [
+        "doc.go",
+        "migration.go",
+        "store.go",
+    ],
+    embedsrcs = ["migrations/001_events.sql"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
+    visibility = ["//:__subpackages__"],
+    deps = ["@org_modernc_sqlite//:go_default_library"],
+)
+
+go_test(
+    name = "sqlite_test",
+    srcs = ["store_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":sqlite",
+        "//internal/adapter/outbound/store/storetest",
+    ],
+)

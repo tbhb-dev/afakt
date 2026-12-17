@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_test")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 
 package(default_visibility = ["//:__pkg__"])
 
@@ -10,15 +10,36 @@ repo_files()
 
 go_binary(
     name = "afakt",
-    srcs = ["main.go"],
+    embed = [":afakt_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
+    pure = "on",
 )
 
 go_test(
     name = "afakt_test",
+    srcs = ["main_test.go"],
+    data = [":afakt"],
+    embed = [":afakt_lib"],
+    env = {"AFAKT_TEST_BINARY": "$(rootpath :afakt)"},
+    importpath = "go.tbhb.dev/afakt/cmd/afakt",
+    rundir = ".",
+    deps = [
+        "//internal/bootstrap/cli",
+        "//internal/bootstrap/server",
+        "//internal/bootstrap/worker",
+    ],
+)
+
+go_library(
+    name = "afakt_lib",
     srcs = [
+        "doc.go",
         "main.go",
-        "main_test.go",
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
+    deps = [
+        "//internal/bootstrap/cli",
+        "//internal/bootstrap/server",
+        "//internal/bootstrap/worker",
+    ],
 )

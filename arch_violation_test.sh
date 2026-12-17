@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+set -euo pipefail
+tool="$PWD/$1"
+cp -RL cmd internal "$TEST_TMPDIR/"
+cp go.mod .go-arch-lint.yml "$TEST_TMPDIR/"
+cd "$TEST_TMPDIR"
+"$tool" check --output-color=false
+echo "package work" >internal/domain/work/violation.go
+echo 'import _ "go.tbhb.dev/afakt/internal/support/errs"' >>internal/domain/work/violation.go
+if "$tool" check --output-color=false >result 2>&1; then
+  echo "domain imported support without a violation" >&2
+  exit 1
+fi
+cat result
+grep -q "Component domain shouldn't depend on go.tbhb.dev/afakt/internal/support/errs" result

@@ -4,7 +4,9 @@
 ignore_directories([
     ".git",
     ".worktrees",
+    ".ruff_cache",
     ".rumdl_cache",
+    ".ryl_cache",
     ".bazel-*",
     "bazel-*",
     "rules",

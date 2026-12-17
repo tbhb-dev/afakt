@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
@@ -53,18 +53,72 @@ repo_layout_test(
         "cmd",
         "design",
         "docs",
+        "internal",
         "rules",
         "third_party",
     ],
 )
 
+GO_TARGETS = [
+    "//cmd/afakt:afakt_test",
+    "//cmd/afakt-guest-init",
+    "//internal/adapter/inbound/cli",
+    "//internal/adapter/inbound/httpapi",
+    "//internal/adapter/inbound/otlp",
+    "//internal/adapter/inbound/webhook",
+    "//internal/adapter/outbound/acp",
+    "//internal/adapter/outbound/cedar",
+    "//internal/adapter/outbound/cow",
+    "//internal/adapter/outbound/egress",
+    "//internal/adapter/outbound/git",
+    "//internal/adapter/outbound/github",
+    "//internal/adapter/outbound/llmauth",
+    "//internal/adapter/outbound/nats",
+    "//internal/adapter/outbound/netstack",
+    "//internal/adapter/outbound/oci",
+    "//internal/adapter/outbound/sandbox",
+    "//internal/adapter/outbound/secretstore",
+    "//internal/adapter/outbound/store/postgres",
+    "//internal/adapter/outbound/store/sqlite:sqlite_test",
+    "//internal/adapter/outbound/store/storetest",
+    "//internal/adapter/outbound/temporalserver",
+    "//internal/app",
+    "//internal/bootstrap/cli",
+    "//internal/bootstrap/server",
+    "//internal/bootstrap/worker",
+    "//internal/config:config_test",
+    "//internal/domain/execution",
+    "//internal/domain/llm",
+    "//internal/domain/policy",
+    "//internal/domain/port",
+    "//internal/domain/session",
+    "//internal/domain/telemetry",
+    "//internal/domain/work",
+    "//internal/domain/workspace",
+    "//internal/guest/pid1",
+    "//internal/guest/rpc",
+    "//internal/guest/runtime",
+    "//internal/guest/tun",
+    "//internal/guest/workspace",
+    "//internal/support/errs",
+    "//internal/support/files",
+    "//internal/support/muxconn",
+    "//internal/support/output",
+    "//internal/support/process",
+    "//internal/support/telemetry",
+    "//internal/support/testkit",
+    "//internal/support/tlsutil",
+    "//internal/workflow",
+    "//internal/workflow/activities",
+]
+
 go_fix_test(
     name = "go_fix_test",
-    srcs = [
-        "//cmd/afakt",
-        "//cmd/afakt:afakt_test",
-    ],
+    srcs = GO_TARGETS,
+    data = ["//internal/adapter/outbound/store/sqlite:migrations/001_events.sql"],
     go_mod = "go.mod",
+    go_sum = "go.sum",
+    proxy = "@go_mod_proxy//:proxy",
 )
 
 actionlint_test(
@@ -97,6 +151,11 @@ editorconfig_checker_test(
     name = "editorconfig_checker_test",
     srcs = [":all_files"],
     config = ".editorconfig-checker.json",
+)
+
+gitleaks_history(
+    name = "gitleaks_history",
+    config = ".gitleaks.toml",
 )
 
 gitleaks_test(
@@ -262,26 +321,22 @@ nogo(
     visibility = ["//visibility:public"],
     deps = [
         "@com_fillmore_labs_errortype//analyzer",
+        "@io_temporal_go_sdk_contrib_tools_workflowcheck//analyzer",
         "@org_uber_go_nilaway//:nilaway",
     ],
 )
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
-    srcs = [
-        "//cmd/afakt",
-        "//cmd/afakt:afakt_test",
-    ],
+    srcs = GO_TARGETS,
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
 )
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    srcs = [
-        "//cmd/afakt",
-        "//cmd/afakt:afakt_test",
-    ],
+    srcs = GO_TARGETS,
+    expect_linted = [":repo_files"],
 )
 
 VALE_PACKAGES = {
@@ -334,3 +389,68 @@ aspect_gazelle(
 )
 
 gazelle(name = "gazelle_go")
+
+# Signing requires a fresh OIDC token and the runner's native trust store.
+sh_test(
+    name = "signature_test",
+    size = "large",
+    timeout = "eternal",
+    srcs = [".github/sign.sh"],
+    args = ["$(rootpath //cmd/afakt)"],
+    data = ["//cmd/afakt"],
+    tags = [
+        "local",
+        "manual",
+        "no-cache",
+        "requires-network",
+    ],
+)
+
+HOOK_TOOLS = select({
+    "@platforms//os:macos": [
+        "@prek_mac//:prek",
+        "@ruff_mac//:ruff",
+    ],
+    "//conditions:default": [
+        "@prek_linux//:prek",
+        "@ruff_linux//:ruff",
+    ],
+})
+
+sh_test(
+    name = "hooks_test",
+    srcs = [".github/hooks.sh"],
+    args = [
+        "$(rootpath @afakt_rules_cog//:cog)",
+        "$(rootpath @afakt_rules//lint/private:gitleaks)",
+    ] + select({
+        "@platforms//os:macos": [
+            "$(rootpath @prek_mac//:prek)",
+            "$(rootpath @ruff_mac//:ruff)",
+        ],
+        "//conditions:default": [
+            "$(rootpath @prek_linux//:prek)",
+            "$(rootpath @ruff_linux//:ruff)",
+        ],
+    }),
+    data = [
+        "@afakt_rules//lint/private:gitleaks",
+        "@afakt_rules_cog//:cog",
+    ] + HOOK_TOOLS,
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+sh_test(
+    name = "arch_violation_test",
+    srcs = ["arch_violation_test.sh"],
+    args = ["$(rootpath @afakt_rules_go_arch_lint//:go-arch-lint)"],
+    data = [
+        ".go-arch-lint.yml",
+        "go.mod",
+        ":repo_files",
+        "@afakt_rules_go_arch_lint//:go-arch-lint",
+    ],
+)
