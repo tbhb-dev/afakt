@@ -11,12 +11,15 @@ go_library(
     srcs = [
         "doc.go",
         "run.go",
+        "store.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/outbound/nats",
+        "//internal/adapter/outbound/store/sqlite",
         "//internal/config",
+        "//internal/domain/port",
     ],
 )

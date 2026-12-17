@@ -15,6 +15,11 @@ import (
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	err := checkStore(ctx)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
 	bus, err := nats.Start()
 	if err != nil {
 		return fmt.Errorf("start event bus: %w", err)

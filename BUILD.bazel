@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
@@ -77,7 +77,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/sandbox",
     "//internal/adapter/outbound/secretstore",
     "//internal/adapter/outbound/store/postgres",
-    "//internal/adapter/outbound/store/sqlite",
+    "//internal/adapter/outbound/store/sqlite:sqlite_test",
     "//internal/adapter/outbound/store/storetest",
     "//internal/adapter/outbound/temporalserver",
     "//internal/app",
@@ -113,6 +113,7 @@ GO_TARGETS = [
 go_fix_test(
     name = "go_fix_test",
     srcs = GO_TARGETS,
+    data = ["//internal/adapter/outbound/store/sqlite:migrations/001_events.sql"],
     go_mod = "go.mod",
     go_sum = "go.sum",
     proxy = "@go_mod_proxy//:proxy",
@@ -148,6 +149,11 @@ editorconfig_checker_test(
     name = "editorconfig_checker_test",
     srcs = [":all_files"],
     config = ".editorconfig-checker.json",
+)
+
+gitleaks_history(
+    name = "gitleaks_history",
+    config = ".gitleaks.toml",
 )
 
 gitleaks_test(
@@ -368,6 +374,59 @@ cspell_test(
 reuse_test(
     name = "reuse_test",
     srcs = [":all_files"],
+)
+
+# Signing requires a fresh OIDC token and the runner's native trust store.
+sh_test(
+    name = "signature_test",
+    size = "large",
+    timeout = "eternal",
+    srcs = [".github/sign.sh"],
+    args = ["$(rootpath //cmd/afakt)"],
+    data = ["//cmd/afakt"],
+    tags = [
+        "local",
+        "manual",
+        "no-cache",
+        "requires-network",
+    ],
+)
+
+HOOK_TOOLS = select({
+    "@platforms//os:macos": [
+        "@prek_mac//:prek",
+        "@ruff_mac//:ruff",
+    ],
+    "//conditions:default": [
+        "@prek_linux//:prek",
+        "@ruff_linux//:ruff",
+    ],
+})
+
+sh_test(
+    name = "hooks_test",
+    srcs = [".github/hooks.sh"],
+    args = [
+        "$(rootpath @afakt_rules_cog//:cog)",
+        "$(rootpath @afakt_rules//lint/private:gitleaks)",
+    ] + select({
+        "@platforms//os:macos": [
+            "$(rootpath @prek_mac//:prek)",
+            "$(rootpath @ruff_mac//:ruff)",
+        ],
+        "//conditions:default": [
+            "$(rootpath @prek_linux//:prek)",
+            "$(rootpath @ruff_linux//:ruff)",
+        ],
+    }),
+    data = [
+        "@afakt_rules//lint/private:gitleaks",
+        "@afakt_rules_cog//:cog",
+    ] + HOOK_TOOLS,
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
 )
 
 sh_test(

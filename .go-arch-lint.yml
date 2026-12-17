@@ -64,7 +64,7 @@ vendors:
   vsock: {in: github.com/mdlayher/vsock}
   gvisor: {in: gvisor.dev/gvisor/**}
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
-  sqlite: {in: modernc.org/sqlite/**}
+  sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: github.com/jackc/pgx/v5/**}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oras: {in: oras.land/oras-go/v2/**}
@@ -87,7 +87,7 @@ deps:
   in_cli: {mayDependOn: [s_errs, domain, config, s_output]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain, s_process], canUse: [temporal_server]}
-  out_sqlite: {mayDependOn: [s_errs, domain, s_files], canUse: [sqlite]}
+  out_sqlite: {mayDependOn: [s_errs, domain, out_sqlite, out_storetest, s_files], canUse: [sqlite]}
   out_postgres: {mayDependOn: [s_errs, domain], canUse: [pgx]}
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
   out_secretstore: {mayDependOn: [s_errs, domain, s_files], canUse: [xsys]}
