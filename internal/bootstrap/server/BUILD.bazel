@@ -39,6 +39,7 @@ go_test(
     name = "server_test",
     srcs = [
         "agents_internal_test.go",
+        "listeners_internal_test.go",
         "temporal_internal_test.go",
     ],
     data = glob(["testdata/**"]),
@@ -47,6 +48,7 @@ go_test(
     deps = [
         "//internal/adapter/outbound/sandbox/sandboxtest",
         "//internal/adapter/outbound/store/sqlite",
+        "//internal/config",
         "//internal/domain/execution",
         "//internal/domain/llm",
         "//internal/domain/sandbox",
