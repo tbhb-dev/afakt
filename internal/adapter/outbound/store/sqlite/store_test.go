@@ -16,7 +16,9 @@ func TestStore(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "events.db")
-	storetest.Run(t, openStore(t, path))
+	store := openStore(t, path)
+	storetest.Run(t, store)
+	storetest.Agents(t, store)
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {
