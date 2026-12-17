@@ -8,7 +8,7 @@ import { Ajv2020 } from "ajv/dist/2020.js"
 import formats from "ajv-formats"
 import fields from "@fields/fields.mjs"
 import schema from "@fields/schema.json"
-import { generateId } from "@afakt/links"
+import { generateId } from "@afakt/starlight-links"
 import { withDiagrams } from "@afakt/starlight-d2/loader"
 
 const validate = formats(new Ajv2020({ strict: false })).compile(schema)

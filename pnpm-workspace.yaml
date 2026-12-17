@@ -1,7 +1,8 @@
 packages:
   - design
   - design/packages/starlight-d2
+  - design/packages/starlight-frontmatter
+  - design/packages/starlight-links
   - docs
-  - docs/plugins/*
 
 allowBuilds: {}

@@ -126,17 +126,21 @@ importers:
         specifier: 0.35.6
         version: 0.35.6(@types/node@26.6.12)
 
+  design/packages/starlight-frontmatter: {}
+
+  design/packages/starlight-links: {}
+
   docs:
     dependencies:
-      '@afakt/frontmatter':
-        specifier: workspace:*
-        version: link:plugins/frontmatter
-      '@afakt/links':
-        specifier: workspace:*
-        version: link:plugins/links
       '@afakt/starlight-d2':
         specifier: workspace:*
         version: link:../design/packages/starlight-d2
+      '@afakt/starlight-frontmatter':
+        specifier: workspace:*
+        version: link:../design/packages/starlight-frontmatter
+      '@afakt/starlight-links':
+        specifier: workspace:*
+        version: link:../design/packages/starlight-links
       '@astrojs/markdown-remark':
         specifier: 7.4.0
         version: 7.4.0
@@ -161,10 +165,6 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
-
-  docs/plugins/frontmatter: {}
-
-  docs/plugins/links: {}
 
 packages:
 
