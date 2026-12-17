@@ -16,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/otlp"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/config"
@@ -29,6 +30,16 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("%w", err)
 	}
 
+	stopLink, err := startLink(ctx, log)
+	if err != nil {
+		return fmt.Errorf("start link: %w", err)
+	}
+	defer stopLink()
+
+	return runServer(ctx, log, cfg)
+}
+
+func runServer(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	store, err := openStore(ctx)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
@@ -38,7 +49,10 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	srv := startTemporal()
 
-	registerAgents(srv, &activities.Agents{Store: store, Driver: nil, Leases: nil, Commands: nil})
+	registerAgents(
+		srv,
+		&activities.Agents{Store: store, VMProvider: nil, Leases: nil, Commands: nil},
+	)
 	defer srv.Stop()
 
 	bus, err := nats.Start()
@@ -106,4 +120,20 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	return serveAll(ctx, log, endpoints)
+}
+
+func startLink(ctx context.Context, log *slog.Logger) (func(), error) {
+	stub := os.Getenv("AFAKT_LINK_STUB")
+	if stub == "" {
+		return func() {}, nil
+	}
+
+	address, stop, err := egress.Start(ctx, log, stub)
+	if err != nil {
+		return nil, fmt.Errorf("egress: %w", err)
+	}
+
+	log.InfoContext(ctx, "worker link listening", "address", address)
+
+	return stop, nil
 }

@@ -3,7 +3,7 @@ import { AlertDialog } from './AlertDialog'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  title: 'Components/Alert Dialog',
+  title: 'Components/Alert dialog',
   tags: ['autodocs'],
   component: AlertDialog,
   parameters: {

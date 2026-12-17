@@ -16,8 +16,7 @@ type: Architecture Overview
 
 | Item | Risk or debt | Handling |
 | --- | --- | --- |
-| No VM driver | Launches can't run real guests until a driver implements `port.SandboxDriver`. | The macOS Virtualization.framework driver is next. |
-| Sandbox and workload names | Main uses `sandbox` for the layers the domain now calls a workload, and `SandboxDriver` for the VM provider port. | One mechanical rename to `workload` and `VMProvider`. |
+| No VM provider | Launches can't run real guests until a provider implements `port.VMProvider`. | The macOS Virtualization.framework provider will use the separate `cmd/afakt-workload` host supervisor. |
 | No authentication | The API has no sign-in. | Every listener binds only to loopback until sign-in is designed. |
 | In-memory store | The server forgets everything on restart. | Postgres has the same schema and passes the same tests. Wiring it in is pending. |
 | Embedded Temporal | The development server isn't meant for shared use. | A shared deployment points at an external Temporal service. |

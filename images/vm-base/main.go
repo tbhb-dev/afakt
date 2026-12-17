@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
@@ -169,7 +169,7 @@ func (host worker) call(operation string, req rpc.Request, input string) string 
 			panic(operation + ": " + string(frame.Data))
 		case "archive":
 			if int64(archive.Len()+len(frame.Data)) > req.Limit {
-				panic(sandbox.ErrArchiveTooLarge)
+				panic(workload.ErrArchiveTooLarge)
 			}
 
 			archive.Write(frame.Data)
@@ -306,7 +306,7 @@ func (host worker) verifyUser() {
 		var signal rpc.Request
 
 		signal.ID = "sleep"
-		signal.Signal = sandbox.Terminate
+		signal.Signal = workload.Terminate
 		host.call("Signal", signal, "")
 	}()
 
@@ -327,7 +327,7 @@ func (host worker) extract() {
 	defer func() { _ = small.Close() }()
 
 	frame := must(rpc.Read(small))
-	if frame.Kind != "error" || string(frame.Data) != sandbox.ErrArchiveTooLarge.Error() {
+	if frame.Kind != "error" || string(frame.Data) != workload.ErrArchiveTooLarge.Error() {
 		panic("archive limit")
 	}
 }

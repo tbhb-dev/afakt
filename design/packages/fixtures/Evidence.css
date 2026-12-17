@@ -88,7 +88,7 @@
     display: none;
   }
 }
-.evidence .metro .reticle:has(> .route-stop:focus-visible)::after {
+.evidence .line-overview .reticle:has(> .route-stop:focus-visible)::after {
   inset: 0;
 }
 .evidence time {

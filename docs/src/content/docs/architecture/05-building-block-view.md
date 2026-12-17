@@ -36,17 +36,17 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 
 | Layer | Packages | Contents |
 | --- | --- | --- |
-| Domain | `internal/domain/*` | `sandbox` (sandbox, spec, lease, egress mode), `execution` (launch request, launch, workload), `llm` (credential profile, capacity window) and `port` (the interfaces adapters implement). |
-| Application | `internal/app/sandbox` | `Session`: create, exec, start, signal, checkpoint, extend and terminate a sandbox, enforce lease deadlines and authorize port forwards. |
+| Domain | `internal/domain/*` | `workload` (workload, spec, lease, egress mode), `execution` (launch request, launch, workload), `llm` (credential profile, capacity window) and `port` (the interfaces adapters implement). |
+| Application | `internal/app/workload` | `Session`: create, exec, start, signal, checkpoint, extend and terminate a workload, enforce lease deadlines and authorize port forwards. |
 | Workflows | `internal/workflow`, `internal/workflow/activities` | `AgentDispatcher`, `AgentLauncher` and `WorkloadRelease`, and the `Agents` activities from `QueueLaunch` to `ReleaseWorkload`. |
 | Inbound adapters | `internal/adapter/inbound/*` | `httpapi`, `webhook` and `otlp`. `cli` is a placeholder. |
-| Outbound adapters | `internal/adapter/outbound/*` | `store`, `nats`, `oci` and `temporalserver` are built. `sandbox` (the VM driver), `egress`, `netstack`, `cow`, `git`, `github`, `acp`, `cedar`, `llmauth` and `secretstore` are placeholders. |
+| Outbound adapters | `internal/adapter/outbound/*` | `store`, `nats`, `oci` and `temporalserver` are built. `vmprovider` (the VM provider), `egress`, `netstack`, `cow`, `git`, `github`, `acp`, `cedar`, `llmauth` and `secretstore` are placeholders. |
 | Support | `internal/support/*` | Placeholders for shared helpers. |
 
 `.go-arch-lint.yml` declares each package as a component and checks the allowed dependencies between them.
 
 ## Not built yet
 
-- A VM driver behind `port.SandboxDriver`. `internal/adapter/outbound/sandbox/sandboxtest` holds its contract tests and a process-based fake.
+- A VM provider behind `port.VMProvider`. `internal/adapter/outbound/vmprovider/vmprovidertest` holds its contract tests and a process-based fake.
 - The command-line interface beyond `server` and `worker`.
 - The web UI application. `design/` holds its design system and Storybook.

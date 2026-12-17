@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/config"
+)
+
+// Capture the actual ephemeral ports without reserving and releasing a port.
+type listenerLog struct {
+	slog.Handler
+
+	addresses chan string
+}
+
+func (l listenerLog) Handle(_ context.Context, record slog.Record) error {
+	if record.Message == "listening" {
+		record.Attrs(func(attr slog.Attr) bool {
+			if attr.Key == "address" {
+				l.addresses <- attr.Value.String()
+			}
+
+			return true
+		})
+	}
+
+	return nil
+}
+
+func listenerConfig(host, socket string) config.Config {
+	return config.Config{
+		Port: 0, Source: "test",
+		Server: config.Server{
+			API: host, Socket: socket, Gateway: "", Preview: "",
+			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
+		},
+	}
+}
+
+func TestAPIListeners(t *testing.T) {
+	// Keep the socket path below the Unix address limit under Bazel.
+	t.Setenv("TMPDIR", "/tmp")
+	socket := filepath.Join(t.TempDir(), "api.sock")
+	checkListeners(t, listenerConfig("127.0.0.1", socket), 2)
+
+	_, err := os.Lstat(socket)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("socket after shutdown: %v, want file absent", err)
+	}
+}
+
+func TestAPIListenerIPv6(t *testing.T) {
+	t.Parallel()
+
+	var lc net.ListenConfig
+
+	listener, err := lc.Listen(t.Context(), "tcp6", "[::1]:0")
+	if err != nil {
+		t.Skipf("IPv6 loopback unavailable: %v", err)
+
+		return
+	}
+
+	err = listener.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkListeners(t, listenerConfig("::1", ""), 1)
+}
+
+func checkListeners(t *testing.T, cfg config.Config, count int) {
+	t.Helper()
+
+	err := cfg.Server.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+
+	addresses := make(chan string, count)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, log, cfg) }()
+
+	defer func() {
+		cancel()
+
+		err := <-done
+		if err != nil {
+			t.Errorf("shutdown: %v", err)
+		}
+	}()
+
+	seen := make(map[string]bool)
+
+	for range count {
+		select {
+		case address := <-addresses:
+			network := listenerNetwork(t, cfg.Server, address)
+			if seen[network] {
+				t.Fatalf("duplicate %s listener", network)
+			}
+
+			seen[network] = true
+			probeListener(ctx, t, network, address)
+		case <-ctx.Done():
+			t.Fatalf("waiting for listeners: %v", ctx.Err())
+		}
+	}
+}
+
+func listenerNetwork(t *testing.T, server config.Server, address string) string {
+	t.Helper()
+
+	if address == server.Socket {
+		return "unix"
+	}
+
+	host, _, err := net.SplitHostPort(address)
+	if err != nil || host != server.API {
+		t.Fatalf("unexpected API address %q", address)
+	}
+
+	return "tcp"
+}
+
+func probeListener(ctx context.Context, t *testing.T, network, address string) {
+	t.Helper()
+
+	var dialer net.Dialer
+
+	var transport http.Transport
+
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return dialer.DialContext(ctx, network, address)
+	}
+
+	defer transport.CloseIdleConnections()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost/healthz", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("probe %s: %v", address, err)
+
+		return
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("probe %s: %s", address, resp.Status)
+	}
+}
+
+func TestRunRefusesWildcard(t *testing.T) {
+	t.Parallel()
+
+	addresses := make(chan string, 1)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	err := Run(ctx, log, listenerConfig("0.0.0.0", ""))
+	if !errors.Is(err, config.ErrBind) {
+		t.Errorf("Run: %v, want ErrBind", err)
+	}
+
+	select {
+	case address := <-addresses:
+		t.Errorf("refused listener started on %s", address)
+	default:
+	}
+}

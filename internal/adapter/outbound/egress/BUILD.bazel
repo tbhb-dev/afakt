@@ -2,13 +2,27 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "egress",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "link.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/egress",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/support/muxconn"],
+)
+
+go_test(
+    name = "egress_test",
+    srcs = ["link_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":egress",
+        "//internal/support/muxconn",
+    ],
 )

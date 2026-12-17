@@ -21,7 +21,7 @@ design_project(
         "//design:node_modules/react",
         "//design/packages/fixtures",
         "//design/packages/ui/Charts",
-        "//design/packages/ui/Metro",
+        "//design/packages/ui/CountBadge",
         "//design/packages/ui/RangeIndicator",
         "//design/packages/ui/Sparkline",
         "//design/packages/ui/Time",

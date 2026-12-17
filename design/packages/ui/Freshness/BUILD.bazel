@@ -19,6 +19,6 @@ design_project(
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
         "//design/packages/fixtures",
-        "//design/packages/ui/Metro",
+        "//design/packages/ui/CountBadge",
     ],
 )

@@ -16,7 +16,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//internal/domain/sandbox",
+            "//internal/domain/workload",
             "//internal/guest/rpc",
             "//internal/guest/runtime",
             "//internal/guest/tun",
@@ -25,7 +25,7 @@ go_library(
             "@org_golang_x_sys//unix",
         ],
         "@rules_go//go/platform:linux": [
-            "//internal/domain/sandbox",
+            "//internal/domain/workload",
             "//internal/guest/rpc",
             "//internal/guest/runtime",
             "//internal/guest/tun",

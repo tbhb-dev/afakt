@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+js_binary(
+    name = "generator",
+    entry_point = "layout.mjs",
+)
+
+js_run_binary(
+    name = "generate",
+    srcs = [
+        "routes.ts",
+        "//design:node_modules/elkjs",
+    ],
+    outs = ["layout.json"],
+    chdir = "design/packages/ui/line-overview",
+    tool = ":generator",
+    visibility = ["//design:__subpackages__"],
+)
+
+design_project(
+    name = "line-overview",
+    srcs = [
+        "index.ts",
+        "layout.json",
+        "line-overview.tsx",
+        "primitives.tsx",
+        "routes.ts",
+    ],
+    assets = [
+        "line-overview.css",
+        "primitives.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/ui/CountBadge",
+        "//design/packages/ui/RecordText",
+        "//design/packages/ui/Time",
+    ],
+)
+
+design_project(
+    name = "line-overview_tests",
+    testonly = True,
+    srcs = [
+        "Network.stories.tsx",
+        "line-overview.stories.tsx",
+        "line-overview.test.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":line-overview",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/vitest",
+        "//design/packages/fixtures",
+        "//design/packages/ui/Charts",
+    ],
+)

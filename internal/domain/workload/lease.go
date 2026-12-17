@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workload
+
+// Lease tracks the lifetime of one workload.
+type Lease struct {
+	Generation uint64
+	ID         string
+	State      State
+}
+
+// State is a lease phase.
+type State string
+
+// Lease states in lifecycle order.
+const (
+	Requested     State = "requested"
+	Provisioning  State = "provisioning"
+	Running       State = "running"
+	Checkpointing State = "checkpointing"
+	Terminated    State = "terminated"
+)
+
+// Action requests a change of lease state.
+type Action string
+
+// Lease actions.
+const (
+	Provision  Action = "provision"
+	Booted     Action = "booted"
+	Checkpoint Action = "checkpoint"
+	Release    Action = "release"
+	BootFailed Action = "boot failed"
+	Expire     Action = "expire"
+	Revoke     Action = "revoke"
+	Crash      Action = "crash"
+)
+
+// InvalidTransitionError identifies a rejected action.
+type InvalidTransitionError struct {
+	From   State
+	Action Action
+}
+
+func (e InvalidTransitionError) Error() string {
+	return "cannot " + string(e.Action) + " from " + string(e.From)
+}
+
+// Transition returns the unchanged lease on rejection. Release can skip checkpointing.
+func (l Lease) Transition(action Action) (Lease, error) {
+	switch {
+	case l.State == Requested && action == Provision:
+		l.State = Provisioning
+	case l.State == Provisioning && action == Booted:
+		l.State = Running
+	case l.State == Running && action == Checkpoint:
+		l.State = Checkpointing
+	case l.ends(action):
+		l.State = Terminated
+	default:
+		return l, InvalidTransitionError{l.State, action}
+	}
+
+	return l, nil
+}
+
+func (s State) active() bool {
+	return s == Requested || s == Provisioning || s == Running || s == Checkpointing
+}
+
+func (l Lease) ends(action Action) bool {
+	return l.State == Provisioning && action == BootFailed ||
+		(l.State == Running || l.State == Checkpointing) && action == Release ||
+		l.State.active() && (action == Expire || action == Revoke || action == Crash)
+}

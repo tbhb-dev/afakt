@@ -22,6 +22,6 @@ design_project(
         "//design/packages/fixtures",
         "//design/packages/ui/AlarmBadge",
         "//design/packages/ui/Charts",
-        "//design/packages/ui/Metro",
+        "//design/packages/ui/CountBadge",
     ],
 )

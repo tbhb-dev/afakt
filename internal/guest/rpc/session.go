@@ -14,7 +14,7 @@ import (
 
 	"github.com/hashicorp/yamux"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -26,19 +26,19 @@ var errShutdown = errors.New("shutdown refused")
 
 // Request is the JSON payload of a versioned opening frame.
 type Request struct {
-	Command sandbox.Command `json:"command,omitzero"`
-	Image   string          `json:"image,omitempty"`
-	ID      string          `json:"id,omitempty"`
-	Ref     string          `json:"ref,omitempty"`
-	Relay   string          `json:"relay,omitempty"`
-	Root    bool            `json:"root,omitempty"`
-	TTY     bool            `json:"tty,omitempty"`
-	Docker  bool            `json:"docker,omitempty"`
-	Signal  sandbox.Signal  `json:"signal,omitempty"`
-	Port    uint16          `json:"port,omitempty"`
-	Unix    int64           `json:"unix,omitempty"`
-	Limit   int64           `json:"limit,omitempty"`
-	Offset  uint64          `json:"offset,omitempty"`
+	Command workload.Command `json:"command,omitzero"`
+	Image   string           `json:"image,omitempty"`
+	ID      string           `json:"id,omitempty"`
+	Ref     string           `json:"ref,omitempty"`
+	Relay   string           `json:"relay,omitempty"`
+	Root    bool             `json:"root,omitempty"`
+	TTY     bool             `json:"tty,omitempty"`
+	Docker  bool             `json:"docker,omitempty"`
+	Signal  workload.Signal  `json:"signal,omitempty"`
+	Port    uint16           `json:"port,omitempty"`
+	Unix    int64            `json:"unix,omitempty"`
+	Limit   int64            `json:"limit,omitempty"`
+	Offset  uint64           `json:"offset,omitempty"`
 }
 
 // Session multiplexes calls and reverse connections over one VM socket.
@@ -78,7 +78,7 @@ func operationTimeout(operation string) time.Duration {
 // Call opens a stream with the shorter of timeout and the operation limit.
 // The caller owns the stream.
 func (s Session) Call(operation string, req Request, timeout time.Duration) (net.Conn, error) {
-	payload, err := json.Marshal(req) //nolint:musttag // Command uses the shared sandbox schema.
+	payload, err := json.Marshal(req) //nolint:musttag // Command uses the shared workload schema.
 	if err != nil {
 		return nil, fmt.Errorf("marshal request: %w", err)
 	}

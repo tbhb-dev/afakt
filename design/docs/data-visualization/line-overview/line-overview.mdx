@@ -1,0 +1,36 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../packages/ui/line-overview/Network.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Line overview
+
+In the cockpit theme, use square stages with a status lamp. Draw a bold solid connector for a confirmed traversal, a thin solid connector for a possible move, and a dashed connector for an unconfirmed move. Mark the current stage with neutral ink.
+
+<Canvas of={Stories.DesignLanguage} />
+
+<Canvas of={Stories.Primitives} />
+
+<Canvas of={Stories.EmptyQueues} />
+
+<Canvas of={Stories.MovingRetry} />
+
+<Canvas of={Stories.Exit} />
+
+<Canvas of={Stories.StaleHandoff} />
+
+<Canvas of={Stories.SelectedBranch} />
+
+<Canvas of={Stories.KeyboardFocus} />
+
+<Canvas of={Stories.CompactFaults} />
+
+<Canvas of={Stories.PlanRoute} />
+
+<Canvas of={Stories.IncidentRoute} />
+
+<Canvas of={Stories.ChangeRoute} />
+
+## Cockpit example
+
+<Canvas of={Stories.Cockpit} story={{ inline: false, height: 900 }} />

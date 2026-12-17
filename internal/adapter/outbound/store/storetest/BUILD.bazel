@@ -19,6 +19,6 @@ go_library(
         "//internal/domain/execution",
         "//internal/domain/llm",
         "//internal/domain/port",
-        "//internal/domain/sandbox",
+        "//internal/domain/workload",
     ],
 )

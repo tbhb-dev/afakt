@@ -15,7 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Agents checks persistence and ordered outbox delivery against an empty store.
@@ -226,7 +226,7 @@ func exampleSpec() execution.LaunchSpec {
 		Outputs:      []string{"patch", "report"},
 		Image:        "image",
 		Timeout:      time.Hour,
-		Resources: sandbox.Resources{
+		Resources: workload.Resources{
 			VCPUs:       cores,
 			MemoryBytes: memory,
 			DiskBytes:   disk,

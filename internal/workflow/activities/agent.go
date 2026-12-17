@@ -14,10 +14,10 @@ import (
 
 	"go.temporal.io/sdk/activity"
 
-	"go.tbhb.dev/afakt/internal/app/sandbox"
+	"go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	model "go.tbhb.dev/afakt/internal/domain/sandbox"
+	model "go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // GuestCommands supplies trusted guest commands for a resolved launch spec.
@@ -29,16 +29,16 @@ type GuestCommands interface {
 
 // Agents owns admission and the live sessions of one embedded worker.
 type Agents struct {
-	Store    port.AgentStore
-	Driver   port.SandboxDriver
-	Leases   port.LeaseStore
-	Commands GuestCommands
+	Store      port.AgentStore
+	VMProvider port.VMProvider
+	Leases     port.LeaseStore
+	Commands   GuestCommands
 
 	mu       sync.Mutex
 	keys     map[string]string
 	requests map[string]string
 	slot     string
-	sessions map[string]*sandbox.Session
+	sessions map[string]*workload.Session
 }
 
 // QueueLaunch checks the resolved credential profile and claims the work key atomically.
@@ -51,7 +51,7 @@ func (a *Agents) QueueLaunch(ctx context.Context, requestID string) (execution.A
 	if a.keys == nil {
 		a.keys = make(map[string]string)
 		a.requests = make(map[string]string)
-		a.sessions = make(map[string]*sandbox.Session)
+		a.sessions = make(map[string]*workload.Session)
 	}
 
 	if existing := a.requests[requestID]; existing != "" {
@@ -130,7 +130,7 @@ func (a *Agents) ProvisionWorkload(
 		return launch, err
 	}
 
-	if a.Driver == nil {
+	if a.VMProvider == nil {
 		return launch, model.ErrUnsupported
 	}
 
@@ -159,13 +159,13 @@ func (a *Agents) ProvisionWorkload(
 		return launch, nil
 	}
 
-	var spec model.SandboxSpec
+	var spec model.WorkloadSpec
 
 	spec.ImageRef, spec.Resources, spec.Egress = launch.Spec.Image, launch.Spec.Resources, model.EgressDenied
 
-	var limits sandbox.Limits
+	var limits workload.Limits
 
-	session, err := sandbox.Create(ctx, a.Driver, a.Leases, launch.WorkloadID, 1, spec, limits)
+	session, err := workload.Create(ctx, a.VMProvider, a.Leases, launch.WorkloadID, 1, spec, limits)
 	if err != nil {
 		return launch, fmt.Errorf("boot workload: %w", err)
 	}
@@ -187,7 +187,7 @@ func (a *Agents) PrepareWorkspace(ctx context.Context, launchID string) error {
 	return execute(ctx, a.session(launch.WorkloadID), a.Commands.Prepare(launch.Spec))
 }
 
-func execute(ctx context.Context, session *sandbox.Session, cmd model.Command) error {
+func execute(ctx context.Context, session *workload.Session, cmd model.Command) error {
 	if session == nil {
 		return model.ErrStopped
 	}
@@ -288,7 +288,7 @@ func (a *Agents) Kill(ctx context.Context, launchID string) error {
 	return stop(a.session(launch.WorkloadID), launchID)
 }
 
-func stop(session *sandbox.Session, launchID string) error {
+func stop(session *workload.Session, launchID string) error {
 	if session == nil {
 		return nil
 	}
@@ -409,7 +409,7 @@ func (a *Agents) save(
 	return nil
 }
 
-func (a *Agents) session(workloadID string) *sandbox.Session {
+func (a *Agents) session(workloadID string) *workload.Session {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 

@@ -29,7 +29,7 @@ import { Values, neutral } from '../Charts/Charts'
 import { SbC33DatavizStatesSeries as s, SbC33DatavizStatesBins as bins } from '@afakt/fixtures'
 import { Sparkline } from '../Sparkline/Sparkline'
 import { RangeIndicator } from '../RangeIndicator/RangeIndicator'
-import { CountBadge } from '../Metro/primitives'
+import { CountBadge } from '../CountBadge'
 function Capacity({ total }: { total: number }) {
   const used = total ? 18 : 0
   return (

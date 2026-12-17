@@ -23,7 +23,7 @@ Main builds the skeleton of that system today:
 - `afakt server` serves the HTTP API, the GitHub webhook and the OTLP trace receiver, and hosts an embedded Temporal service, message bus, OCI registry and store.
 - `afakt worker` runs activities from a Temporal task queue.
 - `afakt-guest-init` is PID 1 inside a guest microVM and answers the host's control calls.
-- The agent launch workflows and the sandbox lease logic exist and are tested against a fake VM driver. No real VM driver is wired in yet.
+- The agent launch workflows and the workload lease logic exist and are tested against a fake VM provider. No real VM provider is wired in yet.
 
 ## Quality goals
 

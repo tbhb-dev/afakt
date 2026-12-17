@@ -23,9 +23,9 @@ The goals from [section 1](01-introduction-and-goals.md): isolation, durability,
 | Goal | Scenario | Check |
 | --- | --- | --- |
 | Isolation | A guest asks the host to relay to a non-loopback address. The guest init refuses with `errRelay`. | `configure` in `internal/guest/pid1/init_linux.go`. No test covers it yet. |
-| Isolation | A process in a sandbox opens a port. Nothing reaches it until `Session.Authorize` allows that port. | `TestExec` in `internal/bootstrap/worker/sandbox_test.go` |
+| Isolation | A process in a workload opens a port. Nothing reaches it until `Session.Authorize` allows that port. | `TestExec` in `internal/bootstrap/worker/workload_test.go` |
 | Durability | An operator kills a running launch. The launch ends `Cancelled` with reason `Killed`, and cleanup leaves its guest idle for the next launch. | `TestAgents` in `internal/bootstrap/server/agents_internal_test.go` |
 | Durability | A new build replays recorded histories of the launch workflows without nondeterminism errors. | `TestAgentReplay` in the same file |
 | Operability | A started `afakt` binary answers `/healthz`. | `cmd/afakt/main_test.go` |
 | Evolvability | A change makes a domain package import an adapter. The build fails. | `arch_violation_test.sh` and the go-arch-lint check |
-| Evolvability | A new store or VM driver behaves like the existing ones. | The `storetest` and `sandboxtest` contract suites |
+| Evolvability | A new store or VM provider behaves like the existing ones. | The `storetest` and `vmprovidertest` contract suites |
