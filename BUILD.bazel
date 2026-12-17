@@ -83,6 +83,7 @@ zizmor_test(
         ],
         allow_empty = True,
     ),
+    config = ".github/zizmor.yml",
     persona = "regular",
 )
 

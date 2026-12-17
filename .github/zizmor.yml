@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Every action must be pinned to a full commit SHA, not a tag or branch.
+# zizmor's default lets first-party actions use a ref pin; the wildcard here
+# removes that exemption.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": hash-pin
+  # Off until actionlint accepts GitHub's `$/` self-repository syntax
+  # (actionlint issue 711), which zizmor asks for in place of `./`; then
+  # bump actionlint and switch every local `uses:` to `$/`.
+  self-repository:
+    disable: true
