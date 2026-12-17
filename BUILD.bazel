@@ -54,7 +54,9 @@ repo_layout_test(
         "cmd",
         "design",
         "docs",
+        "images",
         "internal",
+        "proto",
         "rules",
         "third_party",
     ],
@@ -102,6 +104,7 @@ GO_TARGETS = [
     "//internal/domain/workspace",
     "//internal/guest/pid1",
     "//internal/guest/rpc",
+    "//internal/guest/rpc:rpc_test",
     "//internal/guest/runtime",
     "//internal/guest/tun",
     "//internal/guest/workspace",
@@ -365,7 +368,7 @@ go_arch_lint_test(
 golangci_lint_test(
     name = "golangci_lint_test",
     # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
-    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"],
+    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"],
     expect_linted = [":repo_files"],
 )
 

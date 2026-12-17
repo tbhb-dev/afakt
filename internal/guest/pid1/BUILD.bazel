@@ -8,7 +8,31 @@ repo_files()
 
 go_library(
     name = "pid1",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "init_linux.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/guest/pid1",
     visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/domain/sandbox",
+            "//internal/guest/rpc",
+            "//internal/guest/runtime",
+            "//internal/guest/tun",
+            "//internal/guest/workspace",
+            "@com_github_mdlayher_vsock//:vsock",
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/domain/sandbox",
+            "//internal/guest/rpc",
+            "//internal/guest/runtime",
+            "//internal/guest/tun",
+            "//internal/guest/workspace",
+            "@com_github_mdlayher_vsock//:vsock",
+            "@org_golang_x_sys//unix",
+        ],
+        "//conditions:default": [],
+    }),
 )

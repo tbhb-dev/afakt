@@ -60,6 +60,7 @@ vendors:
   temporal_server: {in: go.temporal.io/server/**}
   grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
+  pty: {in: github.com/creack/pty}
   yamux: {in: github.com/hashicorp/yamux}
   vsock: {in: github.com/mdlayher/vsock}
   gvisor: {in: gvisor.dev/gvisor/**}
@@ -120,7 +121,7 @@ deps:
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_files, s_process, s_muxconn]
-    canUse: [grpc, netlink, xsys, yamux, vsock]
+    canUse: [grpc, netlink, xsys, yamux, vsock, pty]
 
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_afakt: {mayDependOn: [s_errs, boot_server, boot_worker, boot_cli, in_cli, config]}

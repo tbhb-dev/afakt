@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package pid1
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/mdlayher/vsock"
+	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/guest/rpc"
+	"go.tbhb.dev/afakt/internal/guest/runtime"
+	"go.tbhb.dev/afakt/internal/guest/tun"
+	"go.tbhb.dev/afakt/internal/guest/workspace"
+)
+
+const (
+	hostCID        = 2
+	controlPort    = 29173
+	retryDelay     = 100 * time.Millisecond
+	reconnectLimit = 30 * time.Second
+	chunk          = 32768
+	scanSize       = 1 << 20
+	maxArchive     = 64 << 20
+)
+
+var (
+	errRelay   = errors.New("relay requires loopback")
+	errScratch = errors.New("scratch is not blank")
+)
+
+type guest struct {
+	setup   sync.Mutex
+	docker  bool
+	session atomic.Pointer[rpc.Session]
+	relay   net.Listener
+}
+
+func (supervisor *guest) forward(listener net.Listener, operation string) {
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+
+		go supervisor.bridge(conn, operation)
+	}
+}
+
+func (supervisor *guest) bridge(conn net.Conn, kind string) {
+	defer func() { _ = conn.Close() }()
+
+	if kind == "Git" {
+		var buf [1]byte
+
+		_, err := io.ReadFull(conn, buf[:])
+		if err != nil {
+			return
+		}
+
+		kind = "Fetch"
+		if buf[0] == 'P' {
+			kind = "Push"
+		}
+	}
+
+	session := supervisor.session.Load()
+	if session == nil {
+		return
+	}
+
+	var empty rpc.Request
+
+	h, err := session.Call(kind, empty, time.Hour)
+	if err != nil {
+		return
+	}
+
+	rpc.Bridge(h, conn)
+}
+
+//nolint:cyclop // One case per v1 operation.
+func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request) error {
+	switch operation {
+	case "Health":
+		return nil
+	case "SyncClock":
+		err := unix.Settimeofday(&unix.Timeval{Sec: req.Unix, Usec: 0})
+		if err != nil {
+			return fmt.Errorf("sync clock: %w", err)
+		}
+
+		return nil
+	case "PrepareWorkspace":
+		return operationError(operation, workspace.Prepare(req.Ref))
+	case "EnsureImage":
+		return operationError(operation, runtime.Ensure(req.Image))
+	case "RunContainer":
+		err := supervisor.configure(req)
+		if err != nil {
+			return err
+		}
+
+		return operationError(operation, runtime.Execute(conn, req, true))
+	case "Exec":
+		return operationError(operation, runtime.Execute(conn, req, false))
+	case "Signal":
+		return operationError(operation, runtime.Signal(req))
+	case "DialPort":
+		return operationError(operation, rpc.Dial(conn, req.Port))
+	case "WatchPorts":
+		return operationError(operation, rpc.Watch(conn))
+	case "ExtractChanges":
+		return extract(conn, req)
+	case "Shutdown":
+		unix.Sync()
+		time.AfterFunc(retryDelay, poweroff)
+
+		return nil
+	default:
+		return sandbox.ErrUnsupported
+	}
+}
+
+func (supervisor *guest) configure(req rpc.Request) error {
+	supervisor.setup.Lock()
+	defer supervisor.setup.Unlock()
+
+	if req.Relay != "" && supervisor.relay == nil {
+		a, err := net.ResolveTCPAddr("tcp4", req.Relay)
+		if err != nil || !a.IP.IsLoopback() {
+			return errRelay
+		}
+
+		listener, err := net.ListenTCP("tcp4", a)
+		if err != nil {
+			return fmt.Errorf("guest setup: %w", err)
+		}
+
+		supervisor.relay = listener
+		go supervisor.forward(listener, "Relay")
+	}
+
+	if req.Docker && !supervisor.docker {
+		err := daemon(
+			"dockerd",
+			"--containerd=/run/containerd/containerd.sock",
+		)
+		if err != nil {
+			return fmt.Errorf("guest setup: %w", err)
+		}
+
+		supervisor.docker = true
+	}
+
+	return nil
+}
+
+func extract(conn net.Conn, req rpc.Request) error {
+	if req.Limit <= 0 || req.Limit > maxArchive {
+		return sandbox.ErrArchiveTooLarge
+	}
+
+	buf, err := workspace.Extract(req.Ref, req.Limit)
+	if errors.Is(err, sandbox.ErrArchiveTooLarge) {
+		return sandbox.ErrArchiveTooLarge
+	}
+
+	if err != nil {
+		return fmt.Errorf("extract changes: %w", err)
+	}
+
+	for len(buf) > 0 {
+		count := min(len(buf), chunk)
+
+		err = rpc.Send(conn, rpc.Frame{Kind: "archive", Data: buf[:count], Offset: 0})
+		if err != nil {
+			return fmt.Errorf("send archive: %w", err)
+		}
+
+		buf = buf[count:]
+	}
+
+	return nil
+}
+
+func poweroff() { _ = unix.Reboot(unix.LINUX_REBOOT_CMD_POWER_OFF) }
+func daemon(name string, args ...string) error {
+	//nolint:gosec // Only PID 1 selects the daemon.
+	cmd := exec.CommandContext(
+		context.Background(),
+		name,
+		args...,
+	)
+
+	err := cmd.Start()
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	go func() { _ = cmd.Wait() }()
+
+	return nil
+}
+
+func boot() error {
+	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", "/work/workspace", "/work/result"} {
+		const dirMode = 0o750
+
+		err := os.MkdirAll(p, dirMode)
+		if err != nil {
+			return fmt.Errorf("guest setup: %w", err)
+		}
+	}
+
+	err := unix.Mount("devpts", "/dev/pts", "devpts", 0, "mode=0620,ptmxmode=0666")
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	err = unix.Mount("cgroup2", "/sys/fs/cgroup", "cgroup2", 0, "")
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	err = tun.Setup(sandbox.EgressMode(os.Args[1]))
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	err = daemon("containerd")
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	supervisor := new(guest)
+
+	git, err := new(net.ListenConfig).Listen(context.Background(), "unix", "/run/git.sock")
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	go supervisor.forward(git, "Git")
+
+	mirror, err := new(net.ListenConfig).Listen(context.Background(), "tcp4", "127.0.0.1:29174")
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+
+	go supervisor.forward(mirror, "Mirror")
+
+	return supervisor.connect()
+}
+
+func (supervisor *guest) connect() error {
+	var err error
+
+	for {
+		watchdog := time.AfterFunc(reconnectLimit, poweroff)
+
+		var conn net.Conn
+		for {
+			conn, err = vsock.Dial(hostCID, controlPort, nil)
+			if err == nil {
+				break
+			}
+
+			time.Sleep(retryDelay)
+		}
+
+		session, err := rpc.New(conn, true)
+		if err != nil {
+			return fmt.Errorf("guest setup: %w", err)
+		}
+
+		supervisor.session.Store(&session)
+		watchdog.Stop()
+
+		_ = session.Serve(supervisor.handle)
+		_ = session.Close()
+	}
+}
+
+// Main runs the initramfs check, PID 1 or a transport helper.
+func Main() {
+	if len(os.Args) == 3 && os.Args[1] == "blank" {
+		err := blank(os.Args[2])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+
+		return
+	}
+
+	var err error
+
+	switch {
+	case os.Getpid() == 1:
+		err = boot()
+	case os.Getenv("interface") != "":
+		err = tun.Lease()
+	default:
+		err = workspace.SSH()
+	}
+
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+
+		if os.Getpid() == 1 {
+			poweroff()
+
+			return
+		}
+
+		os.Exit(1)
+	}
+}
+
+func blank(path string) error {
+	disk, err := os.Open(path) //nolint:gosec // Init checked the serial and size.
+	if err != nil {
+		return fmt.Errorf("guest setup: %w", err)
+	}
+	defer func() { _ = disk.Close() }()
+
+	zero := make([]byte, scanSize)
+
+	buf := make([]byte, len(zero))
+	for {
+		count, err := disk.Read(buf)
+		if !bytes.Equal(buf[:count], zero[:count]) {
+			return errScratch
+		}
+
+		if err == io.EOF {
+			return nil
+		}
+
+		if err != nil {
+			return fmt.Errorf("guest setup: %w", err)
+		}
+	}
+}
+
+func operationError(name string, err error) error {
+	if err != nil {
+		return fmt.Errorf("%session: %w", name, err)
+	}
+
+	return nil
+}
