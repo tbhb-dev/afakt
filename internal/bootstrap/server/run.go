@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"os"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/config"
@@ -36,7 +39,13 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	log = log.With("service", "server", "source", cfg.Source, "registry", addr)
 
-	err = errors.Join(httpapi.ServeAPI(ctx, log, cfg.Port), closeRegistry())
+	mux := http.NewServeMux()
+	secret := []byte(os.Getenv("AFAKT_GITHUB_WEBHOOK_SECRET"))
+	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
+		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
+	}))
+
+	err = errors.Join(httpapi.ServeAPI(ctx, log, cfg.Port, mux), closeRegistry())
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
