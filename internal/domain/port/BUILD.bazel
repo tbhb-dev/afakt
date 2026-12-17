@@ -11,8 +11,10 @@ go_library(
     srcs = [
         "doc.go",
         "eventbus.go",
+        "sandbox.go",
         "store.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/sandbox"],
 )
