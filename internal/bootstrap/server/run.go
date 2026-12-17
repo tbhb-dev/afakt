@@ -10,6 +10,7 @@ import (
 	"log/slog"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/otlp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/config"
@@ -36,7 +37,7 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	log = log.With("service", "server", "source", cfg.Source, "registry", addr)
 
-	err = errors.Join(httpapi.ServeAPI(ctx, log, cfg.Port), closeRegistry())
+	err = errors.Join(httpapi.ServeAPI(ctx, log, cfg.Port, otlp.Traces(log)), closeRegistry())
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}

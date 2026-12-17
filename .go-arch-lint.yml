@@ -89,7 +89,7 @@ deps:
 
   in_httpapi: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
   in_webhook: {mayDependOn: [s_errs, domain]}
-  in_otlp: {mayDependOn: [s_errs, domain, s_telemetry], canUse: [grpc, otel]}
+  in_otlp: {mayDependOn: [in_otlp, s_errs, domain, s_telemetry], canUse: [grpc, otel]}
   in_cli: {mayDependOn: [s_errs, domain, config, s_output]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain, s_process], canUse: [temporal_server]}
