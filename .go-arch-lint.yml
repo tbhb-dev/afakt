@@ -10,6 +10,7 @@ allow:
 
 components:
   cmd_afakt: {in: cmd/afakt}
+  cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
   domain: {in: internal/domain/**}  # one component: domain packages may import each other
   app: {in: internal/app/**}
@@ -64,6 +65,7 @@ vendors:
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   pty: {in: github.com/creack/pty}
   yamux: {in: github.com/hashicorp/yamux}
+  vz: {in: github.com/Code-Hex/vz/v3}
   vsock: {in: github.com/mdlayher/vsock}
   gvisor: {in: gvisor.dev/gvisor/**}
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
@@ -108,7 +110,9 @@ deps:
   out_cedar: {mayDependOn: [s_errs, domain], canUse: [cedar]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn, s_tlsutil, s_telemetry]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
-  out_vmprovider: {mayDependOn: [out_vmprovider, s_errs, domain, s_process, s_muxconn], canUse: [hcsshim, vsock, xsys]}
+  out_vmprovider:
+    mayDependOn: [out_vmprovider, s_errs, domain, s_process, s_muxconn, guest]
+    canUse: [vz, hcsshim, vsock, xsys]
   out_cow: {mayDependOn: [s_errs, domain], canUse: [xsys]}
   out_netstack: {mayDependOn: [s_errs, domain, s_muxconn], canUse: [gvisor, yamux]}
   out_git: {mayDependOn: [s_errs, domain, s_muxconn, s_process]}
@@ -127,19 +131,20 @@ deps:
     mayDependOn: [s_errs, domain, guest, s_files, s_process, s_muxconn]
     canUse: [grpc, netlink, xsys, yamux, vsock, pty]
 
+  cmd_workload: {mayDependOn: [out_vmprovider]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   cmd_afakt: {mayDependOn: [s_errs, boot_server, boot_worker, boot_cli, in_cli, config]}
 
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp,
-                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_secretstore, out_llmauth,
-                  out_acp, out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
+                  out_vmprovider, out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_secretstore,
+                  out_llmauth, out_acp, out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
                   s_telemetry, s_tlsutil]
     canUse: [temporal_sdk]
   boot_worker:
-    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_cow, out_netstack,
-                  out_git, out_oci,
+    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_cow,
+                  out_netstack, out_git, out_oci,
                   s_telemetry, s_process, s_muxconn]
     canUse: [temporal_sdk]
   boot_cli:

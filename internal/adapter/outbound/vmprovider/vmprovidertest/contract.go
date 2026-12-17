@@ -17,12 +17,13 @@ import (
 )
 
 const (
-	timeout      = 10 * time.Second
-	listenerPort = 8080
+	defaultTimeout = 10 * time.Second
+	listenerPort   = 8080
 )
 
 // Fixture supplies guest commands and a way to start and stop a test listener.
 type Fixture struct {
+	Timeout    time.Duration // Per guest. Zero uses the ten-second default.
 	VMProvider port.VMProvider
 	Spec       workload.WorkloadSpec
 	Echo       workload.Command                              // Copy stdin to stdout and exit 7.
@@ -42,8 +43,12 @@ func check(t *testing.T, err error) {
 func Run(t *testing.T, fixture Fixture) {
 	t.Helper()
 
+	if fixture.Timeout == 0 {
+		fixture.Timeout = defaultTimeout
+	}
+
 	for _, force := range []bool{false, true} {
-		ctx, cancel := context.WithTimeout(t.Context(), timeout)
+		ctx, cancel := context.WithTimeout(t.Context(), fixture.Timeout)
 		runGuest(ctx, t, fixture, force)
 		cancel()
 	}

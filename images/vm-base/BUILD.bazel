@@ -85,3 +85,8 @@ sh_binary(
     ],
     tags = ["manual"],
 )
+
+exports_files(
+    ["vz.plist"],
+    visibility = ["//cmd/afakt-workload:__pkg__"],
+)

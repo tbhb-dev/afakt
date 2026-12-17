@@ -101,6 +101,8 @@ func Create(
 	session.touch()
 	session.beat()
 
+	session.monitor(ctx)
+
 	return session, nil
 }
 
@@ -227,5 +229,17 @@ func (s *Session) configure(spec workload.WorkloadSpec) {
 
 	for _, p := range spec.DeclaredPorts {
 		s.ports[p] = workload.ExposedPort{Port: p, Authorized: false, Source: workload.Declared}
+	}
+}
+
+func (s *Session) monitor(ctx context.Context) {
+	if child, ok := s.guest.(interface{ Done() <-chan struct{} }); ok {
+		go func() {
+			select {
+			case <-child.Done():
+				_ = s.end(context.WithoutCancel(ctx), workload.Crash)
+			case <-s.life.Done():
+			}
+		}()
 	}
 }
