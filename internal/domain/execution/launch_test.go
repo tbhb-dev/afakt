@@ -29,6 +29,9 @@ func TestTransition(t *testing.T) {
 	for _, kind := range []string{"exec", "session"} {
 		edges := []string{
 			"queued placing",
+			"queued stopping",
+			"placing stopping",
+			"provisioning stopping",
 			"placing provisioning",
 			"provisioning running",
 			"running stopping",

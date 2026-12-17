@@ -2,13 +2,31 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "rpc",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "frame.go",
+        "limits.go",
+        "ports.go",
+        "session.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/guest/rpc",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/sandbox",
+        "@com_github_hashicorp_yamux//:yamux",
+        "@org_golang_google_protobuf//encoding/protowire",
+    ],
+)
+
+go_test(
+    name = "rpc_test",
+    srcs = ["frame_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [":rpc"],
 )

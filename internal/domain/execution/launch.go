@@ -20,6 +20,8 @@ type LaunchRequest struct {
 type LaunchSpec struct {
 	Kind, Harness, Model, Effort, Account, RunUser string
 	Repository, Ref, PromptRef                     string
+	WorkKey                                        string
+	QueueTimeout                                   time.Duration
 	ContextFiles                                   []ContextFile
 	Outputs                                        []string
 	Image                                          string
@@ -110,10 +112,10 @@ var ErrTransition = errors.New("invalid launch phase transition")
 // Transition returns a copy and leaves the original unchanged on rejection.
 func (l AgentLaunch) Transition(next Phase) (AgentLaunch, error) {
 	switch {
-	case l.Phase == Queued && next == Placing,
+	case next == Stopping && canStop(l.Phase),
+		l.Phase == Queued && next == Placing,
 		l.Phase == Placing && next == Provisioning,
 		l.Phase == Provisioning && next == Running,
-		l.Phase == Running && next == Stopping,
 		l.Phase == Stopping && next == Ended,
 		l.Spec.Kind == "session" && sessionStep(l.Phase, next):
 		l.Phase = next
@@ -122,6 +124,10 @@ func (l AgentLaunch) Transition(next Phase) (AgentLaunch, error) {
 	default:
 		return l, ErrTransition
 	}
+}
+
+func canStop(phase Phase) bool {
+	return phase == Queued || phase == Placing || phase == Provisioning || phase == Running
 }
 
 func sessionStep(from, to Phase) bool {

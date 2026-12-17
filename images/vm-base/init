@@ -1,0 +1,66 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+cmdline=$(cat /proc/cmdline)
+case " $cmdline " in
+*" afakt.hcs "*) modules="hv_storvsc sd_mod hv_sock" ;;
+*) modules="virtio_pci virtio_mmio virtio_blk virtio_net virtio_console virtio_rng vmw_vsock_virtio_transport" ;;
+esac
+for m in $modules tun ext4 overlay erofs; do /sbin/modprobe "$m"; done
+# The driver supplies byte counts and sets the corresponding device serials.
+disk() {
+	id=$1
+	expected=$2
+	readonly=$3
+	found=
+	for d in /sys/block/*; do
+		serial=$(cat "$d/serial" 2>/dev/null || cat "$d/device/serial" 2>/dev/null || true)
+		[ "$serial" = "afakt-$id" ] || continue
+		[ -z "$found" ] || return 1
+		ro=$(cat "$d/ro")
+		[ "$ro" = "$readonly" ] || return 1
+		sectors=$(cat "$d/size")
+		[ "$((sectors * 512))" = "$expected" ] || return 1
+		found=/dev/${d##*/}
+	done
+	[ -b "$found" ] || return 1
+	echo "$found"
+}
+set -f
+for option in $cmdline; do
+	case "$option" in
+	afakt.base=*) base_size=${option#*=} ;;
+	afakt.scratch=*) scratch_size=${option#*=} ;;
+	afakt.work=*) work_size=${option#*=} ;;
+	afakt.egress=*) egress=${option#*=} ;;
+	esac
+done
+set +f
+sleep 0.2
+base=$(disk base "$base_size" 1)
+scratch=$(disk scratch "$scratch_size" 0)
+work=$(disk work "$work_size" 0)
+mount -t erofs -o ro "$base" /base
+mount -t ext4 "$work" /new
+umount /new
+# Fail closed on reused scratch, including data beyond the superblock.
+/guest blank "$scratch"
+LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q "$scratch"
+mount -t ext4 "$scratch" /scratch
+mkdir /scratch/up /scratch/work /scratch/state /scratch/tmp
+mount -t overlay overlay -o lowerdir=/base,upperdir=/scratch/up,workdir=/scratch/work /new
+mount -t ext4 "$work" /new/work
+mount -o bind /scratch/state /new/var/lib
+mount -o bind /scratch/tmp /new/tmp
+echo "127.0.0.1 localhost" >/new/etc/hosts
+touch /new/etc/resolv.conf
+ln -sf busybox /new/bin/gzip
+cp /guest /new/sbin/afakt-guest-init
+for dir in proc sys dev; do mount -o move "/$dir" "/new/$dir"; done
+exec switch_root /new /sbin/afakt-guest-init "${egress:-denied}"

@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package rpc
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"strings"
+	"time"
+
+	"github.com/hashicorp/yamux"
+
+	"go.tbhb.dev/afakt/internal/domain/sandbox"
+)
+
+const (
+	slotsPerPeer = 16
+	pingPeriod   = 5 * time.Second
+)
+
+var errShutdown = errors.New("shutdown refused")
+
+// Request is the JSON payload of a versioned opening frame.
+type Request struct {
+	Command sandbox.Command `json:"command,omitzero"`
+	Image   string          `json:"image,omitempty"`
+	ID      string          `json:"id,omitempty"`
+	Ref     string          `json:"ref,omitempty"`
+	Relay   string          `json:"relay,omitempty"`
+	Root    bool            `json:"root,omitempty"`
+	TTY     bool            `json:"tty,omitempty"`
+	Docker  bool            `json:"docker,omitempty"`
+	Signal  sandbox.Signal  `json:"signal,omitempty"`
+	Port    uint16          `json:"port,omitempty"`
+	Unix    int64           `json:"unix,omitempty"`
+	Limit   int64           `json:"limit,omitempty"`
+	Offset  uint64          `json:"offset,omitempty"`
+}
+
+// Session multiplexes calls and reverse connections over one VM socket.
+type Session struct{ *yamux.Session }
+
+// New starts the client half in the guest and the server half on the worker.
+func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
+	cfg := yamux.DefaultConfig()
+	cfg.AcceptBacklog = slotsPerPeer
+	cfg.EnableKeepAlive = true
+	cfg.KeepAliveInterval = pingPeriod
+	cfg.ConnectionWriteTimeout = pingPeriod
+	cfg.StreamOpenTimeout = time.Second
+	cfg.LogOutput = io.Discard
+
+	start := yamux.Server
+	if guest {
+		start = yamux.Client
+	}
+
+	s, err := start(conn, cfg)
+
+	return Session{s}, err
+}
+
+// Call opens one stream with an absolute deadline. The caller owns it.
+func (s Session) Call(operation string, req Request, timeout time.Duration) (net.Conn, error) {
+	payload, err := json.Marshal(req) //nolint:musttag // Command uses the shared sandbox schema.
+	if err != nil {
+		return nil, fmt.Errorf("marshal request: %w", err)
+	}
+
+	conn, err := s.Open()
+	if err != nil {
+		return nil, fmt.Errorf("open stream: %w", err)
+	}
+
+	err = conn.SetDeadline(time.Now().Add(timeout))
+	if err == nil {
+		err = Send(conn, Frame{Kind: "v1/" + operation, Data: payload, Offset: 0})
+	}
+
+	if err != nil {
+		_ = conn.Close()
+
+		return nil, err
+	}
+
+	return conn, nil
+}
+
+// Handler receives one validated opening frame.
+type Handler func(net.Conn, string, Request) error
+
+// Serve bounds the number of simultaneous handlers, including slow headers.
+func (s Session) Serve(handle Handler) error {
+	slots := make(chan struct{}, slotsPerPeer)
+
+	for {
+		conn, err := s.Accept()
+		if err != nil {
+			return fmt.Errorf("accept stream: %w", err)
+		}
+
+		select {
+		case slots <- struct{}{}:
+			go func() { defer func() { <-slots }(); serveStream(conn, handle) }()
+		default:
+			_ = conn.Close()
+		}
+	}
+}
+
+func serveStream(conn net.Conn, handle Handler) {
+	defer func() { _ = conn.Close() }()
+
+	err := conn.SetDeadline(time.Now().Add(time.Second))
+	if err != nil {
+		return
+	}
+
+	frame, err := Read(conn)
+	if err != nil {
+		return
+	}
+
+	operation, ok := strings.CutPrefix(frame.Kind, "v1/")
+
+	var req Request
+	if !ok || json.Unmarshal(frame.Data, &req) != nil { //nolint:musttag // Shared Command fields.
+		return
+	}
+
+	err = conn.SetDeadline(time.Now().Add(time.Hour))
+	if err != nil {
+		return
+	}
+
+	err = handle(conn, operation, req)
+	switch operation {
+	case "Mirror", "Fetch", "Push", "Relay":
+		return
+	}
+
+	var reply Frame
+
+	reply.Kind = "done"
+	if err != nil {
+		reply.Kind = "error"
+		reply.Data = []byte(err.Error())
+	}
+
+	_ = Send(conn, reply)
+}
+
+// Bridge copies raw streams in both directions until either endpoint closes.
+func Bridge(local, remote net.Conn) {
+	defer func() { _ = local.Close(); _ = remote.Close() }()
+
+	go func() { _, _ = io.Copy(local, remote); _ = local.Close() }()
+
+	_, _ = io.Copy(remote, local)
+}
+
+// Shutdown arms the worker's independent VMM stop before opening a stream.
+func (s Session) Shutdown(stop func()) error {
+	timer := time.AfterFunc(time.Second, stop)
+
+	var empty Request
+
+	conn, err := s.Call("Shutdown", empty, time.Second)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	reply, err := Read(conn)
+	if err != nil {
+		return err
+	}
+
+	if reply.Kind != "done" {
+		return errShutdown
+	}
+
+	timer.Stop()
+
+	return nil
+}

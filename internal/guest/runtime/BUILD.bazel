@@ -8,7 +8,14 @@ repo_files()
 
 go_library(
     name = "runtime",
-    srcs = ["doc.go"],
+    srcs = [
+        "container.go",
+        "doc.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/guest/runtime",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/guest/rpc",
+        "@com_github_creack_pty//:pty",
+    ],
 )

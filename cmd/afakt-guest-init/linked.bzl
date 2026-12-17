@@ -13,14 +13,18 @@ def _linked_impl(ctx):
         if dep.label == archive.data.label:
             continue
         path = dep.importpath
+        if path.startswith(("github.com/creack/pty", "github.com/hashicorp/yamux", "github.com/mdlayher/socket", "github.com/mdlayher/vsock", "golang.org/x/net/", "golang.org/x/sync/", "golang.org/x/sys/", "google.golang.org/protobuf/")):
+            continue
         if path not in allowed and not path.startswith(prefix + "guest/") and not path.startswith(prefix + "domain/"):
             fail("guest links forbidden package " + path)
     script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(script, "#!/usr/bin/env bash\nexit 0\n", is_executable = True)
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files = ctx.files.binary))]
+    go = ctx.toolchains["@rules_go//go:toolchain"].sdk.go
+    ctx.actions.write(script, "#!/usr/bin/env bash\nset -eu\n" + go.short_path + " version -m " + ctx.files.binary[0].short_path + "\n", is_executable = True)
+    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files = ctx.files.binary + [go]))]
 
 linked_test = rule(
     implementation = _linked_impl,
     test = True,
+    toolchains = ["@rules_go//go:toolchain"],
     attrs = {"binary": attr.label(providers = [GoArchive], mandatory = True)},
 )

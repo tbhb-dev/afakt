@@ -8,7 +8,11 @@ repo_files()
 
 go_library(
     name = "workspace",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "git.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/guest/workspace",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/sandbox"],
 )
