@@ -23,18 +23,25 @@ import (
 
 const serverService = "server"
 
-func checkHealth(ctx context.Context, t *testing.T, service string, logs io.Reader) {
+type serviceLog struct {
+	Service   string `json:"service"`
+	Address   string `json:"address"`
+	Source    string `json:"source"`
+	Temporal  string `json:"temporal"`
+	Namespace string `json:"namespace"`
+	Result    string `json:"result"`
+}
+
+func checkHealth(ctx context.Context, t *testing.T, service string, logs *json.Decoder) serviceLog {
 	t.Helper()
 
-	var entry struct {
-		Service string `json:"service"`
-		Address string `json:"address"`
-		Source  string `json:"source"`
-	}
+	var entry serviceLog
 
-	err := json.NewDecoder(logs).Decode(&entry)
-	if err != nil {
-		t.Fatal(err)
+	for entry.Address == "" {
+		err := logs.Decode(&entry)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if entry.Service != service || entry.Source != "--port" {
@@ -47,6 +54,8 @@ func checkHealth(ctx context.Context, t *testing.T, service string, logs io.Read
 		checkEndpoint(ctx, t, entry.Address+"/api/v1/version", `{"version":"v1"}`)
 		checkEndpoint(ctx, t, entry.Address+"/api/v1/health", `{"status":"ok"}`)
 	}
+
+	return entry
 }
 
 func checkEndpoint(ctx context.Context, t *testing.T, endpoint, want string) {
@@ -120,7 +129,7 @@ func TestServices(t *testing.T) {
 				done <- cli.Run(ctx, args, io.Discard, out, empty, server.Run, worker.Run)
 			}()
 
-			checkHealth(ctx, t, service, logs)
+			checkHealth(ctx, t, service, json.NewDecoder(logs))
 			cancel()
 
 			if code := <-done; code != 0 {
@@ -138,44 +147,72 @@ func TestBinary(t *testing.T) {
 	}
 
 	binary := buildBinary(t)
-	for _, service := range []string{serverService, "worker"} {
-		t.Run(service, func(t *testing.T) {
-			t.Parallel()
 
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
 
-			cmd := exec.CommandContext(
-				ctx,
-				binary,
-				service,
-				"--port=0",
-				"--no-user-config",
-			) // #nosec G204 -- Test binary.
-			cmd.Env = []string{"AFAKT_CONFIG="}
+	serverLogs, stopServer := startService(ctx, t, binary, serverService)
+	defer stopServer()
 
-			logs, err := cmd.StderrPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
+	entry := checkHealth(ctx, t, serverService, serverLogs)
 
-			err = cmd.Start()
-			if err != nil {
-				t.Fatal(err)
-			}
+	workerLogs, stopWorker := startService(ctx, t, binary, "worker",
+		"AFAKT_TEMPORAL_ADDRESS="+entry.Temporal,
+		"AFAKT_TEMPORAL_NAMESPACE="+entry.Namespace)
+	defer stopWorker()
 
-			checkHealth(ctx, t, service, logs)
+	checkHealth(ctx, t, "worker", workerLogs)
 
-			err = cmd.Process.Signal(syscall.SIGTERM)
-			if err != nil {
-				t.Fatal(err)
-			}
+	var completion serviceLog
 
-			err = cmd.Wait()
-			if err != nil {
-				t.Fatal(err)
-			}
-		})
+	err := serverLogs.Decode(&completion)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if completion.Result != "hello" {
+		t.Fatalf("unexpected echo completion: %+v", completion)
+	}
+}
+
+func startService(
+	ctx context.Context,
+	t *testing.T,
+	binary, service string,
+	env ...string,
+) (*json.Decoder, func()) {
+	t.Helper()
+
+	cmd := exec.CommandContext(
+		ctx,
+		binary,
+		service,
+		"--port=0",
+		"--no-user-config",
+	) // #nosec G204 -- Test binary.
+
+	cmd.Env = append([]string{"AFAKT_CONFIG="}, env...)
+
+	logs, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = cmd.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return json.NewDecoder(logs), func() {
+		err := cmd.Process.Signal(syscall.SIGTERM)
+		if err != nil {
+			t.Error(err)
+		}
+
+		err = cmd.Wait()
+		if err != nil {
+			t.Error(err)
+		}
 	}
 }
 

@@ -41,6 +41,21 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	log = log.With("service", "server", "source", cfg.Source, "registry", addr)
+	log = log.With("temporal", srv.GetFrontendHostPort(), "namespace", srv.GetDefaultNamespace())
+
+	echoCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		runEcho(echoCtx, log, srv)
+	}()
+
+	defer func() {
+		cancel()
+		<-done
+	}()
 
 	mux := http.NewServeMux()
 	secret := []byte(os.Getenv("AFAKT_GITHUB_WEBHOOK_SECRET"))
