@@ -39,10 +39,40 @@ jobs:
         run: >-
           bazel test --config=ci --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //:hooks_test
+      - name: Check Go BUILD files
+        run: bazel run --config=ci //:gazelle_go -- -mode=diff
+      - name: Check JS BUILD files
+        if: hashFiles('design/BUILD.bazel') != ''
+        run: bazel run --config=ci //:gazelle.check
+      - name: Test affected target selection
+        run: bash .github/actions/affected-targets/select_test.sh
+      - name: Select affected tests
+        if: github.event_name == 'pull_request'
+        id: affected
+        uses: ./.github/actions/affected-targets
+      - name: Run affected tests
+        if: github.event_name == 'pull_request' && steps.affected.outputs.count != '0'
+        env:
+          TARGETS: ${{ steps.affected.outputs.file }}
+        run: >-
+          timeout -k 30s 80m bazel test --config=ci --test_summary=short
+          --build_event_json_file="$RUNNER_TEMP/tests.json"
+          --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS"
       - name: Run all tests
-        run: timeout -k 30s 80m bazel test --config=ci //...
-      - name: Check Gazelle drift
-        run: bazel run //:gazelle.check
+        if: github.event_name != 'pull_request'
+        run: >-
+          timeout -k 30s 80m bazel test --config=ci --test_summary=short
+          --build_event_json_file="$RUNNER_TEMP/tests.json" //...
+
+      - name: Report the 20 slowest tests
+        if: success() && steps.affected.outputs.count != '0'
+        run: |
+          {
+            echo '### Slowest test targets (ms)'
+            jq -r 'select(.testSummary.totalRunDurationMillis and (.testSummary.totalNumCached // 0) == 0) |
+              "    \(.testSummary.totalRunDurationMillis) \(.id.testSummary.label)"' "$RUNNER_TEMP/tests.json" |
+              sort -nr | sed -n '1,20p'
+          } >>"$GITHUB_STEP_SUMMARY"
 
   binary:
     name: afakt (${{ matrix.os }})
@@ -76,7 +106,7 @@ jobs:
           APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: >-
-          bazel test --config=ci --nocache_test_results --nozip_undeclared_test_outputs
+          bazel test --config=ci --nozip_undeclared_test_outputs
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           --test_env=APPLE_CERTIFICATE --test_env=APPLE_CERTIFICATE_PASSWORD
