@@ -40,8 +40,11 @@ bazel_dep(name = "gomodscan_dev", version = "0.0.0")
 git_override(
     module_name = "gomodscan_dev",
     commit = "1d7083e6ee351b0b4d7705c9c2346ad45d43127c",
-    patch_strip = 1,
-    patches = ["//:gomodscan_module.patch"],
+    # Adapt the pinned scanner's repo_files loads and expose their dependency.
+    patch_cmds = [
+        r"""sed -i.bak -e 's/[a-z]*_rules\(["/]\)/afakt_rules\1/g' -e '/^bazel_dep(name = "afakt_rules",/s/, dev_dependency = True//' -e '/^tools = use_extension/s/)$/, dev_dependency = True)/' MODULE.bazel""",
+        """find cmd internal -name BUILD.bazel -exec sed -i.bak 's|@[a-z]*_rules//repo:|@afakt_rules//repo:|g' {} +""",
+    ],
     remote = "https://github.com/tbhb-dev/gomodscan.git",
 )
 

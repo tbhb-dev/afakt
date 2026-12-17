@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "actionlint_test", "editorconfig_checker_test", "gitleaks_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules_go//:defs.bzl", "go_fix_test")
+load("@rule_sources//:files.bzl", "RULE_FILES")
+load("@rules_go//go:def.bzl", "nogo")
+load("//smoke:defs.bzl", "rules_smoke_tests")
 load(":files.bzl", "stage_rules")
 
 stage_rules(
@@ -13,13 +15,17 @@ stage_rules(
     srcs = RULE_FILES,
 )
 
-repo_files(exclude_subpackages = ["rules"])
+repo_files(exclude_subpackages = [
+    "rules",
+    "smoke",
+])
 
 filegroup(
     name = "all_files",
     srcs = [
         ":repo_files",
         ":rule_files",
+        "//smoke:repo_files",
     ],
 )
 
@@ -31,6 +37,8 @@ repo_layout_test(
         "LICENSES",
         "cmd",
         "rules",
+        "smoke",
+        "third_party",
     ],
 )
 
@@ -221,4 +229,12 @@ test_suite(
         "@afakt_rules_tokens//tests:package_tests",
         "@afakt_rules_typescript//:package_tests",
     ],
+)
+
+rules_smoke_tests(name = "rules_smoke")
+
+nogo(
+    name = "nogo",
+    vet = True,
+    visibility = ["//visibility:public"],
 )
