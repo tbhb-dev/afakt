@@ -5,8 +5,9 @@ package sandbox
 
 // Lease tracks the lifetime of one sandbox.
 type Lease struct {
-	ID    string
-	State State
+	Generation uint64
+	ID         string
+	State      State
 }
 
 // State is a lease phase.

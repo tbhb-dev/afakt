@@ -1,0 +1,26 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/SiblingTabs/SiblingTabs.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Sibling tabs
+
+Switch between related records without losing context. Follow the [common contract](./?path=/docs/components-components--docs#common-contract).
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+## Contract
+
+Sibling tabs label one `tablist` and link each tab to its `tabpanel`. Show selection with an underline and aria-selected. Tab enters at the selected tab, arrows move between siblings. Enter or Space activates. Wrap long labels without clipping.
+
+<Canvas of={Stories.Active} meta={Stories} />
+
+<Canvas of={Stories.Disabled} meta={Stories} />
+
+<Canvas of={Stories.LongText} meta={Stories} />
+
+<Canvas of={Stories.Empty} meta={Stories} />
+
+<Canvas of={Stories.Hover} meta={Stories} />
+
+<Canvas of={Stories.Focus} meta={Stories} />

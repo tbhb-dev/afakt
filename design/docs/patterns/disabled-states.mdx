@@ -1,0 +1,38 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/DisabledStates/DisabledStates.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Disabled states
+
+Keep an unavailable action visible when its explanation helps someone meet a prerequisite.
+
+<Canvas of={Stories.ReviewGate} />
+
+## Rules and states
+
+Explain the cause and remedy beside the control. Try “Merge waits for review.” Hide destinations outside access rights. Use [read-only states](./?path=/docs/patterns-read-only-states--docs) for values people can still inspect.
+
+Use legible slate labels. Remove hover and pressed effects. Block pointer, keyboard, and shortcut activation. When a check passes, enable the action without firing it.
+
+An alarm in the Disabled state has no evaluation. Disabling an Acknowledge button only blocks that command. See [alarms](./?path=/docs/patterns-alarms--docs).
+
+## Across views
+
+Show the same pending check on a session card and the factory record. Recheck authority on submit.
+
+## Components and access
+
+[Decide](./?path=/docs/components-decide--docs) · [Term help](./?path=/docs/components-term-help--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Use a native button with `disabled` with a visible reason in reading order. If an unavailable control accepts focus, use `aria-disabled` and associate the reason with `aria-describedby`. Speak restored availability once.
+
+**Phone.** Wrap the reason below the action. Make the remedy reachable with a tap.
+
+<Canvas of={Stories.MissingAuthority} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.RestoredAvailability} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.FocusableUnavailable} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.Submitted} story={{ inline: false, height: "80vh" }} />
