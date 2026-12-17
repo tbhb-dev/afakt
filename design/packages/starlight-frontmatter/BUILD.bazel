@@ -4,14 +4,18 @@
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 
+# gazelle:ignore
+load("//design:project.bzl", "site_files")
+
 repo_files()
+
+site_files()
 
 exports_files(["package.json"])
 
 npm_package(
     name = "pkg",
     srcs = [
-        "index.d.mts",
         "index.mjs",
         "package.json",
     ],

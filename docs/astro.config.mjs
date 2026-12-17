@@ -2,9 +2,9 @@
 // Copyright Tony Burns
 
 import starlight from "@astrojs/starlight"
-import frontmatter from "@afakt/frontmatter"
+import frontmatter from "@afakt/starlight-frontmatter"
 import diagrams from "@afakt/starlight-d2"
-import links from "@afakt/links"
+import links from "@afakt/starlight-links"
 import { parse } from "yaml"
 
 export default {

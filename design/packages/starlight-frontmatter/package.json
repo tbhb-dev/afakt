@@ -1,5 +1,5 @@
 {
-  "name": "@afakt/links",
+  "name": "@afakt/starlight-frontmatter",
   "private": true,
   "exports": "./index.mjs"
 }
