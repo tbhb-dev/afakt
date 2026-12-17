@@ -1,4 +1,4 @@
 .sbdocs-content table { border-collapse: collapse; margin: var(--afakt-space-16) 0; font: var(--afakt-text-label-small); width: auto; display: block; overflow-x: auto; }
-.sbdocs-content th, .sbdocs-content td { border: var(--afakt-border-width-rule) solid rgba(127,127,127,.35); padding: var(--afakt-space-4) var(--afakt-space-8); text-align: left; vertical-align: top; }
-.sbdocs-content th { font-weight: var(--afakt-text-label-medium-weight); background: rgba(127,127,127,.12); }
+.sbdocs-content th, .sbdocs-content td { border: var(--afakt-border-width-rule) solid var(--afakt-border-color-table); padding: var(--afakt-space-4) var(--afakt-space-8); text-align: left; vertical-align: top; }
+.sbdocs-content th { font-weight: var(--afakt-text-label-medium-weight); background: var(--afakt-fill-table-head); }
 .sbdocs-content code { font: var(--afakt-text-code-small); }

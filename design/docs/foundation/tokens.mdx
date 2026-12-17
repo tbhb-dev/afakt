@@ -23,6 +23,14 @@ Use sci-fi by default. Set `data-theme="cockpit"` on the document root to apply 
 
 For CSS, replace the root with `--afakt-` and join the remaining segments with hyphens. The path `afakt.color.panel` gives `--afakt-color-panel`. Reject two paths that produce the same name. See tokens in CSS.
 
+## Literal values
+
+Take every color, size, duration, easing curve, depth and opacity from a token. The raw-values check fails a literal in a CSS declaration, a TSX style prop, a `style` attribute, and a CSS block on a docs page. A table or code span that only shows a value is text, so it passes.
+
+A media query can't read a custom property. Write its width as the value of an `afakt.breakpoint` token. The check fails any other width.
+
+To exempt one declaration, put `token-check: allow` and a reason in a comment on its line or the line above. The check lists every exemption it finds.
+
 ## Across platforms
 
 Use typed color values and [fixed spacing steps](./?path=/docs/foundation-spacing--docs) on the web. On iOS and macOS, map roles to native colors, type, and dimensions. Support native text scaling in the dark theme. In terminals without color, show words, priority numbers, and symbols. Web dimensions don’t apply there.

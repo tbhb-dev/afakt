@@ -89,6 +89,12 @@ repos:
         entry: mise exec -- bazelisk test //:format_test
         pass_filenames: false
         types: [bazel]
+      - id: design-raw-values
+        name: design raw values
+        language: system
+        entry: mise exec -- bazelisk test //design:raw_values_test
+        pass_filenames: false
+        files: ^design/
       - id: tombi-format
         name: tombi format
         language: system

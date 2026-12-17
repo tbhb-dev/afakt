@@ -1,14 +1,14 @@
 .shade {
   position: fixed;
   inset: 0;
-  background: color-mix(in srgb, var(--afakt-canvas) 80%, transparent);
+  background: var(--afakt-scrim);
 }
 .dialog {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(var(--afakt-width-pane), 90vw);
+  width: min(var(--afakt-width-pane), var(--afakt-width-dialog-viewport));
   padding: var(--afakt-space-24);
   background: var(--afakt-panel);
   border: var(--afakt-border-width-rule) solid var(--afakt-edge);

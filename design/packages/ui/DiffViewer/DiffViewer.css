@@ -44,7 +44,7 @@
   border: var(--afakt-border-width-rule) solid var(--afakt-edge);
 }
 .dv-counts [data-zero=false] { color: var(--afakt-text); font-weight: var(--afakt-text-title-large-weight); }
-.dv-lines { overflow: auto; max-height: 60vh; padding-block: var(--afakt-space-8); }
+.dv-lines { overflow: auto; max-height: var(--afakt-height-scroll-region); padding-block: var(--afakt-space-8); }
 .dv-lines:focus { outline: var(--afakt-border-width-focus) solid var(--afakt-focus); outline-offset: calc(-1 * var(--afakt-border-width-focus)); }
 .dv-spoken { position: absolute; clip-path: inset(50%); }
 .dv .d2h-file-header { display: none; }
@@ -54,9 +54,9 @@
 .dv table { border-collapse: collapse; width: 100%; font: inherit; color: inherit; }
 .dv td { vertical-align: top; padding: 0 var(--afakt-space-4); }
 .dv :is(.d2h-code-linenumber, .d2h-code-side-linenumber) { text-align: right; width: 1%; white-space: nowrap; }
-.dv :is(.line-num1, .line-num2) { display: inline-block; min-width: 4ch; }
+.dv :is(.line-num1, .line-num2) { display: inline-block; min-width: var(--afakt-width-line-number); }
 .dv .d2h-code-line { display: flex; overflow-wrap: anywhere; }
-.dv .d2h-code-line-prefix { display: inline-block; min-width: 2ch; text-align: center; }
+.dv .d2h-code-line-prefix { display: inline-block; min-width: var(--afakt-width-line-prefix); text-align: center; }
 .dv .d2h-code-line-ctn { white-space: break-spaces; }
 .dv .d2h-files-diff .d2h-code-line-ctn { white-space: pre; }
 .dv .d2h-info { color: var(--afakt-muted); overflow-wrap: anywhere; }

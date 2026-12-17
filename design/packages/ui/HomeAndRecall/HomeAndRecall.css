@@ -14,7 +14,7 @@
   max-width: none;
 }
 .arrival p {
-  max-width: 70ch;
+  max-width: var(--afakt-width-measure);
 }
 .arrival .skip:not(:focus) {
   position: absolute;

@@ -106,7 +106,7 @@ aside.ov-frame .ov-facts > :first-child { grid-column: 1/-1; }
 }
 .ov-dialog {
   width: min(var(--afakt-width-pane), 100%);
-  max-height: 100dvh;
+  max-height: var(--afakt-height-viewport);
 }
 .ov-dialog > * + * { margin-top: var(--afakt-space-16); }
 .ov-dialog::backdrop { background: var(--afakt-canvas); }

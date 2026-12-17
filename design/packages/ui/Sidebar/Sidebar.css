@@ -5,7 +5,7 @@
 .factory-shell nav {
   clip-path: var(--afakt-clip-panel);
   width: var(--afakt-width-navigation);
-  max-height: 70vh;
+  max-height: var(--afakt-height-navigation);
   overflow: auto;
   flex: none;
   border: var(--afakt-border-width-rule) solid var(--afakt-muted);
@@ -53,7 +53,7 @@
   .factory-shell nav.compact,
   .factory-shell nav {
     width: 100%;
-    max-height: 40vh;
+    max-height: var(--afakt-height-navigation-compact);
   }
   .compact .nav-label {
     display: inline;

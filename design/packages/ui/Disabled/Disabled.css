@@ -5,7 +5,7 @@
   background: transparent !important;
   color: var(--afakt-muted) !important;
   -webkit-text-fill-color: currentColor;
-  opacity: 1;
+  opacity: var(--afakt-opacity-full);
   box-shadow: none !important;
   cursor: not-allowed;
 }
