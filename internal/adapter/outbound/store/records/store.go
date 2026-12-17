@@ -12,7 +12,10 @@ import (
 )
 
 // Store owns a migrated database.
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	tx *sql.Tx
+}
 
 // Open applies the embedded, idempotent migrations in order.
 func Open(ctx context.Context, driver, path string, migrations ...string) (Store, error) {
@@ -33,7 +36,7 @@ func Open(ctx context.Context, driver, path string, migrations ...string) (Store
 		}
 	}
 
-	return Store{db: database}, nil
+	return Store{db: database, tx: nil}, nil
 }
 
 // Close releases the database connection.
