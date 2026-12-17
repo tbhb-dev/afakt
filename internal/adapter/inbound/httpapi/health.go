@@ -18,6 +18,26 @@ const timeout = 5 * time.Second
 
 // Serve exposes the service probes until cancellation and drains active requests.
 func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
+	return serve(ctx, log, port, http.NewServeMux())
+}
+
+// ServeAPI exposes the control room API alongside the service probes.
+func ServeAPI(ctx context.Context, log *slog.Logger, port uint16) error {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/version", jsonResponse(`{"version":"v1"}`))
+	mux.HandleFunc("GET /api/v1/health", jsonResponse(`{"status":"ok"}`))
+
+	return serve(ctx, log, port, mux)
+}
+
+func jsonResponse(body string) http.HandlerFunc {
+	return func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write([]byte(body))
+	}
+}
+
+func serve(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMux) error {
 	var lc net.ListenConfig
 
 	listener, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))))
@@ -25,7 +45,6 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 		return fmt.Errorf("listen on port %d: %w", port, err)
 	}
 
-	mux := http.NewServeMux()
 	mux.HandleFunc(
 		"GET /healthz",
 		func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) },
@@ -54,7 +73,7 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 
 	select {
 	case err := <-done:
-		return fmt.Errorf("serve probes: %w", err)
+		return fmt.Errorf("serve HTTP: %w", err)
 	case <-ctx.Done():
 	}
 
@@ -65,7 +84,7 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 
 	serveErr := <-done
 	if !errors.Is(serveErr, http.ErrServerClosed) {
-		return fmt.Errorf("serve probes: %w", serveErr)
+		return fmt.Errorf("serve HTTP: %w", serveErr)
 	}
 
 	if err != nil {

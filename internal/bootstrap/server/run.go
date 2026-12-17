@@ -14,7 +14,7 @@ import (
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	err := httpapi.Serve(ctx, log.With("service", "server", "source", cfg.Source), cfg.Port)
+	err := httpapi.ServeAPI(ctx, log.With("service", "server", "source", cfg.Source), cfg.Port)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
