@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
@@ -309,4 +309,9 @@ cspell_test(
     srcs = [":all_files"],
     config = ".cspell.jsonc",
     data = [".cspell-words.txt"],
+)
+
+reuse_test(
+    name = "reuse_test",
+    srcs = [":all_files"],
 )

@@ -355,9 +355,8 @@ def radix_palettes(name, scales, **kwargs):
     scales come from the `@radix-ui/colors` this module pins.
 
     The values are Radix's, under the MIT license, so each file comes with
-    a REUSE `.license` sidecar (`SPDX-FileCopyrightText: 2021 Radix`,
-    `SPDX-License-Identifier: MIT`). Commit the sidecars beside the files,
-    and add `LICENSES/MIT.txt` to the repository.
+    a REUSE `.license` sidecar naming Radix (2021) and the MIT license.
+    Commit the sidecars beside the files and add `LICENSES/MIT.txt` to the repository.
 
     Commit the files with bazel_lib's `write_source_files`, which also makes
     a test that fails when a committed file differs from the generated one;
