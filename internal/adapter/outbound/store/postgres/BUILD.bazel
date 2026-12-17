@@ -2,13 +2,43 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
+exports_files(
+    [
+        "migrations/001_events.sql",
+        "migrations/002_agent.sql",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 go_library(
     name = "postgres",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "migration.go",
+        "store.go",
+    ],
+    embedsrcs = [
+        "migrations/001_events.sql",
+        "migrations/002_agent.sql",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/adapter/outbound/store/records",
+        "@com_github_jackc_pgx_v5//stdlib",
+    ],
+)
+
+go_test(
+    name = "postgres_test",
+    srcs = ["store_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":postgres",
+        "//internal/adapter/outbound/store/storetest",
+    ],
 )

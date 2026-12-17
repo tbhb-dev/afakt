@@ -23,6 +23,7 @@ components:
   in_cli: {in: internal/adapter/inbound/cli/**}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
+  out_records: {in: internal/adapter/outbound/store/records/**}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite/**}
   out_postgres: {in: internal/adapter/outbound/store/postgres/**}
   out_storetest: {in: internal/adapter/outbound/store/storetest/**}
@@ -93,8 +94,9 @@ deps:
   in_cli: {mayDependOn: [s_errs, domain, config, s_output]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain, s_process], canUse: [temporal_server]}
-  out_sqlite: {mayDependOn: [s_errs, domain, out_sqlite, out_storetest, s_files], canUse: [sqlite]}
-  out_postgres: {mayDependOn: [s_errs, domain], canUse: [pgx]}
+  out_sqlite: {mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files], canUse: [sqlite]}
+  out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx]}
+  out_records: {mayDependOn: [domain]}
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
   out_secretstore: {mayDependOn: [s_errs, domain, s_files], canUse: [xsys]}
   out_llmauth: {mayDependOn: [s_errs, domain, s_files, s_process, s_tlsutil]}
