@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -106,6 +107,7 @@ func TestContract(t *testing.T) {
 	vmprovidertest.Run(
 		t,
 		vmprovidertest.Fixture{
+			Timeout:    60 * time.Second,
 			VMProvider: provider,
 			Spec:       spec,
 			Echo:       shell("cat; exit 7"),
@@ -197,13 +199,7 @@ func TestCrash(t *testing.T) {
 		t.Fatal(record)
 	}
 
-	files, err := os.ReadDir(provider.State)
-	check(t, err)
-
-	if len(files) != 0 {
-		t.Fatal(files)
-	}
-
+	checkEmptyState(t, provider)
 	t.Log("killed", child.Pid, "parent", os.Getpid(), record, "no disks")
 }
 
@@ -255,7 +251,65 @@ func TestRestart(t *testing.T) {
 	}
 
 	t.Log("parents", cmd.Process.Pid, os.Getpid(), "same boot ID and child", child.Pid)
-	check(t, guest.Shutdown(t.Context()))
+	// A stopped supervisor cannot read the control socket.
+	check(t, child.Signal(syscall.SIGSTOP))
+	defer func() {
+		if t.Failed() {
+			_ = child.Kill()
+		}
+	}()
+
+	check(t, guest.Kill(t.Context()))
+	checkEmptyState(t, provider)
+}
+
+func TestStaleDisks(t *testing.T) {
+	t.Parallel()
+
+	var provider vmprovider.Provider
+
+	provider.State = t.TempDir()
+	dir := filepath.Join(provider.State, "stale")
+	check(t, os.MkdirAll(dir, 0o700))
+
+	for _, name := range []string{"owner", "spec", "work", "scratch"} {
+		check(t, os.WriteFile(filepath.Join(dir, name), []byte("{"), 0o600))
+	}
+
+	//nolint:gosec // The test created the lock in its temporary directory.
+	owner, err := os.Open(filepath.Join(dir, "owner"))
+	check(t, err)
+
+	defer func() { _ = owner.Close() }()
+
+	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_EX))
+
+	specs, err := provider.Running()
+	check(t, err)
+
+	if len(specs) != 0 {
+		t.Fatal(specs)
+	}
+
+	_, err = os.Stat(filepath.Join(dir, "work"))
+	check(t, err)
+
+	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_UN))
+
+	_, err = provider.Running()
+	check(t, err)
+	checkEmptyState(t, provider)
+}
+
+func checkEmptyState(t *testing.T, provider vmprovider.Provider) {
+	t.Helper()
+
+	files, err := os.ReadDir(provider.State)
+	check(t, err)
+
+	if len(files) != 0 {
+		t.Fatalf("leftover state: %v", files)
+	}
 }
 
 func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec) {

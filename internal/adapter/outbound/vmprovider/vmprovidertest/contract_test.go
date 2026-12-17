@@ -24,6 +24,7 @@ func TestVMProviders(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			vmprovidertest.Run(t, vmprovidertest.Fixture{
+				Timeout:    0,
 				VMProvider: provider,
 				Spec:       spec,
 				Echo: workload.Command{

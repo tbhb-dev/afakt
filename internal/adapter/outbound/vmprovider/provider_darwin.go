@@ -10,10 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -103,37 +105,59 @@ func (p Provider) Running() ([]workload.WorkloadSpec, error) {
 	var specs []workload.WorkloadSpec
 
 	for _, path := range paths {
-		//nolint:gosec // Private workload records below the operator-selected state directory.
-		data, err := os.ReadFile(path)
+		live, err := liveSupervisor(filepath.Dir(path))
 		if err != nil {
-			return nil, errors.Join(err)
+			return nil, err
+		}
+
+		if !live {
+			continue
 		}
 
 		var record boot
-		//nolint:musttag // Private launch schema shared with the supervisor.
-		err = json.Unmarshal(data, &record)
+		//nolint:gosec // Private workload records below the operator-selected state directory.
+		data, err := os.ReadFile(path)
+		if err == nil {
+			//nolint:musttag // Private launch schema shared with the supervisor.
+			err = json.Unmarshal(data, &record)
+		}
+
 		if err != nil {
-			return nil, errors.Join(err)
+			slog.Warn("skipping unreadable supervisor record", "path", path, "error", err)
+
+			continue
 		}
 
-		dir := filepath.Dir(path)
-		//nolint:gosec // The owner lock lives beside its launch record.
-		lock, err := os.Open(filepath.Join(dir, "owner"))
-		if err != nil {
-			return nil, errors.Join(err)
-		}
-
-		err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-		_ = lock.Close()
-
-		if errors.Is(err, unix.EWOULDBLOCK) {
-			specs = append(specs, record.Spec)
-		} else if err != nil {
-			return nil, errors.Join(err)
-		}
+		specs = append(specs, record.Spec)
 	}
 
 	return specs, nil
+}
+
+func liveSupervisor(dir string) (bool, error) {
+	//nolint:gosec // The owner lock lives beside its launch record.
+	lock, err := os.Open(filepath.Join(dir, "owner"))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, errors.Join(err)
+	}
+
+	defer func() { _ = lock.Close() }()
+
+	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		return true, nil
+	}
+
+	if err != nil {
+		return false, errors.Join(err)
+	}
+
+	// Keep the exclusive lock until the abandoned disks are gone.
+	return false, errors.Join(os.RemoveAll(dir))
 }
 
 func (handle *guest) Done() <-chan struct{} { return handle.done }
@@ -202,10 +226,6 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	case <-ctx.Done():
 		return errors.Join(ctx.Err())
 	case <-time.After(stopLimit):
-		if handle.child == nil {
-			return context.DeadlineExceeded
-		}
-
 		e := handle.child.Kill()
 		if e != nil && !errors.Is(e, os.ErrProcessDone) {
 			return errors.Join(e)
@@ -242,10 +262,9 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
 	case errors.Is(err, unix.EWOULDBLOCK):
-		//nolint:gosec // Same private directory as the owner lock.
-		existing, e := os.ReadFile(filepath.Join(dir, "spec"))
-		if e != nil || !bytes.Equal(existing, data) {
-			return os.ErrExist
+		handle.child, err = adoptedProcess(dir, data)
+		if err != nil {
+			return err
 		}
 
 		go func(lock *os.File) {
@@ -268,9 +287,38 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return nil
 }
 
+func adoptedProcess(dir string, spec []byte) (*os.Process, error) {
+	//nolint:gosec // Same private directory as the owner lock.
+	existing, err := os.ReadFile(filepath.Join(dir, "spec"))
+	if err != nil || !bytes.Equal(existing, spec) {
+		return nil, os.ErrExist
+	}
+
+	//nolint:gosec // Written by the supervisor under the private owner lock.
+	data, err := os.ReadFile(filepath.Join(dir, "pid"))
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	pid, err := strconv.Atoi(string(data))
+	if err != nil || pid <= 1 {
+		return nil, os.ErrInvalid
+	}
+
+	// spawn starts a new session. Never signal an unrelated process group.
+	sid, err := unix.Getsid(pid)
+	if err != nil || sid != pid {
+		return nil, workload.ErrStopped
+	}
+
+	child, err := os.FindProcess(pid)
+
+	return child, errors.Join(err)
+}
+
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data []byte) error {
 	dir := handle.dir
-	for _, name := range []string{workDisk, "scratch", "control"} {
+	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 

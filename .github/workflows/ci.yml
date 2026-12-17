@@ -123,18 +123,23 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -eu
-          source=/Applications/Xcode_27.2.app
-          dest=/Applications/Xcode.app
-          if [[ -d "$source" && ! "$source" -ef "$dest" ]]; then
-            if [[ -e "$dest" || -L "$dest" ]]; then
-              sudo mv "$dest" "$RUNNER_TEMP/previous-Xcode.app"
-            fi
-            sudo mv "$source" "$dest"
+          source=/Applications/Xcode_26.6.app
+          if [[ ! -x "$source/Contents/Developer/usr/bin/xcodebuild" ]]; then
+            echo "::error::Xcode 26.6 is required at $source. Check the macos-latest image inventory."
+            exit 1
           fi
-          sudo xcode-select --switch "$dest/Contents/Developer"
-          xcodebuild -version | grep -Fx 'Xcode 27.2'
+          dest=/Applications/Xcode.app
+          if [[ ! "$source" -ef "$dest" ]]; then
+            sudo ln -sfn "$source" "$dest"
+          fi
+          export DEVELOPER_DIR="$dest/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version | grep -Fx 'Xcode 26.6'
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+        with:
+          # Override the developer pin only for the hosted macOS toolchain.
+          bazelrc: build:macos --xcode_version=26.6
       - name: Configure the macOS remote cache
         if: runner.os == 'macOS'
         uses: ./.github/actions/remote-cache
