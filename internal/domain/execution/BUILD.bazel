@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "execution",
+    srcs = ["doc.go"],
+    importpath = "go.tbhb.dev/afakt/internal/domain/execution",
+    visibility = ["//:__subpackages__"],
+)

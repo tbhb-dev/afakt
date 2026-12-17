@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "config",
+    srcs = [
+        "config.go",
+        "doc.go",
+        "repository.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/config",
+    visibility = ["//:__subpackages__"],
+    deps = ["@com_github_pelletier_go_toml_v2//:go_default_library"],
+)
+
+go_test(
+    name = "config_test",
+    srcs = ["config_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [":config"],
+)

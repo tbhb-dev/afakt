@@ -50,18 +50,71 @@ repo_layout_test(
         "LICENSES",
         "cmd",
         "docs",
+        "internal",
         "rules",
         "third_party",
     ],
 )
 
+GO_TARGETS = [
+    "//cmd/afakt:afakt_test",
+    "//cmd/afakt-guest-init",
+    "//internal/adapter/inbound/cli",
+    "//internal/adapter/inbound/httpapi",
+    "//internal/adapter/inbound/otlp",
+    "//internal/adapter/inbound/webhook",
+    "//internal/adapter/outbound/acp",
+    "//internal/adapter/outbound/cedar",
+    "//internal/adapter/outbound/cow",
+    "//internal/adapter/outbound/egress",
+    "//internal/adapter/outbound/git",
+    "//internal/adapter/outbound/github",
+    "//internal/adapter/outbound/llmauth",
+    "//internal/adapter/outbound/nats",
+    "//internal/adapter/outbound/netstack",
+    "//internal/adapter/outbound/oci",
+    "//internal/adapter/outbound/sandbox",
+    "//internal/adapter/outbound/secretstore",
+    "//internal/adapter/outbound/store/postgres",
+    "//internal/adapter/outbound/store/sqlite",
+    "//internal/adapter/outbound/store/storetest",
+    "//internal/adapter/outbound/temporalserver",
+    "//internal/app",
+    "//internal/bootstrap/cli",
+    "//internal/bootstrap/server",
+    "//internal/bootstrap/worker",
+    "//internal/config:config_test",
+    "//internal/domain/execution",
+    "//internal/domain/llm",
+    "//internal/domain/policy",
+    "//internal/domain/port",
+    "//internal/domain/session",
+    "//internal/domain/telemetry",
+    "//internal/domain/work",
+    "//internal/domain/workspace",
+    "//internal/guest/pid1",
+    "//internal/guest/rpc",
+    "//internal/guest/runtime",
+    "//internal/guest/tun",
+    "//internal/guest/workspace",
+    "//internal/support/errs",
+    "//internal/support/files",
+    "//internal/support/muxconn",
+    "//internal/support/output",
+    "//internal/support/process",
+    "//internal/support/telemetry",
+    "//internal/support/testkit",
+    "//internal/support/tlsutil",
+    "//internal/workflow",
+    "//internal/workflow/activities",
+]
+
 go_fix_test(
     name = "go_fix_test",
-    srcs = [
-        "//cmd/afakt",
-        "//cmd/afakt:afakt_test",
-    ],
+    srcs = GO_TARGETS,
     go_mod = "go.mod",
+    go_sum = "go.sum",
+    proxy = "@go_mod_proxy//:proxy",
 )
 
 actionlint_test(
@@ -259,26 +312,22 @@ nogo(
     visibility = ["//visibility:public"],
     deps = [
         "@com_fillmore_labs_errortype//analyzer",
+        "@io_temporal_go_sdk_contrib_tools_workflowcheck//analyzer",
         "@org_uber_go_nilaway//:nilaway",
     ],
 )
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
-    srcs = [
-        "//cmd/afakt",
-        "//cmd/afakt:afakt_test",
-    ],
+    srcs = GO_TARGETS,
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
 )
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    srcs = [
-        "//cmd/afakt",
-        "//cmd/afakt:afakt_test",
-    ],
+    srcs = GO_TARGETS,
+    expect_linted = [":repo_files"],
 )
 
 VALE_PACKAGES = {
@@ -318,4 +367,16 @@ cspell_test(
 reuse_test(
     name = "reuse_test",
     srcs = [":all_files"],
+)
+
+sh_test(
+    name = "arch_violation_test",
+    srcs = ["arch_violation_test.sh"],
+    args = ["$(rootpath @afakt_rules_go_arch_lint//:go-arch-lint)"],
+    data = [
+        ".go-arch-lint.yml",
+        "go.mod",
+        ":repo_files",
+        "@afakt_rules_go_arch_lint//:go-arch-lint",
+    ],
 )
