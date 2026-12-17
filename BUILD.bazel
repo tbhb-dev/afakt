@@ -7,6 +7,7 @@ load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
+load("@gazelle//:def.bzl", "gazelle")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
@@ -376,6 +377,8 @@ reuse_test(
     name = "reuse_test",
     srcs = [":all_files"],
 )
+
+gazelle(name = "gazelle_go")
 
 # Signing requires a fresh OIDC token and the runner's native trust store.
 sh_test(
