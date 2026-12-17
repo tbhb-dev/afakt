@@ -25,6 +25,9 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("server: %w", err)
 	}
 
+	srv := startTemporal()
+	defer srv.Stop()
+
 	bus, err := nats.Start()
 	if err != nil {
 		return fmt.Errorf("start event bus: %w", err)

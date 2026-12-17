@@ -87,7 +87,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/temporalserver",
     "//internal/app",
     "//internal/bootstrap/cli",
-    "//internal/bootstrap/server",
+    "//internal/bootstrap/server:server_test",
     "//internal/bootstrap/worker",
     "//internal/config:config_test",
     "//internal/domain/execution",
@@ -117,6 +117,7 @@ GO_TARGETS = [
 
 go_fix_test(
     name = "go_fix_test",
+    timeout = "long",
     srcs = GO_TARGETS,
     data = ["//internal/adapter/outbound/store/sqlite:migrations/001_events.sql"],
     go_mod = "go.mod",

@@ -8,3 +8,5 @@ common:ci --remote_download_outputs=minimal
 test --test_output=errors
 test --test_timeout=60,180,300,900
 common --downloader_config=third_party/zig-downloader.cfg
+# Match the pure Go binaries so lint uses the non-cgo Prometheus collector.
+test:macos --@rules_go//go/config:pure
