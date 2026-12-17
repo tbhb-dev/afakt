@@ -187,7 +187,18 @@ go_deps.module(
     sum = "h1:a3C1ke2ohxFymNlb2HWAHjDeKCI90scRskErZkR0ezA=",
     version = "v1.20.0",
 )
-use_repo(go_deps, "com_fillmore_labs_errortype", "org_uber_go_nilaway")
+go_deps.module(
+    path = "go.temporal.io/sdk/contrib/tools/workflowcheck",
+    sum = "h1:1N1RhjiV2X7Xj3pStoJEjaBJpUA0puV4iVMxaY5L+0M=",
+    version = "v0.7.0",
+)
+go_deps.module(
+    indirect = True,
+    path = "gopkg.in/yaml.v2",
+    sum = "h1:D8xgwECY7CYvx+Y2n4sBz93Jn9JRvxdiyyo8CTfuKaY=",
+    version = "v2.4.0",
+)
+use_repo(go_deps, "com_fillmore_labs_errortype", "com_github_pelletier_go_toml_v2", "io_temporal_go_sdk_contrib_tools_workflowcheck", "org_uber_go_nilaway")
 
 tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
 use_repo(tools, "afakt_rules_vale")
@@ -228,3 +239,13 @@ http_file(
     sha256 = "d628f719afead6812028c2a31802d87c7572a931d9b16e94f2874d95e9d597b8",
     url = "https://github.com/tbhb/vale-ai-tells/releases/download/v1.37.0/ai-tells-experimental.zip",
 )
+
+go_tools = use_extension("@afakt_rules_go//private:tools.bzl", "tools")
+use_repo(go_tools, "afakt_rules_go_arch_lint")
+
+go_mod_proxy = use_extension("@afakt_rules_go//:extensions.bzl", "go_mod_proxy")
+go_mod_proxy.from_file(
+    name = "go_mod_proxy",
+    go_sum = "//:go.sum",
+)
+use_repo(go_mod_proxy, "go_mod_proxy")
