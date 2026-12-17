@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -17,5 +17,17 @@ go_library(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/config",
+    ],
+)
+
+go_test(
+    name = "worker_test",
+    srcs = ["sandbox_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/adapter/outbound/sandbox/sandboxtest",
+        "//internal/app/sandbox",
+        "//internal/domain/port",
+        "//internal/domain/sandbox",
     ],
 )
