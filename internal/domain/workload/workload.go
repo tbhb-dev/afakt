@@ -13,8 +13,15 @@ type Workload struct {
 	Lease Lease
 }
 
+// Owner identifies the worker authority on the private supervisor socket.
+type Owner struct {
+	LaunchID   string `json:"launch"`
+	Generation uint64 `json:"generation"`
+}
+
 // WorkloadSpec describes the requested guest and lease limits.
 type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain term.
+	Owner            Owner `json:"-"` // Adoption must match the immutable boot record.
 	ImageRef         string
 	Workspace        *Workspace // nil requests a blank disk.
 	Resources        Resources

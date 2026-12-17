@@ -10,11 +10,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Code-Hex/vz/v3"
@@ -107,9 +109,9 @@ func Serve() error {
 		return errors.Join(err)
 	}
 
-	err = os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile)
+	err = plan.publish()
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
 	machine, err := plan.machine()
@@ -156,10 +158,10 @@ func Serve() error {
 		return errors.Join(err)
 	}
 
-	return supervise(machine, session)
+	return supervise(machine, session, plan.Managed)
 }
 
-func supervise(machine *vz.VirtualMachine, session rpc.Session) error {
+func supervise(machine *vz.VirtualMachine, session rpc.Session, managed bool) error {
 	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", "control")
 	if err != nil {
 		return errors.Join(err)
@@ -170,7 +172,7 @@ func supervise(machine *vz.VirtualMachine, session rpc.Session) error {
 
 	stop := make(chan bool, 1)
 
-	go acceptControl(listener, session, stop)
+	go acceptControl(listener, session, stop, managed)
 
 	if !<-stop {
 		go func() { _ = session.Shutdown(func() {}) }()
@@ -246,7 +248,12 @@ func (plan boot) template(serial string) (string, error) {
 	return name, nil
 }
 
-func acceptControl(listener net.Listener, session rpc.Session, stop chan<- bool) {
+func acceptControl(listener net.Listener, session rpc.Session, stop chan<- bool, managed bool) {
+	var fence *authority
+	if managed {
+		fence = new(authority)
+	}
+
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -258,11 +265,11 @@ func acceptControl(listener net.Listener, session rpc.Session, stop chan<- bool)
 			return
 		}
 
-		go control(conn, session, stop)
+		go control(conn, session, stop, fence)
 	}
 }
 
-func control(conn net.Conn, session rpc.Session, stop chan<- bool) {
+func control(conn net.Conn, session rpc.Session, stop chan<- bool, fence *authority) {
 	defer func() { _ = conn.Close() }()
 
 	var opcode [1]byte
@@ -273,7 +280,15 @@ func control(conn net.Conn, session rpc.Session, stop chan<- bool) {
 	}
 
 	switch opcode[0] {
+	case 'F':
+		if fence != nil {
+			fence.command(conn, stop)
+		}
 	case 'K', 'S':
+		if fence != nil {
+			return
+		}
+
 		select {
 		case stop <- opcode[0] == 'K':
 		default:
@@ -354,4 +369,78 @@ func (plan boot) attachDevices(config *vz.VirtualMachineConfiguration) error {
 	}
 
 	return nil
+}
+
+// authority orders adoption and termination at the VM, even across workers.
+type authority struct {
+	mu       sync.Mutex
+	owner    workload.Owner
+	stopping bool
+}
+
+func (f *authority) command(conn net.Conn, stop chan<- bool) {
+	var (
+		opcode [1]byte
+		owner  workload.Owner
+	)
+
+	_ = conn.SetDeadline(time.Now().Add(stopLimit))
+
+	_, err := io.ReadFull(conn, opcode[:])
+	if err != nil {
+		return
+	}
+
+	if json.NewDecoder(conn).Decode(&owner) != nil || owner.LaunchID == "" ||
+		owner.Generation == 0 {
+		return
+	}
+
+	f.apply(conn, stop, opcode, owner)
+}
+
+func (f *authority) apply(conn net.Conn, stop chan<- bool, opcode [1]byte, owner workload.Owner) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.stopping {
+		return
+	}
+
+	switch opcode[0] {
+	case 'B':
+		if owner.Generation <= f.owner.Generation {
+			return
+		}
+
+		f.owner = owner
+	case 'S', 'K':
+		if f.owner != owner {
+			return
+		}
+
+		f.stopping = true
+	default:
+		return
+	}
+
+	_, _ = conn.Write(opcode[:])
+
+	if f.stopping {
+		select {
+		case stop <- opcode[0] == 'K':
+		default:
+		}
+	}
+}
+
+func (plan boot) publish() error {
+	if plan.Managed {
+		err := os.WriteFile("managed", nil, privateFile)
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	return errors.Join(os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile))
 }

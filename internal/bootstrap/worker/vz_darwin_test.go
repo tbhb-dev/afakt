@@ -285,7 +285,9 @@ func TestStaleDisks(t *testing.T) {
 	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_EX))
 
 	specs, err := provider.Running()
-	check(t, err)
+	if err == nil {
+		t.Fatal("unreadable live inventory accepted")
+	}
 
 	if len(specs) != 0 {
 		t.Fatal(specs)
@@ -334,4 +336,43 @@ func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.Workl
 	if exit.Code != 0 {
 		t.Fatal(exit)
 	}
+}
+
+//nolint:paralleltest // Uses the shared signed VZ fixture.
+func TestReleaseFence(t *testing.T) {
+	provider, spec := vzFixture(t)
+	ctx := t.Context()
+	spec.Owner = workload.Owner{LaunchID: "first", Generation: 1}
+
+	old, err := provider.Launch(ctx, spec)
+	if err != nil || old == nil {
+		t.Errorf("launch: %v", err)
+
+		return
+	}
+
+	pid := supervisor(t, provider).Pid
+	spec.Owner = workload.Owner{LaunchID: "second", Generation: 2}
+
+	next, err := provider.Launch(ctx, spec)
+	if err != nil || next == nil {
+		t.Errorf("launch: %v", err)
+
+		return
+	}
+
+	defer func() { _ = next.Kill(context.Background()) }()
+
+	if old.Shutdown(ctx) == nil || old.Kill(ctx) == nil {
+		t.Fatal("superseded worker stopped guest")
+	}
+
+	check(t, next.Health(ctx))
+
+	if supervisor(t, provider).Pid != pid {
+		t.Fatal("supervisor replaced")
+	}
+
+	check(t, next.Shutdown(ctx))
+	checkEmptyState(t, provider)
 }
