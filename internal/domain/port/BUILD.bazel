@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "port",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "store.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
 )
