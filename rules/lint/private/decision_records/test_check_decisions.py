@@ -12,8 +12,10 @@ from hypothesis import strategies as st
 
 from lint.private.decision_records import check_decisions
 
+RECORDS = "docs/src/content/docs/decisions"
 
-def write(root: Path, names: list[str], directory: str = "docs/decisions") -> None:
+
+def write(root: Path, names: list[str], directory: str = RECORDS) -> None:
     folder = root / directory
     folder.mkdir(parents=True, exist_ok=True)
     for name in names:
@@ -76,7 +78,7 @@ def test_valid_filenames_and_exempt_files(tmp_path: Path) -> None:
 def test_bad_markdown_filename(tmp_path: Path, name: str) -> None:
     write(tmp_path, [name])
     assert check_decisions.check(tmp_path) == [
-        f"docs/decisions/{name}: expected NNNN-<slug>.md"
+        f"{RECORDS}/{name}: expected NNNN-<slug>.md"
     ]
 
 
@@ -84,17 +86,17 @@ def test_bad_markdown_filename(tmp_path: Path, name: str) -> None:
 def test_non_markdown_file(tmp_path: Path, name: str) -> None:
     write(tmp_path, [name])
     assert check_decisions.check(tmp_path) == [
-        f"docs/decisions/{name}: expected a Markdown file"
+        f"{RECORDS}/{name}: expected a Markdown file"
     ]
 
 
 def test_stray_entries_do_not_stop_the_scan(tmp_path: Path) -> None:
     write(tmp_path, ["a.txt", "z.md"])
-    write(tmp_path, ["child.md"], "docs/decisions/nested")
+    write(tmp_path, ["child.md"], f"{RECORDS}/nested")
     assert check_decisions.check(tmp_path) == [
-        "docs/decisions/a.txt: expected a Markdown file",
-        "docs/decisions/nested: expected a Markdown file",
-        "docs/decisions/z.md: expected NNNN-<slug>.md",
+        f"{RECORDS}/a.txt: expected a Markdown file",
+        f"{RECORDS}/nested: expected a Markdown file",
+        f"{RECORDS}/z.md: expected NNNN-<slug>.md",
     ]
 
 
@@ -102,7 +104,7 @@ def test_stray_entries_do_not_stop_the_scan(tmp_path: Path) -> None:
 def test_exempt_files_do_not_stop_the_scan(tmp_path: Path, name: str) -> None:
     write(tmp_path, [name, "z.md"])
     assert check_decisions.check(tmp_path) == [
-        "docs/decisions/z.md: expected NNNN-<slug>.md"
+        f"{RECORDS}/z.md: expected NNNN-<slug>.md"
     ]
 
 
@@ -112,25 +114,25 @@ def test_exempt_files_do_not_stop_the_scan(tmp_path: Path, name: str) -> None:
 def test_subdirectory_is_reported_once_without_recursing(
     tmp_path: Path, name: str
 ) -> None:
-    write(tmp_path, ["bad.md"], f"docs/decisions/{name}")
+    write(tmp_path, ["bad.md"], f"{RECORDS}/{name}")
     assert check_decisions.check(tmp_path) == [
-        f"docs/decisions/{name}: expected a Markdown file"
+        f"{RECORDS}/{name}: expected a Markdown file"
     ]
 
 
 def test_duplicate_number_names_both_paths_once(tmp_path: Path) -> None:
     write(tmp_path, ["0000-z.md", "0001-a.md", "0000-a.md"])
     assert check_decisions.check(tmp_path) == [
-        "docs/decisions/0000-z.md: duplicate number 0000 with docs/decisions/0000-a.md"
+        f"{RECORDS}/0000-z.md: duplicate number 0000 with {RECORDS}/0000-a.md"
     ]
 
 
 def test_every_collision_names_the_first_path(tmp_path: Path) -> None:
     write(tmp_path, ["0001-c.md", "0001-b.md", "0001-a.md", "0002-a.md", "bad.md"])
     assert check_decisions.check(tmp_path) == [
-        "docs/decisions/0001-b.md: duplicate number 0001 with docs/decisions/0001-a.md",
-        "docs/decisions/0001-c.md: duplicate number 0001 with docs/decisions/0001-a.md",
-        "docs/decisions/bad.md: expected NNNN-<slug>.md",
+        f"{RECORDS}/0001-b.md: duplicate number 0001 with {RECORDS}/0001-a.md",
+        f"{RECORDS}/0001-c.md: duplicate number 0001 with {RECORDS}/0001-a.md",
+        f"{RECORDS}/bad.md: expected NNNN-<slug>.md",
     ]
 
 
@@ -183,8 +185,8 @@ def test_main_prints_every_error_and_fails(
     write(tmp_path, ["b.md", "a.md"])
     assert check_decisions.main([str(tmp_path)]) == 1
     assert capsys.readouterr().out == (
-        "docs/decisions/a.md: expected NNNN-<slug>.md\n"
-        "docs/decisions/b.md: expected NNNN-<slug>.md\n"
+        f"{RECORDS}/a.md: expected NNNN-<slug>.md\n"
+        f"{RECORDS}/b.md: expected NNNN-<slug>.md\n"
     )
 
 
@@ -194,7 +196,7 @@ def test_main_defaults_to_current_directory_and_argv(
     write(tmp_path, ["bad.md"])
     monkeypatch.chdir(tmp_path)
     assert check_decisions.main([]) == 1
-    assert capsys.readouterr().out == "docs/decisions/bad.md: expected NNNN-<slug>.md\n"
+    assert capsys.readouterr().out == f"{RECORDS}/bad.md: expected NNNN-<slug>.md\n"
 
 
 def test_main_takes_another_directory(
@@ -261,7 +263,10 @@ def test_replacement_ignores_read_error(tmp_path: Path) -> None:
 
 
 def record(
-    root: Path, name: str, target: int, directory: str = "docs/decisions"
+    root: Path,
+    name: str,
+    target: int,
+    directory: str = RECORDS,
 ) -> None:
     write(root, [name], directory)
     (root / directory / name).write_text(
@@ -281,7 +286,7 @@ def test_replacements_can_point_forward_and_backward_including_zero(
 def test_replacement_must_exist(tmp_path: Path, target: int) -> None:
     record(tmp_path, "0001-first.md", target)
     assert check_decisions.check(tmp_path) == [
-        f"docs/decisions/0001-first.md: superseded_by {target} names no record"
+        f"{RECORDS}/0001-first.md: superseded_by {target} names no record"
     ]
 
 
@@ -290,7 +295,7 @@ def test_record_cannot_name_itself(tmp_path: Path, number: int) -> None:
     name = f"{number:04d}-record.md"
     record(tmp_path, name, number)
     assert check_decisions.check(tmp_path) == [
-        f"docs/decisions/{name}: superseded_by names itself"
+        f"{RECORDS}/{name}: superseded_by names itself"
     ]
 
 
@@ -308,8 +313,8 @@ def test_invalid_names_do_not_count_as_replacement_targets(tmp_path: Path) -> No
     record(tmp_path, "0001-first.md", 2)
     write(tmp_path, ["0002-Upper.md"])
     assert check_decisions.check(tmp_path) == [
-        "docs/decisions/0002-Upper.md: expected NNNN-<slug>.md",
-        "docs/decisions/0001-first.md: superseded_by 2 names no record",
+        f"{RECORDS}/0002-Upper.md: expected NNNN-<slug>.md",
+        f"{RECORDS}/0001-first.md: superseded_by 2 names no record",
     ]
 
 
@@ -319,7 +324,7 @@ def test_references_are_checked_only_for_valid_record_names(
 ) -> None:
     record(tmp_path, name, 99)
     expected = (
-        ["docs/decisions/bad.md: expected NNNN-<slug>.md"] if name == "bad.md" else []
+        [f"{RECORDS}/bad.md: expected NNNN-<slug>.md"] if name == "bad.md" else []
     )
     assert check_decisions.check(tmp_path) == expected
 
@@ -328,9 +333,9 @@ def test_duplicate_records_still_have_their_references_checked(tmp_path: Path) -
     record(tmp_path, "0001-a.md", 1)
     record(tmp_path, "0001-b.md", 9)
     assert check_decisions.check(tmp_path) == [
-        "docs/decisions/0001-b.md: duplicate number 0001 with docs/decisions/0001-a.md",
-        "docs/decisions/0001-a.md: superseded_by names itself",
-        "docs/decisions/0001-b.md: superseded_by 9 names no record",
+        f"{RECORDS}/0001-b.md: duplicate number 0001 with {RECORDS}/0001-a.md",
+        f"{RECORDS}/0001-a.md: superseded_by names itself",
+        f"{RECORDS}/0001-b.md: superseded_by 9 names no record",
     ]
 
 
@@ -341,6 +346,6 @@ def test_main_reports_reference_errors(
     record(tmp_path, "0002-b.md", 2)
     assert check_decisions.main([str(tmp_path)]) == 1
     assert capsys.readouterr().out == (
-        "docs/decisions/0001-a.md: superseded_by 9 names no record\n"
-        "docs/decisions/0002-b.md: superseded_by names itself\n"
+        f"{RECORDS}/0001-a.md: superseded_by 9 names no record\n"
+        f"{RECORDS}/0002-b.md: superseded_by names itself\n"
     )

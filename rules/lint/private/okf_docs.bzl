@@ -15,7 +15,7 @@ def okf_docs_test(name, srcs, bundle = "docs", schemas = None, advisory = True, 
     In the bundle, every document's frontmatter must validate against
     `<schemas>/frontmatter.schema.json`, the bundle-root index.md carries
     only `okf_version` (`<schemas>/index-frontmatter.schema.json`), other
-    index.md files carry none, each index entry reads
+    index.md files use the document schema, each index entry reads
     `* [Title](link) - description`, every document is listed by an index,
     and every path segment is a valid concept ID. Outside it, every Markdown
     file in `srcs` takes the document schema, except files at the root and

@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+# The Astro rules own this package, including virtual imports and generated fields.
+# gazelle:ignore
+# gazelle:exclude src/content.config.ts
+# gazelle:exclude plugins
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@design_npm//:defs.bzl", "npm_link_all_packages")
+
+repo_files()
+
+exports_files(["package.json"])
+
+npm_link_all_packages(name = "node_modules")
+
+genrule(
+    name = "schema",
+    srcs = ["@afakt_rules//docs/schemas:frontmatter.schema.json"],
+    outs = ["frontmatter.schema.json"],
+    cmd = "cp $< $@",
+)
+
+SITE = glob(["src/**"]) + [
+    "astro.config.mjs",
+    "package.json",
+    "tsconfig.json",
+    ":schema",
+    "//docs/src/content/docs/architecture:pages",
+    "//docs/src/content/docs/reference/standards:pages",
+]
+
+astro_build(
+    name = "dist",
+    srcs = SITE,
+    node_modules = ":node_modules",
+)
+
+astro_check_test(
+    name = "check_test",
+    srcs = SITE,
+    node_modules = ":node_modules",
+    strip_prefix = "docs",
+)
+
+astro_dev(
+    name = "dev",
+    node_modules = ":node_modules",
+)
+
+js_test(
+    name = "links_test",
+    data = [
+        ":dist",
+        ":node_modules/parse5",
+    ],
+    entry_point = "links.test.mjs",
+)

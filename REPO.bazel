@@ -13,4 +13,8 @@ ignore_directories([
     "design/node_modules",
     "design/storybook-static",
     "design/storybook-shots",
+    "docs/node_modules",
+    "docs/.astro",
+    "docs/.cache",
+    "docs/dist",
 ])
