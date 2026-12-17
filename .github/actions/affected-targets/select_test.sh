@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+set -euo pipefail
+script=$PWD/.github/actions/affected-targets/select.sh
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+export RUNNER_TEMP=$scratch GITHUB_OUTPUT=$scratch/output EVENT=pull_request
+export GITHUB_STEP_SUMMARY=$scratch/summary
+export PATH="$scratch:$PATH" TD=$scratch/td
+
+# Stand in for Bazel and target-determinator. Keep the diff and worktrees real.
+cat >"$scratch/bazel" <<'MOCK'
+#!/usr/bin/env bash
+case "$*" in
+*streamed_jsonproto*) ;;
+*cquery*) echo '{}' ;;
+*query*) printf '%s\n' //pkg:test //consumer:test //unrelated:test ;;
+*) exit 1 ;;
+esac
+MOCK
+cat >"$TD" <<'MOCK'
+#!/usr/bin/env bash
+[[ $* == *//pkg:test* && $* == *//consumer:test* ]] || exit 1
+printf '%s\n' '//pkg:test Changes: source' '//consumer:test Changes: dependency'
+MOCK
+chmod +x "$TD" "$scratch/bazel"
+
+git init -q "$scratch/repo"
+cd "$scratch/repo"
+git config user.name Test
+git config user.email test@example.org
+touch MODULE.bazel
+git add .
+git commit -qm base
+export BASE_SHA HEAD_SHA
+BASE_SHA=$(git rev-parse HEAD)
+
+check() {
+  git add .
+  git commit -qm change
+  HEAD_SHA=$(git rev-parse HEAD)
+  : >"$GITHUB_OUTPUT"
+  bash "$script"
+  local targets
+  targets=$(sed -n 's/^file=//p' "$GITHUB_OUTPUT")
+  diff -u <(printf '%s\n' "$@") "$targets"
+}
+
+touch source.go
+check //consumer:test //pkg:test
+echo '# changed' >>MODULE.bazel
+check //...

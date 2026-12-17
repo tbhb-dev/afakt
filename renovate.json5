@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Self-hosted Renovate must allow only the exact preset regeneration command below.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: [
+    "config:best-practices",
+    ":gitSignOff",
+  ],
+  ignorePaths: [
+    "**/node_modules/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**",
+    "**/testdata/**",
+    "rules/go/e2e/smoke/govulncheck/**",
+    "**/.mise/locks/**",
+  ],
+  platformCommit: "enabled",
+  automerge: false,
+  platformAutomerge: false,
+  rebaseWhen: "conflicted",
+  internalChecksFilter: "strict",
+  vulnerabilityAlerts: {
+    enabled: true,
+    minimumReleaseAge: null,
+    rebaseWhen: "conflicted",
+    prBodyTemplate: "{{{header}}}{{{table}}}{{{warnings}}}{{{configDescription}}}{{{controls}}}{{{footer}}}",
+  },
+  osvVulnerabilityAlerts: true,
+  lockFileMaintenance: {
+    enabled: true,
+    dependencyDashboardApproval: true,
+    schedule: ["at any time"],
+  },
+  bazel: {
+    managerFilePatterns: [
+      "/(^|/)WORKSPACE(|\\.bazel|\\.bzlmod)$/",
+      "/\\.WORKSPACE\\.bazel$/",
+      "/\\.bzl$/",
+      "/(^|/)MODULE\\.bazel$/",
+    ],
+  },
+  customDatasources: {
+    dugite: {
+      defaultRegistryUrlTemplate: "https://api.github.com/repos/desktop/dugite-native/releases?per_page=20",
+      transformTemplates: [
+        "{\"releases\": $[draft = false and prerelease = false].( $t := tag_name; $p := published_at; assets[$contains(name, '-{{{packageName}}}.tar.gz') and $not($contains(name, '.sha256')) and $exists(digest) and digest != null].{ \"version\": $t & '/' & $substringBefore(name, '-{{{packageName}}}.tar.gz'), \"digest\": $substringAfter(digest, 'sha256:'), \"releaseTimestamp\": $p } )}",
+      ],
+    },
+  },
+  customManagers: [
+    {
+      customType: "regex",
+      description: "awrel MCP client pin: go.tbhb.dev/awrel/cmd/awrel@vX in .mcp.json",
+      managerFilePatterns: ["/(^|/)\\.mcp\\.json$/"],
+      matchStrings: [
+        "\"go\\.tbhb\\.dev/awrel/cmd/awrel@(?<currentValue>v\\d+\\.\\d+\\.\\d+)\"",
+      ],
+      depNameTemplate: "tbhb-dev/awrel",
+      datasourceTemplate: "github-tags",
+    },
+    {
+      customType: "regex",
+      description: "Hosted runner labels in workflow matrices",
+      managerFilePatterns: ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      matchStringsStrategy: "recursive",
+      matchStrings: [
+        "(?:\\bos:[ \\t]*\\[[^\\]\\n]*\\]|-[ \\t]+os:[ \\t]*[A-Za-z0-9.-]+)",
+        "(?<depName>ubuntu|macos|windows)-(?<currentValue>[0-9]+(?:\\.[0-9]+)?)\\b",
+      ],
+      datasourceTemplate: "github-runners",
+    },
+    {
+      customType: "regex",
+      description: "Vale packages in .vale.ini",
+      managerFilePatterns: ["/(^|/)\\.vale\\.ini$/"],
+      matchStrings: [
+        "https://github\\.com/(?<packageName>[^/\\s]+/[^/\\s]+)/releases/download/(?<currentValue>[^/\\s]+)/",
+      ],
+      depNameTemplate: "{{{packageName}}}",
+      datasourceTemplate: "github-releases",
+    },
+    {
+      customType: "regex",
+      description: "dugite-native (git): version '<tag>/<asset prefix>', digest from the GitHub API",
+      managerFilePatterns: ["/\\.bzl$/", "/(^|/)MODULE\\.bazel$/"],
+      matchStrings: [
+        "sha256\\s*=\\s*\"(?<currentDigest>[0-9a-f]{64})\",\\s*urls?\\s*=\\s*\\[?\\s*\"https://github\\.com/desktop/dugite-native/releases/download/(?<currentValue>v[^/\"]+/dugite-native-v[0-9.]+-[0-9a-f]+)-(?<packageName>[A-Za-z0-9]+-[A-Za-z0-9]+)\\.tar\\.gz\"",
+        "urls?\\s*=\\s*\\[?\\s*\"https://github\\.com/desktop/dugite-native/releases/download/(?<currentValue>v[^/\"]+/dugite-native-v[0-9.]+-[0-9a-f]+)-(?<packageName>[A-Za-z0-9]+-[A-Za-z0-9]+)\\.tar\\.gz\"\\s*\\]?,\\s*sha256\\s*=\\s*\"(?<currentDigest>[0-9a-f]{64})\"",
+      ],
+      depNameTemplate: "dugite-native",
+      datasourceTemplate: "custom.dugite",
+      versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)(?:-(?<build>\\d+))?/",
+    },
+    {
+      customType: "regex",
+      description: "uv required-version, pinned exactly",
+      managerFilePatterns: ["/(^|/)pyproject\\.toml$/"],
+      matchStrings: ["required-version = \"==(?<currentValue>[^\"]+)\""],
+      packageNameTemplate: "astral-sh/uv",
+      depNameTemplate: "uv",
+      datasourceTemplate: "github-releases",
+    },
+    {
+      customType: "regex",
+      description: "Renovate validator image",
+      managerFilePatterns: ["/^renovate_validator_test\\.sh$/"],
+      matchStrings: ["(?<depName>ghcr.io/renovatebot/renovate):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
+      datasourceTemplate: "docker",
+    },
+  ],
+  postUpdateOptions: ["gomodTidy"],
+  packageRules: [
+    {
+      description: "5-day minimum release age",
+      matchUpdateTypes: ["major", "minor", "patch", "digest"],
+      minimumReleaseAge: "5 days",
+    },
+    {
+      description: "GitHub Actions pins, SHA-pinned with a version comment",
+      matchManagers: ["github-actions"],
+      groupName: "github-actions",
+    },
+    {
+      description: "mise tool pins are written without a v prefix",
+      matchManagers: ["mise"],
+      extractVersion: "^v?(?<version>.+)$",
+    },
+    {
+      description: "Pin-only updates: one daily PR per repository",
+      matchManagers: ["github-actions", "mise"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
+      groupName: "pins",
+      schedule: ["* 5-7 * * *"],
+      rebaseWhen: "behind-base-branch",
+    },
+    {
+      description: "Hold typescript below 7 in the astro and typescript rules",
+      matchManagers: ["npm"],
+      matchPackageNames: ["typescript"],
+      matchFileNames: ["rules/astro/package.json", "rules/typescript/package.json"],
+      allowedVersions: "<7",
+    },
+    {
+      description: "Hosted runner images: runs-on and matrix entries together",
+      matchDatasources: ["github-runners"],
+      groupName: "{{{depName}}} runner",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "cspell and its dictionaries",
+      matchManagers: ["npm"],
+      matchFileNames: ["rules/lint/private/cspell/**"],
+      groupName: "cspell",
+      rebaseWhen: "conflicted",
+    },
+    {
+      matchDepNames: ["ghcr.io/renovatebot/renovate"],
+      groupName: "renovate",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "Vale packages: .vale.ini and the MODULE.bazel twins in one PR",
+      matchFileNames: [".vale.ini"],
+      groupName: "{{{packageName}}}",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "Commit subjects and PR titles within 64 characters",
+      matchUpdateTypes: ["major", "minor", "patch", "rollback", "bump"],
+      commitMessageTopic: "{{{replace '^.+(.{25})$' '…$1' depName}}}",
+      commitMessageExtra: "to {{#if isMajor}}{{{prettyNewMajor}}}{{else}}{{#if isSingleVersion}}{{{replace '^(.{13}).+$' '$1…' prettyNewVersion}}}{{else}}{{#if newValue}}{{{replace '^(.{13}).+$' '$1…' newValue}}}{{else}}{{{newDigestShort}}}{{/if}}{{/if}}{{/if}}",
+    },
+    {
+      description: "Digest commit subjects and PR titles within 64 characters",
+      matchUpdateTypes: ["digest"],
+      commitMessageTopic: "{{{replace '^.+(.{25})$' '…$1' depName}}} digest",
+    },
+    {
+      description: "dugite-native belongs to the custom datasource",
+      matchPackageNames: ["desktop/dugite-native"],
+      matchDatasources: ["github-releases", "github-tags"],
+      enabled: false,
+    },
+    {
+      description: "One PR per upstream across platforms",
+      matchManagers: ["bazel"],
+      groupName: "{{{packageName}}}",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "ast-grep archives move together",
+      matchManagers: ["bazel"],
+      matchDepNames: ["afakt_rules_ast_grep_*"],
+      groupName: "ast-grep",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "git (dugite-native), every platform in one PR",
+      matchDatasources: ["custom.dugite"],
+      groupName: "git (dugite-native)",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "Bazel modules",
+      matchManagers: ["bazel-module"],
+      matchDepTypes: ["bazel_dep"],
+      groupName: "bazel modules",
+      rebaseWhen: "conflicted",
+    },
+    {
+      matchPackageNames: ["SchemaStore/schemastore"],
+      schedule: ["* 0-3 1 * *"],
+    },
+    {
+      description: "Bazel version and preset generator move together",
+      matchPackageNames: ["bazelbuild/bazel", "bazelrc-preset.bzl"],
+      groupName: "bazel version",
+      rebaseWhen: "conflicted",
+      schedule: ["* 5-7 * * *"],
+    },
+    {
+      description: "Regenerate preset.bazelrc on Bazel and preset generator updates",
+      matchPackageNames: ["bazelbuild/bazel", "bazelrc-preset.bzl"],
+      postUpgradeTasks: {
+        commands: ["cd rules && bazelisk build //:preset && cp bazel-bin/_preset.bazelrc preset.bazelrc"],
+        fileFilters: ["rules/preset.bazelrc"],
+        executionMode: "branch",
+        installTools: { bazelisk: {} },
+      },
+    },
+    {
+      description: "One PR for Go module bumps",
+      matchManagers: ["gomod"],
+      matchDepTypes: ["require", "indirect"],
+      groupName: "go deps",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "The go directive and toolchain move separately from modules",
+      matchDatasources: ["golang-version"],
+      groupName: "go toolchain",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "Python dependencies in pyproject.toml, with uv.lock refreshed",
+      matchManagers: ["pep621"],
+      groupName: "python deps",
+      rebaseWhen: "conflicted",
+    },
+    {
+      matchPackageNames: ["astral-sh/uv", "uv"],
+      groupName: "uv",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "Hold @storybook-astro/framework below 2.0.0 while Storybook is at 11",
+      matchManagers: ["npm"],
+      matchPackageNames: ["@storybook-astro/framework"],
+      allowedVersions: "<2",
+    },
+  ],
+}
