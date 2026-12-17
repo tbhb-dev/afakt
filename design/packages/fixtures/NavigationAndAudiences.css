@@ -1,0 +1,70 @@
+.audience-frame .jump {
+  position: absolute;
+  inset-inline-start: var(--tbhbdev-space-12);
+  transform: translateY(-110%);
+  background: var(--tbhbdev-panel);
+  color: var(--tbhbdev-link);
+  z-index: 1;
+}
+.audience-frame .jump:focus {
+  position: static;
+  display: block;
+  padding: var(--tbhbdev-space-8);
+  transform: none;
+}
+.audience-frame .shell nav > :not(.reticle:has(> .btn), .layer-menu),
+.audience-frame header > .operator,
+.audience-frame header > .muted {
+  display: none;
+}
+.audience-frame .shell header {
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-4);
+}
+.audience-frame header .btn {
+  font: var(--tbhbdev-text-label-small);
+}
+.audience-frame .layer-menu b {
+  color: var(--tbhbdev-muted);
+  font: var(--tbhbdev-text-code-small);
+}
+.audience-frame [data-here='true'] {
+  background: var(--tbhbdev-fill);
+}
+.audience-frame .shell nav a {
+  padding-inline-start: var(--tbhbdev-space-12);
+}
+.audience-frame .shell main {
+  min-height: 0;
+}
+.audience-frame .shell > .strip {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.audience-frame .shell > header {
+  font-size: 0;
+}
+.audience-frame header strong {
+  font: var(--tbhbdev-text-body-medium);
+}
+.audience-frame .shell > .strip > b {
+  display: none;
+}
+.audience-frame .route-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-12);
+}
+.audience-frame .route-detail > section {
+  flex: 1 1 var(--tbhbdev-width-navigation);
+}
+.audience-frame .route-detail > section:nth-child(2) {
+  flex: 2 1 var(--tbhbdev-width-lane);
+}
+.audience-frame .shell[data-compact='true'] > nav .layer-menu :is(button, a) > span:first-of-type {
+  display: none;
+}
+.audience-frame .shell[data-compact='true'] > nav .layer-menu a {
+  justify-content: center;
+  padding-inline: var(--tbhbdev-space-4);
+}

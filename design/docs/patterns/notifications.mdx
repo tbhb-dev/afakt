@@ -1,0 +1,48 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Notifications/Notifications.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Notifications
+
+Choose where to deliver a message by the action it requires and the time available.
+
+<Canvas of={Stories.DeliveryChannels} />
+
+<Canvas of={Stories.FieldError} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.SavedTrace} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReceiptHistory} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.EventWatchAndDecision} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.NewHighAlarm} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.RepeatedIncident} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.LockedPreview} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Acknowledged} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.IncidentDetail} story={{ inline: false, height: '80vh' }} />
+
+## Rules and states
+
+Place validation errors beside the field. Confirm routine success briefly beside the command and keep a durable receipt. Give a service outage a persistent scoped banner with recovery instructions.
+
+Log events as facts. Use Watch for conditions under observation. Ask for a decision when work can wait safely. Send none of these through the urgent alarm channel.
+
+Only a new P1 High [alarm](./?path=/docs/patterns-alarms--docs) interrupts and pushes to the phone. Group repeats by incident. Dismiss removes a notice. Acknowledge records awareness of an alarm. The cause still needs attention.
+
+## Across views
+
+Label a pushed update Event in the conversation. Link it to the same factory record and deduplicate by event identifier.
+
+## Components and access
+
+[Status chip](./?path=/docs/components-status-chip--docs) · [Alarm badge](./?path=/docs/components-alarm-badge--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Let Tab reach actions and Dismiss. Announce routine results politely and a new P1 assertively once. Never move focus or put the only recovery action in a timed message.
+
+**Phone.** Use one compact banner before content. Open linked detail in the session sheet. Withhold private details on a locked device.

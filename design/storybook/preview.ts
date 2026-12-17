@@ -35,6 +35,10 @@ export default {
         const order = {
           '': ['Introduction', 'Foundation', 'Components', 'Patterns', 'Data visualization', 'Platforms', 'Content', 'Design system'],
           'Foundation': ['Foundation'],
+          'Components': ['Components'],
+          'Patterns': ['Patterns'],
+          'Patterns/Alarms': ['Return Before Recognition', 'Latched', 'Alarm Flood'],
+          'Patterns/Dialogs': ['Rejection', 'Revised Evidence', 'Confirmation'],
           'Data visualization': ['Data visualization'],
           'Components/Metro': ['Default', 'Busy', 'Stale', 'Selected', 'Terminal', 'Disabled', 'Current', 'Possible', 'Traversed', 'Unconfirmed', 'Moving', 'Phone', 'Hover', 'Focus', 'Issue Workflow', 'PR Workflow', 'Build Workflow', 'Plan', 'Incident', 'Change', 'Compact'],
           'Content': ['Writing for interfaces'],
