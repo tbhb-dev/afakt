@@ -28,6 +28,11 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/rsmk.XXXXXX")
 # output base, which that server has locked, so name this one's explicitly; a
 # startup option on the command line overrides the rc files.
 startup=(--output_user_root="$work/root" --output_base="$work/base")
+# On macOS, concurrent sandboxed servers can hang loading Netty native TLS.
+# Use the JDK TLS provider for remote cache connections.
+if [[ $OSTYPE == darwin* ]]; then
+  startup+=(--host_jvm_args=-Dio.netty.handler.ssl.noOpenSsl=true)
+fi
 cleanup() {
   if [[ -d $work/tree/$workspace ]]; then
     (cd "$work/tree/$workspace" && "$bazel" "${startup[@]}" shutdown) >/dev/null 2>&1 || true
