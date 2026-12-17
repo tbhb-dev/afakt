@@ -30,8 +30,8 @@ export const snapshots: Record<Workflow, Snapshot> = {
   },
   plan: {
     title: 'Plan · Stabilize release checks',
-    path: ['Read','Validate','Track'],
-    queues: { Read: [1,3,5,0], Track: [9,80,120,0], Stalled: [1,148,120,1] },
+    path: ['Read','Validate','Monitor'],
+    queues: { Read: [1,3,5,0], Monitor: [9,80,120,0], Stalled: [1,148,120,1] },
   },
   incident: {
     title: 'Incident · Runner capacity loss',

@@ -13,7 +13,7 @@ export default {
 }
 function Route({
   inferred = false,
-  stationName = 'All',
+  stageName = 'All',
   refreshed = false,
   inserted = false,
   detail = false,
@@ -21,7 +21,7 @@ function Route({
   instruction = '',
   focus = false,
 }) {
-  const [station, filter] = useState(stationName),
+  const [stage, filter] = useState(stageName),
     [fresh, refresh] = useState(refreshed),
     [added, add] = useState(inserted),
     [selected, select] = useState(detail ? issue.title : ''),
@@ -32,7 +32,7 @@ function Route({
     ['Winter headings', 'Verify'],
     ...(added ? [['Checkpoint archive', 'Build']] : []),
   ]
-  const visible = rows.filter((r) => station === 'All' || r[1] === station)
+  const visible = rows.filter((r) => stage === 'All' || r[1] === stage)
   const scroll = useRef(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const row = useRef<HTMLButtonElement | null>(null)
@@ -63,12 +63,12 @@ function Route({
           Unknown (0 / 0)</RecordText>
         </p>
       </section>
-      <div className="row stations">
+      <div className="row stages">
         {['All', 'Build', 'Verify'].map((s) => (
           <Button
             key={s}
-            autoFocus={focus && stationName === s}
-            aria-pressed={station === s}
+            autoFocus={focus && stageName === s}
+            aria-pressed={stage === s}
             onClick={() => filter(s)}
           >
             ◇ {s}
@@ -95,7 +95,7 @@ function Route({
       )}
       {visible.map(([name, s]) => (
         <div className="cell" key={name}>
-          <p>Station · {s}</p>
+          <p>Stage · {s}</p>
           <Button
             onClick={(e) => {
               row.current = e.currentTarget
@@ -122,7 +122,7 @@ function Route({
             ;(row.current?.isConnected
               ? row.current
               : document.querySelector<HTMLButtonElement>(
-                  '.stations [aria-pressed=true]',
+                  '.stages [aria-pressed=true]',
                 )
             )?.focus({ preventScroll: true })
             document.querySelector('main')!.scrollTop = scroll.current
@@ -160,11 +160,11 @@ function Route({
 }
 
 export const LiveRoute = () => <Route />
-export const StationFilter = () => <Route stationName="Build" focus />
+export const StageFilter = () => <Route stageName="Build" focus />
 export const NewItemsWaiting = () => <Route refreshed />
 export const NewItemsShown = () => <Route refreshed inserted />
 export const OutsideFilter = () => (
-  <Route stationName="Build" refreshed detail />
+  <Route stageName="Build" refreshed detail />
 )
 export const TargetAndDelegation = () => <Route detail />
 export const InstructionRecorded = () => (
@@ -176,4 +176,4 @@ export const RevokedAccess = () => <Route detail delegation="Revoked" />
 
 export const InferredTarget = () => <Route detail inferred />
 
-export const EmptyStation = () => <Route stationName="Build" refreshed />
+export const EmptyStage = () => <Route stageName="Build" refreshed />

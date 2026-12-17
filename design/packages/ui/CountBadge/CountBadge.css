@@ -1,0 +1,11 @@
+.route-count {
+  display: inline-block;
+  color: var(--tbhbdev-muted);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding-inline: var(--tbhbdev-space-4);
+  font: var(--tbhbdev-text-data-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.route-count[data-active=true] { color: var(--tbhbdev-text); font-weight: var(--tbhbdev-text-title-large-weight); }
+.route-count[data-fault=true] { color: var(--tbhbdev-alarm); border-color: var(--tbhbdev-alarm-edge); }

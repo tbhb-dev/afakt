@@ -11,8 +11,8 @@ try {
     'package.json',
     'packages/tokens/generate.mjs',
     'packages/tokens/tokens.json',
-    'packages/ui/Metro/layout.mjs',
-    'packages/ui/Metro/routes.ts',
+    'packages/ui/line-overview/layout.mjs',
+    'packages/ui/line-overview/routes.ts',
     'node_modules/elkjs/lib/elk.bundled.js',
   ]) {
     mkdirSync(join(cwd, dirname(file)), { recursive: true })
@@ -20,7 +20,7 @@ try {
   }
   mkdirSync(join(cwd, 'node_modules/.bin'))
   writeFileSync(join(cwd, 'node_modules/.bin/storybook'), `#!/bin/sh
-test -s packages/tokens/tokens.css && test -s packages/ui/Metro/layout.json
+test -s packages/tokens/tokens.css && test -s packages/ui/line-overview/layout.json
 `, { mode: 0o755 })
   execFileSync(process.execPath, ['--run', 'storybook'], { cwd, stdio: 'inherit' })
 } finally {
@@ -34,6 +34,6 @@ const { entries } = JSON.parse(readFileSync('storybook-static/index.json', 'utf8
 for (const section of ['Foundation', 'Components', 'Patterns', 'Data visualization', 'Platforms', 'Content']) {
   assert(Object.values(entries).some(entry => entry.title.startsWith(section + '/')), section)
 }
-for (const id of ['components-components--docs', 'patterns-patterns--docs', 'patterns-alarms--latched']) {
+for (const id of ['components-overview--docs', 'patterns-overview--docs', 'patterns-alarms--latched']) {
   assert(entries[id], id)
 }

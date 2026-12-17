@@ -5,7 +5,7 @@ export const Default = () => <QueueTrend mode="freshness" />
 
 import { Surface } from '@afakt/fixtures'
 import { History, at } from '@afakt/fixtures'
-import { CountBadge } from '../Metro/primitives'
+import { CountBadge } from '../CountBadge'
 import { SbC33DatavizStatesSeries as s } from '@afakt/fixtures'
 function Recovery() {
   const [back, set] = React.useState(false)

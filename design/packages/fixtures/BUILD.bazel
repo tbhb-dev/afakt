@@ -23,7 +23,7 @@ design_project(
         "detail.ts",
         "fixtures.ts",
         "index.ts",
-        "metro.ts",
+        "line-overview.ts",
         "sb-c01-viz-libs.ts",
         "sb-c08-patterns.ts",
         "sb-c09-patterns.ts",

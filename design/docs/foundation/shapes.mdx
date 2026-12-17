@@ -39,7 +39,7 @@ Use `clip-path: var(--tbhbdev-clip-control)` for a control and `clip-path: var(-
 
 Continue the border across each cut with a diagonal gradient one rule width thick.
 
-Use diamonds for metro stops. Keep the stop name beside the diamond.
+Use diamonds for steps in the Line overview. Keep the step name beside the diamond.
 
 Start a glyph at 16 pixels. Add one or two four pixel units for regular and prominent glyphs. Center the smallest glyph with four pixels on each side for a 24 pixel pointer target. Give phone targets at least 44 pixels or 44 points on iOS. Let the whole row activate its single action.
 
@@ -53,7 +53,7 @@ Start a glyph at 16 pixels. Add one or two four pixel units for regular and prom
 | Urgent | Double the selection mark to four pixels beside a priority symbol and word. Keep the rest of the row quiet. |
 | Disabled | Use `tbhbdev.border.style.disabled` for a dashed edge and `tbhbdev.muted` for text. Clear the solid fill and keep full opacity. |
 
-Reserve dashed control borders for actions with `disabled`. Give buttons, fields, selects, toggles, switches and slider tracks the faint diagonal pattern in `tbhbdev.fill.disabled`. Each four pixel repeat has one pixel of muted ink at 16% strength. Leave checkboxes, radio marks and menu rows clear inside the edge. Keep the checked mark visible. Require at least 4.5∶1 label contrast on the stripe and the gap. Check hover, selected, and forced color states. Expose the `disabled` state to assistive technology and prevent activation by pointer and keyboard.
+Reserve dashed control borders for actions with `disabled`. Give buttons, fields, selects, toggles, switches and slider rails the faint diagonal pattern in `tbhbdev.fill.disabled`. Each four pixel repeat has one pixel of muted ink at 16% strength. Leave checkboxes, radio marks and menu rows clear inside the edge. Keep the checked mark visible. Require at least 4.5∶1 label contrast on the stripe and the gap. Check hover, selected, and forced color states. Expose the `disabled` state to assistive technology and prevent activation by pointer and keyboard.
 
 Mark an optional field with muted “Optional” after its persistent label. Leave required labels unmarked. Keep borders solid for both while enabled. See forms.
 

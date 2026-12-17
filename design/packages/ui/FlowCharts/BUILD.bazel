@@ -20,7 +20,7 @@ design_project(
         "//design:node_modules/react",
         "//design/packages/fixtures",
         "//design/packages/ui/Charts",
-        "//design/packages/ui/Metro",
         "//design/packages/ui/Time",
+        "//design/packages/ui/line-overview",
     ],
 )
