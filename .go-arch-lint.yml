@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Import contracts for Go packages in this repository.
+version: 3
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+components:
+  afakt: {in: cmd/afakt}
+
+deps:
+  afakt: {anyProjectDeps: true}
