@@ -1,0 +1,145 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Run `mise install` before installing hooks with `mise exec -- prek install`.
+# The hooks use the root tool pins from mise.toml.
+default_stages: [pre-commit]
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+
+# Never touch Vale's synced style packages, build output, or test fixtures,
+# which are deliberately malformed and must stay that way.
+exclude: |
+  (?x)^(
+    \.vale/(Google|write-good|proselint|ai-tells.*)/|
+    \.bazel-.*/|
+    bazel-.*/|
+    tmp/|
+    \.mise/|
+    rules/repo/baseline/(files|kinds|visibility|seed)/|
+    \.worktrees/|
+    (.*/)?(mutants|testdata)/
+  )
+
+repos:
+  - repo: builtin
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=19531, --enforce-all]
+      - id: check-case-conflict
+      - id: check-executables-have-shebangs
+      - id: check-merge-conflict
+      - id: check-symlinks
+      - id: end-of-file-fixer
+        exclude: >-
+          ^(\.vale/config/vocabularies/project/reject\.txt|rules/lint/gitleaks/(base|upstream)\.toml)$
+      - id: fix-byte-order-marker
+      - id: mixed-line-ending
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      # Check the staged files with the same pins and configs as
+      # the Bazel gates.
+      - id: gitleaks
+        name: gitleaks (staged changes)
+        language: system
+        entry: mise exec -- bazelisk run //:gitleaks_history -- --pre-commit --staged
+        pass_filenames: false
+        always_run: true
+      # The commit message: secrets, then the Conventional Commits header.
+      - id: gitleaks-commit-msg
+        name: gitleaks (commit message)
+        language: system
+        entry: >-
+          bash -c 'mise exec -- bazelisk run @afakt_rules//lint:gitleaks_text < "$1"' --
+        stages: [commit-msg]
+        always_run: true
+      - id: conventional-commits
+        name: Conventional Commits
+        language: system
+        entry: mise exec -- cog verify --file
+        stages: [commit-msg]
+        always_run: true
+      - id: ruff-format
+        name: ruff format
+        language: system
+        entry: mise exec -- ruff format --check --force-exclude
+        types_or: [python]
+      - id: ruff-check
+        name: ruff check
+        language: system
+        entry: mise exec -- ruff check --force-exclude
+        types_or: [python]
+      - id: shfmt
+        name: shfmt
+        language: system
+        entry: mise exec -- shfmt -d
+        types_or: [shell, bats]
+      - id: shellcheck
+        name: shellcheck
+        language: system
+        entry: mise exec -- shellcheck -o check-extra-masked-returns
+        types_or: [shell, bats]
+      - id: buildifier
+        name: buildifier
+        language: system
+        # Use the same Buildifier version as the Bazel format gate.
+        entry: mise exec -- bazelisk test //:format_test
+        pass_filenames: false
+        types: [bazel]
+      - id: tombi-format
+        name: tombi format
+        language: system
+        entry: mise exec -- tombi format --check --offline
+        exclude: ^rules/lint/gitleaks/(base|upstream)\.toml$
+        types: [toml]
+      - id: ryl
+        name: ryl
+        language: system
+        entry: mise exec -- ryl check --strict -c .ryl.toml
+        types: [yaml]
+      - id: rumdl
+        name: rumdl
+        language: system
+        entry: mise exec -- rumdl check
+        types: [markdown]
+      - id: actionlint
+        name: actionlint
+        language: system
+        # Its run: block checks need shellcheck, so it gets the pinned one.
+        entry: mise exec -- env "SHELLCHECK_OPTS=-o check-extra-masked-returns" actionlint
+        args: [-shellcheck, shellcheck]
+        files: ^\.github/workflows/
+      - id: editorconfig-checker
+        name: editorconfig-checker
+        language: system
+        entry: mise exec -- editorconfig-checker -config .editorconfig-checker.json
+
+      - id: cspell
+        name: cspell
+        language: system
+        entry: mise exec -- cspell --no-progress --
+        types: [markdown]
+        stages: [pre-push]
+        require_serial: true
+
+      - id: vale
+        name: vale
+        language: system
+        entry: mise exec -- bazelisk test //:vale_test
+        pass_filenames: false
+        types: [markdown]
+        stages: [pre-push]
+        require_serial: true
+
+      - id: pyrefly
+        name: pyrefly
+        language: system
+        entry: >-
+          mise exec -- bazelisk test
+          @afakt_rules//tools:pyrefly_test
+          @afakt_rules_python//private:pyrefly_test
+        types: [python]
+        stages: [pre-push]
+        pass_filenames: false

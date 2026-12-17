@@ -55,7 +55,7 @@ def test_runs_command_after_frontend_becomes_reachable(
         try:
             return create_connection(address, timeout=timeout)
         # A bound socket that is not listening can time out on macOS.
-        except (ConnectionRefusedError, TimeoutError):
+        except ConnectionRefusedError, TimeoutError:
             (state / "probe-refused").touch()
             raise
 
