@@ -20,7 +20,7 @@ Stable rule IDs (`database-NNN`) let reviews, build briefs, and checks cite the 
 
 ## Scope
 
-Follow this standard when you create and migrate a Postgres schema in afakt, regardless of language. It covers each table, column, constraint, index, and migration, and the code that connects to the database.
+Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database.
 Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job.
 It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself.
 The [time standard](time.md) covers stored times in files and payloads, and the [security standard](security.md) covers credentials in source and configuration. This page adds the database side of both.

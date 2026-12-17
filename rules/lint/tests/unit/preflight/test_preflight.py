@@ -1194,75 +1194,11 @@ def test_module_tidy_runs_tidy_then_diffs_the_module_files(
     ]
 
 
-def test_prose_rejects_a_skip_entry_that_is_not_a_markdown_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".github").mkdir()
-    (tmp_path / ".github/prose-lint-debt.txt").write_text(
-        "# debt\n\nmissing.md\n", encoding="utf-8"
-    )
+def test_prose_runs_root_tests(tmp_path: Path, mocker: MockerFixture) -> None:
     commands = _record_commands(mocker)
-
-    with pytest.raises(preflight.CheckError, match="existing Markdown file"):
-        asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
-
-    assert commands == []
-
-
-def test_prose_stage_runs_pinned_vale_and_sync(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".github").mkdir()
-    (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
-    commands = _record_commands(mocker)
-
     asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
-
-    sync_cmd = (*preflight.BAZEL_RUN, "//:vale_sync")
-    vale_cmd = (
-        "xargs",
-        "-0",
-        "-r",
-        *preflight.BAZEL_RUN,
-        f"--run_under=cd {tmp_path} &&",
-        "@afakt_rules_vale//:vale",
-        "--",
-        "--no-wrap",
-    )
-    assert sync_cmd in commands
-    assert vale_cmd in commands
-    assert commands.index(sync_cmd) < commands.index(vale_cmd)
-    assert not any(
-        command[:2] == ("mise", "exec") and "vale" in command for command in commands
-    )
-
-
-def test_prose_skips_vale_after_a_failed_sync_but_runs_the_other_tools(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
-) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".github").mkdir()
-    (tmp_path / ".github/prose-lint-debt.txt").write_text("", encoding="utf-8")
-    commands = _record_commands(mocker, {preflight.BAZEL_RUN: 1})
-
-    with pytest.raises(preflight.CheckError):
-        asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
-
-    assert (*preflight.BAZEL_RUN, "//:vale_sync") in commands
-    assert not any("@afakt_rules_vale//:vale" in command for command in commands)
-    ran = [command[3:] for command in commands if command[:3] == ("mise", "exec", "--")]
-    assert ran == [
-        (
-            "xargs",
-            "-0",
-            "-r",
-            "python3",
-            "rules/lint/cspell_advisory.py",
-            "--no-progress",
-        ),
-        ("xargs", "-0", "-r", "rumdl", "check"),
+    assert commands == [
+        (*preflight.BAZEL_TEST, "//:vale_test", "//:rumdl_test", "//:cspell_test")
     ]
 
 

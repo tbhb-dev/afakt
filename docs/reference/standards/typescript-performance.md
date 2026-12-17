@@ -20,7 +20,7 @@ Stable rule IDs (`typescript-performance-NNN`) let reviews and checks cite the s
 
 ## Scope
 
-This standard applies to any TypeScript or web project in this repository. It covers browser bundles, Worker bundles, and the cost of their checks.
+Apply this standard to every TypeScript or web project in this repository. Check bundle sizes. Include browser and Worker bundles and the cost of checking them.
 The [web standard](web.md) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This page says how authors measure and change those budgets and any new ones.
 Use the budgets below for browser builds and Worker bundles.
 

@@ -26,7 +26,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | Playwright | `@afakt_rules_playwright//:defs.bzl` | Use `@afakt_rules_playwright//:chromium` for the pinned headless shell. |
 | Python | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
 | Storybook | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
-| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Validate DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
+| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
 | TypeScript | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. |
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).
@@ -35,7 +35,7 @@ Load only the `defs.bzl` files. Everything under `private/` is internal and can 
 
 ## Use
 
-The root MODULE.bazel binds the repository labels to local directories.
+At the root, `MODULE.bazel` binds the repository labels to local directories.
 For a standalone repository, pin the shared rules to a commit
 in `MODULE.bazel`. The Python module is in the same archive, with its own
 `strip_prefix`.
@@ -73,7 +73,7 @@ printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base
 
 Run rules tests from the afakt root with `bazel test --build_tests_only
 @afakt_rules//...` or use the corresponding repository name for a nested
-module. The harness lives in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
+module. Find the harness in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
 
 ### Whole-tree checks
 

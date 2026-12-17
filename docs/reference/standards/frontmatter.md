@@ -23,7 +23,7 @@ Markdown in repositories using the OKF checker.
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `frontmatter-001` | `must` | Validate document metadata against the document schema. | Tools can interpret fields consistently. | Pull request review |
+| `frontmatter-001` | `must` | Check document metadata against the document schema. | Tools can interpret fields consistently. | Pull request review |
 
 ## How it's checked
 
@@ -144,7 +144,7 @@ Among the indexes, only `docs/index.md` has frontmatter. [index-frontmatter.sche
 
 ## Exceptions
 
-No additional exceptions apply.
+No other exceptions apply.
 
 ## Related
 

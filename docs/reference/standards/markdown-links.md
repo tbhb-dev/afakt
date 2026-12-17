@@ -51,7 +51,7 @@ The file `.markdown-links.toml` sits at the repository root and lists exclusions
 - The scanner doesn't see links inside escaped backticks, because its code-span pattern ignores a backslash.
 - The scanner doesn't handle a reference definition inside a blockquote of one level, because it reads a definition only at the start of a line.
 - The scanner doesn't handle multi-line reference definitions.
-- The scanner doesn't handle deep nesting, such as a link inside many layers of quotes or lists.
+- The scanner doesn't handle deep nesting, such as a link inside nested layers of quotes or lists.
 - The scanner doesn't handle escaped parentheses in a destination.
 - The scanner doesn't handle title text that looks like a link.
 - Headings inside HTML comments or `<pre>` blocks create anchors that don't render, so a link to one passes.
@@ -64,7 +64,7 @@ The file `.markdown-links.toml` sits at the repository root and lists exclusions
 
 ## Exceptions
 
-No additional exceptions apply.
+No other exceptions apply.
 
 ## Related
 

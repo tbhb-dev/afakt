@@ -45,7 +45,7 @@ design_test(
 
 Supply complete directories.
 
-Include each design's README and appendices. The checker finds directories containing a README or design frontmatter, treats Markdown files beside that README as appendices, and skips design discovery inside each draft's `reviews/` folder. Include assets and other relative link destinations in `srcs` or `data`. As with other tree checks, `glob()` stops at Bazel package boundaries. Use `filegroup` or `repo_files` contributions when designs span packages.
+Include each design's README and appendices. The checker finds directories containing a README or design frontmatter. It treats Markdown files beside that README as appendices and skips design discovery inside each draft's `reviews/` folder. Include assets and other relative link destinations in `srcs` or `data`. As with other tree checks, `glob()` stops at Bazel package boundaries. Use `filegroup` or `repo_files` contributions when designs span packages.
 
 Failures print `path:line: problem`. The check enforces:
 
@@ -96,7 +96,7 @@ Fixed **`Readme` frontmatter** in the index uses stable status and a design tag,
 
 ## Exceptions
 
-No additional exceptions apply.
+No other exceptions apply.
 
 ## Related
 

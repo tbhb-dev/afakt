@@ -33,7 +33,6 @@ CLI_COVERAGE_INPUTS = {"factory/cli/BUILD.bazel", "factory/cli/combine_coverage.
 # repository with a leading @@.
 CLI_TARGET = re.compile(r"(@@)?//factory/cli([:/]|$)")
 clock = time.monotonic
-PROSE_DEBT = Path(".github/prose-lint-debt.txt")
 AFFECTED = Path(".github/actions/affected-targets")
 DRAFT = Path(".github/PULL_REQUEST_DRAFT.md")
 BAZEL_TEST = ("bazelisk", "test", "--config=ci")
@@ -468,48 +467,8 @@ async def affected_tests(
 
 
 async def prose() -> None:
-    debt = (
-        await asyncio.to_thread(PROSE_DEBT.read_text, encoding="utf-8")
-    ).splitlines()
-    skipped = [path for path in debt if path and not path.startswith("#")]
-    for path in skipped:
-        if not path.endswith(".md") or not await asyncio.to_thread(Path(path).is_file):
-            message = (
-                f"Prose skip list entry must name an existing Markdown file: {path}"
-            )
-            raise CheckError(message)
-    if skipped:
-        await run(
-            "git", "--literal-pathspecs", "ls-files", "--error-unmatch", "--", *skipped
-        )
-    exclusions = [f":(exclude,literal){path}" for path in skipped]
-    files = await run("git", "ls-files", "-z", "--", "*.md", *exclusions, capture=True)
-    failures = []
-    try:
-        await run(*BAZEL_RUN, "//:vale_sync")
-        await run(
-            "xargs",
-            "-0",
-            "-r",
-            *BAZEL_RUN,
-            f"--run_under=cd {shlex.quote(str(Path.cwd()))} &&",
-            "@afakt_rules_vale//:vale",
-            "--",
-            "--no-wrap",
-            stdin=files,
-        )
-    except CheckError as error:
-        failures.append(str(error))
-    for tool in (
-        ("python3", "rules/lint/cspell_advisory.py", "--no-progress"),
-        ("rumdl", "check"),
-    ):
-        try:
-            await run("mise", "exec", "--", "xargs", "-0", "-r", *tool, stdin=files)
-        except CheckError as error:
-            failures.append(str(error))
-    if failures:
-        raise CheckError("; ".join(failures))
+    await run(*BAZEL_TEST, "//:vale_test", "//:rumdl_test", "//:cspell_test")
+
 
 
 async def pr_size(revisions: Revisions, checkout: Path) -> None:

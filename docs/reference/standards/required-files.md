@@ -41,7 +41,7 @@ Failure proofs using `expect_failure_test` must set `exit_status` from 0 through
 
 ## Exceptions
 
-Use the manifest exceptions described above.
+Use the preceding manifest exceptions.
 
 ## Related
 

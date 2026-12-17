@@ -66,7 +66,7 @@ The author: P2-1 at e42a217c is fixed at f53b328d.
 
 ## Exceptions
 
-No additional exceptions apply.
+No other exceptions apply.
 
 ## Related
 

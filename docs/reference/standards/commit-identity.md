@@ -65,7 +65,7 @@ The `LLM` value requires `harness` and `model`. The `afakt` value requires `comm
 
 | Attribute | Constraint |
 | --- | --- |
-| `class` | Optional. Tool value only in practice. No constraint beyond the attribute syntax. |
+| `class` | Optional. Tools can supply any syntactically valid value. |
 | `command` | Required for `afakt`. Names the command that wrote the commit. |
 | `effort` | Optional. One of `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. |
 | `harness` | Required. Before its first colon, the value must be `claude-code`, `codex`, or `antigravity`. A version suffix is optional. |
@@ -90,7 +90,7 @@ Both revisions must name commits available in the clone. The command accepts two
 
 ## Exceptions
 
-No additional exceptions apply.
+No other exceptions apply.
 
 ## Related
 

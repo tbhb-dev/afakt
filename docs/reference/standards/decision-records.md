@@ -88,7 +88,7 @@ A repository without a docs bundle creates it (index and schemas) with its first
 
 ## Exceptions
 
-No additional exceptions apply.
+No other exceptions apply.
 
 ## Related
 

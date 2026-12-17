@@ -16,7 +16,7 @@ generated:
 
 # Structurizr tooling
 
-Load `structurizr_workspace` from `@afakt_rules_structurizr//:defs.bzl`.
+Import `structurizr_workspace` from `@afakt_rules_structurizr//:defs.bzl`.
 
 ```starlark
 structurizr_workspace(
@@ -27,13 +27,13 @@ structurizr_workspace(
 )
 ```
 
-Run `bazel run :architecture` to update committed exports and `bazel test :architecture_test` to check validation, inspection, and freshness. `:architecture.renders` contains JSON, PlantUML text, SVG and PNG exports.
+Run `bazel run :architecture` to update committed exports and `bazel test :architecture_test` to check validation, inspection, and freshness. `:architecture.renders` contains JSON, PlantUML text, SVG, and PNG exports.
 
 The pinned tools render with a headless Java runtime and Smetana. They use the four IBM Plex Sans faces bundled in `fonts/` under the SIL Open Font License 1.1. On Linux, a generated font configuration lists only the bundled font directory and a scratch cache, and rendering requires `libfontconfig` and `libfreetype`. On macOS the JVM uses its native font manager. The renderer checks each bundled TrueType file through the JVM’s fontconfig mappings or registration on Linux and through registration on macOS. Each SVG must specify IBM Plex Sans. The stubbed JVM test exercises those checks on both paths.
 
-The freshness test compares JSON and SVG bytes. The PNG test compares bytes on Linux x86_64, where the update target writes PNGs. Missing and orphan SVGs and PNGs fail on every platform. The Java virtual machine uses Coordinated Universal Time (UTC) and the en_US.UTF-8 locale.
+Freshness checks compare JSON and SVG bytes. On Linux x86_64, where the update target writes PNGs, tests also compare PNG bytes. Missing and orphan SVGs and PNGs fail on every platform. The Java virtual machine uses Coordinated Universal Time (UTC) and the en_US.UTF-8 locale.
 
-The pinned Java runtime supports Linux and macOS on x86_64 and arm64.
+Linux and macOS support the pinned Java runtime on x86_64 and arm64.
 
 Treat workspace sources as trusted input. Java HTTP(S) requests use an unreachable proxy and PlantUML uses its sandbox profile, but `!script`, `!plugin`, and absolute `!include` directives can access the host. The pinned command-line tool doesn't expose a restricted mode for validation, inspection, or export. Use only trusted workspace sources and imports. Name the source `workspace.dsl`.
 

@@ -14,7 +14,7 @@ generated:
 
 # gitleaks policy
 
-Every committed `.gitleaks.toml` contains only local allowlists and rules. Bazel supplies `lint/gitleaks/base.toml` from the rules module. The generated base retains all 222 default rules from gitleaks 8.30.1, including their individual allowlists, without the upstream global allowlist. All ten configs, including the independently released nested modules and the consumer test module, use this mechanism. Their rules dependency supplies the base, so release archives don't need a generated copy. The local cache allowlist remains unchanged. A rule-specific exception permits only the exact public Bedrock detection prefix declaration in the generated base and upstream snapshot. It can't suppress a credential path or a token on another line.
+Every committed `.gitleaks.toml` contains only local allowlists and rules. Bazel supplies `lint/gitleaks/base.toml` from the rules module. The generated base retains all 222 default rules from gitleaks 8.30.1, including their individual allowlists, without the upstream global allowlist. All ten configs, including the independently released nested modules and the consumer test module, use this mechanism. Their rules dependency supplies the base, so release archives don't need a generated copy. The local cache allowlist remains unchanged. A rule-specific exception permits only the exact public declaration of the Bedrock detection prefix in the generated base and upstream snapshot. It can't suppress a credential path or a token on another line.
 
 ## Upstream global allowlist
 
@@ -111,7 +111,7 @@ Point the `gitleaks` entry in the consumer's `bazel_env` tools dictionary at `@a
 
 ## Effective policy
 
-The shared wrapper covers the tree test, text scanner, history scanner, and hook shim. It rejects an existing extension in the local config. Otherwise it creates a temporary effective config outside the scan tree with an absolute extension path to the module base. Source files remain unchanged. With private policy enabled, the wrapper redirects the private config's extension from `.gitleaks.toml` to that effective config. The resulting private → effective local → base chain uses gitleaks' two supported extension levels. Private canary and required-config checks still apply. After scanning, the wrapper removes temporary configs.
+The shared wrapper covers the tree test, text scanner, history scanner, and hook shim. It rejects an existing extension in the local config. Otherwise it creates a temporary effective config outside the scan tree with an absolute extension path to the module base. Source files remain unchanged. With private policy enabled, the wrapper redirects the private config's extension from `.gitleaks.toml` to that effective config. The chain from private to effective local to base uses gitleaks' two supported extension levels. Private canary and required-config checks still apply. After scanning, the wrapper removes temporary configs.
 
 Run tree, text, and full history scans after migrating and review new findings before adding exceptions. In `e2e/smoke`, a consumer module depends on rules through a local override. Its config has no extension or base copy. Tests require tree, text, history, and staged scans to detect the token beside `/home/x/.codex/auth.json`.
 

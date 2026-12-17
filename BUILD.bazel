@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "editorconfig_checker_test", "gitleaks_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
@@ -10,6 +10,7 @@ load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
 load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
@@ -19,7 +20,16 @@ stage_rules(
     srcs = RULE_FILES,
 )
 
-repo_files(exclude_subpackages = ["rules"])
+repo_files(
+    exclude = [
+        ".vale/Google/**",
+        ".vale/ai-tells/**",
+        ".vale/ai-tells-experimental/**",
+        ".vale/proselint/**",
+        ".vale/write-good/**",
+    ],
+    exclude_subpackages = ["rules"],
+)
 
 filegroup(
     name = "all_files",
@@ -34,6 +44,7 @@ repo_layout_test(
     srcs = [":all_files"],
     top_level_dirs = [
         ".github",
+        ".vale",
         "LICENSES",
         "cmd",
         "docs",
@@ -264,4 +275,38 @@ golangci_lint_test(
         "//cmd/afakt",
         "//cmd/afakt:afakt_test",
     ],
+)
+
+VALE_PACKAGES = {
+    "Google": "@vale_google//file",
+    "ai-tells": "@vale_ai_tells//file",
+    "ai-tells-experimental": "@vale_ai_tells_experimental//file",
+    "proselint": "@vale_proselint//file",
+    "write-good": "@vale_write_good//file",
+}
+
+vale_test(
+    name = "vale_test",
+    srcs = [":all_files"],
+    packages = VALE_PACKAGES,
+)
+
+vale_sync(
+    name = "vale_sync",
+    config = ".vale.ini",
+    packages = VALE_PACKAGES,
+)
+
+sh_test(
+    name = "vale_rule_tests",
+    srcs = ["vale_rule_tests.sh"],
+    args = ["$(rootpath @afakt_rules_vale//:vale)"],
+    data = ["@afakt_rules_vale//:vale"] + glob([".vale/afakt/**/*.yml"]),
+)
+
+cspell_test(
+    name = "cspell_test",
+    srcs = [":all_files"],
+    config = ".cspell.jsonc",
+    data = [".cspell-words.txt"],
 )

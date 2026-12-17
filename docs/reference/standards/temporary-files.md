@@ -31,7 +31,7 @@ Pass a template to `mktemp`. Shell scripts and templates use `mktemp "${TMPDIR:-
 
 ## Exceptions
 
-No additional exceptions apply.
+No other exceptions apply.
 
 ## Related
 

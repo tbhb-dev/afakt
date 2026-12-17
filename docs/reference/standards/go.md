@@ -43,8 +43,8 @@ This standard applies to all Go modules and Go source, test, and build files in 
 
 Each Go module declares Bazel test targets for `golangci_lint_test`, `go_mod_tidy_test`, `go_mod_scan_test`, `go_deadcode_test`, `govulncheck_test`, and `format_test`.
 Reviewers count lines containing code in non-test declarations and exported package-level names for each workspace package.
-Each metric can grow to its target.
-If the base count is already higher, accept that count or a reduction.
+Growth stops at the target.
+Already over it? Accept the base count or a reduction.
 Reviewers check rules whose `enforced_by` cites pull request review against changed files until the repository merges those automated checks.
 
 ## Exceptions
