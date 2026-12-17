@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+
+	"go.tbhb.dev/afakt/internal/config"
+)
+
+// Runner wires a service after argument parsing.
+type Runner func(context.Context, *slog.Logger, config.Config) error
+
+// Run dispatches a service command and reports failures on stderr.
+func Run(
+	ctx context.Context,
+	args []string,
+	stdout, stderr io.Writer,
+	lookup func(string) (string, bool),
+	server, worker Runner,
+) int {
+	const (
+		usageError = 2
+		usage      = "Usage: afakt {server|worker} [--port PORT] [--no-user-config]"
+	)
+	if len(args) == 0 || args[0] == "--help" {
+		_, _ = fmt.Fprintln(stdout, "afakt dev\n"+usage)
+
+		return 0
+	}
+
+	var (
+		run  Runner
+		port uint16
+	)
+
+	switch args[0] {
+	case "server":
+		run, port = server, 8080
+	case "worker":
+		run, port = worker, 8081
+	default:
+		_, _ = fmt.Fprintln(stderr, usage)
+
+		return usageError
+	}
+
+	cfg, err := config.Load(args[1:], lookup, port, stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+
+		return usageError
+	}
+
+	log := slog.New(slog.NewJSONHandler(stderr, nil))
+
+	err = run(ctx, log, cfg)
+	if err != nil {
+		log.ErrorContext(ctx, "service failed", "error", err)
+
+		return 1
+	}
+
+	return 0
+}
