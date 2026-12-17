@@ -1,0 +1,8 @@
+{
+  "name": "afakt-rules-storybook-smoke-astro",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "astro": "7.5.1"
+  }
+}

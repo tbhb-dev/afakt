@@ -1,0 +1,430 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: release-components
+
+# Each merge to main releases the components it changed. A component is a path
+# listed in the RELEASE_COMPONENTS repository variable, plus factory/web, factory/bff,
+# factory/bff-ios, factory/bff-macos, factory/deploy and factory/dispatcher.
+# The release App writes an annotated tag `<path>/vMAJOR.MINOR.PATCH` at the
+# checked-out main tip and a GitHub release with the component's merged pull
+# requests since the last tag as notes. The component's Compose file,
+# `ops/apps/<name>/compose.yaml`, counts as part of the component, so a tag that
+# predates its Compose file is followed by a new tag at the main tip.
+# A rerun continues from the last published tag and never replaces one.
+#
+# Each image job takes the tag the release job recorded for its component and
+# publishes only when that tag's GitHub release has no `release-image.json`. A
+# rerun reuses the recorded tag, so a newer tag never takes its place. It builds and
+# hashes at `refs/tags/$tag`, so a rerun never builds newer code than the
+# release. It builds the image, pushes it by digest, checks the iOS and macOS
+# backend versions from their images, and attests the digest (up to three
+# attempts on a transparency-log 5xx; `release-components-rerun` reruns a run
+# whose only failed step is the attestation), adds
+# the version tags and uploads release-image.json (the digest and Compose hash)
+# to the release. The last step pulls the image without credentials and fails
+# if the package is private, except on the first release of the component. An
+# administrator sets a new image package public after its first push.
+#
+# The binary job builds the factory/deploy release's `afakt-deploy` for
+# linux/amd64 at the release tag, without stamping, and uploads it as
+# `afakt-deploy_linux_amd64` with `afakt-deploy_linux_amd64.sha256`. It skips
+# a release that already has the binary.
+#
+# A pull request that changes this workflow, the release scripts or the image
+# targets runs only the `rehearse` job: shell checks of the tag script against a
+# temporary repository and of the push step against a checked-in image layout.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/release-components.yml
+      - .github/release-image.sh
+      - .github/attest-retry.sh
+      - factory/go-vanity/release_component.sh
+      - factory/*/container/**
+      - rules/repo/tests/release_rehearsal_test.sh
+      - rules/repo/tests/testdata/image_layout/**
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}${{ github.event_name == 'pull_request' && format('-{0}', github.ref) || '' }}
+  cancel-in-progress: false
+
+jobs:
+  rehearse:
+    name: Rehearse the release flow
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rehearse the tag and push steps
+        shell: bash
+        run: bash rules/repo/tests/release_rehearsal_test.sh
+
+  release:
+    name: Release the changed components
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: component-release
+    outputs:
+      tags: ${{ steps.publish.outputs.tags }}
+    steps:
+      - name: Get the release App token
+        id: release-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.COMPONENT_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.COMPONENT_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      # Fetch the live main tip after minting the token so tags can reuse its
+      # workflow files with Contents write access.
+      - name: Checkout main with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tag and publish each changed component
+        id: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.release-token.outputs.token }}
+          COMPONENTS: ${{ vars.RELEASE_COMPONENTS }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          for component in factory/web factory/dispatcher factory/bff factory/bff-ios \
+            factory/bff-macos factory/deploy; do
+            if [[ " $COMPONENTS " != *" $component "* ]]; then COMPONENTS+=" $component"; fi
+          done
+          tags='{}'
+          for component in $COMPONENTS; do
+            name=${component##*/}
+            if [[ $name == bff ]]; then
+              bash factory/go-vanity/release_component.sh "$component" \
+                "ops/apps/bff-web/compose.yaml"
+            elif [[ $name == bff-ios || $name == bff-macos ]]; then
+              bash factory/go-vanity/release_component.sh "$component" \
+                --source factory/bff "ops/apps/$name/compose.yaml"
+            elif [[ $name == github-metrics ]]; then
+              bash factory/go-vanity/release_component.sh "$component" \
+                --source factory/metrics "ops/apps/github-metrics/compose.yaml"
+            else
+              bash factory/go-vanity/release_component.sh "$component" "ops/apps/$name/compose.yaml"
+            fi
+            tag=$(git for-each-ref --count=1 --sort=-version:refname \
+              --format='%(refname:short)' "refs/tags/$component/v*")
+            if [[ -n $tag ]] && ! gh release view "$tag" >/dev/null 2>&1; then
+              notes=$(git tag -l --format='%(contents)' "$tag")
+              gh release create "$tag" --verify-tag --title "$tag" --notes "$notes"
+            fi
+            tags=$(jq -c --arg c "$component" --arg t "$tag" '. + {($c): $t}' <<<"$tags")
+          done
+          echo "tags=$tags" >>"$GITHUB_OUTPUT"
+
+  binary:
+    name: Publish the deploy agent binary
+    needs: release
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    environment: component-release
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the triggering commit with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select the release without the binary
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ needs.release.outputs.tags }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -r '.["factory/deploy"] // empty' <<<"$TAGS")
+          if [[ -z $tag ]]; then
+            echo "No factory/deploy release tag; skipping."
+            exit 0
+          fi
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          if [[ $'\n'$assets$'\n' == *$'\nafakt-deploy_linux_amd64.sha256\n'* ]]; then
+            echo "$tag already has the binary; skipping."
+            exit 0
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          # Build the files at the release tag, not at a newer main.
+          git checkout --detach "refs/tags/$tag"
+
+      - name: Set up Bazel for CI
+        if: steps.release.outputs.tag != ''
+        uses: ./.github/actions/setup-bazel-ci
+
+      - name: Build the binary and its checksum
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          bazelisk build --config=ci --nostamp \
+            --remote_download_outputs=toplevel \
+            //factory/deploy:afakt-deploy_linux_amd64 //factory/deploy:afakt-deploy_linux_amd64_checksum
+
+      - name: Upload the binary and its checksum
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # The binary is a cross build, so Bazel writes it under a transitioned
+          # output folder while the checksum stays in the plain bin folder.
+          # Read each path from cquery; it is relative to the execution root.
+          root="$(bazelisk info --config=ci execution_root)"
+          binary="$(bazelisk cquery --config=ci --nostamp --output=files \
+            //factory/deploy:afakt-deploy_linux_amd64 2>/dev/null)"
+          checksum="$(bazelisk cquery --config=ci --nostamp --output=files \
+            //factory/deploy:afakt-deploy_linux_amd64_checksum 2>/dev/null)"
+          binary="$root/$binary"
+          checksum="$root/$checksum"
+          digest="$(cut -d' ' -f1 "$checksum")"
+          echo "$digest  $binary" | sha256sum --check
+          gh release upload "$TAG" "$binary" "$checksum" --clobber
+
+  image:
+    name: Publish the ${{ matrix.service }} image
+    needs: release
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [db, api, workflows, events, web, bff-web, bff-ios, bff-macos, metrics, dispatcher]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: component-release
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+      packages: write
+    env:
+      COMPONENT: >-
+        factory/${{ matrix.service == 'bff-web' && 'bff' ||
+        (matrix.service == 'metrics' && 'github-metrics' || matrix.service) }}
+      BUILD_DIR: >-
+        factory/${{ startsWith(matrix.service, 'bff-') && 'bff' || matrix.service }}
+      IMAGE_TARGET: >-
+        ${{ matrix.service == 'bff-ios' && 'ios_image' || (matrix.service == 'bff-macos' && 'macos_image' || 'image') }}
+      REPOSITORY: ghcr.io/tbhb-dev/afakt-${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}
+      COMPOSE: ops/apps/${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}/compose.yaml
+      STAMP: ${{ (matrix.service == 'web' || startsWith(matrix.service, 'bff-')) && '--stamp' || '--nostamp' }}
+    steps:
+      - name: Checkout the triggering commit with release history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select the release without an image
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAGS: ${{ needs.release.outputs.tags }}
+        run: |
+          set -euo pipefail
+          # The release job's tag, not the newest now: a rerun must publish the
+          # image of its own release even when a newer tag exists.
+          tag=$(jq -r --arg c "$COMPONENT" '.[$c] // empty' <<<"$TAGS")
+          if [[ -z $tag ]]; then
+            echo "No $COMPONENT release tag; skipping."
+            exit 0
+          fi
+          # A failed lookup must fail the job, not read as "no asset". The release
+          # always exists here, so a missing release is an error too.
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+          if [[ $'\n'$assets$'\n' == *$'\nrelease-image.json\n'* ]]; then
+            echo "$tag already has release-image.json; skipping."
+            exit 0
+          fi
+          all=$(git tag --list "$COMPONENT/v*")
+          first=true
+          if [[ $all == *$'\n'* ]]; then first=false; fi
+          {
+            echo "tag=$tag"
+            echo "version=${tag##*/v}"
+            echo "first=$first"
+          } >>"$GITHUB_OUTPUT"
+          # Build and hash the files at the release tag, not at a newer main.
+          git checkout --detach "refs/tags/$tag"
+
+      - name: Set up Bazel for CI
+        if: steps.release.outputs.tag != ''
+        uses: ./.github/actions/setup-bazel-ci
+
+      - name: Build the image index
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          bazelisk build --config=ci --remote_download_toplevel \
+            "$STAMP" --embed_label="$VERSION" "//${BUILD_DIR:-$COMPONENT}/container:${IMAGE_TARGET:-image}_multiarch"
+
+      - name: Log in to GitHub Container Registry
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Push the image by digest
+        if: steps.release.outputs.tag != ''
+        id: push
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          pkg="//${BUILD_DIR:-$COMPONENT}/container"
+          target="${IMAGE_TARGET:-image}"
+          bazelisk run --config=ci "$STAMP" --embed_label="$VERSION" "${pkg}:${target}_push"
+          layout="$(bazelisk info --config=ci bazel-bin)/${COMPONENT}/container/${IMAGE_PREFIX:-}image_multiarch"
+          if [[ ${BUILD_DIR:-$COMPONENT} != "$COMPONENT" || $target != image ]]; then
+            layout="$(bazelisk info --config=ci bazel-bin)/${BUILD_DIR:-$COMPONENT}/container/${target}_multiarch"
+          fi
+          if [[ ! -f "$layout/index.json" ]]; then
+            echo "::error::Image layout is missing $layout/index.json"
+            exit 1
+          fi
+          digest="$(jq -r '.manifests[0].digest' "$layout/index.json")"
+          {
+            echo "layout=$layout"
+            echo "digest=$digest"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Check the macOS backend version
+        if: steps.release.outputs.tag != '' && matrix.service == 'bff-macos'
+        shell: bash
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:factory/bff/container/check_apple_release.py" |
+            python3 - "$REPOSITORY@$DIGEST" "$VERSION" macos
+
+      - name: Check the iOS backend version
+        if: steps.release.outputs.tag != '' && matrix.service == 'bff-ios'
+        shell: bash
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:factory/bff/container/check_apple_release.py" |
+            python3 - "$REPOSITORY@$DIGEST" "$VERSION" ios
+
+      # The attest action runs from its own checkout, the same commit that
+      # actions/attest-build-provenance v4.2.2 uses, so a transparency-log 5xx
+      # can be retried in a script. A step that uses an action cannot retry.
+      - name: Fetch the attest action
+        if: steps.release.outputs.tag != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: actions/attest
+          ref: 508db95dd578ae2727ebd6217d5ba78e4fbda05d  # v4.2.1
+          path: .attest-action
+          sparse-checkout: |
+            action.yml
+            dist
+          persist-credentials: false
+
+      # Up to 3 attempts, only on a transparency-log 5xx. The script comes from
+      # the triggering commit, as the one that uploads release-image.json does.
+      - name: Attest the pushed digest
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          INPUT_SUBJECT-NAME: ${{ env.REPOSITORY }}
+          INPUT_SUBJECT-DIGEST: ${{ steps.push.outputs.digest }}
+          INPUT_PUSH-TO-REGISTRY: 'true'
+          INPUT_CREATE-STORAGE-RECORD: 'true'
+          INPUT_SHOW-SUMMARY: 'true'
+          INPUT_GITHUB-TOKEN: ${{ github.token }}
+          NODE_OPTIONS: --max-http-header-size=32768
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:.github/attest-retry.sh" >"$RUNNER_TEMP/attest-retry.sh"
+          bash "$RUNNER_TEMP/attest-retry.sh" node .attest-action/dist/index.js
+
+      - name: Add the version tags
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "$REPOSITORY:$VERSION" "$REPOSITORY@$DIGEST"
+
+      - name: Upload release-image.json
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          LAYOUT: ${{ steps.push.outputs.layout }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          pushed=$(docker buildx imagetools inspect "$REPOSITORY@$DIGEST" --format '{{.Manifest.Digest}}')
+          verified=$(gh attestation verify "oci://$REPOSITORY@$DIGEST" --owner tbhb-dev --format json)
+          attested=$(jq -r '.[0].verificationResult.statement.subject[0].digest.sha256 | "sha256:" + .' <<<"$verified")
+          git show "$GITHUB_SHA:.github/release-image.sh" |
+            bash -s -- "$LAYOUT" "$REPOSITORY" "$pushed" "$attested" "$RUNNER_TEMP/release-image.json" "$COMPOSE"
+          if [[ $COMPONENT == factory/bff || $COMPONENT == factory/bff-ios || $COMPONENT == factory/bff-macos ]]; then
+            gh release upload "$TAG" "$COMPOSE" --clobber
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP/release-image.json" --clobber
+
+      - name: Pull the image anonymously
+        if: steps.release.outputs.tag != ''
+        shell: bash
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          FIRST: ${{ steps.release.outputs.first }}
+        run: |
+          set -euo pipefail
+          config="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/release.XXXXXX")"
+          if ! docker --config "$config" pull "$REPOSITORY@$DIGEST"; then
+            if [[ $FIRST == true ]]; then
+              echo "::warning::The first release is private until an administrator sets the package public."
+              exit 0
+            fi
+            echo "::error::The image package is private. Set it public."
+            exit 1
+          fi

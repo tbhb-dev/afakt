@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Structurizr workspaces, exported and checked offline."""
+
+module(
+    name = "afakt_rules_structurizr",
+    version = "0.0.0",
+    bazel_compatibility = [">=9.0.0"],
+)
+
+bazel_dep(name = "afakt_rules")
+local_path_override(
+    module_name = "afakt_rules",
+    path = "../..",
+)
+
+# The shared module depends on Python. Only the root can bind its local path.
+local_path_override(
+    module_name = "afakt_rules_python",
+    path = "../../python",
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_shell", version = "0.6.1")
+
+tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
+use_repo(tools, "afakt_rules_jre", "afakt_rules_plantuml", "afakt_rules_structurizr_cli")

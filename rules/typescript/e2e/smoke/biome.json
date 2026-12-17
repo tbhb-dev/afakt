@@ -1,0 +1,13 @@
+{
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "useHookAtTopLevel": "error"
+      }
+    }
+  },
+  "formatter": {
+    "indentStyle": "space"
+  }
+}

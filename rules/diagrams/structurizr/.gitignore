@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Bazel convenience symlinks (--symlink_prefix=.bazel-).
+.bazel-*
+bazel-*
+.bazelrc.user

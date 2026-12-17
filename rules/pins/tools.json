@@ -1,0 +1,86 @@
+{
+  "cue": {
+    "version": "0.18.0",
+    "platforms": {
+      "darwin_arm64": {
+        "url": "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_darwin_arm64.tar.gz",
+        "sha256": "9f8959a8a8bee82db08facd890b138f285c0b850b8b18125086761c0fded58a5"
+      },
+      "linux_amd64": {
+        "url": "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz",
+        "sha256": "6f763cc20c42174344fbead70737714d63a50c3fa7ec71179e67974c4f9c5f81"
+      },
+      "linux_arm64": {
+        "url": "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_arm64.tar.gz",
+        "sha256": "20b99a70821f358413318d80c956d36214aa98f61307af19130d31c3490b8451"
+      },
+      "windows_amd64": {
+        "url": "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_windows_amd64.zip",
+        "sha256": "c2b17fc673b1395704cf4db657327c5f9da831edab5164531ec315ba05bb95b4"
+      }
+    }
+  },
+  "gitleaks": {
+    "version": "8.30.1",
+    "platforms": {
+      "darwin_arm64": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz",
+        "sha256": "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5"
+      },
+      "linux_amd64": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+        "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+      },
+      "linux_arm64": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz",
+        "sha256": "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+      },
+      "windows_amd64": {
+        "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip",
+        "sha256": "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e"
+      }
+    }
+  },
+  "scc": {
+    "version": "4.1.0",
+    "platforms": {
+      "darwin_arm64": {
+        "url": "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Darwin_arm64.tar.gz",
+        "sha256": "7201c7aa4aace058d43308462cba72adb18f6094c08c0741727455976d0a0747"
+      },
+      "linux_amd64": {
+        "url": "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Linux_x86_64.tar.gz",
+        "sha256": "c7328436d3027f4357d3d7853f7dc3ac2bbcb4ca08f1adad91a27c593884079b"
+      },
+      "linux_arm64": {
+        "url": "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Linux_arm64.tar.gz",
+        "sha256": "6e0d2a1f8d3540ba7df185477dec40bb7340f1b214bfd303147de5cad2bd7b8b"
+      },
+      "windows_amd64": {
+        "url": "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Windows_x86_64.zip",
+        "sha256": "4a433984f45ff29c94eeb3af6db5b511c58f5bf74063dccedafcbf473cb8ff31"
+      }
+    }
+  },
+  "vale": {
+    "version": "3.30.0",
+    "platforms": {
+      "darwin_arm64": {
+        "url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_macOS_arm64.tar.gz",
+        "sha256": "c8680746aef073cbb35d84b4e56de5c0d62d03e6d8b7eb6335410c145731cfdc"
+      },
+      "linux_amd64": {
+        "url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Linux_64-bit.tar.gz",
+        "sha256": "7405d6da97dc2484650a96fefad003f844ff968def2d7a816e6953f001ab4819"
+      },
+      "linux_arm64": {
+        "url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Linux_arm64.tar.gz",
+        "sha256": "0ca729cfa7bf51f92033c7524a1c8ec9dfe8f6636935de0dc87d8a77ff5b0584"
+      },
+      "windows_amd64": {
+        "url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Windows_64-bit.zip",
+        "sha256": "83d386e01822990132e40cdaa7290f72dd06622b3198b49ebfcfc6ef915dcf6d"
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+go.sum -diff linguist-generated
+MODULE.bazel.lock -diff linguist-generated
+uv.lock -diff linguist-generated
+
+*.pb.go linguist-generated
+factory/api-clients/go/client.gen.go linguist-generated
+factory/api-clients/python/factory_api_client/** linguist-generated
+factory/api/internal/gen/api.gen.go linguist-generated
+factory/bff-clients/typescript/src/schema.d.ts linguist-generated
+*_string.go linguist-generated
+mock_*.go linguist-generated
+lib/semconv/python/afakt_semconv/*.py linguist-generated
+rules/**/*.d2.svg linguist-generated
+rules/**/*.d2.png binary linguist-generated
+rules/**/*.d2.sha256 linguist-generated
+rules/**/worker-configuration.d.ts linguist-generated
+factory/go-vanity/worker-configuration.d.ts linguist-generated
+rules/**/structurizr-*.svg -text linguist-generated
+rules/**/structurizr-*.png binary linguist-generated
+rules/**/workspace.json -text linguist-generated
+rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
+rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
+
+# Append-only list: keep both sides when two branches add words.
+.cspell-words.txt merge=union

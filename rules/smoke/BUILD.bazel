@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+# The runner for the //:rules_smoke_* tests.
+sh_binary(
+    name = "runner",
+    srcs = ["runner.sh"],
+)
+
+filegroup(
+    name = "repo_files",
+    srcs = glob(["**"]),
+)
+
+exports_files(["extension.bzl"])

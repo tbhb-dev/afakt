@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Byte budgets for agent instruction files (AGENTS.md and CLAUDE.md).
+# Unlisted files use default_bytes; listed files use their entry in [files].
+default_bytes = 4096
+
+[files]
+"AGENTS.md" = 15360
+"CLAUDE.md" = 512

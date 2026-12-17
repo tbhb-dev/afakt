@@ -1,0 +1,23 @@
+rules/tmp/
+rules/.venv/
+rules/.mise/
+rules/lint/private/cspell/pnpm-lock.yaml
+rules/astro/pnpm-lock.yaml
+rules/astro/e2e/*/pnpm-lock.yaml
+rules/playwright/e2e/*/pnpm-lock.yaml
+rules/storybook/pnpm-lock.yaml
+rules/storybook/e2e/*/pnpm-lock.yaml
+rules/tokens/pnpm-lock.yaml
+rules/tokens/e2e/*/pnpm-lock.yaml
+rules/typescript/pnpm-lock.yaml
+rules/typescript/e2e/*/pnpm-lock.yaml
+
+# Baseline YAML retains source formatting and contains writer placeholders.
+rules/repo/baseline/files/
+rules/repo/baseline/kinds/
+rules/repo/baseline/visibility/
+rules/repo/baseline/seed/
+
+# Planted YAML failures and cspell input.
+rules/e2e/smoke/testdata/proofs/ryl_bad/
+rules/e2e/smoke/testdata/clean_cspell/

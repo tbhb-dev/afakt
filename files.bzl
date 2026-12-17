@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Expose nested module files as root labels despite Bazel package boundaries."""
+
+def _files(ctx):
+    root = ctx.workspace_root
+    dirs = ["rules"]
+    files = []
+    for _ in range(100):
+        if not dirs:
+            break
+        pending = dirs
+        dirs = []
+        for directory in pending:
+            for entry in root.get_child(directory).readdir(watch = "yes"):
+                if entry.basename.startswith((".bazel-", "bazel-")) or entry.basename in [".git", ".venv", "__pycache__"]:
+                    continue
+                path = directory + "/" + entry.basename
+                if entry.is_dir:
+                    dirs.append(path)
+                else:
+                    files.append(path)
+    if dirs:
+        fail("Unexpected nesting under rules", dirs)
+
+    # The root execroot omits rules/ entirely. Give each file an external
+    # label without BUILD boundaries and stage it under its original path.
+    labels = {}
+    for path in sorted(files):
+        name = "src/" + path + ".src"
+        ctx.symlink(root.get_child(path), name)
+        labels[name] = path
+    ctx.file("BUILD.bazel", "exports_files(" + repr(labels.keys()) + ")")
+    ctx.file("files.bzl", "RULE_FILES = " + repr({"@rule_sources//:" + k: v for k, v in labels.items()}))
+
+rule_sources = repository_rule(implementation = _files, local = True)
+
+def _stage(ctx):
+    outputs = []
+    for target, path in ctx.attr.srcs.items():
+        out = ctx.actions.declare_file(path)
+        ctx.actions.symlink(output = out, target_file = target.files.to_list()[0])
+        outputs.append(out)
+    return DefaultInfo(files = depset(outputs))
+
+stage_rules = rule(
+    implementation = _stage,
+    attrs = {"srcs": attr.label_keyed_string_dict(allow_files = True)},
+)

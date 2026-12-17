@@ -1,0 +1,10 @@
+.bazel-*
+bazel-*
+.worktrees/
+
+# Packages installed by //:vale_sync.
+.vale/Google/
+.vale/ai-tells/
+.vale/ai-tells-experimental/
+.vale/proselint/
+.vale/write-good/

@@ -1,0 +1,11 @@
+.worktrees/
+astro/
+diagrams/d2/
+diagrams/structurizr/
+e2e/
+go/
+playwright/
+python/
+storybook/
+tokens/
+typescript/

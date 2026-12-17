@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# actionlint 1.7.12 predates this GitHub-hosted image.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

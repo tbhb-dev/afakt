@@ -1,0 +1,321 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//format:defs.bzl", "format_test")
+load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
+load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
+load("@bazel_binaries//:defs.bzl", "bazel_binaries")
+load("@rule_sources//:files.bzl", "RULE_FILES")
+load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
+load("@rules_go//go:def.bzl", "nogo")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
+load(":files.bzl", "stage_rules")
+load(":lint.bzl", "golangci_lint_test")
+
+stage_rules(
+    name = "rule_files",
+    srcs = RULE_FILES,
+)
+
+repo_files(
+    exclude = [
+        ".vale/Google/**",
+        ".vale/ai-tells/**",
+        ".vale/ai-tells-experimental/**",
+        ".vale/proselint/**",
+        ".vale/write-good/**",
+    ],
+    exclude_subpackages = ["rules"],
+)
+
+filegroup(
+    name = "all_files",
+    srcs = [
+        ":repo_files",
+        ":rule_files",
+    ],
+)
+
+repo_layout_test(
+    name = "repo_layout_test",
+    srcs = [":all_files"],
+    top_level_dirs = [
+        ".claude",
+        ".codex",
+        ".github",
+        ".vale",
+        "LICENSES",
+        "cmd",
+        "docs",
+        "rules",
+        "third_party",
+    ],
+)
+
+go_fix_test(
+    name = "go_fix_test",
+    srcs = [
+        "//cmd/afakt",
+        "//cmd/afakt:afakt_test",
+    ],
+    go_mod = "go.mod",
+)
+
+actionlint_test(
+    name = "actionlint_test",
+    srcs = glob(
+        [
+            ".github/workflows/*.yml",
+            ".github/workflows/*.yaml",
+        ],
+        allow_empty = True,
+    ),
+    config = ".github/actionlint.yaml",
+)
+
+zizmor_test(
+    name = "zizmor_test",
+    srcs = glob(
+        [
+            ".github/actions/*/action.yml",
+            ".github/workflows/*.yml",
+            ".github/workflows/*.yaml",
+        ],
+        allow_empty = True,
+    ),
+    config = ".github/zizmor.yml",
+    persona = "regular",
+)
+
+editorconfig_checker_test(
+    name = "editorconfig_checker_test",
+    srcs = [":all_files"],
+    config = ".editorconfig-checker.json",
+)
+
+gitleaks_test(
+    name = "gitleaks_test",
+    srcs = [":all_files"],
+    config = ".gitleaks.toml",
+)
+
+rumdl_test(
+    name = "rumdl_test",
+    srcs = [":all_files"],
+    config = ".rumdl.toml",
+)
+
+ryl_test(
+    name = "ryl_test",
+    srcs = [":all_files"],
+    config = ".ryl.toml",
+    data = [
+        ".gitignore",
+        ".rylignore",
+    ],
+)
+
+tombi_test(
+    name = "tombi_test",
+    srcs = [":all_files"],
+    config = "tombi.toml",
+    schemas = {
+        "https://www.schemastore.org/complexipy.json": "@schemastore//:src/schemas/json/complexipy.json",
+        "https://www.schemastore.org/partial-pytest.json": "@schemastore//:src/schemas/json/partial-pytest.json",
+        "https://www.schemastore.org/ruff.json": "@schemastore//:src/schemas/json/ruff.json",
+        "https://www.schemastore.org/uv.json": "@schemastore//:src/schemas/json/uv.json",
+    },
+)
+
+shellcheck_test(
+    name = "shellcheck_test",
+    srcs = [":all_files"],
+    exclude = ["rules/repo/tests/testdata/mktemp/*"],
+)
+
+shfmt_test(
+    name = "shfmt_test",
+    srcs = [":all_files"],
+    exclude = ["rules/format/tests/testdata/messy/bad.sh"],
+)
+
+format_test(
+    name = "format_test",
+    srcs = [":all_files"],
+    # Preserve planted failures, template placeholders and generated locks.
+    exclude = [
+        "rules/*/testdata/*",
+        "rules/testdata/*",
+        "rules/lint/gitleaks/base.toml",
+        "rules/lint/gitleaks/upstream.toml",
+        "rules/repo/baseline/seed/*",
+        "rules/repo/baseline/files/*",
+        "*/pnpm-lock.yaml",
+    ],
+    formatters = ["@afakt_rules//format:" + tool for tool in [
+        "buildifier",
+        "rumdl",
+        "ryl",
+        "shfmt",
+        "tombi",
+    ]],
+)
+
+exports_files([
+    ".bazelrc",
+    ".gitignore",
+])
+
+exports_files([".github/actions/ci-conclusion/action.yml"])
+
+test_suite(
+    name = "rules_tests",
+    tests = [
+        "@afakt_rules//:package_tests",
+        "@afakt_rules//docs:package_tests",
+        "@afakt_rules//format/tests:package_tests",
+        "@afakt_rules//lint:package_tests",
+        "@afakt_rules//lint/ast_grep:package_tests",
+        "@afakt_rules//lint/private/claude_settings:package_tests",
+        "@afakt_rules//lint/private/design_report:package_tests",
+        "@afakt_rules//lint/private/required_status_checks:package_tests",
+        "@afakt_rules//lint/tests:package_tests",
+        "@afakt_rules//lint/tests/claude_settings:package_tests",
+        "@afakt_rules//lint/tests/content:package_tests",
+        "@afakt_rules//lint/tests/decision_records:package_tests",
+        "@afakt_rules//lint/tests/gitleaks_guard:package_tests",
+        "@afakt_rules//lint/tests/job_timeouts:package_tests",
+        "@afakt_rules//lint/tests/mutation_oses:package_tests",
+        "@afakt_rules//lint/tests/okf_docs:package_tests",
+        "@afakt_rules//lint/tests/required_status_checks:package_tests",
+        "@afakt_rules//lint/tests/reuse:package_tests",
+        "@afakt_rules//lint/tests/runner_default:package_tests",
+        "@afakt_rules//pins/tests:package_tests",
+        "@afakt_rules//quality/tests:package_tests",
+        "@afakt_rules//repo/tests:package_tests",
+        "@afakt_rules//runtime/private:package_tests",
+        "@afakt_rules//testing/tests:package_tests",
+        "@afakt_rules//tools:package_tests",
+        "@afakt_rules_astro//:package_tests",
+        "@afakt_rules_astro//tests:package_tests",
+        "@afakt_rules_d2//:package_tests",
+        "@afakt_rules_d2//tests:package_tests",
+        "@afakt_rules_go//:package_tests",
+        "@afakt_rules_go//private/driver:package_tests",
+        "@afakt_rules_go//private/gobco:package_tests",
+        "@afakt_rules_go//private/gomutants:package_tests",
+        "@afakt_rules_go//private/govulncheck:package_tests",
+        "@afakt_rules_go//private/report:package_tests",
+        "@afakt_rules_go//private/scratch:package_tests",
+        "@afakt_rules_go//tests/analysis:package_tests",
+        "@afakt_rules_go//tests/deadcode:package_tests",
+        "@afakt_rules_go//tests/deadcode/fixture/lib:package_tests",
+        "@afakt_rules_go//tests/fmt:package_tests",
+        "@afakt_rules_go//tests/gofix:package_tests",
+        "@afakt_rules_go//tests/golangci:package_tests",
+        "@afakt_rules_go//tests/gomod:package_tests",
+        "@afakt_rules_go//tests/self:package_tests",
+        "@afakt_rules_go//tests/siblings:package_tests",
+        "@afakt_rules_go//tools:package_tests",
+        "@afakt_rules_go//tools/sdkchecksums:package_tests",
+        "@afakt_rules_playwright//:package_tests",
+        "@afakt_rules_python//:package_tests",
+        "@afakt_rules_python//private:package_tests",
+        "@afakt_rules_python//tests/analysis:package_tests",
+        "@afakt_rules_storybook//:package_tests",
+        "@afakt_rules_storybook//tests:package_tests",
+        "@afakt_rules_structurizr//:package_tests",
+        "@afakt_rules_structurizr//tests:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/inspect:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/missing_png:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/missing_render:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/noisy:accepts_other_output",
+        "@afakt_rules_structurizr//tests/proofs/orphan:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/stale_json:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/stale_png:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/stale_svg:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/update:package_tests",
+        "@afakt_rules_structurizr//tests/proofs/validate:package_tests",
+        "@afakt_rules_tokens//:package_tests",
+        "@afakt_rules_tokens//tests:package_tests",
+        "@afakt_rules_typescript//:package_tests",
+    ],
+)
+
+rules_smoke_tests(
+    name = "rules_smoke",
+    bazel_binaries = bazel_binaries,
+    bazel_integration_test = bazel_integration_test,
+    workspaces = WORKSPACES,
+)
+
+nogo(
+    name = "nogo",
+    config = "nogo_config.json",
+    vet = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_fillmore_labs_errortype//analyzer",
+        "@org_uber_go_nilaway//:nilaway",
+    ],
+)
+
+go_arch_lint_test(
+    name = "go_arch_lint_test",
+    srcs = [
+        "//cmd/afakt",
+        "//cmd/afakt:afakt_test",
+    ],
+    config = ".go-arch-lint.yml",
+    go_mod = "go.mod",
+)
+
+golangci_lint_test(
+    name = "golangci_lint_test",
+    srcs = [
+        "//cmd/afakt",
+        "//cmd/afakt:afakt_test",
+    ],
+)
+
+VALE_PACKAGES = {
+    "Google": "@vale_google//file",
+    "ai-tells": "@vale_ai_tells//file",
+    "ai-tells-experimental": "@vale_ai_tells_experimental//file",
+    "proselint": "@vale_proselint//file",
+    "write-good": "@vale_write_good//file",
+}
+
+vale_test(
+    name = "vale_test",
+    srcs = [":all_files"],
+    packages = VALE_PACKAGES,
+)
+
+vale_sync(
+    name = "vale_sync",
+    config = ".vale.ini",
+    packages = VALE_PACKAGES,
+)
+
+sh_test(
+    name = "vale_rule_tests",
+    srcs = ["vale_rule_tests.sh"],
+    args = ["$(rootpath @afakt_rules_vale//:vale)"],
+    data = ["@afakt_rules_vale//:vale"] + glob([".vale/afakt/**/*.yml"]),
+)
+
+cspell_test(
+    name = "cspell_test",
+    srcs = [":all_files"],
+    config = ".cspell.jsonc",
+    data = [".cspell-words.txt"],
+)
+
+reuse_test(
+    name = "reuse_test",
+    srcs = [":all_files"],
+)

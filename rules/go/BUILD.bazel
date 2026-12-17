@@ -1,0 +1,257 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//format:defs.bzl", "format", "format_test", "formatter")
+load(
+    "@afakt_rules//lint:defs.bzl",
+    "ast_grep_lint",
+    "editorconfig_checker_test",
+    "gitleaks_test",
+    "rumdl_test",
+    "ryl_test",
+    "shellcheck_test",
+    "shfmt_test",
+    "tombi_test",
+)
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@gazelle//:def.bzl", "gazelle")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//:defs.bzl", "go_mod_scan_test")
+load("//private:formatter_include.bzl", "formatter_include")
+
+# `bazel run //:gazelle` writes the Go rules of this module's own code
+# (private/). tests/ holds planted fixtures, some deliberately broken, whose
+# BUILD files the tests define; e2e/ is its own module.
+# gazelle:prefix go.tbhb.dev/afakt/rules/go
+# gazelle:exclude tests
+# gazelle:exclude e2e
+gazelle(name = "gazelle")
+
+exports_files([
+    ".golangci.yml",
+    "go.mod",
+    "go.sum",
+])
+
+repo_files(
+    exclude = [
+        ".DS_Store",
+        "**/.DS_Store",
+        ".bazelrc.user",
+    ],
+)
+
+bzl_library(
+    name = "defs",
+    srcs = ["defs.bzl"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//private:deadcode",
+        "//private:go_arch_lint",
+        "//private:go_fix",
+        "//private:go_mod_scan",
+        "//private:go_mod_tidy",
+        "//private:gobco",
+        "//private:golangci_lint",
+        "//private:gomutants",
+        "//private:govulncheck",
+    ],
+)
+
+bzl_library(
+    name = "extensions",
+    srcs = ["extensions.bzl"],
+    visibility = ["//visibility:public"],
+    deps = ["//private:go_mod_proxy"],
+)
+
+# `golangci-lint fmt`: the formatters the consumer's .golangci.yml enables
+# (gci, gofumpt, goimports, golines, ...), found from the workspace root.
+formatter(
+    name = "golangci_fmt",
+    include = ["*.go"],
+    check_args = [
+        "fmt",
+        "--diff",
+    ],
+    fix_args = ["fmt"],
+    tool = "//private:golangci_fmt_tool",
+    visibility = ["//visibility:public"],
+)
+
+# This module is released on its own (strip_prefix go/), so it carries its
+# own copies of the parent module's lint configs. Each copy must match the
+# parent's byte for byte; a change goes to both. .gitignore and .rylignore
+# are this module's own (.ryl.toml reads them).
+LINT_CONFIGS = [
+    ".editorconfig",
+    ".editorconfig-checker.json",
+    ".gitleaks.toml",
+    ".rumdl.toml",
+    ".ryl.toml",
+    "tombi.toml",
+]
+
+[
+    diff_test(
+        name = "config_matches_parent_" + config.lstrip(".").replace(".", "_").replace("-", "_"),
+        file1 = config,
+        file2 = "@afakt_rules//:" + config,
+    )
+    for config in LINT_CONFIGS
+]
+
+# The scan of this module's own dependencies. It asks pkg.go.dev and OSV.
+go_mod_scan_test(
+    name = "go_mod_scan_test",
+    srcs = [":repo_files"],
+    go_mod = ":go.mod",
+    go_sum = ":go.sum",
+    proxy = "@self_go_mod_proxy//:proxy",
+)
+
+# Every go.mod outside the fixtures needs a go_mod_scan_test: a module
+# nobody scans goes unwatched. SCANNED_GO_MODS lists the go.mod files
+# (relative to this directory) that have one. A go.mod outside tests/ and
+# e2e/ that is not listed makes scanned_go_mods_test fail until it gets a
+# scan target and an entry here.
+SCANNED_GO_MODS = ["go.mod"]
+
+genrule(
+    name = "found_go_mods",
+    srcs = [
+        ":go.mod",
+        ":repo_files",
+    ],
+    outs = ["found_go_mods.txt"],
+    cmd = """
+root=$$(dirname $(execpath :go.mod))
+for f in $(execpaths :repo_files); do
+  case "$$f" in
+    */go.mod) echo "$$f" | sed "s|^$$root/||" ;;
+  esac
+done | grep -v -e '^tests/' -e '^e2e/' | sort > $@
+""",
+)
+
+genrule(
+    name = "scanned_go_mods",
+    outs = ["scanned_go_mods.txt"],
+    cmd = "printf '%s\\n' " + " ".join(SCANNED_GO_MODS) + " | sort > $@",
+)
+
+diff_test(
+    name = "scanned_go_mods_test",
+    file1 = ":found_go_mods",
+    file2 = ":scanned_go_mods",
+)
+
+# The parent module's whole-tree checks, over this module's files.
+gitleaks_test(
+    name = "gitleaks_test",
+    srcs = [":repo_files"],
+    config = ".gitleaks.toml",
+)
+
+ryl_test(
+    name = "ryl_test",
+    srcs = [":repo_files"],
+    config = ".ryl.toml",
+)
+
+tombi_test(
+    name = "tombi_test",
+    srcs = [":repo_files"],
+    config = "tombi.toml",
+)
+
+rumdl_test(
+    name = "rumdl_test",
+    srcs = [":repo_files"],
+    config = ".rumdl.toml",
+)
+
+editorconfig_checker_test(
+    name = "editorconfig_checker_test",
+    srcs = [":repo_files"],
+    config = ".editorconfig-checker.json",
+)
+
+# This module's own formatting: `bazel run //:format` rewrites the tree,
+# `//:format.check` and `format_test` check it, with the parent module's
+# formatters plus golangci_fmt. shfmt takes the bash dialect of the
+# templates from .editorconfig.
+formatter_include(
+    name = "shfmt_templates",
+    include = ["*.sh.tpl"],
+    formatter = "@afakt_rules//format:shfmt",
+)
+
+FORMATTERS = [
+    ":golangci_fmt",
+    ":shfmt_templates",
+    "@afakt_rules//format:buildifier",
+    "@afakt_rules//format:rumdl",
+    "@afakt_rules//format:ryl",
+    "@afakt_rules//format:shfmt",
+]
+
+# The fmt fixtures are deliberately unformatted.
+FORMAT_EXCLUDE = ["tests/fmt/dirty/*"]
+
+format(
+    name = "format",
+    exclude = FORMAT_EXCLUDE,
+    formatters = FORMATTERS,
+)
+
+format_test(
+    name = "format_test",
+    srcs = [":repo_files"],
+    exclude = FORMAT_EXCLUDE,
+    formatters = FORMATTERS,
+)
+
+# Shell scripts and templates (found by extension or shebang), held to the
+# parent module's bar. shfmt takes its style from .editorconfig.
+shellcheck_test(
+    name = "shellcheck_test",
+    srcs = [":repo_files"],
+)
+
+shfmt_test(
+    name = "shfmt_test",
+    srcs = [":repo_files"],
+)
+
+ast_grep_lint(
+    name = "ast_grep_go_golden_update_scan",
+    srcs = [":repo_files"],
+    rule_dirs = ["@afakt_rules//lint/ast_grep:go_golden_update_rules"],
+)
+
+genrule(
+    name = "ast_grep_go_golden_update_script",
+    outs = ["ast_grep_go_golden_update.sh"],
+    cmd = "printf '#!/usr/bin/env bash\\nexec \"$$TEST_SRCDIR/$$SCAN_RLOCATIONPATH\"\\n' > $@",
+    executable = True,
+)
+
+sh_test(
+    name = "ast_grep_go_golden_update",
+    srcs = [":ast_grep_go_golden_update_script"],
+    data = [":ast_grep_go_golden_update_scan"],
+    env = {"SCAN_RLOCATIONPATH": "$(rlocationpath :ast_grep_go_golden_update_scan)"},
+    # Tech debt: validate the ast-grep and Git subprocesses on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+test_suite(
+    name = "package_tests",
+    visibility = ["//visibility:public"],
+)

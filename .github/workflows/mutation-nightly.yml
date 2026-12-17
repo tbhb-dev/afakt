@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: Mutation testing
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: Run mutation gates
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Run mutation tests uncached
+        run: |
+          timeout -k 30s 80m bazel test --config=ci --nocache_test_results --keep_going \
+            --disk_cache= --remote_cache= \
+            --@afakt_rules_python//:mutmut_max_children=2 \
+            @afakt_rules//tools:mutmut_test \
+            @afakt_rules_python//private:mutmut_test \
+            @afakt_rules_go//tests/self:gomutants_test \
+            @afakt_rules_go//tests/siblings:gomutants_test

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+repo_files()
+
+exports_files(
+    glob(["*.go"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+go_library(
+    name = "gobco_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/rules/go/private/gobco",
+    visibility = ["//visibility:private"],
+    deps = ["//private/scratch"],
+)
+
+go_binary(
+    name = "gobco",
+    embed = [":gobco_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "gobco_test",
+    srcs = ["main_test.go"],
+    embed = [":gobco_lib"],
+    visibility = ["//tests:__subpackages__"],
+    deps = ["//private/scratch"],
+)
+
+test_suite(
+    name = "package_tests",
+    visibility = ["//visibility:public"],
+)

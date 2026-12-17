@@ -1,0 +1,807 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""The pinned tool binaries behind afakt_rules' checks and formatters.
+
+Every binary is a literal `http_archive` or `http_file` call, one per tool
+and platform, so Renovate's bazel manager can move a version by rewriting
+the URL and recomputing its sha256. Each tool also gets a hub repository,
+`afakt_rules_<tool>`, whose `//:<tool>` target picks the binary for the
+target platform. Rules refer only to those hub labels.
+
+A consumer replaces one tool with Bazel's `override_repo`:
+
+    tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
+    override_repo(tools, afakt_rules_gitleaks = "my_gitleaks")
+
+where `my_gitleaks` is any repository with a `//:gitleaks` target.
+"""
+
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
+load(":hub.bzl", _EXPORT = "EXPORT", _EXPORT_TREE = "EXPORT_TREE", _tool_files_hub = "tool_files_hub", _tool_hub = "tool_hub")
+
+def _tools_impl(mctx):
+    # dugite-native is not relocatable on its own (pins/git_wrapper.sh): the
+    # macOS and Linux archives get a wrapper beside bin/git that sets the
+    # environment dugite sets, and the git hub exports the wrapper with the
+    # whole tree, which the wrapper's real git needs beside it.
+    git_patch_cmds = [
+        "cat > bin/git-wrapper <<'AFAKT_RULES_EOF'\n{}AFAKT_RULES_EOF".format(mctx.read(Label("//pins:git_wrapper.sh"))),
+        "chmod +x bin/git-wrapper",
+    ]
+
+    http_archive(
+        name = "afakt_rules_actionlint_macos_arm64",
+        build_file_content = _EXPORT.format("actionlint"),
+        sha256 = "aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f",
+        url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_darwin_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_actionlint_linux_x86_64",
+        build_file_content = _EXPORT.format("actionlint"),
+        sha256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+        url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_actionlint_linux_arm64",
+        build_file_content = _EXPORT.format("actionlint"),
+        sha256 = "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6",
+        url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz",
+    )
+
+    # GitHub publishes the SHA-256 of each ast-grep ZIP in release metadata.
+    http_archive(
+        name = "afakt_rules_ast_grep_macos_arm64",
+        build_file_content = _EXPORT.format("ast-grep"),
+        sha256 = "7954eab1e2803d1485f263377be7f359db6d3915312b5d773cd575eb009330b1",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-apple-darwin.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_ast_grep_linux_x86_64",
+        build_file_content = _EXPORT.format("ast-grep"),
+        sha256 = "22803eb0c5bf83164fb7fd76d4721d355ecf0c8466ef47342c1ec7d80897ca47",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-unknown-linux-gnu.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_ast_grep_linux_arm64",
+        build_file_content = _EXPORT.format("ast-grep"),
+        sha256 = "5b44fd68e78744934b359b07badce347d4197ed50b341d50f1f99d056ecedb08",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-unknown-linux-gnu.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_ast_grep_windows_x86_64",
+        build_file_content = _EXPORT.format("ast-grep.exe"),
+        sha256 = "1f27ff60ee033bdfe5d7ea781a869e410b2d882d6c84a6afea8280fc4bbf0716",
+        url = "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-pc-windows-msvc.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_bats_source",
+        build_file_content = _EXPORT.format("bin/bats"),
+        sha256 = "bb537b70b15b732f6d8827dd6578e3d8ce166636ce1f18ea9a074184fcce9177",
+        strip_prefix = "bats-core-1.14.0",
+        url = "https://github.com/bats-core/bats-core/archive/refs/tags/v1.14.0.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_cog_macos_arm64",
+        build_file_content = _EXPORT.format("cog"),
+        sha256 = "429303b6d68c6461aa221ab4de82b26d0bbcdee7127947ea9c7c411ab9bc574c",
+        strip_prefix = "aarch64-apple-darwin",
+        url = "https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-aarch64-apple-darwin.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_cog_linux_x86_64",
+        build_file_content = _EXPORT.format("cog"),
+        sha256 = "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb",
+        strip_prefix = "x86_64-unknown-linux-musl",
+        url = "https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-x86_64-unknown-linux-musl.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_cog_linux_arm64",
+        build_file_content = _EXPORT.format("cog"),
+        sha256 = "379949f50c4f8245ef9532913e83f351c048b55e40ebd52ed8a850642c07a753",
+        strip_prefix = "aarch64-unknown-linux-gnu",
+        url = "https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-aarch64-unknown-linux-gnu.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_cue_macos_arm64",
+        build_file_content = _EXPORT.format("cue"),
+        sha256 = "9f8959a8a8bee82db08facd890b138f285c0b850b8b18125086761c0fded58a5",
+        url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_darwin_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_cue_linux_x86_64",
+        build_file_content = _EXPORT.format("cue"),
+        sha256 = "6f763cc20c42174344fbead70737714d63a50c3fa7ec71179e67974c4f9c5f81",
+        url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_cue_linux_arm64",
+        build_file_content = _EXPORT.format("cue"),
+        sha256 = "20b99a70821f358413318d80c956d36214aa98f61307af19130d31c3490b8451",
+        url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_editorconfig_checker_macos_arm64",
+        build_file_content = _EXPORT.format("editorconfig-checker"),
+        sha256 = "ff59f57717d95fc62b8e372c8051dbbb766f7d660942409a85d027b0feb2422c",
+        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.0.2/editorconfig-checker-darwin-all.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_editorconfig_checker_linux_x86_64",
+        build_file_content = _EXPORT.format("editorconfig-checker"),
+        sha256 = "44efaef3ed14c6ab52eb87481d78e5e5c204796dccf26e2f4598a61ba17f8003",
+        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.0.2/editorconfig-checker-linux-amd64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_editorconfig_checker_linux_arm64",
+        build_file_content = _EXPORT.format("editorconfig-checker"),
+        sha256 = "abad76da8c9950fdc2a314bcd66969172aa823e9c595fa7e3a389a91e34d025e",
+        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.0.2/editorconfig-checker-linux-arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_git_macos_arm64",
+        build_file_content = _EXPORT_TREE.format("bin/git-wrapper"),
+        patch_cmds = git_patch_cmds,
+        sha256 = "a882ec6882416b57d212a22bac845ae27944f96cf73453a864f6a12c17863a79",
+        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-macOS-arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_git_linux_x86_64",
+        build_file_content = _EXPORT_TREE.format("bin/git-wrapper"),
+        patch_cmds = git_patch_cmds,
+        sha256 = "e5bc3e8e80b57a5bcd8da18d59b23f5b39533d19019ac1d50b0bd34f051d111d",
+        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-ubuntu-x64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_git_linux_arm64",
+        build_file_content = _EXPORT_TREE.format("bin/git-wrapper"),
+        patch_cmds = git_patch_cmds,
+        sha256 = "8626f036e1235f5b209d8331c368d85a9790988fb21a443e5f61662a178abcb6",
+        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-ubuntu-arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_gitleaks_macos_arm64",
+        build_file_content = _EXPORT.format("gitleaks"),
+        sha256 = "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
+        url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_gitleaks_linux_x86_64",
+        build_file_content = _EXPORT.format("gitleaks"),
+        sha256 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+        url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_gitleaks_linux_arm64",
+        build_file_content = _EXPORT.format("gitleaks"),
+        sha256 = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080",
+        url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_rumdl_macos_arm64",
+        build_file_content = _EXPORT.format("rumdl"),
+        sha256 = "955132f6a20e44fcfb1bac4b1ae53996e463b00679ee27fb752f4f70c70531b6",
+        url = "https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-aarch64-apple-darwin.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_rumdl_linux_x86_64",
+        build_file_content = _EXPORT.format("rumdl"),
+        sha256 = "7aca5b15811abc34ce1a235d73b0936900a37dd09b639604f874f7d350610a92",
+        url = "https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-x86_64-unknown-linux-gnu.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_rumdl_linux_arm64",
+        build_file_content = _EXPORT.format("rumdl"),
+        sha256 = "3e5ba8a7dca71787cb3e1154e13957bc115f07e2254c7b1f755ac0bf37216291",
+        url = "https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-aarch64-unknown-linux-gnu.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_ryl_macos_arm64",
+        build_file_content = _EXPORT.format("ryl"),
+        sha256 = "d3d0010227870a6e4b2764eb26cff52efe0570508f2c52369d17eae3889575eb",
+        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.0/ryl-aarch64-apple-darwin.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_ryl_linux_x86_64",
+        build_file_content = _EXPORT.format("ryl"),
+        sha256 = "37ee3c236005117886949cb413b467a9f4ec06072e2233a1727222b06e54ea3e",
+        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.0/ryl-x86_64-unknown-linux-gnu.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_ryl_linux_arm64",
+        build_file_content = _EXPORT.format("ryl"),
+        sha256 = "2e4a765434d63986c858678df0573349da44abc162b7b698a4395e5b586a1e10",
+        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.0/ryl-aarch64-unknown-linux-gnu.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_shellcheck_macos_arm64",
+        build_file_content = _EXPORT.format("shellcheck"),
+        sha256 = "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.xz",
+    )
+
+    http_archive(
+        name = "afakt_rules_shellcheck_linux_x86_64",
+        build_file_content = _EXPORT.format("shellcheck"),
+        sha256 = "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz",
+    )
+
+    http_archive(
+        name = "afakt_rules_shellcheck_linux_arm64",
+        build_file_content = _EXPORT.format("shellcheck"),
+        sha256 = "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491",
+        strip_prefix = "shellcheck-v0.12.0",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.xz",
+    )
+
+    http_file(
+        name = "afakt_rules_shfmt_macos_arm64",
+        downloaded_file_path = "shfmt",
+        executable = True,
+        sha256 = "f47c095e05b61181986ae2043ff5025b6b7232ac194a75f519ab3f8e364653a9",
+        url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_darwin_arm64",
+    )
+
+    http_file(
+        name = "afakt_rules_shfmt_linux_x86_64",
+        downloaded_file_path = "shfmt",
+        executable = True,
+        sha256 = "f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41",
+        url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64",
+    )
+
+    http_file(
+        name = "afakt_rules_shfmt_linux_arm64",
+        downloaded_file_path = "shfmt",
+        executable = True,
+        sha256 = "80d76b688845a088c186a33842ab92678de473535e8c4a52a8777d0c69bd435a",
+        url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_arm64",
+    )
+
+    http_archive(
+        name = "afakt_rules_tombi_macos_arm64",
+        build_file_content = _EXPORT.format("tombi"),
+        sha256 = "84b81a11b2ad176496d8e244aab65cc92643ca873d500d8e6a83052250e0c15a",
+        strip_prefix = "tombi-cli-1.12.0-aarch64-apple-darwin",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.0/tombi-cli-1.12.0-aarch64-apple-darwin.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_tombi_linux_x86_64",
+        build_file_content = _EXPORT.format("tombi"),
+        sha256 = "54dc0e8041b5e0cf4e8ad51687789a88c251cc478f299899bf0d2a2a7dc9b474",
+        strip_prefix = "tombi-cli-1.12.0-x86_64-unknown-linux-musl",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.0/tombi-cli-1.12.0-x86_64-unknown-linux-musl.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_tombi_linux_arm64",
+        build_file_content = _EXPORT.format("tombi"),
+        sha256 = "cddbe3a4cf0ca32e1ad92041d5db28f27feb4403c784aca53e25bae5245179b3",
+        strip_prefix = "tombi-cli-1.12.0-aarch64-unknown-linux-musl",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.0/tombi-cli-1.12.0-aarch64-unknown-linux-musl.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_vale_macos_arm64",
+        build_file_content = _EXPORT.format("vale"),
+        sha256 = "c8680746aef073cbb35d84b4e56de5c0d62d03e6d8b7eb6335410c145731cfdc",
+        url = "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_macOS_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_vale_linux_x86_64",
+        build_file_content = _EXPORT.format("vale"),
+        sha256 = "7405d6da97dc2484650a96fefad003f844ff968def2d7a816e6953f001ab4819",
+        url = "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Linux_64-bit.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_vale_linux_arm64",
+        build_file_content = _EXPORT.format("vale"),
+        sha256 = "0ca729cfa7bf51f92033c7524a1c8ec9dfe8f6636935de0dc87d8a77ff5b0584",
+        url = "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Linux_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_zizmor_macos_arm64",
+        build_file_content = _EXPORT.format("zizmor"),
+        sha256 = "68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011",
+        url = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_zizmor_linux_x86_64",
+        build_file_content = _EXPORT.format("zizmor"),
+        sha256 = "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43",
+        url = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_zizmor_linux_arm64",
+        build_file_content = _EXPORT.format("zizmor"),
+        sha256 = "aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35",
+        url = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-unknown-linux-gnu.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_actionlint_windows_x86_64",
+        build_file_content = _EXPORT.format("actionlint.exe"),
+        sha256 = "6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9",
+        url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_windows_amd64.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_cog_windows_x86_64",
+        build_file_content = _EXPORT.format("cog.exe"),
+        sha256 = "074f68f05d270da5c0d69d3e234ec362bec4c6e3189c21d1c948d038603655d7",
+        strip_prefix = "x86_64-pc-windows-msvc",
+        url = "https://github.com/cocogitto/cocogitto/releases/download/7.0.0/cocogitto-7.0.0-x86_64-pc-windows-msvc.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_cue_windows_x86_64",
+        build_file_content = _EXPORT.format("cue.exe"),
+        sha256 = "c2b17fc673b1395704cf4db657327c5f9da831edab5164531ec315ba05bb95b4",
+        url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_windows_amd64.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_editorconfig_checker_windows_x86_64",
+        build_file_content = _EXPORT.format("editorconfig-checker.exe"),
+        sha256 = "857f8f74dfc259d73dac93573e37cf3ce01150787d7b139bf839549cc6b5beb9",
+        url = "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v4.0.2/editorconfig-checker-windows-amd64.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_git_windows_x86_64",
+        build_file_content = _EXPORT_TREE.format("cmd/git.exe"),
+        sha256 = "e9fa2c78952aa2c2154c26dbd4999f93269896e9fc902fa9fe840412d4ffdb04",
+        url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-windows-x64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_gitleaks_windows_x86_64",
+        build_file_content = _EXPORT.format("gitleaks.exe"),
+        sha256 = "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e",
+        url = "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_rumdl_windows_x86_64",
+        build_file_content = _EXPORT.format("rumdl.exe"),
+        sha256 = "c11b9f638c954cdc8701276519f95d8eee8a753cfb243c824e108e14d3a4915c",
+        url = "https://github.com/rvben/rumdl/releases/download/v0.4.2/rumdl-v0.4.2-x86_64-pc-windows-msvc.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_ryl_windows_x86_64",
+        build_file_content = _EXPORT.format("ryl.exe"),
+        sha256 = "4debe78d5945908c2d561230e3b60c2a960ea153e1d9684a4ecec5a8608d96c9",
+        url = "https://github.com/owenlamont/ryl/releases/download/v0.30.0/ryl-x86_64-pc-windows-msvc.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_shellcheck_windows_x86_64",
+        build_file_content = _EXPORT.format("shellcheck.exe"),
+        sha256 = "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
+        url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip",
+    )
+
+    # Temporal publishes these four digests in the release's checksums.txt.
+    http_archive(
+        name = "afakt_rules_temporal_linux_arm64",
+        build_file_content = _EXPORT.format("temporal"),
+        sha256 = "f56b84b9df7c2cccd066e6e6bced63692b15783b7876b456410cc3d7974fbcc3",
+        url = "https://github.com/temporalio/cli/releases/download/v1.10.2/temporal_cli_1.10.2_linux_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_temporal_linux_x86_64",
+        build_file_content = _EXPORT.format("temporal"),
+        sha256 = "83393382bc386e64e6b18fd62e2f145662e38a130b075c9c71c4ff65eacf7894",
+        url = "https://github.com/temporalio/cli/releases/download/v1.10.2/temporal_cli_1.10.2_linux_amd64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_temporal_macos_arm64",
+        build_file_content = _EXPORT.format("temporal"),
+        sha256 = "517b60d811253a8e2b109896ae6fbbd2f261d67bd07f8da85ba78e331f2bc0dc",
+        url = "https://github.com/temporalio/cli/releases/download/v1.10.2/temporal_cli_1.10.2_darwin_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_temporal_windows_x86_64",
+        build_file_content = _EXPORT.format("temporal.exe"),
+        sha256 = "1e5ae4120b19183bbe5c8ba27a6abf1edf3c8a4b416aac5a4feef08a38beaac5",
+        url = "https://github.com/temporalio/cli/releases/download/v1.10.2/temporal_cli_1.10.2_windows_amd64.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_tombi_windows_x86_64",
+        build_file_content = _EXPORT.format("tombi.exe"),
+        sha256 = "9e58fccae8a9af1d293ab905cc12cfa3a019c6ba6cdd70af8ac8ec6ccc3ea2a3",
+        url = "https://github.com/tombi-toml/tombi/releases/download/v1.12.0/tombi-cli-1.12.0-x86_64-pc-windows-msvc.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_vale_windows_x86_64",
+        build_file_content = _EXPORT.format("vale.exe"),
+        sha256 = "83d386e01822990132e40cdaa7290f72dd06622b3198b49ebfcfc6ef915dcf6d",
+        url = "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Windows_64-bit.zip",
+    )
+
+    http_archive(
+        name = "afakt_rules_zizmor_windows_x86_64",
+        build_file_content = _EXPORT.format("zizmor.exe"),
+        sha256 = "f02ebeedf651da468b4de19d31f0609050af74e11be41dc46d82e355cf44f68b",
+        url = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-pc-windows-msvc.zip",
+    )
+
+    http_file(
+        name = "afakt_rules_shfmt_windows_x86_64",
+        downloaded_file_path = "shfmt.exe",
+        executable = True,
+        sha256 = "78a8d36b2e43fb791f47e34a8185f0252da0111dba89f86bc66482d0815859a5",
+        url = "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_windows_amd64.exe",
+    )
+
+    http_archive(
+        name = "afakt_rules_scc_macos_arm64",
+        build_file_content = _EXPORT.format("scc"),
+        sha256 = "7201c7aa4aace058d43308462cba72adb18f6094c08c0741727455976d0a0747",
+        url = "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Darwin_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_scc_linux_x86_64",
+        build_file_content = _EXPORT.format("scc"),
+        sha256 = "c7328436d3027f4357d3d7853f7dc3ac2bbcb4ca08f1adad91a27c593884079b",
+        url = "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Linux_x86_64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_scc_linux_arm64",
+        build_file_content = _EXPORT.format("scc"),
+        sha256 = "6e0d2a1f8d3540ba7df185477dec40bb7340f1b214bfd303147de5cad2bd7b8b",
+        url = "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Linux_arm64.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_scc_windows_x86_64",
+        build_file_content = _EXPORT.format("scc.exe"),
+        sha256 = "4a433984f45ff29c94eeb3af6db5b511c58f5bf74063dccedafcbf473cb8ff31",
+        url = "https://github.com/boyter/scc/releases/download/v4.1.0/scc_Windows_x86_64.zip",
+    )
+
+    _tool_hub(
+        name = "afakt_rules_actionlint",
+        tool = "actionlint",
+        binaries = {
+            "linux_arm64": "@afakt_rules_actionlint_linux_arm64//:actionlint",
+            "linux_x86_64": "@afakt_rules_actionlint_linux_x86_64//:actionlint",
+            "macos_arm64": "@afakt_rules_actionlint_macos_arm64//:actionlint",
+            "windows_x86_64": "@afakt_rules_actionlint_windows_x86_64//:actionlint.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_ast_grep",
+        tool = "ast-grep",
+        binaries = {
+            "linux_arm64": "@afakt_rules_ast_grep_linux_arm64//:ast-grep",
+            "linux_x86_64": "@afakt_rules_ast_grep_linux_x86_64//:ast-grep",
+            "macos_arm64": "@afakt_rules_ast_grep_macos_arm64//:ast-grep",
+            "windows_x86_64": "@afakt_rules_ast_grep_windows_x86_64//:ast-grep.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_bats",
+        tool = "bats",
+        binaries = {
+            "linux_arm64": "@afakt_rules_bats_source//:bin/bats",
+            "linux_x86_64": "@afakt_rules_bats_source//:bin/bats",
+            "macos_arm64": "@afakt_rules_bats_source//:bin/bats",
+            "windows_x86_64": "@afakt_rules_bats_source//:bin/bats",
+        },
+    )
+
+    # buildifier comes from buildifier_prebuilt, whose extension fetches the
+    # binaries (MODULE.bazel names its repositories).
+    _tool_hub(
+        name = "afakt_rules_buildifier",
+        tool = "buildifier",
+        binaries = {
+            "linux_arm64": "@buildifier_linux_arm64//file:buildifier",
+            "linux_x86_64": "@buildifier_linux_amd64//file:buildifier",
+            "macos_arm64": "@buildifier_darwin_arm64//file:buildifier",
+            "windows_x86_64": "@buildifier_windows_amd64//file:buildifier.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_cog",
+        tool = "cog",
+        binaries = {
+            "linux_arm64": "@afakt_rules_cog_linux_arm64//:cog",
+            "linux_x86_64": "@afakt_rules_cog_linux_x86_64//:cog",
+            "macos_arm64": "@afakt_rules_cog_macos_arm64//:cog",
+            "windows_x86_64": "@afakt_rules_cog_windows_x86_64//:cog.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_cue",
+        tool = "cue",
+        binaries = {
+            "linux_arm64": "@afakt_rules_cue_linux_arm64//:cue",
+            "linux_x86_64": "@afakt_rules_cue_linux_x86_64//:cue",
+            "macos_arm64": "@afakt_rules_cue_macos_arm64//:cue",
+            "windows_x86_64": "@afakt_rules_cue_windows_x86_64//:cue.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_editorconfig_checker",
+        tool = "editorconfig-checker",
+        binaries = {
+            "linux_arm64": "@afakt_rules_editorconfig_checker_linux_arm64//:editorconfig-checker",
+            "linux_x86_64": "@afakt_rules_editorconfig_checker_linux_x86_64//:editorconfig-checker",
+            "macos_arm64": "@afakt_rules_editorconfig_checker_macos_arm64//:editorconfig-checker",
+            "windows_x86_64": "@afakt_rules_editorconfig_checker_windows_x86_64//:editorconfig-checker.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_git",
+        tool = "git",
+        binaries = {
+            "linux_arm64": "@afakt_rules_git_linux_arm64//:bin/git-wrapper",
+            "linux_x86_64": "@afakt_rules_git_linux_x86_64//:bin/git-wrapper",
+            "macos_arm64": "@afakt_rules_git_macos_arm64//:bin/git-wrapper",
+            "windows_x86_64": "@afakt_rules_git_windows_x86_64//:cmd/git.exe",
+        },
+        data = {
+            "linux_arm64": "@afakt_rules_git_linux_arm64//:tree",
+            "linux_x86_64": "@afakt_rules_git_linux_x86_64//:tree",
+            "macos_arm64": "@afakt_rules_git_macos_arm64//:tree",
+            "windows_x86_64": "@afakt_rules_git_windows_x86_64//:tree",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_gitleaks",
+        tool = "gitleaks",
+        binaries = {
+            "linux_arm64": "@afakt_rules_gitleaks_linux_arm64//:gitleaks",
+            "linux_x86_64": "@afakt_rules_gitleaks_linux_x86_64//:gitleaks",
+            "macos_arm64": "@afakt_rules_gitleaks_macos_arm64//:gitleaks",
+            "windows_x86_64": "@afakt_rules_gitleaks_windows_x86_64//:gitleaks.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_rumdl",
+        tool = "rumdl",
+        binaries = {
+            "linux_arm64": "@afakt_rules_rumdl_linux_arm64//:rumdl",
+            "linux_x86_64": "@afakt_rules_rumdl_linux_x86_64//:rumdl",
+            "macos_arm64": "@afakt_rules_rumdl_macos_arm64//:rumdl",
+            "windows_x86_64": "@afakt_rules_rumdl_windows_x86_64//:rumdl.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_ryl",
+        tool = "ryl",
+        binaries = {
+            "linux_arm64": "@afakt_rules_ryl_linux_arm64//:ryl",
+            "linux_x86_64": "@afakt_rules_ryl_linux_x86_64//:ryl",
+            "macos_arm64": "@afakt_rules_ryl_macos_arm64//:ryl",
+            "windows_x86_64": "@afakt_rules_ryl_windows_x86_64//:ryl.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_shellcheck",
+        tool = "shellcheck",
+        binaries = {
+            "linux_arm64": "@afakt_rules_shellcheck_linux_arm64//:shellcheck",
+            "linux_x86_64": "@afakt_rules_shellcheck_linux_x86_64//:shellcheck",
+            "macos_arm64": "@afakt_rules_shellcheck_macos_arm64//:shellcheck",
+            "windows_x86_64": "@afakt_rules_shellcheck_windows_x86_64//:shellcheck.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_shfmt",
+        tool = "shfmt",
+        binaries = {
+            "linux_arm64": "@afakt_rules_shfmt_linux_arm64//file:shfmt",
+            "linux_x86_64": "@afakt_rules_shfmt_linux_x86_64//file:shfmt",
+            "macos_arm64": "@afakt_rules_shfmt_macos_arm64//file:shfmt",
+            "windows_x86_64": "@afakt_rules_shfmt_windows_x86_64//file:shfmt.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_temporal",
+        tool = "temporal",
+        binaries = {
+            "linux_arm64": "@afakt_rules_temporal_linux_arm64//:temporal",
+            "linux_x86_64": "@afakt_rules_temporal_linux_x86_64//:temporal",
+            "macos_arm64": "@afakt_rules_temporal_macos_arm64//:temporal",
+            "windows_x86_64": "@afakt_rules_temporal_windows_x86_64//:temporal.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_tombi",
+        tool = "tombi",
+        binaries = {
+            "linux_arm64": "@afakt_rules_tombi_linux_arm64//:tombi",
+            "linux_x86_64": "@afakt_rules_tombi_linux_x86_64//:tombi",
+            "macos_arm64": "@afakt_rules_tombi_macos_arm64//:tombi",
+            "windows_x86_64": "@afakt_rules_tombi_windows_x86_64//:tombi.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_vale",
+        tool = "vale",
+        binaries = {
+            "linux_arm64": "@afakt_rules_vale_linux_arm64//:vale",
+            "linux_x86_64": "@afakt_rules_vale_linux_x86_64//:vale",
+            "macos_arm64": "@afakt_rules_vale_macos_arm64//:vale",
+            "windows_x86_64": "@afakt_rules_vale_windows_x86_64//:vale.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_zizmor",
+        tool = "zizmor",
+        binaries = {
+            "linux_arm64": "@afakt_rules_zizmor_linux_arm64//:zizmor",
+            "linux_x86_64": "@afakt_rules_zizmor_linux_x86_64//:zizmor",
+            "macos_arm64": "@afakt_rules_zizmor_macos_arm64//:zizmor",
+            "windows_x86_64": "@afakt_rules_zizmor_windows_x86_64//:zizmor.exe",
+        },
+    )
+
+    _tool_hub(
+        name = "afakt_rules_scc",
+        tool = "scc",
+        binaries = {
+            "linux_arm64": "@afakt_rules_scc_linux_arm64//:scc",
+            "linux_x86_64": "@afakt_rules_scc_linux_x86_64//:scc",
+            "macos_arm64": "@afakt_rules_scc_macos_arm64//:scc",
+            "windows_x86_64": "@afakt_rules_scc_windows_x86_64//:scc.exe",
+        },
+    )
+
+    # Structurizr and PlantUML run on the pinned JRE, with no system Java.
+    # These archives stay outside the source tree; their own license notices
+    # travel with their files, like the other downloaded tools.
+    http_archive(
+        name = "afakt_rules_structurizr_cli_archive",
+        build_file_content = "filegroup(name = \"cli\", srcs = glob([\"lib/*.jar\"]), visibility = [\"//visibility:public\"])",
+        sha256 = "f5365a463fc44d539ed19bec00c48ba1e1ecda0ccfd1ba40d2e7472d264eb79a",
+        url = "https://github.com/structurizr/cli/releases/download/v2025.11.09/structurizr-cli.zip",
+    )
+
+    http_file(
+        name = "afakt_rules_plantuml_jar",
+        downloaded_file_path = "plantuml.jar",
+        sha256 = "30a66b81a16127fd3ec560992f31964fe9ae3f1233c614ef4558a4558a21489e",
+        url = "https://github.com/plantuml/plantuml/releases/download/v1.2026.10/plantuml-mit-1.2026.10.jar",
+    )
+
+    http_archive(
+        name = "afakt_rules_jre_linux_x86_64",
+        build_file_content = _EXPORT_TREE.format("bin/java"),
+        sha256 = "a535a1df9c6284d9618872984e026ae0352d1f7e9e0605425c0e6114f47351dd",
+        strip_prefix = "jdk-21.0.13+9-jre",
+        url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B9/OpenJDK21U-jre_x64_linux_hotspot_21.0.13_9.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_jre_linux_arm64",
+        build_file_content = _EXPORT_TREE.format("bin/java"),
+        sha256 = "b1734db7ade49c3f6acc6ae06233b8c2dd90e3e2f00f67000ae1c972aaa64d8c",
+        strip_prefix = "jdk-21.0.13+9-jre",
+        url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B9/OpenJDK21U-jre_aarch64_linux_hotspot_21.0.13_9.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_jre_macos_x86_64",
+        build_file_content = _EXPORT_TREE.format("bin/java"),
+        sha256 = "c909674b1c10c261b9a3fb7e9c0efebd303e33f88a4fe84be7135b5e2d711f89",
+        strip_prefix = "jdk-21.0.13+9-jre/Contents/Home",
+        url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B9/OpenJDK21U-jre_x64_mac_hotspot_21.0.13_9.tar.gz",
+    )
+
+    http_archive(
+        name = "afakt_rules_jre_macos_arm64",
+        build_file_content = _EXPORT_TREE.format("bin/java"),
+        sha256 = "225bab0a09491ef06835488cd942f5d2befa9a0410a2484f0c8bbcf7506ec09a",
+        strip_prefix = "jdk-21.0.13+9-jre/Contents/Home",
+        url = "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13%2B9/OpenJDK21U-jre_aarch64_mac_hotspot_21.0.13_9.tar.gz",
+    )
+
+    _tool_hub(
+        name = "afakt_rules_jre",
+        tool = "java",
+        binaries = {
+            "linux_arm64": "@afakt_rules_jre_linux_arm64//:bin/java",
+            "linux_x86_64": "@afakt_rules_jre_linux_x86_64//:bin/java",
+            "macos_arm64": "@afakt_rules_jre_macos_arm64//:bin/java",
+            "macos_x86_64": "@afakt_rules_jre_macos_x86_64//:bin/java",
+        },
+        data = {
+            "linux_arm64": "@afakt_rules_jre_linux_arm64//:tree",
+            "linux_x86_64": "@afakt_rules_jre_linux_x86_64//:tree",
+            "macos_arm64": "@afakt_rules_jre_macos_arm64//:tree",
+            "macos_x86_64": "@afakt_rules_jre_macos_x86_64//:tree",
+        },
+    )
+
+    _tool_files_hub(
+        name = "afakt_rules_structurizr_cli",
+        tool = "structurizr",
+        files = {
+            "linux_arm64": "@afakt_rules_structurizr_cli_archive//:cli",
+            "linux_x86_64": "@afakt_rules_structurizr_cli_archive//:cli",
+            "macos_arm64": "@afakt_rules_structurizr_cli_archive//:cli",
+            "macos_x86_64": "@afakt_rules_structurizr_cli_archive//:cli",
+        },
+    )
+
+    _tool_files_hub(
+        name = "afakt_rules_plantuml",
+        tool = "plantuml",
+        files = {
+            "linux_arm64": "@afakt_rules_plantuml_jar//file:plantuml.jar",
+            "linux_x86_64": "@afakt_rules_plantuml_jar//file:plantuml.jar",
+            "macos_arm64": "@afakt_rules_plantuml_jar//file:plantuml.jar",
+            "macos_x86_64": "@afakt_rules_plantuml_jar//file:plantuml.jar",
+        },
+    )
+
+    return mctx.extension_metadata(reproducible = True)
+
+tools = module_extension(
+    implementation = _tools_impl,
+    doc = "The pinned tool binaries and their per-tool hub repositories.",
+)

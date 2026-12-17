@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+ignore_directories([
+    ".git",
+    ".worktrees",
+    ".rumdl_cache",
+    ".bazel-*",
+    "bazel-*",
+    "rules",
+])

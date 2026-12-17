@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+version = 1
+
+[[annotations]]
+path = [
+  "go.mod",
+  "mise.lock",
+  ".rylignore",
+  "docs/**/*.md",
+  ".github/PULL_REQUEST_TEMPLATE.md",
+  "rules/**/*.md",
+  "uv.lock",
+  "MODULE.bazel.lock",
+  ".bazelversion",
+  "rules/MODULE.bazel.lock",
+  "rules/playwright/e2e/smoke/proof/nowhere.txt",
+  "rules/tokens/e2e/smoke/tokens/golden/tokens.css",
+  ".bazelignore",
+  ".python-version",
+  "**/*.json",
+  "LICENSE",
+  "**/README.md",
+  "**/OWNERS",
+  "**/AGENTS.md",
+  "**/CLAUDE.md",
+  ".gitattributes",
+  ".gitignore",
+  ".editorconfig",
+  ".cspell-words.txt",
+  ".cspell.jsonc",
+  ".vale/config/vocabularies/project/*.txt",
+  ".vale/afakt/*.yml",
+  ".vale/afakt/tests/*.yml",
+]
+SPDX-FileCopyrightText = "Tony Burns"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "rules/**/.bazelignore",
+  "rules/**/.bazelrc",
+  "rules/**/.bazelversion",
+  "rules/**/.editorconfig",
+  "rules/**/.gitignore",
+  "rules/**/.python-version",
+  "rules/**/.rylignore",
+  "rules/**/go.mod",
+  "rules/**/go.sum",
+  "rules/**/pnpm-lock.yaml",
+  "rules/**/pnpm-workspace.yaml",
+  "rules/**/uv.lock",
+  "rules/**/*.d2.svg",
+  "rules/**/*.d2.png",
+  "rules/**/*.d2.sha256",
+  "rules/**/structurizr-*.svg",
+  "rules/**/structurizr-*.png",
+  "rules/**/testdata/**",
+  "rules/preset.bazelrc",
+]
+SPDX-FileCopyrightText = "Tony Burns"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "rules/diagrams/structurizr/fonts/**"
+SPDX-FileCopyrightText = '2017 IBM Corp. with Reserved Font Name "Plex"'
+SPDX-License-Identifier = "OFL-1.1-RFN"
+
+# The baseline bundles license specimens and templates as reference content.
+[[annotations]]
+path = "rules/repo/baseline/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Tony Burns"
+SPDX-License-Identifier = "Apache-2.0"
