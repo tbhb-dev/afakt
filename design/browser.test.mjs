@@ -67,16 +67,33 @@ async function checkAccessibility(base) {
         while (walker.nextNode()) {
           const text = walker.currentNode
           if (!text.textContent.trim()) continue
+          // Visually clipped diff labels are spoken but occupy no visible space.
+          if (getComputedStyle(text.parentElement).clipPath === "inset(50%)") continue
           if (!text.parentElement.checkVisibility() || text.parentElement.closest('details:not([open]) > :not(summary)')) continue
           const region = text.parentElement.closest('nav, main, header, .strip')
           const range = document.createRange()
           range.selectNodeContents(text)
           for (const rect of range.getClientRects()) {
-            if (!rect.width || !rect.height) continue
-            const hit = rects.find(r => r.region === region && Math.min(r.right, rect.right) - Math.max(r.left, rect.left) > 2 &&
-              Math.min(r.bottom, rect.bottom) - Math.max(r.top, rect.top) > 2)
+            let { top, bottom, left, right } = rect
+            for (let el = text.parentElement; el; el = el.parentElement) {
+              const css = getComputedStyle(el)
+              if (css.visibility === 'hidden' || css.opacity === '0') { right = left; break }
+              if (css.overflow === 'visible') continue
+              const bounds = el.getBoundingClientRect()
+              if (css.overflowX !== 'visible') {
+                left = Math.max(left, bounds.left)
+                right = Math.min(right, bounds.right)
+              }
+              if (css.overflowY !== 'visible') {
+                top = Math.max(top, bounds.top)
+                bottom = Math.min(bottom, bounds.bottom)
+              }
+            }
+            if (right <= left || bottom <= top) continue
+            const hit = rects.find(r => r.region === region && Math.min(r.right, right) - Math.max(r.left, left) > 2 &&
+              Math.min(r.bottom, bottom) - Math.max(r.top, top) > 2)
             if (hit) faults.push([hit.label, text.textContent])
-            rects.push({ ...rect.toJSON(), region, label: text.textContent })
+            rects.push({ top, bottom, left, right, region, label: text.textContent })
           }
         }
         for (const el of document.querySelectorAll('.shell, .shell *')) {
