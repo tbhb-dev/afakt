@@ -1,0 +1,11 @@
+/* Self-hosted faces under the SIL Open Font License. */
+@import '@fontsource-variable/chivo';
+@import '@fontsource-variable/chivo-mono';
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+.tbhbdev-doc, .sbdocs, .sbdocs-content { font-family: var(--tbhbdev-text-body-medium-family); }
+.tbhbdev-doc code, .tbhbdev-doc pre, .sbdocs code { font-family: var(--tbhbdev-text-code-medium-family); }

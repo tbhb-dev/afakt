@@ -1,0 +1,57 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Content/Checking content" />
+
+{/* SPDX-License-Identifier: Apache-2.0 */}
+{/* Copyright Tony Burns */}
+
+# Checking content
+
+Run Vale on Markdown with the project settings. Check interface strings separately.
+
+## Inventory the strings
+
+Replay a failed read and an uncertain write across web, iOS, macOS, the command line, and notifications. Compare the typed result with the event description. Check both the visible text and the accessible name. Record source file, key, role, locale, placeholders, and owning surface. Match terms to the [vocabulary](./?path=/docs/content-vocabulary--docs). Check [command-line wording](./?path=/docs/content-command-line-messages--docs) and verify that prose changes preserve command behavior.
+
+## Give Vale a narrow target
+
+Check every authored English template in web resources, Apple string catalogs, and format strings for commands, notifications, and events. Include plural branches, help summaries, hints, link text, and accessibility labels. Each variant needs a separate plain-text check. Every finding must identify the source key and line. Apply rules by role so a button rule never runs on a paragraph.
+
+Mask only typed substitutions, literal syntax, and opaque identifiers. Keep adjacent prose visible. Exclude user content, secrets, translated values, and protocol keys. Compare checked keys and variants against the source inventory. Fail the coverage check on an unaccounted string. Report unsupported formats explicitly.
+
+Use a separate Vale profile scoped to those inputs. Reuse project and tbhbdev vocabularies. Leave the repository Markdown profile and its exclusions intact. Skip document statistics, Markdown heading rules, and blanket acronym expansion for fragments.
+
+Keep a failing and passing example for each rule. Check literal matches separately from meaning. Record the reason for accepting wording that needs human judgment.
+
+Use this table as the fixture inventory for the English checks.
+
+| Check | Type and scope | Failing → passing fixture |
+| --- | --- | --- |
+| Words | substitution for English prose and labels | `synchronise` → `synchronize`, `utilize` → `use` |
+| Names | substitution, case-sensitive protected names in authored text | `Github` → `GitHub` |
+| Filler | existence in messages and hints | `Oops! Build failed` → `Build failed` |
+| Link | existence, whole link labels | `Click here` → `View build 2` |
+| Button | existence, whole button labels | `OK` → `Revoke session` |
+| LabelPeriod | trailing period on buttons and short headings | `Clear filter.` → `Clear filter` |
+| Case | existence warning, known title-case phrases outside native menus | `View Build History` → `View build history` |
+| Alias | substitution warning, known aliases in entity labels | `Job 2` → `Build 2` |
+
+Test exceptions for Touch ID, PR, literal flags, and placeholders. Verify that a planted error maps back to its source and a clean extraction passes. Check that Markdown still passes its own tests.
+
+Review warnings before treating a match as an error. Require clean fixtures and no unresolved false positives for automatic enforcement. Record exceptions by key with a reason and owner. If a rule regresses, treat it as a warning and add a regression case.
+
+## Prove the rendered result
+
+| Exercise | Acceptance criterion |
+| --- | --- |
+| Replay an issue and linked PR through review | Each interface distinguishes issue Status from PR stage. Event history survives later state changes. |
+| Feed zero, one, many, filtered, stale, and missing results | Grammar, units, denominator, and recovery match the evidence. Only a complete empty read shows “No requests”. |
+| Change the zone across midnight and the repeated hour | Local dates and offsets change correctly. Output in Coordinated Universal Time (UTC) and identifiers stay identical. |
+| Run a dry run, decline, change revision, lose the reply, and fail verification | A dry run and a decline leave the target unchanged. Stale consent stops submission. An unknown outcome leads to a receipt. Applied changes remain visible after a failed check. |
+| Compare interactive human, plain, plain verbose, quiet, JSON, and agent invocations | Snapshot stdout, stderr, and status separately. Check that plain verbose shows scrubbed steps without progress and quiet drops even the agent’s `ok`. Change only prose and replay the agent consumer. Its decision stays the same. |
+| Trigger automatic recovery, a choice, and an [alarm](./?path=/docs/content-messages-alarms--docs) that requires action to prevent harm | Compare delivery with the attention pattern. Only a new P1 High alarm that nobody has silenced interrupts and pushes once. Check the locked phone for private details. |
+| Compare all four [alarm labels](./?path=/docs/content-messages-alarms--docs) at every level | Each count links to the affected rules beside active totals. Verify fresh evaluation at expiry or after manual restoration. |
+| Compare Approve once, Widen, and Decline | Each accessible name includes its label and target. The dry run distinguishes one approval from a wider grant. |
+| Navigate web by keyboard and screen reader, then both Apple apps with VoiceOver | Links make sense in isolation. Names include visible labels. At zoom and large text the target remains readable. Read priority number and word once without the symbol. Only a new P1 High alarm that nobody has silenced speaks assertively, once without moving focus. |
+
+Surface owners review the variants together and reconcile the inventory with the rendered results.
