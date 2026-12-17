@@ -49,7 +49,10 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	srv := startTemporal()
 
-	registerAgents(srv, &activities.Agents{Store: store, Driver: nil, Leases: nil, Commands: nil})
+	registerAgents(
+		srv,
+		&activities.Agents{Store: store, VMProvider: nil, Leases: nil, Commands: nil},
+	)
 	defer srv.Stop()
 
 	bus, err := nats.Start()

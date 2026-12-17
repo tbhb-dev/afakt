@@ -8,12 +8,12 @@ import (
 	"io"
 	"net"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// SandboxDriver launches independently managed guests.
-type SandboxDriver interface {
-	Launch(ctx context.Context, spec sandbox.SandboxSpec) (Guest, error)
+// VMProvider launches independently managed guests.
+type VMProvider interface {
+	Launch(ctx context.Context, spec workload.WorkloadSpec) (Guest, error)
 }
 
 // Guest owns the resources of one launch until Shutdown or Kill returns.
@@ -21,17 +21,17 @@ type Guest interface {
 	Health(ctx context.Context) error
 	Exec(
 		ctx context.Context,
-		command sandbox.Command,
+		command workload.Command,
 		stdin io.Reader,
 		stdout, stderr io.Writer,
-	) (sandbox.Exit, error)
-	Start(ctx context.Context, command sandbox.Command, stdout, stderr io.Writer) (Process, error)
+	) (workload.Exit, error)
+	Start(ctx context.Context, command workload.Command, stdout, stderr io.Writer) (Process, error)
 	ExtractGit(ctx context.Context, baseRef string, patch io.Writer) error
 	// ExtractArchive streams at most maxBytes and returns ErrArchiveTooLarge on overflow.
 	ExtractArchive(ctx context.Context, maxBytes int64, archive io.Writer) error
 	Dial(ctx context.Context, port uint16) (net.Conn, error)
 	// WatchPorts stops on context cancellation or teardown. Events never grant access.
-	WatchPorts(ctx context.Context) (<-chan sandbox.PortEvent, error)
+	WatchPorts(ctx context.Context) (<-chan workload.PortEvent, error)
 	Shutdown(ctx context.Context) error
 	Kill(ctx context.Context) error
 }
@@ -40,14 +40,14 @@ type Guest interface {
 // A nonzero exit status is a result, not a transport error.
 type Process interface {
 	Stdin() io.WriteCloser
-	Signal(signal sandbox.Signal) error
-	Wait() (sandbox.Exit, error)
+	Signal(signal workload.Signal) error
+	Wait() (workload.Exit, error)
 }
 
 // LeaseStore records each lease state and its triggering event together.
 // The initial request has an empty action. Reject stale generations.
 type LeaseStore interface {
-	RecordLease(ctx context.Context, lease sandbox.Lease, action sandbox.Action) error
+	RecordLease(ctx context.Context, lease workload.Lease, action workload.Action) error
 }
 
 // WIPPublisher pushes the guest workspace to a work-in-progress Git ref.

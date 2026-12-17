@@ -18,7 +18,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/guest/rpc",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/sandbox",
+        "//internal/domain/workload",
         "@com_github_hashicorp_yamux//:yamux",
         "@org_golang_google_protobuf//encoding/protowire",
     ],

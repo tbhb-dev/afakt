@@ -12,14 +12,14 @@ go_library(
         "agentstore.go",
         "doc.go",
         "eventbus.go",
-        "sandbox.go",
         "store.go",
+        "vmprovider.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/execution",
         "//internal/domain/llm",
-        "//internal/domain/sandbox",
+        "//internal/domain/workload",
     ],
 )

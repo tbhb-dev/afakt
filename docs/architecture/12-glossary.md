@@ -19,9 +19,9 @@ type: Architecture Overview
 | Agent | A coding agent harness that works on a repository inside a guest. |
 | Launch | One request to run an agent, and the workflow that carries it out. |
 | Workload | The resource a launch runs in. It has a guest, a workspace and a lease. |
-| Sandbox | Main's current name for the workload layers. |
+| Sandbox container | Another name for the workload container. |
 | Guest | The Linux microVM a workload runs in, with `afakt-guest-init` as PID 1. |
-| VM driver | The adapter that starts and stops guests, behind `port.SandboxDriver`. |
+| VM provider | The adapter that starts and stops guests, behind `port.VMProvider`. |
 | Lease | The time a workload may run, extended by heartbeats. |
 | Workspace | The git checkout inside a guest that an agent works in. |
 | Outbox | The store table that records events for fan-out. |

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package sandbox
+package workload
 
 import (
 	"context"
@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Observe records guest events without granting access.
-func (s *Session) Observe(event sandbox.PortEvent) {
+func (s *Session) Observe(event workload.PortEvent) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -24,15 +24,15 @@ func (s *Session) Observe(event sandbox.PortEvent) {
 	}
 
 	switch observation := event.(type) {
-	case sandbox.PortListening:
+	case workload.PortListening:
 		if _, ok := s.ports[observation.Port]; !ok {
-			s.ports[observation.Port] = sandbox.ExposedPort{
+			s.ports[observation.Port] = workload.ExposedPort{
 				Port:       observation.Port,
 				Authorized: false,
-				Source:     sandbox.Discovered,
+				Source:     workload.Discovered,
 			}
 		}
-	case sandbox.PortClosed:
+	case workload.PortClosed:
 		delete(s.ports, observation.Port)
 	}
 }
@@ -44,7 +44,7 @@ func (s *Session) Authorize(number uint16) error {
 
 	entry, ok := s.ports[number]
 	if !ok || !s.running() {
-		return sandbox.ErrStopped
+		return workload.ErrStopped
 	}
 
 	entry.Authorized = true
@@ -65,14 +65,14 @@ type Forward struct {
 }
 
 // ErrLimited indicates exhausted stream capacity or open rate.
-const ErrLimited sandbox.Error = "forward limit reached"
+const ErrLimited workload.Error = "forward limit reached"
 
 func (s *Session) reserve(number uint16, interactive bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if !s.running() || !s.ports[number].Authorized {
-		return sandbox.ErrStopped
+		return workload.ErrStopped
 	}
 
 	capStreams := s.limits.Streams
@@ -118,7 +118,7 @@ func (s *Session) Open(ctx context.Context, number uint16, interactive bool) (*F
 	if !s.running() || !s.ports[number].Authorized {
 		_ = conn.Close()
 
-		return nil, sandbox.ErrStopped
+		return nil, workload.ErrStopped
 	}
 
 	forward := &Forward{

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package sandbox
+package workload
 
 import (
 	"context"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Heartbeat renews holder liveness without counting as workload activity.
@@ -16,7 +16,7 @@ func (s *Session) Heartbeat() error {
 	defer s.mu.Unlock()
 
 	if !s.running() {
-		return sandbox.ErrStopped
+		return workload.ErrStopped
 	}
 
 	s.beat()
@@ -30,11 +30,11 @@ func (s *Session) Extend(extension time.Duration) error {
 	defer s.mu.Unlock()
 
 	if !s.running() {
-		return sandbox.ErrStopped
+		return workload.ErrStopped
 	}
 
 	if extension <= 0 || s.hard.IsZero() {
-		return sandbox.ErrUnsupported
+		return workload.ErrUnsupported
 	}
 
 	s.hard = s.hard.Add(extension)
@@ -72,7 +72,7 @@ func (s *Session) deadline() time.Time {
 func (s *Session) running() bool {
 	deadline := s.deadline()
 
-	return s.lease.State == sandbox.Running && (deadline.IsZero() || time.Now().Before(deadline))
+	return s.lease.State == workload.Running && (deadline.IsZero() || time.Now().Before(deadline))
 }
 
 func (s *Session) schedule() {
@@ -92,11 +92,11 @@ func (s *Session) schedule() {
 
 func (s *Session) expire() {
 	s.mu.Lock()
-	if s.lease.State == sandbox.Terminated || time.Now().Before(s.deadline()) {
+	if s.lease.State == workload.Terminated || time.Now().Before(s.deadline()) {
 		s.mu.Unlock()
 
 		return
 	}
 
-	_ = s.finish(context.Background(), sandbox.Expire)
+	_ = s.finish(context.Background(), workload.Expire)
 }

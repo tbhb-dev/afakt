@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package sandbox
+package workload
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"io"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func (s *Session) bind(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -23,15 +23,15 @@ func (s *Session) bind(ctx context.Context) (context.Context, context.CancelFunc
 // Exec runs a command to completion.
 func (s *Session) Exec(
 	ctx context.Context,
-	cmd sandbox.Command,
+	cmd workload.Command,
 	stdin io.Reader,
 	out, stderr io.Writer,
-) (sandbox.Exit, error) {
+) (workload.Exit, error) {
 	s.mu.Lock()
 	if !s.running() {
 		s.mu.Unlock()
 
-		return sandbox.Exit{}, sandbox.ErrStopped
+		return workload.Exit{}, workload.ErrStopped
 	}
 
 	s.touch()
@@ -50,31 +50,31 @@ type Stream struct {
 	Generation uint64
 	Input      io.WriteCloser
 	done       chan struct{}
-	exit       sandbox.Exit
+	exit       workload.Exit
 	err        error
 }
 
 // Wait returns the exit status after output has drained.
-func (p *Stream) Wait() (sandbox.Exit, error) {
+func (p *Stream) Wait() (workload.Exit, error) {
 	<-p.done
 
 	return p.exit, p.err
 }
 
-const errDuplicate sandbox.Error = "duplicate exec ID"
+const errDuplicate workload.Error = "duplicate exec ID"
 
 // Start attaches standard streams and registers the exec ID until exit.
 func (s *Session) Start(
 	ctx context.Context,
 	execID string,
-	cmd sandbox.Command,
+	cmd workload.Command,
 	out, stderr io.Writer,
 ) (*Stream, error) {
 	s.mu.Lock()
 	if !s.running() {
 		s.mu.Unlock()
 
-		return nil, sandbox.ErrStopped
+		return nil, workload.ErrStopped
 	}
 
 	if _, ok := s.processes[execID]; ok {
@@ -102,7 +102,7 @@ func (s *Session) Start(
 		delete(s.processes, execID)
 		cancel()
 
-		return nil, sandbox.ErrStopped
+		return nil, workload.ErrStopped
 	}
 
 	s.processes[execID] = proc
@@ -123,13 +123,13 @@ func (s *Session) Start(
 }
 
 // Signal targets an active exec ID in this generation.
-func (s *Session) Signal(execID string, signal sandbox.Signal) error {
+func (s *Session) Signal(execID string, signal workload.Signal) error {
 	s.mu.Lock()
 	proc := s.processes[execID]
 	s.mu.Unlock()
 
 	if proc == nil {
-		return sandbox.ErrStopped
+		return workload.ErrStopped
 	}
 
 	return errors.Join(proc.Signal(signal))
@@ -147,10 +147,10 @@ func (s *Session) Checkpoint(
 	if !s.running() {
 		s.mu.Unlock()
 
-		return sandbox.ErrStopped
+		return workload.ErrStopped
 	}
 
-	err = s.transition(ctx, sandbox.Checkpoint)
+	err = s.transition(ctx, workload.Checkpoint)
 
 	s.mu.Unlock()
 	defer func() { err = errors.Join(err, s.Terminate(ctx)) }()
@@ -205,7 +205,7 @@ func (s *Session) track(dst io.Writer) io.Writer {
 func (s *Session) stream(input io.WriteCloser) *Stream {
 	return &Stream{
 		err:        nil,
-		exit:       sandbox.Exit{Code: 0},
+		exit:       workload.Exit{Code: 0},
 		Generation: s.lease.Generation,
 		Input:      trackedInput{Closer: input, Writer: s.track(input)},
 		done:       make(chan struct{}),

@@ -16,7 +16,7 @@ type: Architecture Overview
 
 ## Ports and adapters
 
-The domain names what it needs as interfaces in `internal/domain/port`. Adapters in `internal/adapter` implement them, and `internal/bootstrap` chooses the implementations for each process. Contract suites such as `storetest` and `sandboxtest` hold every implementation of a port to the same behavior.
+The domain names what it needs as interfaces in `internal/domain/port`. Adapters in `internal/adapter` implement them, and `internal/bootstrap` chooses the implementations for each process. Contract suites such as `storetest` and `vmprovidertest` hold every implementation of a port to the same behavior.
 
 ## Configuration
 
@@ -24,11 +24,11 @@ The domain names what it needs as interfaces in `internal/domain/port`. Adapters
 
 ## Network exposure
 
-Every listener binds to loopback. Inside a guest, the relay accepts only loopback addresses, `DialPort` dials only `127.0.0.1`, and watching ports never grants access. `app/sandbox` authorizes each port forward separately.
+Every listener binds to loopback. Inside a guest, the relay accepts only loopback addresses, `DialPort` dials only `127.0.0.1`, and watching ports never grants access. `app/workload` authorizes each port forward separately.
 
 ## Leases
 
-A sandbox runs under a lease with a deadline. Heartbeats and extensions move the deadline, and an idle or expired lease ends the sandbox. Lease transitions live in `internal/domain/sandbox`.
+A workload runs under a lease with a deadline. Heartbeats and extensions move the deadline, and an idle or expired lease ends the workload. Lease transitions live in `internal/domain/workload`.
 
 ## Records and events
 
