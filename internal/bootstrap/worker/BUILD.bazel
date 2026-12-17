@@ -17,5 +17,9 @@ go_library(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/config",
+        "//internal/workflow/activities",
+        "@io_temporal_go_sdk//client",
+        "@io_temporal_go_sdk//log",
+        "@io_temporal_go_sdk//worker",
     ],
 )
