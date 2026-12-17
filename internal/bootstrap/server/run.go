@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/config"
 )
 
@@ -21,6 +22,13 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	srv := startTemporal()
 	defer srv.Stop()
+
+	bus, err := nats.Start()
+	if err != nil {
+		return fmt.Errorf("start event bus: %w", err)
+	}
+
+	defer bus.Stop()
 
 	err = httpapi.ServeAPI(ctx, log.With("service", "server", "source", cfg.Source), cfg.Port)
 	if err != nil {
