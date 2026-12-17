@@ -10,6 +10,7 @@ import (
 	"log/slog"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -20,6 +21,13 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
+
+	bus, err := nats.Start()
+	if err != nil {
+		return fmt.Errorf("start event bus: %w", err)
+	}
+
+	defer bus.Stop()
 
 	addr, closeRegistry, err := oci.Start(ctx, log)
 	if err != nil {

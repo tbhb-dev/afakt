@@ -66,7 +66,7 @@ vendors:
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: github.com/jackc/pgx/v5/**}
-  nats: {in: [github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
+  nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oci_registry:
     in:
       - oras.land/oras-go/v2
@@ -99,7 +99,7 @@ deps:
   out_secretstore: {mayDependOn: [s_errs, domain, s_files], canUse: [xsys]}
   out_llmauth: {mayDependOn: [s_errs, domain, s_files, s_process, s_tlsutil]}
   out_acp: {mayDependOn: [s_errs, domain, s_muxconn]}
-  out_nats: {mayDependOn: [s_errs, domain], canUse: [nats]}
+  out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_oci: {mayDependOn: [out_oci, s_errs, domain, s_files], canUse: [oci_registry]}
   out_cedar: {mayDependOn: [s_errs, domain], canUse: [cedar]}
   out_egress: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}

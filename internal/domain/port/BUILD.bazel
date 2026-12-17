@@ -10,6 +10,7 @@ go_library(
     name = "port",
     srcs = [
         "doc.go",
+        "eventbus.go",
         "store.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",

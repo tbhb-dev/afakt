@@ -73,6 +73,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/github",
     "//internal/adapter/outbound/llmauth",
     "//internal/adapter/outbound/nats",
+    "//internal/adapter/outbound/nats:nats_test",
     "//internal/adapter/outbound/netstack",
     "//internal/adapter/outbound/oci:oci_test",
     "//internal/adapter/outbound/sandbox",
