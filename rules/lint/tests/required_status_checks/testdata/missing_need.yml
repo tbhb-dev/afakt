@@ -384,7 +384,7 @@ jobs:
 
   # Checks that need Git history or the GitHub API, which no sandboxed test
   # can see, in the shared workflow. The local path is for this repository
-  # only; a consumer pins tbhb-dev/rules, see .github/actions/README.md.
+  # only; a consumer pins tbhb-dev/afakt, see .github/actions/README.md.
   repo:
     name: repo
     permissions:
@@ -398,7 +398,7 @@ jobs:
       pnpm-audit-dirs: typescript astro storybook tokens
       pnpm-audit-workspace: typescript
 
-  # Consumers run the composite actions as `tbhb-dev/rules/...@<sha>`, which
+  # Consumers run the composite actions as `tbhb-dev/afakt/...@<sha>`, which
   # GitHub fetches from the source archive, so an `export-ignore` that drops
   # one breaks every consumer while this repository's local-path uses pass.
   # `uses:` can't take an expression, so this checks the archive itself.

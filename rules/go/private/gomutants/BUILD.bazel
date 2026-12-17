@@ -14,7 +14,7 @@ exports_files(
 go_library(
     name = "gomutants_lib",
     srcs = ["main.go"],
-    importpath = "github.com/tbhb-dev/rules/go/private/gomutants",
+    importpath = "go.tbhb.dev/afakt/rules/go/private/gomutants",
     visibility = ["//visibility:private"],
     deps = ["//private/scratch"],
 )

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-module github.com/tbhb-dev/rules/go
+module go.tbhb.dev/afakt/rules/go
 
 go 1.27.0
 

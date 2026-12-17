@@ -52,7 +52,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tbhb-dev/rules/go/private/scratch"
+	"go.tbhb.dev/afakt/rules/go/private/scratch"
 )
 
 var mainExit = os.Exit

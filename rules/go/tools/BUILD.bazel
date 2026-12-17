@@ -14,7 +14,7 @@ exports_files(
 go_library(
     name = "tools_lib",
     srcs = ["main.go"],
-    importpath = "github.com/tbhb-dev/rules/go/tools",
+    importpath = "go.tbhb.dev/afakt/rules/go/tools",
     visibility = ["//visibility:private"],
     deps = ["//tools/sdkchecksums"],
 )

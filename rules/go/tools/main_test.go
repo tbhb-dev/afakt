@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tbhb-dev/rules/go/tools/sdkchecksums"
+	"go.tbhb.dev/afakt/rules/go/tools/sdkchecksums"
 )
 
 const module = `go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")

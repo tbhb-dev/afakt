@@ -36,7 +36,7 @@ The modes define what a writer or a future check does:
 - `lines` requires every non-blank, non-comment source line, in any order. The repository may add lines.
 - `seed` writes a file only when absent at bootstrap. Sync never overwrites it, and no check compares it. The CI workflow's structure has a separate check.
 
-A writer substitutes `{{name}}` in files marked `template = true`. Names must appear in `placeholders`. The writer supplies `repo_name`, `rules_sha`, `renovate_config_sha`, `kind`, and `private`. GitHub's `${{ expression }}` syntax belongs to Actions and passes through unchanged. The rules and Renovate pins use `rules_sha` and `renovate_config_sha`. Repository names use `repo_name`. The declaration seed also uses `kind` and the unquoted boolean `private`. JSON values need JSON escaping.
+A writer substitutes `{{name}}` in files marked `template = true`. Names must appear in `placeholders`. The writer supplies `repo_name`, `rules_sha`, `kind`, and `private`. GitHub's `${{ expression }}` syntax belongs to Actions and passes through unchanged. The rules use `rules_sha`. Repository names use `repo_name`. The declaration seed also uses `kind` and the unquoted boolean `private`. JSON values need JSON escaping.
 
 The six `mcp_*` placeholders supply Model Context Protocol (MCP) values: a server name, Go module, endpoint, token path, and environment variable names. They come from writer flags at bootstrap and from the target repository's existing values on sync. The manifest never stores these values. A missing value at bootstrap fails.
 
@@ -61,7 +61,7 @@ reason = "A version upgrade needs a separate migration."
 
 Unknown schema versions, unknown kinds, and blank exception reasons fail validation. Each exception must still describe a difference. An exception whose file no longer differs fails. Public repositories have an Apache-2.0 `LICENSE`. Private repositories have `LICENSES/LicenseRef-Proprietary.txt` and no Apache `LICENSE`. Future consumer checks cross-check those files against `private`.
 
-Bootstrap seeds start with a small Bazel workspace and a secrets check. They call the shared repository workflow and give branch protection one `conclusion` job that needs every other job. Application-specific build targets and dependency checks come next as the repository adds code. The first build creates the repository-owned module lock.
+Bootstrap seeds start with a small Bazel workspace and a secrets check. They run checks with Bazel and give branch protection one `conclusion` job that needs every other job. Application-specific build targets and dependency checks come next as the repository adds code. The first build creates the repository-owned module lock.
 
 Run `bazel run //:temporal_dev_server` to start a headless, in-memory Temporal server on loopback. The launcher prints `TEMPORAL_ADDRESS` when the frontend is ready. Press Ctrl-C to stop the server. To run a local command with that address in its environment, pass it after `--`.
 
@@ -78,6 +78,5 @@ temporal_dev_server_test(
 
 Bazel fetches the Temporal archive for the target platform. The launcher starts a fresh server for each invocation and stops it when the command exits or times out. Renovate updates all four archives together in the shared tool pins.
 
-Renovate ignores `repo/baseline/**`, so it never bumps the baseline copies. Renovate bumps the source repositories' own pins. The baseline follows them only through a reviewed sync pull request that recopies files from a newer source commit. No automation does that resync yet.
 
 `//repo/tests:manifest_test` validates this manifest, its source files, keys, kinds, placeholders, and destination uniqueness. It also tests invalid manifests and both schemas. Consumer checks C1 to C5, C7, and C8 belong to later changes.

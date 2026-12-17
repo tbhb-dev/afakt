@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tbhb-dev/rules/go/private/scratch"
+	"go.tbhb.dev/afakt/rules/go/private/scratch"
 )
 
 // TestMain doubles as gobco. With FAKE_GOBCO_RC set it is a fake gobco: it

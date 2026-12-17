@@ -14,7 +14,7 @@ exports_files(
 go_library(
     name = "driver_lib",
     srcs = ["main.go"],
-    importpath = "github.com/tbhb-dev/rules/go/private/driver",
+    importpath = "go.tbhb.dev/afakt/rules/go/private/driver",
     visibility = ["//visibility:private"],
 )
 

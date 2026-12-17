@@ -19,7 +19,7 @@ exports_files(
 go_library(
     name = "sdkchecksums",
     srcs = ["checksums.go"],
-    importpath = "github.com/tbhb-dev/rules/go/tools/sdkchecksums",
+    importpath = "go.tbhb.dev/afakt/rules/go/tools/sdkchecksums",
     visibility = [
         "//tests:__subpackages__",
         "//tools:__pkg__",

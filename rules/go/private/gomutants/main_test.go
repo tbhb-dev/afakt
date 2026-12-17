@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tbhb-dev/rules/go/private/scratch"
+	"go.tbhb.dev/afakt/rules/go/private/scratch"
 )
 
 // TestMain doubles as gomutants and as the fake git. Invoked as git (the

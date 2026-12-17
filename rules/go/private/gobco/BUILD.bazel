@@ -14,7 +14,7 @@ exports_files(
 go_library(
     name = "gobco_lib",
     srcs = ["main.go"],
-    importpath = "github.com/tbhb-dev/rules/go/private/gobco",
+    importpath = "go.tbhb.dev/afakt/rules/go/private/gobco",
     visibility = ["//visibility:private"],
     deps = ["//private/scratch"],
 )

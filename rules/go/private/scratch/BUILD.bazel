@@ -14,7 +14,7 @@ exports_files(
 go_library(
     name = "scratch",
     srcs = ["scratch.go"],
-    importpath = "github.com/tbhb-dev/rules/go/private/scratch",
+    importpath = "go.tbhb.dev/afakt/rules/go/private/scratch",
     visibility = [
         "//private:__subpackages__",
         "//tests:__subpackages__",

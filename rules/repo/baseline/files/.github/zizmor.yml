@@ -10,7 +10,7 @@ rules:
     config:
       policies:
         "*": hash-pin
-  # tbhb-dev/renovate-config and tbhb-dev/rules (the shared actions and
+  # tbhb-dev/renovate-config and tbhb-dev/afakt (the shared actions and
   # reusable workflow in ci.yml) are pinned by commit to their main branches,
   # which have no release tags by design; Renovate bumps the pins. Only ci.yml
   # and the two renovate caller workflows reference them. Each move of either

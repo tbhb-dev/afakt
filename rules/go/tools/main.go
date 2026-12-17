@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tbhb-dev/rules/go/tools/sdkchecksums"
+	"go.tbhb.dev/afakt/rules/go/tools/sdkchecksums"
 )
 
 const releaseURL = "https://go.dev/dl/?mode=json&include=all"

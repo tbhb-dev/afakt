@@ -14,7 +14,7 @@ exports_files(
 go_library(
     name = "report_lib",
     srcs = ["main.go"],
-    importpath = "github.com/tbhb-dev/rules/go/private/report",
+    importpath = "go.tbhb.dev/afakt/rules/go/private/report",
     visibility = ["//visibility:private"],
 )
 

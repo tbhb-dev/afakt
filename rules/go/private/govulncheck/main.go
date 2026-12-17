@@ -24,7 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/tbhb-dev/rules/go/private/scratch"
+	"go.tbhb.dev/afakt/rules/go/private/scratch"
 )
 
 func main() {

@@ -24,7 +24,7 @@ load("//private:formatter_include.bzl", "formatter_include")
 # `bazel run //:gazelle` writes the Go rules of this module's own code
 # (private/). tests/ holds planted fixtures, some deliberately broken, whose
 # BUILD files the tests define; e2e/ is its own module.
-# gazelle:prefix github.com/tbhb-dev/rules/go
+# gazelle:prefix go.tbhb.dev/afakt/rules/go
 # gazelle:exclude tests
 # gazelle:exclude e2e
 gazelle(name = "gazelle")

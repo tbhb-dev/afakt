@@ -14,7 +14,7 @@ exports_files(
 go_library(
     name = "govulncheck_lib",
     srcs = ["main.go"],
-    importpath = "github.com/tbhb-dev/rules/go/private/govulncheck",
+    importpath = "go.tbhb.dev/afakt/rules/go/private/govulncheck",
     visibility = ["//visibility:private"],
     deps = ["//private/scratch"],
 )

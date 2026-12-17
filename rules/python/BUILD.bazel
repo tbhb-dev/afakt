@@ -97,7 +97,7 @@ formatter(
 # //:format` here rewrites, and //:format_test fails on, any unformatted
 # file of this module. Its Python is formatted with the ruff pinned in the
 # root module's lock, and so with the root's ruff settings when run inside
-# tbhb-dev/rules.
+# tbhb-dev/afakt.
 FORMATTERS = [
     "@afakt_rules//format:buildifier",
     "@afakt_rules//format:rumdl",
