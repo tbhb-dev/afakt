@@ -59,7 +59,6 @@ subtree
 tailnet
 tbhb
 afakt_rules
-tbhbdev
 Temurin
 TLA
 tmux

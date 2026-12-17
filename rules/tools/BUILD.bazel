@@ -5,8 +5,6 @@
 # (from the dev-only afakt_rules_python) and Vale. tools/ is left out of
 # release archives.
 
-load("@bazel_env.bzl", "bazel_env")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
     "@afakt_rules_python//:defs.bzl",
     "bandit_test",
@@ -21,6 +19,8 @@ load(
     "ruff_test",
     "vulture_test",
 )
+load("@bazel_env.bzl", "bazel_env")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//lint:defs.bzl", "vale_sync", "vale_test")
 load("//repo:defs.bzl", "repo_files")
 load("//testing:defs.bzl", "expect_failure_test")
@@ -222,7 +222,6 @@ pytest_test(
         "lint/private/decision_records",
         "lint/private/mutation_oses",
         "lint/private/okf_docs",
-        "lint/private/review_policy",
         "repo/private/tier0_approval",
         "runtime/private",
     ],
@@ -234,7 +233,6 @@ pytest_test(
         "lint/private/decision_records",
         "lint/private/mutation_oses",
         "lint/private/okf_docs",
-        "lint/private/review_policy",
         "repo/private/tier0_approval",
         "runtime/private",
     ],

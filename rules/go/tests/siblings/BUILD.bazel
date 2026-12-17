@@ -4,9 +4,9 @@
 # app is a module that imports its sibling module lib (go.mod `replace`s it
 # with ../lib). Every rule that runs over a module takes the sibling.
 
-load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("//:defs.bzl", "go_arch_lint_test", "gobco_test", "gomutants_test", "govulncheck_test")
 load(":linters.bzl", "app_lint_test", "lib_lint_test")
 

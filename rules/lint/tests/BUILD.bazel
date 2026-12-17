@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "rumdl_test", "shellcheck_test", "shfmt_test", "tree_check_test", "vale_test")
 load("//lint/private:gitleaks_tool.bzl", "gitleaks_tool")
 load("//repo:defs.bzl", "repo_files")

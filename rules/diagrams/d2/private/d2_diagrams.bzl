@@ -14,8 +14,8 @@ does not render the PNG again, because rasterized pixels can differ across
 platforms; the manifest vouches for it instead.
 """
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//"])

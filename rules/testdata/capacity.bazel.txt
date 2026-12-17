@@ -64,7 +64,7 @@ go_deadcode_test(
     name = "go_deadcode_test",
     srcs = GO_TARGETS,
     # Report only this module: support exports functions that other modules call.
-    filter = "^github\\.com/tbhb-dev/tbhbdev/factory/agent-capacity(/|$)",
+    filter = "^github\\.com/tbhb-dev/afakt/factory/agent-capacity(/|$)",
 )
 
 go_fix_test(

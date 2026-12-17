@@ -3,8 +3,8 @@
 
 """Rules that build and check an Astro project with the consumer's astro."""
 
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
 
 # Internal: consumers load //:defs.bzl.
 visibility("//...")

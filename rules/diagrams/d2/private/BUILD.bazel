@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@afakt_rules//repo:defs.bzl", "repo_files")
 
 repo_files()
 
@@ -29,8 +29,8 @@ bzl_library(
     srcs = ["d2_diagrams.bzl"],
     visibility = ["//:__subpackages__"],
     deps = [
-        "@bazel_skylib//lib:shell",
         "@afakt_rules//shell:defs",
+        "@bazel_skylib//lib:shell",
     ],
 )
 
@@ -46,7 +46,7 @@ bzl_library(
     srcs = ["tools.bzl"],
     visibility = ["//:__subpackages__"],
     deps = [
-        "@bazel_tools//tools/build_defs/repo:http.bzl",
         "@afakt_rules//pins:hub",
+        "@bazel_tools//tools/build_defs/repo:http.bzl",
     ],
 )

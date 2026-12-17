@@ -10,8 +10,8 @@ whole-module test over a copy of the module's sources, not a per-package
 aspect: the contracts are graph-wide and a run takes milliseconds.
 """
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
 load(":go_unit.bzl", "SIBLINGS_ATTR", "sibling_dirs")
 

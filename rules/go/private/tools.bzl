@@ -13,8 +13,8 @@ binary for the target platform. A consumer replaces one with `override_repo`:
     override_repo(tools, afakt_rules_golangci_lint = "my_golangci_lint")
 """
 
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@afakt_rules//pins:hub.bzl", "EXPORT", "PLATFORMS", "tool_hub")
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 def _tools_impl(module_ctx):
     http_archive(

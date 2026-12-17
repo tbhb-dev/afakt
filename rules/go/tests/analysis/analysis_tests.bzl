@@ -4,12 +4,12 @@
 """Analysis tests: which targets the golangci-lint aspect lints, and the
 rules' validation."""
 
+load("@afakt_rules//quality:defs.bzl", "mutation_os_constraints")
 load("@rules_go//go:def.bzl", "go_binary")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("@rules_testing//lib:util.bzl", "util")
-load("@afakt_rules//quality:defs.bzl", "mutation_os_constraints")
 load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")

@@ -20,7 +20,7 @@ exports_files(
 python_tool(
     name = "review_policy_cli",
     testonly = True,
-    data = glob(["tbhbdev/**"]),
+    data = glob(["afakt/**"]),
     main = "review.py",
     python_env = "@afakt_rules_python_runtime//:env",
     visibility = ["//lint:__subpackages__"],

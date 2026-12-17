@@ -3,8 +3,8 @@
 
 """`gobco_test`: requires every condition of one Go package to reach both outcomes, measured with gobco."""
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":go_unit.bzl", "GO_TOOLCHAIN", "UNIT_ATTRS", "go_unit", "sdk_files", "tool_binary")
 
 # Internal: consumers load //:defs.bzl.

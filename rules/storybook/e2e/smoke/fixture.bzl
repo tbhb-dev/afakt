@@ -3,8 +3,8 @@
 
 """One Storybook fixture: its build, tests and dev server."""
 
-load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev", "storybook_test")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
 
 NOT_WINDOWS = select({
     "@platforms//os:windows": ["@platforms//:incompatible"],

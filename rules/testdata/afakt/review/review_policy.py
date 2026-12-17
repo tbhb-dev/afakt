@@ -12,12 +12,12 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
-from tbhbdev.pull_request import frontmatter
+from afakt.pull_request import frontmatter
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from tbhbdev.support.json import JSON
+    from afakt.support.json import JSON
 
 TOML = Path(".github") / "pull_request_review.toml"
 TEMPLATE = Path(".github") / "PULL_REQUEST_REVIEW_TEMPLATE.md"
@@ -72,12 +72,12 @@ def sections(text: str) -> list[tuple[str, str | None]]:
 def floor_required() -> list[str]:
     """Load the floor's three files; return the template's required sections."""
     text = (
-        files("tbhbdev.review")
+        files("afakt.review")
         .joinpath("data", TEMPLATE.name)
         .read_text(encoding="utf-8")
     )
     for name in (CHECKLIST.name, DRAFT_SCHEMA.name):
-        files("tbhbdev.review").joinpath("data", name).read_text(encoding="utf-8")
+        files("afakt.review").joinpath("data", name).read_text(encoding="utf-8")
     return [name for name, kind in sections(text) if kind == "Required"]
 
 

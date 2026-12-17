@@ -79,7 +79,7 @@ upload=$(awk '
 ' "$workflow")
 # Join backslash continuations so a wrapped command reads as one line.
 upload=${upload//\\$'\n'/}
-for target in tbhbdev-deploy_linux_amd64 tbhbdev-deploy_linux_amd64_checksum; do
+for target in afakt-deploy_linux_amd64 afakt-deploy_linux_amd64_checksum; do
   if ! grep -Eq "bazelisk cquery .*--output=files +//factory/deploy:${target}( |\$)" <<<"$upload"; then
     echo "FAIL: \"Upload the binary and its checksum\" must read the path of ${target} from bazelisk cquery --output=files" >&2
     exit 1

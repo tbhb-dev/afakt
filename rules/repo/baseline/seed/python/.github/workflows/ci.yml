@@ -57,14 +57,11 @@ jobs:
           git -C ../afakt checkout --quiet FETCH_HEAD
 
       - name: Set up Bazel for CI
-        uses: tbhb-dev/tbhbdev/.github/actions/setup-bazel-ci@791cfd3756e8c81bc9a075da8c1216c8ecba0a96  # main
-        with:
-          disk-cache: ${{ github.workflow }}-${{ matrix.os }}
-          cache-save: ${{ github.event_name != 'pull_request' }}
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
 
       # Run the repository checks defined in BUILD.bazel.
       - name: Test
-        run: bazelisk test --config=ci //...
+        run: bazel test --config=ci //...
 
       # A failed run's test logs, so a failure that does not recur can still
       # be read.
@@ -79,19 +76,6 @@ jobs:
           if-no-files-found: ignore
           include-hidden-files: true
 
-  # The repository-level checks, on Linux beside the bazel matrix, so they
-  # don't wait behind the tests. There are no Python dependencies to audit.
-  repo:
-    name: repo
-    permissions:
-      contents: read
-    uses: tbhb-dev/tbhbdev/.github/workflows/repo-checks.yml@791cfd3756e8c81bc9a075da8c1216c8ecba0a96  # main
-    with:
-      gazelle-dirs: ""
-      pip-audit-target: ""
-      module-dirs: ""
-      govulncheck-target: ""
-
   # One stable required check for branch protection. `if: always()` runs it
   # even when a needed job failed. It passes only when every needed job's
   # result is exactly "success", so a gate that was skipped, cancelled or
@@ -101,7 +85,7 @@ jobs:
   conclusion:
     name: conclusion
     if: always()
-    needs: [bazel, repo]
+    needs: bazel
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

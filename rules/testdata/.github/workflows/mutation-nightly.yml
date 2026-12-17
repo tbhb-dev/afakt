@@ -227,11 +227,11 @@ jobs:
           cargo install hyperfine --version 1.19.0 --locked
           bazelisk run --config=ci @rules_go//go -- install golang.org/x/perf/cmd/benchstat@latest
           bazelisk build --config=ci --stamp --workspace_status_command=factory/release_status.sh \
-            //factory/cli/cmd/tbhbdev-next:tbhbdev-next-release //factory/cli/cmd/tbhbdev-next-e2e
+            //factory/cli/cmd/afakt-next:afakt-next-release //factory/cli/cmd/afakt-next-e2e
           bin="$RUNNER_TEMP/bin"
           mkdir -p "$bin"
-          cp -L bazel-bin/factory/cli/cmd/tbhbdev-next/tbhbdev-next-release_/tbhbdev-next-release "$bin/"
-          cp -L bazel-bin/factory/cli/cmd/tbhbdev-next-e2e/tbhbdev-next-e2e_/tbhbdev-next-e2e "$bin/"
+          cp -L bazel-bin/factory/cli/cmd/afakt-next/afakt-next-release_/afakt-next-release "$bin/"
+          cp -L bazel-bin/factory/cli/cmd/afakt-next-e2e/afakt-next-e2e_/afakt-next-e2e "$bin/"
 
       # The version of the release binary and the hook fixture each run 20 timed
       # samples with telemetry off, with a responding collector and, for the
@@ -268,18 +268,18 @@ jobs:
               hyperfine --shell=none --warmup 5 --runs 20 --input "$input" \
               --export-json "$out/$name.json" "$command"
           }
-          measure version.off /dev/null "$BIN/tbhbdev-next-release --version" "${off[@]}"
-          measure version.on /dev/null "$BIN/tbhbdev-next-release --version" "${on[@]}"
-          measure hook.off "$out/hook-input" "$BIN/tbhbdev-next-e2e hook" "${off[@]}"
-          measure hook.on "$out/hook-input" "$BIN/tbhbdev-next-e2e hook" "${on[@]}"
-          measure hook.stalled "$out/hook-input" "$BIN/tbhbdev-next-e2e hook" "${stalled[@]}"
+          measure version.off /dev/null "$BIN/afakt-next-release --version" "${off[@]}"
+          measure version.on /dev/null "$BIN/afakt-next-release --version" "${on[@]}"
+          measure hook.off "$out/hook-input" "$BIN/afakt-next-e2e hook" "${off[@]}"
+          measure hook.on "$out/hook-input" "$BIN/afakt-next-e2e hook" "${on[@]}"
+          measure hook.stalled "$out/hook-input" "$BIN/afakt-next-e2e hook" "${stalled[@]}"
           # Nearest-rank p95 and the middle of the sorted samples, in milliseconds.
           for name in version.off version.on hook.off hook.on hook.stalled; do
             jq --arg name "$name" '.results[0].times | sort | length as $n
               | {($name): {p50: (((.[($n - 1) / 2 | floor] + .[$n / 2 | floor]) / 2) * 1000),
                   p95: (.[(($n * 0.95) | ceil) - 1] * 1000)}}' "$out/$name.json"
           done >"$out/commands.jsonl"
-          size=$(wc -c <"$BIN/tbhbdev-next-release")
+          size=$(wc -c <"$BIN/afakt-next-release")
           os=$(uname -srm)
           cpu=$(grep -m1 'model name' /proc/cpuinfo || true)
           jq -s --argjson size "$size" --arg os "$os" --arg cpu "$cpu" \

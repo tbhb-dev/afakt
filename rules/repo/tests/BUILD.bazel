@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//repo:defs.bzl", "repo_files")
 load("//runtime:defs.bzl", "python_tool")
 load("//testing:defs.bzl", "expect_failure_test")

@@ -34,5 +34,5 @@ for rule in subprocess socket filesystem git sleep; do
 done
 [[ $output == *"error[no-io-pure-import]"* ]]
 [[ $output == *tests/unit/planted_io.py:* ]]
-[[ $output == *factory/cli/src/tbhbdev/pull_request/frontmatter.py:* ]]
+[[ $output == *factory/cli/src/afakt/pull_request/frontmatter.py:* ]]
 [[ $output != *tests/integration/* ]]

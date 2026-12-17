@@ -3,9 +3,9 @@
 
 """Rules that check DTCG design tokens and build them into CSS with Terrazzo."""
 
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
-load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load(":radix.bzl", "RADIX_SCALES")
 
 # Internal: consumers load //:defs.bzl.

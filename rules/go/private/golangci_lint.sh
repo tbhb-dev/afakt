@@ -35,8 +35,8 @@ trap 'rm -rf "$tmp"' EXIT
 # rules match from the two. In a sandbox every input is a symlink into the
 # source tree, so the config's directory would resolve outside the sandbox.
 # A mirror of real copies, at a symlink-free path, keeps both sides inside
-# it; the driver reports mirrored sources at their copies. Design change
-# from PR #901, which ran on the execroot's symlinks. Sources in
+# it; the driver reports mirrored sources at their copies.
+# See the following source files in
 # golangci-lint 2.15.0: pkg/fsutils/fsutils.go Getwd (EvalSymlinks of the
 # working directory), EvalSymlinks and ShortestRelPath; and
 # pkg/config/base_loader.go BaseLoader.setConfigDir, which takes the
@@ -66,8 +66,8 @@ export GOPACKAGESDRIVER_MIRROR="$ws"
 # lock file in TMPDIR (pkg/commands/run.go, runCommand.acquireFileLock:
 # $TMPDIR/golangci-lint.lock), so with a shared TMPDIR concurrent actions
 # would wait on each other or fail with "parallel golangci-lint is
-# running"; a private one per action avoids that. Design change from PR
-# #901. --allow-parallel-runners (pkg/commands/flagsets.go) would skip the
+# running"; a private one per action avoids that.
+# --allow-parallel-runners (pkg/commands/flagsets.go) would skip the
 # lock too; a private TMPDIR also keeps every other temporary file in the
 # action.
 export HOME="$tmp/home"

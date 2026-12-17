@@ -3,8 +3,8 @@
 
 """Build, lint, update and compare Structurizr workspace exports."""
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 
 visibility(["//"])
 

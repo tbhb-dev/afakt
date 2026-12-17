@@ -3,8 +3,8 @@
 
 """`go_fix_test`: `go fix -diff ./...`, offline."""
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
 load(":go_unit.bzl", "GO_TOOLCHAIN", "MODULE_ATTRS", "go_module", "sdk_files")
 

@@ -177,7 +177,6 @@ test_suite(
         "@afakt_rules//lint/tests/okf_docs:package_tests",
         "@afakt_rules//lint/tests/required_status_checks:package_tests",
         "@afakt_rules//lint/tests/reuse:package_tests",
-        "@afakt_rules//lint/tests/review_policy_check:package_tests",
         "@afakt_rules//lint/tests/runner_default:package_tests",
         "@afakt_rules//pins/tests:package_tests",
         "@afakt_rules//quality/tests:package_tests",

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("//private:radix.bzl", "RADIX_SCALES")
 load(":rules_tests.bzl", "rules_test_suite")
 

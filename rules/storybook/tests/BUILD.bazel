@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("@afakt_rules_playwright//:defs.bzl", "PLAYWRIGHT_VERSION")
 load("@afakt_rules_typescript//:defs.bzl", "stryker_test", "vitest_test")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
 load(":rules_tests.bzl", "rules_test_suite")
 
 repo_files()

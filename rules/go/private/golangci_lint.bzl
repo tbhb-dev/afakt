@@ -13,6 +13,7 @@ anything, and no module cache, network or Bazel server is used, so each
 report is an ordinary cacheable action output.
 """
 
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@rules_go//go:def.bzl", "GoArchive")
 
@@ -20,7 +21,6 @@ load("@rules_go//go:def.bzl", "GoArchive")
 # buildifier: disable=bzl-visibility
 load("@rules_go//go/private:providers.bzl", "GoConfigInfo", "GoStdLib")
 load("@rules_go//go/tools/gopackagesdriver:aspect.bzl", "GoPkgInfo", "go_pkg_info_aspect")
-load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
@@ -89,8 +89,8 @@ def driver_inputs(ctx, pkg_info, stdlib):
 
     Every package's sources are inputs, the standard library's too:
     golangci-lint computes analysis facts for dependencies from source when
-    its cache holds none, which in a fresh action is always. Design change
-    from PR #901, which passed export data only: see golangci-lint
+    its cache holds none, which in a fresh action is always.
+    See golangci-lint
     pkg/goanalysis/runner_loadingpackage.go, loadingPackage.loadWithFacts
     and loadImportedPackageWithFacts. A dependency's types come from export
     data, but when loadActionCachedFacts fails (an empty cache) the action

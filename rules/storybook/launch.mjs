@@ -56,7 +56,9 @@ const pinned = Object.keys(
 );
 const GEN = ".afakt-storybook";
 const FRAMEWORK = process.env.AFAKT_FRAMEWORK;
-const RENDERERS = (process.env.AFAKT_RENDERERS ?? "").split(",").filter(Boolean);
+const RENDERERS = (process.env.AFAKT_RENDERERS ?? "")
+  .split(",")
+  .filter(Boolean);
 const CONFIG_DIR = process.env.AFAKT_CONFIG_DIR ?? ".storybook";
 
 function fail(message, code = 1) {

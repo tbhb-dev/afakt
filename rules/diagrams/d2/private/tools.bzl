@@ -18,8 +18,8 @@ text is rewritten to (resvg skips the SVG's embedded `@font-face` fonts);
 `//:ttf` is each one's TTF directory.
 """
 
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("@afakt_rules//pins:hub.bzl", "EXPORT", "tool_hub")
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 _FONT = """filegroup(
     name = "ttf",

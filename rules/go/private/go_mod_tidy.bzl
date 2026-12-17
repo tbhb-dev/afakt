@@ -3,8 +3,8 @@
 
 """`go_mod_tidy_test`: `go mod tidy -diff` and `go mod verify`, offline."""
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":go_unit.bzl", "SIBLINGS_ATTR", "module_rel", "sibling_dirs")
 
 # Internal: consumers load //:defs.bzl.

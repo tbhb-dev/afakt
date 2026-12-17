@@ -10,13 +10,13 @@ a build action, so it needs no go command, module cache or network, and its
 report is cached like any action output.
 """
 
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load("@rules_go//go:def.bzl", "GoArchive")
 
 # GoStdLib, the precompiled standard library, is not exported by go:def.bzl.
 # buildifier: disable=bzl-visibility
 load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("@rules_go//go/tools/gopackagesdriver:aspect.bzl", "GoPkgInfo", "go_pkg_info_aspect")
-load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load(":golangci_lint.bzl", "GO_TOOLCHAIN", "driver_config", "driver_inputs")
 
 # Internal: consumers load //:defs.bzl.

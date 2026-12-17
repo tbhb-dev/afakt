@@ -17,7 +17,7 @@ from lint.preflight import preflight
 HEAD, TREE, BASE = "a" * 40, "b" * 40, "c" * 40
 OTHER_BASE = "f" * 40
 LIVE_STAGES = ("gitleaks-text", "agent-capacity-vulnerabilities")
-RUN_ENV = "TBHBDEV_AGENT_RUN"
+RUN_ENV = "AFAKT_AGENT_RUN"
 PR_SIZE_TARGET = "@afakt_rules//lint:pr_size"
 
 
@@ -46,7 +46,7 @@ def test_checks_for_changed_paths() -> None:
         "module-tidy pr-size prose pyrefly-cli"
     )
     assert set(always) == set(expected.split())
-    paths = ["factory/cli/src/tbhbdev/command.py", "README.md"]
+    paths = ["factory/cli/src/afakt/command.py", "README.md"]
     assert preflight.checks_for(paths, has_draft=True) == (
         "affected-tests",
         "cli-coverage",
@@ -145,7 +145,7 @@ def test_main_records_full_runs_at_a_clean_head(
     mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
     mocker.patch.object(preflight, "check", autospec=True, side_effect=fake_check)
     (tmp_path / ".git").mkdir()
-    record = tmp_path / ".git" / "tbhbdev-preflight" / head
+    record = tmp_path / ".git" / "afakt-preflight" / head
 
     if case == "dirty":
         with pytest.raises(SystemExit) as error:
@@ -200,7 +200,7 @@ def _setup_fake_repo(
     mocker.patch.dict(vars(tempfile), tempdir=str(tmp_path))
     mocker.patch.object(preflight, "git", autospec=True, side_effect=fake_git)
     (tmp_path / ".git").mkdir(exist_ok=True)
-    return tmp_path / ".git" / "tbhbdev-preflight", replies
+    return tmp_path / ".git" / "afakt-preflight", replies
 
 
 def _argv(mocker: MockerFixture, *args: str) -> None:
@@ -516,7 +516,7 @@ def test_unselected_stage_and_unchanged_head_are_unchanged(
     assert "gitleaks-text" not in captured.out
 
     # Base equal to head writes no stage or full record under --check either.
-    other_records = tmp_path / "unchanged" / ".git" / "tbhbdev-preflight"
+    other_records = tmp_path / "unchanged" / ".git" / "afakt-preflight"
     (tmp_path / "unchanged" / ".git").mkdir(parents=True)
     replies["merge-base", BASE, HEAD] = HEAD
     replies["diff", "--name-only", "-z", "--no-renames", HEAD, HEAD] = ""
@@ -592,7 +592,7 @@ def test_affected_tests_skip_cli_py_tests_when_coverage_runs(
     path = (
         "ops/templates/a.j2"
         if mode == "other-path"
-        else "factory/cli/src/tbhbdev/pull_request/size_gate.py"
+        else "factory/cli/src/afakt/pull_request/size_gate.py"
     )
     commands: list[tuple[str | Path, ...]] = []
     tested: list[str] = []
@@ -735,7 +735,7 @@ def test_explicit_check_runs_cli_coverage_without_selection(
         mocker,
         ["--check", "cli-coverage"],
         None,
-        changed_path="factory/cli/src/tbhbdev/command.py",
+        changed_path="factory/cli/src/afakt/command.py",
     )
 
     assert ran == ["cli-coverage"]
@@ -875,7 +875,7 @@ def test_record_result_counts_a_skipped_stage_as_passed(
         preflight.record_result(preflight.Revisions("b", base, head, "main"), results)
     )
 
-    record = tmp_path / "tbhbdev-preflight" / head
+    record = tmp_path / "afakt-preflight" / head
     assert record.read_text() == f"tree {tree}\nbase {base}\nresult {expected}\n"
 
 
@@ -1392,7 +1392,7 @@ def test_agent_stage_set_adds_module_tidy_when_a_module_file_changed(
 @pytest.mark.parametrize(
     ("paths", "coverage"),
     [
-        (["factory/cli/src/tbhbdev/command.py"], True),
+        (["factory/cli/src/afakt/command.py"], True),
         (["README.md", "factory/cli/tests/unit/test_command.py"], True),
         (["ops/templates/a.j2", "rules/lint/preflight/preflight.py"], False),
         (["factory/cli-tools/main.py"], False),
@@ -1416,7 +1416,7 @@ def test_agent_record_waits_for_cli_coverage_when_factory_cli_changed(
 ) -> None:
     records, replies = _setup_fake_repo(tmp_path, monkeypatch, mocker)
     replies["diff", "--name-only", "-z", "--no-renames", BASE, HEAD] = (
-        "factory/cli/src/tbhbdev/command.py\0"
+        "factory/cli/src/afakt/command.py\0"
     )
     _record_ran(mocker)
     monkeypatch.setenv(RUN_ENV, "1")
@@ -1581,7 +1581,7 @@ def _drive_stage(
             raise TimeoutError(message)
 
     log = tmp_path / "run.log"
-    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    monkeypatch.setenv("AFAKT_RUN_LOG", str(log))
     mocker.patch.object(preflight, "check", autospec=True, side_effect=fake_check)
     revisions = preflight.Revisions("base", "merge", "head", "origin/main")
     outcome = asyncio.run(
@@ -1617,7 +1617,7 @@ def test_build_affected_tests_stops_at_its_stage_limit(
         await asyncio.Future()
 
     log = tmp_path / "run.log"
-    monkeypatch.setenv("TBHBDEV_RUN_LOG", str(log))
+    monkeypatch.setenv("AFAKT_RUN_LOG", str(log))
     monkeypatch.setenv(RUN_ENV, "example")
     mocker.patch.object(
         preflight, "AGENT_STAGE_SECONDS", {"affected-tests": 0}, create=True

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@gazelle//:def.bzl", "gazelle")
-load("@rules_go//go:def.bzl", "nogo")
 load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
 load("@afakt_rules_go//tests/golangci:oracle.bzl", "golangci_lint_oracle")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@gazelle//:def.bzl", "gazelle")
+load("@rules_go//go:def.bzl", "nogo")
 load("//tools/coverage:defs.bzl", "gobco_test")
 load("//tools/lint:linters.bzl", "golangci_lint_parity_test", "golangci_lint_test")
 load("//tools/mutation:defs.bzl", "gomutants_test")

@@ -12,7 +12,7 @@ set -euo pipefail
 git=${TEST_SRCDIR:?}/${GIT_RLOCATIONPATH:?}
 export GIT_CONFIG_GLOBAL=/dev/null
 
-output=$("$git" ls-remote https://github.com/tbhb-dev/tbhbdev.git HEAD)
+output=$("$git" ls-remote https://github.com/tbhb-dev/afakt.git HEAD)
 echo "$output"
 [[ $output =~ ^[0-9a-f]{40}[[:space:]]HEAD$ ]] || {
   echo "FAIL: ls-remote printed no HEAD" >&2

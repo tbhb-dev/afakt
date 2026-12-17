@@ -36,8 +36,6 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], visi
     # --symlink_prefix=.bazel-) sit at the root. Unless REPO.bazel ignores
     # them, glob() follows them into the output tree, and `subpackages()`
     # lists them even when it does; loading one fails as a deleted package.
-    # The old bazel-* names stay listed for one transition: clones that have
-    # not run Bazel since the prefix change still have those links.
     #
     # Obsidian writes its vault settings to `.obsidian` when the repository
     # is opened as a vault; they are never source files.

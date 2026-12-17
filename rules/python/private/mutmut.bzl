@@ -3,7 +3,6 @@
 
 """Mutation testing with mutmut: a cached report action and its gate."""
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(
     "@afakt_rules//quality:defs.bzl",
     "MUTATION_CHANGES_ATTRS",
@@ -14,6 +13,7 @@ load(
     "mutation_os_constraints",
 )
 load("@afakt_rules//shell/private:launcher.bzl", "tree_path")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(":tool.bzl", "DEFAULT_ENV", "python_tool")
 
 # Internal: consumers load //:defs.bzl.

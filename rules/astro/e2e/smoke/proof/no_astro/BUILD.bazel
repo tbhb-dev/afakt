@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_dev")
+load("@npm//:defs.bzl", "npm_link_all_packages")
 
 repo_files()
 

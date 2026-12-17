@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 DEFAULT_BASE = "origin/main"
 SELECTION = "selection"
-RUN_ENV = "TBHBDEV_AGENT_RUN"  # Set by exec in every agent run's environment.
+RUN_ENV = "AFAKT_AGENT_RUN"  # Set by exec in every agent run's environment.
 RUN_REFUSAL = (
     "Run only the affected tests: "
     "bazelisk run //:preflight -- --check affected-tests. CI is the full check."
@@ -274,7 +274,7 @@ async def record_target(revisions: Revisions) -> Path | None:
         return None
     if await git("status", "--porcelain", "--untracked-files=no"):
         return None
-    return Path(await git("rev-parse", "--git-common-dir")) / "tbhbdev-preflight"
+    return Path(await git("rev-parse", "--git-common-dir")) / "afakt-preflight"
 
 
 async def load_passed_stages(revisions: Revisions) -> set[str]:
@@ -653,7 +653,7 @@ async def check(
 
 def record_stage_status(name: str, status: str) -> None:
     """Append the stage state to the run log, when one is set."""
-    if path := os.environ.get("TBHBDEV_RUN_LOG"):
+    if path := os.environ.get("AFAKT_RUN_LOG"):
         with suppress(OSError), Path(path).open("a", encoding="utf-8") as log:
             log.write(f"preflight: {name} {status}\n")
 

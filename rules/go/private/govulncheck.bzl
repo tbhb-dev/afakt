@@ -3,8 +3,8 @@
 
 """`govulncheck_test`: fails when a Go module's code can reach a known vulnerability, found with govulncheck."""
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":go_srcs.bzl", "go_srcs_aspect")
 load(":go_unit.bzl", "GO_TOOLCHAIN", "MODULE_ATTRS", "go_module", "sdk_files", "tool_binary")
 

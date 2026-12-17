@@ -10,8 +10,8 @@ consumer's first, so every package resolves its own dependencies from its
 store, and a check never copies a package.
 """
 
-load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
 
 # Internal: consumers load //:defs.bzl.
 visibility("//...")

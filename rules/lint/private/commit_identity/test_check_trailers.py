@@ -30,8 +30,8 @@ MERGED = "Merged-by: LLM harness=codex;model=openai:m"
         f"LLM {GOOD}",
         "LLM harness=antigravity;model=gcp.gemini:m;surface=cli",
         "LLM harness=codex;model=openai:m some prose",
-        "tbhbdev command=launch;version=1.2.3",
-        f"tbhbdev class=tool;command=launch;run={ROOT};version=1",
+        "afakt command=launch;version=1.2.3",
+        f"afakt class=tool;command=launch;run={ROOT};version=1",
     ],
 )
 def test_check_value_accepts(value: str) -> None:
@@ -44,11 +44,11 @@ def test_check_value_accepts(value: str) -> None:
         ("", "must start with literal LLM"),
         ("harness=codex", "must start with literal LLM"),
         ("llm harness=codex", "must start with literal LLM"),
-        ("tbhbdev command=launch", "version required"),
-        ("tbhbdev version=1.2.3", "command required"),
-        ("tbhbdev", "need exactly one attribute blob"),
-        ("tbhbdev version=1;command=launch", "attributes out of order or duplicated"),
-        ("TBHBDEV command=launch;version=1", "must start with literal LLM"),
+        ("afakt command=launch", "version required"),
+        ("afakt version=1.2.3", "command required"),
+        ("afakt", "need exactly one attribute blob"),
+        ("afakt version=1;command=launch", "attributes out of order or duplicated"),
+        ("AFAKT command=launch;version=1", "must start with literal LLM"),
         ("LLM", "need exactly one attribute blob"),
         ("LLM a=b c=d", "need exactly one attribute blob"),
         ("LLM harness=codex;", "bad attribute ''"),
@@ -150,7 +150,7 @@ def test_merged_by_checks_each_value(value: str, problem: str) -> None:
 
 
 def test_merged_by_refuses_the_tool_value() -> None:
-    line = "Merged-by: tbhbdev command=launch;version=1"
+    line = "Merged-by: afakt command=launch;version=1"
     assert ai.check_message(f"{MERGED}\n{line}", merge=True) == [
         f"{line}: must start with literal LLM"
     ]
@@ -158,12 +158,12 @@ def test_merged_by_refuses_the_tool_value() -> None:
 
 @pytest.mark.parametrize("key", ["Generated-by", "Assisted-by"])
 def test_tool_line_is_agent_authorship(key: str) -> None:
-    message = f"{key}: tbhbdev command=launch;version=1\n{MERGED}"
+    message = f"{key}: afakt command=launch;version=1\n{MERGED}"
     assert ai.check_agent_message(message, merge=True) == []
 
 
 def test_tool_line_without_command_is_refused() -> None:
-    line = "Generated-by: tbhbdev version=1"
+    line = "Generated-by: afakt version=1"
     assert ai.check_message(line) == [f"{line}: command required"]
 
 

@@ -343,7 +343,7 @@ SH
 printf '#!/usr/bin/env bash\nexit 0\n' >"$dir/python3"
 chmod +x "$dir/hyperfine" "$dir/benchstat" "$dir/python3"
 mkdir -p "$dir/bin"
-printf 'release' >"$dir/bin/tbhbdev-next-release"
+printf 'release' >"$dir/bin/afakt-next-release"
 mkdir -p "$dir/home"
 : >"$dir/home/hyperfine-calls"
 PATH="$dir:$PATH" RUNNER_TEMP="$dir" bash -euo pipefail "$dir/timing.sh"

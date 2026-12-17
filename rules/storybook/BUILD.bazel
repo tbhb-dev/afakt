@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
-load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@afakt_rules//format:defs.bzl", "format", "format_test")
 load(
     "@afakt_rules//lint:defs.bzl",
@@ -16,6 +13,9 @@ load(
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_storybook_npm//:defs.bzl", "npm_link_all_packages")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test")
+load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 
 repo_files(
     exclude = [

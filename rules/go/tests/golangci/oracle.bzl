@@ -14,8 +14,8 @@ Test infrastructure of afakt_rules_go, loaded by its e2e smoke module too;
 not public API.
 """
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load("//:defs.bzl", "GolangciLintInfo")
 load("//private:go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
 load("//private:golangci_lint.bzl", "action_binary", "write_report_manifest")

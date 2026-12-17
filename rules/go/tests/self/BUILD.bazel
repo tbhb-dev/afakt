@@ -5,10 +5,10 @@
 # gomutants, gobco and govulncheck runners and their shared scratch module)
 # under the checks it ships.
 
-load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@afakt_rules//lint:defs.bzl", "ast_grep_lint")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//:defs.bzl", "go_deadcode_test", "go_fix_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
 load(":linters.bzl", "self_lint_test")
 

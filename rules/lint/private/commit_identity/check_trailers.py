@@ -31,7 +31,7 @@ ATTR_ORDER = [
     "variant",
     "version",
 ]
-REQUIRED = {"LLM": ("harness", "model"), "tbhbdev": ("command", "version")}
+REQUIRED = {"LLM": ("harness", "model"), "afakt": ("command", "version")}
 HASH_RE = re.compile(r"sha-256-64:[0-9a-f]{16}")
 LINE = re.compile(rf"^({KEY_GEN}|{KEY_ASSIST}|{KEY_MERGE}):\s*(.*)$")
 SIGNOFF = re.compile(
@@ -98,7 +98,7 @@ def check_value(
 ) -> str | None:
     """Why a trailer value is invalid under the grammar, or None.
 
-    ``tool`` admits the ``tbhbdev`` value alongside ``LLM``.
+    ``tool`` admits the ``afakt`` value alongside ``LLM``.
     """
     tokens = value.split()
     blobs = [t for t in tokens[1:] if "=" in t]

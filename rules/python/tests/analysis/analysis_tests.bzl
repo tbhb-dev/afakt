@@ -3,11 +3,11 @@
 
 """Mutation macro compatibility, including the unchanged Windows exclusion."""
 
+load("@afakt_rules//quality:defs.bzl", "mutation_os_constraints")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("@rules_testing//lib:util.bzl", "util")
-load("@afakt_rules//quality:defs.bzl", "mutation_os_constraints")
 load("//:defs.bzl", "mutmut_test")
 
 def _test_mutmut_forwards_gate_attrs(name):

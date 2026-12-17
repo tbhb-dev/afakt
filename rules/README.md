@@ -11,14 +11,23 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 
 | Family | Load from | Contents |
 | --- | --- | --- |
+| docs | `@afakt_rules//docs:defs.bzl` | `standards_docs` and `arc42_docs` |
+| shell | `@afakt_rules//shell:defs.bzl` | Bash launchers and tool runfiles |
 | format | `@afakt_rules//format:defs.bzl` | `formatter`, `format` (fix and `.check` runners), `format_test`, and ready formatters `//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl` |
 | lint | `@afakt_rules//lint:defs.bzl` | `gitleaks_test`, `gitleaks_history`, `gitleaks_history_test`, `ryl_test`, `tombi_test`, `rumdl_test`, `editorconfig_checker_test`, `actionlint_test`, `zizmor_test`, `shellcheck_test`, `shfmt_test`, `bats_test`, `codeowners_test`, `vale_test`, `vale_sync`, `cspell_test`, `design_test`, `designs_index`, `designs_index_test`, and the generic `tree_check_test` |
 | quality | `@afakt_rules//quality:defs.bzl` | `mutation_gate_test` and its `MutationReportInfo` |
 | repo | `@afakt_rules//repo:defs.bzl` | `repo_files`, `repo_layout_test` |
 | runtime | `@afakt_rules//runtime:defs.bzl` | the pinned Python runtime (python-build-standalone and uv) that the Python-based checks share |
 | testing | `@afakt_rules//testing:defs.bzl` | `expect_failure_test` |
-
-Language and diagram rules live in nested modules. A repository takes on only the toolchains it uses: `afakt_rules_go` in `go/`, `afakt_rules_python` in `python/`, `afakt_rules_typescript` in `typescript/`, `afakt_rules_astro` in `astro/`, `afakt_rules_playwright` in `playwright/`, which pins Playwright's browsers, `afakt_rules_storybook` in `storybook/`, which builds, tests and serves Storybooks on those browsers, `afakt_rules_tokens` in `tokens/`, which checks W3C design tokens and builds them into CSS with Terrazzo, `afakt_rules_d2` in `diagrams/d2/`, and `afakt_rules_structurizr` in `diagrams/structurizr/`.
+| [Astro](astro/README.md) | `@afakt_rules_astro//:defs.bzl` | Build static sites with `astro_build`, run diagnostics with `astro_check_test` and preview with `astro_dev`. |
+| [D2](diagrams/d2/README.md) | `@afakt_rules_d2//:defs.bzl` | Use `d2_diagrams` to render SVG and PNG files and check them against the committed images and digests. |
+| [Structurizr](diagrams/structurizr/README.md) | `@afakt_rules_structurizr//:defs.bzl` | Export workspaces and check committed diagrams with `structurizr_workspace`. |
+| [Go](go/README.md) | `@afakt_rules_go//:defs.bzl` | Use `go_mod_tidy_test` for module consistency, `go_mod_scan_test` for dependency checks and `govulncheck_test` for reachable vulnerabilities. |
+| [Playwright](playwright/README.md) | `@afakt_rules_playwright//:defs.bzl` | Use `@afakt_rules_playwright//:chromium` for the pinned headless shell. |
+| [Python](python/README.md) | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
+| [Storybook](storybook/README.md) | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
+| [Design tokens](tokens/README.md) | `@afakt_rules_tokens//:defs.bzl` | Validate DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
+| [TypeScript](typescript/README.md) | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. |
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).
 
@@ -26,7 +35,7 @@ Load only the `defs.bzl` files. Everything under `private/` is internal and can 
 
 ## Use
 
-Projects in the monorepo use the existing repository labels directly.
+The root MODULE.bazel binds the repository labels to local directories.
 For a standalone repository, pin the shared rules to a commit
 in `MODULE.bazel`. The Python module is in the same archive, with its own
 `strip_prefix`.
@@ -62,7 +71,7 @@ curl --fail --location \
 printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base64 -A)"
 ```
 
-Run rules tests from the monorepo root with `bazel test --build_tests_only
+Run rules tests from the afakt root with `bazel test --build_tests_only
 @afakt_rules//...` or use the corresponding repository name for a nested
 module. Consumer smoke modules under `e2e/` use their own Bazel roots.
 
@@ -204,7 +213,7 @@ The rules' executables are Bash scripts. On Windows each runs through a `.bat` l
 
 ## Develop
 
-Use `bazelisk` from the monorepo root to run the shared rules tests with the tools pinned by Bazel. Install uv to refresh Python lock files.
+Use `bazelisk` from the afakt root to run the shared rules tests with the tools pinned by Bazel. Install uv to refresh Python lock files.
 
 | Command | Checks |
 | --- | --- |

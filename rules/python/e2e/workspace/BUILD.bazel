@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load(
@@ -14,6 +13,7 @@ load(
     "python_library",
     "ruff_test",
 )
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load(":report_proof.bzl", "mutation_report_file")
 
 repo_files()

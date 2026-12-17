@@ -49,10 +49,8 @@ use_repo(
 # The pinned Python that reuse_test and okf_docs_test run on: uv (pinned per
 # platform in runtime/private/versions.bzl) installs the interpreter and
 # syncs runtime/tools/uv.lock, every package hash-checked. No rules_python.
-# runtime/review_policy is a second, separate project of the same kind, for
-# the tbhbdev review policy check.
 runtime = use_extension("//runtime:extensions.bzl", "runtime")
-use_repo(runtime, "afakt_rules_python_runtime", "afakt_rules_review_policy_runtime")
+use_repo(runtime, "afakt_rules_python_runtime")
 
 # cspell ships only on npm, so rules_js installs it from a committed pnpm
 # lock, with every package pinned by integrity hash and no lifecycle script

@@ -3,8 +3,8 @@
 
 """Rules that build, test and serve a Storybook for one framework."""
 
-load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@afakt_rules//lint:defs.bzl", "tree_check_test")
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
 
 # Internal: consumers load //:defs.bzl.
 visibility("//...")

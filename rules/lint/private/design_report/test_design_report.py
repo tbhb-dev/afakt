@@ -467,12 +467,12 @@ class DesignReportTest(TestCase):
     def test_api_changes_tell_addition_from_breaking_change(self) -> None:
         # The text is what apidiff prints for each module: one release of the
         # config module changes a signature, the first one of support adds.
-        config = "go.tbhb.dev/tbhbdev/factory/config"
-        support = "go.tbhb.dev/tbhbdev/factory/support"
+        config = "go.tbhb.dev/afakt/factory/config"
+        support = "go.tbhb.dev/afakt/factory/support"
         texts = {
             config: (FIXTURES / "api_config.txt").read_text(encoding="utf-8"),
             support: (FIXTURES / "api_support.txt").read_text(encoding="utf-8"),
-            "go.tbhb.dev/tbhbdev/factory/none": "",
+            "go.tbhb.dev/afakt/factory/none": "",
         }
         section = api_section(texts)
         parts = section.split("### ")
@@ -487,7 +487,7 @@ class DesignReportTest(TestCase):
         assert by_module[f"<code>{support}</code>"].rstrip().splitlines()[2:] == [
             "- added: <code>Helper</code>"
         ]
-        none = by_module["<code>go.tbhb.dev/tbhbdev/factory/none</code>"]
+        none = by_module["<code>go.tbhb.dev/afakt/factory/none</code>"]
         assert "No exported API changes." in none
         out = StringIO()
         with redirect_stdout(out):

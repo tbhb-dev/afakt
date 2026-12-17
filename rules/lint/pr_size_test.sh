@@ -263,7 +263,7 @@ flat_check() {
 }
 new_repo flat_tests
 mkdir -p .github factory/cli/tests/unit
-printf 'agent/tbhbdev-cleanup-*\n' >.github/pr-size-exempt-branches.txt
+printf 'agent/afakt-cleanup-*\n' >.github/pr-size-exempt-branches.txt
 printf 'def test_old(): pass\n' >factory/cli/tests/test_existing.py
 printf 'def test_move(): pass\n' >factory/cli/tests/test_move_me.py
 printf 'def test_delete(): pass\n' >factory/cli/tests/test_delete_me.py
@@ -273,7 +273,7 @@ base=$("$git" rev-parse HEAD)
 printf 'def test_new(): pass\n' >factory/cli/tests/test_new.py
 commit
 flat_check 1 agent/feature-work factory/cli/tests/test_new.py
-flat_check 0 agent/tbhbdev-cleanup-tests
+flat_check 0 agent/afakt-cleanup-tests
 # A new test under tests/unit/ or a nested folder passes.
 "$git" reset -q --hard "$base"
 mkdir -p factory/cli/tests/unit/deep factory/cli/tests/test_dir

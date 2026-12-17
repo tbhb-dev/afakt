@@ -3,10 +3,10 @@
 
 """Analysis tests of pytest_test's required `coverage` argument and its environment."""
 
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:util.bzl", "util")
-load("@afakt_rules_python//:defs.bzl", "pytest_test")
 
 def _fails_naming_coverage(env, target):
     env.expect.that_target(target).failures().contains_predicate(

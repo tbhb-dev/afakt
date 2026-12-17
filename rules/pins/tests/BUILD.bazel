@@ -25,7 +25,7 @@ sh_test(
     target_compatible_with = NOT_WINDOWS,
 )
 
-# The dugite-native binary alone, as the git target was before its wrapper.
+# The raw dugite-native binary lets tests isolate wrapper behavior.
 sh_test(
     name = "proof_git_unwrapped",
     srcs = ["git_exec_path_test.sh"],

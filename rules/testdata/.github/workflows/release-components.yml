@@ -27,9 +27,9 @@ name: release-components
 # if the package is private, except on the first release of the component. An
 # administrator sets a new image package public after its first push.
 #
-# The binary job builds the factory/deploy release's `tbhbdev-deploy` for
+# The binary job builds the factory/deploy release's `afakt-deploy` for
 # linux/amd64 at the release tag, without stamping, and uploads it as
-# `tbhbdev-deploy_linux_amd64` with `tbhbdev-deploy_linux_amd64.sha256`. It skips
+# `afakt-deploy_linux_amd64` with `afakt-deploy_linux_amd64.sha256`. It skips
 # a release that already has the binary.
 #
 # A pull request that changes this workflow, the release scripts or the image
@@ -167,7 +167,7 @@ jobs:
             exit 0
           fi
           assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
-          if [[ $'\n'$assets$'\n' == *$'\ntbhbdev-deploy_linux_amd64.sha256\n'* ]]; then
+          if [[ $'\n'$assets$'\n' == *$'\nafakt-deploy_linux_amd64.sha256\n'* ]]; then
             echo "$tag already has the binary; skipping."
             exit 0
           fi
@@ -186,7 +186,7 @@ jobs:
           set -euo pipefail
           bazelisk build --config=ci --nostamp \
             --remote_download_outputs=toplevel \
-            //factory/deploy:tbhbdev-deploy_linux_amd64 //factory/deploy:tbhbdev-deploy_linux_amd64_checksum
+            //factory/deploy:afakt-deploy_linux_amd64 //factory/deploy:afakt-deploy_linux_amd64_checksum
 
       - name: Upload the binary and its checksum
         if: steps.release.outputs.tag != ''
@@ -201,9 +201,9 @@ jobs:
           # Read each path from cquery; it is relative to the execution root.
           root="$(bazelisk info --config=ci execution_root)"
           binary="$(bazelisk cquery --config=ci --nostamp --output=files \
-            //factory/deploy:tbhbdev-deploy_linux_amd64 2>/dev/null)"
+            //factory/deploy:afakt-deploy_linux_amd64 2>/dev/null)"
           checksum="$(bazelisk cquery --config=ci --nostamp --output=files \
-            //factory/deploy:tbhbdev-deploy_linux_amd64_checksum 2>/dev/null)"
+            //factory/deploy:afakt-deploy_linux_amd64_checksum 2>/dev/null)"
           binary="$root/$binary"
           checksum="$root/$checksum"
           digest="$(cut -d' ' -f1 "$checksum")"
@@ -234,7 +234,7 @@ jobs:
         factory/${{ startsWith(matrix.service, 'bff-') && 'bff' || matrix.service }}
       IMAGE_TARGET: >-
         ${{ matrix.service == 'bff-ios' && 'ios_image' || (matrix.service == 'bff-macos' && 'macos_image' || 'image') }}
-      REPOSITORY: ghcr.io/tbhb-dev/tbhbdev-${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}
+      REPOSITORY: ghcr.io/tbhb-dev/afakt-${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}
       COMPOSE: ops/apps/${{ matrix.service == 'metrics' && 'github-metrics' || matrix.service }}/compose.yaml
       STAMP: ${{ (matrix.service == 'web' || startsWith(matrix.service, 'bff-')) && '--stamp' || '--nostamp' }}
     steps:

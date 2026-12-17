@@ -39,4 +39,4 @@ style = "backtick"
 # Baseline PR forms have no H1 because GitHub supplies the title.
 "rules/repo/baseline/files/.github/PULL_REQUEST_TEMPLATE.md" = ["MD041"]
 "rules/testdata/AGENTS.md" = ["MD041"]
-"rules/testdata/tbhbdev/review/data/PULL_REQUEST_REVIEW_TEMPLATE.md" = ["MD041"]
+"rules/testdata/afakt/review/data/PULL_REQUEST_REVIEW_TEMPLATE.md" = ["MD041"]
