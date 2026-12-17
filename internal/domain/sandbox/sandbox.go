@@ -84,6 +84,7 @@ type (
 
 // Command specifies argv, environment overrides and working directory.
 type Command struct {
+	TTY       bool
 	Args, Env []string
 	Dir       string
 }
