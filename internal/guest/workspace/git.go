@@ -12,7 +12,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const dir = "/work/workspace"
@@ -157,7 +157,7 @@ func archive(limit int64) ([]byte, error) {
 	wait := cmd.Wait()
 
 	if int64(len(data)) > limit {
-		return nil, sandbox.ErrArchiveTooLarge
+		return nil, workload.ErrArchiveTooLarge
 	}
 
 	if err != nil {

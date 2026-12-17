@@ -25,7 +25,7 @@ type: Architecture Overview
 
 ## Agent launch
 
-The launch path exists as workflows and activities, tested with the fake VM driver. No API route or command starts it yet.
+The launch path exists as workflows and activities, tested with the fake VM provider. No API route or command starts it yet.
 
 1. `AgentDispatcher`, workflow ID `agent-launch-request/<id>`, records the request and queues it.
 2. `AgentLauncher`, workflow ID `agent-launch/<id>`, places the launch, provisions a workload, prepares its workspace, runs the agent harness, then collects the results and cleans up.

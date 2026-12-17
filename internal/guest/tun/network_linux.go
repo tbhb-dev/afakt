@@ -11,7 +11,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 var errGateway = errors.New("NAT lease has no gateway")
@@ -29,7 +29,7 @@ func ip(args ...string) error {
 }
 
 // Setup leaves the NAT attachment down unless open egress was requested.
-func Setup(mode sandbox.EgressMode) error {
+func Setup(mode workload.EgressMode) error {
 	for _, args := range [][]string{
 		{"link", "set", "lo", "up"},
 		{"tuntap", "add", "dev", "tun0", "mode", "tun"},
@@ -41,7 +41,7 @@ func Setup(mode sandbox.EgressMode) error {
 		}
 	}
 
-	if mode != sandbox.EgressOpen {
+	if mode != workload.EgressOpen {
 		return nil
 	}
 
@@ -69,7 +69,7 @@ func Setup(mode sandbox.EgressMode) error {
 	return nil
 }
 
-// Lease handles the udhcpc callback on the driver's NAT interface.
+// Lease handles the udhcpc callback on the provider's NAT interface.
 func Lease() error {
 	if os.Args[1] != "bound" && os.Args[1] != "renew" {
 		return nil

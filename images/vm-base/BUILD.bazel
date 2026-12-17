@@ -14,7 +14,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/images/vm-base",
     visibility = ["//visibility:private"],
     deps = [
-        "//internal/domain/sandbox",
+        "//internal/domain/workload",
         "//internal/guest/rpc",
     ],
 )

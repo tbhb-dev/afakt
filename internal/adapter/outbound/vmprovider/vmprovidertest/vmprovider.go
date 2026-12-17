@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package sandboxtest provides a driver contract and test-only guests.
-package sandboxtest
+// Package vmprovidertest provides a provider contract and test-only guests.
+package vmprovidertest
 
 import (
 	"context"
@@ -12,29 +12,29 @@ import (
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const eventBuffer = 2
 
-// Driver simulates a single guest. Tests inject port observations through Events.
-type Driver struct {
-	Events chan sandbox.PortEvent
-	start  func(context.Context, sandbox.Command, io.Writer, io.Writer) (*process, error)
+// VMProvider simulates a single guest. Tests inject port observations through Events.
+type VMProvider struct {
+	Events chan workload.PortEvent
+	start  func(context.Context, workload.Command, io.Writer, io.Writer) (*process, error)
 }
 
 // NewFake echoes stdin and returns the configured exit code without running commands.
-func NewFake(code int) *Driver {
-	return &Driver{
-		Events: make(chan sandbox.PortEvent, eventBuffer),
-		start: func(ctx context.Context, _ sandbox.Command, out, _ io.Writer) (*process, error) {
+func NewFake(code int) *VMProvider {
+	return &VMProvider{
+		Events: make(chan workload.PortEvent, eventBuffer),
+		start: func(ctx context.Context, _ workload.Command, out, _ io.Writer) (*process, error) {
 			reader, writer := io.Pipe()
 			proc := &process{
-				exit:   sandbox.Exit{Code: 0},
+				exit:   workload.Exit{Code: 0},
 				err:    nil,
 				input:  writer,
 				done:   make(chan struct{}),
-				signal: func(_ sandbox.Signal) error { return reader.Close() },
+				signal: func(_ workload.Signal) error { return reader.Close() },
 			}
 			stop := context.AfterFunc(ctx, func() { _ = reader.Close() })
 
@@ -59,21 +59,21 @@ func NewFake(code int) *Driver {
 type process struct {
 	input  io.WriteCloser
 	done   chan struct{}
-	signal func(sandbox.Signal) error
-	exit   sandbox.Exit
+	signal func(workload.Signal) error
+	exit   workload.Exit
 	err    error
 }
 
-func (proc *process) Stdin() io.WriteCloser         { return proc.input }
-func (proc *process) Signal(s sandbox.Signal) error { return proc.signal(s) }
-func (proc *process) Wait() (sandbox.Exit, error) {
+func (proc *process) Stdin() io.WriteCloser          { return proc.input }
+func (proc *process) Signal(s workload.Signal) error { return proc.signal(s) }
+func (proc *process) Wait() (workload.Exit, error) {
 	<-proc.done
 
 	return proc.exit, proc.err
 }
 
 type guest struct {
-	*Driver
+	*VMProvider
 
 	done chan struct{}
 
@@ -83,25 +83,25 @@ type guest struct {
 
 // Launch creates a guest whose lifetime is independent of the launch call.
 //
-//nolint:ireturn // SandboxDriver returns the guest port.
-func (d *Driver) Launch(ctx context.Context, _ sandbox.SandboxSpec) (port.Guest, error) {
+//nolint:ireturn // VMProvider returns the guest port.
+func (d *VMProvider) Launch(ctx context.Context, _ workload.WorkloadSpec) (port.Guest, error) {
 	err := ctx.Err()
 	if err != nil {
 		return nil, fmt.Errorf("launch: %w", err)
 	}
 
 	return &guest{
-		Driver:  d,
-		done:    make(chan struct{}),
-		mu:      sync.Mutex{},
-		workers: sync.WaitGroup{},
+		VMProvider: d,
+		done:       make(chan struct{}),
+		mu:         sync.Mutex{},
+		workers:    sync.WaitGroup{},
 	}, nil
 }
 
 func (g *guest) Health(ctx context.Context) error {
 	select {
 	case <-g.done:
-		return sandbox.ErrStopped
+		return workload.ErrStopped
 	default:
 	}
 
@@ -116,7 +116,7 @@ func (g *guest) Health(ctx context.Context) error {
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *guest) Start(
 	ctx context.Context,
-	command sandbox.Command,
+	command workload.Command,
 	out, stderr io.Writer,
 ) (port.Process, error) {
 	g.mu.Lock()
@@ -152,13 +152,13 @@ func (g *guest) Start(
 
 func (g *guest) Exec(
 	ctx context.Context,
-	command sandbox.Command,
+	command workload.Command,
 	stdin io.Reader,
 	out, stderr io.Writer,
-) (sandbox.Exit, error) {
+) (workload.Exit, error) {
 	proc, err := g.Start(ctx, command, out, stderr)
 	if err != nil {
-		return sandbox.Exit{}, err
+		return workload.Exit{}, err
 	}
 
 	if stdin != nil {
@@ -179,7 +179,7 @@ func (g *guest) Exec(
 	return result, nil
 }
 
-func (g *guest) WatchPorts(ctx context.Context) (<-chan sandbox.PortEvent, error) {
+func (g *guest) WatchPorts(ctx context.Context) (<-chan workload.PortEvent, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
@@ -188,7 +188,7 @@ func (g *guest) WatchPorts(ctx context.Context) (<-chan sandbox.PortEvent, error
 		return nil, err
 	}
 
-	events := make(chan sandbox.PortEvent)
+	events := make(chan workload.PortEvent)
 
 	g.workers.Go(func() {
 		defer close(events)
@@ -218,16 +218,27 @@ func (g *guest) WatchPorts(ctx context.Context) (<-chan sandbox.PortEvent, error
 	return events, nil
 }
 
-func (*guest) Dial(context.Context, uint16) (net.Conn, error) { return nil, sandbox.ErrUnsupported }
+func (*guest) Dial(
+	context.Context,
+	uint16,
+) (net.Conn, error) {
+	return nil, workload.ErrUnsupported
+}
 
-func (*guest) ExtractGit(context.Context, string, io.Writer) error { return sandbox.ErrUnsupported }
+func (*guest) ExtractGit(
+	context.Context,
+	string,
+	io.Writer,
+) error {
+	return workload.ErrUnsupported
+}
 
 func (*guest) ExtractArchive(
 	context.Context,
 	int64,
 	io.Writer,
 ) error {
-	return sandbox.ErrUnsupported
+	return workload.ErrUnsupported
 }
 
 func (g *guest) Shutdown(ctx context.Context) error { return g.Kill(ctx) }

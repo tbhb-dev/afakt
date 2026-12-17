@@ -7,18 +7,18 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 repo_files()
 
 go_library(
-    name = "sandbox",
+    name = "workload",
     srcs = [
         "lease.go",
-        "sandbox.go",
+        "workload.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/domain/sandbox",
+    importpath = "go.tbhb.dev/afakt/internal/domain/workload",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
-    name = "sandbox_test",
+    name = "workload_test",
     srcs = ["lease_test.go"],
     visibility = ["//:__pkg__"],
-    deps = [":sandbox"],
+    deps = [":workload"],
 )

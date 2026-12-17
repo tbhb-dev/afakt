@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package sandboxtest
+package vmprovidertest
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -23,11 +23,11 @@ const (
 
 // Fixture supplies guest commands and a way to start and stop a test listener.
 type Fixture struct {
-	Driver port.SandboxDriver
-	Spec   sandbox.SandboxSpec
-	Echo   sandbox.Command                               // Copy stdin to stdout and exit 7.
-	Block  sandbox.Command                               // Wait for stdin.
-	Listen func(context.Context, port.Guest, bool) error // Toggle port 8080.
+	VMProvider port.VMProvider
+	Spec       workload.WorkloadSpec
+	Echo       workload.Command                              // Copy stdin to stdout and exit 7.
+	Block      workload.Command                              // Wait for stdin.
+	Listen     func(context.Context, port.Guest, bool) error // Toggle port 8080.
 }
 
 func check(t *testing.T, err error) {
@@ -52,7 +52,7 @@ func Run(t *testing.T, fixture Fixture) {
 func runGuest(ctx context.Context, t *testing.T, fixture Fixture, force bool) {
 	t.Helper()
 
-	guest, err := fixture.Driver.Launch(ctx, fixture.Spec)
+	guest, err := fixture.VMProvider.Launch(ctx, fixture.Spec)
 	if err != nil || guest == nil {
 		t.Errorf("missing guest: %v", err)
 
@@ -91,12 +91,12 @@ func checkStopped(
 	ctx context.Context,
 	t *testing.T,
 	guest port.Guest,
-	events <-chan sandbox.PortEvent,
+	events <-chan workload.PortEvent,
 ) {
 	t.Helper()
 	check(t, ctx.Err())
 
-	if !errors.Is(guest.Health(ctx), sandbox.ErrStopped) {
+	if !errors.Is(guest.Health(ctx), workload.ErrStopped) {
 		t.Fatal("guest still healthy")
 	}
 
@@ -146,7 +146,7 @@ func checkExec(ctx context.Context, t *testing.T, fixture Fixture, guest port.Gu
 
 	_, err = io.WriteString(proc.Stdin(), "stream\n")
 	check(t, err)
-	check(t, proc.Signal(sandbox.Kill))
+	check(t, proc.Signal(workload.Kill))
 	checkExit(t, proc)
 }
 
@@ -155,7 +155,7 @@ func checkPorts(
 	t *testing.T,
 	fixture Fixture,
 	guest port.Guest,
-) <-chan sandbox.PortEvent {
+) <-chan workload.PortEvent {
 	t.Helper()
 
 	events, err := guest.WatchPorts(ctx)
@@ -163,11 +163,11 @@ func checkPorts(
 		t.Fatal(err)
 	}
 
-	for _, want := range []sandbox.PortEvent{
-		sandbox.PortListening{Port: listenerPort},
-		sandbox.PortClosed{Port: listenerPort},
+	for _, want := range []workload.PortEvent{
+		workload.PortListening{Port: listenerPort},
+		workload.PortClosed{Port: listenerPort},
 	} {
-		_, listen := want.(sandbox.PortListening)
+		_, listen := want.(workload.PortListening)
 		check(t, fixture.Listen(ctx, guest, listen))
 
 		select {

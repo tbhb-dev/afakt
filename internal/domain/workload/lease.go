@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package sandbox
+package workload
 
-// Lease tracks the lifetime of one sandbox.
+// Lease tracks the lifetime of one workload.
 type Lease struct {
 	Generation uint64
 	ID         string

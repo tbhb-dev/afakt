@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package sandboxtest
+package vmprovidertest
 
 import (
 	"context"
@@ -12,23 +12,23 @@ import (
 	"os/exec"
 	"syscall"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 var _ error = (*exec.ExitError)(nil)
 
-// NewProcessDriver runs trusted test commands directly on the host without isolation.
-func NewProcessDriver() *Driver {
-	return &Driver{Events: make(chan sandbox.PortEvent, eventBuffer), start: startHost}
+// NewProcessVMProvider runs trusted test commands directly on the host without isolation.
+func NewProcessVMProvider() *VMProvider {
+	return &VMProvider{Events: make(chan workload.PortEvent, eventBuffer), start: startHost}
 }
 
 func startHost(
 	ctx context.Context,
-	command sandbox.Command,
+	command workload.Command,
 	out, stderr io.Writer,
 ) (*process, error) {
 	if len(command.Args) == 0 {
-		return nil, sandbox.ErrUnsupported
+		return nil, workload.ErrUnsupported
 	}
 	//nolint:gosec // Only test fixtures supply host commands.
 	cmd := exec.CommandContext(ctx, command.Args[0], command.Args[1:]...)
@@ -48,20 +48,20 @@ func startHost(
 	}
 
 	proc := &process{
-		exit:  sandbox.Exit{Code: 0},
+		exit:  workload.Exit{Code: 0},
 		err:   nil,
 		input: input,
 		done:  make(chan struct{}),
-		signal: func(s sandbox.Signal) error {
+		signal: func(s workload.Signal) error {
 			switch s {
-			case sandbox.Kill:
+			case workload.Kill:
 				return cmd.Process.Kill()
-			case sandbox.Terminate:
+			case workload.Terminate:
 				return cmd.Process.Signal(syscall.SIGTERM)
-			case sandbox.Interrupt:
+			case workload.Interrupt:
 				return cmd.Process.Signal(os.Interrupt)
 			default:
-				return sandbox.ErrUnsupported
+				return workload.ErrUnsupported
 			}
 		},
 	}

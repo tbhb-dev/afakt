@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package sandbox models guest resources, leases and execution.
-package sandbox
+// Package workload models guest resources, leases and execution.
+package workload
 
 import "time"
 
-// Sandbox binds a guest specification to its lease.
-type Sandbox struct {
+// Workload binds a guest specification to its lease.
+type Workload struct {
 	ID    string
-	Spec  SandboxSpec
+	Spec  WorkloadSpec
 	Lease Lease
 }
 
-// SandboxSpec describes the requested guest and lease limits.
-type SandboxSpec struct { //nolint:revive // SandboxSpec is the shared domain term.
+// WorkloadSpec describes the requested guest and lease limits.
+type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain term.
 	ImageRef         string
 	Workspace        *Workspace // nil requests a blank disk.
 	Resources        Resources
@@ -99,14 +99,14 @@ const (
 	Kill      Signal = "KILL"
 )
 
-// Error is a comparable driver failure.
+// Error is a comparable provider failure.
 type Error string
 
 func (e Error) Error() string { return string(e) }
 
-// Driver errors.
+// VMProvider errors.
 const (
-	ErrStopped         Error = "sandbox stopped"
+	ErrStopped         Error = "workload stopped"
 	ErrArchiveTooLarge Error = "archive exceeds byte limit"
-	ErrUnsupported     Error = "unsupported sandbox operation"
+	ErrUnsupported     Error = "unsupported workload operation"
 )

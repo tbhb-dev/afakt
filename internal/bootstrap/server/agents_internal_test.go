@@ -13,11 +13,11 @@ import (
 
 	"go.temporal.io/sdk/worker"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/sandbox/sandboxtest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/llm"
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -26,19 +26,19 @@ type guestFixture struct{ released atomic.Int32 }
 
 func (g *guestFixture) RecordLease(
 	_ context.Context,
-	_ sandbox.Lease,
-	action sandbox.Action,
+	_ workload.Lease,
+	action workload.Action,
 ) error {
-	if action == sandbox.Release {
+	if action == workload.Release {
 		g.released.Add(1)
 	}
 
 	return nil
 }
 
-func (*guestFixture) Prepare(_ execution.LaunchSpec) sandbox.Command { return command("true") }
-func (*guestFixture) Collect(_ execution.LaunchSpec) sandbox.Command { return command("true") }
-func (*guestFixture) Harness(spec execution.LaunchSpec) sandbox.Command {
+func (*guestFixture) Prepare(_ execution.LaunchSpec) workload.Command { return command("true") }
+func (*guestFixture) Collect(_ execution.LaunchSpec) workload.Command { return command("true") }
+func (*guestFixture) Harness(spec execution.LaunchSpec) workload.Command {
 	if spec.Harness == "slow" {
 		return command("sleep", "60")
 	}
@@ -46,8 +46,8 @@ func (*guestFixture) Harness(spec execution.LaunchSpec) sandbox.Command {
 	return command("echo", "done")
 }
 
-func command(args ...string) sandbox.Command {
-	var cmd sandbox.Command
+func command(args ...string) workload.Command {
+	var cmd workload.Command
 
 	cmd.Args = args
 
@@ -78,10 +78,10 @@ func TestAgents(t *testing.T) {
 	registerAgents(
 		srv,
 		&activities.Agents{
-			Store:    store,
-			Driver:   sandboxtest.NewProcessDriver(),
-			Commands: guest,
-			Leases:   guest,
+			Store:      store,
+			VMProvider: vmprovidertest.NewProcessVMProvider(),
+			Commands:   guest,
+			Leases:     guest,
 		},
 	)
 

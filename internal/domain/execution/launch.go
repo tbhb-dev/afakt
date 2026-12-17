@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // LaunchRequest records the caller's intent.
@@ -25,7 +25,7 @@ type LaunchSpec struct {
 	ContextFiles                                   []ContextFile
 	Outputs                                        []string
 	Image                                          string
-	Resources                                      sandbox.Resources
+	Resources                                      workload.Resources
 	Timeout                                        time.Duration
 	Predecessor                                    string
 }

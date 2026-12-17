@@ -7,28 +7,28 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 repo_files()
 
 go_library(
-    name = "sandboxtest",
+    name = "vmprovidertest",
     testonly = True,
     srcs = [
         "contract.go",
-        "driver.go",
         "process.go",
+        "vmprovider.go",
     ],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/sandbox/sandboxtest",
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/port",
-        "//internal/domain/sandbox",
+        "//internal/domain/workload",
     ],
 )
 
 go_test(
-    name = "sandboxtest_test",
+    name = "vmprovidertest_test",
     srcs = ["contract_test.go"],
     visibility = ["//:__pkg__"],
     deps = [
-        ":sandboxtest",
+        ":vmprovidertest",
         "//internal/domain/port",
-        "//internal/domain/sandbox",
+        "//internal/domain/workload",
     ],
 )

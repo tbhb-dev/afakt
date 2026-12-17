@@ -16,32 +16,36 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/sandbox/sandboxtest"
-	app "go.tbhb.dev/afakt/internal/app/sandbox"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 type fixture struct {
 	port.Guest
 
-	states []sandbox.State
-	action sandbox.Action
+	states []workload.State
+	action workload.Action
 	failed bool
 	ref    string
 	tty    bool
 }
 
-func (f *fixture) RecordLease(_ context.Context, lease sandbox.Lease, action sandbox.Action) error {
+func (f *fixture) RecordLease(
+	_ context.Context,
+	lease workload.Lease,
+	action workload.Action,
+) error {
 	f.states = append(f.states, lease.State)
 	f.action = action
 
 	return nil
 }
 
-//nolint:ireturn // Driver contract.
-func (f *fixture) Launch(ctx context.Context, spec sandbox.SandboxSpec) (port.Guest, error) {
-	guest, err := sandboxtest.NewFake(0).Launch(ctx, spec)
+//nolint:ireturn // VMProvider contract.
+func (f *fixture) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
+	guest, err := vmprovidertest.NewFake(0).Launch(ctx, spec)
 	f.Guest = guest
 
 	return f, errors.Join(err)
@@ -49,7 +53,7 @@ func (f *fixture) Launch(ctx context.Context, spec sandbox.SandboxSpec) (port.Gu
 
 func (f *fixture) Health(ctx context.Context) error {
 	if f.failed {
-		return sandbox.ErrStopped
+		return workload.ErrStopped
 	}
 
 	return errors.Join(f.Guest.Health(ctx))
@@ -58,7 +62,7 @@ func (f *fixture) Health(ctx context.Context) error {
 //nolint:ireturn // Guest contract.
 func (f *fixture) Start(
 	ctx context.Context,
-	cmd sandbox.Command,
+	cmd workload.Command,
 	out, stderr io.Writer,
 ) (port.Process, error) {
 	f.tty = cmd.TTY
@@ -87,7 +91,7 @@ func (f *fixture) PushWIP(_ context.Context, _ port.Guest, ref string) error {
 
 func (*fixture) ExtractArchive(_ context.Context, limit int64, dst io.Writer) error {
 	if limit < 1 {
-		return sandbox.ErrArchiveTooLarge
+		return workload.ErrArchiveTooLarge
 	}
 
 	_, err := fmt.Fprint(dst, "x")
@@ -103,21 +107,21 @@ func check(t *testing.T, err error) {
 	}
 }
 
-func (f *fixture) ended(t *testing.T, action sandbox.Action) {
+func (f *fixture) ended(t *testing.T, action workload.Action) {
 	t.Helper()
 
-	expected := []sandbox.State{sandbox.Requested, sandbox.Provisioning}
-	if action != sandbox.BootFailed {
-		expected = append(expected, sandbox.Running)
+	expected := []workload.State{workload.Requested, workload.Provisioning}
+	if action != workload.BootFailed {
+		expected = append(expected, workload.Running)
 	}
 
 	if f.ref != "" {
-		expected = append(expected, sandbox.Checkpointing)
+		expected = append(expected, workload.Checkpointing)
 	}
 
-	expected = append(expected, sandbox.Terminated)
+	expected = append(expected, workload.Terminated)
 	if !slices.Equal(f.states, expected) || f.action != action ||
-		!errors.Is(f.Guest.Health(t.Context()), sandbox.ErrStopped) {
+		!errors.Is(f.Guest.Health(t.Context()), workload.ErrStopped) {
 		t.Fatalf("states %v, action %v, expected %v and cleanup", f.states, f.action, action)
 	}
 }
@@ -151,11 +155,11 @@ func lifecycle(t *testing.T, name string) {
 
 	session, err := app.Create(ctx, &fake, &fake, "lease", 1, spec, limits)
 	if name == bootFailure {
-		if !errors.Is(err, sandbox.ErrStopped) {
+		if !errors.Is(err, workload.ErrStopped) {
 			t.Fatal(err)
 		}
 
-		fake.ended(t, sandbox.BootFailed)
+		fake.ended(t, workload.BootFailed)
 
 		return
 	}
@@ -172,7 +176,7 @@ func lifecycle(t *testing.T, name string) {
 func exercise(t *testing.T, name string, session *app.Session, fake *fixture) {
 	t.Helper()
 	ctx := t.Context()
-	action := sandbox.Expire
+	action := workload.Expire
 
 	switch name {
 	case hardExpiry:
@@ -188,20 +192,20 @@ func exercise(t *testing.T, name string, session *app.Session, fake *fixture) {
 	case "crash":
 		fake.failed = true
 
-		if !errors.Is(session.Check(ctx), sandbox.ErrStopped) {
+		if !errors.Is(session.Check(ctx), workload.ErrStopped) {
 			t.Fatal("missed crash")
 		}
 
-		action = sandbox.Crash
+		action = workload.Crash
 	case "revoke":
 		check(t, session.Revoke(ctx))
-		action = sandbox.Revoke
+		action = workload.Revoke
 	case "unlimited":
 		time.Sleep(365 * 24 * time.Hour)
 		check(t, session.Check(ctx))
 		check(t, session.Terminate(ctx))
 
-		action = sandbox.Release
+		action = workload.Release
 	}
 
 	check(t, session.Wait())
@@ -214,7 +218,7 @@ func TestCheckpoint(t *testing.T) {
 	for _, limit := range []int64{0, 1} {
 		var (
 			fake   fixture
-			spec   sandbox.SandboxSpec
+			spec   workload.WorkloadSpec
 			limits app.Limits
 		)
 
@@ -238,7 +242,7 @@ func TestCheckpoint(t *testing.T) {
 		var archive bytes.Buffer
 
 		err = session.Checkpoint(ctx, &fake, "refs/wip/test", &archive, limit)
-		if limit == 0 && !errors.Is(err, sandbox.ErrArchiveTooLarge) {
+		if limit == 0 && !errors.Is(err, workload.ErrArchiveTooLarge) {
 			t.Fatal(err)
 		}
 
@@ -250,7 +254,7 @@ func TestCheckpoint(t *testing.T) {
 			t.Fatal(fake.ref)
 		}
 
-		fake.ended(t, sandbox.Release)
+		fake.ended(t, workload.Release)
 	}
 }
 
@@ -259,9 +263,9 @@ func TestExec(t *testing.T) {
 
 	var (
 		fake   fixture
-		spec   sandbox.SandboxSpec
+		spec   workload.WorkloadSpec
 		limits app.Limits
-		cmd    sandbox.Command
+		cmd    workload.Command
 	)
 
 	ctx := t.Context()
@@ -300,7 +304,7 @@ func TestExec(t *testing.T) {
 	_, err = stream.Input.Write([]byte("!"))
 	check(t, err)
 
-	check(t, session.Signal("cmd", sandbox.Interrupt))
+	check(t, session.Signal("cmd", workload.Interrupt))
 
 	_, err = stream.Wait()
 	check(t, err)
@@ -317,7 +321,7 @@ func proxy(t *testing.T) *app.Session {
 
 	var (
 		fake fixture
-		spec sandbox.SandboxSpec
+		spec workload.WorkloadSpec
 	)
 
 	limits := app.Limits{
@@ -335,7 +339,7 @@ func proxy(t *testing.T) *app.Session {
 		return nil
 	}
 
-	session.Observe(sandbox.PortListening{Port: 80})
+	session.Observe(workload.PortListening{Port: 80})
 
 	_, err = session.Open(t.Context(), 80, false)
 	if err == nil {
@@ -357,7 +361,7 @@ func TestFlood(t *testing.T) {
 
 	ctx := t.Context()
 
-	var cmd sandbox.Command
+	var cmd workload.Command
 
 	stream, err := session.Start(ctx, "shell", cmd, io.Discard, io.Discard)
 	if err != nil || stream == nil {
@@ -395,7 +399,7 @@ func TestFlood(t *testing.T) {
 	check(t, err)
 
 	_, err = interactive.Write([]byte("x"))
-	if err == nil || session.Signal("shell", sandbox.Kill) == nil {
+	if err == nil || session.Signal("shell", workload.Kill) == nil {
 		t.Fatal("resources survived revoke")
 	}
 }
@@ -446,9 +450,9 @@ func TestRateAndIdle(t *testing.T) {
 	})
 }
 
-func timeouts(name string) (sandbox.SandboxSpec, app.Limits) {
+func timeouts(name string) (workload.WorkloadSpec, app.Limits) {
 	var (
-		spec   sandbox.SandboxSpec
+		spec   workload.WorkloadSpec
 		limits app.Limits
 	)
 
@@ -509,7 +513,7 @@ func TestStreamActivity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var (
 			fake fixture
-			cmd  sandbox.Command
+			cmd  workload.Command
 		)
 
 		spec, limits := timeouts(idleExpiry)
@@ -542,6 +546,6 @@ func TestStreamActivity(t *testing.T) {
 		_, err = stream.Wait()
 		check(t, err)
 
-		fake.ended(t, sandbox.Expire)
+		fake.ended(t, workload.Expire)
 	})
 }

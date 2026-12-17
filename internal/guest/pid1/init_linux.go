@@ -19,7 +19,7 @@ import (
 	"github.com/mdlayher/vsock"
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 	"go.tbhb.dev/afakt/internal/guest/runtime"
 	"go.tbhb.dev/afakt/internal/guest/tun"
@@ -130,7 +130,7 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 
 		return nil
 	default:
-		return sandbox.ErrUnsupported
+		return workload.ErrUnsupported
 	}
 }
 
@@ -170,12 +170,12 @@ func (supervisor *guest) configure(req rpc.Request) error {
 
 func extract(conn net.Conn, req rpc.Request) error {
 	if req.Limit <= 0 || req.Limit > maxArchive {
-		return sandbox.ErrArchiveTooLarge
+		return workload.ErrArchiveTooLarge
 	}
 
 	buf, err := workspace.Extract(req.Ref, req.Limit)
-	if errors.Is(err, sandbox.ErrArchiveTooLarge) {
-		return sandbox.ErrArchiveTooLarge
+	if errors.Is(err, workload.ErrArchiveTooLarge) {
+		return workload.ErrArchiveTooLarge
 	}
 
 	if err != nil {
@@ -235,7 +235,7 @@ func boot() error {
 		return fmt.Errorf("guest setup: %w", err)
 	}
 
-	err = tun.Setup(sandbox.EgressMode(os.Args[1]))
+	err = tun.Setup(workload.EgressMode(os.Args[1]))
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}

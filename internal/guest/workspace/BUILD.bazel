@@ -14,5 +14,5 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/workspace",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/sandbox"],
+    deps = ["//internal/domain/workload"],
 )

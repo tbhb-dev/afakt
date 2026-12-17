@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package sandbox manages a guest and its generation-scoped operations.
-package sandbox
+// Package workload manages a guest and its generation-scoped operations.
+package workload
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/sandbox"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Limits sets holder and proxy limits per lease. Zero heartbeat disables reaping on silence.
@@ -25,7 +25,7 @@ type Limits struct {
 // Session owns one generation. A replacement gets a new Session.
 type Session struct {
 	mu                 sync.Mutex
-	lease              sandbox.Lease
+	lease              workload.Lease
 	store              port.LeaseStore
 	guest              port.Guest
 	limits             Limits
@@ -35,7 +35,7 @@ type Session struct {
 	hard, idle, orphan time.Time
 	idleTimeout        time.Duration
 	processes          map[string]port.Process
-	ports              map[uint16]sandbox.ExposedPort
+	ports              map[uint16]workload.ExposedPort
 	forwards           map[*Forward]bool
 	opens              []time.Time
 	pending            int
@@ -47,11 +47,11 @@ type Session struct {
 // The caller supplies a fresh generation for each reuse of an ID.
 func Create(
 	ctx context.Context,
-	driver port.SandboxDriver,
+	provider port.VMProvider,
 	store port.LeaseStore,
 	leaseID string,
 	generation uint64,
-	spec sandbox.SandboxSpec,
+	spec workload.WorkloadSpec,
 	limits Limits,
 ) (*Session, error) {
 	life, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -66,7 +66,7 @@ func Create(
 		opens:       nil,
 		pending:     0,
 		result:      nil,
-		lease:       sandbox.Lease{ID: leaseID, Generation: generation, State: sandbox.Requested},
+		lease:       workload.Lease{ID: leaseID, Generation: generation, State: workload.Requested},
 		store:       store,
 		limits:      limits,
 		cancel:      cancel,
@@ -74,7 +74,7 @@ func Create(
 		finished:    make(chan struct{}),
 		idleTimeout: spec.IdleTimeout,
 		processes:   make(map[string]port.Process),
-		ports:       make(map[uint16]sandbox.ExposedPort),
+		ports:       make(map[uint16]workload.ExposedPort),
 		forwards:    make(map[*Forward]bool),
 	}
 	session.configure(spec)
@@ -86,13 +86,13 @@ func Create(
 		return nil, fmt.Errorf("request: %w", err)
 	}
 
-	err = session.transition(ctx, sandbox.Provision)
+	err = session.transition(ctx, workload.Provision)
 	if err == nil {
-		err = session.boot(ctx, driver, spec)
+		err = session.boot(ctx, provider, spec)
 	}
 
 	if err != nil {
-		return nil, errors.Join(err, session.end(context.WithoutCancel(ctx), sandbox.BootFailed))
+		return nil, errors.Join(err, session.end(context.WithoutCancel(ctx), workload.BootFailed))
 	}
 
 	session.mu.Lock()
@@ -112,16 +112,16 @@ func (s *Session) Wait() error {
 }
 
 // Terminate releases the guest.
-func (s *Session) Terminate(ctx context.Context) error { return s.end(ctx, sandbox.Release) }
+func (s *Session) Terminate(ctx context.Context) error { return s.end(ctx, workload.Release) }
 
 // Revoke forcibly withdraws the lease.
-func (s *Session) Revoke(ctx context.Context) error { return s.end(ctx, sandbox.Revoke) }
+func (s *Session) Revoke(ctx context.Context) error { return s.end(ctx, workload.Revoke) }
 
 // Check probes for crashes. Caller cancellation is not a crash.
 func (s *Session) Check(ctx context.Context) error {
 	err := s.guest.Health(ctx)
 	if err != nil && ctx.Err() == nil {
-		return errors.Join(err, s.end(ctx, sandbox.Crash))
+		return errors.Join(err, s.end(ctx, workload.Crash))
 	}
 
 	return errors.Join(err)
@@ -129,8 +129,8 @@ func (s *Session) Check(ctx context.Context) error {
 
 func (s *Session) boot(
 	ctx context.Context,
-	driver port.SandboxDriver,
-	spec sandbox.SandboxSpec,
+	provider port.VMProvider,
+	spec workload.WorkloadSpec,
 ) error {
 	if !s.hard.IsZero() {
 		child, cancel := context.WithDeadline(ctx, s.hard)
@@ -139,7 +139,7 @@ func (s *Session) boot(
 		ctx = child
 	}
 
-	guest, err := driver.Launch(ctx, spec)
+	guest, err := provider.Launch(ctx, spec)
 	s.guest = guest
 
 	if err != nil {
@@ -151,17 +151,17 @@ func (s *Session) boot(
 		return fmt.Errorf("boot: %w", err)
 	}
 
-	return s.transition(ctx, sandbox.Booted)
+	return s.transition(ctx, workload.Booted)
 }
 
-func (s *Session) transition(ctx context.Context, action sandbox.Action) error {
+func (s *Session) transition(ctx context.Context, action workload.Action) error {
 	next, err := s.lease.Transition(action)
 	if err != nil {
 		return fmt.Errorf("lease: %w", err)
 	}
 
 	err = s.store.RecordLease(ctx, next, action)
-	if err == nil || action != sandbox.Booted {
+	if err == nil || action != workload.Booted {
 		s.lease = next
 	}
 
@@ -172,9 +172,9 @@ func (s *Session) transition(ctx context.Context, action sandbox.Action) error {
 	return nil
 }
 
-func (s *Session) end(ctx context.Context, action sandbox.Action) error {
+func (s *Session) end(ctx context.Context, action workload.Action) error {
 	s.mu.Lock()
-	if s.lease.State == sandbox.Terminated {
+	if s.lease.State == workload.Terminated {
 		s.mu.Unlock()
 
 		return s.Wait()
@@ -184,7 +184,7 @@ func (s *Session) end(ctx context.Context, action sandbox.Action) error {
 }
 
 // finish consumes the lock so expiry and renewal cannot race.
-func (s *Session) finish(ctx context.Context, action sandbox.Action) error {
+func (s *Session) finish(ctx context.Context, action workload.Action) error {
 	if s.timer != nil {
 		s.timer.Stop()
 	}
@@ -204,11 +204,11 @@ func (s *Session) finish(ctx context.Context, action sandbox.Action) error {
 	}
 
 	if s.guest != nil {
-		if action == sandbox.Release {
+		if action == workload.Release {
 			err = errors.Join(err, s.guest.Shutdown(ctx))
 		}
 
-		if action != sandbox.Release || err != nil {
+		if action != workload.Release || err != nil {
 			err = errors.Join(err, s.guest.Kill(cleanup))
 		}
 	}
@@ -220,12 +220,12 @@ func (s *Session) finish(ctx context.Context, action sandbox.Action) error {
 	return err
 }
 
-func (s *Session) configure(spec sandbox.SandboxSpec) {
+func (s *Session) configure(spec workload.WorkloadSpec) {
 	if spec.TTL > 0 {
 		s.hard = time.Now().Add(spec.TTL)
 	}
 
 	for _, p := range spec.DeclaredPorts {
-		s.ports[p] = sandbox.ExposedPort{Port: p, Authorized: false, Source: sandbox.Declared}
+		s.ports[p] = workload.ExposedPort{Port: p, Authorized: false, Source: workload.Declared}
 	}
 }

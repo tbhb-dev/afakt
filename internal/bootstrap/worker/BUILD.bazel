@@ -27,12 +27,12 @@ go_library(
 
 go_test(
     name = "worker_test",
-    srcs = ["sandbox_test.go"],
+    srcs = ["workload_test.go"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/adapter/outbound/sandbox/sandboxtest",
-        "//internal/app/sandbox",
+        "//internal/adapter/outbound/vmprovider/vmprovidertest",
+        "//internal/app/workload",
         "//internal/domain/port",
-        "//internal/domain/sandbox",
+        "//internal/domain/workload",
     ],
 )

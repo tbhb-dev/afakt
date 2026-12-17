@@ -34,8 +34,8 @@ components:
   out_oci: {in: internal/adapter/outbound/oci/**}
   out_cedar: {in: internal/adapter/outbound/cedar/**}
   out_egress: {in: internal/adapter/outbound/egress/**}
-  out_sandboxtest: {in: internal/adapter/outbound/sandbox/sandboxtest}
-  out_sandbox: {in: internal/adapter/outbound/sandbox/**}
+  out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
+  out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_cow: {in: internal/adapter/outbound/cow/**}
   out_netstack: {in: internal/adapter/outbound/netstack/**}
   out_git: {in: internal/adapter/outbound/git/**}
@@ -107,8 +107,8 @@ deps:
   out_oci: {mayDependOn: [out_oci, s_errs, domain, s_files], canUse: [oci_registry]}
   out_cedar: {mayDependOn: [s_errs, domain], canUse: [cedar]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn, s_tlsutil, s_telemetry]}
-  out_sandboxtest: {mayDependOn: [domain, out_sandboxtest]}
-  out_sandbox: {mayDependOn: [out_sandbox, s_errs, domain, s_process, s_muxconn], canUse: [hcsshim, vsock, xsys]}
+  out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
+  out_vmprovider: {mayDependOn: [out_vmprovider, s_errs, domain, s_process, s_muxconn], canUse: [hcsshim, vsock, xsys]}
   out_cow: {mayDependOn: [s_errs, domain], canUse: [xsys]}
   out_netstack: {mayDependOn: [s_errs, domain, s_muxconn], canUse: [gvisor, yamux]}
   out_git: {mayDependOn: [s_errs, domain, s_muxconn, s_process]}
@@ -133,12 +133,12 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp,
-                  out_sandboxtest, out_temporalserver, out_sqlite, out_postgres, out_secretstore, out_llmauth, out_acp,
-                  out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
+                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_secretstore, out_llmauth,
+                  out_acp, out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
                   s_telemetry, s_tlsutil]
     canUse: [temporal_sdk]
   boot_worker:
-    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_sandbox, out_cow, out_netstack,
+    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_cow, out_netstack,
                   out_git, out_oci,
                   s_telemetry, s_process, s_muxconn]
     canUse: [temporal_sdk]

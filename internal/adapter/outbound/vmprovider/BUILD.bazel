@@ -7,8 +7,8 @@ load("@rules_go//go:def.bzl", "go_library")
 repo_files()
 
 go_library(
-    name = "sandbox",
+    name = "vmprovider",
     srcs = ["doc.go"],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/sandbox",
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider",
     visibility = ["//:__subpackages__"],
 )

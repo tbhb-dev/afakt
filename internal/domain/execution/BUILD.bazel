@@ -14,7 +14,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/execution",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/sandbox"],
+    deps = ["//internal/domain/workload"],
 )
 
 go_test(
