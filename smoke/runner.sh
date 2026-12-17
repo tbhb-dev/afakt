@@ -37,6 +37,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Zig builds its wrapper during repository resolution, inside the outer sandbox.
+export HERMETIC_CC_TOOLCHAIN_CACHE_PREFIX="$work/zig-cache"
+
 mkdir "$work/tree"
 cp -RL "$mirror/rules" "$work/tree/rules"
 # The mirror renames BUILD files, which would make packages of its directories.
