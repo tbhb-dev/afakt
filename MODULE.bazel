@@ -181,4 +181,10 @@ go_deps.module(
     sum = "h1:ZoZmFkcuQ289xJilBm9Ck3W+/okrhXc4LUpbtKFQE4k=",
     version = "v0.0.0-20260908205506-85c1c2202aba",
 )
+go_deps.module(
+    indirect = True,
+    path = "github.com/klauspost/compress",
+    sum = "h1:a3C1ke2ohxFymNlb2HWAHjDeKCI90scRskErZkR0ezA=",
+    version = "v1.20.0",
+)
 use_repo(go_deps, "com_fillmore_labs_errortype", "org_uber_go_nilaway")

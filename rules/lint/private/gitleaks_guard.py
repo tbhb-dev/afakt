@@ -20,7 +20,9 @@ def is_own_repo(root: Path) -> bool:
     module = root / "MODULE.bazel"
     return bool(
         module.exists()
-        and re.search(r"module\(\s*name\s*=\s*[\"']afakt_rules[\"']", module.read_text())
+        and re.search(
+            r"module\(\s*name\s*=\s*[\"']afakt_rules[\"']", module.read_text()
+        )
     )
 
 

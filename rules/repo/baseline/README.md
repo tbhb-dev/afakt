@@ -78,5 +78,4 @@ temporal_dev_server_test(
 
 Bazel fetches the Temporal archive for the target platform. The launcher starts a fresh server for each invocation and stops it when the command exits or times out. Renovate updates all four archives together in the shared tool pins.
 
-
-`//repo/tests:manifest_test` validates this manifest, its source files, keys, kinds, placeholders, and destination uniqueness. It also tests invalid manifests and both schemas. Consumer checks C1 to C5, C7, and C8 belong to later changes.
+`//repo/tests:manifest_test` validates this manifest, its source files, keys, kinds, placeholders, and destination uniqueness. It also tests invalid manifests and both schemas.

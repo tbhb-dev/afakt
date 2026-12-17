@@ -19,15 +19,15 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | repo | `@afakt_rules//repo:defs.bzl` | `repo_files`, `repo_layout_test` |
 | runtime | `@afakt_rules//runtime:defs.bzl` | the pinned Python runtime (python-build-standalone and uv) that the Python-based checks share |
 | testing | `@afakt_rules//testing:defs.bzl` | `expect_failure_test` |
-| [Astro](astro/README.md) | `@afakt_rules_astro//:defs.bzl` | Build static sites with `astro_build`, run diagnostics with `astro_check_test` and preview with `astro_dev`. |
-| [D2](diagrams/d2/README.md) | `@afakt_rules_d2//:defs.bzl` | Use `d2_diagrams` to render SVG and PNG files and check them against the committed images and digests. |
-| [Structurizr](diagrams/structurizr/README.md) | `@afakt_rules_structurizr//:defs.bzl` | Export workspaces and check committed diagrams with `structurizr_workspace`. |
-| [Go](go/README.md) | `@afakt_rules_go//:defs.bzl` | Use `go_mod_tidy_test` for module consistency, `go_mod_scan_test` for dependency checks and `govulncheck_test` for reachable vulnerabilities. |
-| [Playwright](playwright/README.md) | `@afakt_rules_playwright//:defs.bzl` | Use `@afakt_rules_playwright//:chromium` for the pinned headless shell. |
-| [Python](python/README.md) | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
-| [Storybook](storybook/README.md) | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
-| [Design tokens](tokens/README.md) | `@afakt_rules_tokens//:defs.bzl` | Validate DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
-| [TypeScript](typescript/README.md) | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. |
+| Astro | `@afakt_rules_astro//:defs.bzl` | Build static sites with `astro_build`, run diagnostics with `astro_check_test` and preview with `astro_dev`. |
+| D2 | `@afakt_rules_d2//:defs.bzl` | Use `d2_diagrams` to render SVG and PNG files and check them against the committed images and digests. |
+| Structurizr | `@afakt_rules_structurizr//:defs.bzl` | Export workspaces and check committed diagrams with `structurizr_workspace`. |
+| Go | `@afakt_rules_go//:defs.bzl` | Use `go_mod_tidy_test` for module consistency, `go_mod_scan_test` for dependency checks and `govulncheck_test` for reachable vulnerabilities. |
+| Playwright | `@afakt_rules_playwright//:defs.bzl` | Use `@afakt_rules_playwright//:chromium` for the pinned headless shell. |
+| Python | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
+| Storybook | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
+| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Validate DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
+| TypeScript | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. |
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).
 
