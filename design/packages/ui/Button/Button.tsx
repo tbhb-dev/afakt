@@ -13,7 +13,7 @@ export const Button = React.forwardRef<
     <span className="reticle">
       <Control
         ref={ref}
-        className={'btn tbhbdev-label ' + className}
+        className={'btn afakt-label ' + className}
         data-primary={primary}
         {...props}
       >

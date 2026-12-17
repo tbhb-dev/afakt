@@ -1,19 +1,19 @@
 .shade {
   position: fixed;
   inset: 0;
-  background: color-mix(in srgb, var(--tbhbdev-canvas) 80%, transparent);
+  background: color-mix(in srgb, var(--afakt-canvas) 80%, transparent);
 }
 .dialog {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(var(--tbhbdev-width-pane), 90vw);
-  padding: var(--tbhbdev-space-24);
-  background: var(--tbhbdev-panel);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  clip-path: var(--tbhbdev-clip-panel);
+  width: min(var(--afakt-width-pane), 90vw);
+  padding: var(--afakt-space-24);
+  background: var(--afakt-panel);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  clip-path: var(--afakt-clip-panel);
 }
 .dialog .btn {
-  margin-top: var(--tbhbdev-space-12);
+  margin-top: var(--afakt-space-12);
 }

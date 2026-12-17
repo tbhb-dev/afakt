@@ -33,7 +33,7 @@ function messageParts(message: string, query: string) {
     const from = Math.max(0, start - offset)
     const to = start < 0 ? 0 : Math.max(0, start + query.length - offset)
     offset += part.length
-    return <span key={i} style={{ color: `var(--tbhbdev-${color})` }}>
+    return <span key={i} style={{ color: `var(--afakt-${color})` }}>
       {part.slice(0, from)}{to > from && from < part.length && <mark>{part.slice(from, to)}</mark>}{part.slice(Math.max(from, to))}
     </span>
   })
@@ -58,7 +58,7 @@ function LogRows({ lines, initialSearch, initialFollow }: Required<Pick<Props, '
   const firstError = useMemo(() => lines.findIndex(line => line.error), [lines])
   const [estimate] = useState(() => {
     const root = getComputedStyle(document.documentElement)
-    return parseFloat(root.getPropertyValue('--tbhbdev-space-32')) * parseFloat(root.fontSize)
+    return parseFloat(root.getPropertyValue('--afakt-space-32')) * parseFloat(root.fontSize)
   })
   const list = useVirtualizer({
     count: lines.length, getScrollElement: () => viewport.current,

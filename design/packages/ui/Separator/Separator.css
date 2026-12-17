@@ -1,8 +1,8 @@
 .rx-separator {
-  background: var(--tbhbdev-edge);
-  height: var(--tbhbdev-border-width-rule);
+  background: var(--afakt-edge);
+  height: var(--afakt-border-width-rule);
 }
 .rx-separator[data-orientation='vertical'] {
-  width: var(--tbhbdev-border-width-rule);
-  height: var(--tbhbdev-icon-medium);
+  width: var(--afakt-border-width-rule);
+  height: var(--afakt-icon-medium);
 }

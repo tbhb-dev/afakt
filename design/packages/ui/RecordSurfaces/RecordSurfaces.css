@@ -1,55 +1,55 @@
 .rs {
   display: grid;
-  gap: var(--tbhbdev-space-16);
-  padding: var(--tbhbdev-space-24);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  background: var(--tbhbdev-panel);
-  color: var(--tbhbdev-text);
-  clip-path: var(--tbhbdev-clip-panel);
+  gap: var(--afakt-space-16);
+  padding: var(--afakt-space-24);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  background: var(--afakt-panel);
+  color: var(--afakt-text);
+  clip-path: var(--afakt-clip-panel);
   overflow-wrap: anywhere;
-  font: var(--tbhbdev-text-body-medium);
+  font: var(--afakt-text-body-medium);
 }
 .rs :is(h1, h2, dl, dd) { margin: 0; }
-.rs h1 { font: var(--tbhbdev-text-title-small); }
-.rs h2 { font: var(--tbhbdev-text-heading-small); }
-.rs a { color: var(--tbhbdev-link); text-underline-offset: var(--tbhbdev-space-4); }
-.rs :is(code, time) { font: var(--tbhbdev-text-code-small); font-variant-numeric: tabular-nums; }
+.rs h1 { font: var(--afakt-text-title-small); }
+.rs h2 { font: var(--afakt-text-heading-small); }
+.rs a { color: var(--afakt-link); text-underline-offset: var(--afakt-space-4); }
+.rs :is(code, time) { font: var(--afakt-text-code-small); font-variant-numeric: tabular-nums; }
 .rs :is(dt, .rs-type, th[scope=col], td > span[aria-hidden]) {
-  font: var(--tbhbdev-text-label-small);
-  color: var(--tbhbdev-muted);
+  font: var(--afakt-text-label-small);
+  color: var(--afakt-muted);
 }
 .rs .rs-head {
   display: flex;
-  gap: var(--tbhbdev-space-8);
+  gap: var(--afakt-space-8);
   flex-wrap: wrap;
   align-items: baseline;
 }
-.rs-head > :first-child { flex: 1 1 var(--tbhbdev-width-label); }
+.rs-head > :first-child { flex: 1 1 var(--afakt-width-label); }
 .rs dl {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tbhbdev-width-label)), 1fr));
-  gap: var(--tbhbdev-space-12);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--afakt-width-label)), 1fr));
+  gap: var(--afakt-space-12);
 }
 .rs :is(section, dl) {
-  border-top: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
-  padding-top: var(--tbhbdev-space-12);
+  border-top: var(--afakt-border-width-rule) solid var(--afakt-line);
+  padding-top: var(--afakt-space-12);
 }
-.rs :is(dt, section h2) { margin-bottom: var(--tbhbdev-space-4); }
-.rs-update { color: var(--tbhbdev-muted); margin-top: var(--tbhbdev-space-8); }
+.rs :is(dt, section h2) { margin-bottom: var(--afakt-space-4); }
+.rs-update { color: var(--afakt-muted); margin-top: var(--afakt-space-8); }
 .rs[data-selected=true] {
-  background: var(--tbhbdev-selected);
+  background: var(--afakt-selected);
 }
 .rs table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .rs :is(th, td) {
   vertical-align: top;
   text-align: start;
   font: inherit;
-  padding: var(--tbhbdev-space-8);
+  padding: var(--afakt-space-8);
 }
-.rs th[scope=col] { border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line); }
+.rs th[scope=col] { border-bottom: var(--afakt-border-width-rule) solid var(--afakt-line); }
 .rs td > span[aria-hidden] { display: none; }
 @media (max-width: 59rem) {
-  .rs { padding: var(--tbhbdev-space-16); }
-  .rs thead { position: absolute; clip-path: inset(50%); width: var(--tbhbdev-border-width-rule); }
+  .rs { padding: var(--afakt-space-16); }
+  .rs thead { position: absolute; clip-path: inset(50%); width: var(--afakt-border-width-rule); }
   .rs :is(table, tbody, tr, th[scope=row], td, td > span[aria-hidden]) { display: block; }
 }

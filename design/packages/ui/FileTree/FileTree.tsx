@@ -183,7 +183,7 @@ function Rows({ files, selectedPath, onSelect, label = 'Files' }: FileTreeProps)
           aria-selected={file ? selected === file.path : undefined}
           aria-label={change ? `${name}, ${change.status}, ${change.added} added, ${change.deleted} deleted` : name}
           style={{ top: row.start,
-            paddingInlineStart: `min(28%, calc(${item.getItemMeta().level} * var(--tbhbdev-space-12)))` }}>
+            paddingInlineStart: `min(28%, calc(${item.getItemMeta().level} * var(--afakt-space-12)))` }}>
           <span aria-hidden>{file ? '' : open ? '▾' : '▸'}</span>
           <i aria-hidden style={{ mask: mask(icon) }} />
           <span className="record-id">{name}</span>

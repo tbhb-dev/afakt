@@ -1,14 +1,14 @@
 .rx-progress {
-  height: var(--tbhbdev-space-8);
-  width: var(--tbhbdev-width-label);
-  background: var(--tbhbdev-fill);
+  height: var(--afakt-space-8);
+  width: var(--afakt-width-label);
+  background: var(--afakt-fill);
   overflow: hidden;
-  clip-path: var(--tbhbdev-clip-control);
+  clip-path: var(--afakt-clip-control);
 }
 .rx-progress div {
   height: 100%;
-  background: var(--tbhbdev-watch);
+  background: var(--afakt-watch);
 }
 .rx-progress[data-state='complete'] div {
-  background: var(--tbhbdev-text);
+  background: var(--afakt-text);
 }

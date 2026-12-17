@@ -39,13 +39,13 @@ function createSyntax() {
   return createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
     themes: [{
-      name: 'tbhbdev', type: 'dark', fg: 'var(--tbhbdev-text)', bg: 'var(--tbhbdev-panel)',
+      name: 'afakt', type: 'dark', fg: 'var(--afakt-text)', bg: 'var(--afakt-panel)',
       settings: [
-        { scope: ['keyword', 'storage', 'entity.name.tag'], settings: { foreground: 'var(--tbhbdev-primary)' } },
-        { scope: ['string', 'markup.inline.raw'], settings: { foreground: 'var(--tbhbdev-watch)' } },
-        { scope: ['constant', 'entity.name.type', 'support.type'], settings: { foreground: 'var(--tbhbdev-diff-literal)' } },
-        { scope: ['entity.name.function', 'support.function', 'markup.heading'], settings: { foreground: 'var(--tbhbdev-diff-function)' } },
-        { scope: 'comment', settings: { foreground: 'var(--tbhbdev-diff-comment)' } },
+        { scope: ['keyword', 'storage', 'entity.name.tag'], settings: { foreground: 'var(--afakt-primary)' } },
+        { scope: ['string', 'markup.inline.raw'], settings: { foreground: 'var(--afakt-watch)' } },
+        { scope: ['constant', 'entity.name.type', 'support.type'], settings: { foreground: 'var(--afakt-diff-literal)' } },
+        { scope: ['entity.name.function', 'support.function', 'markup.heading'], settings: { foreground: 'var(--afakt-diff-function)' } },
+        { scope: 'comment', settings: { foreground: 'var(--afakt-diff-comment)' } },
       ],
     }],
   })
@@ -67,7 +67,7 @@ function paint(line: Element, tokens: ThemedToken[]) {
     while (remaining && index < tokens.length) {
       const { content, color } = tokens[index]
       const part = content.slice(used, used + remaining)
-      if (color && color !== 'var(--tbhbdev-text)') {
+      if (color && color !== 'var(--afakt-text)') {
         const span = document.createElement('span')
         span.style.color = color
         span.textContent = part
@@ -101,7 +101,7 @@ export async function highlight(target: HTMLElement, path: string, signal: Abort
     for (const old of [false, true]) {
       const side = lines.filter(line => !line.closest(old ? '.d2h-ins' : '.d2h-del'))
       if (!side.length || (old && !side.some(line => line.closest('.d2h-del')))) continue
-      const tokens = highlighter.codeToTokensBase(side.map(line => line.textContent).join('\n'), { lang, theme: 'tbhbdev' })
+      const tokens = highlighter.codeToTokensBase(side.map(line => line.textContent).join('\n'), { lang, theme: 'afakt' })
       side.forEach((line, i) => {
         if (!old || line.closest('.d2h-del')) paint(line, tokens[i] ?? [])
       })

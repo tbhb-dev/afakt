@@ -1,9 +1,9 @@
 .tip {
-  background: var(--tbhbdev-fill);
-  padding: var(--tbhbdev-space-4) var(--tbhbdev-space-8);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  clip-path: var(--tbhbdev-clip-control);
-  box-shadow: var(--tbhbdev-shadow-flat);
-  font: var(--tbhbdev-text-label-small);
-  z-index: var(--tbhbdev-z-index-popover);
+  background: var(--afakt-fill);
+  padding: var(--afakt-space-4) var(--afakt-space-8);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  clip-path: var(--afakt-clip-control);
+  box-shadow: var(--afakt-shadow-flat);
+  font: var(--afakt-text-label-small);
+  z-index: var(--afakt-z-index-popover);
 }

@@ -22,26 +22,26 @@ Build the five surfaces in 8-bit sRGB. Start green at 11 to keep the canvas near
 
 | Role | Green | Red minus green | Blue minus green |
 | --- | --- | --- | --- |
-| `tbhbdev.canvas` | 11 | −3 | +3 |
-| `tbhbdev.panel` | 20 | −4 | +5 |
-| `tbhbdev.fill` | 30 | −5 | +6 |
-| `tbhbdev.hover` | 38 | −6 | +7 |
-| `tbhbdev.pressed` | 47 | −7 | +8 |
+| `afakt.canvas` | 11 | −3 | +3 |
+| `afakt.panel` | 20 | −4 | +5 |
+| `afakt.fill` | 30 | −5 | +6 |
+| `afakt.hover` | 38 | −6 | +7 |
+| `afakt.pressed` | 47 | −7 | +8 |
 
-Selection shares the pressed fill. Keep the selection outline visible after release. Use step 11 of the Radix dark green scale for `tbhbdev.go` and step 11 of dark cyan for `tbhbdev.advisory`. Both must clear 4.5 to 1 against the lightest fill.
+Selection shares the pressed fill. Keep the selection outline visible after release. Use step 11 of the Radix dark green scale for `afakt.go` and step 11 of dark cyan for `afakt.advisory`. Both must clear 4.5 to 1 against the lightest fill.
 
 For a negative vote, use dark amber step 11 for readable text on pressed controls. It marks a hold without raising an alarm. The word “No-go” distinguishes the vote from a caution because both share the same amber.
 
 | Cockpit role | Partner | Contrast |
 |---|---|---:|
-| `tbhbdev.canvas` | `tbhbdev.text` | 16.99∶1 |
-| `tbhbdev.panel` | `tbhbdev.text` | 15.92∶1 |
-| `tbhbdev.fill` | `tbhbdev.text` | 14.44∶1 |
-| `tbhbdev.hover` | `tbhbdev.text` | 13.14∶1 |
-| `tbhbdev.pressed` | `tbhbdev.text` | 11.66∶1 |
-| `tbhbdev.go` | `tbhbdev.pressed` | 7.21∶1 |
-| `tbhbdev.advisory` | `tbhbdev.pressed` | 7.14∶1 |
-| `tbhbdev.no-go` | `tbhbdev.pressed` | 8.83∶1 |
+| `afakt.canvas` | `afakt.text` | 16.99∶1 |
+| `afakt.panel` | `afakt.text` | 15.92∶1 |
+| `afakt.fill` | `afakt.text` | 14.44∶1 |
+| `afakt.hover` | `afakt.text` | 13.14∶1 |
+| `afakt.pressed` | `afakt.text` | 11.66∶1 |
+| `afakt.go` | `afakt.pressed` | 7.21∶1 |
+| `afakt.advisory` | `afakt.pressed` | 7.14∶1 |
+| `afakt.no-go` | `afakt.pressed` | 8.83∶1 |
 
 The palette reports contrast for the active theme. The scales and reference values below describe sci-fi.
 
@@ -64,9 +64,9 @@ Each scale has 12 steps in opaque and alpha variants for both sRGB and Display P
 
 ## Surfaces
 
-Use `tbhbdev.canvas` for the page and `tbhbdev.panel` for distinct regions such as the navigation area and the factory strip. Resting cards are flat. Use only a border to mark their edges. Pair `tbhbdev.selected` with the [selection marks](#interaction) on selected rows and cards.
+Use `afakt.canvas` for the page and `afakt.panel` for distinct regions such as the navigation area and the factory strip. Resting cards are flat. Use only a border to mark their edges. Pair `afakt.selected` with the [selection marks](#interaction) on selected rows and cards.
 
-For [overlapping layers](./?path=/docs/foundation-z-index--docs#layers-from-back-to-front), use `tbhbdev.fill` over the canvas or a panel. Over `tbhbdev.fill`, use `tbhbdev.panel`. Draw a `tbhbdev.edge` border with at least 3:1 contrast against both adjacent surfaces. Check every background the layer can cross.
+For [overlapping layers](./?path=/docs/foundation-z-index--docs#layers-from-back-to-front), use `afakt.fill` over the canvas or a panel. Over `afakt.fill`, use `afakt.panel`. Draw a `afakt.edge` border with at least 3:1 contrast against both adjacent surfaces. Check every background the layer can cross.
 
 ## Contrast by role
 
@@ -80,35 +80,35 @@ The Accessible Perceptual Contrast Algorithm (APCA) gives a second check. Negati
 
 | Job | Token | Dark step | Partner | WCAG | APCA `Lc` |
 |---|---|---|---|---:|---:|
-| Page | `tbhbdev.canvas` | slate 1 | `tbhbdev.text` | 16.25∶1 | -96 |
-| Reading pane or plot | `tbhbdev.panel` | slate 2 | `tbhbdev.text` | 15.15∶1 | -95 |
-| Control at rest | `tbhbdev.fill` | slate 3 | `tbhbdev.text` | 13.70∶1 | -94 |
-| Pointer over control | `tbhbdev.hover` | slate 4 | `tbhbdev.text` | 12.43∶1 | -93 |
-| Control held down | `tbhbdev.pressed` | slate 5 | `tbhbdev.text` | 11.26∶1 | -91 |
-| Decorative divider | `tbhbdev.line` | slate 6 | `tbhbdev.panel` | 1.54∶1 | 0 |
-| Required boundary | `tbhbdev.edge` | slate 11 | `tbhbdev.pressed` | 6.28∶1 | -56 |
-| Body and causes | `tbhbdev.text` | slate 12 | `tbhbdev.pressed` | 11.26∶1 | -91 |
-| Supporting text | `tbhbdev.muted` | slate 11 | `tbhbdev.pressed` | 6.28∶1 | -56 |
-| Underlined navigation | `tbhbdev.link` | slate 12 | `tbhbdev.pressed` | 11.26∶1 | -91 |
-| Focus brackets | `tbhbdev.focus` | cyan 11 | `tbhbdev.pressed` | 6.90∶1 | -62 |
-| Selected row | `tbhbdev.selected` | slate 4 | `tbhbdev.text` | 12.43∶1 | -93 |
-| Selection brackets and check | `tbhbdev.selection-mark` | slate 12 | `tbhbdev.selected` | 12.43∶1 | -93 |
-| Routine | `tbhbdev.routine` | slate 11 | `tbhbdev.pressed` | 6.28∶1 | -56 |
-| Unknown | `tbhbdev.unknown` | slate 12 | `tbhbdev.pressed` | 11.26∶1 | -91 |
-| Ended | `tbhbdev.ended` | slate 11 | `tbhbdev.pressed` | 6.28∶1 | -56 |
-| Watch | `tbhbdev.watch` | amber 11 | `tbhbdev.pressed` | 8.53∶1 | -74 |
-| Decision | `tbhbdev.decision` | amber 11 | `tbhbdev.pressed` | 8.53∶1 | -74 |
-| High badge background | `tbhbdev.alarm-fill` | red 3 | `tbhbdev.alarm` | 7.75∶1 | -59 |
-| High badge outline | `tbhbdev.alarm-edge` | red 10 | `tbhbdev.pressed` | 3.92∶1 | -36 |
-| High priority | `tbhbdev.alarm` | red 11 | `tbhbdev.alarm-fill` | 7.75∶1 | -59 |
-| Medium priority | `tbhbdev.alarm-medium` | amber 11 | `tbhbdev.pressed` | 8.53∶1 | -74 |
-| Low priority | `tbhbdev.alarm-low` | amber 11 | `tbhbdev.pressed` | 8.53∶1 | -74 |
-| Solid circle | `tbhbdev.category-a` | slate 12 | `tbhbdev.panel` | 15.15∶1 | -95 |
-| Dashed square | `tbhbdev.category-b` | slate 11 | `tbhbdev.panel` | 8.45∶1 | -60 |
-| Lower value | `tbhbdev.sequence-low` | slate 11 | `tbhbdev.panel` | 8.45∶1 | -60 |
-| Higher value | `tbhbdev.sequence-high` | slate 12 | `tbhbdev.panel` | 15.15∶1 | -95 |
-| Primary action | `tbhbdev.primary` | cyan 11 | `tbhbdev.canvas` | 9.96∶1 | +68 |
-| Current stage | `tbhbdev.current-stage` | cyan 11 | `tbhbdev.pressed` | 6.90∶1 | -62 |
+| Page | `afakt.canvas` | slate 1 | `afakt.text` | 16.25∶1 | -96 |
+| Reading pane or plot | `afakt.panel` | slate 2 | `afakt.text` | 15.15∶1 | -95 |
+| Control at rest | `afakt.fill` | slate 3 | `afakt.text` | 13.70∶1 | -94 |
+| Pointer over control | `afakt.hover` | slate 4 | `afakt.text` | 12.43∶1 | -93 |
+| Control held down | `afakt.pressed` | slate 5 | `afakt.text` | 11.26∶1 | -91 |
+| Decorative divider | `afakt.line` | slate 6 | `afakt.panel` | 1.54∶1 | 0 |
+| Required boundary | `afakt.edge` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
+| Body and causes | `afakt.text` | slate 12 | `afakt.pressed` | 11.26∶1 | -91 |
+| Supporting text | `afakt.muted` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
+| Underlined navigation | `afakt.link` | slate 12 | `afakt.pressed` | 11.26∶1 | -91 |
+| Focus brackets | `afakt.focus` | cyan 11 | `afakt.pressed` | 6.90∶1 | -62 |
+| Selected row | `afakt.selected` | slate 4 | `afakt.text` | 12.43∶1 | -93 |
+| Selection brackets and check | `afakt.selection-mark` | slate 12 | `afakt.selected` | 12.43∶1 | -93 |
+| Routine | `afakt.routine` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
+| Unknown | `afakt.unknown` | slate 12 | `afakt.pressed` | 11.26∶1 | -91 |
+| Ended | `afakt.ended` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
+| Watch | `afakt.watch` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
+| Decision | `afakt.decision` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
+| High badge background | `afakt.alarm-fill` | red 3 | `afakt.alarm` | 7.75∶1 | -59 |
+| High badge outline | `afakt.alarm-edge` | red 10 | `afakt.pressed` | 3.92∶1 | -36 |
+| High priority | `afakt.alarm` | red 11 | `afakt.alarm-fill` | 7.75∶1 | -59 |
+| Medium priority | `afakt.alarm-medium` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
+| Low priority | `afakt.alarm-low` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
+| Solid circle | `afakt.category-a` | slate 12 | `afakt.panel` | 15.15∶1 | -95 |
+| Dashed square | `afakt.category-b` | slate 11 | `afakt.panel` | 8.45∶1 | -60 |
+| Lower value | `afakt.sequence-low` | slate 11 | `afakt.panel` | 8.45∶1 | -60 |
+| Higher value | `afakt.sequence-high` | slate 12 | `afakt.panel` | 15.15∶1 | -95 |
+| Primary action | `afakt.primary` | cyan 11 | `afakt.canvas` | 9.96∶1 | +68 |
+| Current stage | `afakt.current-stage` | cyan 11 | `afakt.pressed` | 6.90∶1 | -62 |
 
 ## Interaction
 

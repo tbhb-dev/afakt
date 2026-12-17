@@ -14,7 +14,7 @@ export function Theme() {
       <p>Neutral controls and surfaces. Color reports status.</p>
       <div className="color-grid">
         {['canvas', 'panel', 'fill', 'hover', 'pressed', 'text', 'go', 'no-go', 'watch', 'alarm', 'advisory'].map(role =>
-          <article key={role}><span style={{ background: 'var(--tbhbdev-' + role + ')' }} />{role}</article>)}
+          <article key={role}><span style={{ background: 'var(--afakt-' + role + ')' }} />{role}</article>)}
       </div>
     </section>
   )

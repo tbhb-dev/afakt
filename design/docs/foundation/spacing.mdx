@@ -21,11 +21,11 @@ Use one through four units, then alternate three and four units at twice and fou
 
 | Tokens | Default pixels | Use in order |
 | --- | --- | --- |
-| `tbhbdev.space.0`, `tbhbdev.space.2` | 0, 2 | Joined edges, optical alignment |
-| `tbhbdev.space.4`, `tbhbdev.space.8` | 4, 8 | Symbol to label, sibling facts |
-| `tbhbdev.space.12`, `tbhbdev.space.16` | 12, 16 | Card inset, region gap |
-| `tbhbdev.space.24`, `tbhbdev.space.32` | 24, 32 | Paragraph or group, section |
-| `tbhbdev.space.48`, `tbhbdev.space.64` | 48, 64 | Major break, end of article |
+| `afakt.space.0`, `afakt.space.2` | 0, 2 | Joined edges, optical alignment |
+| `afakt.space.4`, `afakt.space.8` | 4, 8 | Symbol to label, sibling facts |
+| `afakt.space.12`, `afakt.space.16` | 12, 16 | Card inset, region gap |
+| `afakt.space.24`, `afakt.space.32` | 24, 32 | Paragraph or group, section |
+| `afakt.space.48`, `afakt.space.64` | 48, 64 | Major break, end of article |
 
 ## Derive density
 
@@ -37,7 +37,7 @@ In sci-fi, a 24 pixel row leaves two pixels per side around a 20 pixel line. Add
 | Standard | 24 + 2 × 8 | 40 | 12 | 16 |
 | Relaxed | 24 + 2 × 12 | 48 | 16 | 24 |
 
-For sci-fi, use fixed proportions of 7∶10∶12 for heights, 1∶2∶3 for block insets, 2∶3∶4 for inline insets, and 3∶4∶6 for group gaps. One multiplier would turn a four pixel inset into a fraction of a unit or enlarge the text along with the gaps. Scale each kind of gap separately to keep whole units around a stable line. The height factors relative to compact are 1, 10/7, and 12/7. Keep the text floor and grid independent of those factors. Use `tbhbdev.density.compact.height` and its standard or relaxed counterpart for the height floor.
+For sci-fi, use fixed proportions of 7∶10∶12 for heights, 1∶2∶3 for block insets, 2∶3∶4 for inline insets, and 3∶4∶6 for group gaps. One multiplier would turn a four pixel inset into a fraction of a unit or enlarge the text along with the gaps. Scale each kind of gap separately to keep whole units around a stable line. The height factors relative to compact are 1, 10/7, and 12/7. Keep the text floor and grid independent of those factors. Use `afakt.density.compact.height` and its standard or relaxed counterpart for the height floor.
 
 ## Cockpit spacing
 

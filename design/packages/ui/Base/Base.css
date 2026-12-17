@@ -1,13 +1,13 @@
 :root {
   color-scheme: dark;
-  color: var(--tbhbdev-text);
-  background: var(--tbhbdev-canvas);
+  color: var(--afakt-text);
+  background: var(--afakt-canvas);
 }
 body.sb-show-main,
 .sbdocs-wrapper.sbdocs {
-  font: var(--tbhbdev-text-body-medium);
-  background: var(--tbhbdev-canvas);
-  color: var(--tbhbdev-text);
+  font: var(--afakt-text-body-medium);
+  background: var(--afakt-canvas);
+  color: var(--afakt-text);
 }
 .sbdocs table {
   display: block;
@@ -24,11 +24,11 @@ input, select, textarea {
 /* Bare controls also appear in composed screens and native forms. */
 :where(button, input:not([type=radio], [type=checkbox], [type=range]), textarea, select) {
   border-radius: 0;
-  clip-path: var(--tbhbdev-clip-control);
+  clip-path: var(--afakt-clip-control);
 }
 :where(aside, fieldset, dialog) {
   border-radius: 0;
-  clip-path: var(--tbhbdev-clip-panel);
+  clip-path: var(--afakt-clip-panel);
 }
 button {
   background: none;
@@ -37,57 +37,57 @@ button {
 }
 button:hover:not(:disabled),
 a:hover {
-  background: var(--tbhbdev-selected);
+  background: var(--afakt-selected);
 }
 :focus-visible {
-  outline: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-focus);
+  outline: var(--afakt-border-width-focus) solid var(--afakt-focus);
   /* Keep the fallback inside chamfered frames without a reticle. */
-  outline-offset: calc(-1 * var(--tbhbdev-border-width-focus));
+  outline-offset: calc(-1 * var(--afakt-border-width-focus));
 }
 /* Radix suppresses the menu container outline with an inline style. */
 .rx-panel[role='menu']:focus-visible {
-  outline: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-focus) !important;
+  outline: var(--afakt-border-width-focus) solid var(--afakt-focus) !important;
 }
 a[href]:not([role]):focus-visible {
-  outline-offset: var(--tbhbdev-border-offset);
+  outline-offset: var(--afakt-border-offset);
 }
 h1,
 h2,
 h3,
 p {
-  margin: 0 0 var(--tbhbdev-space-12);
+  margin: 0 0 var(--afakt-space-12);
 }
 code,
 .mono {
-  font-family: var(--tbhbdev-text-code-medium-family);
+  font-family: var(--afakt-text-code-medium-family);
 }
 .muted,
 small {
-  color: var(--tbhbdev-muted);
+  color: var(--afakt-muted);
 }
 .row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--tbhbdev-space-12);
+  gap: var(--afakt-space-12);
 }
 .spec {
-  max-width: var(--tbhbdev-width-pair);
-  margin: var(--tbhbdev-space-32) auto;
-  padding: var(--tbhbdev-space-24);
+  max-width: var(--afakt-width-pair);
+  margin: var(--afakt-space-32) auto;
+  padding: var(--afakt-space-24);
 }
 .eyebrow {
-  font: var(--tbhbdev-text-label-medium);
-  color: var(--tbhbdev-muted);
-  margin-bottom: var(--tbhbdev-space-12);
+  font: var(--afakt-text-label-medium);
+  color: var(--afakt-muted);
+  margin-bottom: var(--afakt-space-12);
 }
-h1 { font: var(--tbhbdev-text-title-large); }
-h2 { font: var(--tbhbdev-text-heading-medium); }
-h3 { font: var(--tbhbdev-text-heading-small); }
-small { font: var(--tbhbdev-text-label-small); }
-.tbhbdev-label:where(:not(.issue-title)), .eyebrow {
-  text-transform: var(--tbhbdev-text-label-small-case);
-  letter-spacing: var(--tbhbdev-text-label-small-tracking);
+h1 { font: var(--afakt-text-title-large); }
+h2 { font: var(--afakt-text-heading-medium); }
+h3 { font: var(--afakt-text-heading-small); }
+small { font: var(--afakt-text-label-small); }
+.afakt-label:where(:not(.issue-title)), .eyebrow {
+  text-transform: var(--afakt-text-label-small-case);
+  letter-spacing: var(--afakt-text-label-small-tracking);
 }
 code, .mono, pre, time, kbd, samp {
   text-transform: none;
@@ -97,17 +97,17 @@ code, .mono, pre {
   font-variant-ligatures: none;
   font-feature-settings: 'zero';
 }
-pre { font: var(--tbhbdev-text-code-medium); }
+pre { font: var(--afakt-text-code-medium); }
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --tbhbdev-motion-disclosure: var(--tbhbdev-motion-instant);
-    --tbhbdev-motion-entry: var(--tbhbdev-motion-instant);
-    --tbhbdev-motion-exit: var(--tbhbdev-motion-instant);
+    --afakt-motion-disclosure: var(--afakt-motion-instant);
+    --afakt-motion-entry: var(--afakt-motion-instant);
+    --afakt-motion-exit: var(--afakt-motion-instant);
   }
 }
 
 [aria-current='step'] {
-  color: var(--tbhbdev-current-stage);
+  color: var(--afakt-current-stage);
 }
 
 /* The frame clips its corners. Its parent paints the two independent marks. */
@@ -125,7 +125,7 @@ pre { font: var(--tbhbdev-text-code-medium); }
 }
 .reticle > :is(input:not([type='radio'], [type='checkbox']), textarea, select) {
   min-width: 0;
-  clip-path: var(--tbhbdev-clip-control);
+  clip-path: var(--afakt-clip-control);
 }
 .reticle > :focus-visible {
   outline: none;
@@ -144,13 +144,13 @@ body:has(:focus-visible:not(.reticle > *))::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: var(--tbhbdev-z-index-sticky);
+  z-index: var(--afakt-z-index-sticky);
   pointer-events: none;
-  --ink: var(--tbhbdev-selection-mark);
-  background: var(--tbhbdev-frame-decoration, var(--brackets));
+  --ink: var(--afakt-selection-mark);
+  background: var(--afakt-frame-decoration, var(--brackets));
   --stroke: linear-gradient(var(--ink) 0 0);
-  --arm: var(--tbhbdev-space-8);
-  --weight: var(--tbhbdev-border-width-focus);
+  --arm: var(--afakt-space-8);
+  --weight: var(--afakt-border-width-focus);
   --brackets:
     var(--stroke) left top / var(--arm) var(--weight) no-repeat,
     var(--stroke) left top / var(--weight) var(--arm) no-repeat,
@@ -162,14 +162,14 @@ body:has(:focus-visible:not(.reticle > *))::after {
     var(--stroke) right bottom / var(--weight) var(--arm) no-repeat;
 }
 .reticle:has(> :focus-visible)::after {
-  inset: calc(-1 * var(--tbhbdev-space-4));
-  --ink: var(--tbhbdev-focus);
+  inset: calc(-1 * var(--afakt-space-4));
+  --ink: var(--afakt-focus);
 }
 :is(.rs, .ov-frame)[data-selected=true]::before {
-  inset: var(--tbhbdev-shape-chamfer-panel);
+  inset: var(--afakt-shape-chamfer-panel);
 }
 button[aria-pressed=true]:not(.reticle > *)::after {
-  inset: var(--tbhbdev-shape-chamfer-control);
+  inset: var(--afakt-shape-chamfer-control);
 }
 body:has(:focus-visible:not(.reticle > *))::after {
   content: none;
@@ -190,18 +190,18 @@ body:has(:focus-visible:not(.reticle > *))::after {
     position: fixed;
     position-anchor: --focused-control;
     inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
-    margin: calc(-1 * var(--tbhbdev-space-4));
-    z-index: var(--tbhbdev-z-index-dialog);
-    --ink: var(--tbhbdev-focus);
+    margin: calc(-1 * var(--afakt-space-4));
+    z-index: var(--afakt-z-index-dialog);
+    --ink: var(--afakt-focus);
     position-visibility: anchors-visible;
   }
 }
 @media (forced-colors: active) {
   .reticle:has(> :focus-visible)::after {
-    outline: var(--tbhbdev-border-width-focus) solid Highlight;
+    outline: var(--afakt-border-width-focus) solid Highlight;
   }
   .reticle::before {
-    outline: var(--tbhbdev-border-width-selection) solid CanvasText;
+    outline: var(--afakt-border-width-selection) solid CanvasText;
   }
 }
 
@@ -209,24 +209,24 @@ body:has(:focus-visible:not(.reticle > *))::after {
 [data-theme="cockpit"] button[aria-pressed=true]:not(.reticle > *)::after,
 [data-theme="cockpit"] .reticle::after,
 [data-theme="cockpit"] body::after {
-  outline: var(--tbhbdev-border-width-selection) solid var(--ink);
-  outline-offset: calc(-1 * var(--tbhbdev-border-width-selection));
+  outline: var(--afakt-border-width-selection) solid var(--ink);
+  outline-offset: calc(-1 * var(--afakt-border-width-selection));
 }
 html[data-theme="cockpit"] body :is(code, time, .mono, .count, .affected-count, .promotion small, .pl-box strong, [data-zero], .chip[data-state="Alarm"] > b, .hash-button, .patch-sheet :is(.diff-gutter, .d2h-code-line, .line-num1, .line-num2), .dv-lines, .record-id, [data-field="Reference"], [data-field="region"]) {
-  font-family: var(--tbhbdev-text-data-small-family);
+  font-family: var(--afakt-text-data-small-family);
   font-variant-numeric: lining-nums tabular-nums;
 }
 
 html[data-theme="cockpit"] :where(a[href]) {
-  color: var(--tbhbdev-primary);
+  color: var(--afakt-primary);
   display: inline-block;
   max-inline-size: 100%;
   overflow-wrap: anywhere;
 }
 html[data-theme="cockpit"] :is(summary, a[href], .source code[tabindex="0"], button, input:not([type=hidden]), select, textarea, [role=button], [role=switch], [role=tab], [role=checkbox], [role=radio]) {
-  min-inline-size: var(--target-floor, var(--tbhbdev-target-pointer));
-  min-block-size: var(--target-floor, var(--tbhbdev-target-pointer));
+  min-inline-size: var(--target-floor, var(--afakt-target-pointer));
+  min-block-size: var(--target-floor, var(--afakt-target-pointer));
 }
 @media (max-width: 44rem), (pointer: coarse) {
-  html[data-theme="cockpit"] { --target-floor: var(--tbhbdev-target-touch); }
+  html[data-theme="cockpit"] { --target-floor: var(--afakt-target-touch); }
 }

@@ -96,7 +96,7 @@ export function Value({ value }: { value?: string }) {
 function Fields({ record, labels }: Pick<SurfaceProps, 'record' | 'labels'>) {
   return <dl>{labels.map(label => (
     <div key={label}>
-      <dt className="tbhbdev-label">{label}</dt>
+      <dt className="afakt-label">{label}</dt>
       <dd><Value value={label === 'Updated' || label === 'Last reliable update' ? record.updated : record.fields[label]} /></dd>
     </div>
   ))}</dl>
@@ -113,7 +113,7 @@ function Identity({ props, detail, cited }: { props: SurfaceProps; detail?: bool
     </a>
   )
   return <>
-    <div className="rs-type tbhbdev-label">{kind}{!cited && <code> / {r.id}</code>}</div>
+    <div className="rs-type afakt-label">{kind}{!cited && <code> / {r.id}</code>}</div>
     <div className="rs-head">
       {detail || cited ? title : <h2>{title}</h2>}
       <StatusChip state={r.stale ? 'Unknown' : r.watch ? 'Watch' : r.result ? 'Ended' : 'Routine'}>
@@ -164,7 +164,7 @@ export function ListRow(input: SurfaceProps | OrderedSurface) {
   const { labels, record, selected, className } = props
   return <div className={'rs '+className} data-selected={selected}>
     <table>
-      <thead><tr>{labels.map(label => <th key={label} scope="col" className="tbhbdev-label">{label}</th>)}</tr></thead>
+      <thead><tr>{labels.map(label => <th key={label} scope="col" className="afakt-label">{label}</th>)}</tr></thead>
       <tbody><tr>
         <th scope="row">
           <Identity props={props} />
@@ -172,7 +172,7 @@ export function ListRow(input: SurfaceProps | OrderedSurface) {
           {selected && <strong>✓ Selected</strong>}
         </th>
         {labels.slice(1).map(label => <td key={label}>
-          <span className="tbhbdev-label" aria-hidden="true">{label}</span>
+          <span className="afakt-label" aria-hidden="true">{label}</span>
           <Value value={record.fields[label]} />
         </td>)}
       </tr></tbody>
