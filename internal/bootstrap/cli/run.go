@@ -27,7 +27,7 @@ func Run(
 ) int {
 	const (
 		usageError = 2
-		usage      = "Usage: afakt {server|worker} [--port PORT] [--no-user-config]"
+		usage      = "Usage: afakt {server [start]|worker} [--port PORT] [--no-user-config]"
 	)
 	if len(args) == 0 || args[0] == "--help" {
 		_, _ = fmt.Fprintln(stdout, "afakt dev\n"+usage)
@@ -43,6 +43,8 @@ func Run(
 	switch args[0] {
 	case "server":
 		run, port = server, 8080
+
+		args = serverArgs(args)
 	case "worker":
 		run, port = worker, 8081
 	default:
@@ -66,10 +68,22 @@ func Run(
 
 	err = run(ctx, log, cfg)
 	if err != nil {
-		log.ErrorContext(ctx, "service failed", "error", err)
+		if errors.Is(err, config.ErrBind) {
+			_, _ = fmt.Fprintln(stderr, "error:", err)
+		} else {
+			log.ErrorContext(ctx, "service failed", "error", err)
+		}
 
 		return 1
 	}
 
 	return 0
+}
+
+func serverArgs(args []string) []string {
+	if len(args) > 1 && args[1] == "start" {
+		return args[1:]
+	}
+
+	return args
 }

@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"strconv"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/otlp"
@@ -22,6 +24,11 @@ import (
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	err := cfg.Server.Validate()
+	if err != nil {
+		return fmt.Errorf("%w", err)
+	}
+
 	store, err := openStore(ctx)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
@@ -63,6 +70,15 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		<-done
 	}()
 
+	err = errors.Join(serve(ctx, log, cfg), closeRegistry())
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
+	return nil
+}
+
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	mux := http.NewServeMux()
 
 	const maxTraceBytes = 1 << 20
@@ -74,10 +90,20 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))
 
-	err = errors.Join(httpapi.ServeAPI(ctx, log, cfg.Port, mux), closeRegistry())
-	if err != nil {
-		return fmt.Errorf("server: %w", err)
+	httpapi.RegisterAPI(mux)
+
+	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
+
+	endpoints := []endpoint{{"tcp", address, mux}}
+	if cfg.Server.Socket != "" {
+		endpoints = append(endpoints, endpoint{"unix", cfg.Server.Socket, mux})
+	}
+	// The gateway and preview proxy have no application routes yet.
+	for _, addr := range []string{cfg.Server.Gateway, cfg.Server.Preview} {
+		if addr != "" {
+			endpoints = append(endpoints, endpoint{"tcp", addr, http.NotFoundHandler()})
+		}
 	}
 
-	return nil
+	return serveAll(ctx, log, endpoints)
 }

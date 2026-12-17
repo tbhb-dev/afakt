@@ -21,15 +21,20 @@ const (
 
 // Serve exposes the service probes until cancellation and drains active requests.
 func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
-	return serve(ctx, log, port, http.NewServeMux())
+	var lc net.ListenConfig
+
+	listener, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))))
+	if err != nil {
+		return fmt.Errorf("listen on port %d: %w", port, err)
+	}
+
+	return ServeListener(ctx, log, listener, http.NewServeMux())
 }
 
-// ServeAPI exposes the control room API alongside the service probes.
-func ServeAPI(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMux) error {
+// RegisterAPI exposes the control room API alongside the service probes.
+func RegisterAPI(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/version", jsonResponse(`{"version":"v1"}`))
 	mux.HandleFunc("GET /api/v1/health", jsonResponse(`{"status":"ok"}`))
-
-	return serve(ctx, log, port, mux)
 }
 
 func jsonResponse(body string) http.HandlerFunc {
@@ -39,14 +44,15 @@ func jsonResponse(body string) http.HandlerFunc {
 	}
 }
 
-func serve(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMux) error {
-	var lc net.ListenConfig
-
-	listener, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))))
-	if err != nil {
-		return fmt.Errorf("listen on port %d: %w", port, err)
-	}
-
+// ServeListener drains the listener when the service stops.
+func ServeListener(
+	ctx context.Context,
+	log *slog.Logger,
+	listener net.Listener,
+	handler http.Handler,
+) error {
+	mux := http.NewServeMux()
+	mux.Handle("/", handler)
 	mux.HandleFunc(
 		"GET /healthz",
 		func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) },
@@ -71,7 +77,7 @@ func serve(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMu
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(listener) }()
 
-	log.InfoContext(ctx, "listening", "port", port, "address", listener.Addr().String())
+	log.InfoContext(ctx, "listening", "address", listener.Addr().String())
 
 	select {
 	case err := <-done:
@@ -82,7 +88,7 @@ func serve(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMu
 	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 
-	err = srv.Shutdown(drain)
+	err := srv.Shutdown(drain)
 
 	serveErr := <-done
 	if !errors.Is(serveErr, http.ErrServerClosed) {

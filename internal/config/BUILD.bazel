@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "config",
     srcs = [
+        "binds.go",
         "config.go",
         "doc.go",
         "repository.go",
