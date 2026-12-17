@@ -67,7 +67,13 @@ vendors:
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: github.com/jackc/pgx/v5/**}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
-  oras: {in: oras.land/oras-go/v2/**}
+  oci_registry:
+    in:
+      - oras.land/oras-go/v2
+      - oras.land/oras-go/v2/**
+      - github.com/distribution/distribution/v3/**
+      - github.com/opencontainers/image-spec/**
+      - github.com/sirupsen/logrus
   cedar: {in: github.com/cedar-policy/cedar-go/**}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
@@ -94,7 +100,7 @@ deps:
   out_llmauth: {mayDependOn: [s_errs, domain, s_files, s_process, s_tlsutil]}
   out_acp: {mayDependOn: [s_errs, domain, s_muxconn]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
-  out_oci: {mayDependOn: [s_errs, domain, s_files], canUse: [oras]}
+  out_oci: {mayDependOn: [out_oci, s_errs, domain, s_files], canUse: [oci_registry]}
   out_cedar: {mayDependOn: [s_errs, domain], canUse: [cedar]}
   out_egress: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
   out_sandbox: {mayDependOn: [s_errs, domain, s_process, s_muxconn], canUse: [hcsshim, vsock, xsys]}
