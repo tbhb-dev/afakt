@@ -1,0 +1,30 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/StandingGrantDetail/StandingGrantDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Standing grant detail on the web
+
+Check which acts can proceed without individual approval.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Lead with name and state in the main region. Pair permitted act with issuer. Put bounds and expiry in a description list before relationships and history. Place Revoke grant after the evidence.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Revoke grant** under the [Standing grant permissions and anatomy](./?path=/docs/experiences-shared-model-standing-grant--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For effective, show the next check. Include the result with expired. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Revoke grant. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Standing grant, name, and state in that order. Read permitted act with its label.

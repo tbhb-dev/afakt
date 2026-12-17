@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ResearchListRow/ResearchListRow.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Research list row on the web
+
+Answer a question from existing evidence.
+
+## Layout and action
+
+Use question as the row header. Align source summary, report, and source dates under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Research permissions and anatomy](./?path=/docs/experiences-shared-model-research--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For collecting, show the next check. Include the result with reported. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Research, question, and state in that order. Read source summary with its label.

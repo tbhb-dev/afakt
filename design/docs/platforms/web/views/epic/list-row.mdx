@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/EpicListRow/EpicListRow.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Epic list row on the web
+
+Group independent changes that deliver one capability.
+
+## Layout and action
+
+Use capability as the row header. Align acceptance criteria, child progress, and target date under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Epic permissions and anatomy](./?path=/docs/experiences-shared-model-epic--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For planned, show the next check. Include the result with accepted. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Epic, capability, and state in that order. Read acceptance criteria with its label.

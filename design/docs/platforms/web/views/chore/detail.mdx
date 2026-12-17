@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ChoreDetail/ChoreDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Chore detail on the web
+
+Describe upkeep that preserves behavior.
+
+## Layout and action
+
+Lead with title and state in the main region. Pair maintenance scope with owner. Put invariant and base revision in a description list before relationships and history. Place Record verification after the evidence.
+
+Offer **Record verification** under the [Chore permissions and anatomy](./?path=/docs/experiences-shared-model-chore--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For planned, show the next check. Include the result with verified. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Record verification. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Chore, title, and state in that order. Read maintenance scope with its label.

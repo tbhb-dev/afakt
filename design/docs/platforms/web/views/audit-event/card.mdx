@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/AuditEventCard/AuditEventCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Audit event card on the web
+
+Reconstruct who attempted an action and its result.
+
+## Layout and action
+
+Use an article with a linked heading for verb. Stack target before principal. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Audit event permissions and anatomy](./?path=/docs/experiences-shared-model-audit-event--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For recording, show the next check. Include the result with recorded. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Audit event, verb, and state in that order. Read target with its label.

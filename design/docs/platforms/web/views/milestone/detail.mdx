@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/MilestoneDetail/MilestoneDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Milestone detail on the web
+
+Check delivery against a dated target.
+
+## Layout and action
+
+Lead with title and state in the main region. Pair target date with planner. Put remaining scope and baseline date in a description list before relationships and history. Place Move target after the evidence.
+
+Offer **Move target** under the [Milestone permissions and anatomy](./?path=/docs/experiences-shared-model-milestone--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For open, show the next check. Include the result with closed. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Move target. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Milestone, title, and state in that order. Read target date with its label.

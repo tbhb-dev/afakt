@@ -1,0 +1,32 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/RunbookCitation/RunbookCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Runbook citation on the web
+
+Find the next safe step in a procedure.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Link title inline with the record ID and revision. Include last rehearsal in the reference. Wrap long identifiers without truncating the copy value.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open cited revision** under the [Runbook permissions and anatomy](./?path=/docs/experiences-shared-model-runbook--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.MissingRevision} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Runbook, title, and recorded state in that order. Read last rehearsal with its label.

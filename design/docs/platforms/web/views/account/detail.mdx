@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/AccountDetail/AccountDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Account detail on the web
+
+Inspect an identity that can consume service capacity.
+
+## Layout and action
+
+Lead with handle and state in the main region. Pair quota with custodian. Put provider and last use in a description list before relationships and history. Place Suspend access after the evidence.
+
+Offer **Suspend access** under the [Account permissions and anatomy](./?path=/docs/experiences-shared-model-account--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For enabled, show the next check. Include the result with closed. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Suspend access. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Account, handle, and state in that order. Read quota with its label.

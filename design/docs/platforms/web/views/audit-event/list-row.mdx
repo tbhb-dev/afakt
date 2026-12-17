@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/AuditEventListRow/AuditEventListRow.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# List row for an audit event on the web
+
+Reconstruct who attempted an action and its result.
+
+## Layout and action
+
+Use verb as the row header. Align target, outcome, and event time under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Audit event permissions and anatomy](./?path=/docs/experiences-shared-model-audit-event--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For recording, show the next check. Include the result with recorded. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Audit event, verb, and state in that order. Read target with its label.

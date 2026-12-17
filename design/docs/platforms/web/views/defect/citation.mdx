@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/DefectCitation/DefectCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Defect citation on the web
+
+Show where behavior broke a promise.
+
+## Layout and action
+
+Link summary inline with the record ID and revision. Include observed version in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Defect permissions and anatomy](./?path=/docs/experiences-shared-model-defect--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Defect, summary, and recorded state in that order. Read observed version with its label.

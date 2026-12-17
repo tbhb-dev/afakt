@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ParkRecordCitation/ParkRecordCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Park record citation on the web
+
+Explain why delivery skipped one routing rule.
+
+## Layout and action
+
+Link rule inline with the record ID and revision. Include park time in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Park record permissions and anatomy](./?path=/docs/experiences-shared-model-park-record--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Park record, rule, and recorded state in that order. Read park time with its label.

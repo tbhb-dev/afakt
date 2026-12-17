@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/PrCitation/PrCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# PR citation on the web
+
+Inspect a pull request and its merge evidence.
+
+## Layout and action
+
+Link title inline with the record ID and revision. Include provider number in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [PR permissions and anatomy](./?path=/docs/experiences-shared-model-pr--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce PR, title, and recorded state in that order. Read provider number with its label.

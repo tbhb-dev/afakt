@@ -1,0 +1,42 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../packages/ui/AgentActivity/AgentActivity.stories.tsx'
+
+<Meta title="Experiences/Intent/Agent activity" />
+
+# Agent activity
+
+Show the agent’s actions as it prepares a reply or works in the background.
+
+## Rules and states
+
+Give every step and tool call a collapsible row with verb, target, time, and status. Show the current step beside the count when the plan has a known length. Keep failed steps and waits visible even in a closed group.
+
+Expand to the recorded inputs, result, source revision, and dated evidence. Redact secrets. Mark missing evidence Unknown. Use the [run record](./?path=/docs/experiences-intent-background-runs-and-sessions--docs) for state and outcome. A retry adds an attempt and preserves the first result.
+
+## Across views
+
+Link affected work through the [session workspace](./?path=/docs/experiences-intent-session-workspace--docs). Use the same attempt on each run timeline. A failed tool call needs the [alarm test](./?path=/docs/patterns-alarms--docs) before any interruption.
+
+## Components and access
+
+[Disclosure](./?path=/docs/components-disclosure--docs) · [Status chip](./?path=/docs/components-status-chip--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [common accessibility contract](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Enter or Space expands a step. Speak tool, target, state, and expansion together. Announce completion once and leave focus on the row.
+
+**Phone.** Stack evidence under its step. Open linked records in the sheet and restore the expanded row on return.
+
+<Canvas of={Stories.ClosedWithFailure} meta={Stories} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.RecordedInput} meta={Stories} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.FailedTool} meta={Stories} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.MissingEvidence} meta={Stories} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.RetryRecovered} meta={Stories} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.UnknownPlanLength} meta={Stories} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.StepFocus} meta={Stories} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.LinkedIssueSheet} meta={Stories} story={{ inline: false, height: "80vh" }} />

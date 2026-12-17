@@ -1,0 +1,17 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import * as Stories from './stories/notification-to-decision.stories.tsx'
+
+<Meta of={Stories} />
+
+# From a notification to a decision
+
+Open a notification to review a production Change in the session where the agent requested approval.
+
+1. Open the quiet notification on [iPhone](./?path=/story/experiences-intent-journeys-from-a-notification-to-a-decision--phone) or [macOS](./?path=/story/experiences-intent-journeys-from-a-notification-to-a-decision--mac). The preview shows the title only when the person allows it.
+2. Check the version and rollback plan in Linked. The deployment waits for approval. Decline stops the deployment.
+3. Choose Approve. The agent reports the start and Linked shows In progress.
+4. Open the next notification. Focus moves to the agent’s message with the results of both access checks.
+
+## Time-sensitive alarm
+
+An alarm signals a condition that requires action. Only an active P1 High alarm with immediate risk can interrupt here. Hide incident details until the person confirms their identity. Refresh the session on open and match the alarm on the Change card to the one in Linked. Opening the notification leaves the alarm active.

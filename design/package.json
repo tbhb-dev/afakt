@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "tokens": "node .storybook/tokens.mjs",
-    "storybook": "storybook dev",
-    "build-storybook": "pnpm tokens && node data-visualization/metro/layout.mjs && storybook build",
-    "shots": "node .storybook/shots.mjs"
+    "tokens": "cd packages/tokens && node generate.mjs",
+    "storybook": "storybook dev -c storybook",
+    "build-storybook": "pnpm tokens && node packages/ui/Metro/layout.mjs && storybook build -c storybook",
+    "shots": "node storybook/shots.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "3.1.5",
@@ -32,14 +32,20 @@
     "shiki": "^4.6.1"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@storybook/addon-a11y": "^11.0.5",
     "@storybook/addon-docs": "^11.0.5",
     "@storybook/react-vite": "^11.0.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "axe-core": "^4.14.1",
+    "jsdom": "^31.3.0",
     "playwright": "^1.66.0",
     "storybook": "11.0.5",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "typescript": "7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }

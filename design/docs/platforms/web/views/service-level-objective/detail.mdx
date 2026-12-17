@@ -1,0 +1,34 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ServiceLevelObjectiveDetail/ServiceLevelObjectiveDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Service level `objective` detail on the web
+
+Compare service performance with a reliability target.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Lead with indicator and state in the main region. Pair target with service owner. Put window and evaluation time in a description list before relationships and history. Place Revise target after the evidence.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Revise target** under the [Service level `objective` permissions and anatomy](./?path=/docs/experiences-shared-model-service-level-target--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with retired. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+<Canvas of={Stories.Breach} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Revise target. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Service level `objective`, indicator, and state in that order. Read target with its label.

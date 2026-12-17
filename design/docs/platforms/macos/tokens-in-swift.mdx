@@ -1,0 +1,40 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+import { tokenFile as asset1 } from '@afakt/tokens'
+
+<Meta title="Platforms/macOS/Generate Swift assets from tokens" />
+
+# Generate Swift assets from tokens
+
+Publish <a href={asset1}>tokens.json</a> as a machine-generated input with a revision and digest. Pin that artifact in the app build. A Bazel action reads only declared inputs without the source workspace or network. Walk the typed leaves under the JSON root `tbhbdev` in sorted path order. Use the `Tbhbdev` prefix for Swift types on both macOS and iOS. Emit a Swift module and bundled asset catalog for the shared UI library. Generate a manifest from source path to output or documented platform substitution. Reject unknown types, unsupported units, name collisions, and missing required paths. Never transcribe values into Swift, assets, or tests.
+
+| Source under `tbhbdev` | Generated result or substitution |
+| --- | --- |
+| Color (including pull request (PR) and plan names) | Preserve component precision, color space, and supplied alpha. Default missing alpha to 1. `tbhbdev.watch` becomes a named asset with Swift accessor `TbhbdevColor.watch`. Resolve SwiftUI Color and AppKit `NSColor` in the same resource bundle. Use identical dark values for default and dark asset slots. |
+| Space, target, radius, and `tbhbdev.shape.chamfer` | Generate `CGFloat` members such as `TbhbdevSpace.s8` from `tbhbdev.space.8`. One CSS pixel maps to one logical point for custom geometry. Never multiply by display scale. |
+| Text roles | Emit style descriptors and record each substitution as specified below. |
+| Width | Keep as reference data for layout tests. Measure content for reflow. |
+| Motion | Convert milliseconds to seconds. |
+| Z-index | Map each `tbhbdev.z-index.*` number to a Swift `Double` for SwiftUI stacking order. Follow the [layer rules](./?path=/docs/foundation-z-index--docs) without shadows. |
+
+## Generated text roles
+
+Map each [type role](./?path=/docs/foundation-typography-1-specimen--docs) to a native style. Use the larger of the preferred point size and the role size at the default root. Apply the window text scale after that comparison. Keep native line heights.
+
+| Role | Mac style |
+| --- | --- |
+| Body, label | `.body` |
+| Code, data | `.body` with a monospaced design |
+| Small heading | `.title2` |
+| Medium heading | `.title` |
+| Title | `.largeTitle` |
+
+Map weights of 400, 600, and 700 to `.regular`, `.semibold`, and `.bold`. Use tabular digits for measurements.
+
+## Appearance
+
+Before showing windows set `NSApp.appearance = NSAppearance(named: .darkAqua)`. Apply `.preferredColorScheme(.dark)` to every scene and presentation root. Set the same AppKit appearance on independent panels. Check sheets, popovers, settings, and bridged panels. No appearance preference, OS tracking, or alternate palette. Keep system accessibility adjustments active.
+
+Use the [foundation color pairs and sRGB fallbacks](./?path=/docs/foundation-color--docs) on opaque content, including plan surfaces. Keep window controls and menus native. Isolate status on an opaque background inside tinted selections. Use neutral custom selection. For a current stop use `tbhbdev.selected` with a muted outline. Color only the mark and short state label. Keep causes in text ink. Follow the [alarm palette](./?path=/docs/patterns-alarms--docs) and use amber for Watch and Decision.
+
+Place `tbhbdev.text` on `tbhbdev.panel` over `tbhbdev.canvas`. Use `tbhbdev.fill` for secondary actions and `tbhbdev.canvas` on `tbhbdev.primary` for primary actions. Use `tbhbdev.panel` for the scope strip. Use `tbhbdev.line` for decorative dividers and `tbhbdev.edge` for required control boundaries.

@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ApprovalDetail/ApprovalDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Approval detail on the web
+
+Decide whether an exact proposed act may proceed.
+
+## Layout and action
+
+Lead with act and state in the main region. Pair target with approver. Put digest and expiry in a description list before relationships and history. Place Approve or reject after the evidence.
+
+Offer **Approve or reject** under the [Approval permissions and anatomy](./?path=/docs/experiences-shared-model-approval--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For a pending decision, show the next check. Include the result with approved. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to separate Approve and Reject buttons. Press Enter to review the digest. Return focus after dismissal. Announce Approval, act, and state in that order. Read target with its label.

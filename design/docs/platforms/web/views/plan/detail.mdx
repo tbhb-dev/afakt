@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/PlanDetail/PlanDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Plan detail on the web
+
+Follow a fixed set of issue executions through delivery.
+
+## Layout and action
+
+Lead with tracker title and state in the main region. Pair member progress with planner. Put startup deadline and tracker node in a description list before relationships and history. Place Request admission after the evidence.
+
+Offer **Request admission** under the [Plan permissions and anatomy](./?path=/docs/experiences-shared-model-plan--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For waiting, show the next check. Include the result with done. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Request admission. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Plan, tracker title, and state in that order. Read member progress with its label.

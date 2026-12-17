@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/EpicCitation/EpicCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Epic citation on the web
+
+Group independent changes that deliver one capability.
+
+## Layout and action
+
+Link capability inline with the record ID and revision. Include target date in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Epic permissions and anatomy](./?path=/docs/experiences-shared-model-epic--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Epic, capability, and recorded state in that order. Read target date with its label.

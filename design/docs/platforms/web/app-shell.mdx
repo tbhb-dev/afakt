@@ -1,0 +1,30 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../packages/ui/AppShell/AppShell.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# App shell
+
+Keep factory conditions and shortcuts visible as the operator moves between workspaces.
+
+## Global header
+
+Use the [signed-in shell](./?path=/docs/patterns-global-header-and-app-shell--docs) for header contents and placement.
+
+## Factory strip
+
+Measure the pinned [factory strip](./?path=/docs/patterns-on-arrival--docs) after layout and reserve its height as scroll clearance. Update the clearance when the strip wraps.
+
+Beside the active total, link each [withheld announcement count](./?path=/docs/patterns-alarms--docs#withhold-announcements) to its affected rules. Show Shelved (timed pause), Suppressed by design (operating mode), Out of service (maintenance), and Disabled (evaluation stopped) separately at every level.
+
+At high zoom or in a short viewport, shrink the strip only if it would cover focus. Keep Factory, Active alarms with its count, all four counts, and a Measurements link pinned. Measurements jumps to the scrolling comparisons.
+
+## Desktop sidebar
+
+Follow the [menu order](./?path=/docs/patterns-navigation-and-audiences--docs) and [two-level sidebar contract](./?path=/docs/components-sidebar--docs) for disclosure, compact icons, and width preferences.
+
+Use [disclosure navigation](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/) inside a named nav. Native links preserve Tab navigation and browser link commands.
+
+## Phone shell
+
+Use the [phone navigation and alarm sheet](./?path=/docs/patterns-navigation-and-audiences--docs) when the [workspace stops fitting](./?path=/docs/platforms-web-layout-and-breakpoints--docs). Follow the [phone reading order for each scope](./?path=/docs/patterns-on-arrival--docs).

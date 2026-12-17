@@ -1,0 +1,32 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Dialogs/Dialogs.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Dialogs
+
+Open a modal dialog only when a short choice must precede the next step.
+
+## Rules and states
+
+Open on request. Keep routine edits inline and long investigations in a [side panel](./?path=/docs/experiences-intent-session-workspace--docs). Show the object, proposed effect, revision, and recovery path before the verbs.
+
+Show one dialog at a time. Start on the safe choice for irreversible work. Cancel discards the proposal. During submission prevent duplicates. On rejection keep the reason visible. When the revision changes, invalidate consent and show fresh evidence.
+
+<Canvas of={Stories.Rejection} />
+
+<Canvas of={Stories.RevisedEvidence} />
+
+## Across views
+
+A linked alarm stays in the strip during confirmation. Never replace a session decision with an incoming dialog.
+
+<Canvas of={Stories.Confirmation} />
+
+## Components and access
+
+[Decide](./?path=/docs/components-decide--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Label the dialog from its heading. Make the background inert. Cycle Tab and Shift+Tab inside. Escape cancels before submission. Restore focus to the trigger or receipt. Speak errors by the affected choice.
+
+**Phone.** Use one sheet with a visible Cancel button. Leave room for focus and consequences when the body scrolls.

@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/BriefListRow/BriefListRow.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Brief list row on the web
+
+Inspect the exact input to a run.
+
+## Layout and action
+
+Use goal as the row header. Align required output, run profile, and input digest under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Brief permissions and anatomy](./?path=/docs/experiences-shared-model-brief--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with superseded. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Brief, goal, and state in that order. Read required output with its label.

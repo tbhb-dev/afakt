@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ParkRecordDetail/ParkRecordDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Park record detail on the web
+
+Explain why delivery skipped one routing rule.
+
+## Layout and action
+
+Lead with rule and state in the main region. Pair event key with operator. Put failure and park time in a description list before relationships and history. Place Retry rule after the evidence.
+
+Offer **Retry rule** under the [Park record permissions and anatomy](./?path=/docs/experiences-shared-model-park-record--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For parked, show the next check. Include the result with delivered. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Retry rule. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Park record, rule, and state in that order. Read event key with its label.

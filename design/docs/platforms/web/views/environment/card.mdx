@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/EnvironmentCard/EnvironmentCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Environment card on the web
+
+Locate a deployment target and its current service limits.
+
+## Layout and action
+
+Use an article with a linked heading for name. Stack tier before operator. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Environment permissions and anatomy](./?path=/docs/experiences-shared-model-environment--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For provisioning, show the next check. Include the result with retired. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Environment, name, and state in that order. Read tier with its label.

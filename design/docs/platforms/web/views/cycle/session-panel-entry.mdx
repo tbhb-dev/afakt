@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/CycleSessionPanelEntry/CycleSessionPanelEntry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Cycle in the session panel on the web
+
+Compare selected work with capacity in a time interval.
+
+## Layout and action
+
+In the session aside, link name before date range. Put planner beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Cycle permissions and anatomy](./?path=/docs/experiences-shared-model-cycle--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For upcoming, show the next check. Include the result with past. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Cycle, name, and state in that order. Read date range with its label.

@@ -1,0 +1,49 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as DialogStories from '../../packages/ui/Dialog/Dialog.stories.tsx'
+
+<Meta title="Foundation/Z-index" />
+
+# Z-index
+
+Stack controls so people can see their work. Stacking order determines which control can cover another. It never indicates urgency.
+
+## Layers from back to front
+
+Use the same order on every screen. Each layer can cover only earlier layers within its own region.
+
+| Token | Value | Use and focus |
+| --- | --- | --- |
+| `tbhbdev.z-index.content` | 0 | Start with the page, [work lists](./?path=/docs/components-work-table-list--docs), and [evidence cards](./?path=/docs/components-evidence-card--docs). Follow reading order. |
+| `tbhbdev.z-index.sticky` | 1 | Pin sticky headers and the [factory strip](./?path=/docs/patterns-on-arrival--docs) over scrolling content. Reserve space for each. Pinning never moves focus. |
+| `tbhbdev.z-index.banner` | 2 | Reserve this value for ordering only. Keep the scoped [notification banner](./?path=/docs/patterns-notifications--docs) in the page flow before content without overlap. Keep the strip clear. Leave focus in place. Let Tab reach banner actions. |
+| `tbhbdev.z-index.panel` | 3 | Keep the [side panel](./?path=/docs/components-side-panel--docs) beside or inline with its selection. A preview leaves focus on the selector. Open moves focus to the heading. Back restores the selector. On phones, detail sheets can cover content below the strip. |
+| `tbhbdev.z-index.toast` | 4 | Place a toast, a brief [confirmation](./?path=/docs/patterns-notifications--docs), beside its command. Announce it without moving focus. |
+| `tbhbdev.z-index.popover` | 5 | Anchor popovers and [term help](./?path=/docs/components-term-help--docs) to their triggers. Leave focus in place for help, [sidebar tooltips](./?path=/docs/components-sidebar--docs), and unpinned [chart tooltips](./?path=/docs/data-visualization-interactivity--docs). Move focus to the first control for an interactive popover. When someone pins a chart tooltip, focus Close. |
+| `tbhbdev.z-index.menu` | 6 | Open the [More action list](./?path=/docs/patterns-overflow-content--docs) over its record. Focus the first enabled button. Tab reaches the other actions. |
+| `tbhbdev.z-index.dialog` | 7 | Open one [modal dialog](./?path=/docs/patterns-dialogs--docs) or modal sheet on request. Make the background inert, focus the heading or a safe first control, and contain focus inside the modal. |
+
+<Canvas of={DialogStories.Open} meta={DialogStories} />
+
+When [Skip to content](./?path=/docs/patterns-global-header-and-app-shell--docs) receives focus, show it in front of the sticky header within the sticky layer. Keep panels and sheets clear of the pinned factory strip.
+
+## Choose a layer for a sheet
+
+A sheet changes the layout on a phone. Its task determines whether people can interact with the page.
+
+- Use the panel layer for [Linked](./?path=/docs/experiences-intent-session-workspace--docs), [run details](./?path=/docs/experiences-intent-background-runs-and-sessions--docs), [ancestors](./?path=/docs/experiences-planning-plans-and-hierarchy--docs), [Active alarms](./?path=/docs/patterns-alarms--docs), and [capacity comparisons](./?path=/docs/experiences-planning-cycles--docs). Focus the heading and allow movement back to the page. Open a separate dialog for confirmation.
+- Keep More on the menu layer even in a sheet. Leave the page active. Escape closes the list and restores focus to More.
+- Use the dialog layer for [Filters](./?path=/docs/patterns-filtering--docs) with Apply and Cancel. Focus the first filter.
+- Open the [command palette](./?path=/docs/patterns-command-palette--docs) as a modal on desktop and a modal sheet on phones. Focus the combobox and keep focus there while arrow keys change the active result. Close the palette before opening a command review. Return focus to the original trigger on cancellation.
+
+For an irreversible action, focus the safe choice first. Keep the background inert until the modal closes.
+
+## Protect the current task
+
+- Keep the focused control, the decision, and its evidence visible. Move a popover or show a confirmation inline if it would obscure them.
+- Keep menus and popovers inside the layer that opened them. A menu inside a dialog can cover dialog content. A page menu can never cover the dialog. Show confirmations for dialog actions inside the dialog. Defer page toasts until it closes.
+- On dismissal, return focus to the trigger if focus was inside the closing layer. If the trigger no longer exists, focus the receipt or the next logical control.
+- An [alarm](./?path=/docs/patterns-alarms--docs) signals a condition that needs human action to prevent harm. For [priority 1](./?path=/docs/patterns-attention-and-recovery--docs) (P1), announce the alarm once and pin it in the sticky strip. An arriving alarm never covers a [decision](./?path=/docs/components-decide--docs) or takes focus. Update the priority label and [alarm badge](./?path=/docs/components-alarm-badge--docs) in place. Never raise a card when its priority changes.
+
+## Distinguish overlapping surfaces
+
+Follow the [color rules for overlays](./?path=/docs/foundation-color--docs#surfaces). Step from the canvas or panel to `tbhbdev.fill`. Keep the overlay’s `tbhbdev.edge` border visible at [3:1 contrast](./?path=/docs/foundation-accessibility--docs) or better against both surfaces. Don’t use shadows, simulated lighting, or lift. The frame and the dimmed page set the help overlay apart. It has no shadow.

@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ReleaseSessionPanelEntry/ReleaseSessionPanelEntry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Release in the session panel on the web
+
+Follow one component version through distribution.
+
+## Layout and action
+
+In the session aside, link version before destination results. Put publisher beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Release permissions and anatomy](./?path=/docs/experiences-shared-model-release--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For preparing, show the next check. Include the result with verified. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Release, version, and state in that order. Read destination results with its label.

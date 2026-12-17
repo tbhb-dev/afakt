@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/AlarmDetail/AlarmDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Alarm detail on the web
+
+Respond to an abnormal condition that needs human action to avert harm.
+
+## Layout and action
+
+Lead with cause and state in the main region. Pair priority with responder. Put time left and onset time in a description list before relationships and history. Place Acknowledge after the evidence.
+
+Offer **Acknowledge** under the [Alarm permissions and anatomy](./?path=/docs/experiences-shared-model-alarm--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. Show priority and time left while active. Acknowledge records recognition without clearing the condition. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to Acknowledge and press Enter. Announce the recorded time once and keep focus in the alarm. Announce Alarm, cause, and state in that order. Read priority with its label.

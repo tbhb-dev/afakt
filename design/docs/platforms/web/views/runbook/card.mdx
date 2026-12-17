@@ -1,0 +1,32 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/RunbookCard/RunbookCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Runbook card on the web
+
+Find the next safe step in a procedure.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Use an article with a linked heading for title. Stack entry condition before maintainer. Wrap the heading before moving the state below it.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open** under the [Runbook permissions and anatomy](./?path=/docs/experiences-shared-model-runbook--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with withdrawn. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Runbook, title, and state in that order. Read entry condition with its label.

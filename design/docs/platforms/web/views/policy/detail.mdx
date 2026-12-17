@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/PolicyDetail/PolicyDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Policy detail on the web
+
+Explain which rule controls an action.
+
+## Layout and action
+
+Lead with name and state in the main region. Pair effect with policy owner. Put conditions and revision in a description list before relationships and history. Place Propose revision after the evidence.
+
+Offer **Propose revision** under the [Policy permissions and anatomy](./?path=/docs/experiences-shared-model-policy--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with superseded. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Propose revision. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Policy, name, and state in that order. Read effect with its label.

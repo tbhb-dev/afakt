@@ -12,5 +12,5 @@ bazel-*
 /design/node_modules/
 /design/storybook-static/
 /design/storybook-shots/
-/design/_lib/tokens.css
-/design/data-visualization/metro/layout.json
+/design/packages/tokens/tokens.css
+/design/packages/ui/Metro/layout.json

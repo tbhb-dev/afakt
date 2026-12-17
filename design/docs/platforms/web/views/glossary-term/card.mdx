@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/GlossaryTermCard/GlossaryTermCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Glossary term card on the web
+
+Resolve a term within its domain.
+
+## Layout and action
+
+Use an article with a linked heading for term. Stack definition before editor. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Glossary term permissions and anatomy](./?path=/docs/experiences-shared-model-glossary-term--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with deprecated. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Glossary term, term, and state in that order. Read definition with its label.

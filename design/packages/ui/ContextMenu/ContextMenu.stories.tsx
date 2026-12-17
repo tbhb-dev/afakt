@@ -1,0 +1,56 @@
+import { ContextMenu as R } from 'radix-ui'
+import React from 'react'
+import { ContextMenu } from './ContextMenu'
+import { FixturesIssues as issues } from '@afakt/fixtures'
+import { interaction } from '@afakt/fixtures'
+export default {
+  title: 'Components/Context Menu',
+  tags: ['autodocs'],
+  component: ContextMenu,
+  parameters: {
+    layout: 'centered',
+    docs: {
+      story: { inline: false, height: 340 },
+      description: {
+        component:
+          'Shift+F10 or the Menu key opens actions. Arrows move, Enter selects and Escape closes.',
+      },
+    },
+  },
+}
+const Example = (
+  props: Omit<React.ComponentProps<typeof ContextMenu>, 'label' | 'children'>,
+) => (
+  <ContextMenu label={issues[0].id} {...props}>
+    <span className="reticle"><R.Item className="rx-item">Assign to {issues[1].assignee}</R.Item></span>
+    <span className="reticle">
+      <R.CheckboxItem className="rx-item" defaultChecked>
+        <R.ItemIndicator>✓ </R.ItemIndicator>Watch issue
+      </R.CheckboxItem>
+    </span>
+    <span className="reticle">
+      <R.Item disabled className="rx-item">
+        Archive issue
+      </R.Item>
+    </span>
+  </ContextMenu>
+)
+export const Default = () => <Example />
+export const Disabled = () => <Example disabled />
+export const Hover = {
+  render: () => <Default />,
+  play: interaction('button', 'hover'),
+}
+export const Focus = {
+  render: () => <Default />,
+  play: interaction('button', 'focus'),
+}
+import { userEvent } from 'storybook/test'
+export const Open = {
+  render: () => <Default />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const button = canvasElement.querySelector('button')!
+    button.focus()
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}')
+  },
+}

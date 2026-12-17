@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/BriefDetail/BriefDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Brief detail on the web
+
+Inspect the exact input to a run.
+
+## Layout and action
+
+Lead with goal and state in the main region. Pair required output with issuer. Put run profile and input digest in a description list before relationships and history. Place Prepare revision after the evidence.
+
+Offer **Prepare revision** under the [Brief permissions and anatomy](./?path=/docs/experiences-shared-model-brief--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with superseded. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Prepare revision. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Brief, goal, and state in that order. Read required output with its label.

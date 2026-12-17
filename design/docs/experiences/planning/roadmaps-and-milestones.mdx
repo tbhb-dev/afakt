@@ -1,0 +1,44 @@
+import * as Stories from '../../../packages/ui/RoadmapsAndMilestones/RoadmapsAndMilestones.stories.tsx'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+
+<Meta title="Experiences/Planning/Roadmaps and milestones" />
+
+# Roadmaps and milestones
+
+Compare delivery windows on a roadmap. Mark a result due on a specific date with a milestone.
+
+## Rules and states
+
+Group initiative and epic rows by owner or outcome on one labelled time scale. Show undated work separately. Give each milestone a name, owner, target date, and acceptance evidence. Link dependencies and explain what a delay affects.
+
+Keep the original target visible beside the current forecast and actual completion. Record the reason for a date change. Offer date fields for every drag action. Mark a milestone reached only with observed proof.
+
+Show upcoming, at risk, late, and reached in words. Lateness is a Watch for planning review. It never raises an alarm.
+
+## Across views
+
+Open the milestone in the [session panel](./?path=/docs/experiences-intent-session-workspace--docs) to revise scope. Link the factory release and deployment proof to the same milestone. A forecast edit leaves the observed date unchanged.
+
+## Components and access
+
+[Work table/list](./?path=/docs/components-work-table-list--docs) · [Side panel](./?path=/docs/components-side-panel--docs) · [Status chip](./?path=/docs/components-status-chip--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Tab through milestone links in date order. Speak target, forecast, and variance. Offer a matching list for the timeline.
+
+**Phone.** Use a dated agenda grouped by period. Show dependencies below each entry and keep undated work reachable.
+
+<Canvas of={Stories.DatedList} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Reached} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Late} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.AtRisk} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Upcoming} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.RevisedForecast} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.UndatedOnly} meta={Stories} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.OwnerTimeline} meta={Stories} story={{ inline: false, height: '80vh' }} />

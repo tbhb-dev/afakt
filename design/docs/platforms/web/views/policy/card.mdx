@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/PolicyCard/PolicyCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Policy card on the web
+
+Explain which rule controls an action.
+
+## Layout and action
+
+Use an article with a linked heading for name. Stack effect before policy owner. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Policy permissions and anatomy](./?path=/docs/experiences-shared-model-policy--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with superseded. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Policy, name, and state in that order. Read effect with its label.

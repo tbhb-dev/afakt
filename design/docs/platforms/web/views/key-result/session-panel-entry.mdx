@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/KeyResultSessionPanelEntry/KeyResultSessionPanelEntry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Key result in the session panel on the web
+
+Score one measurable part of a goal.
+
+## Layout and action
+
+In the session aside, link measure before progress. Put owner beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Key result permissions and anatomy](./?path=/docs/experiences-shared-model-key-result--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For tracking, show the next check. Include the result with scored. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Key result, measure, and state in that order. Read progress with its label.

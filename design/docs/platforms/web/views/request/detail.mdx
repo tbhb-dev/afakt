@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/RequestDetail/RequestDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Request detail on the web
+
+Ask another role for action, access, or information.
+
+## Layout and action
+
+Lead with subject and state in the main region. Pair requested action with recipient. Put variant and request time in a description list before relationships and history. Place Fulfill request after the evidence.
+
+Offer **Fulfill request** under the [Request permissions and anatomy](./?path=/docs/experiences-shared-model-request--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For filed, show the next check. Include the result with fulfilled. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Fulfill request. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Request, subject, and state in that order. Read requested action with its label.

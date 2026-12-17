@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/IssueCitation/IssueCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Issue citation on the web
+
+Track one unit of work across planning and execution.
+
+## Layout and action
+
+Link title inline with the record ID and revision. Include node ID in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Issue permissions and anatomy](./?path=/docs/experiences-shared-model-issue--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Issue, title, and recorded state in that order. Read node ID with its label.

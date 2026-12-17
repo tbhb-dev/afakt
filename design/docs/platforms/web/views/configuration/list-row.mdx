@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ConfigurationListRow/ConfigurationListRow.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Configuration list row on the web
+
+Compare intended settings with observed settings.
+
+## Layout and action
+
+Use name as the row header. Align safe diff, target, and revision digest under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Configuration permissions and anatomy](./?path=/docs/experiences-shared-model-configuration--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with replaced. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Configuration, name, and state in that order. Read safe diff with its label.

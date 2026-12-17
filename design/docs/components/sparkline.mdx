@@ -1,0 +1,26 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Sparkline/Sparkline.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Miniature trend line
+
+Show recent movement beside a value. Follow the [common contract](./?path=/docs/components-components--docs#common-contract).
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+## Contract
+
+Plot a trend beside each changing measure, including throughput, queue depth, and failure rate. Plot older to newer over a named window with consistent time steps. Break the line at gaps. With fewer than two observations show “Insufficient history”. Provide a text summary with value, unit, target, window, direction, and gaps. Hide duplicate graphics from speech. On phones wrap the plot below the value and keep the comparison visible.
+
+<Canvas of={Stories.Rising} meta={Stories} />
+
+<Canvas of={Stories.Falling} meta={Stories} />
+
+<Canvas of={Stories.Steady} meta={Stories} />
+
+<Canvas of={Stories.Gaps} meta={Stories} />
+
+<Canvas of={Stories.InsufficientHistory} meta={Stories} />
+
+<Canvas of={Stories.Empty} meta={Stories} />

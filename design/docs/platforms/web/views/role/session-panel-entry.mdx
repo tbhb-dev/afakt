@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/RoleSessionPanelEntry/RoleSessionPanelEntry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Role in the session panel on the web
+
+Inspect the authority attached to a function.
+
+## Layout and action
+
+In the session aside, link name before permitted acts. Put administrator beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Role permissions and anatomy](./?path=/docs/experiences-shared-model-role--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with withdrawn. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Role, name, and state in that order. Read permitted acts with its label.

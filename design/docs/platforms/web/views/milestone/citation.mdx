@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/MilestoneCitation/MilestoneCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Milestone citation on the web
+
+Check delivery against a dated target.
+
+## Layout and action
+
+Link title inline with the record ID and revision. Include baseline date in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Milestone permissions and anatomy](./?path=/docs/experiences-shared-model-milestone--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Milestone, title, and recorded state in that order. Read baseline date with its label.

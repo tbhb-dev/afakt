@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/EstimateDetail/EstimateDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Estimate detail on the web
+
+Track a forecast against a specific scope revision.
+
+## Layout and action
+
+Lead with scope label and state in the main region. Pair value with estimator. Put unit and scope revision in a description list before relationships and history. Place Revise forecast after the evidence.
+
+Offer **Revise forecast** under the [Estimate permissions and anatomy](./?path=/docs/experiences-shared-model-estimate--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with replaced. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Revise forecast. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Estimate, scope label, and state in that order. Read value with its label.

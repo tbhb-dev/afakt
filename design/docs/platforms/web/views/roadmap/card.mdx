@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/RoadmapCard/RoadmapCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Roadmap card on the web
+
+Order intended outcomes across a product horizon.
+
+## Layout and action
+
+Use an article with a linked heading for title. Stack horizon before planner. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Roadmap permissions and anatomy](./?path=/docs/experiences-shared-model-roadmap--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with archived. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Roadmap, title, and state in that order. Read horizon with its label.

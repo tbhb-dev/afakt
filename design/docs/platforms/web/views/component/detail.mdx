@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ComponentDetail/ComponentDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Component detail on the web
+
+Identify a unit with its own release.
+
+## Layout and action
+
+Lead with name and state in the main region. Pair manifest path with maintainer. Put version and manifest revision in a description list before relationships and history. Place Update manifest after the evidence.
+
+Offer **Update manifest** under the [Component permissions and anatomy](./?path=/docs/experiences-shared-model-component--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For registered, show the next check. Include the result with withdrawn. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Update manifest. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Component, name, and state in that order. Read manifest path with its label.

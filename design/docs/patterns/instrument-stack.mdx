@@ -1,0 +1,27 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/SessionWorkspace/SessionWorkspace.stories.tsx'
+
+<Meta title="Patterns/Instrument stack" />
+
+# Instrument stack
+
+In the cockpit theme, use fixed positions in the Linked panel. Reserve slots in this order on desktop and phone.
+
+1. Issue
+2. Pull request
+3. Run
+4. Artifact
+5. Release
+6. Incident
+7. Change
+8. Plan
+
+Keep an empty slot visible. Keep the first link in its slot. List extra links in link order after the fixed slots. Follow them with any other kinds in alphabetical order. Never sort by urgency. Read each row from the status lamp through the identifier and workflow state to one status word. The word repeats the lamp meaning for readers who can't see color. Open a row to inspect its record.
+
+## Keyboard and speech
+
+Tab visits linked records in slot order and skips empty slots. Enter or Space opens the record. Back or Escape returns focus to the same row. Use the index from the original list for the button identifier `linked-<index>`.
+
+The accessible name includes the kind, identifier, title, state, status, and any high alarm priority. Hide the lamp from screen readers so they hear the status once.
+
+<Canvas of={Stories.InstrumentStack} meta={Stories} story={{ inline: false, height: '1000px' }} />

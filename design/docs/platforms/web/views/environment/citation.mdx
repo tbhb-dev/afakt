@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/EnvironmentCitation/EnvironmentCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Environment citation on the web
+
+Locate a deployment target and its current service limits.
+
+## Layout and action
+
+Link name inline with the record ID and revision. Include region in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Environment permissions and anatomy](./?path=/docs/experiences-shared-model-environment--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Environment, name, and recorded state in that order. Read region with its label.

@@ -1,0 +1,115 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as AccessibilityStories from './Accessibility.stories.tsx'
+
+<Meta title="Foundation/Accessibility" />
+
+# Accessibility
+
+People must be able to read, contribute, and act at their own pace. Apply these rules to every [experience layer](./?path=/docs/experiences-experience-layers--docs), from public content to restricted controls.
+
+## Conformance target
+
+Meet [Web Content Accessibility Guidelines (WCAG) 2.2 Level AA](https://www.w3.org/TR/WCAG22/) on the web. Check complete tasks. Apply every applicable Level A and AA criterion across full pages and every step of a task. Apply the same outcomes to native apps and the command line where relevant.
+
+Test tasks as a visitor, a business reader, and an operator using the permissions for each role. Test desktop and phone layouts with compact and relaxed spacing in the dark theme. Follow the [web](./?path=/docs/platforms-web-web-accessibility--docs), [iOS](./?path=/docs/platforms-ios-accessible-controls--docs), and [macOS](./?path=/docs/platforms-macos-mac-accessibility--docs) guidance for platform checks.
+
+Run automated checks for missing names, broken relationships, and contrast. Then complete each task using only a keyboard. Repeat with a screen reader and on a touchscreen where available. Record the step, input method, expected result, and observed result for each failure.
+
+## Reading and writing
+
+Use headings that describe each section, links that identify their destination in context, and a way to skip repeated navigation. Preserve reading order when columns stack. Identify each message's author and group replies with their context.
+
+- Navigate a long document by heading and link. Follow a reference and return to the same passage.
+- In a [conversation](./?path=/docs/experiences-intent-conversation--docs), review earlier messages, inspect a linked record, and resume writing. Check that the draft, insertion point, and reading position are intact on return.
+
+### Text size and spacing
+
+On the web, keep operational labels and data at least 14 CSS pixels in sci-fi and 12 in cockpit. Use the [type scale](./?path=/docs/foundation-typography-1-specimen--docs) for larger roles. Native apps keep their platform text sizes and scaling rules.
+
+Keep all content and actions available as text grows. Run these web checks with long names, prose, editable text, and dense controls.
+
+<Canvas of={AccessibilityStories.ZoomIssueList} meta={AccessibilityStories} />
+
+| Test | Pass condition |
+| --- | --- |
+| Enlarge text to 200%. | Labels wrap and controls grow without clipping or overlap. |
+| Set line height to 1.5 times the font size, space after paragraphs to 2 times, letter spacing to 0.12 times, and word spacing to 0.16 times. Apply all four together. | No text overlaps or clips and every action still works. |
+| Narrow the viewport to 320 CSS pixels or zoom a 1280 CSS pixel viewport to 400%. For vertically written text that scrolls horizontally, test at 256 CSS pixels high. | Reading requires scrolling in only one direction. Only content that needs two dimensions, such as a data grid, may scroll on both axes within its own region. |
+
+## Contrast checks
+
+Use the foreground and background pairs in [Color](./?path=/docs/foundation-color--docs). Measure the rendered colors after blending in each state, including hover, focus, and selection.
+
+<Canvas of={AccessibilityStories.ForcedColorsPRDetail} meta={AccessibilityStories} />
+
+| What to measure | Required ratio |
+| --- | --- |
+| Text and muted text on every background (including selection and status fills) | 4.5:1 |
+| Large text (at least 18 points regular or 14 points bold) | 3:1 |
+| Essential symbols, chart marks, control boundaries, and focus indicators against adjacent colors | 3:1 |
+
+Check an alarm edge against both its fill and its outer background when the edge conveys state. Keep routine information quiet and reserve strong color for exceptions. Secondary text still needs to meet the text threshold.
+
+Pair each [state](./?path=/docs/patterns-status-indicators--docs) with words or a distinct symbol and expose its meaning to assistive technology. Underline links in prose. Remove color and verify that readers can still distinguish selection, priority, additions, and deletions. Read the same content with a screen reader and check each state by name.
+
+## Interaction checks
+
+Give every control a name, role, and current state that assistive technology can read. Include the visible label in its accessible name.
+
+<Canvas of={AccessibilityStories.FocusOrderAppShell} meta={AccessibilityStories} />
+
+- **Keyboard.** Reach, operate, and leave every control in a logical order without timing keystrokes. Move an item in a [hierarchy](./?path=/docs/experiences-planning-plans-and-hierarchy--docs) or between board groups with keys and again with taps alone. Provide an alternative to dragging. Verify the new parent, group, and position by ear.
+- **Focus.** In cockpit, use continuous neutral outlines for focus and selection. The outline has 11.66∶1 contrast against a pressed button and 14.44∶1 on the control fill. In sci-fi, use [corner brackets](./?path=/docs/foundation-shapes--docs#states) to mark focus and selection. On the lightest control surface, cyan focus has 6.90∶1 contrast. Slate selection brackets have 12.43∶1 against the selected fill. Keep a two pixel slate gap between them. Tab away and check that only the outer brackets disappear. In forced colors, keep a system outline. Tab forward and backward at high zoom. Check that fixed regions and overlapping content leave the focused control and indicator in view.
+- **Pointer.** Give standalone web targets at least 24 by 24 CSS pixels of active area. For smaller targets that rely on spacing, center a circle 24 CSS pixels in diameter on each target's bounding box. Check that it intersects neither another target nor another small target's circle. Check inline links in flowing text for accurate activation at normal and enlarged sizes.
+
+### Covering layers
+
+Follow the [stacking order](./?path=/docs/foundation-z-index--docs). When a [modal dialog](./?path=/docs/patterns-dialogs--docs) opens, move focus to its heading or a safe first control. Keep focus inside and make the background unavailable to assistive technology until the dialog closes. A [side panel](./?path=/docs/components-side-panel--docs) that leaves the main content active must allow movement back to the main content.
+
+Open nested layers with the keyboard. Check that Tab and Shift+Tab stay in the active modal. Press Escape to dismiss only the top dismissible layer. After each close, verify that focus returns to its trigger or the next logical control if the trigger disappeared.
+
+## Live changes
+
+Preserve focus, selection, and scroll position as data arrives. Let readers pause updates and catch up on demand. Mark stale data with its last update time. Announce routine results politely, group frequent changes, and interrupt speech only for an urgent condition that requires immediate action. Keep [notifications](./?path=/docs/patterns-notifications--docs) available for review.
+
+Stream a reply and append log entries while reading older text and while typing. Check that the reader hears a useful summary once per batch or completed reply. Verify that new text never takes focus or forces a jump to the end. Pause, resume, and check for missed changes.
+
+## Motion and time
+
+Respect the [reduced motion preference](./?path=/docs/foundation-motion--docs). Replace nonessential movement with an immediate change and a persistent label. Provide a way to pause, stop, or hide automatic movement alongside other content that lasts more than five seconds. Avoid flashing.
+
+<Canvas of={AccessibilityStories.ReducedMotionIssueList} meta={AccessibilityStories} />
+
+Repeat navigation, reordering, and live updates with reduced motion on and off. Check that the outcome remains clear without animation and that stopping movement leaves controls usable.
+
+Avoid time limits. When a limit applies, let people turn it off or adjust it to at least ten times its default before starting, or warn them with at least 20 seconds to extend it by a simple action. Allow at least ten extensions. If the deadline defines the task, explain the cutoff. Save any work that people can recover.
+
+Test the available timing control with a keyboard and screen reader. Let time expire and verify that the message explains what happened and how to resume.
+
+## Errors and recovery
+
+Give [form fields](./?path=/docs/patterns-forms--docs) persistent labels and explain required formats before entry. Identify each error in text, associate it with the field, and suggest a safe correction when known. Preserve valid entries. Let people review and correct consequential changes before committing them.
+
+Submit two invalid values. Check that the reader hears the errors, can reach each affected field, and can correct and resubmit without repeating valid work.
+
+## Tables and visualizations
+
+Give [tables](./?path=/docs/components-work-table-list--docs) a descriptive name. Associate cells with row and column headers. Expose sort direction and expansion state. Defer automatic row sorting while readers inspect live data.
+
+Navigate across and down a dense table without sight. Verify that each value has enough context to identify its record, measure, and unit. Sort, expand, and scroll beyond the first group of rows. Check that focus stays with the intended record.
+
+Give each [visualization](./?path=/docs/data-visualization-chart-anatomy--docs) a text summary of the main relationship or trend and access to the underlying values. Distinguish series with labels, shapes, or line styles. Make [chart controls](./?path=/docs/data-visualization-interactivity--docs) available without hover.
+
+Hide the graphic. Compare two series, find an exact value, and change the time range. Verify that the summary and accessible data reflect the same filters, units, and missing values as the graphic.
+
+## Command line
+
+Write command-line output that people can understand as plain text. Spell out states, identify changed records, and give errors a cause and a recovery step. Provide a way to read progress as complete lines without cursor movement.
+
+Disable color and capture output in a file. Read it from top to bottom with a screen reader. Check that success, warnings, failures, and the next action remain clear without styling or animation.
+
+## Armed controls
+
+Give the switch a stable name that includes the action. A screen reader announces its switch role and checked state. Show Safe when off and Armed when on. Set the `disabled` attribute on the confirmation button while safe.
+
+Tab to the switch. Space or Enter toggles it without starting the action. When armed, Tab reaches the confirmation button. Space or Enter there confirms once. Escape on either control cancels arming. Return focus to the switch after cancellation or confirmation and announce the result in a status region.

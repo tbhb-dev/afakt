@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ResearchSessionPanelEntry/ResearchSessionPanelEntry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Research in the session panel on the web
+
+Answer a question from existing evidence.
+
+## Layout and action
+
+In the session aside, link question before source summary. Put investigator beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+Offer **Open in context** under the [Research permissions and anatomy](./?path=/docs/experiences-shared-model-research--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For collecting, show the next check. Include the result with reported. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Research, question, and state in that order. Read source summary with its label.

@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/IncidentListRow/IncidentListRow.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Incident list row on the web
+
+Coordinate response to harm already observed.
+
+## Layout and action
+
+Use summary as the row header. Align impact, next action, and onset time under column headers. Stack labeled cells in that order on narrow screens.
+
+Offer **Open** under the [Incident permissions and anatomy](./?path=/docs/experiences-shared-model-incident--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For open, show the next check. Include the result with closed. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the row link and press Enter. Leave table navigation to the reader. Announce Incident, summary, and state in that order. Read impact with its label.

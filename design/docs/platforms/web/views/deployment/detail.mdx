@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/DeploymentDetail/DeploymentDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Deployment detail on the web
+
+Track which artifact reached an environment.
+
+## Layout and action
+
+Lead with target and state in the main region. Pair observed digest with operator. Put desired digest and rollout time in a description list before relationships and history. Place Verify target after the evidence.
+
+Offer **Verify target** under the [Deployment permissions and anatomy](./?path=/docs/experiences-shared-model-deployment--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For queued, show the next check. Include the result with verified. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Verify target. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Deployment, target, and state in that order. Read observed digest with its label.

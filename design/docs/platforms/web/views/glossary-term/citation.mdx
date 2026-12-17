@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/GlossaryTermCitation/GlossaryTermCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Glossary term citation on the web
+
+Resolve a term within its domain.
+
+## Layout and action
+
+Link term inline with the record ID and revision. Include revision in the reference. Wrap long identifiers without truncating the copy value.
+
+Offer **Open cited revision** under the [Glossary term permissions and anatomy](./?path=/docs/experiences-shared-model-glossary-term--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Glossary term, term, and recorded state in that order. Read revision with its label.

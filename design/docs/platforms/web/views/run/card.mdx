@@ -1,0 +1,34 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/RunCard/RunCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Run card on the web
+
+Inspect one agent execution from a brief.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Use an article with a linked heading for job kind. Stack stage before agent. Wrap the heading before moving the state below it.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open** under the [Run permissions and anatomy](./?path=/docs/experiences-shared-model-run--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For start, show the next check. Include the result with ended. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+<Canvas of={Stories.Fault} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Run, job kind, and state in that order. Read stage with its label.

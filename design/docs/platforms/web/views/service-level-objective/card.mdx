@@ -1,0 +1,34 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ServiceLevelObjectiveCard/ServiceLevelObjectiveCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Service level `objective` card on the web
+
+Compare service performance with a reliability target.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Use an article with a linked heading for indicator. Stack target before service owner. Wrap the heading before moving the state below it.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open** under the [Service level `objective` permissions and anatomy](./?path=/docs/experiences-shared-model-service-level-target--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For proposed, show the next check. Include the result with retired. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+<Canvas of={Stories.Breach} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Service level `objective`, indicator, and state in that order. Read target with its label.

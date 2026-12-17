@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/ConfigurationDetail/ConfigurationDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Configuration detail on the web
+
+Compare intended settings with observed settings.
+
+## Layout and action
+
+Lead with name and state in the main region. Pair safe diff with maintainer. Put target and revision digest in a description list before relationships and history. Place Preview update after the evidence.
+
+Offer **Preview update** under the [Configuration permissions and anatomy](./?path=/docs/experiences-shared-model-configuration--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For draft, show the next check. Include the result with replaced. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Preview update. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Configuration, name, and state in that order. Read safe diff with its label.

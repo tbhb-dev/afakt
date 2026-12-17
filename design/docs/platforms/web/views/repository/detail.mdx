@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/RepositoryDetail/RepositoryDetail.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Repository detail on the web
+
+Locate the source and default branch for work.
+
+## Layout and action
+
+Lead with name and state in the main region. Pair default branch with owner. Put visibility and provider node in a description list before relationships and history. Place Link component after the evidence.
+
+Offer **Link component** under the [Repository permissions and anatomy](./?path=/docs/experiences-shared-model-repository--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For connected, show the next check. Include the result with archived. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab through evidence to Link component. Use a native button. Explain missing authority beside the control. Return focus after dismissal. Announce Repository, name, and state in that order. Read default branch with its label.

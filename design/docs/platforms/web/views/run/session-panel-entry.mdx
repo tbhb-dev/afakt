@@ -1,0 +1,34 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/RunSessionPanelEntry/RunSessionPanelEntry.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Run in the session panel on the web
+
+Inspect one agent execution from a brief.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+In the session aside, link job kind before stage. Put agent beside the update time. On narrow screens open a sheet and keep the originating turn.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open in context** under the [Run permissions and anatomy](./?path=/docs/experiences-shared-model-run--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For start, show the next check. Include the result with ended. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.MissingFields} />
+
+<Canvas of={Stories.Ended} />
+
+<Canvas of={Stories.Initial} />
+
+<Canvas of={Stories.Fault} />
+
+## Keyboard and screen reader
+
+Press Enter to inspect the link. Escape closes the sheet and restores focus to the turn. Announce Run, job kind, and state in that order. Read stage with its label.

@@ -1,0 +1,16 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Delivery from './stories/delivery.stories.tsx'
+
+<Meta of={Delivery} />
+
+# From idea to live version
+
+Follow a goal through production in one [session workspace](./?path=/docs/experiences-intent-session-workspace--docs).
+
+The agent quotes the person’s goal in the proposed plan. Each new conversation card adds a record to **Linked** or updates an existing one. Count each record once. When its status changes, update every card and the matching row together.
+
+Open a row to inspect its history. **Open full page** shows the record on its own. **Back to Linked** returns to the panel. On a phone, **Linked** opens over the conversation. Keep the draft and reading position when the sheet closes.
+
+Check the pull request against its current commit. After merge, compare the published image digest with the test deployment (`dqt`), then production (`prd`). Close the issue only when the live version matches and the acceptance tests confirm the requested behavior.
+
+<Canvas of={Delivery.Session} story={{ inline: false, height: '90vh' }} />

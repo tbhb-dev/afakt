@@ -1,0 +1,24 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/MetricCard/MetricCard.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Metric card on the web
+
+Trace a measured value to its contributing records.
+
+## Layout and action
+
+Use an article with a linked heading for measure. Stack value before analyst. Wrap the heading before moving the state below it.
+
+Offer **Open** under the [Metric permissions and anatomy](./?path=/docs/experiences-shared-model-metric--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show state in words with its symbol. For collecting, show the next check. Include the result with discontinued. Keep the last update visible on refresh. Mark stale evidence Unknown.
+
+<Canvas of={Stories.States} />
+
+## Keyboard and screen reader
+
+Tab to the heading link and press Enter to open it. Announce Metric, measure, and state in that order. Read value with its label.

@@ -1,0 +1,30 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../../../../packages/views/TaskCitation/TaskCitation.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Task citation on the web
+
+Give one part of a leaf issue its own run.
+
+<Canvas of={Stories.Typical} />
+
+## Layout and action
+
+Link title inline with the record ID and revision. Include parent revision in the reference. Wrap long identifiers without truncating the copy value.
+
+<Canvas of={Stories.LongText} />
+
+Offer **Open cited revision** under the [Task permissions and anatomy](./?path=/docs/experiences-shared-model-task--docs). Follow the [web view rules](./?path=/docs/platforms-web-views-web-views--docs).
+
+## States
+
+Show recorded state in words with its symbol. Read the state from the saved revision. Keep later changes separate. Keep the original revision when newer evidence arrives. Mark a missing revision unavailable.
+
+<Canvas of={Stories.MissingRevision} />
+
+<Canvas of={Stories.Ended} />
+
+## Keyboard and screen reader
+
+Press Enter for the cited revision. Back restores focus to this reference. Announce Task, title, and recorded state in that order. Read parent revision with its label.

@@ -1,0 +1,52 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Typography2Stories from './typography2.stories.tsx'
+
+import { tokenFile as asset1 } from '@afakt/tokens'
+
+<Meta title="Foundation/Foundation" />
+
+# Foundation
+
+Use these rules on every platform and across all seven [experience layers](./?path=/docs/experiences-experience-layers--docs). They cover product overviews, conversations, planning boards, live factory displays, administration, dashboards, and long-form reading. Services set workflow policy and determine who can act.
+
+<Canvas of={Typography2Stories.TypographyInContext} meta={Typography2Stories} />
+
+Sci-fi is the default. Choose cockpit for a flat instrument layout. Both themes are dark regardless of system settings.
+
+See [Tokens](./?path=/docs/foundation-tokens--docs) for naming and <a href={asset1}>token definitions</a> for values. [Components](./?path=/docs/components-components--docs) define the controls and [patterns](./?path=/docs/patterns-patterns--docs) show how they work together.
+
+## Recommended defaults
+
+- Open pointer tables in compact mode, general work in standard mode, and articles and phones in relaxed mode. Let readers change density.
+- Use a four pixel unit. Count one through four units, then use six, eight, twelve, and sixteen. Reserve half a unit for optical alignment. Keep rows at least 28, 40, or 48 pixels high. Use 16 for gutters and 16 or 24 for page margins.
+- Use `Chivo` and `Chivo Mono` in sci-fi. Use `IBM Plex Sans` and `IBM Plex Mono` in cockpit. Set code and data in the mono face.
+- Keep adjoining cells square. Cut controls by four pixels and cards by eight at 45°. Use one pixel for boundaries, two for selection, and four for urgent markers. Leave two pixels between a control and its two pixel focus brackets.
+- Start plots in slate. Reserve alarm colors for alarms.
+- Keep live updates and reduced motion instant. Fade only on request. Allow 100 milliseconds for disclosure or exit and 200 for panel entry.
+
+## Topics
+
+- [Principles](./?path=/docs/foundation-principles--docs)
+- [Color](./?path=/docs/foundation-color--docs)
+- [Accessibility](./?path=/docs/foundation-accessibility--docs)
+- [Grid](./?path=/docs/foundation-grid--docs)
+- [Spacing](./?path=/docs/foundation-spacing--docs)
+- [Typography](./?path=/docs/foundation-typography-1-specimen--docs)
+- [Shapes](./?path=/docs/foundation-shapes--docs)
+- [Motion](./?path=/docs/foundation-motion--docs)
+- [Iconography](./?path=/docs/foundation-iconography--docs)
+- [Display levels](./?path=/docs/foundation-display-levels--docs)
+- [Layout](./?path=/docs/foundation-layout--docs)
+- [Data visualization](./?path=/docs/foundation-data-visualization--docs)
+- [Tokens](./?path=/docs/foundation-tokens--docs)
+- [Z-index](./?path=/docs/foundation-z-index--docs)
+
+## Checking a screen
+
+Read the labels and inspect the layout on desktop and phone.
+
+- Ages don’t overlap labels on a phone.
+- Phone pages fit without horizontal scrolling.
+- A parent waiting on child items shows the wait instead of “In review.”
+- The layout makes it clear which item each branch belongs to.
+- Counts fit in full and checks keep their padding.
