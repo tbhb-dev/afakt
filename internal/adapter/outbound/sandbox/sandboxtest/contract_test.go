@@ -27,9 +27,9 @@ func TestDrivers(t *testing.T) {
 				Driver: driver,
 				Spec:   spec,
 				Echo: sandbox.Command{
-					Dir: "", Env: nil, Args: []string{"sh", "-c", "cat; exit 7"},
+					TTY: false, Dir: "", Env: nil, Args: []string{"sh", "-c", "cat; exit 7"},
 				},
-				Block: sandbox.Command{Dir: "", Env: nil, Args: []string{"cat"}},
+				Block: sandbox.Command{TTY: false, Dir: "", Env: nil, Args: []string{"cat"}},
 				Listen: func(_ context.Context, _ port.Guest, on bool) error {
 					if on {
 						driver.Events <- sandbox.PortListening{Port: 8080}

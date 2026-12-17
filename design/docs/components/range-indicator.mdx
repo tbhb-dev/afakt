@@ -1,0 +1,28 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/RangeIndicator/RangeIndicator.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Range indicator
+
+Place a value against its target or limits. Follow the common contract.
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+<Canvas of={Stories.Target} meta={Stories} />
+
+## Contract
+
+Range indicator puts actual and unit beside a horizontal scale with labelled target tick or bracketed normal interval and a triangular actual marker. Show the idle limit beside queue age and free slots beside demand. Label outliers with direction and exact value at the edge. Use the same scale for comparable rows. If policy supplies no target, say “Target unset” and omit the band. Missing samples show Unknown with last good time.
+
+<Canvas of={Stories.Interval} meta={Stories} />
+
+<Canvas of={Stories.AboveScale} meta={Stories} />
+
+<Canvas of={Stories.BelowScale} meta={Stories} />
+
+<Canvas of={Stories.TargetUnset} meta={Stories} />
+
+<Canvas of={Stories.Unknown} meta={Stories} />
+
+<Canvas of={Stories.FreeSlots} meta={Stories} />

@@ -12,6 +12,7 @@ import (
 	"os"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/otlp"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
@@ -41,8 +42,28 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	log = log.With("service", "server", "source", cfg.Source, "registry", addr)
+	log = log.With("temporal", srv.GetFrontendHostPort(), "namespace", srv.GetDefaultNamespace())
+
+	echoCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		runEcho(echoCtx, log, srv)
+	}()
+
+	defer func() {
+		cancel()
+		<-done
+	}()
 
 	mux := http.NewServeMux()
+
+	const maxTraceBytes = 1 << 20
+
+	mux.Handle("POST /v1/traces", http.MaxBytesHandler(otlp.Traces(log), maxTraceBytes))
+
 	secret := []byte(os.Getenv("AFAKT_GITHUB_WEBHOOK_SECRET"))
 	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)

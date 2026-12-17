@@ -1,0 +1,52 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Loading/Loading.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Loading
+
+Show that a read or command remains in progress until its result arrives.
+
+<Canvas of={Stories.EvidenceRead} />
+
+<Canvas of={Stories.IdentityCheck} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Refreshing} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.PartialCoverage} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReadFailed} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Ready} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MoreRows} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Submitting} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.UncertainWrite} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReceiptFound} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.FirstLoad} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.RetainedSelection} story={{ inline: false, height: '80vh' }} />
+
+## Rules and states
+
+On first load reserve space for headings and rows with quiet placeholders. Hide decorative placeholders from speech. Use a local busy label for one action. Reserve a blocking screen for a prerequisite such as identity.
+
+During refresh show the last observation with its time. Mark partial coverage and block dependent commands. Give a completed count only when the total has a reliable source. Otherwise name the current step.
+
+On failure show Retry beside the failed read. Resolve uncertain writes through their receipts. Restore the selected row on success.
+
+## Across views
+
+Refresh a session card and factory detail from the same revision. Leave chat usable while evidence loads.
+
+## Components and access
+
+[Status chip](./?path=/docs/components-status-chip--docs) · [Work table/list](./?path=/docs/components-work-table-list--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Set `aria-busy` on the changing region. Preserve Tab order and speak the result once outside that region. Avoid moving focus when rows arrive.
+
+**Phone.** Reserve the strip and composer space. Use Load more after the last row and preserve the reading position.
