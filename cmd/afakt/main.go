@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command afakt prints usage and version information.
 package main
 
 import (
-	"fmt"
-	"io"
+	"context"
 	"os"
+	"os/signal"
+	"syscall"
+
+	"go.tbhb.dev/afakt/internal/bootstrap/cli"
+	"go.tbhb.dev/afakt/internal/bootstrap/server"
+	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 )
 
-const version = "dev"
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := cli.Run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.LookupEnv, server.Run, worker.Run)
 
-func usage(w io.Writer) {
-	_, _ = fmt.Fprintf(w, "afakt %s\nUsage: afakt\n", version)
+	stop()
+	os.Exit(code)
 }
-
-func main() { usage(os.Stdout) }
