@@ -211,6 +211,8 @@ func exampleSpec() execution.LaunchSpec {
 
 	return execution.LaunchSpec{
 		Predecessor:  "",
+		WorkKey:      "issue",
+		QueueTimeout: time.Minute,
 		Kind:         "exec",
 		Harness:      "codex",
 		Model:        "model",
