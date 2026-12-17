@@ -21,7 +21,7 @@ go_library(
     embedsrcs = ["migrations/001_events.sql"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],
-    deps = ["@org_modernc_sqlite//:go_default_library"],
+    deps = ["@org_modernc_sqlite//:sqlite"],
 )
 
 go_test(
