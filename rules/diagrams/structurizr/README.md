@@ -37,4 +37,4 @@ The pinned Java runtime supports Linux and macOS on x86_64 and arm64.
 
 Treat workspace sources as trusted input. Java HTTP(S) requests use an unreachable proxy and PlantUML uses its sandbox profile, but `!script`, `!plugin`, and absolute `!include` directives can access the host. The pinned command-line tool doesn't expose a restricted mode for validation, inspection, or export. Use only trusted workspace sources and imports. Name the source `workspace.dsl`.
 
-The macro reference at `docs/reference/structurizr.md` documents inspection severities, imported inputs, tool pins, and overrides.
+The macro reference in [structurizr.md](structurizr.md) documents inspection severities, imported inputs, tool pins, and overrides.

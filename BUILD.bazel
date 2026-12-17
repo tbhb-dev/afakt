@@ -35,6 +35,7 @@ repo_layout_test(
         ".github",
         "LICENSES",
         "cmd",
+        "docs",
         "rules",
         "third_party",
     ],

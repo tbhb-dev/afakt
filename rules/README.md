@@ -110,7 +110,7 @@ Notes on individual tools:
 - `actionlint_test` puts the pinned shellcheck on PATH, so the `run:` block checks can't silently vanish.
 - `zizmor_test` runs the offline audits only. The online audits need the network and a token, so they belong outside the test graph.
 - `gitleaks_test` scans the working tree. `gitleaks_history_test` scans the commits of `GITLEAKS_HISTORY_RANGE` (`BASE..HEAD`, full commit IDs): pass the range with `bazel test --test_env=GITLEAKS_HISTORY_RANGE=<base>..<head>`, and a rerun on the same range reuses the cached result. `gitleaks_history` scans the Git history of every branch, with `bazel run` (in CI, after a full-depth checkout). `bazel run //:gitleaks_history -- --log-opts=HEAD` scans the full checked-out history. The private config (`GITLEAKS_CONFIG_TOML`) changes out of band. The next full scan (push to main) applies its changes to old history, the same accepted limit as a rules version bump. The history check fails if gitleaks scans zero commits and the checked-out history has added content. `bazel run @afakt_rules//lint:gitleaks_text < file` scans text, such as a pull request's body, under the workspace's `.gitleaks.toml`. A failing scan also prints `gitleaks_text: rule=<id> line=<n>` for each finding to stderr, never the matched text.
-- `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD` skips merge commits and checks the author and committer of every other commit in `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. Commits with `agent@tonyburns.net` as either email also require valid `Generated-by` or `Assisted-by` identity trailers and forbid sign-off and co-author lines. `Merged-by` is valid only on merge commits. Read the trailer grammar in [Commit identity](docs/reference/commit-identity.md).
+- `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD` skips merge commits and checks the author and committer of every other commit in `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. Commits with `agent@tonyburns.net` as either email also require valid `Generated-by` or `Assisted-by` identity trailers and forbid sign-off and co-author lines. `Merged-by` is valid only on merge commits. Read the trailer grammar in [Commit identity](https://github.com/tbhb-dev/afakt/blob/main/docs/reference/standards/commit-identity.md).
 
 Run `bazelisk run @afakt_rules//lint:pr_merge_base -- main HEAD` to fetch the base branch from `origin` and print its merge base with `HEAD`. The command stops if the fetch fails. To use an exact revision already in your checkout, pass `--ref` before the base commit hash.
 
@@ -132,7 +132,7 @@ For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a loca
 
 Designs have a README and optional appendices. Load `design_test` from `@afakt_rules//lint:defs.bzl` over your repository's files. Supply private terms through `forbidden_terms`.
 
-For a flat `designs/<slug>/README.md` directory, use `designs_index` to generate its table and `designs_index_test` to check freshness, layout, and each design together. See [the content types reference](docs/reference/content-types.md) for examples and the full list of checks.
+For a flat `designs/<slug>/README.md` directory, use `designs_index` to generate its table and `designs_index_test` to check freshness, layout, and each design together. See [the content types reference](https://github.com/tbhb-dev/afakt/blob/main/docs/reference/standards/content-types.md) for examples and the full list of checks.
 
 ### Failure proofs
 
@@ -171,7 +171,7 @@ To refer to a pinned binary yourself, add `use_repo(tools, "afakt_rules_gitleaks
 
 ### gitleaks policy
 
-Committed `.gitleaks.toml` files contain only local rules and justified allowlists. The shared Bazel wrapper supplies the generated `lint/gitleaks/base.toml` from the rules module. The base retains every default rule and its own allowlists while removing the upstream global allowlist. Tree, text, history, and pre-commit scans use this policy. See [the gitleaks reference](docs/reference/gitleaks.md) for the entries and reproductions.
+Committed `.gitleaks.toml` files contain only local rules and justified allowlists. The shared Bazel wrapper supplies the generated `lint/gitleaks/base.toml` from the rules module. The base retains every default rule and its own allowlists while removing the upstream global allowlist. Tree, text, history, and pre-commit scans use this policy. See [the gitleaks reference](lint/gitleaks.md) for the entries and reproductions.
 
 To migrate, bump rules and remove `[extend] useDefault = true` from the local config. If the repository copied `.gitleaks-rules.toml`, remove its extension table, delete that copy, and remove its `srcs` or `data` entry. Keep `config = ".gitleaks.toml"` on the test and history targets. Point the `gitleaks` tool in `bazel_env` at `@afakt_rules//lint:gitleaks` and rebuild the shims. Hooks keep `--config .gitleaks.toml`. Private configs still extend `.gitleaks.toml`. The wrapper redirects this extension to a temporary effective config extending the module base, within the two supported extension levels. Run tree, text, and full history scans after migrating and review new findings.
 

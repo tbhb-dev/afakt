@@ -23,4 +23,4 @@ generated:
 - Require passing validation, inspection, and freshness tests.
 - Require one main diagram and one legend in each image format per view.
 - Reject missing diagrams and diagrams with no workspace view.
-- Apply the measured PNG platform rule in the [macro reference](../reference/structurizr.md).
+- Apply the measured PNG platform rule in the [macro reference](https://github.com/tbhb-dev/afakt/blob/main/rules/diagrams/structurizr/structurizr.md).

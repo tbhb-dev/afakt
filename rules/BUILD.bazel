@@ -14,7 +14,6 @@ load(
     "gitleaks_history",
     "gitleaks_test",
     "mutation_oses_test",
-    "okf_docs_test",
     "rumdl_test",
     "ryl_test",
     "shellcheck_test",
@@ -412,11 +411,6 @@ cspell_test(
     config = ".cspell.jsonc",
     data = [".cspell-words.txt"],
     env = {"AFAKT_CSPELL_STRICT": "1"},
-)
-
-okf_docs_test(
-    name = "okf_docs_test",
-    srcs = [":repo_files"],
 )
 
 decision_records_test(

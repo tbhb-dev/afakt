@@ -21,6 +21,6 @@ generated:
 - Give relationships a description and protocol where applicable.
 - Use stable view keys and explicit view scope.
 - Keep imported documentation and decisions local. Declare them in `data`.
-- Use the [macro update target](../reference/structurizr.md) after changing the workspace source.
+- Use the [macro update target](https://github.com/tbhb-dev/afakt/blob/main/rules/diagrams/structurizr/structurizr.md) after changing the workspace source.
 - Commit JSON, SVG and PNG exports together with the workspace source.
 - Require both validation and inspection to pass with no errors or warnings.

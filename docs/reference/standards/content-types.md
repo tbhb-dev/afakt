@@ -1,24 +1,35 @@
 ---
-type: Reference
+type: Standard
+id: content-types
+practice: software-development
 title: Content types
 description: Reusable design templates, checks, and directory indexes for consuming repositories.
-tags: [content, design, bazel]
-status: stable
-generated:
-  - role: generated
-    harness: codex:0.166.0
-    model: openai:gpt-6.1-sol
-    effort: high
-    surface: exec
-    session: sha-256-64:59fe70e1ae90cafb
-    at: "2026-11-15T14:56:36Z"
+status: active
+owner: tools
+updated: "2026-12-17"
 ---
 
 # Content types
 
+## Purpose
+
+Readers can find each design.
+
+## Scope
+
+Design documents and their indexes.
+
+## Rules
+
+| ID | Level | Rule | Reason | `enforced_by` |
+| --- | --- | --- | --- | --- |
+| `content-types-001` | `must` | Keep the directory index in sync with the design pages. | Readers can find each design. | Pull request review |
+
+## How it's checked
+
 A design directory contains a `README.md`, optional topic appendices, and an optional `reviews/` folder for reviews and responses.
 
-## Check designs
+### Check designs
 
 Load `design_test` alongside `vale_test` from `@afakt_rules//lint:defs.bzl`:
 
@@ -51,7 +62,7 @@ Failures print `path:line: problem`. The check enforces:
 
 Template files use the current shared frontmatter schema and its existing types. When copying the template, add the complete design frontmatter shown in its instructions. Design checks use the rules module's pinned Python and PyYAML to check the extra fields. Consumers' general documentation schemas must separately accept those fields and `Design Appendix`.
 
-## Generate a directory index
+### Generate a directory index
 
 For `designs/<slug>/README.md`, wire the generator and its matching test over all files:
 
@@ -77,8 +88,16 @@ Commit the result. Run `bazel test //:designs_index_test` to reject a missing or
 
 Both targets accept `out` (default `designs/README.md`), `forbidden_terms` and `max_lines`. The directory containing `out` is the designs root. Generator paths are workspace relative even when its `BUILD.bazel` file is in a subpackage. A test's `strip_prefix` changes its copied tree root.
 
-### Index format
+#### Index format
 
 The generator reads only the declared source files and writes the validated index in the invoking workspace. It lists title, status, owner, `decisions_open`, and updated in slug order. Each title links to the design's README. Rendering uses UTF-8 and LF newlines and produces identical bytes on repeated runs. Invalid designs prevent writing.
 
 Fixed **`Readme` frontmatter** in the index uses stable status and a design tag, compatible with the current `okf_docs_test` schema. If the directory is inside an OKF docs bundle, list the generated README in that bundle's index. Design documents need frontmatter compatible with the consuming repository's schema.
+
+## Exceptions
+
+No additional exceptions apply.
+
+## Related
+
+[Repository standards](index.md)

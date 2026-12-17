@@ -1,24 +1,35 @@
 ---
-description: Where decision records live, their names and frontmatter, and what the check enforces.
-status: stable
-tags: [decisions, docs]
+type: Standard
+id: decision-records
+practice: software-development
 title: Decision records
-type: Reference
-generated:
-  - role: generated
-    harness: codex:0.164.0
-    model: openai:gpt-6.1-sol
-    effort: high
-    surface: exec
-    session: sha-256-64:dad369cdbe656815
-    at: "2026-11-10T03:34:40Z"
+description: Where decision records live, their names and frontmatter, and what the check enforces.
+status: active
+owner: tools
+updated: "2026-12-17"
 ---
 
 # Decision records
 
+## Purpose
+
+Later decisions can cite a stable identifier.
+
+## Scope
+
+Decisions recorded in an OKF bundle.
+
+## Rules
+
+| ID | Level | Rule | Reason | `enforced_by` |
+| --- | --- | --- | --- | --- |
+| `decision-records-001` | `must` | Assign each decision a unique four-digit number. | Later decisions can cite a stable identifier. | Pull request review |
+
+## How it's checked
+
 Decision records describe a choice and its consequences in the repository's OKF docs bundle.
 
-## Location and naming
+### Location and naming
 
 Store records at `docs/decisions/NNNN-<slug>.md`. Use four digits for the number, including `0000`. A slug uses lowercase letters and digits, with single hyphens between words. Filenames match `^\d{4}-[a-z0-9]+(-[a-z0-9]+)*\.md$`.
 
@@ -26,7 +37,7 @@ Keep each merged file's name. If main contains a duplicate number, renumber the 
 
 Append each record's index entry at the end of `docs/decisions/index.md`. This makes two pull requests that add a record conflict on the index. Before merging, the later pull request renumbers its record.
 
-## Body
+### Body
 
 The title states the decision. Use these sections in order:
 
@@ -35,7 +46,7 @@ The title states the decision. Use these sections in order:
 - `Options considered` (optional): describe the alternatives and why they don't fit.
 - `Consequences`: describe the effects and tradeoffs of the choice.
 
-## Checks
+### Checks
 
 `decision_records_test` checks the filename pattern, unique numbers, and replacement references. It scans only the directory's immediate children and rejects subdirectories and non-Markdown files. It exempts `index.md`, `AGENTS.md`, and `CLAUDE.md` from the record checks. A missing directory passes.
 
@@ -43,9 +54,9 @@ For each file with a valid record name, `superseded_by`, when present, reference
 
 The check skips frontmatter it can't read. `okf_docs_test` validates frontmatter against the schema, including field types. The schema allows `superseded_by` only on deprecated records.
 
-Run `bazelisk test //:decision_records_test //:okf_docs_test` to check records and frontmatter.
+In a consumer that declares both targets, run `bazel test //:decision_records_test //:okf_docs_test` to check records and frontmatter.
 
-## Frontmatter
+### Frontmatter
 
 Use the [document fields](frontmatter.md) with `type: Decision Record`. The required `decided` field is the decision date in `YYYY-MM-DD` form. Quote it. Only Decision Records accept `decided` and `superseded_by`.
 
@@ -73,4 +84,12 @@ Set each `generated` entry from its contributor's identity and the time of the l
 | In force | `stable` | Absent. |
 | Superseded or withdrawn | `deprecated` | Superseded: the integer number of the replacement record. Withdrawn: absent. |
 
-A repository without a docs bundle creates it (index and schemas) with its first record and copies the [frontmatter schema](../schemas/frontmatter.schema.json) then.
+A repository without a docs bundle creates it (index and schemas) with its first record and copies the [frontmatter schema](../../../rules/docs/schemas/frontmatter.schema.json) then.
+
+## Exceptions
+
+No additional exceptions apply.
+
+## Related
+
+[Repository standards](index.md)

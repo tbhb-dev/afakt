@@ -1,24 +1,35 @@
 ---
-description: Allowed commit identities and required agent identity trailers.
-status: stable
-tags: [bazel, lint]
+type: Standard
+id: commit-identity
+practice: software-development
 title: Commit identity
-type: Reference
-generated:
-  - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    effort: high
-    surface: exec
-    session: sha-256-64:5764266fb6c236d8
-    at: "2026-11-25T13:56:43Z"
+description: Allowed commit identities and required agent identity trailers.
+status: active
+owner: tools
+updated: "2026-12-17"
 ---
 
 # Commit identity
 
-Run `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD [HEAD_BRANCH]` from a consumer workspace. It skips merge commits and checks the rest of `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. The author and committer together must match an allowed pair. `repo-checks.yml` passes the base and head commits and the head branch of each pull request to the target.
+## Purpose
 
-## Agent messages
+Reviewers can trace who produced the change.
+
+## Scope
+
+Commits checked by the identity rule.
+
+## Rules
+
+| ID | Level | Rule | Reason | `enforced_by` |
+| --- | --- | --- | --- | --- |
+| `commit-identity-001` | `must` | Use an allowed author and committer pair. | Reviewers can trace who produced the change. | Pull request review |
+
+## How it's checked
+
+Run `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD [HEAD_BRANCH]` from a consumer workspace. It skips merge commits and checks the rest of `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. The author and committer together must match an allowed pair.
+
+### Agent messages
 
 A commit with `agent@tonyburns.net` as author or committer requires agent trailers. If the caller supplies a head branch, the same commit also requires the branch to start with `agent/` or `renovate/`.
 
@@ -46,7 +57,7 @@ A tool line reports a commit that a command wrote, such as one made by `afakt`.
 Generated-by: afakt command=launch;version=1.2.3
 ```
 
-## Value grammar
+### Value grammar
 
 The same value grammar applies to `Generated-by`, `Assisted-by`, and `Merged-by`. A value starts with the literal token `LLM` or, on `Generated-by` and `Assisted-by` only, the literal token `afakt`. `Merged-by` refuses a `afakt` value. A value contains exactly one whitespace-delimited attribute blob containing `=`. Other tokens may contain prose. Semicolons separate attributes within the blob, with no whitespace. An attribute splits at its first `=`. Its value must be nonempty and contain no whitespace, semicolon, or comma. Values can contain more equals signs.
 
@@ -71,8 +82,16 @@ Attribute names must match `[a-z_]+`. `run` must use the `session` hash format. 
 
 The committer date comes from `git log --format=%ct`, which the committing agent can set with `GIT_COMMITTER_DATE`. The bound checks consistency between self-reported timestamps and doesn't prove when the agent made the commit.
 
-## Output
+### Output
 
 Each problem prints `commit_identity: FAIL: <full sha> <problem>`. The summary counts failing commits, even when a commit has more than one problem. The target exits with status 1 if any commit fails, or prints the number checked and exits with status 0 when all pass.
 
 Both revisions must name commits available in the clone. The command accepts two or three arguments and exits with status 2 for other argument counts.
+
+## Exceptions
+
+No additional exceptions apply.
+
+## Related
+
+[Repository standards](index.md)

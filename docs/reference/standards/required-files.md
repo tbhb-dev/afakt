@@ -1,20 +1,31 @@
 ---
-description: How the required files check compares a consumer repository with the baseline manifest.
-status: stable
-tags: [bazel, testing]
+type: Standard
+id: required-files
+practice: software-development
 title: Required files
-type: Reference
-generated:
-  - role: generated
-    harness: codex:0.166.0
-    model: openai:gpt-6.1-sol
-    effort: high
-    surface: exec
-    session: sha-256-64:5d5dba04b8b34f60
-    at: "2026-11-15T19:39:47Z"
+description: How the required files check compares a consumer repository with the baseline manifest.
+status: active
+owner: tools
+updated: "2026-12-17"
 ---
 
-# The required files
+# Required files
+
+## Purpose
+
+Consumers receive the correct baseline.
+
+## Scope
+
+Repositories using the baseline manifest.
+
+## Rules
+
+| ID | Level | Rule | Reason | `enforced_by` |
+| --- | --- | --- | --- | --- |
+| `required-files-001` | `must` | Provide the files for the declared kind and visibility. | Consumers receive the correct baseline. | Pull request review |
+
+## How it's checked
 
 `//repo/tests:check_required_files` checks a consumer root against the baseline `manifest.toml` and `repo.schema.json`. A successful check exits with status 0. Check failures exit with status 1. The checker exits with status 2 if it can't read an input or if the schema fails while it validates the declaration. It doesn't check references in schema parts the declaration doesn't use.
 
@@ -27,3 +38,11 @@ An `[[exception]]` with `check = "C4"` must specify a path and provide a reason 
 Unit tests must resolve every declared kind in the real baseline manifest for public and private visibility. Both ordinary test runs and mutation runs must include those baseline files. Fixtures under `repo/tests/testdata/required_files` use a small manifest and run in `//:baseline_tests`. Clean fixtures cover `go` and `docs`. Bad fixtures cover missing files and directories, unknown kinds, bad exceptions and a private repository without its license file. This repository fits no kind and has no `.afakt-repo.toml`, so the checker doesn't run against its root.
 
 Failure proofs using `expect_failure_test` must set `exit_status` from 0 through 255. A value of 0 accepts any nonzero exit status.
+
+## Exceptions
+
+Use the manifest exceptions described above.
+
+## Related
+
+[Repository standards](index.md)

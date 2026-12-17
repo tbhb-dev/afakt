@@ -1,24 +1,35 @@
 ---
-description: The frontmatter fields of a Markdown file, their values, and how they map to commit trailers.
-generated:
-  - role: generated
-    harness: codex:0.171.0
-    model: openai:gpt-6.2-sol
-    effort: high
-    surface: exec
-    session: sha-256-64:c081808e8ec1014b
-    at: "2026-11-23T03:02:00Z"
-status: stable
-tags: [docs, frontmatter, schema]
+type: Standard
+id: frontmatter
+practice: software-development
 title: Frontmatter reference
-type: Reference
+description: The frontmatter fields of a Markdown file, their values, and how they map to commit trailers.
+status: active
+owner: tools
+updated: "2026-12-17"
 ---
 
 # Frontmatter reference
 
-Each Markdown file in the repository starts with a YAML frontmatter block, except a reserved `index.md`, the files at the repository root, and agent instruction files (`AGENTS.md`, `CLAUDE.md`) anywhere, which have none. [frontmatter.schema.json](../schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `mise run check-docs` validates the files against it.
+## Purpose
 
-## Document fields
+Tools can interpret fields consistently.
+
+## Scope
+
+Markdown in repositories using the OKF checker.
+
+## Rules
+
+| ID | Level | Rule | Reason | `enforced_by` |
+| --- | --- | --- | --- | --- |
+| `frontmatter-001` | `must` | Validate document metadata against the document schema. | Tools can interpret fields consistently. | Pull request review |
+
+## How it's checked
+
+In an OKF bundle, each Markdown file in the repository starts with a YAML frontmatter block, except a reserved `index.md`, the files at the repository root, and agent instruction files (`AGENTS.md`, `CLAUDE.md`) anywhere, which have none. [frontmatter.schema.json](../../../rules/docs/schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `okf_docs_test` validates the files against it.
+
+### Document fields
 
 | Field | Required | Value |
 | --- | --- | --- |
@@ -52,7 +63,7 @@ Choose a value for the required `status` field from the document's type:
 | Spike | `not-started`, `started`, `blocked`, `partial`, `complete`, `invalid` |
 | Every other type | `draft`, `stable`, `deprecated` |
 
-## Contributor entries
+### Contributor entries
 
 The `generated` list names the agents behind the latest change to the file. Each commit an agent contributes to replaces the list with the contributors to that commit, so it may name more than one agent but doesn't grow from one commit to the next. The fields mirror the attributes of the `Generated-by` and `Assisted-by` commit trailers (`<Key>: LLM attr=value;...`), so a commit and a doc name an agent the same way. As in a trailer, you omit a field you can't determine and never guess it.
 
@@ -71,13 +82,13 @@ Only the list form is valid. Mappings such as `{by: ...}` and `{by: ..., at: ...
 
 A hashed ID is the leftmost 64 bits of the Secure Hash Algorithm 256 hash of the raw ID, with no secret key. Never write a raw session or subagent ID.
 
-## Verification
+### Verification
 
 `verified` is a mapping with `by` and `at`. The `by` value reads `human:<name>` with a lowercase name, and `at` has the same format as a contributor's. Agents never write it.
 
-## Examples
+### Examples
 
-### How-to
+#### How-to
 
 ```yaml
 ---
@@ -99,7 +110,7 @@ verified:
 ---
 ```
 
-### Design draft
+#### Design draft
 
 ```yaml
 ---
@@ -114,7 +125,7 @@ type: Design Draft
 ---
 ```
 
-### Design appendix
+#### Design appendix
 
 ```yaml
 ---
@@ -127,6 +138,14 @@ type: Design Appendix
 ---
 ```
 
-## Root index
+### Root index
 
-Among the indexes, only `docs/index.md` has frontmatter. [index-frontmatter.schema.json](../schemas/index-frontmatter.schema.json) allows `okf_version` and nothing else, and its value is the string `"0.2"`.
+Among the indexes, only `docs/index.md` has frontmatter. [index-frontmatter.schema.json](../../../rules/docs/schemas/index-frontmatter.schema.json) allows `okf_version` and nothing else, and its value is the string `"0.2"`.
+
+## Exceptions
+
+No additional exceptions apply.
+
+## Related
+
+[Repository standards](index.md)
