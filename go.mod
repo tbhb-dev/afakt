@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/distribution/distribution/v3 v3.1.2
+	github.com/hashicorp/yamux v0.1.2
 	github.com/nats-io/nats-server/v2 v2.15.3
 	github.com/nats-io/nats.go v1.56.0
 	github.com/opencontainers/image-spec v1.1.1

@@ -102,7 +102,7 @@ deps:
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_oci: {mayDependOn: [out_oci, s_errs, domain, s_files], canUse: [oci_registry]}
   out_cedar: {mayDependOn: [s_errs, domain], canUse: [cedar]}
-  out_egress: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
+  out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn, s_tlsutil, s_telemetry]}
   out_sandbox: {mayDependOn: [out_sandbox, s_errs, domain, s_process, s_muxconn], canUse: [hcsshim, vsock, xsys]}
   out_cow: {mayDependOn: [s_errs, domain], canUse: [xsys]}
   out_netstack: {mayDependOn: [s_errs, domain, s_muxconn], canUse: [gvisor, yamux]}

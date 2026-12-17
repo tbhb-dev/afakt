@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/otlp"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/config"
@@ -21,7 +22,13 @@ import (
 
 // Run starts the server with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	err := checkStore(ctx)
+	stopLink, err := startLink(ctx, log)
+	if err != nil {
+		return fmt.Errorf("start link: %w", err)
+	}
+	defer stopLink()
+
+	err = checkStore(ctx)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -75,4 +82,20 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	return nil
+}
+
+func startLink(ctx context.Context, log *slog.Logger) (func(), error) {
+	stub := os.Getenv("AFAKT_LINK_STUB")
+	if stub == "" {
+		return func() {}, nil
+	}
+
+	address, stop, err := egress.Start(ctx, log, stub)
+	if err != nil {
+		return nil, fmt.Errorf("egress: %w", err)
+	}
+
+	log.InfoContext(ctx, "worker link listening", "address", address)
+
+	return stop, nil
 }

@@ -20,6 +20,7 @@ go_library(
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/otlp",
         "//internal/adapter/inbound/webhook",
+        "//internal/adapter/outbound/egress",
         "//internal/adapter/outbound/nats",
         "//internal/adapter/outbound/oci",
         "//internal/adapter/outbound/store/sqlite",
