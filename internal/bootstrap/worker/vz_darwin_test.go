@@ -285,7 +285,9 @@ func TestStaleDisks(t *testing.T) {
 	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_EX))
 
 	specs, err := provider.Running()
-	check(t, err)
+	if err == nil {
+		t.Fatal("unreadable live inventory accepted")
+	}
 
 	if len(specs) != 0 {
 		t.Fatal(specs)

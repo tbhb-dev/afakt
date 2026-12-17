@@ -55,6 +55,7 @@ go_test(
     srcs = [
         "agents_internal_test.go",
         "listeners_internal_test.go",
+        "ownership_internal_test.go",
         "temporal_internal_test.go",
     ],
     data = glob(["testdata/**"]),
