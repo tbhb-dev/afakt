@@ -25,6 +25,12 @@ local_path_override(
     path = "..",
 )
 
+# The shared module depends on Python. Only the root can bind its local path.
+local_path_override(
+    module_name = "afakt_rules_python",
+    path = "../python",
+)
+
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "aspect_rules_js", version = "3.5.2")
