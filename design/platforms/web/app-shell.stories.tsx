@@ -1,0 +1,61 @@
+import { userEvent } from 'storybook/test'
+import { signedInAccount } from '../../_lib/fixtures/sb-c42-account-and-sign-in-states'
+import React from 'react'
+import { AppShell } from './app-shell'
+
+export default {
+  title: 'Platforms/Web/App shell',
+  component: AppShell,
+  parameters: {
+    layout: 'fullscreen',
+    viewport: {
+      options: {
+        phone: { name: 'Phone', styles: { width: '24.375rem', height: '56.25rem' } },
+        desktop: {
+          name: 'Desktop',
+          styles: { width: '77rem', height: '48rem' },
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: 'desktop' } },
+  render: (args) => (
+    <AppShell {...args}>
+      <p className="muted">No issues assigned to you.</p>
+    </AppShell>
+  ),
+}
+
+export const Expanded = { args: { defaultCollapsed: false } }
+export const Collapsed = { args: { defaultCollapsed: true } }
+export const WithAlarms = () => (
+  <AppShell counts={{ 'Active alarms': 3, Shelved: 1, 'Suppressed by design': 0, 'Out of service': 2, Disabled: 0 }}>
+    <p className="muted">No issues assigned to you.</p>
+  </AppShell>
+)
+
+export const Knowledge = {
+  args: { defaultCollapsed: true, defaultCurrent: 'Reading a document' },
+  render: (args) => (
+    <AppShell {...args}>
+      <p>Restore the last verified session before reconnecting the client.</p>
+    </AppShell>
+  ),
+}
+
+export const SignedIn = { args: { defaultAccount: signedInAccount } }
+export const SignedOut = { args: { defaultAccount: { state: 'signed-out' } } }
+export const SigningIn = { args: { defaultAccount: { state: 'signing-in' } } }
+export const SessionExpired = { args: { defaultAccount: { state: 'expired' } } }
+export const IdentityUnavailable = { args: { defaultAccount: { state: 'unavailable' } } }
+export const Phone = {
+  ...SignedIn,
+  globals: { viewport: { value: 'phone' } },
+}
+export const KeyboardFocus = {
+  ...SignedIn,
+  play: async ({ canvas }) => {
+    canvas.getByRole('button', { name: 'Account for Alex' }).focus()
+    await userEvent.keyboard('{ArrowDown}')
+  },
+}

@@ -1,0 +1,85 @@
+.factory-evidence {
+  overflow-wrap: anywhere;
+}
+.factory-evidence :is(.row, .entry) > * {
+  min-width: 0;
+}
+.factory-evidence .entry {
+  flex-wrap: wrap;
+}
+.factory-evidence .quantity {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding: var(--tbhbdev-space-4) var(--tbhbdev-space-8);
+}
+.factory-evidence .quantity[data-zero='false'] {
+  color: var(--tbhbdev-text);
+  font-weight: var(--tbhbdev-text-label-medium-weight);
+}
+.factory-evidence .pick {
+  background: transparent;
+  border: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  padding: var(--tbhbdev-space-4) 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.factory-evidence .pick:is(:hover, [aria-current='true']) strong {
+  color: var(--tbhbdev-selection-mark);
+}
+.factory-evidence .pick strong {
+  text-decoration: underline;
+  text-underline-offset: var(--tbhbdev-space-4);
+}
+.factory-evidence :is(input, select) {
+  font: inherit;
+  background: var(--tbhbdev-panel);
+  color: inherit;
+  max-width: 100%;
+  padding: var(--tbhbdev-space-8);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+}
+.factory-evidence .btn[aria-pressed='true'] {
+  border-color: var(--tbhbdev-selection-mark);
+}
+.factory-evidence .source {
+  clip-path: var(--tbhbdev-clip-panel);
+  background: var(--tbhbdev-panel);
+  padding: var(--tbhbdev-space-12);
+  overflow: auto;
+  margin-block: var(--tbhbdev-space-12);
+}
+.factory-evidence .source code {
+  display: block;
+  white-space: pre-wrap;
+}
+.factory-evidence .source.nowrap code {
+  white-space: pre;
+}
+.factory-evidence .source code[data-selected='true'] {
+  border-left: var(--tbhbdev-border-width-urgent) double var(--tbhbdev-text);
+}
+.factory-evidence .split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tbhbdev-space-12);
+}
+.factory-evidence .scale {
+  max-width: var(--tbhbdev-width-lane);
+}
+.factory-evidence .comparison {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+}
+@media (max-width: 46rem) {
+  .factory-evidence .comparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.factory-evidence .line-label {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

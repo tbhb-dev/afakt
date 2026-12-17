@@ -1,0 +1,18 @@
+.mac-source.review-files { flex: 0 1 var(--tbhbdev-width-pane); min-width: 0; }
+.phone-review {
+  height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.phone-review > section { overflow: auto; padding: var(--tbhbdev-space-16); }
+.phone-review .lv { margin: 0; }
+.phone-review .file-tree [role=treeitem] { min-height: var(--tbhbdev-target-touch); }
+.phone-review[data-large] {
+  --tbhbdev-text-code-small: var(--tbhbdev-text-code-medium);
+  --tbhbdev-text-body-medium: var(--tbhbdev-text-body-large);
+  --tbhbdev-text-label-small: var(--tbhbdev-text-body-large);
+  --tbhbdev-text-heading-medium: var(--tbhbdev-text-title-large);
+  font: var(--tbhbdev-text-body-large);
+}
+.phone-review[data-large] :is(button, input) { font: var(--tbhbdev-text-body-large); }

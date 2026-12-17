@@ -1,0 +1,5 @@
+.phone-review .native-health .columns { grid-template-columns: minmax(0, 1fr); }
+.native-health .btn { white-space: normal; height: auto; }
+.phone-review[data-large] .native-health :is(h1, h2) {
+  font: var(--tbhbdev-text-heading-medium);
+}
