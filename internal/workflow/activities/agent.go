@@ -51,7 +51,6 @@ func (a *Agents) QueueLaunch(ctx context.Context, requestID string) (execution.A
 	if a.keys == nil {
 		a.keys = make(map[string]string)
 		a.requests = make(map[string]string)
-		a.sessions = make(map[string]*workload.Session)
 	}
 
 	if existing := a.requests[requestID]; existing != "" {
@@ -161,20 +160,41 @@ func (a *Agents) ProvisionWorkload(
 
 	var spec model.WorkloadSpec
 
+	spec.Labels = map[string]string{"afakt.workload": launch.WorkloadID}
 	spec.ImageRef, spec.Resources, spec.Egress = launch.Spec.Image, launch.Spec.Resources, model.EgressDenied
+
+	return launch, OpenWorkload(ctx, a, spec)
+}
+
+// OpenWorkload binds a newly provisioned or recovered supervisor to the embedded worker.
+func OpenWorkload(ctx context.Context, agents *Agents, spec model.WorkloadSpec) error {
+	workloadID := spec.Labels["afakt.workload"]
 
 	var limits workload.Limits
 
-	session, err := workload.Create(ctx, a.VMProvider, a.Leases, launch.WorkloadID, 1, spec, limits)
+	session, err := workload.Create(
+		ctx,
+		agents.VMProvider,
+		agents.Leases,
+		workloadID,
+		1,
+		spec,
+		limits,
+	)
 	if err != nil {
-		return launch, fmt.Errorf("boot workload: %w", err)
+		return fmt.Errorf("boot workload: %w", err)
 	}
 
-	a.mu.Lock()
-	a.sessions[launch.WorkloadID] = session
-	a.mu.Unlock()
+	agents.mu.Lock()
+	defer agents.mu.Unlock()
 
-	return launch, nil
+	if agents.sessions == nil {
+		agents.sessions = make(map[string]*workload.Session)
+	}
+
+	agents.sessions[workloadID] = session
+
+	return nil
 }
 
 // PrepareWorkspace runs the workspace setup inside the guest.

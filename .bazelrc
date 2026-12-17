@@ -10,3 +10,5 @@ test --test_timeout=60,180,300,900
 common --downloader_config=third_party/zig-downloader.cfg
 # Match the pure Go binaries so lint uses the non-cgo Prometheus collector.
 test:macos --@rules_go//go/config:pure
+build:macos --xcode_version=27.2
+build:macos --action_env=DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

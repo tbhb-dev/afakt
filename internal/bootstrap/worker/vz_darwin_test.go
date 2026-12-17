@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package worker_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
+	app "go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
+	t.Helper()
+
+	assets := os.Getenv("AFAKT_VZ_TEST")
+	if assets == "" {
+		t.Skip("requires prepared VM assets")
+	}
+
+	//nolint:gosec // Test asset directory supplied by the operator.
+	data, err := os.ReadFile(filepath.Join(assets, "digest"))
+	check(t, err)
+
+	var spec workload.WorkloadSpec
+
+	spec.ImageRef = "alpine@" + strings.TrimSpace(string(data))
+	spec.Labels = map[string]string{"afakt.workload": t.Name()}
+
+	return vmprovider.Provider{
+		Assets: assets,
+		Binary: filepath.Join(assets, "afakt-workload"),
+		State:  filepath.Join(assets, "run"),
+		NAT:    true,
+	}, spec
+}
+
+func shell(spec string) workload.Command {
+	return workload.Command{TTY: false, Env: nil, Dir: "", Args: []string{"sh", "-c", spec}}
+}
+
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestTrial(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+
+	now := time.Now()
+	step := func(name string) { t.Log(name, time.Since(now)); now = time.Now() }
+
+	guest, err := provider.Launch(ctx, spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	step("launch")
+	check(t, guest.Health(ctx))
+	step("health")
+
+	var buf bytes.Buffer
+
+	exit, err := guest.Exec(
+		ctx,
+		shell("echo ok >/workspace/test && cp /workspace/test /result/test"),
+		nil,
+		io.Discard,
+		&buf,
+	)
+	check(t, err)
+
+	if exit.Code != 0 {
+		t.Fatal(exit, buf.String())
+	}
+
+	step("exec")
+	check(t, guest.ExtractArchive(ctx, 1<<20, &buf))
+	step("extract")
+	check(t, guest.Shutdown(ctx))
+	step("shutdown")
+}
+
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestContract(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	var proc port.Process
+
+	vmprovidertest.Run(
+		t,
+		vmprovidertest.Fixture{
+			VMProvider: provider,
+			Spec:       spec,
+			Echo:       shell("cat; exit 7"),
+			Block:      shell("exec cat"),
+			Listen: func(ctx context.Context, guest port.Guest, on bool) error {
+				if !on {
+					return proc.Signal(workload.Kill)
+				}
+
+				var err error
+
+				proc, err = guest.Start(ctx, shell("exec nc -l -p 8080"), io.Discard, os.Stderr)
+
+				return errors.Join(err)
+			},
+		},
+	)
+}
+
+type ledger struct {
+	action workload.Action
+	state  workload.State
+}
+
+func (record *ledger) RecordLease(
+	_ context.Context,
+	lease workload.Lease,
+	action workload.Action,
+) error {
+	record.action = action
+	record.state = lease.State
+
+	return nil
+}
+
+func supervisor(t *testing.T, provider vmprovider.Provider) *os.Process {
+	t.Helper()
+
+	files, err := filepath.Glob(filepath.Join(provider.State, "*", "pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if files == nil || len(files) != 1 {
+		t.Errorf("expected one supervisor record, got %v", files)
+
+		return new(os.Process)
+	}
+
+	data, err := os.ReadFile(files[0])
+	check(t, err)
+	pid, err := strconv.Atoi(string(data))
+	check(t, err)
+
+	child, err := os.FindProcess(pid)
+	if err != nil || child == nil {
+		t.Errorf("missing supervisor: %v", err)
+
+		return new(os.Process)
+	}
+
+	return child
+}
+
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestCrash(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	var record ledger
+
+	var limits app.Limits
+
+	session, err := app.Create(t.Context(), provider, &record, t.Name(), 1, spec, limits)
+	if err != nil || session == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = session.Revoke(context.Background()) }()
+
+	_, err = session.Start(t.Context(), "running", shell("sleep 60"), io.Discard, io.Discard)
+	check(t, err)
+	child := supervisor(t, provider)
+	check(t, child.Kill())
+	check(t, session.Wait())
+
+	if record.action != workload.Crash || record.state != workload.Terminated {
+		t.Fatal(record)
+	}
+
+	files, err := os.ReadDir(provider.State)
+	check(t, err)
+
+	if len(files) != 0 {
+		t.Fatal(files)
+	}
+
+	t.Log("killed", child.Pid, "parent", os.Getpid(), record, "no disks")
+}
+
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestRestart(t *testing.T) {
+	provider, spec := vzFixture(t)
+	if os.Getenv("AFAKT_FIRST_PARENT") == "1" {
+		firstWorker(t, provider, spec)
+
+		return
+	}
+
+	//nolint:gosec // Re-execute this test as the first worker.
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRestart$")
+
+	cmd.Env = append(os.Environ(), "AFAKT_FIRST_PARENT=1")
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	check(t, cmd.Run())
+	child := supervisor(t, provider)
+
+	specs, err := provider.Running()
+	if err != nil || specs == nil || len(specs) != 1 {
+		t.Errorf("discover: %v, %v", specs, err)
+
+		return
+	}
+
+	guest, err := provider.Launch(t.Context(), specs[0])
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	exit, err := guest.Exec(
+		t.Context(),
+		shell("cmp /proc/sys/kernel/random/boot_id /workspace/id"),
+		nil,
+		io.Discard,
+		os.Stderr,
+	)
+	check(t, err)
+
+	if exit.Code != 0 || child.Pid != supervisor(t, provider).Pid {
+		t.Fatal("rebooted")
+	}
+
+	t.Log("parents", cmd.Process.Pid, os.Getpid(), "same boot ID and child", child.Pid)
+	check(t, guest.Shutdown(t.Context()))
+}
+
+func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec) {
+	t.Helper()
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	exit, err := guest.Exec(
+		t.Context(),
+		shell("cat /proc/sys/kernel/random/boot_id >/workspace/id"),
+		nil,
+		io.Discard,
+		os.Stderr,
+	)
+	check(t, err)
+
+	if exit.Code != 0 {
+		t.Fatal(exit)
+	}
+}

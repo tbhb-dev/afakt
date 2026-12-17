@@ -49,10 +49,14 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	srv := startTemporal()
 
-	registerAgents(
-		srv,
-		&activities.Agents{Store: store, VMProvider: nil, Leases: nil, Commands: nil},
-	)
+	agents := &activities.Agents{Store: store, VMProvider: nil, Leases: nil, Commands: nil}
+
+	err = configureWorkloads(ctx, agents)
+	if err != nil {
+		return err
+	}
+
+	registerAgents(srv, agents)
 	defer srv.Stop()
 
 	bus, err := nats.Start()

@@ -69,6 +69,8 @@ repo_layout_test(
 GO_TARGETS = [
     "//cmd/afakt:afakt_test",
     "//cmd/afakt-guest-init",
+    # Use the library to match the pure Go analysis configuration.
+    "//cmd/afakt-workload:afakt-workload_lib",
     "//internal/adapter/inbound/cli",
     "//internal/adapter/inbound/httpapi",
     "//internal/adapter/inbound/otlp",

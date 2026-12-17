@@ -119,8 +119,41 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Select the pinned Xcode before Bazel starts
+        if: runner.os == 'macOS'
+        run: |
+          set -eu
+          source=/Applications/Xcode_27.2.app
+          dest=/Applications/Xcode.app
+          if [[ -d "$source" && ! "$source" -ef "$dest" ]]; then
+            if [[ -e "$dest" || -L "$dest" ]]; then
+              sudo mv "$dest" "$RUNNER_TEMP/previous-Xcode.app"
+            fi
+            sudo mv "$source" "$dest"
+          fi
+          sudo xcode-select --switch "$dest/Contents/Developer"
+          xcodebuild -version | grep -Fx 'Xcode 27.2'
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the macOS remote cache
+        if: runner.os == 'macOS'
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      - name: Build the workload supervisor and check cache keys
+        if: runner.os == 'macOS'
+        run: |
+          bazel build --config=ci //cmd/afakt-workload:signed
+          bazel aquery --config=ci --output=text \
+            'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
+          grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
+          grep -F 'DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer' "$RUNNER_TEMP/actions"
+          bazel --output_base="$RUNNER_TEMP/second" build --config=ci --disk_cache= \
+            --remote_upload_local_results=false //cmd/afakt-workload:signed
+      - name: Build the pure Go supervisor
+        if: runner.os != 'macOS'
+        run: bazel build --config=ci //cmd/afakt-workload
       - name: Test afakt
         run: bazel test --config=ci //cmd/afakt:afakt_test
       - name: Set up cosign

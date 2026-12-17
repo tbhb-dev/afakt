@@ -1,0 +1,357 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+//go:build cgo
+
+package vmprovider
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Code-Hex/vz/v3"
+	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/rpc"
+)
+
+const (
+	controlPort   = 29173
+	defaultMemory = 6 << 30
+	bootLimit     = time.Minute
+	statePoll     = 10 * time.Millisecond
+)
+
+func attachNAT(config *vz.VirtualMachineConfiguration) error {
+	a, err := vz.NewNATNetworkDeviceAttachment()
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	nic, err := vz.NewVirtioNetworkDeviceConfiguration(a)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	config.SetNetworkDevicesVirtualMachineConfiguration([]*vz.VirtioNetworkDeviceConfiguration{nic})
+
+	return nil
+}
+
+func (plan boot) machine() (*vz.VirtualMachine, error) {
+	args := "console=hvc0 panic=1"
+
+	switch plan.Spec.Egress {
+	case workload.EgressOpen:
+		args += " afakt.egress=open"
+	case workload.EgressDenied, "":
+	case workload.EgressPolicy:
+		return nil, workload.ErrUnsupported
+	}
+
+	disks, diskArgs, err := plan.storage()
+	if err != nil {
+		return nil, err
+	}
+
+	args += diskArgs
+
+	loader, err := vz.NewLinuxBootLoader(
+		filepath.Join(plan.Assets, "kernel"),
+		vz.WithInitrd(filepath.Join(plan.Assets, "initrd")),
+		vz.WithCommandLine(args),
+	)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	config, err := plan.configuration(loader)
+	if err != nil {
+		return nil, err
+	}
+
+	err = plan.attachDevices(config)
+	if err != nil {
+		return nil, err
+	}
+
+	config.SetStorageDevicesVirtualMachineConfiguration(disks)
+
+	_, err = config.Validate()
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	machine, err := vz.NewVirtualMachine(config)
+
+	return machine, errors.Join(err)
+}
+
+// Serve runs in a private workload directory. The worker can disconnect without
+// losing the guest's yamux session or its running container.
+func Serve() error {
+	var plan boot
+
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	err := json.NewDecoder(os.Stdin).Decode(&plan)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	machine, err := plan.machine()
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = machine.Start()
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() {
+		if machine.CanStop() {
+			_ = machine.Stop()
+		}
+	}()
+
+	sockets, err := machine.SocketDevices()[0].Listen(controlPort)
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = sockets.Close() }()
+
+	timer := time.AfterFunc(bootLimit, func() { _ = sockets.Close() })
+	conn, err := sockets.Accept()
+
+	timer.Stop()
+
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	session, err := rpc.New(conn, false)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	defer func() { _ = session.Close() }()
+
+	go func() { _ = session.Serve(plan.incoming) }()
+
+	err = plan.prepare(session)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return supervise(machine, session)
+}
+
+func supervise(machine *vz.VirtualMachine, session rpc.Session) error {
+	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", "control")
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = listener.Close() }()
+
+	go func() { <-session.CloseChan(); _ = listener.Close() }()
+
+	stop := make(chan bool, 1)
+
+	go acceptControl(listener, session, stop)
+
+	if !<-stop {
+		go func() { _ = session.Shutdown(func() {}) }()
+
+		until := time.Now().Add(time.Second)
+		for time.Now().Before(until) && machine.State() != vz.VirtualMachineStateStopped {
+			time.Sleep(statePoll)
+		}
+	}
+
+	if machine.State() != vz.VirtualMachineStateStopped {
+		fmt.Fprintln(os.Stderr, "forcing vz stop")
+
+		return errors.Join(machine.Stop())
+	}
+
+	return nil
+}
+
+func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {
+	var disks []vz.StorageDeviceConfiguration
+
+	var diskArgs strings.Builder
+
+	for _, serial := range []string{baseDisk, "scratch", workDisk} {
+		path, err := plan.clone(serial)
+		if err != nil {
+			return nil, "", err
+		}
+
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, "", errors.Join(err)
+		}
+
+		fmt.Fprintf(&diskArgs, " afakt.%s=%d", serial, info.Size())
+
+		a, err := vz.NewDiskImageStorageDeviceAttachment(path, serial == baseDisk)
+		if err != nil {
+			return nil, "", errors.Join(err)
+		}
+
+		disk, err := vz.NewVirtioBlockDeviceConfiguration(a)
+		if err != nil {
+			return nil, "", errors.Join(err)
+		}
+
+		err = disk.SetBlockDeviceIdentifier("afakt-" + serial)
+		if err != nil {
+			return nil, "", errors.Join(err)
+		}
+
+		disks = append(disks, disk)
+	}
+
+	return disks, diskArgs.String(), nil
+}
+
+func (plan boot) template(serial string) (string, error) {
+	name := serial
+	if serial == workDisk {
+		name = "workspace.ext4"
+
+		w := plan.Spec.Workspace
+		if w != nil {
+			name = filepath.Join("workspaces", w.ArtifactDigest+".ext4")
+			if filepath.Base(w.ArtifactDigest) != w.ArtifactDigest {
+				return "", os.ErrInvalid
+			}
+		}
+	}
+
+	return name, nil
+}
+
+func acceptControl(listener net.Listener, session rpc.Session, stop chan<- bool) {
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			select {
+			case stop <- true:
+			default:
+			}
+
+			return
+		}
+
+		go control(conn, session, stop)
+	}
+}
+
+func control(conn net.Conn, session rpc.Session, stop chan<- bool) {
+	defer func() { _ = conn.Close() }()
+
+	var opcode [1]byte
+
+	_, err := conn.Read(opcode[:])
+	if err != nil {
+		return
+	}
+
+	switch opcode[0] {
+	case 'K', 'S':
+		select {
+		case stop <- opcode[0] == 'K':
+		default:
+		}
+	case 'R':
+		remote, err := session.Open()
+		if err == nil {
+			rpc.Bridge(conn, remote)
+		}
+	}
+}
+
+func (plan boot) configuration(
+	loader *vz.LinuxBootLoader,
+) (*vz.VirtualMachineConfiguration, error) {
+	resources := plan.Spec.Resources
+	if resources.VCPUs == 0 {
+		resources.VCPUs = 4
+	}
+
+	if resources.MemoryBytes == 0 {
+		resources.MemoryBytes = defaultMemory
+	}
+
+	if resources.VCPUs < 1 || resources.MemoryBytes < 1 {
+		return nil, os.ErrInvalid
+	}
+
+	config, err := vz.NewVirtualMachineConfiguration(
+		loader,
+		uint(resources.VCPUs),
+		uint64(resources.MemoryBytes),
+	)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	return config, nil
+}
+
+func (plan boot) clone(serial string) (string, error) {
+	name, err := plan.template(serial)
+	if err != nil {
+		return "", err
+	}
+
+	path := filepath.Join(plan.Assets, name)
+	if serial != baseDisk {
+		err := unix.Clonefile(path, serial, 0)
+		if err != nil {
+			return "", fmt.Errorf("clone %s: %w", serial, err)
+		}
+
+		path = serial
+	}
+
+	return path, nil
+}
+
+func (plan boot) attachDevices(config *vz.VirtualMachineConfiguration) error {
+	sock, err := vz.NewVirtioSocketDeviceConfiguration()
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	entropy, err := vz.NewVirtioEntropyDeviceConfiguration()
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	config.SetSocketDevicesVirtualMachineConfiguration([]vz.SocketDeviceConfiguration{sock})
+	config.SetEntropyDevicesVirtualMachineConfiguration(
+		[]*vz.VirtioEntropyDeviceConfiguration{entropy},
+	)
+
+	if plan.NAT {
+		return attachNAT(config)
+	}
+
+	return nil
+}

@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+repo_files()
+
+go_library(
+    name = "afakt-workload_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/afakt-workload",
+    visibility = ["//:__pkg__"],
+    deps = ["//internal/adapter/outbound/vmprovider"],
+)
+
+go_binary(
+    name = "afakt-workload",
+    embed = [":afakt-workload_lib"],
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+genrule(
+    name = "signed",
+    srcs = [
+        ":afakt-workload",
+        "//images/vm-base:vz.plist",
+    ],
+    outs = ["signed/afakt-workload"],
+    cmd = "cp $(location :afakt-workload) $@ && chmod +w $@ && /usr/bin/codesign -f -s - --entitlements $(location //images/vm-base:vz.plist) $@",
+    executable = True,
+    target_compatible_with = ["@platforms//os:macos"],
+)

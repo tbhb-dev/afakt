@@ -6,9 +6,37 @@ load("@rules_go//go:def.bzl", "go_library")
 
 repo_files()
 
+config_setting(
+    name = "darwin_cgo",
+    constraint_values = ["@platforms//os:macos"],
+    flag_values = {"@rules_go//go/config:pure": "false"},
+)
+
 go_library(
     name = "vmprovider",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "guest_darwin.go",
+        "prepare_darwin.go",
+        "provider_darwin.go",
+        "unsupported.go",
+        "vz_darwin.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider",
     visibility = ["//:__subpackages__"],
+    # keep
+    # Gazelle cannot infer the pure transition from the cgo build tag.
+    deps = [
+        "//internal/domain/workload",
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/domain/port",
+            "//internal/guest/rpc",
+            "@org_golang_x_sys//unix",
+        ],
+        "//conditions:default": [],
+    }) + select({
+        ":darwin_cgo": ["@com_github_code_hex_vz_v3//:vz"],
+        "//conditions:default": [],
+    }),
 )

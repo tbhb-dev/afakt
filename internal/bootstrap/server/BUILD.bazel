@@ -15,6 +15,8 @@ go_library(
         "run.go",
         "store.go",
         "temporal.go",
+        "workload_darwin.go",
+        "workload_other.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
@@ -33,7 +35,19 @@ go_library(
         "//internal/workflow/activities",
         "@io_temporal_go_sdk//client",
         "@io_temporal_go_sdk//worker",
-    ],
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/vmprovider",
+            "//internal/domain/execution",
+            "//internal/domain/workload",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/vmprovider",
+            "//internal/domain/execution",
+            "//internal/domain/workload",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
