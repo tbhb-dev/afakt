@@ -1,10 +1,13 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as EvidenceCardStories from '../../packages/ui/EvidenceCard/EvidenceCard.stories.tsx'
 
 <Meta title="Foundation/Principles" />
 
 # Principles
 
 From a conversation about a product to a live factory display, people need to judge the evidence and know who acts next.
+
+<Canvas of={EvidenceCardStories.Default} meta={EvidenceCardStories} />
 
 ## Seven layers, one language
 
@@ -22,7 +25,7 @@ Tie every layer back to a product and preserve its identity across tasks. A Huma
 
 The planning layer sets priorities. Use [factory displays](./?path=/docs/foundation-display-levels--docs) to show work in progress in both operations and project views. Show one record across the board, list, and session.
 
-Use the same tokens, color meanings, status marks, type, and components everywhere. An alarm requires action to prevent harm beyond automatic recovery. Match its color, priority, and response behavior in every layer. Provide inbox, search, command palette, and activity history throughout.
+Use the same tokens, color meanings, status marks, type, and components everywhere. An alarm requires action to prevent harm beyond automatic recovery. Match its color, priority, and response behavior in every layer. Provide [inbox](./?path=/docs/patterns-inbox-and-triage--docs), [search](./?path=/docs/patterns-search--docs), [command palette](./?path=/docs/patterns-command-palette--docs), and [activity history](./?path=/docs/patterns-activity-history--docs) throughout.
 
 ## Attention and alarms
 
@@ -32,7 +35,7 @@ Healthy runs, hosts, pull requests, and routine retries appear in gray. Use colo
 
 **Where it applies**
 
-[Color](./?path=/docs/foundation-color--docs) and status chips.
+[Color](./?path=/docs/foundation-color--docs) and [status chips](./?path=/docs/components-status-chip--docs).
 
 ### Priority without color
 
@@ -40,7 +43,7 @@ Distinguish Watch (a condition to track) from Decision (a choice to make) by sym
 
 **Where it applies**
 
-Alarm badges and [accessibility](./?path=/docs/foundation-accessibility--docs).
+[Alarm badges](./?path=/docs/components-alarm-badge--docs) and [accessibility](./?path=/docs/foundation-accessibility--docs).
 
 ### Interrupt only for immediate harm
 
@@ -54,7 +57,7 @@ The factory alarm policy takes precedence over shared attention guidance for ret
 
 **Where it applies**
 
-Alarm policy, attention and recovery, and notifications.
+[Alarm policy](./?path=/docs/patterns-alarms--docs), [attention and recovery](./?path=/docs/patterns-attention-and-recovery--docs), and [notifications](./?path=/docs/patterns-notifications--docs).
 
 ### Local alarms first
 
@@ -62,7 +65,7 @@ Show alarms in the operator’s scope first. A problem on one item appears in th
 
 **Where it applies**
 
-Incident summaries.
+[Incident summaries](./?path=/docs/patterns-attention-and-recovery--docs).
 
 ### Group by cause
 
@@ -70,7 +73,7 @@ An alarm flood occurs when alarms arrive faster than the operator can respond. G
 
 **Where it applies**
 
-Flood control.
+[Flood control](./?path=/docs/patterns-alarms--docs#handle-an-alarm-flood).
 
 ### Suppression and recovery
 
@@ -83,7 +86,7 @@ Suppression withholds announcements while the fault may persist. Show each state
 
 **Where it applies**
 
-Alarm badges and restoration.
+[Alarm badges](./?path=/docs/components-alarm-badge--docs) and [restoration](./?path=/docs/patterns-alarms--docs#withhold-announcements).
 
 ## Visible context
 
@@ -93,7 +96,7 @@ Show flow and exceptions together on one screen. The operator can spot where wor
 
 **Where it applies**
 
-Arrival view and [display levels](./?path=/docs/foundation-display-levels--docs).
+[Arrival view](./?path=/docs/patterns-on-arrival--docs) and [display levels](./?path=/docs/foundation-display-levels--docs).
 
 ### Pinned comparisons
 
@@ -101,7 +104,7 @@ Keep the few key measures and their comparisons in view at every level. Beside e
 
 **Where it applies**
 
-Insights dashboards, pinned measures, range indicators, and trend lines.
+Insights dashboards, [pinned measures](./?path=/docs/patterns-on-arrival--docs), [range indicators](./?path=/docs/components-range-indicator--docs), and [trend lines](./?path=/docs/components-sparkline--docs).
 
 ### Decisive facts in sight
 
@@ -111,7 +114,7 @@ Stack overlapping controls by interaction, never by urgency. Contrasting surface
 
 **Where it applies**
 
-[Z-index](./?path=/docs/foundation-z-index--docs), Knowledge articles, term help, disclosure, and [accessibility](./?path=/docs/foundation-accessibility--docs).
+[Z-index](./?path=/docs/foundation-z-index--docs), Knowledge articles, [term help](./?path=/docs/components-term-help--docs), [disclosure](./?path=/docs/components-disclosure--docs), and [accessibility](./?path=/docs/foundation-accessibility--docs).
 
 ### Selection in context
 
@@ -119,7 +122,7 @@ Use compact previews as selectors, with each column showing one level more detai
 
 **Where it applies**
 
-Workspace layout and work lists.
+[Workspace layout](./?path=/docs/patterns-navigation-and-audiences--docs#workspace-layout) and [work lists](./?path=/docs/components-work-table-list--docs).
 
 ## Trust and evidence
 
@@ -129,7 +132,7 @@ Show live state directly from the workflow, never a stale report. Readers see th
 
 **Where it applies**
 
-Evidence cards and pull requests.
+[Evidence cards](./?path=/docs/components-evidence-card--docs) and pull requests.
 
 ### Traceable decisions
 
@@ -155,7 +158,7 @@ Let service policy determine who acts. Show what the factory did automatically, 
 
 **Where it applies**
 
-Platform administration, policy, and decision controls.
+Platform administration, policy, and [decision controls](./?path=/docs/components-decide--docs).
 
 ## Navigation and reuse
 
@@ -165,7 +168,7 @@ Choose between more choices per screen and more levels based on the task. Keep F
 
 **Where it applies**
 
-Navigation.
+[Navigation](./?path=/docs/patterns-navigation-and-audiences--docs).
 
 ### Find work by task or system
 
@@ -173,7 +176,7 @@ Show every permitted destination, group destinations by task and system, and mak
 
 **Where it applies**
 
-Sidebar and search.
+[Sidebar](./?path=/docs/components-sidebar--docs) and [search](./?path=/docs/patterns-search--docs).
 
 ### Tabs for peers
 
@@ -181,7 +184,7 @@ Use tabs to switch between hosts or runs of the same workflow. The surrounding w
 
 **Where it applies**
 
-Sibling tabs.
+[Sibling tabs](./?path=/docs/components-sibling-tabs--docs).
 
 ### Operator first
 
@@ -189,7 +192,7 @@ Design first for the operator who needs live conditions, exceptions, and the nex
 
 **Where it applies**
 
-Products and audience views.
+Products and [audience views](./?path=/docs/patterns-navigation-and-audiences--docs#audiences).
 
 ### Every task on every screen
 
@@ -197,7 +200,7 @@ On a desktop, place work, evidence, and actions side by side. On a phone, put th
 
 **Where it applies**
 
-Arrival layouts, width and focus, and component reflow.
+[Arrival layouts](./?path=/docs/patterns-on-arrival--docs), [width and focus](./?path=/docs/patterns-navigation-and-audiences--docs#width-and-focus), and [component reflow](./?path=/docs/components-components--docs).
 
 ### Shared definitions
 
@@ -205,7 +208,7 @@ Bind each reusable component to its service record type so every instance reflec
 
 **Where it applies**
 
-Components, record types, and [tokens](./?path=/docs/foundation-tokens--docs).
+[Components](./?path=/docs/components-components--docs), record types, and [tokens](./?path=/docs/foundation-tokens--docs).
 
 ## Influences
 
