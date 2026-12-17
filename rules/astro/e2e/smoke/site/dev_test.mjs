@@ -160,17 +160,32 @@ const { child, exited } = start([`--port=${port}`, "--base", base], {
 });
 const url = `http://127.0.0.1:${port}${base}`;
 const deadline = Date.now() + 60_000;
+let html = "";
 let status = 0;
 while (Date.now() < deadline) {
   try {
-    status = (await fetch(url)).status;
+    const page = await fetch(url);
+    status = page.status;
     if (status === 200) {
+      html = await page.text();
       break;
     }
   } catch {
     // Not listening yet.
   }
   await new Promise((resolve) => setTimeout(resolve, 500));
+}
+if (status === 200) {
+  const styles = [...html.matchAll(/href="([^"]+\.css(?:\?[^"]*)?)"/g)];
+  if (styles.length === 0) {
+    failures.push("server: the page linked no stylesheets");
+  }
+  for (const [, href] of styles) {
+    const css = await fetch(new URL(href, url));
+    if (css.status !== 200) {
+      failures.push(`server: ${href} answered ${css.status}`);
+    }
+  }
 }
 child.kill("SIGTERM");
 const result = await Promise.race([

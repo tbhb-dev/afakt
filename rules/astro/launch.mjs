@@ -31,7 +31,8 @@ import {
   symlinkSync,
   unlinkSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -213,13 +214,25 @@ async function dev(args) {
   linkWorkspaceNodeModules(workspace);
   const root = join(workspace, process.env.AFAKT_PACKAGE ?? "");
   process.chdir(root);
-  const { dev: start } = await import(
-    pathToFileURL(join(requireAstro(), "dist", "index.js")).href
-  );
+  // Vite follows file symlinks out of the sandbox runfiles. Use the
+  // async realpath it sees. Under rules_js realpathSync can stop at runfiles.
+  const file = join(requireAstro(), "dist", "index.js");
+  const entry = await realpath(file);
+  const allow = new Set([workspace]);
+  for (const path of [file, entry]) {
+    const store = path.lastIndexOf(
+      `${sep}node_modules${sep}.aspect_rules_js${sep}`,
+    );
+    if (store !== -1) {
+      allow.add(join(realpathSync(path.slice(0, store)), "node_modules"));
+    }
+  }
+  const { dev: start } = await import(pathToFileURL(entry).href);
   // server.open false and no TTY: the server never opens a browser or
   // waits on a prompt.
   const server = await start({
     root,
+    vite: { server: { fs: { allow: [...allow] } } },
     ...(options.base ? { base: options.base } : {}),
     server: {
       host: options.host,
