@@ -11,7 +11,7 @@ type: Reference
 Declare the files to scan in `srcs`. In `rule_dirs`, pass one `filegroup` per rule set with the `sgconfig.yml` and all rules and utilities it references. Bazel runs the pinned ast-grep binary against repository-relative paths. A finding at any severity fails the scan.
 
 ```starlark
-load("@tbhb_rules//lint:defs.bzl", "ast_grep_lint", "ast_grep_test")
+load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "ast_grep_test")
 
 ast_grep_lint(
     name = "ast_lint",

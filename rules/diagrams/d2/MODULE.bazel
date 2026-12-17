@@ -4,18 +4,18 @@
 """D2 diagrams for tbhb-dev repositories: SVG and PNG renders committed
 beside their sources, and a test that fails when they are stale.
 
-Consumers load only `@tbhb_rules_d2//:defs.bzl`.
+Consumers load only `@afakt_rules_d2//:defs.bzl`.
 """
 
 module(
-    name = "tbhb_rules_d2",
+    name = "afakt_rules_d2",
     version = "0.0.0",
     bazel_compatibility = [">=9.0.0"],
 )
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "../..",
 )
 
@@ -25,8 +25,8 @@ bazel_dep(name = "rules_shell", version = "0.6.1")
 
 # Prebuilt tools (d2, resvg, oxipng): literal per-platform http_archive pins
 # in private/tools.bzl that Renovate bumps, each behind a hub, the same
-# shape as tbhb_rules' own pins. d2's hub is tbhb_rules_d2_cli, since
-# tbhb_rules_d2 is this module. The PNG fonts (Source Sans Pro and Source
+# shape as afakt_rules' own pins. d2's hub is afakt_rules_d2_cli, since
+# afakt_rules_d2 is this module. The PNG fonts (Source Sans Pro and Source
 # Code Pro) are literal pins there too.
 tools = use_extension("//private:tools.bzl", "tools")
-use_repo(tools, "tbhb_rules_d2_cli", "tbhb_rules_oxipng", "tbhb_rules_resvg", "tbhb_rules_source_code_pro", "tbhb_rules_source_sans_pro")
+use_repo(tools, "afakt_rules_d2_cli", "afakt_rules_oxipng", "afakt_rules_resvg", "afakt_rules_source_code_pro", "afakt_rules_source_sans_pro")

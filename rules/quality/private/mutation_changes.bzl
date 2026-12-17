@@ -25,7 +25,7 @@ mutation_changes = rule(
     implementation = _mutation_changes_impl,
     executable = True,
     toolchains = SHELL_TOOLCHAINS,
-    doc = """Writes a change set for `--@tbhb_rules//quality:changes`; run it with `bazel run`.
+    doc = """Writes a change set for `--@afakt_rules//quality:changes`; run it with `bazel run`.
 
 `-- --base REV --out FILE` diffs the merge base of REV and HEAD against the
 working tree. The file is an input of the mutation actions, so it is the
@@ -33,7 +33,7 @@ only way the diff reaches them: they stay hermetic and cached by its
 content.""",
     attrs = SHELL_ATTRS | {
         "git": attr.label(
-            default = "@tbhb_rules_git//:git",
+            default = "@afakt_rules_git//:git",
             executable = True,
             cfg = "target",
             allow_files = True,

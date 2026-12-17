@@ -15,7 +15,7 @@ platforms; the manifest vouches for it instead.
 """
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//"])
@@ -119,12 +119,12 @@ _d2_renders = rule(
     attrs = {
         "data": attr.label_list(allow_files = True, doc = "Files the sources read: imports and local images."),
         "srcs": attr.label_list(allow_files = [".d2"], doc = "D2 sources of this package."),
-        "_d2": attr.label(default = Label("@tbhb_rules_d2_cli//:d2"), executable = True, cfg = "exec"),
-        "_mono_fonts": attr.label(default = Label("@tbhb_rules_source_code_pro//:ttf"), cfg = "exec"),
-        "_oxipng": attr.label(default = Label("@tbhb_rules_oxipng//:oxipng"), executable = True, cfg = "exec"),
-        "_resvg": attr.label(default = Label("@tbhb_rules_resvg//:resvg"), executable = True, cfg = "exec"),
+        "_d2": attr.label(default = Label("@afakt_rules_d2_cli//:d2"), executable = True, cfg = "exec"),
+        "_mono_fonts": attr.label(default = Label("@afakt_rules_source_code_pro//:ttf"), cfg = "exec"),
+        "_oxipng": attr.label(default = Label("@afakt_rules_oxipng//:oxipng"), executable = True, cfg = "exec"),
+        "_resvg": attr.label(default = Label("@afakt_rules_resvg//:resvg"), executable = True, cfg = "exec"),
         "_runner": attr.label(default = Label("//private:render_runner"), executable = True, cfg = "exec"),
-        "_sans_fonts": attr.label(default = Label("@tbhb_rules_source_sans_pro//:ttf"), cfg = "exec"),
+        "_sans_fonts": attr.label(default = Label("@afakt_rules_source_sans_pro//:ttf"), cfg = "exec"),
     },
 )
 

@@ -4,7 +4,7 @@
 """Mutation testing of Go packages with gomutants: one cached report per package, and the gate."""
 
 load(
-    "@tbhb_rules//quality:defs.bzl",
+    "@afakt_rules//quality:defs.bzl",
     "MUTATION_CHANGES_ATTRS",
     "MUTATION_RUNNER_ENV",
     "MutationReportInfo",
@@ -114,7 +114,7 @@ slice (the `changes` output group).""",
         "cpus": attr.int(doc = "CPUs to reserve for the action (`cpu:N`) and gomutants workers to run; 0 for the defaults."),
         "flags": attr.string_list(doc = "More gomutants flags, such as `--timeout-coefficient=20`. They follow the defaults, so a later `--timeout-min` wins and `--test-flags=-failfast=false` turns fail-fast off."),
         "_gomutants": attr.label(
-            default = Label("@tbhb_rules_gomutants//:gomutants"),
+            default = Label("@afakt_rules_gomutants//:gomutants"),
             executable = True,
             cfg = "exec",
         ),

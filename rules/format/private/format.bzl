@@ -119,7 +119,7 @@ format_run = rule(
     attrs = dict(
         _COMMON_ATTRS,
         mode = attr.string(mandatory = True, values = ["check", "fix"]),
-        _git = attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target"),
+        _git = attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target"),
     ),
 )
 

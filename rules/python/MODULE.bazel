@@ -3,23 +3,23 @@
 
 """Python checks for tbhb-dev repositories, driven by uv.lock.
 
-Consumers load only `@tbhb_rules_python//:defs.bzl`.
+Consumers load only `@afakt_rules_python//:defs.bzl`.
 """
 
 module(
-    name = "tbhb_rules_python",
+    name = "afakt_rules_python",
     version = "0.0.0",
     bazel_compatibility = [">=9.0.0"],
 )
 
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "tbhb_rules", version = "0.0.0")
+bazel_dep(name = "afakt_rules", version = "0.0.0")
 
-# The released module resolves tbhb_rules from the registry; inside this
+# The released module resolves afakt_rules from the registry; inside this
 # repository it is the enclosing module.
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "..",
 )
 
@@ -27,7 +27,7 @@ local_path_override(
 # rules here default to, so a consumer only declares its project; and this
 # module's own tool pins (tools/uv.lock).
 python = use_extension("//:extensions.bzl", "python")
-use_repo(python, "tbhb_python", "tbhb_python_tools")
+use_repo(python, "afakt_python", "afakt_python_tools")
 
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)
 

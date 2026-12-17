@@ -4,9 +4,9 @@
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_playwright//:defs.bzl", "PLAYWRIGHT_VERSION")
-load("@tbhb_rules_tokens//:defs.bzl", "tokens_css", "tokens_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_playwright//:defs.bzl", "PLAYWRIGHT_VERSION")
+load("@afakt_rules_tokens//:defs.bzl", "tokens_css", "tokens_test")
 
 repo_files()
 
@@ -63,7 +63,7 @@ js_test(
     name = "css_test",
     data = [":css"],
     entry_point = "css_test.mjs",
-    env = {"TBHB_CSS": "$(rlocationpath :css)"},
+    env = {"AFAKT_CSS": "$(rlocationpath :css)"},
     target_compatible_with = NOT_WINDOWS,
 )
 
@@ -101,16 +101,16 @@ js_test(
         ":css",
         "//:node_modules/playwright-core",
         "//palette:tokens",
-        "@tbhb_rules_playwright//:browsers_path",
-        "@tbhb_rules_playwright//:chromium",
+        "@afakt_rules_playwright//:browsers_path",
+        "@afakt_rules_playwright//:chromium",
     ],
     entry_point = "browser_test.mjs",
     env = {
-        "TBHB_CSS": "$(rlocationpath :css)",
-        "TBHB_PALETTES": "$(rlocationpaths //palette:tokens)",
-        "TBHB_PLAYWRIGHT_BROWSERS": "$(rlocationpath @tbhb_rules_playwright//:chromium)",
-        "TBHB_PLAYWRIGHT_HELPER": "$(rlocationpath @tbhb_rules_playwright//:browsers_path)",
-        "TBHB_PLAYWRIGHT_VERSION": PLAYWRIGHT_VERSION,
+        "AFAKT_CSS": "$(rlocationpath :css)",
+        "AFAKT_PALETTES": "$(rlocationpaths //palette:tokens)",
+        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+        "AFAKT_PLAYWRIGHT_VERSION": PLAYWRIGHT_VERSION,
     },
     # Playwright follows the browsers' links to their real paths; rules_js's
     # fs patch would keep the link paths instead.

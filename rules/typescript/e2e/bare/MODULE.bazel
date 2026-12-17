@@ -1,30 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Consumes tbhb_rules_typescript from a package.json with no dependencies.
+"""Consumes afakt_rules_typescript from a package.json with no dependencies.
 
 Such a package's npm_link_all_packages target holds no package, so its
 `node_modules` directory never exists. The checks given it must still run.
 """
 
-module(name = "tbhb_rules_typescript_bare")
+module(name = "afakt_rules_typescript_bare")
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "../../..",
 )
 
 # The shared module uses Python for its own checks. Resolve that dependency
 # from the import when this smoke workspace is Bazel's root.
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "../../../python",
 )
 
-bazel_dep(name = "tbhb_rules_typescript")
+bazel_dep(name = "afakt_rules_typescript")
 local_path_override(
-    module_name = "tbhb_rules_typescript",
+    module_name = "afakt_rules_typescript",
     path = "../..",
 )
 

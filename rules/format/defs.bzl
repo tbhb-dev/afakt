@@ -4,7 +4,7 @@
 """Public API for formatters.
 
 Ready-made formatters for the pinned tools are targets in this package:
-`@tbhb_rules//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl`.
+`@afakt_rules//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl`.
 """
 
 load(

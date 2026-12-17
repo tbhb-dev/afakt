@@ -14,7 +14,7 @@ def ast_grep_test(name, rule_dir):
         name: Test target name.
         rule_dir: Filegroup containing sgconfig.yml, rules, and testConfigs files.
     """
-    tool = Label("@tbhb_rules_ast_grep//:ast-grep")
+    tool = Label("@afakt_rules_ast_grep//:ast-grep")
     sh_test(
         name = name,
         srcs = [Label(":ast_grep_test.sh")],

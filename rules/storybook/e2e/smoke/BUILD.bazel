@@ -4,8 +4,8 @@
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 
 repo_files()
 
@@ -37,9 +37,9 @@ copy_to_bin(
 # The launcher's resolve hooks, in a process of their own.
 js_test(
     name = "hooks_test",
-    data = ["@tbhb_rules_storybook//:launcher_data"],
+    data = ["@afakt_rules_storybook//:launcher_data"],
     entry_point = "hooks_test.mjs",
-    env = {"TBHB_LAUNCHER_DATA": "$(rlocationpaths @tbhb_rules_storybook//:launcher_data)"},
+    env = {"AFAKT_LAUNCHER_DATA": "$(rlocationpaths @afakt_rules_storybook//:launcher_data)"},
 )
 
 # Proofs: each target must fail, for the reason expect_failure_test states.
@@ -56,7 +56,7 @@ PROOFS = {
     "a11y_manual": "Elements must meet minimum color contrast ratio thresholds",
     "a11y_rules": "Elements must meet minimum color contrast ratio thresholds",
     # eslint-plugin-storybook's recommended rules, through
-    # tbhb_rules_typescript's eslint_test.
+    # afakt_rules_typescript's eslint_test.
     "lint": "storybook/default-exports",
     # No main config: nothing to build the Storybook from.
     "no_main": "launch.mjs: no main config in .storybook/main.\\*",

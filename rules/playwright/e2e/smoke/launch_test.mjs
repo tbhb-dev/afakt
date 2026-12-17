@@ -20,18 +20,18 @@ const shell = JSON.parse(
 ).browsers.find((b) => b.name === "chromium-headless-shell");
 
 const failures = [];
-if (version !== process.env.TBHB_PLAYWRIGHT_VERSION) {
+if (version !== process.env.AFAKT_PLAYWRIGHT_VERSION) {
   failures.push(
-    `playwright-core is ${version}, but the browsers belong to ${process.env.TBHB_PLAYWRIGHT_VERSION}`,
+    `playwright-core is ${version}, but the browsers belong to ${process.env.AFAKT_PLAYWRIGHT_VERSION}`,
   );
 }
 if (shell === undefined) {
   failures.push(
-    `playwright-core ${version}'s browsers.json has no chromium-headless-shell entry, but the pins hold revision ${process.env.TBHB_PLAYWRIGHT_REVISION}`,
+    `playwright-core ${version}'s browsers.json has no chromium-headless-shell entry, but the pins hold revision ${process.env.AFAKT_PLAYWRIGHT_REVISION}`,
   );
-} else if (shell.revision !== process.env.TBHB_PLAYWRIGHT_REVISION) {
+} else if (shell.revision !== process.env.AFAKT_PLAYWRIGHT_REVISION) {
   failures.push(
-    `playwright-core ${version} wants chromium-headless-shell revision ${shell.revision}, but the pins hold ${process.env.TBHB_PLAYWRIGHT_REVISION}`,
+    `playwright-core ${version} wants chromium-headless-shell revision ${shell.revision}, but the pins hold ${process.env.AFAKT_PLAYWRIGHT_REVISION}`,
   );
 }
 if (failures.length > 0) {
@@ -41,11 +41,11 @@ if (failures.length > 0) {
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
 const { browsersPath } = await import(
-  pathToFileURL(join(runfiles, process.env.TBHB_PLAYWRIGHT_HELPER)).href
+  pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href
 );
 let realBrowsers;
 try {
-  realBrowsers = browsersPath(process.env.TBHB_PLAYWRIGHT_BROWSERS);
+  realBrowsers = browsersPath(process.env.AFAKT_PLAYWRIGHT_BROWSERS);
 } catch (error) {
   console.error(`launch_test: ${error.message}`);
   process.exit(1);
@@ -59,11 +59,11 @@ const { chromium } = await import("playwright-core");
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage();
-  await page.goto("data:text/html,<title>tbhb-playwright-smoke</title>");
+  await page.goto("data:text/html,<title>afakt-playwright-smoke</title>");
   const title = await page.title();
-  if (title !== "tbhb-playwright-smoke") {
+  if (title !== "afakt-playwright-smoke") {
     console.error(
-      `expected the page title tbhb-playwright-smoke, got ${title}`,
+      `expected the page title afakt-playwright-smoke, got ${title}`,
     );
     process.exitCode = 1;
   } else {

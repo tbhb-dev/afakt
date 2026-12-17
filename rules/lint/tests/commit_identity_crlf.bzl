@@ -33,7 +33,7 @@ set -euo pipefail
 export BUILD_WORKSPACE_DIRECTORY="$TEST_TMPDIR"
 expected='commit_identity: FAIL: abc123 Generated-by: nope: must start with literal LLM
 commit_identity: FAIL: abc123 Assisted-by: nope: must start with literal LLM
-commit_identity: 1 of 1 commits failed. The allowed pairs are ALLOWED_PAIRS in @tbhb_rules//lint/private:commit_identity.bzl; use an allowed identity pair and valid agent identity trailers.'
+commit_identity: 1 of 1 commits failed. The allowed pairs are ALLOWED_PAIRS in @afakt_rules//lint/private:commit_identity.bzl; use an allowed identity pair and valid agent identity trailers.'
 for ENDING in '' $'\\r'; do
   export ENDING
   status=0

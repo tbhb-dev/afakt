@@ -97,7 +97,7 @@ wheels = [
 ]
 
 [[package]]
-name = "tbhb-rules-python-tools"
+name = "afakt-rules-python-tools"
 version = "0"
 source = { virtual = "." }
 dependencies = [

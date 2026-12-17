@@ -3,7 +3,7 @@
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 load(":golangci_fmt.bzl", "golangci_fmt_tool")
 
 repo_files()
@@ -153,7 +153,7 @@ bzl_library(
     visibility = ["//:__subpackages__"],
     deps = [
         ":go_unit",
-        "@tbhb_rules//quality:defs",
+        "@afakt_rules//quality:defs",
     ],
 )
 
@@ -161,7 +161,7 @@ bzl_library(
     name = "formatter_include",
     srcs = ["formatter_include.bzl"],
     visibility = ["//:__subpackages__"],
-    deps = ["@tbhb_rules//format:defs"],
+    deps = ["@afakt_rules//format:defs"],
 )
 
 bzl_library(
@@ -170,6 +170,6 @@ bzl_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "@bazel_tools//tools/build_defs/repo:http.bzl",
-        "@tbhb_rules//pins:hub",
+        "@afakt_rules//pins:hub",
     ],
 )

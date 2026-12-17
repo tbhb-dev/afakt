@@ -88,7 +88,7 @@ go_mod_proxy = module_extension(
     doc = """Module proxies for go_mod_tidy_test, one per go.sum.
 
 ```starlark
-go_mod_proxy = use_extension("@tbhb_rules_go//:extensions.bzl", "go_mod_proxy")
+go_mod_proxy = use_extension("@afakt_rules_go//:extensions.bzl", "go_mod_proxy")
 go_mod_proxy.from_file(name = "go_mod_proxy", go_sum = "//:go.sum")
 use_repo(go_mod_proxy, "go_mod_proxy")
 ```""",

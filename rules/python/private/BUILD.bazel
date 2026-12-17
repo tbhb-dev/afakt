@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 load(
     "//:defs.bzl",
     "bandit_test",
@@ -30,14 +30,14 @@ bzl_library(
     name = "extension",
     srcs = ["extension.bzl"],
     visibility = ["//:__subpackages__"],
-    deps = ["@tbhb_rules//runtime:defs"],
+    deps = ["@afakt_rules//runtime:defs"],
 )
 
 bzl_library(
     name = "tool",
     srcs = ["tool.bzl"],
     visibility = ["//:__subpackages__"],
-    deps = ["@tbhb_rules//runtime:defs"],
+    deps = ["@afakt_rules//runtime:defs"],
 )
 
 bzl_library(
@@ -46,7 +46,7 @@ bzl_library(
     visibility = ["//:__subpackages__"],
     deps = [
         ":tool",
-        "@tbhb_rules//lint:defs",
+        "@afakt_rules//lint:defs",
     ],
 )
 
@@ -63,7 +63,7 @@ bzl_library(
     deps = [
         ":tool",
         "@bazel_skylib//rules:common_settings",
-        "@tbhb_rules//quality:defs",
+        "@afakt_rules//quality:defs",
     ],
 )
 

@@ -22,6 +22,6 @@ python_tool(
     testonly = True,
     data = glob(["tbhbdev/**"]),
     main = "review.py",
-    python_env = "@tbhb_rules_python_runtime//:env",
+    python_env = "@afakt_rules_python_runtime//:env",
     visibility = ["//lint:__subpackages__"],
 )

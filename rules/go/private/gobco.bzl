@@ -4,7 +4,7 @@
 """`gobco_test`: requires every condition of one Go package to reach both outcomes, measured with gobco."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load(":go_unit.bzl", "GO_TOOLCHAIN", "UNIT_ATTRS", "go_unit", "sdk_files", "tool_binary")
 
 # Internal: consumers load //:defs.bzl.
@@ -101,7 +101,7 @@ rule adds no threshold, exclusion or ignore list. When a condition is
 unreachable, restructure the code so it has none.""",
     attrs = SHELL_ATTRS | UNIT_ATTRS | {
         "_gobco": attr.label(
-            default = Label("@tbhb_rules_gobco//:gobco"),
+            default = Label("@afakt_rules_gobco//:gobco"),
             executable = True,
             cfg = "exec",
         ),

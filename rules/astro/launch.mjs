@@ -6,7 +6,7 @@
 // directory.
 //
 // For `check`, it first links into the tree's node_modules the consumer's
-// packages (TBHB_NODE_MODULES, from the runfiles), then each pinned package
+// packages (AFAKT_NODE_MODULES, from the runfiles), then each pinned package
 // (@astrojs/check and TypeScript) where the consumer has none of that name.
 // Every link points at a package's real path, so its dependencies resolve
 // from its own store. astro then finds @astrojs/check as if the consumer had
@@ -73,7 +73,7 @@ function linkPackages() {
   const tree = join(process.cwd(), "node_modules");
   const runfiles = process.env.TEST_SRCDIR ?? process.env.RUNFILES_DIR;
   const workspace = process.env.TEST_WORKSPACE ?? "_main";
-  const consumerDirs = (process.env.TBHB_NODE_MODULES ?? "")
+  const consumerDirs = (process.env.AFAKT_NODE_MODULES ?? "")
     .split(";")
     .filter(Boolean);
   for (const rel of consumerDirs) {
@@ -153,7 +153,7 @@ function requireAstro() {
 // after `bazel clean` or an output base change it dangles.
 function linkWorkspaceNodeModules(workspace) {
   const runfiles = process.env.RUNFILES_DIR ?? process.env.JS_BINARY__RUNFILES;
-  const rel = process.env.TBHB_NODE_MODULES;
+  const rel = process.env.AFAKT_NODE_MODULES;
   const source = join(runfiles, "_main", rel);
   const path = join(workspace, rel);
   let existing = null;
@@ -211,7 +211,7 @@ async function dev(args) {
     process.exit(1);
   }
   linkWorkspaceNodeModules(workspace);
-  const root = join(workspace, process.env.TBHB_PACKAGE ?? "");
+  const root = join(workspace, process.env.AFAKT_PACKAGE ?? "");
   process.chdir(root);
   const { dev: start } = await import(
     pathToFileURL(join(requireAstro(), "dist", "index.js")).href
@@ -253,8 +253,8 @@ async function runAstro(args) {
 // astro_dev's binary names its command in the environment, so the server
 // starts the same whether `bazel run` or another program runs the binary.
 const argv = process.argv.slice(2);
-if (process.env.TBHB_ASTRO_COMMAND) {
-  argv.unshift(process.env.TBHB_ASTRO_COMMAND);
+if (process.env.AFAKT_ASTRO_COMMAND) {
+  argv.unshift(process.env.AFAKT_ASTRO_COMMAND);
 }
 const [command, ...args] = argv;
 switch (command) {
@@ -266,7 +266,7 @@ switch (command) {
       process.exit(1);
     }
     console.log(`astro check: ${files} .astro files in the tree`);
-    // Warnings fail the check, as in the other tbhb_rules checks.
+    // Warnings fail the check, as in the other afakt_rules checks.
     await runAstro(["check", "--minimumFailingSeverity", "warning", ...args]);
     break;
   }

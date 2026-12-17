@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Run mutmut and write its outcome in tbhb_rules' mutation report format.
+"""Run mutmut and write its outcome in afakt_rules' mutation report format.
 
 Usage: mutmut_report.py REPORT LOG MAX_CHILDREN [CHANGES PREFIX [SOURCE_PATH ...]]
 

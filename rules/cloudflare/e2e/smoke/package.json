@@ -1,5 +1,5 @@
 {
-  "name": "tbhb-rules-cloudflare-smoke",
+  "name": "afakt-rules-cloudflare-smoke",
   "private": true,
   "type": "module",
   "dependencies": {

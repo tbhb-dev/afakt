@@ -457,8 +457,8 @@ visibility = "all"
 kinds = ["go"]
 
 [[file]]
-path = ".tbhb-repo.toml"
-source = "seed/go/.tbhb-repo.toml"
+path = ".afakt-repo.toml"
+source = "seed/go/.afakt-repo.toml"
 mode = "seed"
 visibility = "all"
 kinds = ["go"]
@@ -502,8 +502,8 @@ visibility = "all"
 kinds = ["python"]
 
 [[file]]
-path = ".tbhb-repo.toml"
-source = "seed/python/.tbhb-repo.toml"
+path = ".afakt-repo.toml"
+source = "seed/python/.afakt-repo.toml"
 mode = "seed"
 visibility = "all"
 kinds = ["python"]
@@ -547,8 +547,8 @@ visibility = "all"
 kinds = ["docs"]
 
 [[file]]
-path = ".tbhb-repo.toml"
-source = "seed/docs/.tbhb-repo.toml"
+path = ".afakt-repo.toml"
+source = "seed/docs/.afakt-repo.toml"
 mode = "seed"
 visibility = "all"
 kinds = ["docs"]
@@ -592,8 +592,8 @@ visibility = "all"
 kinds = ["chezmoi"]
 
 [[file]]
-path = ".tbhb-repo.toml"
-source = "seed/chezmoi/.tbhb-repo.toml"
+path = ".afakt-repo.toml"
+source = "seed/chezmoi/.afakt-repo.toml"
 mode = "seed"
 visibility = "all"
 kinds = ["chezmoi"]
@@ -634,7 +634,7 @@ visibility = "all"
 keys = ["extends", "message", "link", "level", "ignorecase", "action"]
 
 [kind.go]
-required = [".bazelignore", ".bazelrc", ".bazelversion", ".claude/settings.json", ".cspell.jsonc", ".editorconfig", ".editorconfig-checker.json", ".gitattributes", ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/actionlint.yaml", ".github/pull-request-sections.toml", ".github/renovate.json5", ".github/rulesets/main.json", ".github/workflows/ci.yml", ".github/workflows/renovate-config-validator.yaml", ".github/workflows/renovate.yaml", ".github/zizmor.yml", ".gitignore", ".gitleaks.toml", ".golangci.yml", ".mcp.json", ".pre-commit-config.yaml", ".rumdl.toml", ".ryl.toml", ".rylignore", ".tbhb-repo.toml", ".vale.ini", ".vale/project/Acronyms.yml", ".vale/project/CoinedTerms.yml", ".vale/project/Colons.yml", ".vale/project/HeadingTitleCase.yml", ".vale/project/WordList.yml", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "mise.toml", "tombi.toml", "README.md", "AGENTS.md", "CLAUDE.md", ".cspell-words.txt", ".vale/config/vocabularies/project/accept.txt", ".vale/config/vocabularies/project/reject.txt", "go.mod", "go.sum", ".go-arch-lint.yml"]
+required = [".bazelignore", ".bazelrc", ".bazelversion", ".claude/settings.json", ".cspell.jsonc", ".editorconfig", ".editorconfig-checker.json", ".gitattributes", ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/actionlint.yaml", ".github/pull-request-sections.toml", ".github/renovate.json5", ".github/rulesets/main.json", ".github/workflows/ci.yml", ".github/workflows/renovate-config-validator.yaml", ".github/workflows/renovate.yaml", ".github/zizmor.yml", ".gitignore", ".gitleaks.toml", ".golangci.yml", ".mcp.json", ".pre-commit-config.yaml", ".rumdl.toml", ".ryl.toml", ".rylignore", ".afakt-repo.toml", ".vale.ini", ".vale/project/Acronyms.yml", ".vale/project/CoinedTerms.yml", ".vale/project/Colons.yml", ".vale/project/HeadingTitleCase.yml", ".vale/project/WordList.yml", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "mise.toml", "tombi.toml", "README.md", "AGENTS.md", "CLAUDE.md", ".cspell-words.txt", ".vale/config/vocabularies/project/accept.txt", ".vale/config/vocabularies/project/reject.txt", "go.mod", "go.sum", ".go-arch-lint.yml"]
 
 [kind.go.hooks]
 pre-commit = ["check-case-conflict", "check-executables-have-shebangs", "check-merge-conflict", "check-symlinks", "end-of-file-fixer", "fix-byte-order-marker", "mixed-line-ending", "trailing-whitespace", "gitleaks", "shfmt", "shellcheck", "buildifier", "tombi-format", "ryl", "rumdl", "actionlint", "editorconfig-checker", "agent-identity-stamp-docs"]
@@ -642,7 +642,7 @@ commit-msg = ["gitleaks-commit-msg", "conventional-commits", "commit-subject"]
 pre-push = ["spelling-and-prose"]
 
 [kind.python]
-required = [".bazelignore", ".bazelrc", ".bazelversion", ".claude/settings.json", ".cspell.jsonc", ".editorconfig", ".editorconfig-checker.json", ".gitattributes", ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/actionlint.yaml", ".github/pull-request-sections.toml", ".github/renovate.json5", ".github/rulesets/main.json", ".github/workflows/ci.yml", ".github/workflows/renovate-config-validator.yaml", ".github/workflows/renovate.yaml", ".github/zizmor.yml", ".gitignore", ".gitleaks.toml", ".mcp.json", ".pre-commit-config.yaml", ".python-version", ".rumdl.toml", ".ryl.toml", ".rylignore", ".tbhb-repo.toml", ".vale.ini", ".vale/project/Acronyms.yml", ".vale/project/CoinedTerms.yml", ".vale/project/Colons.yml", ".vale/project/HeadingTitleCase.yml", ".vale/project/WordList.yml", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "mise.toml", "size-check.sh", "tombi.toml", "README.md", "AGENTS.md", "CLAUDE.md", ".cspell-words.txt", ".vale/config/vocabularies/project/accept.txt", ".vale/config/vocabularies/project/reject.txt", "pyproject.toml", "uv.lock"]
+required = [".bazelignore", ".bazelrc", ".bazelversion", ".claude/settings.json", ".cspell.jsonc", ".editorconfig", ".editorconfig-checker.json", ".gitattributes", ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/actionlint.yaml", ".github/pull-request-sections.toml", ".github/renovate.json5", ".github/rulesets/main.json", ".github/workflows/ci.yml", ".github/workflows/renovate-config-validator.yaml", ".github/workflows/renovate.yaml", ".github/zizmor.yml", ".gitignore", ".gitleaks.toml", ".mcp.json", ".pre-commit-config.yaml", ".python-version", ".rumdl.toml", ".ryl.toml", ".rylignore", ".afakt-repo.toml", ".vale.ini", ".vale/project/Acronyms.yml", ".vale/project/CoinedTerms.yml", ".vale/project/Colons.yml", ".vale/project/HeadingTitleCase.yml", ".vale/project/WordList.yml", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "mise.toml", "size-check.sh", "tombi.toml", "README.md", "AGENTS.md", "CLAUDE.md", ".cspell-words.txt", ".vale/config/vocabularies/project/accept.txt", ".vale/config/vocabularies/project/reject.txt", "pyproject.toml", "uv.lock"]
 
 [kind.python.hooks]
 pre-commit = ["check-case-conflict", "check-executables-have-shebangs", "check-merge-conflict", "check-symlinks", "end-of-file-fixer", "fix-byte-order-marker", "mixed-line-ending", "trailing-whitespace", "gitleaks", "ruff-format", "ruff-check", "shfmt", "shellcheck", "buildifier", "tombi-format", "ryl", "rumdl", "actionlint", "editorconfig-checker", "size-check"]
@@ -650,7 +650,7 @@ commit-msg = ["gitleaks-commit-msg", "conventional-commits", "commit-subject"]
 pre-push = ["spelling-and-prose"]
 
 [kind.docs]
-required = [".bazelignore", ".bazelrc", ".bazelversion", ".claude/settings.json", ".cspell.jsonc", ".editorconfig", ".editorconfig-checker.json", ".gitattributes", ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/actionlint.yaml", ".github/pull-request-sections.toml", ".github/renovate.json5", ".github/rulesets/main.json", ".github/workflows/ci.yml", ".github/workflows/renovate-config-validator.yaml", ".github/workflows/renovate.yaml", ".github/zizmor.yml", ".gitignore", ".gitleaks.toml", ".mcp.json", ".pre-commit-config.yaml", ".python-version", ".rumdl.toml", ".ryl.toml", ".rylignore", ".tbhb-repo.toml", ".vale.ini", ".vale/project/Acronyms.yml", ".vale/project/CoinedTerms.yml", ".vale/project/Colons.yml", ".vale/project/HeadingTitleCase.yml", ".vale/project/WordList.yml", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "mise.toml", "size-check.sh", "tombi.toml", "README.md", "AGENTS.md", "CLAUDE.md", ".cspell-words.txt", ".vale/config/vocabularies/project/accept.txt", ".vale/config/vocabularies/project/reject.txt"]
+required = [".bazelignore", ".bazelrc", ".bazelversion", ".claude/settings.json", ".cspell.jsonc", ".editorconfig", ".editorconfig-checker.json", ".gitattributes", ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/actionlint.yaml", ".github/pull-request-sections.toml", ".github/renovate.json5", ".github/rulesets/main.json", ".github/workflows/ci.yml", ".github/workflows/renovate-config-validator.yaml", ".github/workflows/renovate.yaml", ".github/zizmor.yml", ".gitignore", ".gitleaks.toml", ".mcp.json", ".pre-commit-config.yaml", ".python-version", ".rumdl.toml", ".ryl.toml", ".rylignore", ".afakt-repo.toml", ".vale.ini", ".vale/project/Acronyms.yml", ".vale/project/CoinedTerms.yml", ".vale/project/Colons.yml", ".vale/project/HeadingTitleCase.yml", ".vale/project/WordList.yml", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "mise.toml", "size-check.sh", "tombi.toml", "README.md", "AGENTS.md", "CLAUDE.md", ".cspell-words.txt", ".vale/config/vocabularies/project/accept.txt", ".vale/config/vocabularies/project/reject.txt"]
 
 [kind.docs.hooks]
 pre-commit = ["check-case-conflict", "check-executables-have-shebangs", "check-merge-conflict", "check-symlinks", "end-of-file-fixer", "fix-byte-order-marker", "mixed-line-ending", "trailing-whitespace", "gitleaks", "shfmt", "shellcheck", "buildifier", "tombi-format", "ryl", "rumdl", "actionlint", "editorconfig-checker", "size-check"]
@@ -658,7 +658,7 @@ commit-msg = ["gitleaks-commit-msg", "conventional-commits", "commit-subject"]
 pre-push = []
 
 [kind.chezmoi]
-required = [".bazelignore", ".bazelrc", ".bazelversion", ".claude/settings.json", ".cspell.jsonc", ".editorconfig", ".editorconfig-checker.json", ".gitattributes", ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/actionlint.yaml", ".github/pull-request-sections.toml", ".github/renovate.json5", ".github/rulesets/main.json", ".github/workflows/ci.yml", ".github/workflows/renovate-config-validator.yaml", ".github/workflows/renovate.yaml", ".github/zizmor.yml", ".gitignore", ".gitleaks.toml", ".mcp.json", ".pre-commit-config.yaml", ".python-version", ".rumdl.toml", ".ryl.toml", ".rylignore", ".tbhb-repo.toml", ".vale.ini", ".vale/project/Acronyms.yml", ".vale/project/CoinedTerms.yml", ".vale/project/Colons.yml", ".vale/project/HeadingTitleCase.yml", ".vale/project/WordList.yml", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "mise.toml", "size-check.sh", "tombi.toml", "README.md", "AGENTS.md", "CLAUDE.md", ".cspell-words.txt", ".vale/config/vocabularies/project/accept.txt", ".vale/config/vocabularies/project/reject.txt", "home/"]
+required = [".bazelignore", ".bazelrc", ".bazelversion", ".claude/settings.json", ".cspell.jsonc", ".editorconfig", ".editorconfig-checker.json", ".gitattributes", ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/actionlint.yaml", ".github/pull-request-sections.toml", ".github/renovate.json5", ".github/rulesets/main.json", ".github/workflows/ci.yml", ".github/workflows/renovate-config-validator.yaml", ".github/workflows/renovate.yaml", ".github/zizmor.yml", ".gitignore", ".gitleaks.toml", ".mcp.json", ".pre-commit-config.yaml", ".python-version", ".rumdl.toml", ".ryl.toml", ".rylignore", ".afakt-repo.toml", ".vale.ini", ".vale/project/Acronyms.yml", ".vale/project/CoinedTerms.yml", ".vale/project/Colons.yml", ".vale/project/HeadingTitleCase.yml", ".vale/project/WordList.yml", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "mise.toml", "size-check.sh", "tombi.toml", "README.md", "AGENTS.md", "CLAUDE.md", ".cspell-words.txt", ".vale/config/vocabularies/project/accept.txt", ".vale/config/vocabularies/project/reject.txt", "home/"]
 
 [kind.chezmoi.hooks]
 pre-commit = ["check-case-conflict", "check-executables-have-shebangs", "check-merge-conflict", "check-symlinks", "end-of-file-fixer", "fix-byte-order-marker", "mixed-line-ending", "trailing-whitespace", "gitleaks", "shfmt", "shellcheck", "buildifier", "tombi-format", "ryl", "rumdl", "actionlint", "editorconfig-checker", "size-check"]

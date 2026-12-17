@@ -470,7 +470,7 @@ wheels = [
 ]
 
 [[package]]
-name = "tbhb-rules-review-policy-runtime"
+name = "afakt-rules-review-policy-runtime"
 version = "0"
 source = { virtual = "." }
 dependencies = [

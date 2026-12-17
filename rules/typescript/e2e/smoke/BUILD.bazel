@@ -4,9 +4,9 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
-load("@tbhb_rules_typescript//:defs.bzl", "biome_test", "depcruise_test", "eslint_test", "knip_test", "pnpm_audit_test", "stryker_test", "tsc_test", "vitest_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_test", "eslint_test", "knip_test", "pnpm_audit_test", "stryker_test", "tsc_test", "vitest_test")
 
 repo_files()
 

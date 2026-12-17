@@ -30,7 +30,7 @@
 // passes on SIGINT and SIGTERM but not SIGHUP. SIGKILL can't be handled;
 // after one, check the deployment by hand.
 //
-// The settings come from the macro as TBHB_DEPLOY; the Cloudflare
+// The settings come from the macro as AFAKT_DEPLOY; the Cloudflare
 // credentials from CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and each
 // secret's value from the variable the macro names for it.
 import { spawn as spawnChild } from "node:child_process";
@@ -104,9 +104,9 @@ function stop(child, signal) {
   }
 }
 
-const settings = JSON.parse(process.env.TBHB_DEPLOY ?? "null");
+const settings = JSON.parse(process.env.AFAKT_DEPLOY ?? "null");
 if (settings === null) {
-  exitWith("TBHB_DEPLOY is unset; run this through a worker_deploy target");
+  exitWith("AFAKT_DEPLOY is unset; run this through a worker_deploy target");
 }
 if (/[\r\n]/.test(settings.url)) {
   exitWith("the url has a line break");
@@ -182,7 +182,7 @@ const scratch = mkdtempSync(
 const config = runfile(settings.config);
 // Tests point this at a stand-in for wrangler; outside a test it's ignored.
 const wranglerBin =
-  (process.env.TEST_TMPDIR && process.env.TBHB_DEPLOY_WRANGLER) ||
+  (process.env.TEST_TMPDIR && process.env.AFAKT_DEPLOY_WRANGLER) ||
   join(here, "node_modules", "wrangler", "bin", "wrangler.js");
 const wranglerTimeout = settings.wrangler_timeout * 1000;
 const testTimeout = settings.test_timeout * 1000;
@@ -192,10 +192,10 @@ let calls = 0;
 // version can keep answering after `wrangler versions deploy` has exited. A
 // failing test is rerun, RETRY_PAUSE after each failure, until it passes or
 // SETTLE has passed since its phase began. Tests set
-// TBHB_DEPLOY_SETTLE_SCALE to shrink or stretch both; outside a test it's
+// AFAKT_DEPLOY_SETTLE_SCALE to shrink or stretch both; outside a test it's
 // ignored.
 const scale =
-  (process.env.TEST_TMPDIR && Number(process.env.TBHB_DEPLOY_SETTLE_SCALE)) ||
+  (process.env.TEST_TMPDIR && Number(process.env.AFAKT_DEPLOY_SETTLE_SCALE)) ||
   1;
 const SETTLE = 60_000 * scale;
 const RETRY_PAUSE = 5_000 * scale;
@@ -364,8 +364,8 @@ async function refusePendingMigration() {
       cwd: scratch,
       env: wranglerEnv(
         // A test points the API at a stand-in; outside a test it's ignored.
-        process.env.TEST_TMPDIR && process.env.TBHB_DEPLOY_API
-          ? { CLOUDFLARE_API_BASE_URL: process.env.TBHB_DEPLOY_API }
+        process.env.TEST_TMPDIR && process.env.AFAKT_DEPLOY_API
+          ? { CLOUDFLARE_API_BASE_URL: process.env.AFAKT_DEPLOY_API }
           : {},
       ),
       timeout: wranglerTimeout,

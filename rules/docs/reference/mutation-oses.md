@@ -30,7 +30,7 @@ gomutants_test(
 
 ## Source check
 
-Load `mutation_oses_test` from `@tbhb_rules//lint:defs.bzl`. Give `srcs` the `BUILD` files and source files to check, such as a `repo_files` target. It uses the rules' pinned Python and checks the supplied copy without consulting Git.
+Load `mutation_oses_test` from `@afakt_rules//lint:defs.bzl`. Give `srcs` the `BUILD` files and source files to check, such as a `repo_files` target. It uses the rules' pinned Python and checks the supplied copy without consulting Git.
 
 ```starlark
 mutation_oses_test(

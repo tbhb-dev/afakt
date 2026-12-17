@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_d2//:defs.bzl", "d2_diagrams")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_d2//:defs.bzl", "d2_diagrams")
 
 repo_files()
 

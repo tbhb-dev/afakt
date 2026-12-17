@@ -11,9 +11,9 @@ import unicodedata
 
 PATTERNS = (
     "//...",
-    "@tbhb_rules//...",
+    "@afakt_rules//...",
     *(
-        f"@tbhb_rules_{name}//..."
+        f"@afakt_rules_{name}//..."
         for name in [
             "astro",
             "cloudflare",
@@ -29,9 +29,9 @@ PATTERNS = (
     ),
 )
 EXCLUDED = (
-    "@tbhb_rules//tools:mutmut_test",
-    "@tbhb_rules_go//tests/self:gomutants_test",
-    "@tbhb_rules_python//private:mutmut_test",
+    "@afakt_rules//tools:mutmut_test",
+    "@afakt_rules_go//tests/self:gomutants_test",
+    "@afakt_rules_python//private:mutmut_test",
     "//factory/cli:mutmut_test",
 )
 SCOPE = "(" + "+".join(PATTERNS) + ")"
@@ -90,18 +90,18 @@ def classify(raw):
         rules = path.startswith("rules/")
         if matches(name, BUILD):
             checks.add(
-                "@tbhb_rules//:buildifier_test" if rules else "//:buildifier_test"
+                "@afakt_rules//:buildifier_test" if rules else "//:buildifier_test"
             )
         if rules and path.endswith((".sh", ".sh.tpl", ".yml")):
-            checks.add("@tbhb_rules//repo/tests:mktemp_test")
+            checks.add("@afakt_rules//repo/tests:mktemp_test")
         if rules and (
             not meta.endswith("M")
             or path.endswith(".md")
             or path == "rules/.markdown-links.toml"
         ):
-            checks.add("@tbhb_rules//repo/tests:markdown_links_test")
+            checks.add("@afakt_rules//repo/tests:markdown_links_test")
         if matches(path, GITLEAKS):
-            checks.add("@tbhb_rules//lint/tests:gitleaks_configs_test")
+            checks.add("@afakt_rules//lint/tests:gitleaks_configs_test")
     return "", checks
 
 

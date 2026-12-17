@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
-const css = readFileSync(join(runfiles, process.env.TBHB_CSS), "utf8");
+const css = readFileSync(join(runfiles, process.env.AFAKT_CSS), "utf8");
 
 const blocks = new Map();
 for (const chunk of css.split(/\n\n/)) {

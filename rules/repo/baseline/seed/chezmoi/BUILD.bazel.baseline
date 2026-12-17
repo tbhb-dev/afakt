@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@tbhb_rules//lint:defs.bzl", "gitleaks_history", "gitleaks_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//lint:defs.bzl", "gitleaks_history", "gitleaks_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 
 repo_files(exclude = ["home/**"])
 
@@ -19,5 +19,5 @@ gitleaks_history(
 
 alias(
     name = "temporal_dev_server",
-    actual = "@tbhb_rules//repo/temporal:dev_server",
+    actual = "@afakt_rules//repo/temporal:dev_server",
 )

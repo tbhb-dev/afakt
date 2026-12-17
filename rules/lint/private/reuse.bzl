@@ -16,8 +16,8 @@ def reuse_test(name, srcs, **kwargs):
     `.license` file or REUSE.toml, and every license it names must be in
     LICENSES/. The files are exactly `srcs`: the copy has no `.git`, so
     reuse checks the tree, not what git tracks, and `srcs` must leave out
-    anything a checkout would ignore. reuse runs on tbhb_rules' own pinned
-    Python (@tbhb_rules_python_runtime: reuse with charset-normalizer).
+    anything a checkout would ignore. reuse runs on afakt_rules' own pinned
+    Python (@afakt_rules_python_runtime: reuse with charset-normalizer).
 
     Args:
         name: Target name.
@@ -28,7 +28,7 @@ def reuse_test(name, srcs, **kwargs):
     python_tool(
         name = name + ".tool",
         tool = "reuse",
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],

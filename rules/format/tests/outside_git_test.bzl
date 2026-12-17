@@ -47,6 +47,6 @@ outside_git_test = rule(
     attrs = SHELL_ATTRS | {
         "git_checkout": attr.bool(doc = "Make the workspace a clean git checkout instead of a plain directory."),
         "subject": attr.label(mandatory = True, executable = True, cfg = "target"),
-        "_git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target"),
+        "_git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target"),
     },
 )

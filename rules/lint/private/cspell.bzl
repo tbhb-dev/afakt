@@ -43,7 +43,7 @@ _cspell_tool = rule(
 def cspell_test(name, srcs, config = None, data = [], tool = Label("//lint/private/cspell"), **kwargs):
     """Checks spelling in every file of `srcs` with cspell.
 
-    cspell comes from npm, installed by rules_js from tbhb_rules' own pnpm
+    cspell comes from npm, installed by rules_js from afakt_rules' own pnpm
     lock under a private hub name, so a consumer needs no npm or pnpm setup
     and its own rules_js hubs never meet this one. It runs on the default
     rules_nodejs toolchain, which the root module chooses; cspell 10 needs
@@ -55,7 +55,7 @@ def cspell_test(name, srcs, config = None, data = [], tool = Label("//lint/priva
     to the config; project word lists go in `data`. A tree with no files
     to check fails, and so does a run whose summary reports no file checked.
 
-    An unknown word only warns. To fail on it, set `TBHB_CSPELL_STRICT` to
+    An unknown word only warns. To fail on it, set `AFAKT_CSPELL_STRICT` to
     `1` in `env`; any other issue fails either way.
 
     Args:

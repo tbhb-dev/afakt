@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@tbhb_rules_python//:defs.bzl", "pytest_test")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
 load("//docs:defs.bzl", "arc42_docs", "standards_docs")
 load("//repo:defs.bzl", "repo_files")
 load("//testing:defs.bzl", "expect_failure_test")

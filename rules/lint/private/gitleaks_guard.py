@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 RAW_MAPPING = re.compile(
-    r"[\"']gitleaks[\"']\s*:\s*[\"']@tbhb_rules_gitleaks//:gitleaks[\"']"
+    r"[\"']gitleaks[\"']\s*:\s*[\"']@afakt_rules_gitleaks//:gitleaks[\"']"
 )
 OWN_PATHS = ("lint/private/", "lint/tests/", "pins/", "e2e/smoke/BUILD.bazel")
 
@@ -20,7 +20,7 @@ def is_own_repo(root: Path) -> bool:
     module = root / "MODULE.bazel"
     return bool(
         module.exists()
-        and re.search(r"module\(\s*name\s*=\s*[\"']tbhb_rules[\"']", module.read_text())
+        and re.search(r"module\(\s*name\s*=\s*[\"']afakt_rules[\"']", module.read_text())
     )
 
 
@@ -63,7 +63,7 @@ def main() -> int:
             continue
         for line in violations(root, name):
             sys.stderr.write(
-                f"{name}:{line}: gitleaks_guard: use @tbhb_rules//lint:gitleaks "
+                f"{name}:{line}: gitleaks_guard: use @afakt_rules//lint:gitleaks "
                 "instead of the raw binary; it does not supply the shared ruleset\n"
             )
             status = 1

@@ -4,7 +4,7 @@
 """`govulncheck_test`: fails when a Go module's code can reach a known vulnerability, found with govulncheck."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load(":go_srcs.bzl", "go_srcs_aspect")
 load(":go_unit.bzl", "GO_TOOLCHAIN", "MODULE_ATTRS", "go_module", "sdk_files", "tool_binary")
 
@@ -41,7 +41,7 @@ _ATTRS = SHELL_ATTRS | MODULE_ATTRS | {
         doc = "go_library, go_binary and go_test targets of the module: every package to scan.",
     ),
     "_govulncheck": attr.label(
-        default = Label("@tbhb_rules_govulncheck//:govulncheck"),
+        default = Label("@afakt_rules_govulncheck//:govulncheck"),
         executable = True,
         cfg = "exec",
     ),

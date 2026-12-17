@@ -2,10 +2,10 @@
 # Copyright Tony Burns
 
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load(
-    "@tbhb_rules_python//:defs.bzl",
+    "@afakt_rules_python//:defs.bzl",
     "deptry_test",
     "import_linter_test",
     "mutmut_test",
@@ -186,8 +186,8 @@ diff_test(
     file2 = "changes/testdata/empty.report",
 )
 
-# The change set CI writes with `bazel run @tbhb_rules//quality:mutation_changes`,
-# for `--@tbhb_rules//quality:changes=//:mutation_changes`.
+# The change set CI writes with `bazel run @afakt_rules//quality:mutation_changes`,
+# for `--@afakt_rules//quality:changes=//:mutation_changes`.
 filegroup(
     name = "mutation_changes",
     srcs = glob(

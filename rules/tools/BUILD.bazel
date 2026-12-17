@@ -2,13 +2,13 @@
 # Copyright Tony Burns
 
 # This repository's own gates that consumers never load: the Python checks
-# (from the dev-only tbhb_rules_python) and Vale. tools/ is left out of
+# (from the dev-only afakt_rules_python) and Vale. tools/ is left out of
 # release archives.
 
 load("@bazel_env.bzl", "bazel_env")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
-    "@tbhb_rules_python//:defs.bzl",
+    "@afakt_rules_python//:defs.bzl",
     "bandit_test",
     "complexipy_test",
     "deptry_test",
@@ -280,24 +280,24 @@ bazel_env(
     name = "bazel_env",
     target_compatible_with = NOT_WINDOWS,
     tools = {
-        "actionlint": "@tbhb_rules_actionlint//:actionlint",
-        "buildifier": "@tbhb_rules_buildifier//:buildifier",
-        "cog": "@tbhb_rules_cog//:cog",
+        "actionlint": "@afakt_rules_actionlint//:actionlint",
+        "buildifier": "@afakt_rules_buildifier//:buildifier",
+        "cog": "@afakt_rules_cog//:cog",
         "cspell": "//lint/private/cspell",
-        "editorconfig-checker": "@tbhb_rules_editorconfig_checker//:editorconfig-checker",
-        "git": "@tbhb_rules_git//:git",
+        "editorconfig-checker": "@afakt_rules_editorconfig_checker//:editorconfig-checker",
+        "git": "@afakt_rules_git//:git",
         "gitleaks": "//lint:gitleaks",
         "pyrefly": ":pyrefly",
         "python": ":python",
         "ruff": ":ruff",
-        "rumdl": "@tbhb_rules_rumdl//:rumdl",
-        "ryl": "@tbhb_rules_ryl//:ryl",
-        "shellcheck": "@tbhb_rules_shellcheck//:shellcheck",
-        "shfmt": "@tbhb_rules_shfmt//:shfmt",
-        "tombi": "@tbhb_rules_tombi//:tombi",
+        "rumdl": "@afakt_rules_rumdl//:rumdl",
+        "ryl": "@afakt_rules_ryl//:ryl",
+        "shellcheck": "@afakt_rules_shellcheck//:shellcheck",
+        "shfmt": "@afakt_rules_shfmt//:shfmt",
+        "tombi": "@afakt_rules_tombi//:tombi",
         "uv": ":uv",
-        "vale": "@tbhb_rules_vale//:vale",
-        "zizmor": "@tbhb_rules_zizmor//:zizmor",
+        "vale": "@afakt_rules_vale//:vale",
+        "zizmor": "@afakt_rules_zizmor//:zizmor",
     },
 )
 

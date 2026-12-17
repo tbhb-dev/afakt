@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
-const hooks = process.env.TBHB_LAUNCHER_DATA.split(" ").find((path) =>
+const hooks = process.env.AFAKT_LAUNCHER_DATA.split(" ").find((path) =>
   path.endsWith("/resolve_hooks.mjs"),
 );
 const tmp = process.env.TEST_TMPDIR;
@@ -71,7 +71,7 @@ const run = spawnSync(
     encoding: "utf8",
     env: {
       ...process.env,
-      TBHB_FALLBACK_PARENTS: JSON.stringify([
+      AFAKT_FALLBACK_PARENTS: JSON.stringify([
         pathToFileURL(join(tmp, "nowhere", "package.json")).href,
         pathToFileURL(join(parent, "package.json")).href,
       ]),

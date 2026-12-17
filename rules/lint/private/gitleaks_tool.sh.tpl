@@ -33,13 +33,13 @@ fail() {
 
 if [[ -n $required ]]; then
   if [[ -z ${GITLEAKS_CONFIG_TOML:-} ]]; then
-    fail "GITLEAKS_CONFIG_TOML is unset or empty. @tbhb_rules//lint:gitleaks_private_config" \
+    fail "GITLEAKS_CONFIG_TOML is unset or empty. @afakt_rules//lint:gitleaks_private_config" \
       "requires the private gitleaks config in it."
   fi
-  canary='^[[:space:]]*id[[:space:]]*=[[:space:]]*["'\'']tbhb-private-canary["'\''][[:space:]]*(#.*)?$'
+  canary='^[[:space:]]*id[[:space:]]*=[[:space:]]*["'\'']afakt-private-canary["'\''][[:space:]]*(#.*)?$'
   if ! grep -Eq "$canary" <<<"$GITLEAKS_CONFIG_TOML"; then
     fail "the config in GITLEAKS_CONFIG_TOML has no rule with the id" \
-      "tbhb-private-canary, so it isn't the private config."
+      "afakt-private-canary, so it isn't the private config."
   fi
 fi
 

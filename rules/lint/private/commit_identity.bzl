@@ -51,7 +51,7 @@ committers also require valid identity trailers without sign-off or co-author li
 If supplied, the head branch must start with `agent/` or `renovate/` for those commits.""",
     attrs = SHELL_ATTRS | {
         "git": attr.label(
-            default = "@tbhb_rules_git//:git",
+            default = "@afakt_rules_git//:git",
             executable = True,
             cfg = "target",
             allow_files = True,
@@ -75,7 +75,7 @@ def commit_identity(name, **kwargs):
     python_tool(
         name = name + ".trailers",
         main = Label(":commit_identity/check_trailers.py"),
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )

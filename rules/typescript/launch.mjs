@@ -3,7 +3,7 @@
 
 // Runs one of this module's pinned tools in the current directory, a check's
 // copy of the consumer's tree. First it links into the tree's node_modules
-// the consumer's packages (TBHB_NODE_MODULES, from the runfiles), then each
+// the consumer's packages (AFAKT_NODE_MODULES, from the runfiles), then each
 // pinned package this check's launcher carries where the consumer has no
 // package of that name. Every link points at a package's real path, so its
 // dependencies resolve from its own store. The consumer's configs and
@@ -153,7 +153,7 @@ function linkPackages() {
   const tree = join(process.cwd(), "node_modules");
   const runfiles = process.env.TEST_SRCDIR ?? process.env.RUNFILES_DIR;
   const workspace = process.env.TEST_WORKSPACE ?? "_main";
-  const consumerDirs = (process.env.TBHB_NODE_MODULES ?? "")
+  const consumerDirs = (process.env.AFAKT_NODE_MODULES ?? "")
     .split(";")
     .filter(Boolean);
   const mismatches = [];
@@ -351,7 +351,7 @@ async function vitest(args) {
   // V8 coverage can't see into workerd, and a Workers check links only
   // Istanbul; without this, Vitest would report a missing package instead.
   const istanbulOnly = {
-    name: "tbhb-workers-coverage",
+    name: "afakt-workers-coverage",
     configureVitest({ vitest: ctx }) {
       const provider = ctx.config.coverage.provider ?? "v8";
       if (provider !== "istanbul") {

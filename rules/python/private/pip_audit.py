@@ -31,7 +31,7 @@ EXPORT = (
 
 def commands(work: Path, argv: list[str]) -> tuple[list[str], list[str]]:
     """Return the export and audit commands for a scratch directory."""
-    export = [os.environ["TBHB_PYTHON_UV"], *EXPORT, "-o", str(work / "pylock.toml")]
+    export = [os.environ["AFAKT_PYTHON_UV"], *EXPORT, "-o", str(work / "pylock.toml")]
     audit = [
         sys.executable,
         "-m",

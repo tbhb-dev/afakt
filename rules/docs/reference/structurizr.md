@@ -16,7 +16,7 @@ generated:
 
 # Structurizr macro reference
 
-Load `structurizr_workspace` from `@tbhb_rules_structurizr//:defs.bzl`. Committed export paths are relative to the target package.
+Load `structurizr_workspace` from `@afakt_rules_structurizr//:defs.bzl`. Committed export paths are relative to the target package.
 
 ```starlark
 structurizr_workspace(
@@ -43,6 +43,6 @@ structurizr_workspace(
 ## Tool pins
 
 - Keep literal `http_archive` and `http_file` declarations in `pins/extensions.bzl`. They pin the Structurizr command-line tool at 2025.11.09, the Temurin Java runtime at 21.0.13+9, and the PlantUML MIT build at 1.2026.10. Bazel verifies Secure Hash Algorithm 256 digests. Renovate reads versions from the release URLs of Structurizr, PlantUML, and Temurin. Update the Temurin `strip_prefix` by hand.
-- Use `override_repo` to replace the `tbhb_rules_structurizr_cli`, `tbhb_rules_jre`, or `tbhb_rules_plantuml` hub. Java runtime pins cover Linux and macOS on x64 and arm64.
+- Use `override_repo` to replace the `afakt_rules_structurizr_cli`, `afakt_rules_jre`, or `afakt_rules_plantuml` hub. Java runtime pins cover Linux and macOS on x64 and arm64.
 - Download each release asset outside the source tree before updating pins. Compute its digest and compare published checksums. Change each URL, digest, and archive prefix together. Repeat lint, failure proofs, and rendering stability measurements before updating fixtures.
 - Preserve upstream license notices in downloaded repositories. Structurizr uses `Apache-2.0`, the PlantUML build uses `MIT`, and Temurin uses `GPL-2.0` with the Classpath exception. Bundled IBM Plex Sans uses the SIL Open Font License 1.1 (`OFL-1.1-RFN`).

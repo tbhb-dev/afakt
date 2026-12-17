@@ -3,8 +3,8 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
-load("@tbhb_rules_playwright//:defs.bzl", "CHROMIUM_HEADLESS_SHELL_REVISION", "PLAYWRIGHT_VERSION")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules_playwright//:defs.bzl", "CHROMIUM_HEADLESS_SHELL_REVISION", "PLAYWRIGHT_VERSION")
 
 npm_link_all_packages(name = "node_modules")
 
@@ -13,15 +13,15 @@ npm_link_all_packages(name = "node_modules")
 # the release the browsers belong to.
 LAUNCH_DATA = [
     ":node_modules/playwright-core",
-    "@tbhb_rules_playwright//:browsers_path",
-    "@tbhb_rules_playwright//:chromium",
+    "@afakt_rules_playwright//:browsers_path",
+    "@afakt_rules_playwright//:chromium",
 ]
 
 LAUNCH_ENV = {
-    "TBHB_PLAYWRIGHT_BROWSERS": "$(rlocationpath @tbhb_rules_playwright//:chromium)",
-    "TBHB_PLAYWRIGHT_HELPER": "$(rlocationpath @tbhb_rules_playwright//:browsers_path)",
-    "TBHB_PLAYWRIGHT_REVISION": CHROMIUM_HEADLESS_SHELL_REVISION,
-    "TBHB_PLAYWRIGHT_VERSION": PLAYWRIGHT_VERSION,
+    "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+    "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+    "AFAKT_PLAYWRIGHT_REVISION": CHROMIUM_HEADLESS_SHELL_REVISION,
+    "AFAKT_PLAYWRIGHT_VERSION": PLAYWRIGHT_VERSION,
 }
 
 js_test(
@@ -42,7 +42,7 @@ js_test(
     name = "proof_revision_drift",
     data = LAUNCH_DATA,
     entry_point = "launch_test.mjs",
-    env = LAUNCH_ENV | {"TBHB_PLAYWRIGHT_REVISION": "0"},
+    env = LAUNCH_ENV | {"AFAKT_PLAYWRIGHT_REVISION": "0"},
     patch_node_fs = False,
     tags = ["manual"],
 )
@@ -59,7 +59,7 @@ js_test(
     name = "proof_browsers_missing",
     data = LAUNCH_DATA + ["proof/nowhere.txt"],
     entry_point = "launch_test.mjs",
-    env = LAUNCH_ENV | {"TBHB_PLAYWRIGHT_BROWSERS": "$(rlocationpath proof/nowhere.txt)"},
+    env = LAUNCH_ENV | {"AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath proof/nowhere.txt)"},
     patch_node_fs = False,
     tags = ["manual"],
 )
@@ -73,9 +73,9 @@ expect_failure_test(
 # browsersPath over planted layouts, including the two it refuses.
 js_test(
     name = "browsers_path_test",
-    data = ["@tbhb_rules_playwright//:browsers_path"],
+    data = ["@afakt_rules_playwright//:browsers_path"],
     entry_point = "browsers_path_test.mjs",
-    env = {"TBHB_PLAYWRIGHT_HELPER": "$(rlocationpath @tbhb_rules_playwright//:browsers_path)"},
+    env = {"AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)"},
     # The helper follows the planted links to their real paths.
     patch_node_fs = False,
 )

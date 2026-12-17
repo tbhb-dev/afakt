@@ -20,7 +20,7 @@ if [[ $1 == mod ]]; then
     exit 1
   fi
   case "$PWD" in
-    */go) echo '{"tbhb_rules_go":""}' ;;
+    */go) echo '{"afakt_rules_go":""}' ;;
     *) echo '{}' ;;
   esac
 elif [[ $1 == query ]]; then
@@ -39,12 +39,12 @@ else
       ;;
     uv-timeout)
       cat <<'OUTPUT'
-(03:03:23) INFO: repository @@tbhb_rules_python++python+tbhb_python' used the following cache hits instead of downloading the corresponding file.
+(03:03:23) INFO: repository @@afakt_rules_python++python+afakt_python' used the following cache hits instead of downloading the corresponding file.
  * Hash 'c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83' for https://github.com/astral-sh/uv/releases/download/0.13.7/uv-x86_64-unknown-linux-gnu.tar.gz
-(03:03:23) ERROR: runtime/private/repo.bzl:104:13: An error occurred during the fetch of repository 'tbhb_rules_python++python+tbhb_python':
-Error in fail: tbhb_rules_python++python+tbhb_python: uv sync failed (256):
+(03:03:23) ERROR: runtime/private/repo.bzl:104:13: An error occurred during the fetch of repository 'afakt_rules_python++python+afakt_python':
+Error in fail: afakt_rules_python++python+afakt_python: uv sync failed (256):
 Timed out
-(03:03:23) ERROR: no such package '@@tbhb_rules_python++python+tbhb_python//': tbhb_rules_python++python+tbhb_python: uv sync failed (256):
+(03:03:23) ERROR: no such package '@@afakt_rules_python++python+afakt_python//': afakt_rules_python++python+afakt_python: uv sync failed (256):
 Timed out
 OUTPUT
       exit 1
@@ -113,13 +113,13 @@ if [[ $fetch_count != 3 ]]; then
 fi
 # Shared external tools must fetch in every workspace.
 for workspace in root go typescript; do
-  for tool in '@bazel_tools//tools:tools_for_bazel_subcommands' '@tbhb_rules//lint:zizmor'; do
+  for tool in '@bazel_tools//tools:tools_for_bazel_subcommands' '@afakt_rules//lint:zizmor'; do
     log_has "$workspace" "$tool"
   done
 done
 # The SDK checker is required only where the Go rules module is visible.
-log_has 'go' '@tbhb_rules_go//tools:go_sdk_checksums'
-if log_has 'root|typescript' '@tbhb_rules_go//'; then
+log_has 'go' '@afakt_rules_go//tools:go_sdk_checksums'
+if log_has 'root|typescript' '@afakt_rules_go//'; then
   echo 'FAIL: selected Go tools without the Go rules module'
   exit 1
 fi
@@ -184,8 +184,8 @@ fetch_count=$(wc -l <"$LOG" | tr -d ' ')
 [[ $fetch_count == 1 && ! -s $SLEEP_LOG && ! -s $GITHUB_OUTPUT ]]
 annotation=$(grep '^::error::' "$scratch/failure")
 if [[ $annotation != *"ERROR: runtime/private/repo.bzl:104:13:"* ||
-  $annotation != *"repository 'tbhb_rules_python++python+tbhb_python'"* ||
-  $annotation != *"%0AError in fail: tbhb_rules_python++python+tbhb_python: uv sync failed (256):%0ATimed out"* ]]; then
+  $annotation != *"repository 'afakt_rules_python++python+afakt_python'"* ||
+  $annotation != *"%0AError in fail: afakt_rules_python++python+afakt_python: uv sync failed (256):%0ATimed out"* ]]; then
   echo "FAIL: uv sync annotation omitted the repository failure: $annotation"
   exit 1
 fi

@@ -8,7 +8,7 @@
 # a running build's server lock can't stall a commit. They are the fast per-file
 # subset; `bazel test //...` runs every gate, whole-tree ones included. The
 # pre-push stage runs the cspell and Vale targets.
-# The commit-subject hook needs `"commit-subject": "@tbhb_rules//lint:commit_subject"`
+# The commit-subject hook needs `"commit-subject": "@afakt_rules//lint:commit_subject"`
 # in the `tools` of the `bazel_env` target.
 default_stages: [pre-commit]
 

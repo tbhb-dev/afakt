@@ -123,7 +123,7 @@ def uv_run(
         autospec=True,
         return_value=subprocess.CompletedProcess([], 0),
     )
-    monkeypatch.setenv("TBHB_PYTHON_UV", "/env/uv")
+    monkeypatch.setenv("AFAKT_PYTHON_UV", "/env/uv")
     monkeypatch.setenv("TEST_TMPDIR", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     member(tmp_path)
@@ -154,7 +154,7 @@ def test_install_members(uv_run: MockType) -> None:
     ]
     assert env["UV_CACHE_DIR"] == str(prefix / "cache")
     assert env["UV_NO_CONFIG"] == "1"
-    assert env["TBHB_PYTHON_UV"] == "/env/uv"
+    assert env["AFAKT_PYTHON_UV"] == "/env/uv"
     paths = {"base": str(prefix)}
     assert site == sysconfig.get_path("purelib", vars=paths)
     assert scripts == sysconfig.get_path("scripts", vars=paths)

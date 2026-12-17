@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
 const { browsersPath } = await import(
-	pathToFileURL(join(runfiles, process.env.TBHB_PLAYWRIGHT_HELPER)).href
+	pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href
 );
 
 const tmp = realpathSync(process.env.TEST_TMPDIR);

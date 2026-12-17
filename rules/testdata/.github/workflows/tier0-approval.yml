@@ -46,7 +46,7 @@ jobs:
         id: map
         shell: bash
         run: |
-          paths=$(bazel run --config=ci --run_under="cd $PWD &&" @tbhb_rules//repo/private:tier2_map -- AGENTS.md)
+          paths=$(bazel run --config=ci --run_under="cd $PWD &&" @afakt_rules//repo/private:tier2_map -- AGENTS.md)
           [[ -n $paths ]] || { echo "The tier 2 path map is empty." >&2; exit 1; }
           token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
           {
@@ -88,7 +88,7 @@ jobs:
             echo "$TIER2_PATHS"
           )
           export TIER0_PATHS DESIGN_PATHS DENY_PATHS
-          bazel run --config=ci --run_under="cd $PWD &&" @tbhb_rules//repo/private:tier0_approval_run
+          bazel run --config=ci --run_under="cd $PWD &&" @afakt_rules//repo/private:tier0_approval_run
           {
             echo '### Tier 0 evaluation'
             jq -r '"- tier: \(.tier)", "- tier_reason: \(.tier_reason)",

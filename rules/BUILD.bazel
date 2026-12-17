@@ -25,7 +25,7 @@ load(
 load("//repo:defs.bzl", "repo_files", "repo_layout_test")
 
 # The lint configs, so the nested modules can prove their own copies match
-# (a diff_test against @tbhb_rules//:<config>).
+# (a diff_test against @afakt_rules//:<config>).
 exports_files([
     ".editorconfig",
     ".editorconfig-checker.json",
@@ -328,7 +328,7 @@ formatter(
     include = ["*.sh.tpl"],
     check_args = ["-d"],
     fix_args = ["-w"],
-    tool = "@tbhb_rules_shfmt//:shfmt",
+    tool = "@afakt_rules_shfmt//:shfmt",
 )
 
 FORMATTERS = [
@@ -413,7 +413,7 @@ cspell_test(
     srcs = [":repo_files"],
     config = ".cspell.jsonc",
     data = [".cspell-words.txt"],
-    env = {"TBHB_CSPELL_STRICT": "1"},
+    env = {"AFAKT_CSPELL_STRICT": "1"},
 )
 
 okf_docs_test(

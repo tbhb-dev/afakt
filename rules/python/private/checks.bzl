@@ -3,10 +3,10 @@
 
 """Python lint and test checks over a copy of the tree.
 
-Every macro builds on tbhb_rules' `tree_check_test`: the tool runs at the
+Every macro builds on afakt_rules' `tree_check_test`: the tool runs at the
 root of a dereferenced copy of `srcs`, laid out at repository-relative
 paths, so it reads the project's configuration (pyproject.toml) as it would
-in a checkout. Tools come from the locked environment (`@tbhb_python//:env`
+in a checkout. Tools come from the locked environment (`@afakt_python//:env`
 by default), so their versions are the ones uv.lock pins.
 
 The lint checks pick the Python files themselves: `*.py` and `*.pyi`, and
@@ -17,7 +17,7 @@ satisfied by the workspace environment (its members and locked groups), and
 a script that needs anything else fails the type check on the import.
 """
 
-load("@tbhb_rules//lint:defs.bzl", "tree_check_test")
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load(":tool.bzl", "DEFAULT_ENV", "TOOLS_ENV", "python_tool")
 
 # Internal: consumers load //:defs.bzl.
@@ -62,7 +62,7 @@ def _check(name, srcs, tool, tool_args, select = True, exclude = [], chdir = "",
 def ruff_test(name, srcs, args = [], exclude = [], python_env = _ENV, **kwargs):
     """Lints the Python files in `srcs` with `ruff check`.
 
-    Formatting is checked by `format_test` with `@tbhb_rules_python//:ruff`
+    Formatting is checked by `format_test` with `@afakt_rules_python//:ruff`
     among its formatters.
 
     Args:

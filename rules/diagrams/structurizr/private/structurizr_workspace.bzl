@@ -4,7 +4,7 @@
 """Build, lint, update and compare Structurizr workspace exports."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 
 visibility(["//"])
 
@@ -50,10 +50,10 @@ def _renders_impl(ctx):
     return [DefaultInfo(files = depset([tree])), _ExportsInfo(tree = tree)]
 
 _TOOL_ATTRS = {
-    "_cli": attr.label(default = Label("@tbhb_rules_structurizr_cli//:structurizr"), cfg = "exec"),
+    "_cli": attr.label(default = Label("@afakt_rules_structurizr_cli//:structurizr"), cfg = "exec"),
     "_fonts": attr.label(default = Label("//:fonts"), cfg = "exec"),
-    "_jre": attr.label(default = Label("@tbhb_rules_jre//:java"), executable = True, cfg = "exec"),
-    "_plantuml": attr.label(default = Label("@tbhb_rules_plantuml//:plantuml"), allow_single_file = True, cfg = "exec"),
+    "_jre": attr.label(default = Label("@afakt_rules_jre//:java"), executable = True, cfg = "exec"),
+    "_plantuml": attr.label(default = Label("@afakt_rules_plantuml//:plantuml"), allow_single_file = True, cfg = "exec"),
     "_runner": attr.label(default = Label("//private:runner"), executable = True, cfg = "exec"),
 }
 

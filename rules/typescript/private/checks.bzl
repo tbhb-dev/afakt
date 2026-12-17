@@ -11,7 +11,7 @@ store, and a check never copies a package.
 """
 
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
-load("@tbhb_rules//lint:defs.bzl", "tree_check_test")
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 
 # Internal: consumers load //:defs.bzl.
 visibility("//...")
@@ -67,7 +67,7 @@ def _check(name, tool, srcs, node_modules = [], tool_args = [], tags = [], worke
         env = {
             # The consumer's npm_link_all_packages directories, relative to
             # the main repository's runfiles root.
-            "TBHB_NODE_MODULES": ";".join([_runfiles_path(n) for n in node_modules]),
+            "AFAKT_NODE_MODULES": ";".join([_runfiles_path(n) for n in node_modules]),
         },
         # The launcher's links point into rules_js's stores, and the
         # packages behind them must resolve their own dependencies from
@@ -365,7 +365,7 @@ def pnpm_audit_test(name, srcs, args = [], tags = [], **kwargs):
     Needs the network and gives a different answer as advisories are
     published, so it is tagged `requires-network`, `external` (never cached)
     and `manual` (not part of `//...`); run it explicitly, or use the
-    `bazel run @tbhb_rules_typescript//:pnpm_audit` target. Any advisory
+    `bazel run @afakt_rules_typescript//:pnpm_audit` target. Any advisory
     fails it.
 
     Args:

@@ -20,10 +20,10 @@ A design directory contains a `README.md`, optional topic appendices, and an opt
 
 ## Check designs
 
-Load `design_test` alongside `vale_test` from `@tbhb_rules//lint:defs.bzl`:
+Load `design_test` alongside `vale_test` from `@afakt_rules//lint:defs.bzl`:
 
 ```starlark
-load("@tbhb_rules//lint:defs.bzl", "design_test")
+load("@afakt_rules//lint:defs.bzl", "design_test")
 
 design_test(
     name = "design_test",
@@ -56,7 +56,7 @@ Template files use the current shared frontmatter schema and its existing types.
 For `designs/<slug>/README.md`, wire the generator and its matching test over all files:
 
 ```starlark
-load("@tbhb_rules//lint:defs.bzl", "designs_index", "designs_index_test")
+load("@afakt_rules//lint:defs.bzl", "designs_index", "designs_index_test")
 
 DESIGNS = glob(["designs/**"])
 

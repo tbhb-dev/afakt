@@ -65,7 +65,7 @@ python_env = rule(
 
 def _python_env_unconfigured_impl(ctx):
     fail(("{}: no Python project is declared. Add to the root MODULE.bazel:\n" +
-          "  python = use_extension(\"@tbhb_rules_python//:extensions.bzl\", \"python\")\n" +
+          "  python = use_extension(\"@afakt_rules_python//:extensions.bzl\", \"python\")\n" +
           "  python.project()").format(ctx.label))
 
 python_env_unconfigured = rule(

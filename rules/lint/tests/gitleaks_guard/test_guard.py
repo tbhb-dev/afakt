@@ -46,13 +46,13 @@ def test_tracked_consumer_mapping(
     (tmp_path / filename).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / filename).write_text(fixture.read_text())
     (tmp_path / "MODULE.bazel").write_text(
-        'module(name = "consumer")\nbazel_dep(name = "tbhb_rules")\n'
+        'module(name = "consumer")\nbazel_dep(name = "afakt_rules")\n'
     )
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(["git", "-C", str(tmp_path), "add", filename], check=True)
     # An untracked raw mapping must not affect the result.
     (tmp_path / "untracked.bzl").write_text(
-        'tools = {"gitleaks": "@tbhb_rules_gitleaks//:gitleaks"}'
+        'tools = {"gitleaks": "@afakt_rules_gitleaks//:gitleaks"}'
     )
     result = subprocess.run(
         [sys.executable, "lint/private/gitleaks_guard.py"],
@@ -64,7 +64,7 @@ def test_tracked_consumer_mapping(
     assert result.returncode == status
     if status:
         assert (
-            f"{filename}:7: gitleaks_guard: use @tbhb_rules//lint:gitleaks"
+            f"{filename}:7: gitleaks_guard: use @afakt_rules//lint:gitleaks"
             in result.stderr
         )
 
@@ -121,7 +121,7 @@ def test_own_config_allowlist_anchored_and_scoped(
     if with_private:
         (tmp_path / "private.toml").write_text(
             '[extend]\npath = ".gitleaks.toml"\n'
-            '[[rules]]\nid = "tbhb-private-canary"\nregex = "canary"\n'
+            '[[rules]]\nid = "afakt-private-canary"\nregex = "canary"\n'
         )
     existing_allowlist = {
         "description": "Existing exceptions",

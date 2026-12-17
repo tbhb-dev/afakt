@@ -14,7 +14,7 @@ common --repo_env=DO_NOT_TRACK=1
 # following them into the output base.
 common --symlink_prefix=.bazel-
 
-# The smoke module consumes tbhb_rules_playwright and tbhb_rules from parent
+# The smoke module consumes afakt_rules_playwright and afakt_rules from parent
 # directories, so its lockfile would churn with every change there; it is
 # not committed.
 common --lockfile_mode=off

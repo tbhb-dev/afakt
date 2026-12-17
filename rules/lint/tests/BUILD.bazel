@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("@tbhb_rules_python//:defs.bzl", "pytest_test")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
 load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "rumdl_test", "shellcheck_test", "shfmt_test", "tree_check_test", "vale_test")
 load("//lint/private:gitleaks_tool.bzl", "gitleaks_tool")
 load("//repo:defs.bzl", "repo_files")
@@ -59,7 +59,7 @@ gitleaks_tool(name = "gitleaks_optional")
         (
             "no_canary",
             1,
-            ["has no rule with the id tbhb-private-canary"],
+            ["has no rule with the id afakt-private-canary"],
         ),
         (
             "other_config",
@@ -81,8 +81,8 @@ gitleaks_tool(name = "gitleaks_optional")
             1,
             [
                 "RuleID: +aws-access-token",
-                "RuleID: +tbhb-private-word",
-                "RuleID: +tbhb-private-canary",
+                "RuleID: +afakt-private-word",
+                "RuleID: +afakt-private-canary",
             ],
         ),
         (
@@ -144,7 +144,7 @@ pytest_test(
     srcs = ["//:repo_files"],
     args = ["lint/tests/unit/private/test_check_closing_references.py"],
     coverage = ["lint.private.check_closing_references"],
-    path_tools = ["@tbhb_rules_git//:git"],
+    path_tools = ["@afakt_rules_git//:git"],
 )
 
 pytest_test(
@@ -152,7 +152,7 @@ pytest_test(
     srcs = ["//:repo_files"],
     args = ["lint/tests/unit/private/test_instruction_budgets.py"],
     coverage = ["lint.private.instruction_budgets"],
-    path_tools = ["@tbhb_rules_git//:git"],
+    path_tools = ["@afakt_rules_git//:git"],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -209,7 +209,7 @@ pytest_test(
         "affected_targets.decide",
         "affected_targets.edge",
     ],
-    path_tools = ["@tbhb_rules_git//:git"],
+    path_tools = ["@afakt_rules_git//:git"],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
@@ -226,7 +226,7 @@ pytest_test(
     coverage = None,
     path_tools = [
         "//lint:commit_messages",
-        "@tbhb_rules_git//:git",
+        "@afakt_rules_git//:git",
     ],
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
@@ -239,11 +239,11 @@ sh_test(
     srcs = ["gitattributes_merge_test.sh"],
     data = [
         "//:.gitattributes",
-        "@tbhb_rules_git//:git",
+        "@afakt_rules_git//:git",
     ],
     env = {
         "ATTRIBUTES_RLOCATIONPATH": "$(rlocationpath //:.gitattributes)",
-        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+        "GIT_RLOCATIONPATH": "$(rlocationpath @afakt_rules_git//:git)",
     },
     # Tech debt (AGENTS.md): run this Git fixture on windows-2025 and remove the exclusion.
     target_compatible_with = select({
@@ -259,10 +259,10 @@ sh_test(
         "//lint:commit_identity",
         "//lint:commit_messages",
         "//lint:pr_merge_base",
-        "@tbhb_rules_git//:git",
+        "@afakt_rules_git//:git",
     ],
     env = {
-        "GIT_RLOCATIONPATH": "$(rlocationpath @tbhb_rules_git//:git)",
+        "GIT_RLOCATIONPATH": "$(rlocationpath @afakt_rules_git//:git)",
         "IDENTITY_RLOCATIONPATH": "$(rlocationpath //lint:commit_identity)",
         "MERGE_BASE_RLOCATIONPATH": "$(rlocationpath //lint:pr_merge_base)",
         "MESSAGES_RLOCATIONPATH": "$(rlocationpath //lint:commit_messages)",
@@ -598,7 +598,7 @@ NO_SCRIPTS = ["testdata/root/a.txt"]
 ]
 
 PROOF_REASONS = {
-    "proof_commit_identity_noreply_author": "commit_identity: FAIL: [0-9a-f]{40} author and committer are not an allowed pair: tbhb-agent <334376894\\+tbhb-agent@users.noreply.github.com> \\(author\\) -> tbhb.dev Agent <agent@tonyburns.net> \\(committer\\)",
+    "proof_commit_identity_noreply_author": "commit_identity: FAIL: [0-9a-f]{40} author and committer are not an allowed pair: afakt-agent <334376894\\+afakt-agent@users.noreply.github.com> \\(author\\) -> tbhb.dev Agent <agent@tonyburns.net> \\(committer\\)",
     "proof_commit_identity_wrong_committer": "commit_identity: FAIL: [0-9a-f]{40} author and committer are not an allowed pair: tbhb.dev Agent <agent@tonyburns.net> \\(author\\) -> GitHub <noreply@github.com> \\(committer\\)",
     "proof_history_corrupt": "gitleaks_history: FAIL: git cannot read the history",
     "proof_history_no_commits": "gitleaks_history: FAIL: the repository has no commits",
@@ -902,7 +902,7 @@ gitleaks_history(
         subject = subject,
     )
     for scenario, subject in [
-        ("defaults", "@tbhb_rules_gitleaks//:gitleaks"),
+        ("defaults", "@afakt_rules_gitleaks//:gitleaks"),
         ("tree", ":allowlist_tree_subject"),
         ("text", "//lint:gitleaks_text"),
         ("history", ":allowlist_history_subject"),

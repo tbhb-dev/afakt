@@ -2,9 +2,9 @@
 okf_version: "0.2"
 ---
 
-# The `tbhb_rules` docs
+# The `afakt_rules` docs
 
-Hand-written documentation for tbhb_rules, as an OKF v0.2 bundle. The rules for adding to it are in `AGENTS.md` in this directory.
+Hand-written documentation for afakt_rules, as an OKF v0.2 bundle. The rules for adding to it are in `AGENTS.md` in this directory.
 
 ## Reference
 

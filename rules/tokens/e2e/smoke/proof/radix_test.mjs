@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
 const failures = [];
-for (const rel of process.env.TBHB_PALETTES.split(" ")) {
+for (const rel of process.env.AFAKT_PALETTES.split(" ")) {
   const [scale, group] = Object.entries(
     JSON.parse(readFileSync(join(runfiles, rel), "utf8")).palette,
   )[0];

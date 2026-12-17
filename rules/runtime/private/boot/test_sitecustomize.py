@@ -21,7 +21,7 @@ def run(mocker: MockerFixture) -> list[str]:
 def test_adds_the_named_site_packages(
     monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> None:
-    monkeypatch.setenv("TBHB_PYTHON_SITE_PACKAGES", "/env/site-packages")
+    monkeypatch.setenv("AFAKT_PYTHON_SITE_PACKAGES", "/env/site-packages")
     assert run(mocker) == ["/env/site-packages"]
 
 
@@ -32,7 +32,7 @@ def test_does_nothing_without_one(
     value: str | None,
 ) -> None:
     if value is None:
-        monkeypatch.delenv("TBHB_PYTHON_SITE_PACKAGES", raising=False)
+        monkeypatch.delenv("AFAKT_PYTHON_SITE_PACKAGES", raising=False)
     else:
-        monkeypatch.setenv("TBHB_PYTHON_SITE_PACKAGES", value)
+        monkeypatch.setenv("AFAKT_PYTHON_SITE_PACKAGES", value)
     assert run(mocker) == []

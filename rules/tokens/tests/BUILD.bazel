@@ -2,8 +2,8 @@
 # Copyright Tony Burns
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("//private:radix.bzl", "RADIX_SCALES")
 load(":rules_tests.bzl", "rules_test_suite")
 
@@ -19,8 +19,8 @@ NOT_WINDOWS = select({
 })
 
 SCALES_ENV = {
-    "TBHB_RADIX_SCALES": " ".join(RADIX_SCALES),
-    "TBHB_TOKENS_TOOL": "$(rlocationpath //:tokens)",
+    "AFAKT_RADIX_SCALES": " ".join(RADIX_SCALES),
+    "AFAKT_TOKENS_TOOL": "$(rlocationpath //:tokens)",
 }
 
 js_test(
@@ -37,7 +37,7 @@ js_test(
     name = "proof_scales_drift",
     data = ["//:tokens"],
     entry_point = "scales_test.mjs",
-    env = SCALES_ENV | {"TBHB_RADIX_SCALES": " ".join([s for s in RADIX_SCALES if s != "blue"] + ["cerulean"])},
+    env = SCALES_ENV | {"AFAKT_RADIX_SCALES": " ".join([s for s in RADIX_SCALES if s != "blue"] + ["cerulean"])},
     tags = ["manual"],
     target_compatible_with = NOT_WINDOWS,
 )

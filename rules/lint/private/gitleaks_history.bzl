@@ -43,7 +43,7 @@ _ATTRS = SHELL_ATTRS | {
         doc = "gitleaks config, a file of the main repository.",
     ),
     "git": attr.label(
-        default = "@tbhb_rules_git//:git",
+        default = "@afakt_rules_git//:git",
         executable = True,
         cfg = "target",
         allow_files = True,

@@ -6,7 +6,7 @@
 # tools through the bazel_env shims in .bazel_env/bin (`bazelisk run
 # //:bazel_env` builds them), never `bazel run`, so a running build's server lock can't stall a
 # commit. `bazel test //...` runs every gate, whole-tree ones included.
-# The commit-subject hook needs `"commit-subject": "@tbhb_rules//lint:commit_subject"`
+# The commit-subject hook needs `"commit-subject": "@afakt_rules//lint:commit_subject"`
 # in the `tools` of the `bazel_env` target.
 default_stages: [pre-commit]
 default_install_hook_types: [pre-commit, commit-msg]

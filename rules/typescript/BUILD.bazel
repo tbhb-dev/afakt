@@ -5,17 +5,17 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@tbhb_rules//format:defs.bzl", "format", "format_test")
+load("@afakt_rules//format:defs.bzl", "format", "format_test")
 load(
-    "@tbhb_rules//lint:defs.bzl",
+    "@afakt_rules//lint:defs.bzl",
     "editorconfig_checker_test",
     "gitleaks_test",
     "rumdl_test",
     "ryl_test",
     "tombi_test",
 )
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_typescript_npm//:defs.bzl", "npm_link_all_packages")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_typescript_npm//:defs.bzl", "npm_link_all_packages")
 load("//:defs.bzl", "biome_test")
 
 repo_files(
@@ -62,7 +62,7 @@ copy_to_bin(
     visibility = ["//visibility:public"],
 )
 
-# `bazel run @tbhb_rules_typescript//:pnpm_audit` audits the consumer's
+# `bazel run @afakt_rules_typescript//:pnpm_audit` audits the consumer's
 # pnpm-lock.yaml in its workspace; any advisory fails. Advisories change
 # without any input changing, so it is a run target (CI runs it), with
 # pnpm_audit_test for a manual network test.
@@ -115,7 +115,7 @@ LINT_CONFIGS = [
     diff_test(
         name = "config_matches_parent_" + config.lstrip(".").replace(".", "_").replace("-", "_"),
         file1 = config,
-        file2 = "@tbhb_rules//:" + config,
+        file2 = "@afakt_rules//:" + config,
     )
     for config in LINT_CONFIGS
 ]
@@ -155,10 +155,10 @@ editorconfig_checker_test(
 # `//:format.check` and `format_test` check it, with the parent module's
 # formatters.
 FORMATTERS = [
-    "@tbhb_rules//format:buildifier",
-    "@tbhb_rules//format:rumdl",
-    "@tbhb_rules//format:ryl",
-    "@tbhb_rules//format:shfmt",
+    "@afakt_rules//format:buildifier",
+    "@afakt_rules//format:rumdl",
+    "@afakt_rules//format:ryl",
+    "@afakt_rules//format:shfmt",
 ]
 
 format(

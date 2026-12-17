@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Consumes tbhb_rules_tokens the way a design system repository would.
+"""Consumes afakt_rules_tokens the way a design system repository would.
 
 A token package in a subpackage: a resolver over base tokens, a light and
 dark palette layer from Radix Colors (generated with radix_palettes and
@@ -12,29 +12,29 @@ an unresolved alias, a cycle, a theme missing a role token and a contrast
 pair below AA, and that the palette freshness test fails on an edited file.
 """
 
-module(name = "tbhb_rules_tokens_smoke")
+module(name = "afakt_rules_tokens_smoke")
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "../../..",
 )
 
 # The shared module uses Python for its own checks. Resolve that dependency
 # from the import when this smoke workspace is Bazel's root.
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "../../../python",
 )
 
-bazel_dep(name = "tbhb_rules_tokens")
+bazel_dep(name = "afakt_rules_tokens")
 local_path_override(
-    module_name = "tbhb_rules_tokens",
+    module_name = "afakt_rules_tokens",
     path = "../..",
 )
 
 local_path_override(
-    module_name = "tbhb_rules_typescript",
+    module_name = "afakt_rules_typescript",
     path = "../../../typescript",
 )
 
@@ -45,9 +45,9 @@ bazel_dep(name = "platforms", version = "1.1.0")
 
 # The browser test of tokens_css's output: the pinned Chromium headless
 # shell, driven by this module's own playwright-core.
-bazel_dep(name = "tbhb_rules_playwright")
+bazel_dep(name = "afakt_rules_playwright")
 local_path_override(
-    module_name = "tbhb_rules_playwright",
+    module_name = "afakt_rules_playwright",
     path = "../../../playwright",
 )
 

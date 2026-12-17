@@ -4,7 +4,7 @@
 """Rules that build, test and serve a Storybook for one framework."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_binary")
-load("@tbhb_rules//lint:defs.bzl", "tree_check_test")
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 
 # Internal: consumers load //:defs.bzl.
 visibility("//...")
@@ -97,11 +97,11 @@ def _validated(framework, node_modules):
 
 def _launcher_env(framework, config_dir, node_modules_rel):
     return {
-        "TBHB_CONFIG_DIR": config_dir,
-        "TBHB_FRAMEWORK": framework,
-        "TBHB_FRAMEWORK_PACKAGE": FRAMEWORKS[framework],
-        "TBHB_NODE_MODULES": node_modules_rel,
-        "TBHB_RENDERERS": ",".join(RENDERERS[framework]),
+        "AFAKT_CONFIG_DIR": config_dir,
+        "AFAKT_FRAMEWORK": framework,
+        "AFAKT_FRAMEWORK_PACKAGE": FRAMEWORKS[framework],
+        "AFAKT_NODE_MODULES": node_modules_rel,
+        "AFAKT_RENDERERS": ",".join(RENDERERS[framework]),
     }
 
 def _launcher(name, framework, config_dir, node_modules, node_modules_rel, testonly, env = {}, data = []):
@@ -242,12 +242,12 @@ def storybook_test(name, srcs, framework, node_modules, config_dir = ".storybook
         rel,
         testonly = True,
         env = {
-            "TBHB_PLAYWRIGHT_BROWSERS": "$(rlocationpath @tbhb_rules_playwright//:chromium)",
-            "TBHB_PLAYWRIGHT_HELPER": "$(rlocationpath @tbhb_rules_playwright//:browsers_path)",
+            "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+            "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
         },
         data = [
-            Label("@tbhb_rules_playwright//:browsers_path"),
-            Label("@tbhb_rules_playwright//:chromium"),
+            Label("@afakt_rules_playwright//:browsers_path"),
+            Label("@afakt_rules_playwright//:chromium"),
         ],
     )
 
@@ -306,8 +306,8 @@ def storybook_dev(name, framework, node_modules, config_dir = ".storybook", **kw
     env = dict(_ENV)
     env.update(_launcher_env(framework, config_dir, rel))
     env.update({
-        "TBHB_PACKAGE": native.package_name(),
-        "TBHB_STORYBOOK_COMMAND": "dev",
+        "AFAKT_PACKAGE": native.package_name(),
+        "AFAKT_STORYBOOK_COMMAND": "dev",
     })
     kwargs.setdefault("target_compatible_with", _NOT_WINDOWS)
     js_binary(

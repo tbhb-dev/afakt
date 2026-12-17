@@ -9,7 +9,7 @@ import { join, relative, sep } from "node:path";
 export function astroBuild(root) {
   let outDir;
   return {
-    name: "tbhb-storybook-astro-build",
+    name: "afakt-storybook-astro-build",
     apply: "build",
     enforce: "post",
     configResolved(config) {

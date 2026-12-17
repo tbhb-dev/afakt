@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# tbhb_rules_python's own Python (private/*.py) and its gate configuration,
+# afakt_rules_python's own Python (private/*.py) and its gate configuration,
 # the same bar as the root module's: this module is checked on its own, by
 # the targets in private/BUILD.bazel, from the environment this project
 # and uv.lock pin. `package = false` keeps it virtual.
 [project]
-name = "tbhb-rules-python-dev"
+name = "afakt-rules-python-dev"
 version = "0"
-description = "Development tools for tbhb_rules_python"
+description = "Development tools for afakt_rules_python"
 requires-python = ">=3.15"
 dependencies = []
 
@@ -39,7 +39,7 @@ dev = [
 # Renovate applies to version bumps.
 exclude-newer = "5 days"
 package = false
-# The uv that @tbhb_rules//runtime/private:versions.bzl pins, exactly, so a
+# The uv that @afakt_rules//runtime/private:versions.bzl pins, exactly, so a
 # different uv refuses to run rather than rewriting uv.lock.
 required-version = "==0.13.13"
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Public API of tbhb_rules_go."""
+"""Public API of afakt_rules_go."""
 
 load("//private:deadcode.bzl", _go_deadcode_test = "go_deadcode_test")
 load("//private:go_arch_lint.bzl", _go_arch_lint_test = "go_arch_lint_test")

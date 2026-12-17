@@ -28,13 +28,13 @@ bzl_library(
 python_tool(
     name = "tier2_map",
     main = "tier0_approval/tier2_map.py",
-    python_env = "@tbhb_rules_python_runtime//:env",
+    python_env = "@afakt_rules_python_runtime//:env",
     visibility = ["//visibility:public"],
 )
 
 python_tool(
     name = "tier0_approval_run",
     main = "tier0_approval/__main__.py",
-    python_env = "@tbhb_rules_python_runtime//:env",
+    python_env = "@afakt_rules_python_runtime//:env",
     visibility = ["//visibility:public"],
 )

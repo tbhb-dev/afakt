@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@tbhb_rules_python//:defs.bzl", "pytest_test")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
 load("//lint:defs.bzl", "tree_check_test")
 load("//repo:defs.bzl", "repo_files")
 load("//testing:defs.bzl", "expect_failure_test")
@@ -37,7 +37,7 @@ pytest_test(
 
 expect_failure_test(
     name = "raw_fails_test",
-    pattern = "tools.bzl:7: gitleaks_guard: use @tbhb_rules//lint:gitleaks",
+    pattern = "tools.bzl:7: gitleaks_guard: use @afakt_rules//lint:gitleaks",
     test = ":raw_test",
 )
 

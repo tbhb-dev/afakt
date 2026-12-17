@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Public API of tbhb_rules_storybook.
+"""Public API of afakt_rules_storybook.
 
 `FRAMEWORKS` maps each name the rules' `framework` takes to the pinned
 framework package behind it.

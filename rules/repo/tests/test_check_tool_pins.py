@@ -15,7 +15,7 @@ SHA = "ab" * 32
 
 BZL = f"""
     http_archive(
-        name = "tbhb_rules_cue_linux_x86_64",
+        name = "afakt_rules_cue_linux_x86_64",
         build_file_content = _EXPORT.format("cue"),
         sha256 = "{SHA}",
         url = "{URL}",

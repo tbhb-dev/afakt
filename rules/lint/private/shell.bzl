@@ -28,7 +28,7 @@ def shellcheck_test(
         args = ["-o", "check-extra-masked-returns"],
         allow_empty = False,
         exclude = [],
-        tool = Label("@tbhb_rules_shellcheck//:shellcheck"),
+        tool = Label("@afakt_rules_shellcheck//:shellcheck"),
         **kwargs):
     """Lints every shell script in `srcs` with shellcheck.
 
@@ -60,7 +60,7 @@ def shfmt_test(
         srcs,
         allow_empty = False,
         exclude = [],
-        tool = Label("@tbhb_rules_shfmt//:shfmt"),
+        tool = Label("@afakt_rules_shfmt//:shfmt"),
         **kwargs):
     """Fails when `shfmt -d` would reformat any shell script in `srcs`.
 

@@ -5,12 +5,12 @@
 set -euo pipefail
 
 runfiles=$(cd "$(dirname "$0")/@@ROOT@@" && pwd)
-export TBHB_CSPELL_CONFIG=
+export AFAKT_CSPELL_CONFIG=
 if [[ ${1-} == --project-config=* ]]; then
-  TBHB_CSPELL_CONFIG="$PWD/${1#--project-config=}"
+  AFAKT_CSPELL_CONFIG="$PWD/${1#--project-config=}"
   shift
   if command -v cygpath >/dev/null 2>&1; then
-    TBHB_CSPELL_CONFIG=$(cygpath -m "$TBHB_CSPELL_CONFIG")
+    AFAKT_CSPELL_CONFIG=$(cygpath -m "$AFAKT_CSPELL_CONFIG")
   fi
 fi
 shared="$runfiles/@@CONFIG@@"
@@ -27,8 +27,8 @@ cat "$log"
 
 # A new word is advisory: when every issue cspell found is an unknown word,
 # warn and pass. Any other issue, such as a forbidden word, still fails.
-# TBHB_CSPELL_STRICT=1 makes unknown words fail too.
-if ((status == 1)) && [[ -z ${TBHB_CSPELL_STRICT:-} ]]; then
+# AFAKT_CSPELL_STRICT=1 makes unknown words fail too.
+if ((status == 1)) && [[ -z ${AFAKT_CSPELL_STRICT:-} ]]; then
   issues=$(grep -Ec ':[0-9]+:[0-9]+ - ' "$log" || true)
   unknown=$(grep -Ec ':[0-9]+:[0-9]+ - Unknown word \(' "$log" || true)
   if ((issues > 0 && issues == unknown)); then

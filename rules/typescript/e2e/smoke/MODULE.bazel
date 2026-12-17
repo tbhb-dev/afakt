@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Consumes tbhb_rules_typescript the way a Worker repository would.
+"""Consumes afakt_rules_typescript the way a Worker repository would.
 
 A small Worker module whose own packages come from its pnpm lock
 (`@cloudflare/workers-types`, and `debug` with its own dependency), under
@@ -9,24 +9,24 @@ every check of the module, with proofs that each check fails on a planted
 defect and that a check which scanned nothing fails.
 """
 
-module(name = "tbhb_rules_typescript_smoke")
+module(name = "afakt_rules_typescript_smoke")
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "../../..",
 )
 
 # The shared module uses Python for its own checks. Resolve that dependency
 # from the import when this smoke workspace is Bazel's root.
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "../../../python",
 )
 
-bazel_dep(name = "tbhb_rules_typescript")
+bazel_dep(name = "afakt_rules_typescript")
 local_path_override(
-    module_name = "tbhb_rules_typescript",
+    module_name = "afakt_rules_typescript",
     path = "../..",
 )
 

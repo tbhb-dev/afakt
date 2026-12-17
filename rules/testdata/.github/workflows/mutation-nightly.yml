@@ -59,7 +59,7 @@ jobs:
         uses: ./.github/actions/affected-targets
         with:
           base: ${{ steps.base.outputs.sha }}
-          query: kind('^go_test rule$', set(//... @tbhb_rules_go//...))
+          query: kind('^go_test rule$', set(//... @afakt_rules_go//...))
           bazel-opts: --config=ci --@rules_go//go/config:race
 
       - name: Repeat affected Go tests with race detection
@@ -140,7 +140,7 @@ jobs:
       matrix:
         include:
           - workspace: .
-            scope: set(@tbhb_rules//... @tbhb_rules_go//... @tbhb_rules_python//...)
+            scope: set(@afakt_rules//... @afakt_rules_go//... @afakt_rules_python//...)
           - workspace: rules/go/e2e/smoke
             scope: //...
           - workspace: rules/python/e2e/single
@@ -259,8 +259,8 @@ jobs:
           python3 -I "$out/collector.py" 14319 stall &
           trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
           off=(OTEL_SDK_DISABLED=true)
-          on=(OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 TBHB_TELEMETRY_ALLOW_HOSTS=127.0.0.1)
-          stalled=(OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14319 TBHB_TELEMETRY_ALLOW_HOSTS=127.0.0.1)
+          on=(OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 AFAKT_TELEMETRY_ALLOW_HOSTS=127.0.0.1)
+          stalled=(OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14319 AFAKT_TELEMETRY_ALLOW_HOSTS=127.0.0.1)
           measure() {
             local name=$1 input=$2 command=$3
             shift 3

@@ -4,5 +4,5 @@
 """A consumer using the raw binary."""
 
 tools = {
-    "gitleaks": "@tbhb_rules_gitleaks//:gitleaks",
+    "gitleaks": "@afakt_rules_gitleaks//:gitleaks",
 }

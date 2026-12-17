@@ -16,7 +16,7 @@ load("@rules_go//go:def.bzl", "GoArchive")
 # buildifier: disable=bzl-visibility
 load("@rules_go//go/private:providers.bzl", "GoStdLib")
 load("@rules_go//go/tools/gopackagesdriver:aspect.bzl", "GoPkgInfo", "go_pkg_info_aspect")
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load(":golangci_lint.bzl", "GO_TOOLCHAIN", "driver_config", "driver_inputs")
 
 # Internal: consumers load //:defs.bzl.

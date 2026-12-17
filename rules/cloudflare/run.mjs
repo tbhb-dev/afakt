@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Runs the pinned wrangler under `bazel run`, in the consumer's package
-// directory (TBHB_PACKAGE, relative to the workspace), so wrangler reads
+// directory (AFAKT_PACKAGE, relative to the workspace), so wrangler reads
 // and writes the consumer's own files.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ if (workspace === undefined) {
   console.error("run.mjs: run this with `bazel run`");
   process.exit(2);
 }
-process.chdir(join(workspace, process.env.TBHB_PACKAGE ?? ""));
+process.chdir(join(workspace, process.env.AFAKT_PACKAGE ?? ""));
 // wrangler's bin runs only as Node's main script, so it gets a process of
 // its own.
 const bin = join(here, "node_modules", "wrangler", "bin", "wrangler.js");

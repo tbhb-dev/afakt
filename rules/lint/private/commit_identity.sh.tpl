@@ -70,7 +70,7 @@ while IFS=$'\t' read -r sha pair; do
 done <"$log"
 
 if ((failed != 0)); then
-  echo "commit_identity: $failed of $checked commits failed. The allowed pairs are ALLOWED_PAIRS in @tbhb_rules//lint/private:commit_identity.bzl; use an allowed identity pair and valid agent identity trailers." >&2
+  echo "commit_identity: $failed of $checked commits failed. The allowed pairs are ALLOWED_PAIRS in @afakt_rules//lint/private:commit_identity.bzl; use an allowed identity pair and valid agent identity trailers." >&2
   exit 1
 fi
 echo "commit_identity: $checked commits checked"

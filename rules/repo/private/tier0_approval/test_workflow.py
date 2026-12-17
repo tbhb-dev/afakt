@@ -23,7 +23,7 @@ WORKFLOW = cast("dict[str | bool, object]", yaml.safe_load(TEXT))
 GLOBS = tier2_map.tier2_paths((ROOT / "AGENTS.md").read_text("utf-8")).splitlines()
 # `bazel run` starts a tool in its runfiles, so run_under returns it to the
 # checkout, where AGENTS.md is and the decision file is written.
-RUN = 'bazel run --config=ci --run_under="cd $PWD &&" @tbhb_rules//repo/private'
+RUN = 'bazel run --config=ci --run_under="cd $PWD &&" @afakt_rules//repo/private'
 MAP_COMMAND = f"{RUN}:tier2_map -- AGENTS.md"
 APPROVAL_COMMAND = f"{RUN}:tier0_approval_run"
 

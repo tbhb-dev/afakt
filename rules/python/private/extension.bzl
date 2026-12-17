@@ -3,7 +3,7 @@
 
 """The `python` module extension: the root module's uv project or workspace."""
 
-load("@tbhb_rules//runtime:defs.bzl", "python_env_repo")
+load("@afakt_rules//runtime:defs.bzl", "python_env_repo")
 
 # Internal: consumers use //:extensions.bzl.
 visibility("//...")
@@ -28,18 +28,18 @@ def _python_impl(mctx):
     if projects:
         project = projects[0]
         python_env_repo(
-            name = "tbhb_python",
+            name = "afakt_python",
             lock = project.lock or Label("@@//:uv.lock"),
             pyproject = project.pyproject or Label("@@//:pyproject.toml"),
             python_version = project.python_version,
         )
     else:
-        python_env_repo(name = "tbhb_python")
+        python_env_repo(name = "afakt_python")
 
     # This module's own tool pins, for checks that analyse the consumer's
     # sources without importing its dependencies.
     python_env_repo(
-        name = "tbhb_python_tools",
+        name = "afakt_python_tools",
         lock = Label("//tools:uv.lock"),
         pyproject = Label("//tools:pyproject.toml"),
     )
@@ -50,6 +50,6 @@ def _python_impl(mctx):
 
 python = module_extension(
     implementation = _python_impl,
-    doc = "Builds @tbhb_python from the root module's uv project, and @tbhb_python_tools from this module's own pins.",
+    doc = "Builds @afakt_python from the root module's uv project, and @afakt_python_tools from this module's own pins.",
     tag_classes = {"project": _project},
 )

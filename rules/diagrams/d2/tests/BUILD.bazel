@@ -2,8 +2,8 @@
 # Copyright Tony Burns
 
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 
 repo_files()
 
@@ -48,12 +48,12 @@ genrule(
         "testdata/remote.d2",
         "testdata/require_offline_d2.sh",
         "//private:render.sh",
-        "@tbhb_rules_d2_cli//:d2",
+        "@afakt_rules_d2_cli//:d2",
     ],
     outs = ["render_remote.sh"],
     cmd = """cat >$@ <<'EOF'
 #!/usr/bin/env bash
-d2=$(rootpath @tbhb_rules_d2_cli//:d2)
+d2=$(rootpath @afakt_rules_d2_cli//:d2)
 if [[ $${1:-} == --verify-offline ]]; then
     d2=$(rootpath testdata/require_offline_d2.sh)
 fi
@@ -68,7 +68,7 @@ sh_binary(
         "testdata/remote.d2",
         "testdata/require_offline_d2.sh",
         "//private:render.sh",
-        "@tbhb_rules_d2_cli//:d2",
+        "@afakt_rules_d2_cli//:d2",
     ],
 )
 

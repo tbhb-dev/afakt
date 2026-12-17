@@ -14,7 +14,7 @@ def codeowners_test(
         srcs,
         codeowners = ".github/CODEOWNERS",
         tool = Label(":codeowners.sh"),
-        git = Label("@tbhb_rules_git//:git"),
+        git = Label("@afakt_rules_git//:git"),
         **kwargs):
     """Fails when a CODEOWNERS pattern matches no file in `srcs`.
 

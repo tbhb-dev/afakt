@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Stories linted with eslint-plugin-storybook, which tbhb_rules_typescript
+// Stories linted with eslint-plugin-storybook, which afakt_rules_typescript
 // links into the tree beside ESLint and typescript-eslint.
 import storybook from "eslint-plugin-storybook";
 import tseslint from "typescript-eslint";

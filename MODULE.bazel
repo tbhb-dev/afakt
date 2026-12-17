@@ -19,76 +19,76 @@ git_override(
     remote = "https://github.com/tbhb-dev/gomodscan.git",
 )
 
-bazel_dep(name = "tbhb_rules", version = "0.0.0")
+bazel_dep(name = "afakt_rules", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "rules",
 )
 
-bazel_dep(name = "tbhb_rules_python", version = "0.0.0")
+bazel_dep(name = "afakt_rules_python", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "rules/python",
 )
 
-bazel_dep(name = "tbhb_rules_astro", version = "0.0.0")
+bazel_dep(name = "afakt_rules_astro", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_astro",
+    module_name = "afakt_rules_astro",
     path = "rules/astro",
 )
 
-bazel_dep(name = "tbhb_rules_cloudflare", version = "0.0.0")
+bazel_dep(name = "afakt_rules_cloudflare", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_cloudflare",
+    module_name = "afakt_rules_cloudflare",
     path = "rules/cloudflare",
 )
 
-bazel_dep(name = "tbhb_rules_d2", version = "0.0.0")
+bazel_dep(name = "afakt_rules_d2", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_d2",
+    module_name = "afakt_rules_d2",
     path = "rules/diagrams/d2",
 )
 
-bazel_dep(name = "tbhb_rules_structurizr", version = "0.0.0")
+bazel_dep(name = "afakt_rules_structurizr", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_structurizr",
+    module_name = "afakt_rules_structurizr",
     path = "rules/diagrams/structurizr",
 )
 
-bazel_dep(name = "tbhb_rules_go", version = "0.0.0")
+bazel_dep(name = "afakt_rules_go", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_go",
+    module_name = "afakt_rules_go",
     path = "rules/go",
 )
 
-bazel_dep(name = "tbhb_rules_playwright", version = "0.0.0")
+bazel_dep(name = "afakt_rules_playwright", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_playwright",
+    module_name = "afakt_rules_playwright",
     path = "rules/playwright",
 )
 
-bazel_dep(name = "tbhb_rules_storybook", version = "0.0.0")
+bazel_dep(name = "afakt_rules_storybook", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_storybook",
+    module_name = "afakt_rules_storybook",
     path = "rules/storybook",
 )
 
-bazel_dep(name = "tbhb_rules_tokens", version = "0.0.0")
+bazel_dep(name = "afakt_rules_tokens", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_tokens",
+    module_name = "afakt_rules_tokens",
     path = "rules/tokens",
 )
 
-bazel_dep(name = "tbhb_rules_typescript", version = "0.0.0")
+bazel_dep(name = "afakt_rules_typescript", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_typescript",
+    module_name = "afakt_rules_typescript",
     path = "rules/typescript",
 )
 
-python = use_extension("@tbhb_rules_python//:extensions.bzl", "python")
+python = use_extension("@afakt_rules_python//:extensions.bzl", "python")
 python.project(
-    lock = "@tbhb_rules//:uv.lock",
-    pyproject = "@tbhb_rules//:pyproject.toml",
+    lock = "@afakt_rules//:uv.lock",
+    pyproject = "@afakt_rules//:pyproject.toml",
     python_version = "3.15",
 )
 

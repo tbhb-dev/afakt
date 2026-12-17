@@ -205,7 +205,7 @@ def test_run_uv_execs_the_pinned_uv(
     executed: list[list[str]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("TBHB_PYTHON_UV", "/env/uv")
+    monkeypatch.setenv("AFAKT_PYTHON_UV", "/env/uv")
     with pytest.raises(Executed):
         launch.run("uv", ["export"])
     assert executed == [["/env/uv", "export"]]
@@ -258,7 +258,7 @@ def test_run_execs_a_binary_from_the_environment(
     mocker.patch.object(
         launch, "entry_points", autospec=True, side_effect=no_entry_points
     )
-    monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
+    monkeypatch.setenv("AFAKT_PYTHON_BIN", str(tmp_path))
     write(tmp_path / "ruff", "")
     with pytest.raises(Executed):
         launch.run("ruff", ["check"])
@@ -267,7 +267,7 @@ def test_run_execs_a_binary_from_the_environment(
 
 @pytest.fixture
 def python_bin(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
-    monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
+    monkeypatch.setenv("AFAKT_PYTHON_BIN", str(tmp_path))
     return tmp_path
 
 
@@ -304,7 +304,7 @@ def test_run_rejects_an_unknown_tool(
     mocker.patch.object(
         launch, "entry_points", autospec=True, side_effect=no_entry_points
     )
-    monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
+    monkeypatch.setenv("AFAKT_PYTHON_BIN", str(tmp_path))
     (tmp_path / "dir").mkdir()
     for tool in ("missing", "dir"):
         message = f"^'{tool}' is neither a console script nor in the environment's bin$"
@@ -426,7 +426,7 @@ def test_main_reports_an_unknown_tool(
     mocker.patch.object(
         launch, "entry_points", autospec=True, side_effect=no_entry_points
     )
-    monkeypatch.setenv("TBHB_PYTHON_BIN", str(tmp_path))
+    monkeypatch.setenv("AFAKT_PYTHON_BIN", str(tmp_path))
     assert launch.main(["--", "nope"]) == 2
     assert capsys.readouterr().err == (
         "launch.py: 'nope' is neither a console script nor in the environment's bin\n"

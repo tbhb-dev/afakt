@@ -126,7 +126,7 @@ config_setting(
 python_tool(
     name = "gitleaks_config",
     main = "gitleaks_config.py",
-    python_env = "@tbhb_rules_python_runtime//:env",
+    python_env = "@afakt_rules_python_runtime//:env",
 )
 
 # The default gitleaks of the scanners and bazel_env shim.

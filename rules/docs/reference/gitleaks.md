@@ -107,7 +107,7 @@ Run `python3 lint/gitleaks/update.py` after changing the gitleaks pin in `pins/e
 
 Consuming repositories bump their rules dependency, remove `[extend] useDefault = true` from `.gitleaks.toml`, and keep their local allowlists and rules. Repositories that used `[extend] path = ".gitleaks-rules.toml"` remove that table, delete the copied base, and remove it from `srcs` or `data`. Keep `config = ".gitleaks.toml"` on `gitleaks_test` and `gitleaks_history`. A config with no local policy can contain only a comment. No generated base belongs in the consuming repository.
 
-Point the `gitleaks` entry in the consumer's `bazel_env` tools dictionary at `@tbhb_rules//lint:gitleaks`, replacing the raw `@tbhb_rules_gitleaks//:gitleaks` binary. Rebuild the shims with `bazel run //tools:bazel_env`. Both staged and commit-message hooks keep their existing `--config .gitleaks.toml` argument. The wrapper also accepts `--config=FILE` and `-c FILE`. When you omit the argument, it discovers `.gitleaks.toml` or uses the module base alone if no config exists. An explicit custom `tool` bypasses this policy wrapper.
+Point the `gitleaks` entry in the consumer's `bazel_env` tools dictionary at `@afakt_rules//lint:gitleaks`, replacing the raw `@afakt_rules_gitleaks//:gitleaks` binary. Rebuild the shims with `bazel run //tools:bazel_env`. Both staged and commit-message hooks keep their existing `--config .gitleaks.toml` argument. The wrapper also accepts `--config=FILE` and `-c FILE`. When you omit the argument, it discovers `.gitleaks.toml` or uses the module base alone if no config exists. An explicit custom `tool` bypasses this policy wrapper.
 
 ## Effective policy
 

@@ -69,9 +69,9 @@ ast_grep_lint = rule(
         "baseline": attr.label(allow_single_file = [".txt"], doc = "Repository-relative paths, one per line, that the scan skips. Entries may only be removed."),
         "rule_dirs": attr.label_list(allow_empty = False, mandatory = True, doc = "One filegroup per directory, containing sgconfig.yml and its rules."),
         "srcs": attr.label_list(allow_files = True, doc = "Source files in the target's repository."),
-        "_git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target"),
+        "_git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target"),
         "_merge_base": attr.label(default = "//lint:pr_merge_base", executable = True, cfg = "target"),
         "_runner": attr.label(default = ":ast_grep.sh.tpl", allow_single_file = True),
-        "_tool": attr.label(default = "@tbhb_rules_ast_grep//:ast-grep", executable = True, cfg = "target"),
+        "_tool": attr.label(default = "@afakt_rules_ast_grep//:ast-grep", executable = True, cfg = "target"),
     },
 )

@@ -206,7 +206,7 @@ func TestMakeSliceSibling(t *testing.T) {
 	}
 	for name, prefix := range map[string]string{
 		"standalone":          "tests/siblings/app/",
-		"external repository": "../+_repo_rules+tbhb_rules_go/tests/siblings/app/",
+		"external repository": "../+_repo_rules+afakt_rules_go/tests/siblings/app/",
 	} {
 		for _, file := range []string{"lib/lib.go", "lib/go.mod"} {
 			changes := write(t, dir, "c.json", `{"version":1,"files":{"tests/siblings/`+file+`":[[1,1]]}}`)

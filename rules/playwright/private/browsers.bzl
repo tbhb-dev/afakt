@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""The pinned Chromium headless shell behind @tbhb_rules_playwright//:chromium.
+"""The pinned Chromium headless shell behind @afakt_rules_playwright//:chromium.
 
 Every archive is a literal `http_archive` call, one per platform, as in
-tbhb_rules' pins. Playwright finds a browser by its revision, so each archive
+afakt_rules' pins. Playwright finds a browser by its revision, so each archive
 unpacks under `chromium_headless_shell-<revision>/`, beside the platform's
 own top directory (`chrome-headless-shell-<platform>/`), which is the layout
 `playwright install` writes under PLAYWRIGHT_BROWSERS_PATH.
@@ -35,7 +35,7 @@ _BUILD = """filegroup(
 
 def _browsers_impl(mctx):
     http_archive(
-        name = "tbhb_rules_playwright_chromium_headless_shell_linux_arm64",
+        name = "afakt_rules_playwright_chromium_headless_shell_linux_arm64",
         add_prefix = _PREFIX,
         build_file_content = _BUILD,
         sha256 = "ed459b696ed0f854e19facbd7f231b2282f1d707fe0c48d153e8ba4e872c846b",
@@ -43,7 +43,7 @@ def _browsers_impl(mctx):
     )
 
     http_archive(
-        name = "tbhb_rules_playwright_chromium_headless_shell_linux_x86_64",
+        name = "afakt_rules_playwright_chromium_headless_shell_linux_x86_64",
         add_prefix = _PREFIX,
         build_file_content = _BUILD,
         sha256 = "0809928b7d89fff5fbb0f135afd93b950be8d4260631eda83f9ab7bda23e5e2b",
@@ -51,7 +51,7 @@ def _browsers_impl(mctx):
     )
 
     http_archive(
-        name = "tbhb_rules_playwright_chromium_headless_shell_macos_arm64",
+        name = "afakt_rules_playwright_chromium_headless_shell_macos_arm64",
         add_prefix = _PREFIX,
         build_file_content = _BUILD,
         sha256 = "b3d3f679305164de15141ae6d47ee77684aeaf27df18385e0e511601e38ca3da",
@@ -59,7 +59,7 @@ def _browsers_impl(mctx):
     )
 
     http_archive(
-        name = "tbhb_rules_playwright_chromium_headless_shell_windows_x86_64",
+        name = "afakt_rules_playwright_chromium_headless_shell_windows_x86_64",
         add_prefix = _PREFIX,
         build_file_content = _BUILD,
         sha256 = "4dec27f774b4f0dd935c81fcddd480ec8bba5f80acc3d57331164966d7dd9e25",

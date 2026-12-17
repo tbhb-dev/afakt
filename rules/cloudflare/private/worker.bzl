@@ -4,7 +4,7 @@
 """Rules that build and check a Worker with the pinned wrangler."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
-load("@tbhb_rules//lint:defs.bzl", "tree_check_test")
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 
 # Internal: consumers load //:defs.bzl.
 visibility("//...")
@@ -119,7 +119,7 @@ def worker_types_test(name, srcs, config = "wrangler.jsonc", types = "worker-con
         data = [Label("//:node_modules/wrangler")],
         entry_point = Label("//:run"),
         args = ["types", "--config", config, types],
-        env = dict(_ENV, TBHB_PACKAGE = native.package_name()),
+        env = dict(_ENV, AFAKT_PACKAGE = native.package_name()),
         tags = ["manual"],
     )
 
@@ -261,6 +261,6 @@ def worker_deploy(
             config,
         ] + {t: None for t in pre_deploy + post_deploy}.keys(),
         entry_point = Label("//:deploy"),
-        env = {"TBHB_DEPLOY": json.encode(settings)},
+        env = {"AFAKT_DEPLOY": json.encode(settings)},
         **kwargs
     )

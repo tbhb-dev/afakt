@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Public API of tbhb_rules_astro."""
+"""Public API of afakt_rules_astro."""
 
 load(
     "//private:astro.bzl",

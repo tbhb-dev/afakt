@@ -7,7 +7,7 @@
 // store, and a consumer's file importing `storybook/test` finds nothing in
 // the consumer's. When a bare specifier doesn't resolve from its importer,
 // it's resolved again as if imported from each directory in
-// TBHB_FALLBACK_PARENTS (JSON, file URLs), the consumer's project first.
+// AFAKT_FALLBACK_PARENTS (JSON, file URLs), the consumer's project first.
 //
 // The fallback is registered twice: in this thread, for `require`, and as
 // an asynchronous loader hook (resolve_loader.mjs), for `import`. Once any
@@ -17,7 +17,7 @@
 import { createRequire, register, registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 
-const parents = JSON.parse(process.env.TBHB_FALLBACK_PARENTS ?? "[]");
+const parents = JSON.parse(process.env.AFAKT_FALLBACK_PARENTS ?? "[]");
 
 // A package name, not a path, URL or builtin.
 function isBare(specifier) {

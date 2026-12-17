@@ -548,30 +548,30 @@
         }
       }
     },
-    "@@tbhb_rules_go+//:extensions.bzl%go_mod_proxy": {
+    "@@afakt_rules_go+//:extensions.bzl%go_mod_proxy": {
       "general": {
         "bzlTransitiveDigest": "Ma2UVs3q0fbX8FPYNN4Z25ZeCqwcX72zuTejmh+UoLY=",
         "usagesDigest": "KIbWs2O5ysexVSERfnZnEZq6sHBm7PrFWczzIwLcTTA=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "gomod_fixture_proxy": {
-            "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "repoRuleId": "@@afakt_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
             "attributes": {
-              "go_sum": "@@tbhb_rules_go+//tests/gomod/tidy:go.sum",
+              "go_sum": "@@afakt_rules_go+//tests/gomod/tidy:go.sum",
               "proxy_url": "https://proxy.golang.org"
             }
           },
           "self_go_mod_proxy": {
-            "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "repoRuleId": "@@afakt_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
             "attributes": {
-              "go_sum": "@@tbhb_rules_go+//:go.sum",
+              "go_sum": "@@afakt_rules_go+//:go.sum",
               "proxy_url": "https://proxy.golang.org"
             }
           },
           "gomod_retracted_proxy": {
-            "repoRuleId": "@@tbhb_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
+            "repoRuleId": "@@afakt_rules_go+//private:go_mod_proxy.bzl%go_mod_proxy_repo",
             "attributes": {
-              "go_sum": "@@tbhb_rules_go+//tests/gomod/retracted:go.sum",
+              "go_sum": "@@afakt_rules_go+//tests/gomod/retracted:go.sum",
               "proxy_url": "https://proxy.golang.org"
             }
           }

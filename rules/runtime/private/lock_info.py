@@ -5,7 +5,7 @@
 
 Usage: python lock_info.py UV_LOCK
 
-Run by the tbhb_python repository rule with the interpreter uv installed.
+Run by the afakt_python repository rule with the interpreter uv installed.
 Each member is {"name", "path", "kind"}: kind is "virtual" for a project
 that is not built (a workspace root with `package = false`) and "editable"
 for one that is installed from its source tree. A lock without a

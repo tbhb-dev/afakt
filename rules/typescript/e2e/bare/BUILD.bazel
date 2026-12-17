@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@tbhb_rules_typescript//:defs.bzl", "biome_test", "tsc_test")
+load("@afakt_rules_typescript//:defs.bzl", "biome_test", "tsc_test")
 
 # Links nothing: package.json has no dependencies.
 npm_link_all_packages(name = "node_modules")

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 
 repo_files()
 

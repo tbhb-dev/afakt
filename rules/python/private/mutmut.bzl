@@ -5,7 +5,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(
-    "@tbhb_rules//quality:defs.bzl",
+    "@afakt_rules//quality:defs.bzl",
     "MUTATION_CHANGES_ATTRS",
     "MUTATION_RUNNER_ENV",
     "MutationReportInfo",
@@ -13,7 +13,7 @@ load(
     "mutation_gate_test",
     "mutation_os_constraints",
 )
-load("@tbhb_rules//shell/private:launcher.bzl", "tree_path")
+load("@afakt_rules//shell/private:launcher.bzl", "tree_path")
 load(":tool.bzl", "DEFAULT_ENV", "python_tool")
 
 # Internal: consumers load //:defs.bzl.
@@ -113,7 +113,7 @@ def mutmut_test(name, srcs, chdir = "", python_env = DEFAULT_ENV, cpus = 0, chan
     else. Bazel's dependency graph decides; mutmut's own dependency tracking
     is not relied on.
 
-    Diff-aware: with a change set (`--@tbhb_rules//quality:changes`, or
+    Diff-aware: with a change set (`--@afakt_rules//quality:changes`, or
     `changes` here), the action gets only this unit's slice of it, and only
     the mutants of the changed functions run; the report says `scope=diff`.
     An empty slice runs nothing and passes. The run is full instead when no
@@ -134,7 +134,7 @@ def mutmut_test(name, srcs, chdir = "", python_env = DEFAULT_ENV, cpus = 0, chan
     Under a cgroup CPU quota below the host's CPU count, the driver runs
     mutmut with `--max-children` set to the quota, read at run time, so the
     quota never enters the action's cache key. The build setting
-    `--@tbhb_rules_python//:mutmut_max_children=N` overrides this decision
+    `--@afakt_rules_python//:mutmut_max_children=N` overrides this decision
     when N > 0; its default, 0, keeps cgroup quota detection. The flag enters
     the action's cache key. The driver prints the cap it used to stderr,
     which Bazel shows for a passing action, and to the log.

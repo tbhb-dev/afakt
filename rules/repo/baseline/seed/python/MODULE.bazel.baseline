@@ -5,9 +5,9 @@
 
 module(name = "{{repo_name}}")
 
-bazel_dep(name = "tbhb_rules", version = "0.0.0", dev_dependency = True)
+bazel_dep(name = "afakt_rules", version = "0.0.0", dev_dependency = True)
 git_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     commit = "{{rules_sha}}",
     remote = "https://github.com/tbhb-dev/afakt.git",
     strip_prefix = "rules",
@@ -15,6 +15,6 @@ git_override(
 
 # Check out afakt beside this repository at the commit pinned above.
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "../afakt/rules/python",
 )

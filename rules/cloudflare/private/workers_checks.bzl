@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""tbhb_rules_typescript's checks for a Worker tested inside workerd.
+"""afakt_rules_typescript's checks for a Worker tested inside workerd.
 
 Each is the TypeScript module's check with `workers = True`: it links the
 pinned `@cloudflare/vitest-plugin`, which brings miniflare and workerd. The
@@ -11,7 +11,7 @@ TypeScript module's `defs.bzl` for each check's arguments.
 """
 
 load(
-    "@tbhb_rules_typescript//:defs.bzl",
+    "@afakt_rules_typescript//:defs.bzl",
     "eslint_test",
     "knip_test",
     "stryker_test",

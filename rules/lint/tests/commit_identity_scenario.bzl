@@ -9,7 +9,7 @@ _CHECK_OUTPUT = """
 subject="$PWD/@@SUBJECT@@"
 human='Tony Burns <tony@tonyburns.net>'
 branch_problem='agent commits require a pull request head branch starting with agent/ or renovate/'
-summary='The allowed pairs are ALLOWED_PAIRS in @tbhb_rules//lint/private:commit_identity.bzl; use an allowed identity pair and valid agent identity trailers.'
+summary='The allowed pairs are ALLOWED_PAIRS in @afakt_rules//lint/private:commit_identity.bzl; use an allowed identity pair and valid agent identity trailers.'
 check_run() {
   local expected_status=$1 expected=$2 status=0 actual
   shift 2
@@ -175,7 +175,7 @@ case {scenario} in
     ;;
   noreply_author)
     commit "$agent" "$agent"
-    commit 'tbhb-agent <334376894+tbhb-agent@users.noreply.github.com>' "$agent"
+    commit 'afakt-agent <334376894+afakt-agent@users.noreply.github.com>' "$agent"
     ;;
   wrong_committer)
     commit "$agent" 'GitHub <noreply@github.com>'
@@ -210,7 +210,7 @@ commit_identity_scenario_test = rule(
     test = True,
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
-        "git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
+        "git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target", allow_files = True),
         "scenario": attr.string(mandatory = True, values = ["allowed", "empty", "head_branch", "merge_commit", "noreply_author", "renovate_branch", "wrong_committer", "trailers"]),
         "subject": attr.label(mandatory = True, executable = True, cfg = "target"),
     },

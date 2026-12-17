@@ -1,31 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Consumes tbhb_rules_playwright the way a browser test would.
+"""Consumes afakt_rules_playwright the way a browser test would.
 
 Its own playwright-core comes from its pnpm lock, at the release the pinned
 browsers belong to; the launch proof starts the pinned Chromium headless
 shell through it with no `playwright install` and no network.
 """
 
-module(name = "tbhb_rules_playwright_smoke")
+module(name = "afakt_rules_playwright_smoke")
 
-bazel_dep(name = "tbhb_rules_playwright")
+bazel_dep(name = "afakt_rules_playwright")
 local_path_override(
-    module_name = "tbhb_rules_playwright",
+    module_name = "afakt_rules_playwright",
     path = "../..",
 )
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "../../..",
 )
 
 # The shared module uses Python for its own checks. Resolve that dependency
 # from the import when this smoke workspace is Bazel's root.
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "../../../python",
 )
 

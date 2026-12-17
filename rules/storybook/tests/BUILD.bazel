@@ -2,10 +2,10 @@
 # Copyright Tony Burns
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
-load("@tbhb_rules_playwright//:defs.bzl", "PLAYWRIGHT_VERSION")
-load("@tbhb_rules_typescript//:defs.bzl", "stryker_test", "vitest_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules_playwright//:defs.bzl", "PLAYWRIGHT_VERSION")
+load("@afakt_rules_typescript//:defs.bzl", "stryker_test", "vitest_test")
 load(":rules_tests.bzl", "rules_test_suite")
 
 repo_files()
@@ -32,8 +32,8 @@ stryker_test(
 )
 
 VERSIONS_ENV = {
-    "TBHB_LAUNCHER_DATA": "$(rlocationpaths //:launcher_data)",
-    "TBHB_PLAYWRIGHT_VERSION": PLAYWRIGHT_VERSION,
+    "AFAKT_LAUNCHER_DATA": "$(rlocationpaths //:launcher_data)",
+    "AFAKT_PLAYWRIGHT_VERSION": PLAYWRIGHT_VERSION,
 }
 
 js_test(
@@ -48,13 +48,13 @@ js_test(
     name = "proof_versions_drift",
     data = ["//:launcher_data"],
     entry_point = "versions_test.mjs",
-    env = VERSIONS_ENV | {"TBHB_PLAYWRIGHT_VERSION": "0.0.0"},
+    env = VERSIONS_ENV | {"AFAKT_PLAYWRIGHT_VERSION": "0.0.0"},
     tags = ["manual"],
 )
 
 expect_failure_test(
     name = "proof_versions_drift_fails",
-    pattern = "versions_test: package.json pins playwright [0-9.]+; tbhb_rules_playwright's browsers are for 0.0.0",
+    pattern = "versions_test: package.json pins playwright [0-9.]+; afakt_rules_playwright's browsers are for 0.0.0",
     test = ":proof_versions_drift",
 )
 

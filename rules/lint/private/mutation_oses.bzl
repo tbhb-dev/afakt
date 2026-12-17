@@ -24,7 +24,7 @@ def mutation_oses_test(name, srcs, **kwargs):
     python_tool(
         name = name + ".tool",
         main = Label(":mutation_oses/check_mutation_oses.py"),
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],

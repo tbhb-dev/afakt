@@ -16,7 +16,7 @@
   },
   "bypass_actors": [
     {
-      "actor_id": "REPLACE_WITH_TBHB_USER_ID",
+      "actor_id": "REPLACE_WITH_AFAKT_USER_ID",
       "actor_type": "User",
       "bypass_mode": "always"
     }

@@ -73,8 +73,8 @@ FIXED_COMMANDS = {
     ),
 }
 RANGE_TARGETS = {
-    "commit-subjects": "@tbhb_rules//lint:commit_messages",
-    "lint-baselines": "@tbhb_rules//lint:lint_baselines",
+    "commit-subjects": "@afakt_rules//lint:commit_messages",
+    "lint-baselines": "@afakt_rules//lint:lint_baselines",
 }
 # Type checks of other packages run when a path under the package changes.
 TYPE_CHECKS = {
@@ -493,7 +493,7 @@ async def prose() -> None:
             "-r",
             *BAZEL_RUN,
             f"--run_under=cd {shlex.quote(str(Path.cwd()))} &&",
-            "@tbhb_rules_vale//:vale",
+            "@afakt_rules_vale//:vale",
             "--",
             "--no-wrap",
             stdin=files,
@@ -544,7 +544,7 @@ async def pr_size(revisions: Revisions, checkout: Path) -> None:
         "PR_SIZE_HEAD_BRANCH": branch,
         "PR_SIZE_POLICY_BASE": policy_base,
     }
-    target = "@tbhb_rules//lint:pr_size"
+    target = "@afakt_rules//lint:pr_size"
     await run(*BAZEL_RUN, target, "--", base, head, cwd=checkout, env=env)
 
 
@@ -556,7 +556,7 @@ async def go_metrics(workspace: Path, report: Path) -> None:
 
 
 async def design_report(checkout: Path, scratch: Path) -> None:
-    target, root = "@tbhb_rules//lint/private/design_report", Path.cwd()
+    target, root = "@afakt_rules//lint/private/design_report", Path.cwd()
     await run(*BAZEL_TEST, f"{target}:design_report_test")
     go = scratch / "go-base.json", scratch / "go-head.json"
     await go_metrics(checkout, go[0])
@@ -633,7 +633,7 @@ async def check(
             await run(*BAZEL_RUN, "//factory/cli:coverage")
         case "gitleaks-text":
             draft = await asyncio.to_thread(DRAFT.read_bytes)
-            await run(*BAZEL_RUN, "@tbhb_rules//lint:gitleaks_text", stdin=draft)
+            await run(*BAZEL_RUN, "@afakt_rules//lint:gitleaks_text", stdin=draft)
         case "module-tidy":
             await run("bazelisk", "mod", "tidy")
             await run(

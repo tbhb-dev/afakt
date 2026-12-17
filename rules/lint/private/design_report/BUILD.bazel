@@ -22,12 +22,12 @@ _SOURCES = [
 
 # Compares the design metrics of a base and a head checkout. It reads paths
 # relative to the working directory, so a caller runs
-# `bazel run --run_under="cd $PWD &&" @tbhb_rules//lint/private/design_report -- BASE HEAD`.
+# `bazel run --run_under="cd $PWD &&" @afakt_rules//lint/private/design_report -- BASE HEAD`.
 python_tool(
     name = "design_report",
     data = _SOURCES,
     main = "design_report.py",
-    python_env = "@tbhb_rules_python_runtime//:env",
+    python_env = "@afakt_rules_python_runtime//:env",
     visibility = ["//visibility:public"],
 )
 
@@ -35,7 +35,7 @@ python_tool(
     name = "test_design_report",
     data = _SOURCES + glob(["testdata/**"]),
     main = "test_design_report.py",
-    python_env = "@tbhb_rules_python_runtime//:env",
+    python_env = "@afakt_rules_python_runtime//:env",
 )
 
 sh_test(

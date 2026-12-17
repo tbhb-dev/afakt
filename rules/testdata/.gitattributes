@@ -12,7 +12,7 @@ factory/api/internal/gen/api.gen.go linguist-generated
 factory/bff-clients/typescript/src/schema.d.ts linguist-generated
 *_string.go linguist-generated
 mock_*.go linguist-generated
-lib/semconv/python/tbhb_semconv/*.py linguist-generated
+lib/semconv/python/afakt_semconv/*.py linguist-generated
 rules/**/*.d2.svg linguist-generated
 rules/**/*.d2.png binary linguist-generated
 rules/**/*.d2.sha256 linguist-generated

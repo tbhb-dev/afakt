@@ -58,7 +58,7 @@ subpackages?
 subtree
 tailnet
 tbhb
-tbhb_rules
+afakt_rules
 tbhbdev
 Temurin
 TLA

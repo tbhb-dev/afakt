@@ -14,7 +14,7 @@ def required_status_checks_test(name, srcs, ruleset = ".github/rulesets/main.jso
     Contexts match job display names, falling back to job ids. Every context
     must identify conclusion. Its needs list uses job ids and must contain
     every other job except the documented exemptions in the checker.
-    Runs on tbhb_rules' pinned Python and PyYAML, over copies of `srcs`.
+    Runs on afakt_rules' pinned Python and PyYAML, over copies of `srcs`.
 
     Args:
         name: Target name.
@@ -26,7 +26,7 @@ def required_status_checks_test(name, srcs, ruleset = ".github/rulesets/main.jso
     python_tool(
         name = name + ".tool",
         main = Label("//lint/private/required_status_checks:check_status_checks.py"),
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],

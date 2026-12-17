@@ -5,7 +5,7 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
 load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
-load("@tbhb_rules//lint:defs.bzl", "tree_check_test")
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load(":radix.bzl", "RADIX_SCALES")
 
 # Internal: consumers load //:defs.bzl.
@@ -262,7 +262,7 @@ def tokens_css(
     palette costs nothing, and every `var()` still resolves.
 
     Each custom property is named after its token's path, `color.text` as
-    `--color-text`, behind `prefix` when given: `--tbhb-color-text` for
+    `--color-text`, behind `prefix` when given: `--afakt-color-text` for
     `prefix = "tbhb"`.
 
     Each color also gets Terrazzo's `@media (color-gamut: p3)` and `rec2020`

@@ -99,7 +99,7 @@ gitleaks_redact_scenario_test = rule(
     test = True,
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
-        "git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
+        "git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target", allow_files = True),
         "scenario": attr.string(mandatory = True, values = ["history", "text", "tree"]),
         "subject": attr.label(mandatory = True, executable = True, cfg = "target"),
     },

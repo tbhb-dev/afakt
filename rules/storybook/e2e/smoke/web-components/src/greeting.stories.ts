@@ -9,12 +9,12 @@ class TbhbGreeting extends LitElement {
   }
 }
 
-if (!customElements.get("tbhb-greeting")) {
-  customElements.define("tbhb-greeting", TbhbGreeting);
+if (!customElements.get("afakt-greeting")) {
+  customElements.define("afakt-greeting", TbhbGreeting);
 }
 
 export default { title: "Greeting" };
 
 export const Static = {
-  render: () => html`<tbhb-greeting></tbhb-greeting>`,
+  render: () => html`<afakt-greeting></afakt-greeting>`,
 };

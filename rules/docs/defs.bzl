@@ -11,7 +11,7 @@ def _docs_check(name, srcs, kind, tool_args, **kwargs):
         name = name + ".tool",
         main = Label("//docs:check_docs.py"),
         data = [Label("//docs/schemas:docs.cue")],
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],
@@ -19,7 +19,7 @@ def _docs_check(name, srcs, kind, tool_args, **kwargs):
     tree_check_test(
         name = name,
         srcs = srcs,
-        path_tools = [Label("@tbhb_rules_cue//:cue")],
+        path_tools = [Label("@afakt_rules_cue//:cue")],
         tool = ":" + name + ".tool",
         tool_args = ["--kind", kind, "--require-cue"] + tool_args,
         **kwargs

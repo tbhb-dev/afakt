@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The tool behind @tbhb_rules_tokens//:defs.bzl. It reads a DTCG 2025.10
+// The tool behind @afakt_rules_tokens//:defs.bzl. It reads a DTCG 2025.10
 // resolver document and the token files it names with Terrazzo's parser,
 // pinned in this module, and runs one of three commands:
 //
@@ -932,7 +932,7 @@ async function cssCommand(resolverPath, outPath, options) {
           filename,
           permutations,
           // Terrazzo's own name, `--color-text`, behind the prefix:
-          // `--tbhb-color-text`. Aliases' var()s use the same names.
+          // `--afakt-color-text`. Aliases' var()s use the same names.
           ...(options.prefix
             ? {
                 variableName: (token) =>

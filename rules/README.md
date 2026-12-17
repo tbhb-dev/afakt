@@ -7,18 +7,18 @@ using existing repository names.
 Rules modules depend on each other and on third-party Bazel modules. See
 the module files for their dependencies and [OWNERS](OWNERS) for ownership.
 
-The shared rules provide whole-tree lint tests with pinned tools, formatters, quality gates, and the plumbing around them. The root module, `tbhb_rules`, holds the checks every repository uses, with one package per family:
+The shared rules provide whole-tree lint tests with pinned tools, formatters, quality gates, and the plumbing around them. The root module, `afakt_rules`, holds the checks every repository uses, with one package per family:
 
 | Family | Load from | Contents |
 | --- | --- | --- |
-| format | `@tbhb_rules//format:defs.bzl` | `formatter`, `format` (fix and `.check` runners), `format_test`, and ready formatters `//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl` |
-| lint | `@tbhb_rules//lint:defs.bzl` | `gitleaks_test`, `gitleaks_history`, `gitleaks_history_test`, `ryl_test`, `tombi_test`, `rumdl_test`, `editorconfig_checker_test`, `actionlint_test`, `zizmor_test`, `shellcheck_test`, `shfmt_test`, `bats_test`, `codeowners_test`, `vale_test`, `vale_sync`, `cspell_test`, `design_test`, `designs_index`, `designs_index_test`, and the generic `tree_check_test` |
-| quality | `@tbhb_rules//quality:defs.bzl` | `mutation_gate_test` and its `MutationReportInfo` |
-| repo | `@tbhb_rules//repo:defs.bzl` | `repo_files`, `repo_layout_test` |
-| runtime | `@tbhb_rules//runtime:defs.bzl` | the pinned Python runtime (python-build-standalone and uv) that the Python-based checks share |
-| testing | `@tbhb_rules//testing:defs.bzl` | `expect_failure_test` |
+| format | `@afakt_rules//format:defs.bzl` | `formatter`, `format` (fix and `.check` runners), `format_test`, and ready formatters `//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl` |
+| lint | `@afakt_rules//lint:defs.bzl` | `gitleaks_test`, `gitleaks_history`, `gitleaks_history_test`, `ryl_test`, `tombi_test`, `rumdl_test`, `editorconfig_checker_test`, `actionlint_test`, `zizmor_test`, `shellcheck_test`, `shfmt_test`, `bats_test`, `codeowners_test`, `vale_test`, `vale_sync`, `cspell_test`, `design_test`, `designs_index`, `designs_index_test`, and the generic `tree_check_test` |
+| quality | `@afakt_rules//quality:defs.bzl` | `mutation_gate_test` and its `MutationReportInfo` |
+| repo | `@afakt_rules//repo:defs.bzl` | `repo_files`, `repo_layout_test` |
+| runtime | `@afakt_rules//runtime:defs.bzl` | the pinned Python runtime (python-build-standalone and uv) that the Python-based checks share |
+| testing | `@afakt_rules//testing:defs.bzl` | `expect_failure_test` |
 
-Language and diagram rules live in nested modules. A repository takes on only the toolchains it uses: `tbhb_rules_go` in `go/`, `tbhb_rules_python` in `python/`, `tbhb_rules_typescript` in `typescript/`, `tbhb_rules_cloudflare` in `cloudflare/`, which builds on the TypeScript module, `tbhb_rules_astro` in `astro/`, `tbhb_rules_playwright` in `playwright/`, which pins Playwright's browsers, `tbhb_rules_storybook` in `storybook/`, which builds, tests and serves Storybooks on those browsers, `tbhb_rules_tokens` in `tokens/`, which checks W3C design tokens and builds them into CSS with Terrazzo, `tbhb_rules_d2` in `diagrams/d2/`, and `tbhb_rules_structurizr` in `diagrams/structurizr/`.
+Language and diagram rules live in nested modules. A repository takes on only the toolchains it uses: `afakt_rules_go` in `go/`, `afakt_rules_python` in `python/`, `afakt_rules_typescript` in `typescript/`, `afakt_rules_cloudflare` in `cloudflare/`, which builds on the TypeScript module, `afakt_rules_astro` in `astro/`, `afakt_rules_playwright` in `playwright/`, which pins Playwright's browsers, `afakt_rules_storybook` in `storybook/`, which builds, tests and serves Storybooks on those browsers, `afakt_rules_tokens` in `tokens/`, which checks W3C design tokens and builds them into CSS with Terrazzo, `afakt_rules_d2` in `diagrams/d2/`, and `afakt_rules_structurizr` in `diagrams/structurizr/`.
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).
 
@@ -32,20 +32,20 @@ in `MODULE.bazel`. The Python module is in the same archive, with its own
 `strip_prefix`.
 
 ```starlark
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 
 rules_url = "https://github.com/tbhb-dev/afakt/archive/<commit>.tar.gz"
 rules_prefix = "afakt-<commit>/rules"
 rules_integrity = "sha256-<base64-digest>"
 
 archive_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     urls = [rules_url],
     strip_prefix = rules_prefix,
     integrity = rules_integrity,
 )
 archive_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     urls = [rules_url],
     strip_prefix = rules_prefix + "/python",
     integrity = rules_integrity,
@@ -63,7 +63,7 @@ printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base
 ```
 
 Run rules tests from the monorepo root with `bazel test --build_tests_only
-@tbhb_rules//...` or use the corresponding repository name for a nested
+@afakt_rules//...` or use the corresponding repository name for a nested
 module. Consumer smoke modules under `e2e/` use their own Bazel roots.
 
 ### Whole-tree checks
@@ -73,8 +73,8 @@ module. Consumer smoke modules under `e2e/` use their own Bazel roots.
 List directories without source files, such as `.git`, `.bazel-*` (and the old `bazel-*` links), `.venv`, and tool caches, in `ignore_directories` in `REPO.bazel`, and no glob enters them. `repo_files` takes an `exclude` list for loose files such as `.DS_Store`.
 
 ```starlark
-load("@tbhb_rules//lint:defs.bzl", "gitleaks_test", "ryl_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//lint:defs.bzl", "gitleaks_test", "ryl_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 
 repo_files()
 
@@ -100,10 +100,10 @@ Notes on individual tools:
 - `tombi_test` creates `<name>.format` and `<name>.lint`, with a `<name>` suite. tombi runs offline, and some of its embedded schemas refer to others by URL. Pass pinned copies in `schemas = {url: label}`, such as an `http_file` with a `sha256`. Otherwise those references become warnings, which fail the lint.
 - `actionlint_test` puts the pinned shellcheck on PATH, so the `run:` block checks can't silently vanish.
 - `zizmor_test` runs the offline audits only. The online audits need the network and a token, so they belong outside the test graph.
-- `gitleaks_test` scans the working tree. `gitleaks_history_test` scans the commits of `GITLEAKS_HISTORY_RANGE` (`BASE..HEAD`, full commit IDs): pass the range with `bazel test --test_env=GITLEAKS_HISTORY_RANGE=<base>..<head>`, and a rerun on the same range reuses the cached result. `gitleaks_history` scans the Git history of every branch, with `bazel run` (in CI, after a full-depth checkout). `bazel run //:gitleaks_history -- --log-opts=HEAD` scans the full checked-out history. The private config (`GITLEAKS_CONFIG_TOML`) changes out of band. The next full scan (push to main) applies its changes to old history, the same accepted limit as a rules version bump. The history check fails if gitleaks scans zero commits and the checked-out history has added content. `bazel run @tbhb_rules//lint:gitleaks_text < file` scans text, such as a pull request's body, under the workspace's `.gitleaks.toml`. A failing scan also prints `gitleaks_text: rule=<id> line=<n>` for each finding to stderr, never the matched text.
-- `bazel run @tbhb_rules//lint:commit_identity -- BASE HEAD` skips merge commits and checks the author and committer of every other commit in `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. Commits with `agent@tonyburns.net` as either email also require valid `Generated-by` or `Assisted-by` identity trailers and forbid sign-off and co-author lines. `Merged-by` is valid only on merge commits. `repo-checks.yml` runs the check for each pull request. Read the trailer grammar in [Commit identity](docs/reference/commit-identity.md).
+- `gitleaks_test` scans the working tree. `gitleaks_history_test` scans the commits of `GITLEAKS_HISTORY_RANGE` (`BASE..HEAD`, full commit IDs): pass the range with `bazel test --test_env=GITLEAKS_HISTORY_RANGE=<base>..<head>`, and a rerun on the same range reuses the cached result. `gitleaks_history` scans the Git history of every branch, with `bazel run` (in CI, after a full-depth checkout). `bazel run //:gitleaks_history -- --log-opts=HEAD` scans the full checked-out history. The private config (`GITLEAKS_CONFIG_TOML`) changes out of band. The next full scan (push to main) applies its changes to old history, the same accepted limit as a rules version bump. The history check fails if gitleaks scans zero commits and the checked-out history has added content. `bazel run @afakt_rules//lint:gitleaks_text < file` scans text, such as a pull request's body, under the workspace's `.gitleaks.toml`. A failing scan also prints `gitleaks_text: rule=<id> line=<n>` for each finding to stderr, never the matched text.
+- `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD` skips merge commits and checks the author and committer of every other commit in `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. Commits with `agent@tonyburns.net` as either email also require valid `Generated-by` or `Assisted-by` identity trailers and forbid sign-off and co-author lines. `Merged-by` is valid only on merge commits. `repo-checks.yml` runs the check for each pull request. Read the trailer grammar in [Commit identity](docs/reference/commit-identity.md).
 
-Run `bazelisk run @tbhb_rules//lint:pr_merge_base -- main HEAD` to fetch the base branch from `origin` and print its merge base with `HEAD`. The command stops if the fetch fails. To use an exact revision already in your checkout, pass `--ref` before the base commit hash.
+Run `bazelisk run @afakt_rules//lint:pr_merge_base -- main HEAD` to fetch the base branch from `origin` and print its merge base with `HEAD`. The command stops if the fetch fails. To use an exact revision already in your checkout, pass `--ref` before the base commit hash.
 
 ### Test tags
 
@@ -113,7 +113,7 @@ Agent preflight filters out `slow-external` tests that depend on slow external s
 
 `cspell_test` and `vale_test` inherit the public tool names in `lint/vocabulary/words.txt`, including `workerd`, without a word list in each consuming repository. Add common public tool and product names there. Keep repository-specific terms in the consuming repository's own dictionaries or Vale vocabulary.
 
-Both targets accept a trailing straight or curly apostrophe and `s` only when they accept the base word. cspell ignores just the suffix and still checks the base. Vale adds the shared `tbhb_rules` vocabulary alongside the configured vocabularies in its scratch copy and gives each accepted expression an optional possessive suffix. A misspelled base fails cspell and remains a finding in Vale. Project configs, dictionaries, and pinned Vale packages continue to apply.
+Both targets accept a trailing straight or curly apostrophe and `s` only when they accept the base word. cspell ignores just the suffix and still checks the base. Vale adds the shared `afakt_rules` vocabulary alongside the configured vocabularies in its scratch copy and gives each accepted expression an optional possessive suffix. A misspelled base fails cspell and remains a finding in Vale. Project configs, dictionaries, and pinned Vale packages continue to apply.
 
 For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a local rules checkout using [cspell's configuration imports](https://cspell.org/docs/Configuration/imports). The automatic Vale vocabulary applies to `vale_test`. `vale_sync` continues to sync style packages for editors. Vale's [vocabulary format](https://docs.vale.sh/keys/vocabularies) describes how to add local terms.
 
@@ -121,7 +121,7 @@ For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a loca
 
 ### Design content
 
-Designs have a README and optional appendices. Load `design_test` from `@tbhb_rules//lint:defs.bzl` over your repository's files. Supply private terms through `forbidden_terms`.
+Designs have a README and optional appendices. Load `design_test` from `@afakt_rules//lint:defs.bzl` over your repository's files. Supply private terms through `forbidden_terms`.
 
 For a flat `designs/<slug>/README.md` directory, use `designs_index` to generate its table and `designs_index_test` to check freshness, layout, and each design together. See [the content types reference](docs/reference/content-types.md) for examples and the full list of checks.
 
@@ -130,7 +130,7 @@ For a flat `designs/<slug>/README.md` directory, use `designs_index` to generate
 Only a run on bad input that ends in the expected rejection, for the right reason, proves that a check rejects bad input. `expect_failure_test` wraps a test and passes only when that test fails and its output matches `pattern`, an extended regular expression:
 
 ```starlark
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 
 gitleaks_test(
     name = "planted_secret",
@@ -149,22 +149,22 @@ Tag the wrapped test `manual` so `bazel test //...` doesn't run it on its own. T
 
 ### Tool pins
 
-Each tool binary is a literal `http_archive` or `http_file` pin in `pins/extensions.bzl`, one per tool and platform, so Renovate can move a version. The pins cover macOS arm64, Linux x86_64, Linux arm64, and Windows x86_64. Each tool has a hub repository, `tbhb_rules_<tool>`, whose `//:<tool>` target picks the binary for the target platform, and the rules use only those labels. buildifier comes from the `buildifier_prebuilt` module.
+Each tool binary is a literal `http_archive` or `http_file` pin in `pins/extensions.bzl`, one per tool and platform, so Renovate can move a version. The pins cover macOS arm64, Linux x86_64, Linux arm64, and Windows x86_64. Each tool has a hub repository, `afakt_rules_<tool>`, whose `//:<tool>` target picks the binary for the target platform, and the rules use only those labels. buildifier comes from the `buildifier_prebuilt` module.
 
 To swap one tool for your own build, point its hub at a repository with a `//:<tool>` target:
 
 ```starlark
-tools = use_extension("@tbhb_rules//pins:extensions.bzl", "tools")
-override_repo(tools, tbhb_rules_gitleaks = "my_gitleaks")
+tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
+override_repo(tools, afakt_rules_gitleaks = "my_gitleaks")
 ```
 
-To refer to a pinned binary yourself, add `use_repo(tools, "tbhb_rules_gitleaks")`.
+To refer to a pinned binary yourself, add `use_repo(tools, "afakt_rules_gitleaks")`.
 
 ### gitleaks policy
 
 Committed `.gitleaks.toml` files contain only local rules and justified allowlists. The shared Bazel wrapper supplies the generated `lint/gitleaks/base.toml` from the rules module. The base retains every default rule and its own allowlists while removing the upstream global allowlist. Tree, text, history, and pre-commit scans use this policy. See [the gitleaks reference](docs/reference/gitleaks.md) for the entries and reproductions.
 
-To migrate, bump rules and remove `[extend] useDefault = true` from the local config. If the repository copied `.gitleaks-rules.toml`, remove its extension table, delete that copy, and remove its `srcs` or `data` entry. Keep `config = ".gitleaks.toml"` on the test and history targets. Point the `gitleaks` tool in `bazel_env` at `@tbhb_rules//lint:gitleaks` and rebuild the shims. Hooks keep `--config .gitleaks.toml`. Private configs still extend `.gitleaks.toml`. The wrapper redirects this extension to a temporary effective config extending the module base, within the two supported extension levels. Run tree, text, and full history scans after migrating and review new findings.
+To migrate, bump rules and remove `[extend] useDefault = true` from the local config. If the repository copied `.gitleaks-rules.toml`, remove its extension table, delete that copy, and remove its `srcs` or `data` entry. Keep `config = ".gitleaks.toml"` on the test and history targets. Point the `gitleaks` tool in `bazel_env` at `@afakt_rules//lint:gitleaks` and rebuild the shims. Hooks keep `--config .gitleaks.toml`. Private configs still extend `.gitleaks.toml`. The wrapper redirects this extension to a temporary effective config extending the module base, within the two supported extension levels. Run tree, text, and full history scans after migrating and review new findings.
 
 After a gitleaks pin bump in rules, run `python3 lint/gitleaks/update.py` and commit the upstream snapshot, metadata, and single generated base. `//lint/tests:gitleaks_configs_test` checks the pin, checksum, rules, generated base, and every local config, including nested modules. Consumers only bump rules and never regenerate or copy the base.
 
@@ -184,14 +184,14 @@ register_toolchains(
 )
 ```
 
-`tbhb_rules_go` can't register it for you: the extension creates `zig_sdk` only for the root module. macOS and Windows keep their local toolchain. `go/e2e/smoke` is a consumer set up this way.
+`afakt_rules_go` can't register it for you: the extension creates `zig_sdk` only for the root module. macOS and Windows keep their local toolchain. `go/e2e/smoke` is a consumer set up this way.
 
 ### D2 diagrams
 
-`tbhb_rules_d2` renders [D2](https://d2lang.com) diagrams and keeps the renders committed beside their sources. Each `x.d2` has an `x.d2.svg` (D2's own SVG), an `x.d2.png` (resvg draws the SVG at twice its size in Source Sans Pro and Source Code Pro, and oxipng shrinks the file), and an `x.d2.sha256` (the `shasum -a 256` lines of the three files).
+`afakt_rules_d2` renders [D2](https://d2lang.com) diagrams and keeps the renders committed beside their sources. Each `x.d2` has an `x.d2.svg` (D2's own SVG), an `x.d2.png` (resvg draws the SVG at twice its size in Source Sans Pro and Source Code Pro, and oxipng shrinks the file), and an `x.d2.sha256` (the `shasum -a 256` lines of the three files).
 
 ```starlark
-load("@tbhb_rules_d2//:defs.bzl", "d2_diagrams")
+load("@afakt_rules_d2//:defs.bzl", "d2_diagrams")
 
 d2_diagrams(name = "diagrams")
 ```
@@ -208,7 +208,7 @@ Use `bazelisk` from the monorepo root to run the shared rules tests with the too
 
 | Command | Checks |
 | --- | --- |
-| `bazelisk test @tbhb_rules//...` | `buildifier`, lint, shell and Python gates for the shared rules module |
+| `bazelisk test @afakt_rules//...` | `buildifier`, lint, shell and Python gates for the shared rules module |
 | `(cd e2e/smoke && bazelisk test //...)` | the rules as a consumer sees them, including the failure proofs |
 | `(cd go && bazelisk test //...)`, `(cd python && bazelisk test //...)`, `(cd diagrams/d2 && bazelisk test //...)`, `(cd diagrams/structurizr && bazelisk test //...)` | Nested modules and their consumers |
 

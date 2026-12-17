@@ -94,15 +94,15 @@ function setup(env, live, api) {
     FAKE_LOG: files.log,
     FAKE_STATE: files.state,
     FAKE_API: files.api,
-    TBHB_DEPLOY_API: apiUrl,
+    AFAKT_DEPLOY_API: apiUrl,
     FAKE_STARTED: files.started,
     FAKE_ATTEMPTS: files.attempts,
     // Shrinks deploy.mjs's 60 s settle window to 3 s, and its pause to 0.25 s.
-    TBHB_DEPLOY_SETTLE_SCALE: "0.05",
+    AFAKT_DEPLOY_SETTLE_SCALE: "0.05",
     FAKE_NEW: NEW,
     GITHUB_OUTPUT: files.output,
     GITHUB_STEP_SUMMARY: files.summary,
-    TBHB_DEPLOY_WRANGLER: join(main, process.env.fake_wrangler),
+    AFAKT_DEPLOY_WRANGLER: join(main, process.env.fake_wrangler),
     ...env,
   };
 }
@@ -317,7 +317,7 @@ test("a test that fails at first and then passes deploys", () => {
   for (const phase of ["pre", "post"]) {
     const r = deploy("deploy_stg", {
       FAKE_FLAKY: `${phase}:2`,
-      TBHB_DEPLOY_SETTLE_SCALE: "0.2",
+      AFAKT_DEPLOY_SETTLE_SCALE: "0.2",
     });
     assert.equal(r.status, 0, `${phase}: ${r.stderr}`);
     assert.equal(r.steps.filter((s) => s === `check ${phase}`).length, 3);
@@ -663,7 +663,7 @@ test(
     // A 60 s pause, so a deploy that ends sooner was woken.
     const r = await interrupt(
       "SIGTERM",
-      { FAKE_FAIL: "pre", TBHB_DEPLOY_SETTLE_SCALE: "12" },
+      { FAKE_FAIL: "pre", AFAKT_DEPLOY_SETTLE_SCALE: "12" },
       (stderr) => stderr.includes("retrying in 60s"),
     );
     assert.notEqual(r.status, 0);
@@ -687,7 +687,7 @@ test(
       {
         FAKE_DEPLOY_FAIL: specs,
         FAKE_DEPLOY_CODE: "100146",
-        TBHB_DEPLOY_SETTLE_SCALE: "12",
+        AFAKT_DEPLOY_SETTLE_SCALE: "12",
       },
       (stderr) => stderr.includes("code 100146; retrying in 60s"),
     );

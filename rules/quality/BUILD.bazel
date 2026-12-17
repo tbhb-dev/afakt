@@ -22,8 +22,8 @@ bzl_library(
 # runner (the format is in private/mutation_changes.sh.tpl). Unset, it is
 # the empty filegroup below: no change set, and every run is full. CI sets
 # it on PRs:
-#   bazel run @tbhb_rules//quality:mutation_changes -- --base "$BASE" --out .mutation/changes.json
-#   bazel test --@tbhb_rules//quality:changes=//:mutation_changes //...
+#   bazel run @afakt_rules//quality:mutation_changes -- --base "$BASE" --out .mutation/changes.json
+#   bazel test --@afakt_rules//quality:changes=//:mutation_changes //...
 # Each mutation action takes only its unit's slice of it (see slice.bzl), so
 # a change elsewhere leaves the action's inputs, and its cache entry, alone.
 label_flag(

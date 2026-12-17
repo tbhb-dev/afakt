@@ -5,7 +5,7 @@
 
 # The list includes optional local targets from several workspaces. Query
 # the local graph first, then fetch every listed target that it declares.
-# Go tools also require the workspace to expose tbhb_rules_go. Other external
+# Go tools also require the workspace to expose afakt_rules_go. Other external
 # tools are mandatory. Retry download and mirror failures within the budget;
 # other query, mapping or fetch failures stop immediately.
 set -euo pipefail
@@ -140,8 +140,8 @@ for workspace in "${workspaces[@]}"; do
       declared=$(cat "$out")
       targets=()
       while read -r label; do
-        if [[ $label == @tbhb_rules_go//* ]]; then
-          grep -q '"tbhb_rules_go":' <<<"$mapping" || continue
+        if [[ $label == @afakt_rules_go//* ]]; then
+          grep -q '"afakt_rules_go":' <<<"$mapping" || continue
         fi
         if [[ $label == //* && $label != //... ]]; then
           grep -qxF "$label" <<<"$declared" || continue

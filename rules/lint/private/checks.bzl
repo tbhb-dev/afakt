@@ -4,8 +4,8 @@
 """Whole-tree lint tests, one macro per tool, all built on `tree_check_test`.
 
 Each macro takes `srcs` (usually a `repo_files` target), an optional
-`config` and `data`, and a `tool` that defaults to the tbhb_rules pin, a
-`@tbhb_rules_<tool>` hub label from //pins. Any other keyword (`min_files`, `tags`, `size`, ...) goes
+`config` and `data`, and a `tool` that defaults to the afakt_rules pin, a
+`@afakt_rules_<tool>` hub label from //pins. Any other keyword (`min_files`, `tags`, `size`, ...) goes
 to `tree_check_test`.
 """
 
@@ -59,7 +59,7 @@ def gitleaks_test(name, srcs, config = None, tool = Label("//lint/private:gitlea
         **kwargs
     )
 
-def ryl_test(name, srcs, config = None, tool = Label("@tbhb_rules_ryl//:ryl"), **kwargs):
+def ryl_test(name, srcs, config = None, tool = Label("@afakt_rules_ryl//:ryl"), **kwargs):
     """Lints YAML with `ryl check --strict`.
 
     Args:
@@ -79,7 +79,7 @@ def ryl_test(name, srcs, config = None, tool = Label("@tbhb_rules_ryl//:ryl"), *
         **kwargs
     )
 
-def rumdl_test(name, srcs, config = None, exclude = [], tool = Label("@tbhb_rules_rumdl//:rumdl"), **kwargs):
+def rumdl_test(name, srcs, config = None, exclude = [], tool = Label("@afakt_rules_rumdl//:rumdl"), **kwargs):
     """Lints Markdown with `rumdl check`.
 
     rumdl takes the nearest directory holding `.git` as the project root, for
@@ -110,7 +110,7 @@ def rumdl_test(name, srcs, config = None, exclude = [], tool = Label("@tbhb_rule
         **kwargs
     )
 
-def tombi_test(name, srcs, config = None, schemas = {}, tool = Label("@tbhb_rules_tombi//:tombi"), **kwargs):
+def tombi_test(name, srcs, config = None, schemas = {}, tool = Label("@afakt_rules_tombi//:tombi"), **kwargs):
     """Checks TOML formatting and lints it with tombi, offline.
 
     Creates `<name>.format` and `<name>.lint` and a `<name>` test suite.
@@ -155,7 +155,7 @@ def tombi_test(name, srcs, config = None, schemas = {}, tool = Label("@tbhb_rule
         visibility = kwargs.get("visibility"),
     )
 
-def editorconfig_checker_test(name, srcs, config = None, tool = Label("@tbhb_rules_editorconfig_checker//:editorconfig-checker"), **kwargs):
+def editorconfig_checker_test(name, srcs, config = None, tool = Label("@afakt_rules_editorconfig_checker//:editorconfig-checker"), **kwargs):
     """Checks every file in `srcs` against the `.editorconfig` files among them.
 
     Args:
@@ -179,8 +179,8 @@ def actionlint_test(
         name,
         srcs,
         config = None,
-        tool = Label("@tbhb_rules_actionlint//:actionlint"),
-        shellcheck = Label("@tbhb_rules_shellcheck//:shellcheck"),
+        tool = Label("@afakt_rules_actionlint//:actionlint"),
+        shellcheck = Label("@afakt_rules_shellcheck//:shellcheck"),
         shellcheck_opts = "-o check-extra-masked-returns",
         **kwargs):
     """Lints GitHub Actions workflows under `.github/` with actionlint.
@@ -213,7 +213,7 @@ def actionlint_test(
         **kwargs
     )
 
-def zizmor_test(name, srcs, config = None, tool = Label("@tbhb_rules_zizmor//:zizmor"), persona = "pedantic", **kwargs):
+def zizmor_test(name, srcs, config = None, tool = Label("@afakt_rules_zizmor//:zizmor"), persona = "pedantic", **kwargs):
     """Audits GitHub Actions workflows under `.github/` with zizmor's offline audits.
 
     The online audits need the network and a GitHub token, so they do not
@@ -249,8 +249,8 @@ def bats_test(
         name,
         srcs,
         tests,
-        tool = Label("@tbhb_rules_bats//:bats"),
-        git = Label("@tbhb_rules_git//:git"),
+        tool = Label("@afakt_rules_bats//:bats"),
+        git = Label("@afakt_rules_git//:git"),
         **kwargs):
     """Runs bats test files over a copy of `srcs`.
 

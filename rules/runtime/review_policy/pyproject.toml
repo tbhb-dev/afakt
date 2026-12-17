@@ -6,10 +6,10 @@
 # package's dependencies; they get their own lock rather than weighing on
 # runtime/tools. Keep them at the versions of the tbhb-dev/tools commit that
 # lint/review_policy.bzl's archive pins (MODULE.bazel). The `runtime` extension
-# builds @tbhb_rules_review_policy_runtime from this project and its uv.lock,
+# builds @afakt_rules_review_policy_runtime from this project and its uv.lock,
 # which Renovate's uv manager keeps current.
 [project]
-name = "tbhb-rules-review-policy-runtime"
+name = "afakt-rules-review-policy-runtime"
 version = "0"
 description = "Dependencies of the pinned tbhbdev review policy check"
 requires-python = ">=3.15"

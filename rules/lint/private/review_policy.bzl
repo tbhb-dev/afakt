@@ -66,7 +66,7 @@ def review_policy_test(name, srcs, path = ".", **kwargs):
     (pull_request_review.toml, PULL_REQUEST_REVIEW_TEMPLATE.md,
     PULL_REQUEST_REVIEW_CHECKLIST.md and schemas/pull-request-review-draft.schema.json)
     and a missing file passes. tbhbdev is the source archive pinned in
-    MODULE.bazel, run on the Python of @tbhb_rules_review_policy_runtime.
+    MODULE.bazel, run on the Python of @afakt_rules_review_policy_runtime.
 
     Args:
         name: Target name.
@@ -78,7 +78,7 @@ def review_policy_test(name, srcs, path = ".", **kwargs):
     python_tool(
         name = name + ".checker",
         main = Label("//lint/private/review_policy:check_review_policy.py"),
-        python_env = Label("@tbhb_rules_review_policy_runtime//:env"),
+        python_env = Label("@afakt_rules_review_policy_runtime//:env"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],
@@ -86,8 +86,8 @@ def review_policy_test(name, srcs, path = ".", **kwargs):
     _review_policy_tool(
         name = name + ".tool",
         checker = ":{}.checker".format(name),
-        source = Label("@tbhb_rules_tbhbdev_src//:src"),
-        source_marker = Label("@tbhb_rules_tbhbdev_src//:src/tbhbdev/__init__.py"),
+        source = Label("@afakt_rules_tbhbdev_src//:src"),
+        source_marker = Label("@afakt_rules_tbhbdev_src//:src/tbhbdev/__init__.py"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],

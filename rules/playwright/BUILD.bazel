@@ -4,16 +4,16 @@
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@tbhb_rules//format:defs.bzl", "format", "format_test")
+load("@afakt_rules//format:defs.bzl", "format", "format_test")
 load(
-    "@tbhb_rules//lint:defs.bzl",
+    "@afakt_rules//lint:defs.bzl",
     "editorconfig_checker_test",
     "gitleaks_test",
     "rumdl_test",
     "ryl_test",
     "tombi_test",
 )
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("//private:browsers_rule.bzl", "playwright_browsers")
 
 repo_files(
@@ -24,7 +24,7 @@ repo_files(
     ],
 )
 
-# The platforms the pinned browsers cover, the same four as tbhb_rules'
+# The platforms the pinned browsers cover, the same four as afakt_rules'
 # tool pins.
 PLATFORMS = {
     "linux_arm64": [
@@ -69,7 +69,7 @@ playwright_browsers(
     name = "chromium",
     srcs = select(
         {
-            ":" + platform: ["@tbhb_rules_playwright_chromium_headless_shell_{}//:browsers".format(platform)]
+            ":" + platform: ["@afakt_rules_playwright_chromium_headless_shell_{}//:browsers".format(platform)]
             for platform in PLATFORMS
         } | {"//conditions:default": []},
     ),
@@ -106,7 +106,7 @@ LINT_CONFIGS = [
     diff_test(
         name = "config_matches_parent_" + config.lstrip(".").replace(".", "_").replace("-", "_"),
         file1 = config,
-        file2 = "@tbhb_rules//:" + config,
+        file2 = "@afakt_rules//:" + config,
     )
     for config in LINT_CONFIGS
 ]
@@ -146,10 +146,10 @@ editorconfig_checker_test(
 # `//:format.check` and `format_test` check it, with the parent module's
 # formatters.
 FORMATTERS = [
-    "@tbhb_rules//format:buildifier",
-    "@tbhb_rules//format:rumdl",
-    "@tbhb_rules//format:ryl",
-    "@tbhb_rules//format:shfmt",
+    "@afakt_rules//format:buildifier",
+    "@afakt_rules//format:rumdl",
+    "@afakt_rules//format:ryl",
+    "@afakt_rules//format:shfmt",
 ]
 
 format(

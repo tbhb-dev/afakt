@@ -7,11 +7,11 @@
 Usage: check_required_files.py MANIFEST SCHEMA REPO
 MANIFEST is the baseline's manifest.toml, SCHEMA its repo.schema.json, and REPO
 the consumer's root. Exit 1 reports content problems; exit 2 reports unreadable
-inputs or an unusable schema. A bad .tbhb-repo.toml exits 1 only after the manifest
+inputs or an unusable schema. A bad .afakt-repo.toml exits 1 only after the manifest
 and schema are readable. The required paths combine `[kind.<kind>]` and
 `[visibility.public]` or `[visibility.private]`. A trailing slash requires a
 directory; other paths require files. Missing paths get one line each. Manifest
-validation stops at the first bad table, entry or path. A .tbhb-repo.toml C4
+validation stops at the first bad table, entry or path. A .afakt-repo.toml C4
 exception hides one missing path.
 """
 
@@ -81,7 +81,7 @@ def check(manifest: Path, schema: Path, repo: Path) -> list[str]:
         rules = tomllib.loads(manifest_text)
     except tomllib.TOMLDecodeError as error:
         return [f"{manifest}: invalid TOML: {error}"]
-    declaration_path = repo / ".tbhb-repo.toml"
+    declaration_path = repo / ".afakt-repo.toml"
     if not declaration_path.is_file():
         return [f"{declaration_path}: missing"]
     try:
@@ -171,7 +171,7 @@ def check_rules(  # noqa: PLR0913, PLR0917 -- Manifest selection and diagnostic 
     visibility: str,
     entries: list[dict[str, object]],
 ) -> list[str]:
-    declaration_path = repo / ".tbhb-repo.toml"
+    declaration_path = repo / ".afakt-repo.toml"
     required: list[str] = []
     for table, name in (("kind", kind), ("visibility", visibility)):
         names: object = rules.get(table)
@@ -215,7 +215,7 @@ def is_string_list(value: object) -> TypeIs[list[str]]:
 def check_paths(
     repo: Path, required: list[str], entries: list[dict[str, object]]
 ) -> list[str]:
-    declaration_path = repo / ".tbhb-repo.toml"
+    declaration_path = repo / ".afakt-repo.toml"
     missing = missing_paths(repo, required)
     exceptions = c4_exception_paths(entries)
     if exceptions is None:

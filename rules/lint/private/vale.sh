@@ -93,7 +93,7 @@ fi
 
 # Add the shared vocabulary to the scratch config, preserving the project's
 # vocabularies and all paths relative to its config directory.
-vocabulary="$styles/config/vocabularies/tbhb_rules"
+vocabulary="$styles/config/vocabularies/afakt_rules"
 mkdir -p "$vocabulary"
 cat "$XDG_CACHE_HOME/vale/words.txt" "$XDG_CACHE_HOME/vale/accept.txt" >"$vocabulary/accept.txt"
 touch "$vocabulary/reject.txt"
@@ -103,19 +103,19 @@ for accept in "$styles"/config/vocabularies/*/accept.txt; do
   sed -E "/^#|^[[:space:]]*$/!s/^(.*)$/(\\1)(['’]s)?/" "$accept" >"$accept.tmp"
   mv "$accept.tmp" "$accept"
 done
-shared_config="$(dirname "$config")/.tbhb-vale.ini"
+shared_config="$(dirname "$config")/.afakt-vale.ini"
 awk '
   BEGIN { global = 1; found = 0 }
   /^\[/ && global {
-    if (!found) print "Vocab = tbhb_rules"
+    if (!found) print "Vocab = afakt_rules"
     global = 0
   }
   global && /^[[:space:]]*Vocab[[:space:]]*=/ {
-    $0 = $0 ", tbhb_rules"
+    $0 = $0 ", afakt_rules"
     found = 1
   }
   { print }
-  END { if (global && !found) print "Vocab = tbhb_rules" }
+  END { if (global && !found) print "Vocab = afakt_rules" }
 ' "$config" >"$shared_config"
 
 echo "vale: linting ${#files[@]} files with ${#packages[@]} packages"

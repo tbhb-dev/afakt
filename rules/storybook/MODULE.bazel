@@ -10,37 +10,37 @@ The renderer libraries (react and react-dom, lit, astro) come from the
 consumer's own node_modules; this module pins Storybook, its frameworks and
 addons, Vitest's browser mode and Playwright.
 
-Consumers load only `@tbhb_rules_storybook//:defs.bzl`.
+Consumers load only `@afakt_rules_storybook//:defs.bzl`.
 """
 
 module(
-    name = "tbhb_rules_storybook",
+    name = "afakt_rules_storybook",
     version = "0.0.0",
     bazel_compatibility = [">=9.0.0"],
 )
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 
-# The released module resolves tbhb_rules from the registry; inside this
+# The released module resolves afakt_rules from the registry; inside this
 # repository it is the enclosing module.
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "..",
 )
 
 # biome_test, for this module's own JavaScript, and the pnpm audit. Released
-# with tbhb_rules; inside this repository it is the sibling module.
-bazel_dep(name = "tbhb_rules_typescript")
+# with afakt_rules; inside this repository it is the sibling module.
+bazel_dep(name = "afakt_rules_typescript")
 local_path_override(
-    module_name = "tbhb_rules_typescript",
+    module_name = "afakt_rules_typescript",
     path = "../typescript",
 )
 
-# The pinned Chromium the story tests run in. Released with tbhb_rules;
+# The pinned Chromium the story tests run in. Released with afakt_rules;
 # inside this repository it is the sibling module.
-bazel_dep(name = "tbhb_rules_playwright")
+bazel_dep(name = "afakt_rules_playwright")
 local_path_override(
-    module_name = "tbhb_rules_playwright",
+    module_name = "afakt_rules_playwright",
     path = "../playwright",
 )
 
@@ -52,11 +52,11 @@ bazel_dep(name = "bazel_lib", version = "3.7.0")
 # Storybook, its frameworks and addons, Vitest's browser mode and
 # Playwright, installed by rules_js from this module's pnpm lock under a
 # private hub, so a consumer's own npm hubs never meet them. Every package
-# is pinned by integrity hash and no lifecycle script runs. Like tbhb_rules,
+# is pinned by integrity hash and no lifecycle script runs. Like afakt_rules,
 # this module registers no Node toolchain; the root module controls it.
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
-    name = "tbhb_rules_storybook_npm",
+    name = "afakt_rules_storybook_npm",
     data = [
         "//:package.json",
         "//:pnpm-workspace.yaml",
@@ -64,7 +64,7 @@ npm.npm_translate_lock(
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//:pnpm-lock.yaml",
 )
-use_repo(npm, "tbhb_rules_storybook_npm")
+use_repo(npm, "afakt_rules_storybook_npm")
 
 # Dev dependencies: this module's own tests.
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)

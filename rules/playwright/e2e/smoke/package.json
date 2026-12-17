@@ -1,8 +1,8 @@
 {
-  "name": "tbhb-rules-playwright-smoke",
+  "name": "afakt-rules-playwright-smoke",
   "private": true,
   "type": "module",
-  "description": "Consumes tbhb_rules_playwright the way a browser test would: its own playwright-core, at the release the pinned browsers belong to.",
+  "description": "Consumes afakt_rules_playwright the way a browser test would: its own playwright-core, at the release the pinned browsers belong to.",
   "dependencies": {
     "playwright-core": "1.66.0"
   }

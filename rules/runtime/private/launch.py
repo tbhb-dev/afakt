@@ -72,7 +72,7 @@ WINDOWS = os.name == "nt"
 # The entry-point groups a [project] table declares as tables of its own.
 SCRIPT_GROUPS = (("scripts", "console_scripts"), ("gui-scripts", "gui_scripts"))
 WHEEL = (
-    "Wheel-Version: 1.0\nGenerator: tbhb_rules\nRoot-Is-Purelib: true\n"
+    "Wheel-Version: 1.0\nGenerator: afakt_rules\nRoot-Is-Purelib: true\n"
     "Tag: py3-none-any\n"
 )
 
@@ -151,7 +151,7 @@ def install_members(members: list[str]) -> tuple[str, str]:
     )
     present = [Path(m) for m in members if (Path(m) / PYPROJECT).is_file()]
     wheels = [str(member_wheel(member, prefix)) for member in present]
-    command = [os.environ["TBHB_PYTHON_UV"], "pip", "install", "--quiet", "--offline"]
+    command = [os.environ["AFAKT_PYTHON_UV"], "pip", "install", "--quiet", "--offline"]
     command += ["--no-deps", "--python", sys.executable, "--prefix", str(prefix)]
     env = os.environ | {"UV_CACHE_DIR": str(prefix / "cache"), "UV_NO_CONFIG": "1"}
     if wheels:
@@ -249,14 +249,14 @@ def run(tool: str, args: list[str]) -> int:
     if tool == "python":
         execute([sys.executable, *args])
     if tool == "uv":
-        execute([os.environ["TBHB_PYTHON_UV"], *args])
+        execute([os.environ["AFAKT_PYTHON_UV"], *args])
     for script in entry_points(group="console_scripts", name=tool):
         sys.argv = [tool, *args]
         result = script.load()()
         if result is None:
             return 0
         return result if isinstance(result, int) else 1
-    binary = Path(os.environ["TBHB_PYTHON_BIN"]) / tool
+    binary = Path(os.environ["AFAKT_PYTHON_BIN"]) / tool
     if WINDOWS and not binary.is_file():
         binary = binary.with_name(tool + ".exe")
     if not binary.is_file():

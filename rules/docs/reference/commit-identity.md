@@ -16,7 +16,7 @@ generated:
 
 # Commit identity
 
-Run `bazel run @tbhb_rules//lint:commit_identity -- BASE HEAD [HEAD_BRANCH]` from a consumer workspace. It skips merge commits and checks the rest of `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. The author and committer together must match an allowed pair. `repo-checks.yml` passes the base and head commits and the head branch of each pull request to the target.
+Run `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD [HEAD_BRANCH]` from a consumer workspace. It skips merge commits and checks the rest of `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. The author and committer together must match an allowed pair. `repo-checks.yml` passes the base and head commits and the head branch of each pull request to the target.
 
 ## Agent messages
 

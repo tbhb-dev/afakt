@@ -20,7 +20,7 @@ load("@rules_go//go:def.bzl", "GoArchive")
 # buildifier: disable=bzl-visibility
 load("@rules_go//go/private:providers.bzl", "GoConfigInfo", "GoStdLib")
 load("@rules_go//go/tools/gopackagesdriver:aspect.bzl", "GoPkgInfo", "go_pkg_info_aspect")
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
@@ -253,7 +253,7 @@ def main_repo_label(value):
     """Resolves a label given to a factory in the main repository.
 
     A string label in an attribute default resolves in the repository of
-    the .bzl that calls `aspect()`, which is tbhb_rules_go, not the
+    the .bzl that calls `aspect()`, which is afakt_rules_go, not the
     consumer: `"//:.golangci.yml"` would silently name this module's own
     config. So a `//` string is taken as a main-repository label; any other
     string must be passed as a `Label`.
@@ -273,7 +273,7 @@ def main_repo_label(value):
 def golangci_lint_aspect_factory(
         config,
         go_mod = None,
-        tool = Label("@tbhb_rules_golangci_lint//:golangci-lint"),
+        tool = Label("@afakt_rules_golangci_lint//:golangci-lint"),
         data = [],
         args = [],
         rule_kinds = DEFAULT_RULE_KINDS):

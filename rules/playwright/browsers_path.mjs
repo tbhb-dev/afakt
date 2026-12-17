@@ -3,8 +3,8 @@
 
 // browsersPath(pathFile): the pinned browsers' real directory, for
 // PLAYWRIGHT_BROWSERS_PATH. pathFile is the location, relative to the
-// runfiles root, of @tbhb_rules_playwright//:chromium's output, as
-// `$(rlocationpath @tbhb_rules_playwright//:chromium)` gives it.
+// runfiles root, of @afakt_rules_playwright//:chromium's output, as
+// `$(rlocationpath @afakt_rules_playwright//:chromium)` gives it.
 //
 // The runfiles tree links each file, not each directory, so the browsers'
 // real directory comes from one file's real path. Under it the browser's

@@ -18,7 +18,7 @@ load(":versions.bzl", "UV_ASSETS", "UV_PLATFORMS")
 visibility("//runtime/...")
 
 _UNCONFIGURED_BUILD = """\
-load("@tbhb_rules//runtime:defs.bzl", "python_env_unconfigured")
+load("@afakt_rules//runtime:defs.bzl", "python_env_unconfigured")
 
 python_env_unconfigured(
     name = "env",
@@ -27,7 +27,7 @@ python_env_unconfigured(
 """
 
 _BUILD = """\
-load("@tbhb_rules//runtime:defs.bzl", "python_env")
+load("@afakt_rules//runtime:defs.bzl", "python_env")
 
 exports_files(["{uv}"])
 
@@ -69,7 +69,7 @@ def _uv(rctx):
     windows = rctx.os.name.startswith("windows")
     key = ("windows" if windows else rctx.os.name, rctx.os.arch)
     if key not in UV_PLATFORMS:
-        fail("tbhb_rules has no pinned uv for {} {}".format(rctx.os.name, rctx.os.arch))
+        fail("afakt_rules has no pinned uv for {} {}".format(rctx.os.name, rctx.os.arch))
     asset = UV_PLATFORMS[key]
     url, sha256 = UV_ASSETS[asset]
     rctx.download_and_extract(

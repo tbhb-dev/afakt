@@ -35,7 +35,7 @@ EXECUTABLES = {"cocogitto": "cog"}
 PROCESS_CALLS = frozenset({"Popen", "call", "check_call", "check_output", "run"})
 
 ARCHIVE = re.compile(
-    r'name = "tbhb_rules_(?P<tool>[a-z_]+?)_'
+    r'name = "afakt_rules_(?P<tool>[a-z_]+?)_'
     r'(?P<platform>macos_arm64|linux_x86_64|linux_arm64|windows_x86_64)",'
     r'.*?sha256 = "(?P<sha256>[0-9a-f]+)",'
     r'.*?url = "(?P<url>[^"]+)",',

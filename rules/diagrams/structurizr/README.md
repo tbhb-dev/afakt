@@ -16,7 +16,7 @@ generated:
 
 # Structurizr tooling
 
-Load `structurizr_workspace` from `@tbhb_rules_structurizr//:defs.bzl`.
+Load `structurizr_workspace` from `@afakt_rules_structurizr//:defs.bzl`.
 
 ```starlark
 structurizr_workspace(

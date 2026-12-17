@@ -16,10 +16,10 @@ import { pathToFileURL } from "node:url";
 const [dist, base, story, heading] = process.argv.slice(2);
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
 const { browsersPath } = await import(
-  pathToFileURL(join(runfiles, process.env.TBHB_PLAYWRIGHT_HELPER)).href
+  pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href
 );
 process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(
-  process.env.TBHB_PLAYWRIGHT_BROWSERS,
+  process.env.AFAKT_PLAYWRIGHT_BROWSERS,
 );
 
 const TYPES = {

@@ -3,7 +3,7 @@
 
 """gobco_test over this module, as a consumer declares it."""
 
-load("@tbhb_rules_go//:defs.bzl", _gobco_test = "gobco_test")
+load("@afakt_rules_go//:defs.bzl", _gobco_test = "gobco_test")
 
 def gobco_test(name, **kwargs):
     """gobco_test with this module's go.mod, go.sum and proxy.

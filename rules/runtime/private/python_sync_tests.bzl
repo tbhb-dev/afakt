@@ -8,7 +8,7 @@ load(":python_sync.bzl", "python_sync_retry")
 
 # From a failed repository fetch; Bazel replaces the command's stderr.
 _FAILURE = """\
-Error in fail: tbhb_rules_python++python+tbhb_python: uv sync failed (256):
+Error in fail: afakt_rules_python++python+afakt_python: uv sync failed (256):
 Timed out
 """
 _STDERR = _FAILURE.splitlines()[-1]

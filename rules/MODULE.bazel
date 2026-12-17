@@ -3,11 +3,11 @@
 
 """Shared Bazel rules for tbhb-dev repositories.
 
-Consumers load only `@tbhb_rules//<family>:defs.bzl`. See README.md.
+Consumers load only `@afakt_rules//<family>:defs.bzl`. See README.md.
 """
 
 module(
-    name = "tbhb_rules",
+    name = "afakt_rules",
     version = "0.0.0",
     bazel_compatibility = [">=9.0.0"],
 )
@@ -23,27 +23,27 @@ bazel_dep(name = "aspect_rules_js", version = "3.5.2")
 tools = use_extension("//pins:extensions.bzl", "tools")
 use_repo(
     tools,
-    "tbhb_rules_actionlint",
-    "tbhb_rules_ast_grep",
-    "tbhb_rules_bats",
-    "tbhb_rules_buildifier",
-    "tbhb_rules_cog",
-    "tbhb_rules_cue",
-    "tbhb_rules_editorconfig_checker",
-    "tbhb_rules_git",
-    "tbhb_rules_gitleaks",
-    "tbhb_rules_jre",
-    "tbhb_rules_plantuml",
-    "tbhb_rules_rumdl",
-    "tbhb_rules_ryl",
-    "tbhb_rules_scc",
-    "tbhb_rules_shellcheck",
-    "tbhb_rules_shfmt",
-    "tbhb_rules_structurizr_cli",
-    "tbhb_rules_temporal",
-    "tbhb_rules_tombi",
-    "tbhb_rules_vale",
-    "tbhb_rules_zizmor",
+    "afakt_rules_actionlint",
+    "afakt_rules_ast_grep",
+    "afakt_rules_bats",
+    "afakt_rules_buildifier",
+    "afakt_rules_cog",
+    "afakt_rules_cue",
+    "afakt_rules_editorconfig_checker",
+    "afakt_rules_git",
+    "afakt_rules_gitleaks",
+    "afakt_rules_jre",
+    "afakt_rules_plantuml",
+    "afakt_rules_rumdl",
+    "afakt_rules_ryl",
+    "afakt_rules_scc",
+    "afakt_rules_shellcheck",
+    "afakt_rules_shfmt",
+    "afakt_rules_structurizr_cli",
+    "afakt_rules_temporal",
+    "afakt_rules_tombi",
+    "afakt_rules_vale",
+    "afakt_rules_zizmor",
 )
 
 # The pinned Python that reuse_test and okf_docs_test run on: uv (pinned per
@@ -52,23 +52,23 @@ use_repo(
 # runtime/review_policy is a second, separate project of the same kind, for
 # the tbhbdev review policy check.
 runtime = use_extension("//runtime:extensions.bzl", "runtime")
-use_repo(runtime, "tbhb_rules_python_runtime", "tbhb_rules_review_policy_runtime")
+use_repo(runtime, "afakt_rules_python_runtime", "afakt_rules_review_policy_runtime")
 
 # cspell ships only on npm, so rules_js installs it from a committed pnpm
 # lock, with every package pinned by integrity hash and no lifecycle script
 # allowed to run. The hub name is private and unique: extension repo names
 # share one namespace across the module graph, so a consumer's own `npm`
-# hub never meets this one. tbhb_rules registers no Node toolchain; js
+# hub never meets this one. afakt_rules registers no Node toolchain; js
 # binaries run on rules_nodejs' default `nodejs` toolchain, which the root
 # module controls.
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
-    name = "tbhb_rules_cspell_npm",
+    name = "afakt_rules_cspell_npm",
     data = ["//lint/private/cspell:package.json"],
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//lint/private/cspell:pnpm-lock.yaml",
 )
-use_repo(npm, "tbhb_rules_cspell_npm")
+use_repo(npm, "afakt_rules_cspell_npm")
 
 # The pnpm 12 pinned here, for maintainers regenerating the cspell lock:
 # bazel run -- @pnpm//:pnpm --dir "$PWD/lint/private/cspell" install --lockfile-only
@@ -87,7 +87,7 @@ use_repo(pnpm, "pnpm")
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0")
 
 # buildifier_prebuilt's own per-platform binaries, which //pins puts behind a
-# tbhb_rules_buildifier hub like every other tool. Its //:buildifier wrapper
+# afakt_rules_buildifier hub like every other tool. Its //:buildifier wrapper
 # finds the binary relative to the working directory, which the formatters
 # change.
 buildifier_binaries = use_extension("@buildifier_prebuilt//:defs.bzl", "buildifier_prebuilt_deps_extension")
@@ -121,9 +121,9 @@ bazel_dep(name = "rules_testing", version = "0.9.0")
 # The monorepo runs this module's checks as external targets, so they
 # need a regular dependency. Archive consumers pin both modules from
 # the same tag, with a separate strip prefix for each module.
-bazel_dep(name = "tbhb_rules_python", version = "0.0.0")
+bazel_dep(name = "afakt_rules_python", version = "0.0.0")
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "python",
 )
 

@@ -15,11 +15,11 @@ import { pathToFileURL } from "node:url";
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
 const read = (path) => readFileSync(join(runfiles, path), "utf8");
-const css = read(process.env.TBHB_CSS);
+const css = read(process.env.AFAKT_CSS);
 
 const NEUTRAL = { ocean: "gray", forest: "sand" };
 const palettes = new Map(
-  process.env.TBHB_PALETTES.split(" ").map((path) => {
+  process.env.AFAKT_PALETTES.split(" ").map((path) => {
     const [, scale, mode] = path.match(/([a-z]+)\.(light|dark)\.tokens\.json$/);
     return [`${scale}.${mode}`, JSON.parse(read(path)).palette[scale]];
   }),
@@ -37,18 +37,18 @@ const core = dirname(
 const { version } = JSON.parse(
   readFileSync(join(core, "package.json"), "utf8"),
 );
-if (version !== process.env.TBHB_PLAYWRIGHT_VERSION) {
+if (version !== process.env.AFAKT_PLAYWRIGHT_VERSION) {
   console.error(
-    `browser_test: playwright-core is ${version}, but tbhb_rules_playwright's browsers belong to ${process.env.TBHB_PLAYWRIGHT_VERSION}; move package.json's pin to it`,
+    `browser_test: playwright-core is ${version}, but afakt_rules_playwright's browsers belong to ${process.env.AFAKT_PLAYWRIGHT_VERSION}; move package.json's pin to it`,
   );
   process.exit(1);
 }
 
 const { browsersPath } = await import(
-  pathToFileURL(join(runfiles, process.env.TBHB_PLAYWRIGHT_HELPER)).href
+  pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href
 );
 process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(
-  process.env.TBHB_PLAYWRIGHT_BROWSERS,
+  process.env.AFAKT_PLAYWRIGHT_BROWSERS,
 );
 const { chromium } = await import("playwright-core");
 

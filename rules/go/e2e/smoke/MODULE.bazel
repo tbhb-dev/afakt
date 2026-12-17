@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Consumes tbhb_rules_go the way a Go repository would.
+"""Consumes afakt_rules_go the way a Go repository would.
 
 A small module with two binaries sharing a package (one built pure, a second
 configuration), layered internal packages and one external dependency
@@ -13,28 +13,28 @@ module, at a vulnerable version of golang.org/x/text, for the govulncheck
 proofs.
 """
 
-module(name = "tbhb_rules_go_smoke")
+module(name = "afakt_rules_go_smoke")
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "../../..",
 )
 
 # The shared module uses Python for its own checks. Resolve that dependency
 # from the import when this smoke workspace is Bazel's root.
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "../../../python",
 )
 
-bazel_dep(name = "tbhb_rules_go")
+bazel_dep(name = "afakt_rules_go")
 local_path_override(
-    module_name = "tbhb_rules_go",
+    module_name = "afakt_rules_go",
     path = "../..",
 )
 
-# tbhb_rules_go depends on gomodscan_dev, which is not on the BCR. Overrides
+# afakt_rules_go depends on gomodscan_dev, which is not on the BCR. Overrides
 # bind only in the root module, so this one pins the same commit and patch.
 bazel_dep(name = "gomodscan_dev", version = "0.0.0")
 git_override(
@@ -106,7 +106,7 @@ use_repo(go_deps, "com_github_google_go_cmp", "org_golang_x_text")
 
 # The modules go.sum lists, as a GOPROXY directory, for go_mod_tidy_test,
 # the parity oracle and govulncheck_test; and the same for govulncheck/.
-go_mod_proxy = use_extension("@tbhb_rules_go//:extensions.bzl", "go_mod_proxy")
+go_mod_proxy = use_extension("@afakt_rules_go//:extensions.bzl", "go_mod_proxy")
 go_mod_proxy.from_file(
     name = "go_mod_proxy",
     go_sum = "//:go.sum",

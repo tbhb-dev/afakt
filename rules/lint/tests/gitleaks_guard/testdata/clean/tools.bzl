@@ -4,5 +4,5 @@
 """A consumer using the shared policy wrapper."""
 
 tools = {
-    "gitleaks": "@tbhb_rules//lint:gitleaks",
+    "gitleaks": "@afakt_rules//lint:gitleaks",
 }

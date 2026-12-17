@@ -4,7 +4,7 @@
 """Rules that build and check an Astro project with the consumer's astro."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
-load("@tbhb_rules//lint:defs.bzl", "tree_check_test")
+load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 
 # Internal: consumers load //:defs.bzl.
 visibility("//...")
@@ -129,7 +129,7 @@ def astro_check_test(name, srcs, node_modules, **kwargs):
         name = launcher,
         data = [Label("//:launcher_data")] + [Label("//:node_modules/" + p) for p in ["@astrojs/check", "typescript"]] + [node_modules],
         entry_point = Label("//:launcher"),
-        env = {"TBHB_NODE_MODULES": _runfiles_path(node_modules)},
+        env = {"AFAKT_NODE_MODULES": _runfiles_path(node_modules)},
         # The launcher's links point into rules_js's stores, and the
         # packages behind them must resolve their own dependencies from
         # there. rules_js's fs patch would keep the link paths instead.
@@ -181,9 +181,9 @@ def astro_dev(name, node_modules, **kwargs):
     """
     env = dict(_ENV)
     env.update({
-        "TBHB_ASTRO_COMMAND": "dev",
-        "TBHB_NODE_MODULES": _runfiles_path(node_modules),
-        "TBHB_PACKAGE": native.package_name(),
+        "AFAKT_ASTRO_COMMAND": "dev",
+        "AFAKT_NODE_MODULES": _runfiles_path(node_modules),
+        "AFAKT_PACKAGE": native.package_name(),
     })
     kwargs.setdefault("target_compatible_with", _NOT_WINDOWS)
     js_binary(

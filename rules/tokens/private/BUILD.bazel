@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 
 repo_files()
 
@@ -16,6 +16,6 @@ bzl_library(
     deps = [
         "@aspect_rules_js//js:defs",
         "@bazel_lib//lib:copy_to_directory",
-        "@tbhb_rules//lint:defs",
+        "@afakt_rules//lint:defs",
     ],
 )

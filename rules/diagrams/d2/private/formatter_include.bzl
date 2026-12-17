@@ -3,7 +3,7 @@
 
 """`formatter_include`: an existing formatter over other file patterns."""
 
-load("@tbhb_rules//format:defs.bzl", "FormatterInfo")
+load("@afakt_rules//format:defs.bzl", "FormatterInfo")
 
 # Internal: only this module's own format targets use it.
 visibility(["//"])
@@ -22,8 +22,8 @@ formatter_include = rule(
     implementation = _formatter_include_impl,
     doc = """Reuses `formatter`'s tool and arguments for other files.
 
-This module has no shfmt pin of its own (tbhb_rules holds it), so its
-`.sh.tpl` templates go through `@tbhb_rules//format:shfmt` this way.""",
+This module has no shfmt pin of its own (afakt_rules holds it), so its
+`.sh.tpl` templates go through `@afakt_rules//format:shfmt` this way.""",
     attrs = {
         "formatter": attr.label(mandatory = True, providers = [FormatterInfo]),
         "include": attr.string_list(mandatory = True),

@@ -16,12 +16,12 @@ private='[extend]
 path = ".gitleaks.toml"
 
 [[rules]]
-id = "tbhb-private-canary"
+id = "afakt-private-canary"
 description = "Proves the private config loaded"
-regex = '"'''tbhb-private-canary-[0-9a-f]{{8}}'''"'
+regex = '"'''afakt-private-canary-[0-9a-f]{{8}}'''"'
 
 [[rules]]
-id = "tbhb-private-word"
+id = "afakt-private-word"
 description = "A name only the private config knows"
 regex = '"'''lighthouse-[0-9]{{4}}'''"'
 '
@@ -47,7 +47,7 @@ path = ".gitleaks.toml"' ;;
     # Assembled here, so no key or name sits in this repository's files.
     printf 'aws_access_key_id = %s%s\\n' AKIA Z7Q3XK2M5TNB4VWR >creds.txt
     printf 'host = %s-%s\\n' lighthouse 1234 >names.txt
-    printf 'canary = %s-%s\\n' tbhb-private-canary 0123abcd >canary.txt
+    printf 'canary = %s-%s\\n' afakt-private-canary 0123abcd >canary.txt
     ;;
   local_rule)
     export GITLEAKS_CONFIG_TOML="$private"

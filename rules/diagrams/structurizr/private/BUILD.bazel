@@ -3,7 +3,7 @@
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 
 repo_files()
 
@@ -19,6 +19,6 @@ bzl_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "@bazel_skylib//lib:shell",
-        "@tbhb_rules//shell:defs",
+        "@afakt_rules//shell:defs",
     ],
 )

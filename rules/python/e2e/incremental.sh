@@ -116,7 +116,7 @@ changes() {
   mark
   mkdir -p .mutation
   printf '{\n  "version": 1,\n  "base": "%s",\n  "files": {\n%s\n  }\n}\n' "$base" "$entries" >.mutation/changes.json
-  rebuild "change set $base" "$@" -- --@tbhb_rules//quality:changes=//:mutation_changes
+  rebuild "change set $base" "$@" -- --@afakt_rules//quality:changes=//:mutation_changes
 }
 
 edit core/src/corepkg/__init__.py core app
@@ -137,7 +137,7 @@ changes 2222222222222222222222222222222222222222 \
 # A worker override enters the report action's cache key. Changing it
 # reruns every unit; repeating the same override leaves them cached.
 for cap in 2 3; do
-  flag="--@tbhb_rules_python//:mutmut_max_children=$cap"
+  flag="--@afakt_rules_python//:mutmut_max_children=$cap"
   mark
   rebuild "worker cap $cap" "${units[@]}" -- "$flag"
   for unit in "${units[@]}"; do

@@ -1,37 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Consumes tbhb_rules_cloudflare the way a Worker repository would.
+"""Consumes afakt_rules_cloudflare the way a Worker repository would.
 
 A small Worker with an R2 binding, a variable and an npm package of its
 own, bundled for two environments, with its generated types checked and
 type-checked, and proofs that the checks fail on planted defects.
 """
 
-module(name = "tbhb_rules_cloudflare_smoke")
+module(name = "afakt_rules_cloudflare_smoke")
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "../../..",
 )
 
 # The shared module uses Python for its own checks. Resolve that dependency
 # from the import when this smoke workspace is Bazel's root.
 local_path_override(
-    module_name = "tbhb_rules_python",
+    module_name = "afakt_rules_python",
     path = "../../../python",
 )
 
-bazel_dep(name = "tbhb_rules_cloudflare")
+bazel_dep(name = "afakt_rules_cloudflare")
 local_path_override(
-    module_name = "tbhb_rules_cloudflare",
+    module_name = "afakt_rules_cloudflare",
     path = "../..",
 )
 
-bazel_dep(name = "tbhb_rules_typescript")
+bazel_dep(name = "afakt_rules_typescript")
 local_path_override(
-    module_name = "tbhb_rules_typescript",
+    module_name = "afakt_rules_typescript",
     path = "../../../typescript",
 )
 

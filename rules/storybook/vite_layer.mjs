@@ -26,7 +26,7 @@ function isBare(source) {
 
 function fallbackResolve(roots) {
   return {
-    name: "tbhb-storybook-fallback-resolve",
+    name: "afakt-storybook-fallback-resolve",
     enforce: "pre",
     async resolveId(source, importer, options) {
       if (!isBare(source) || importer === undefined) {
@@ -58,7 +58,7 @@ function fallbackResolve(roots) {
 function baseHtml(base) {
   const rooted = /\b(src|href)="\/(?!\/)/g;
   return {
-    name: "tbhb-storybook-base-html",
+    name: "afakt-storybook-base-html",
     enforce: "post",
     transformIndexHtml: {
       order: "post",

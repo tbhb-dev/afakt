@@ -15,7 +15,7 @@ from private import pip_audit
 def test_commands_export_the_lock_and_audit_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("TBHB_PYTHON_UV", "/env/uv")
+    monkeypatch.setenv("AFAKT_PYTHON_UV", "/env/uv")
     work = Path("/work")
     export, audit = pip_audit.commands(work, ["--strict"])
     assert " ".join(export) == (
@@ -36,7 +36,7 @@ def test_commands_export_the_lock_and_audit_it(
 def runs(
     monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> list[tuple[list[str], dict[str, object]]]:
-    monkeypatch.setenv("TBHB_PYTHON_UV", "/env/uv")
+    monkeypatch.setenv("AFAKT_PYTHON_UV", "/env/uv")
     calls: list[tuple[list[str], dict[str, object]]] = []
     codes = iter([0, 4])
 
@@ -63,7 +63,7 @@ def test_main_audits_from_the_workspace(
     env = export_kwargs["env"]
     assert isinstance(env, dict)
     assert env["UV_NO_CONFIG"] == "1"
-    assert env["TBHB_PYTHON_UV"] == "/env/uv"
+    assert env["AFAKT_PYTHON_UV"] == "/env/uv"
     assert export_kwargs["cwd"] == tmp_path
     assert audit[-1] == "-v"
     assert audit_kwargs == {"check": False, "cwd": tmp_path}
@@ -88,7 +88,7 @@ def test_main_stops_when_the_export_fails(
     monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
 ) -> None:
-    monkeypatch.setenv("TBHB_PYTHON_UV", "/env/uv")
+    monkeypatch.setenv("AFAKT_PYTHON_UV", "/env/uv")
     monkeypatch.delenv("BUILD_WORKSPACE_DIRECTORY", raising=False)
     calls: list[list[str]] = []
 

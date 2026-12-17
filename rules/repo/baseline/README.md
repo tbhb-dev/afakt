@@ -46,7 +46,7 @@ The kinds are `go`, `python`, `docs`, and `chezmoi`. Each `kind` table lists req
 
 A `chezmoi` repository stores its source, including `.tmpl` files, under `home/`. Its seeds follow the docs kind. The Bazel file selection and linter exclusions omit `home/`, so generic linters never read those templates. Hook stages follow the docs source, including its empty `pre-push` stage.
 
-A consumer declares its kind and visibility in `.tbhb-repo.toml`:
+A consumer declares its kind and visibility in `.afakt-repo.toml`:
 
 ```toml
 schema_version = 1
@@ -68,7 +68,7 @@ Run `bazel run //:temporal_dev_server` to start a headless, in-memory Temporal s
 For a Bazel test, pass the test executable as `command`. Use `args` for its arguments and `data` for extra input files.
 
 ```starlark
-load("@tbhb_rules//repo/temporal:defs.bzl", "temporal_dev_server_test")
+load("@afakt_rules//repo/temporal:defs.bzl", "temporal_dev_server_test")
 
 temporal_dev_server_test(
     name = "workflow_test",

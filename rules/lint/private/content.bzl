@@ -14,7 +14,7 @@ def _tool(name, testonly = True):
     python_tool(
         name = name + ".tool",
         main = Label(":content/check_design.py"),
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         testonly = testonly,
         visibility = ["//visibility:private"],

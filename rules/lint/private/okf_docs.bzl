@@ -23,8 +23,8 @@ def okf_docs_test(name, srcs, bundle = "docs", schemas = None, advisory = True, 
     frontmatter; hidden and `testdata` directories are skipped.
 
     The files are exactly `srcs`, copied, never `git ls-files`. The schemas
-    are the consumer's, from the tree. The checker runs on tbhb_rules' own
-    pinned Python (@tbhb_rules_python_runtime: jsonschema, PyYAML).
+    are the consumer's, from the tree. The checker runs on afakt_rules' own
+    pinned Python (@afakt_rules_python_runtime: jsonschema, PyYAML).
 
     Args:
         name: Target name.
@@ -39,7 +39,7 @@ def okf_docs_test(name, srcs, bundle = "docs", schemas = None, advisory = True, 
     python_tool(
         name = name + ".tool",
         main = Label(":okf_docs/check_docs.py"),
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],

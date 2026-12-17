@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # MODULE.bazel overrides tbhb_rules_python with the path
+      # MODULE.bazel overrides afakt_rules_python with the path
       # ../afakt/rules/python, so Bazel module resolution needs that
       # sibling at the commit pinned there. actions/checkout cannot write
       # outside the workspace, so fetch it with git.

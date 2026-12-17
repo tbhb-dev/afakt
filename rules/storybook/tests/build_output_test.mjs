@@ -18,7 +18,7 @@ test("only Astro gets the build-only plugin, after the framework", () => {
     assert.equal(config.plugins.length, framework === "astro" ? 3 : 2);
   }
   const plugin = astroBuild("/project");
-  assert.equal(plugin.name, "tbhb-storybook-astro-build");
+  assert.equal(plugin.name, "afakt-storybook-astro-build");
   assert.equal(plugin.apply, "build");
   assert.equal(plugin.enforce, "post");
   assert.equal(plugin.transformIndexHtml.order, "post");

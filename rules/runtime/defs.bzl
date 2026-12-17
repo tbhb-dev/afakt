@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Python runtime shared by tbhb_rules' own Python checks and tbhb_rules_python.
+"""Python runtime shared by afakt_rules' own Python checks and afakt_rules_python.
 
 A `python_env_repo` is what `uv sync` gives a developer, built from a
 committed uv.lock with the pinned uv; `python_tool` runs one of its tools.

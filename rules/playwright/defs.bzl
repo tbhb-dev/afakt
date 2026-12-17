@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Public API of tbhb_rules_playwright.
+"""Public API of afakt_rules_playwright.
 
-`@tbhb_rules_playwright//:chromium` is the current platform's pinned Chromium
+`@afakt_rules_playwright//:chromium` is the current platform's pinned Chromium
 headless shell. Its default output is one file holding the browsers'
 PLAYWRIGHT_BROWSERS_PATH directory relative to the runfiles root, and its
 runfiles are the browsers. A test takes it in `data` and passes the file's
 location in, such as
 
-    data = ["@tbhb_rules_playwright//:chromium"],
-    env = {"BROWSERS": "$(rlocationpath @tbhb_rules_playwright//:chromium)"},
+    data = ["@afakt_rules_playwright//:chromium"],
+    env = {"BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)"},
 
 then sets PLAYWRIGHT_BROWSERS_PATH to the runfiles root joined with the
 file's contents before Playwright starts. A rule reads the same directory
 from PlaywrightBrowsersInfo.
 
-`@tbhb_rules_playwright//:browsers_path` is a JavaScript module whose
+`@afakt_rules_playwright//:browsers_path` is a JavaScript module whose
 `browsersPath(pathFile)` does that last step: given the file's location, it
 returns the browsers' real directory, which is the form to set. The runfiles
 tree links each file, and the path to the browser through it can run past

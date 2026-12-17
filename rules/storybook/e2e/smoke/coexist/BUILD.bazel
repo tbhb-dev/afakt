@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_storybook//:defs.bzl", "storybook_test")
-load("@tbhb_rules_typescript//:defs.bzl", "eslint_test", "vitest_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_storybook//:defs.bzl", "storybook_test")
+load("@afakt_rules_typescript//:defs.bzl", "eslint_test", "vitest_test")
 
 repo_files()
 
-# One tree, two runners: the project's unit tests with tbhb_rules_typescript's
+# One tree, two runners: the project's unit tests with afakt_rules_typescript's
 # Vitest, and its stories with this module's, each with its own config; and
-# the stories linted with tbhb_rules_typescript's eslint-plugin-storybook.
+# the stories linted with afakt_rules_typescript's eslint-plugin-storybook.
 SRCS = glob([
     ".storybook/**",
     "src/**",

@@ -1,5 +1,5 @@
 {
-  "name": "tbhb-rules-storybook-smoke-astro",
+  "name": "afakt-rules-storybook-smoke-astro",
   "private": true,
   "type": "module",
   "dependencies": {

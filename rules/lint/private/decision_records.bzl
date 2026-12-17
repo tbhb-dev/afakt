@@ -19,7 +19,7 @@ def decision_records_test(name, srcs, directory = "docs/decisions", advisory = T
     the same directory. Unreadable frontmatter is left to okf_docs_test.
 
     The files are exactly `srcs`, copied, never `git ls-files`. The checker
-    runs on tbhb_rules' own pinned Python (PyYAML).
+    runs on afakt_rules' own pinned Python (PyYAML).
 
     Args:
         name: Target name.
@@ -31,7 +31,7 @@ def decision_records_test(name, srcs, directory = "docs/decisions", advisory = T
     python_tool(
         name = name + ".tool",
         main = Label(":decision_records/check_decisions.py"),
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],

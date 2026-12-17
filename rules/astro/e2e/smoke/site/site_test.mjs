@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const html = readFileSync(join(process.argv[2], "index.html"), "utf8");
-if (!html.includes("<h1>Hello from tbhb_rules_astro</h1>")) {
+if (!html.includes("<h1>Hello from afakt_rules_astro</h1>")) {
   console.error(`site_test: index.html lacks the heading:\n${html}`);
   process.exit(1);
 }

@@ -143,7 +143,7 @@ gitleaks_history_scenario_test = rule(
     test = True,
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
-        "git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
+        "git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target", allow_files = True),
         "scenario": attr.string(mandatory = True, values = ["clean", "corrupt", "no_commits", "no_content", "other_branch", "range_added", "range_base_secret", "range_binary", "range_corrupt", "range_rename_added", "secret", "staged_clean", "staged_secret", "test_clean", "test_old_secret", "test_secret", "test_unset"]),
         "subject": attr.label(mandatory = True, executable = True, cfg = "target"),
         "subject_args": attr.string_list(doc = "Arguments passed to the subject."),

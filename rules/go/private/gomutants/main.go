@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Command gomutants runs the gomutants mutation tester over one unit, a Go
-// package, for tbhb_rules' mutation gate.
+// package, for afakt_rules' mutation gate.
 //
 // It copies the unit's module files into a scratch tree and runs gomutants
 // there with the SDK's go, offline. The unit's slice of the change set

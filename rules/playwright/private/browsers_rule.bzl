@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""The rule behind @tbhb_rules_playwright//:chromium."""
+"""The rule behind @afakt_rules_playwright//:chromium."""
 
 load(":browsers.bzl", "CHROMIUM_HEADLESS_SHELL_REVISION", "PLAYWRIGHT_VERSION")
 

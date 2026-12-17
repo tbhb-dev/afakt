@@ -3,9 +3,9 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
-load("@tbhb_rules_tokens//:defs.bzl", "tokens_css", "tokens_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules_tokens//:defs.bzl", "tokens_css", "tokens_test")
 
 repo_files()
 
@@ -196,7 +196,7 @@ js_test(
     name = "prune_test",
     data = [":prune_css"],
     entry_point = "prune_test.mjs",
-    env = {"TBHB_CSS": "$(rlocationpath :prune_css)"},
+    env = {"AFAKT_CSS": "$(rlocationpath :prune_css)"},
     target_compatible_with = NOT_WINDOWS,
 )
 
@@ -207,7 +207,7 @@ js_test(
         "//palette:radix/gray.light.tokens.json",
     ],
     entry_point = "radix_test.mjs",
-    env = {"TBHB_PALETTES": "$(rlocationpath //palette:radix/blue.dark.tokens.json) $(rlocationpath //palette:radix/gray.light.tokens.json)"},
+    env = {"AFAKT_PALETTES": "$(rlocationpath //palette:radix/blue.dark.tokens.json) $(rlocationpath //palette:radix/gray.light.tokens.json)"},
     target_compatible_with = NOT_WINDOWS,
 )
 
@@ -223,6 +223,6 @@ js_test(
     name = "prefix_test",
     data = [":prefix_css"],
     entry_point = "prefix_test.mjs",
-    env = {"TBHB_CSS": "$(rlocationpath :prefix_css)"},
+    env = {"AFAKT_CSS": "$(rlocationpath :prefix_css)"},
     target_compatible_with = NOT_WINDOWS,
 )

@@ -59,7 +59,7 @@ def repo(tmp_path: Path) -> Path:
 
 
 def declare(repo: Path, text: str) -> None:
-    (repo / ".tbhb-repo.toml").write_text(
+    (repo / ".afakt-repo.toml").write_text(
         f"schema_version = 1\nkind = 'go'\nprivate = false\n{text}"
     )
 
@@ -105,14 +105,14 @@ def assert_main_output(  # noqa: PLR0913 -- Fixtures and output assertions.
 def test_unknown_kind(
     manifest: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (repo / ".tbhb-repo.toml").write_text(
+    (repo / ".afakt-repo.toml").write_text(
         "schema_version = 1\nkind = 'docs'\nprivate = false\n"
     )
     assert_main_output(
         manifest,
         repo,
         capsys,
-        f'{repo / ".tbhb-repo.toml"}: kind "docs" has no entry in the manifest\n',
+        f'{repo / ".afakt-repo.toml"}: kind "docs" has no entry in the manifest\n',
     )
 
 
@@ -127,7 +127,7 @@ def test_missing_visibility_table(
         manifest,
         repo,
         capsys,
-        f'{repo / ".tbhb-repo.toml"}: visibility "public" '
+        f'{repo / ".afakt-repo.toml"}: visibility "public" '
         "has no entry in the manifest\n",
     )
 
@@ -161,12 +161,12 @@ def test_missing_kind_key(
 def test_invalid_utf8(
     manifest: Path, repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (repo / ".tbhb-repo.toml").write_bytes(b"\xff")
+    (repo / ".afakt-repo.toml").write_bytes(b"\xff")
     assert_main_output(
         manifest,
         repo,
         capsys,
-        f"{repo / '.tbhb-repo.toml'}: invalid TOML:",
+        f"{repo / '.afakt-repo.toml'}: invalid TOML:",
         prefix=True,
     )
 
@@ -429,7 +429,7 @@ def test_c4_exception_without_reason(
         manifest,
         repo,
         capsys,
-        f"{repo / '.tbhb-repo.toml'}: $.exception[0]:",
+        f"{repo / '.afakt-repo.toml'}: $.exception[0]:",
         prefix=True,
     )
 
@@ -443,17 +443,17 @@ def test_c4_exception_without_path(
         manifest,
         repo,
         capsys,
-        f"{repo / '.tbhb-repo.toml'}: $.exception[0]:",
+        f"{repo / '.afakt-repo.toml'}: $.exception[0]:",
         prefix=True,
     )
 
 
 def test_missing_declaration(manifest: Path, repo: Path) -> None:
-    assert run(manifest, repo) == [f"{repo / '.tbhb-repo.toml'}: missing"]
+    assert run(manifest, repo) == [f"{repo / '.afakt-repo.toml'}: missing"]
 
 
 def test_invalid_toml(manifest: Path, repo: Path) -> None:
-    (repo / ".tbhb-repo.toml").write_text("kind =")
+    (repo / ".afakt-repo.toml").write_text("kind =")
     (error,) = run(manifest, repo)
     assert "invalid TOML" in error
 
@@ -476,7 +476,7 @@ def test_invalid_toml(manifest: Path, repo: Path) -> None:
 def test_invalid_declaration(
     manifest: Path, repo: Path, text: str, expected: str
 ) -> None:
-    (repo / ".tbhb-repo.toml").write_text(text)
+    (repo / ".afakt-repo.toml").write_text(text)
     errors = run(manifest, repo)
     assert len(errors) == 1
     assert expected in errors[0]
@@ -501,7 +501,7 @@ def test_directory_is_not_a_file(manifest: Path, repo: Path) -> None:
 
 
 def test_private_uses_private_list(manifest: Path, repo: Path) -> None:
-    (repo / ".tbhb-repo.toml").write_text(
+    (repo / ".afakt-repo.toml").write_text(
         "schema_version = 1\nkind = 'go'\nprivate = true\n"
     )
     (repo / "go.mod").write_text("")
@@ -536,7 +536,7 @@ def test_exception_for_present_path_fails(manifest: Path, repo: Path) -> None:
     )
     populate(repo)
     assert run(manifest, repo) == [
-        f"{repo / '.tbhb-repo.toml'}: exception for go.mod but it is not missing"
+        f"{repo / '.afakt-repo.toml'}: exception for go.mod but it is not missing"
     ]
 
 
@@ -623,7 +623,7 @@ def test_stale_exceptions_are_sorted(manifest: Path, repo: Path) -> None:
     )
     populate(repo)
     assert run(manifest, repo) == [
-        f"{repo / '.tbhb-repo.toml'}: exception for {name} but it is not missing"
+        f"{repo / '.afakt-repo.toml'}: exception for {name} but it is not missing"
         for name in ("a", "b", "c")
     ]
 
@@ -750,7 +750,7 @@ def test_real_manifest_resolves_every_kind(repo: Path, visibility: str) -> None:
         # path; any other line means the manifest and the check disagree.
         assert errors
         assert all(error.endswith(" is missing") for error in errors)
-        assert f"{repo}: required file .tbhb-repo.toml is missing" in errors
+        assert f"{repo}: required file .afakt-repo.toml is missing" in errors
 
 
 @pytest.mark.parametrize("declaration", [None, "kind =", "kind = 'go'\n"])
@@ -765,7 +765,7 @@ def test_unreadable_input_precedes_declaration(  # noqa: PLR0913, PLR0917 -- Inp
     failure: str,
 ) -> None:
     if declaration is not None:
-        (repo / ".tbhb-repo.toml").write_text(declaration)
+        (repo / ".afakt-repo.toml").write_text(declaration)
     path = manifest.with_name(input_name)
     path.unlink()
     if failure == "oserror":
@@ -794,7 +794,7 @@ def test_bad_schema_precedes_declaration(
     schema_text: str,
 ) -> None:
     if declaration is not None:
-        (repo / ".tbhb-repo.toml").write_text(declaration)
+        (repo / ".afakt-repo.toml").write_text(declaration)
     schema = manifest.with_name("schema.json")
     schema.write_text(schema_text)
     assert_main_output(
@@ -849,7 +849,7 @@ def test_string_kind_schema(manifest: Path, repo: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "input_name", ["manifest.toml", "schema.json", ".tbhb-repo.toml"]
+    "input_name", ["manifest.toml", "schema.json", ".afakt-repo.toml"]
 )
 def test_oserror_without_filename(
     manifest: Path,
@@ -891,7 +891,7 @@ def test_c4_helper_rejects_bad_fields(key: str, value: object) -> None:
         entry[key] = value
     assert checker.c4_exception_paths([entry]) is None
     assert checker.check_paths(Path("repo"), [], [entry]) == [
-        f"{Path('repo') / '.tbhb-repo.toml'}: C4 exception needs a path and a reason"
+        f"{Path('repo') / '.afakt-repo.toml'}: C4 exception needs a path and a reason"
     ]
 
 

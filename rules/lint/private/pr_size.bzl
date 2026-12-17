@@ -37,11 +37,11 @@ pr_size_count = rule(
     executable = True,
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
-        "git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
-        "scc": attr.label(default = "@tbhb_rules_scc//:scc", executable = True, cfg = "target", allow_files = True),
+        "git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target", allow_files = True),
+        "scc": attr.label(default = "@afakt_rules_scc//:scc", executable = True, cfg = "target", allow_files = True),
         "_import": attr.label(default = ":pr_size_import.py", allow_single_file = True),
         "_policy": attr.label(default = ":pr-size-exempt.txt", allow_single_file = True),
-        "_python": attr.label(default = "@tbhb_rules_python_runtime//:env", providers = [PyEnvInfo]),
+        "_python": attr.label(default = "@afakt_rules_python_runtime//:env", providers = [PyEnvInfo]),
         "_runner": attr.label(default = ":pr_size.sh.tpl", allow_single_file = True),
     },
 )
@@ -69,7 +69,7 @@ pr_size = rule(
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
         "counter": attr.label(default = "//lint:pr_size_count", executable = True, cfg = "target"),
-        "_git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
+        "_git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target", allow_files = True),
         "_runner": attr.label(default = ":pr_size_check.sh.tpl", allow_single_file = True),
     },
 )

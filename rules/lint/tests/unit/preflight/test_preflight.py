@@ -18,7 +18,7 @@ HEAD, TREE, BASE = "a" * 40, "b" * 40, "c" * 40
 OTHER_BASE = "f" * 40
 LIVE_STAGES = ("gitleaks-text", "agent-capacity-vulnerabilities")
 RUN_ENV = "TBHBDEV_AGENT_RUN"
-PR_SIZE_TARGET = "@tbhb_rules//lint:pr_size"
+PR_SIZE_TARGET = "@afakt_rules//lint:pr_size"
 
 
 @pytest.fixture(autouse=True)
@@ -806,7 +806,7 @@ def test_oversize_selection_leaves_stage_pending_and_runs_later_stages(
     _argv(mocker)
 
     assert asyncio.run(preflight.main()) == 1
-    assert executed == ["//:gazelle", "@tbhb_rules//lint:lint_baselines"]
+    assert executed == ["//:gazelle", "@afakt_rules//lint:lint_baselines"]
     prose_check.assert_awaited_once()
     output = capsys.readouterr()
     assert "PENDING affected-tests " in output.out
@@ -1162,7 +1162,7 @@ def test_commit_subjects_rejects_bad_subject_in_range(
             return await run(*command, capture=capture)
         assert command == (
             *preflight.BAZEL_RUN,
-            "@tbhb_rules//lint:commit_messages",
+            "@afakt_rules//lint:commit_messages",
             "--",
             merge_base,
             head,
@@ -1227,7 +1227,7 @@ def test_prose_stage_runs_pinned_vale_and_sync(
         "-r",
         *preflight.BAZEL_RUN,
         f"--run_under=cd {tmp_path} &&",
-        "@tbhb_rules_vale//:vale",
+        "@afakt_rules_vale//:vale",
         "--",
         "--no-wrap",
     )
@@ -1251,7 +1251,7 @@ def test_prose_skips_vale_after_a_failed_sync_but_runs_the_other_tools(
         asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
 
     assert (*preflight.BAZEL_RUN, "//:vale_sync") in commands
-    assert not any("@tbhb_rules_vale//:vale" in command for command in commands)
+    assert not any("@afakt_rules_vale//:vale" in command for command in commands)
     ran = [command[3:] for command in commands if command[:3] == ("mise", "exec", "--")]
     assert ran == [
         (
@@ -1283,7 +1283,7 @@ def test_design_report_writes_the_report_into_the_scratch_directory(
 
     asyncio.run(preflight.check("design-report", REVISIONS, tmp_path))
 
-    target = "@tbhb_rules//lint/private/design_report"
+    target = "@afakt_rules//lint/private/design_report"
     tested = next(c for c in events if c[:3] == preflight.BAZEL_TEST)
     runs = [c for c in events if c[:3] == preflight.BAZEL_RUN]
     *collected, generated, services = runs

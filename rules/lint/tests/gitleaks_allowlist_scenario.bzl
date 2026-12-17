@@ -44,7 +44,7 @@ case {scenario} in
     export GITLEAKS_CONFIG_TOML='[extend]
 path = ".gitleaks.toml"
 [[rules]]
-id = "tbhb-private-canary"
+id = "afakt-private-canary"
 regex = "canary-never-present"
 [[rules]]
 id = "credential-path"
@@ -180,7 +180,7 @@ gitleaks_allowlist_scenario_test = rule(
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
         "config": attr.label(default = "//:.gitleaks.toml", allow_single_file = True),
-        "git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
+        "git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target", allow_files = True),
         "scenario": attr.string(mandatory = True, values = ["defaults", "go_sum", "history", "own_config_history", "own_config_tree", "private", "singular_allowlist", "staged", "text", "tree"]),
         "subject": attr.label(mandatory = True, executable = True, cfg = "target"),
     },
@@ -235,7 +235,7 @@ gitleaks_configs_test = rule(
     test = True,
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
-        "git": attr.label(default = "@tbhb_rules_git//:git", executable = True, cfg = "target", allow_files = True),
+        "git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target", allow_files = True),
         "subject": attr.label(default = "//lint/gitleaks:check", executable = True, cfg = "target"),
         "workspace": attr.label(default = "//:.gitleaks.toml", allow_single_file = True),
     },

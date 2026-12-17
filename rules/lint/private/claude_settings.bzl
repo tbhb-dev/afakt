@@ -21,7 +21,7 @@ def claude_settings_test(name, srcs, settings = ".claude/settings.json", mcp = "
     python_tool(
         name = name + ".tool",
         main = Label("//lint/private/claude_settings:check_claude_settings.py"),
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         testonly = True,
         visibility = ["//visibility:private"],

@@ -120,27 +120,27 @@ jobs:
           cat >MODULE.bazel <<EOF
           module(name = "rules_archive_smoke")
 
-          bazel_dep(name = "tbhb_rules")
+          bazel_dep(name = "afakt_rules")
 
           rules_url = "$url"
           rules_prefix = "$prefix/rules"
           rules_integrity = "$integrity"
 
           archive_override(
-              module_name = "tbhb_rules",
+              module_name = "afakt_rules",
               urls = [rules_url],
               strip_prefix = rules_prefix,
               integrity = rules_integrity,
           )
           archive_override(
-              module_name = "tbhb_rules_python",
+              module_name = "afakt_rules_python",
               urls = [rules_url],
               strip_prefix = rules_prefix + "/python",
               integrity = rules_integrity,
           )
           EOF
           cat >BUILD.bazel <<'EOF'
-          load("@tbhb_rules//repo:defs.bzl", "repo_files")
+          load("@afakt_rules//repo:defs.bzl", "repo_files")
 
           repo_files()
           EOF

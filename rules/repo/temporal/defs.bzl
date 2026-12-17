@@ -53,9 +53,9 @@ def _dev_server_impl(ctx):
 _ATTRS = SHELL_ATTRS | {
     "command": attr.label(executable = True, cfg = "target", doc = "Executable to run with TEMPORAL_ADDRESS set."),
     "data": attr.label_list(allow_files = True, doc = "Additional command runfiles."),
-    "_cli": attr.label(default = "@tbhb_rules_temporal//:temporal"),
+    "_cli": attr.label(default = "@afakt_rules_temporal//:temporal"),
     "_main": attr.label(allow_single_file = True, default = Label(":dev_server.py")),
-    "_python": attr.label(default = "@tbhb_rules_python_runtime//:env", providers = [PyEnvInfo]),
+    "_python": attr.label(default = "@afakt_rules_python_runtime//:env", providers = [PyEnvInfo]),
 }
 
 temporal_dev_server = rule(

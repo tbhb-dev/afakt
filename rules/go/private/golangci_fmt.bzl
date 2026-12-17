@@ -9,7 +9,7 @@ so this wraps golangci-lint with the rules_go SDK's go on PATH: the
 formatter needs no Go installation and formats the same everywhere.
 """
 
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 
 # Internal: consumers load //:defs.bzl or use //:golangci_fmt.
 visibility(["//", "//private/...", "//tests/..."])
@@ -40,7 +40,7 @@ golangci_fmt_tool = rule(
     doc = "golangci-lint with the Go SDK's go on PATH, for `golangci-lint fmt`.",
     attrs = SHELL_ATTRS | {
         "golangci_lint": attr.label(
-            default = Label("@tbhb_rules_golangci_lint//:golangci-lint"),
+            default = Label("@afakt_rules_golangci_lint//:golangci-lint"),
             executable = True,
             allow_files = True,
             cfg = "target",

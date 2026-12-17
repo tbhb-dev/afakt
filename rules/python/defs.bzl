@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Public API of tbhb_rules_python."""
+"""Public API of afakt_rules_python."""
 
-load("@tbhb_rules//runtime:defs.bzl", _PyEnvInfo = "PyEnvInfo")
+load("@afakt_rules//runtime:defs.bzl", _PyEnvInfo = "PyEnvInfo")
 load(
     "//private:checks.bzl",
     _bandit_test = "bandit_test",

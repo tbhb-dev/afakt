@@ -4,7 +4,7 @@
 """One Storybook fixture: its build, tests and dev server."""
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
-load("@tbhb_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev", "storybook_test")
+load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev", "storybook_test")
 
 NOT_WINDOWS = select({
     "@platforms//os:windows": ["@platforms//:incompatible"],
@@ -51,13 +51,13 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
             ":dist",
             "//:dist_test",
             "//:node_modules/playwright-core",
-            "@tbhb_rules_playwright//:browsers_path",
-            "@tbhb_rules_playwright//:chromium",
+            "@afakt_rules_playwright//:browsers_path",
+            "@afakt_rules_playwright//:chromium",
         ],
         entry_point = "//:dist_test",
         env = {
-            "TBHB_PLAYWRIGHT_BROWSERS": "$(rlocationpath @tbhb_rules_playwright//:chromium)",
-            "TBHB_PLAYWRIGHT_HELPER": "$(rlocationpath @tbhb_rules_playwright//:browsers_path)",
+            "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+            "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
         },
         patch_node_fs = False,
         # It launches Chromium, whose libraries agent hosts lack.
@@ -95,8 +95,8 @@ def storybook_fixture(framework, heading, refusals = False, node_modules = "//:n
         ] + files,
         entry_point = "//:dev_test",
         env = {
-            "TBHB_SMOKE_EMPTY_TREE": "1" if empty_tree else "0",
-            "TBHB_SMOKE_NODE_MODULES": "/".join([p for p in [node_modules[2:].split(":")[0] if node_modules.startswith("//") else native.package_name(), "node_modules"] if p]),
+            "AFAKT_SMOKE_EMPTY_TREE": "1" if empty_tree else "0",
+            "AFAKT_SMOKE_NODE_MODULES": "/".join([p for p in [node_modules[2:].split(":")[0] if node_modules.startswith("//") else native.package_name(), "node_modules"] if p]),
         },
         target_compatible_with = NOT_WINDOWS,
     )

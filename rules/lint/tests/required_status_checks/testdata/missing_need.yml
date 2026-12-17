@@ -203,7 +203,7 @@ jobs:
           size=$(du -sk "$cache" | cut -f1)
           printf 'Fetch: %s seconds\n\nRepository cache: %s KiB\n' "$FETCH_SECONDS" "$size" >>"$GITHUB_STEP_SUMMARY"
 
-  # tbhb_rules targets Bazel 9.x only (bazel_compatibility >= 9.0.0, and
+  # afakt_rules targets Bazel 9.x only (bazel_compatibility >= 9.0.0, and
   # .bazelversion pins the release), so the matrix varies only the platform
   # and the workspace: one job per pair, on each platform the tool pins cover
   # that GitHub hosts, for the workspaces the plan chose. The root covers

@@ -4,11 +4,11 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@gazelle//:def.bzl", "gazelle")
 load("@rules_go//go:def.bzl", "nogo")
-load("@tbhb_rules//format:defs.bzl", "format_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
-load("@tbhb_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
-load("@tbhb_rules_go//tests/golangci:oracle.bzl", "golangci_lint_oracle")
+load("@afakt_rules//format:defs.bzl", "format_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_tidy_test", "govulncheck", "govulncheck_test")
+load("@afakt_rules_go//tests/golangci:oracle.bzl", "golangci_lint_oracle")
 load("//tools/coverage:defs.bzl", "gobco_test")
 load("//tools/lint:linters.bzl", "golangci_lint_parity_test", "golangci_lint_test")
 load("//tools/mutation:defs.bzl", "gomutants_test")
@@ -32,7 +32,7 @@ repo_files()
 # Compile the rules_go nogo driver against the shared x/tools version.
 nogo(
     name = "nogo_smoke",
-    deps = ["@tbhb_rules_go//tests:nogo_inspect"],
+    deps = ["@afakt_rules_go//tests:nogo_inspect"],
 )
 
 exports_files([
@@ -107,7 +107,7 @@ go_mod_tidy_test(
 format_test(
     name = "format_test",
     srcs = [":repo_files"],
-    formatters = ["@tbhb_rules_go//:golangci_fmt"],
+    formatters = ["@afakt_rules_go//:golangci_fmt"],
 )
 
 # golangci-lint run the ordinary way, with go-cmp from the module proxy,

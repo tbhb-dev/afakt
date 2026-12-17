@@ -12,13 +12,13 @@
 //                              `bazel run` workspace, under a base path
 //
 // The project gets a generated config directory, whose main config imports
-// the consumer's (TBHB_CONFIG_DIR) and fixes the framework, adds the a11y
+// the consumer's (AFAKT_CONFIG_DIR) and fixes the framework, adds the a11y
 // and Vitest addons, and layers Vite resolution over it; its preview imports
 // the consumer's and replaces its project-level a11y settings, so an a11y
 // violation fails a story's test with axe's defaults whatever the
 // consumer's preview says. A story or a component can still set its own
 // `parameters.a11y` and `globals.a11y`. In build and test the directory is
-// .tbhb-storybook in the scratch copy of the project; in dev it's a
+// .afakt-storybook in the scratch copy of the project; in dev it's a
 // temporary directory of the run's own, outside the workspace.
 //
 // The generated directory's node_modules links this module's packages, so
@@ -54,10 +54,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const pinned = Object.keys(
   JSON.parse(readFileSync(join(here, "package.json"), "utf8")).dependencies,
 );
-const GEN = ".tbhb-storybook";
-const FRAMEWORK = process.env.TBHB_FRAMEWORK;
-const RENDERERS = (process.env.TBHB_RENDERERS ?? "").split(",").filter(Boolean);
-const CONFIG_DIR = process.env.TBHB_CONFIG_DIR ?? ".storybook";
+const GEN = ".afakt-storybook";
+const FRAMEWORK = process.env.AFAKT_FRAMEWORK;
+const RENDERERS = (process.env.AFAKT_RENDERERS ?? "").split(",").filter(Boolean);
+const CONFIG_DIR = process.env.AFAKT_CONFIG_DIR ?? ".storybook";
 
 function fail(message, code = 1) {
   console.error(`launch.mjs: ${message}`);
@@ -104,7 +104,7 @@ function consumerTrees() {
     process.env.TEST_SRCDIR ??
     process.env.RUNFILES_DIR ??
     process.env.JS_BINARY__RUNFILES;
-  return (process.env.TBHB_NODE_MODULES ?? "")
+  return (process.env.AFAKT_NODE_MODULES ?? "")
     .split(";")
     .filter(Boolean)
     .map((rel) => join(runfiles, "_main", rel))
@@ -205,7 +205,7 @@ export default {
   ...user,
   stories: (user.stories ?? []).map(rebaseEntry),
   ...(user.staticDirs ? { staticDirs: user.staticDirs.map(rebaseEntry) } : {}),
-  framework: { name: ${JSON.stringify(process.env.TBHB_FRAMEWORK_PACKAGE)}, options: { ...${JSON.stringify(frameworkDefaults(root))}, ...user.framework?.options } },
+  framework: { name: ${JSON.stringify(process.env.AFAKT_FRAMEWORK_PACKAGE)}, options: { ...${JSON.stringify(frameworkDefaults(root))}, ...user.framework?.options } },
   addons: [...(user.addons ?? []).filter((addon) => !OWN.includes(addonName(addon))), ...OWN],
   // No project.json: it holds the build's time, so no two builds would match.
   core: { ...user.core, disableTelemetry: true, disableWhatsNewNotifications: true, disableProjectJson: true },
@@ -285,7 +285,7 @@ async function fallBackFrom(root, gen) {
     pathToFileURL(join(root, "package.json")).href,
     pathToFileURL(join(gen, "package.json")).href,
   ];
-  process.env.TBHB_FALLBACK_PARENTS = JSON.stringify(parents);
+  process.env.AFAKT_FALLBACK_PARENTS = JSON.stringify(parents);
   const hooks = pathToFileURL(join(here, "resolve_hooks.mjs")).href;
   process.env.NODE_OPTIONS =
     `${process.env.NODE_OPTIONS ?? ""} --import ${hooks}`.trim();
@@ -374,10 +374,10 @@ async function test() {
   writeConfig(root, gen);
   const runfiles = process.env.TEST_SRCDIR ?? process.env.RUNFILES_DIR;
   const { browsersPath } = await import(
-    pathToFileURL(join(runfiles, process.env.TBHB_PLAYWRIGHT_HELPER)).href
+    pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href
   );
   process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(
-    process.env.TBHB_PLAYWRIGHT_BROWSERS,
+    process.env.AFAKT_PLAYWRIGHT_BROWSERS,
   );
   const { startVitest } = await import(
     pathToFileURL(join(here, "node_modules", "vitest", "dist", "node.js")).href
@@ -409,7 +409,7 @@ async function test() {
 }
 
 // The file that marks a workspace node_modules directory as this launcher's.
-const LINKS_MARKER = ".tbhb-storybook-links";
+const LINKS_MARKER = ".afakt-storybook-links";
 
 // The consumer's node_modules for `dev`: a directory, beside the package
 // that declared its npm_link_all_packages tree, linking each of the tree's
@@ -425,7 +425,7 @@ const LINKS_MARKER = ".tbhb-storybook-links";
 // or a dangling one, which earlier versions made.
 function linkWorkspaceNodeModules(workspace) {
   const runfiles = process.env.RUNFILES_DIR ?? process.env.JS_BINARY__RUNFILES;
-  const rel = process.env.TBHB_NODE_MODULES;
+  const rel = process.env.AFAKT_NODE_MODULES;
   const source = join(runfiles, "_main", rel);
   const path = join(workspace, rel);
   let existing = null;
@@ -612,7 +612,7 @@ async function dev(args) {
     fail("dev runs under `bazel run`, which sets BUILD_WORKSPACE_DIRECTORY");
   }
   linkWorkspaceNodeModules(workspace);
-  const root = join(workspace, process.env.TBHB_PACKAGE ?? "");
+  const root = join(workspace, process.env.AFAKT_PACKAGE ?? "");
   requireRenderers(root);
   // The run's own generated directory, outside the workspace, so two runs
   // don't share one and nothing of it lands in the consumer's tree. It sits
@@ -620,7 +620,7 @@ async function dev(args) {
   // directory's parent Vite's root, which Vite watches whole, so a parent
   // shared with other programs, as the temp directory is, would reload the
   // server on every file they write.
-  const run = realpathSync(mkdtempSync(join(tmpdir(), "tbhb-storybook-")));
+  const run = realpathSync(mkdtempSync(join(tmpdir(), "afakt-storybook-")));
   const gen = join(run, "config");
   const cleanUp = () => rmSync(run, { recursive: true, force: true });
   process.on("exit", cleanUp);
@@ -683,8 +683,8 @@ async function dev(args) {
 // storybook_dev's binary names its command in the environment, so the
 // server starts the same whether `bazel run` or another program runs it.
 const argv = process.argv.slice(2);
-if (process.env.TBHB_STORYBOOK_COMMAND) {
-  argv.unshift(process.env.TBHB_STORYBOOK_COMMAND);
+if (process.env.AFAKT_STORYBOOK_COMMAND) {
+  argv.unshift(process.env.AFAKT_STORYBOOK_COMMAND);
 }
 const [command, ...args] = argv;
 switch (command) {

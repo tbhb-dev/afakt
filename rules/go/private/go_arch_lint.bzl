@@ -11,7 +11,7 @@ aspect: the contracts are graph-wide and a run takes milliseconds.
 """
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load(":go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
 load(":go_unit.bzl", "SIBLINGS_ATTR", "sibling_dirs")
 
@@ -87,7 +87,7 @@ The test's `args` go to `go-arch-lint check`, such as `--max-warnings`.""",
             doc = "Go targets whose main-repository sources make up the module.",
         ),
         "tool": attr.label(
-            default = Label("@tbhb_rules_go_arch_lint//:go-arch-lint"),
+            default = Label("@afakt_rules_go_arch_lint//:go-arch-lint"),
             executable = True,
             allow_files = True,
             cfg = "target",

@@ -408,7 +408,7 @@ wheels = [
 ]
 
 [[package]]
-name = "tbhb-rules-runtime"
+name = "afakt-rules-runtime"
 version = "0"
 source = { virtual = "." }
 dependencies = [

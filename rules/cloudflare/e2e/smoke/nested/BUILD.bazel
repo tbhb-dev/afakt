@@ -2,8 +2,8 @@
 # Copyright Tony Burns
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules_cloudflare//:defs.bzl", "worker_bundle", "worker_types_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_cloudflare//:defs.bzl", "worker_bundle", "worker_types_test")
 
 repo_files()
 

@@ -37,7 +37,7 @@ const refusals = argv[0] === "--refusals";
 const [devBin, launcherBin, base, ...files] = refusals ? argv.slice(1) : argv;
 const failures = [];
 // Where the dev server links the consumer's tree, relative to the workspace.
-const linked = process.env.TBHB_SMOKE_NODE_MODULES;
+const linked = process.env.AFAKT_SMOKE_NODE_MODULES;
 
 function workspaceCopy(name) {
   const workspace = join(process.env.TEST_TMPDIR, name);
@@ -182,7 +182,7 @@ if (refusals) {
       1,
       `dev can't listen on 127.0.0.1:${takenPort}: EADDRINUSE`,
     );
-    if (!existsSync(join(ports, linked, ".tbhb-storybook-links"))) {
+    if (!existsSync(join(ports, linked, ".afakt-storybook-links"))) {
       failures.push(`${run} run: ${linked} isn't the launcher's directory`);
     }
   }
@@ -368,8 +368,8 @@ if (!outsideSocket?.startsWith("HTTP/1.1 404")) {
   failures.push(`server: a socket at /elsewhere/ got ${JSON.stringify(outsideSocket)}, not a 404`);
 }
 // A tree with no packages links nothing.
-const empty = process.env.TBHB_SMOKE_EMPTY_TREE === "1";
-if (existsSync(join(nodeModules, ".tbhb-storybook-links")) === empty) {
+const empty = process.env.AFAKT_SMOKE_EMPTY_TREE === "1";
+if (existsSync(join(nodeModules, ".afakt-storybook-links")) === empty) {
   failures.push(
     empty
       ? `server: ${linked} was made for a tree with no packages`
@@ -378,7 +378,7 @@ if (existsSync(join(nodeModules, ".tbhb-storybook-links")) === empty) {
 }
 // The generated config lives outside the workspace.
 const pkg = dirname(dirname(files.find((file) => file.endsWith(".storybook/main.ts"))));
-if (existsSync(join(workspace, pkg, ".tbhb-storybook"))) {
+if (existsSync(join(workspace, pkg, ".afakt-storybook"))) {
   failures.push("server: the generated config landed in the workspace");
 }
 

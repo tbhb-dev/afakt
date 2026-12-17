@@ -20,14 +20,14 @@ want='' ran=''
 
 # Match the local rules modules in MODULE.bazel. Use the same scope and
 # exclusions for discovery and the fallback pattern file.
-patterns=(//... @tbhb_rules//...
-  @tbhb_rules_astro//... @tbhb_rules_cloudflare//... @tbhb_rules_d2//... @tbhb_rules_go//...
-  @tbhb_rules_playwright//... @tbhb_rules_python//... @tbhb_rules_storybook//...
-  @tbhb_rules_structurizr//...
-  @tbhb_rules_tokens//...
-  @tbhb_rules_typescript//...)
-excluded=(@tbhb_rules//tools:mutmut_test @tbhb_rules_go//tests/self:gomutants_test
-  @tbhb_rules_python//private:mutmut_test)
+patterns=(//... @afakt_rules//...
+  @afakt_rules_astro//... @afakt_rules_cloudflare//... @afakt_rules_d2//... @afakt_rules_go//...
+  @afakt_rules_playwright//... @afakt_rules_python//... @afakt_rules_storybook//...
+  @afakt_rules_structurizr//...
+  @afakt_rules_tokens//...
+  @afakt_rules_typescript//...)
+excluded=(@afakt_rules//tools:mutmut_test @afakt_rules_go//tests/self:gomutants_test
+  @afakt_rules_python//private:mutmut_test)
 
 # die MESSAGE: fail the step, for a checkout the script can't verify or
 # restore, or bazel-opts it can't split.
@@ -226,7 +226,7 @@ PY
   BUILD | BUILD.* | *.BUILD | *.bazel | *.bzl | *.sky | *.star)
     # The root buildifier excludes rules, which has its own scan.
     if [[ $path == rules/* ]]; then
-      add_workspace_check @tbhb_rules//:buildifier_test
+      add_workspace_check @afakt_rules//:buildifier_test
     else
       add_workspace_check //:buildifier_test
     fi
@@ -234,17 +234,17 @@ PY
   esac
   case $path in
   rules/*.sh | rules/*.sh.tpl | rules/*.yml)
-    add_workspace_check @tbhb_rules//repo/tests:mktemp_test
+    add_workspace_check @afakt_rules//repo/tests:mktemp_test
     ;;
   esac
   # Markdown links can point to any tracked file or directory in rules.
   if [[ $path == rules/* && (${meta: -1} != M || $path == *.md || $path == rules/.markdown-links.toml) ]]; then
-    add_workspace_check @tbhb_rules//repo/tests:markdown_links_test
+    add_workspace_check @afakt_rules//repo/tests:markdown_links_test
   fi
   case $path in
   rules/.gitleaks*.toml | rules/*/.gitleaks*.toml | rules/lint/gitleaks/* | \
     rules/pins/extensions.bzl | LICENSES/MIT.txt)
-    add_workspace_check @tbhb_rules//lint/tests:gitleaks_configs_test
+    add_workspace_check @afakt_rules//lint/tests:gitleaks_configs_test
     ;;
   esac
 done <"$changed"

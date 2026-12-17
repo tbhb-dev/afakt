@@ -53,13 +53,13 @@ query_candidates() {
       return 6
     fi
     if [[ $suite == *':manual_test'* ]]; then
-      echo @tbhb_rules_d2//private:manual_test
+      echo @afakt_rules_d2//private:manual_test
     fi
     return 0
   fi
   if [[ $FAKE_QUERY != only_new ]]; then
-    printf '%s\n' //go:{cmd,manual}_test @tbhb_rules_d2//private:inputs_test \
-      @tbhb_rules_structurizr//private:{d2,manual}_test //diagrams:integration_test
+    printf '%s\n' //go:{cmd,manual}_test @afakt_rules_d2//private:inputs_test \
+      @afakt_rules_structurizr//private:{d2,manual}_test //diagrams:integration_test
   fi
   if [[ -z $batch || ( $FAKE_QUERY != added && $FAKE_QUERY != only_new ) ]]; then
     echo //go:lib_test
@@ -83,7 +83,7 @@ if [[ ${0##*/} == bazelisk ]]; then
       for label in $labels; do
         case $label in
           //:*) echo "@@$label" ;;
-          @tbhb_rules//*) echo "@@tbhb_rules+//${label#*//}" ;;
+          @afakt_rules//*) echo "@@afakt_rules+//${label#*//}" ;;
           *) exit 9 ;;
         esac
       done
@@ -153,9 +153,9 @@ case $FAKE in
     ;;
   near_manual) [[ $* != *//go:near_manual_test* ]] || echo //go:near_manual_test ;;
   rules)
-    printf '%s\n' '@@tbhb_rules+//:buildifier_test' '@@tbhb_rules_d2+//private:inputs_test' \
-      '@@tbhb_rules_structurizr+//private:d2_test' //diagrams:integration_test ;;
-  rules_tagged) echo '@@tbhb_rules_structurizr+//private:manual_test' ;;
+    printf '%s\n' '@@afakt_rules+//:buildifier_test' '@@afakt_rules_d2+//private:inputs_test' \
+      '@@afakt_rules_structurizr+//private:d2_test' //diagrams:integration_test ;;
+  rules_tagged) echo '@@afakt_rules_structurizr+//private:manual_test' ;;
   space) printf '//a:with space\n//b:t\n' ;;
   cmd) echo //go:cmd_test ;;
   tool_pin)
@@ -208,20 +208,20 @@ export GITHUB_ENV=$scratch/github-env GITHUB_PATH=$scratch/github-path GITHUB_ST
 fallback=$(
   cat <<'PATTERNS'
 //...
-@tbhb_rules//...
-@tbhb_rules_astro//...
-@tbhb_rules_cloudflare//...
-@tbhb_rules_d2//...
-@tbhb_rules_go//...
-@tbhb_rules_playwright//...
-@tbhb_rules_python//...
-@tbhb_rules_storybook//...
-@tbhb_rules_structurizr//...
-@tbhb_rules_tokens//...
-@tbhb_rules_typescript//...
--@tbhb_rules//tools:mutmut_test
--@tbhb_rules_go//tests/self:gomutants_test
--@tbhb_rules_python//private:mutmut_test
+@afakt_rules//...
+@afakt_rules_astro//...
+@afakt_rules_cloudflare//...
+@afakt_rules_d2//...
+@afakt_rules_go//...
+@afakt_rules_playwright//...
+@afakt_rules_python//...
+@afakt_rules_storybook//...
+@afakt_rules_structurizr//...
+@afakt_rules_tokens//...
+@afakt_rules_typescript//...
+-@afakt_rules//tools:mutmut_test
+-@afakt_rules_go//tests/self:gomutants_test
+-@afakt_rules_python//private:mutmut_test
 PATTERNS
 )
 
@@ -386,7 +386,7 @@ grep -Fq -- 'set("//:gazelle_test" "//:gitleaks_history_test" "//go:cmd_test" "/
 while IFS= read -r pattern; do
   grep -Fq -- "${pattern#-}" "$QUERY_LOG" || fail "candidate query missed $pattern"
 done <<<"$fallback"
-grep -Fq -- 'except set(@tbhb_rules//tools:mutmut_test @tbhb_rules_go//tests/self:gomutants_test @tbhb_rules_python//private:mutmut_test)' \
+grep -Fq -- 'except set(@afakt_rules//tools:mutmut_test @afakt_rules_go//tests/self:gomutants_test @afakt_rules_python//private:mutmut_test)' \
   "$QUERY_LOG" || fail 'candidate query did not exclude mutation tests before hashing'
 
 FAKE_QUERY=chunks FAKE=chunks run 'chunked candidate tests' pull_request "$docs_head" false 902
@@ -493,10 +493,10 @@ git checkout -q "$base"
 rules_head=$(commit rules/diagrams/d2/private/BUILD.bazel rules/diagrams/d2/private/inputs.txt)
 for event in pull_request merge_group; do
   FAKE=rules run "rules dependents on $event" "$event" "$rules_head" false 7
-  [[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//diagrams:integration_test\n@@tbhb_rules+//:buildifier_test\n@@tbhb_rules+//repo/tests:markdown_links_test\n@@tbhb_rules_d2+//private:inputs_test\n@@tbhb_rules_structurizr+//private:d2_test' ]] ||
+  [[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n//diagrams:integration_test\n@@afakt_rules+//:buildifier_test\n@@afakt_rules+//repo/tests:markdown_links_test\n@@afakt_rules_d2+//private:inputs_test\n@@afakt_rules_structurizr+//private:d2_test' ]] ||
     fail 'rules dependents: targets output'
   diff -u <(printf '%s\n' "$targets") "$file" || fail 'rules dependents: pattern file'
-  grep -Fq -- '@tbhb_rules_d2//private:inputs_test' "$ARGS_LOG" || fail 'rules candidates were not hashed'
+  grep -Fq -- '@afakt_rules_d2//private:inputs_test' "$ARGS_LOG" || fail 'rules candidates were not hashed'
 done
 FAKE=rules_tagged run 'manual rules test' merge_group "$rules_head"
 [[ $reason == *'tagged manual'* ]] || fail 'manual rules test: wrong reason'
@@ -550,7 +550,7 @@ for check in 'repo/tests:mktemp_test|rules/go/tools/install.sh.tpl' \
   check_base=$(commit "$path")
   check_head=$(commit "$path")
   BASE_SHA=$check_base FAKE=none run "$path content edit" pull_request "$check_head" false 3
-  [[ $targets == "//:gazelle_test"$'\n//:gitleaks_history_test\n'"@@tbhb_rules+//$label" ]] || fail "$path: missing $label"
+  [[ $targets == "//:gazelle_test"$'\n//:gitleaks_history_test\n'"@@afakt_rules+//$label" ]] || fail "$path: missing $label"
 done
 
 git checkout -q "$base"
@@ -558,7 +558,7 @@ link_target=$(commit rules/go/target.txt)
 git rm -q rules/go/target.txt
 link_target_deleted=$(commit)
 BASE_SHA=$link_target FAKE=none run 'Markdown link target removed' pull_request "$link_target_deleted" false 3
-[[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n@@tbhb_rules+//repo/tests:markdown_links_test' ]] || fail 'link target removed: wrong tests'
+[[ $targets == $'//:gazelle_test\n//:gitleaks_history_test\n@@afakt_rules+//repo/tests:markdown_links_test' ]] || fail 'link target removed: wrong tests'
 
 git checkout -q "$base"
 ln -s README.md link

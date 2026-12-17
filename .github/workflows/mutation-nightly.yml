@@ -27,8 +27,8 @@ jobs:
         run: |
           timeout -k 30s 80m bazel test --config=ci --nocache_test_results --keep_going \
             --disk_cache= --remote_cache= \
-            --@tbhb_rules_python//:mutmut_max_children=2 \
-            @tbhb_rules//tools:mutmut_test \
-            @tbhb_rules_python//private:mutmut_test \
-            @tbhb_rules_go//tests/self:gomutants_test \
-            @tbhb_rules_go//tests/siblings:gomutants_test
+            --@afakt_rules_python//:mutmut_max_children=2 \
+            @afakt_rules//tools:mutmut_test \
+            @afakt_rules_python//private:mutmut_test \
+            @afakt_rules_go//tests/self:gomutants_test \
+            @afakt_rules_go//tests/siblings:gomutants_test

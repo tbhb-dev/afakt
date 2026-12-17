@@ -37,7 +37,7 @@ starts with `fixup!`, `squash!` or `amend!`, carries a WIP marker, or is a bare
 generic word such as `fix` or `address review`.""",
     attrs = SHELL_ATTRS | {
         "git": attr.label(
-            default = "@tbhb_rules_git//:git",
+            default = "@afakt_rules_git//:git",
             executable = True,
             cfg = "target",
             allow_files = True,
@@ -61,7 +61,7 @@ def commit_messages(name, **kwargs):
     python_tool(
         name = name + ".subjects",
         main = Label(":commit_messages/check_subject.py"),
-        python_env = Label("@tbhb_rules_python_runtime//:env"),
+        python_env = Label("@afakt_rules_python_runtime//:env"),
         tags = ["manual"],
         visibility = ["//visibility:private"],
     )

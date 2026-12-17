@@ -8,29 +8,29 @@ Terrazzo, and Radix Colors scales as DTCG token files.
 Terrazzo, Radix Colors and colorjs.io are pinned here; a consumer needs no
 npm packages of its own.
 
-Consumers load only `@tbhb_rules_tokens//:defs.bzl`.
+Consumers load only `@afakt_rules_tokens//:defs.bzl`.
 """
 
 module(
-    name = "tbhb_rules_tokens",
+    name = "afakt_rules_tokens",
     version = "0.0.0",
     bazel_compatibility = [">=9.0.0"],
 )
 
-bazel_dep(name = "tbhb_rules")
+bazel_dep(name = "afakt_rules")
 
-# The released module resolves tbhb_rules from the registry; inside this
+# The released module resolves afakt_rules from the registry; inside this
 # repository it is the enclosing module.
 local_path_override(
-    module_name = "tbhb_rules",
+    module_name = "afakt_rules",
     path = "..",
 )
 
-# biome_test, for this module's own JavaScript, and the pnpm audit. Released with tbhb_rules;
+# biome_test, for this module's own JavaScript, and the pnpm audit. Released with afakt_rules;
 # inside this repository it is the sibling module.
-bazel_dep(name = "tbhb_rules_typescript")
+bazel_dep(name = "afakt_rules_typescript")
 local_path_override(
-    module_name = "tbhb_rules_typescript",
+    module_name = "afakt_rules_typescript",
     path = "../typescript",
 )
 
@@ -42,11 +42,11 @@ bazel_dep(name = "bazel_lib", version = "3.7.0")
 # Terrazzo, Radix Colors and colorjs.io, installed by rules_js from this
 # module's pnpm lock under a private hub, so a consumer's own npm hubs never
 # meet them. Every package is pinned by integrity hash and no lifecycle
-# script runs. Like tbhb_rules, this module registers no Node toolchain; the
+# script runs. Like afakt_rules, this module registers no Node toolchain; the
 # root module controls it.
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
-    name = "tbhb_rules_tokens_npm",
+    name = "afakt_rules_tokens_npm",
     data = [
         "//:package.json",
         "//:pnpm-workspace.yaml",
@@ -54,7 +54,7 @@ npm.npm_translate_lock(
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//:pnpm-lock.yaml",
 )
-use_repo(npm, "tbhb_rules_tokens_npm")
+use_repo(npm, "afakt_rules_tokens_npm")
 
 # Dev dependencies: this module's own tests.
 bazel_dep(name = "buildifier_prebuilt", version = "10.1.0", dev_dependency = True)

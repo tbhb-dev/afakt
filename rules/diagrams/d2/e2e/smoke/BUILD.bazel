@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@tbhb_rules//format:defs.bzl", "format_test")
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
-load("@tbhb_rules//testing:defs.bzl", "expect_failure_test")
+load("@afakt_rules//format:defs.bzl", "format_test")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 
 repo_files()
 
 format_test(
     name = "format_test",
     srcs = [":repo_files"],
-    formatters = ["@tbhb_rules//format:buildifier"],
+    formatters = ["@afakt_rules//format:buildifier"],
 )
 
 # A SHA-256 in a message. Only a comparison that ran prints one; one that

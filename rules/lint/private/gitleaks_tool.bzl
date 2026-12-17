@@ -40,7 +40,7 @@ gitleaks_tool = rule(
     doc = "gitleaks with the module base, local policy, and optional private config.",
     attrs = SHELL_ATTRS | {
         "gitleaks": attr.label(
-            default = "@tbhb_rules_gitleaks//:gitleaks",
+            default = "@afakt_rules_gitleaks//:gitleaks",
             executable = True,
             cfg = "target",
             allow_files = True,

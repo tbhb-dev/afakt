@@ -3,9 +3,9 @@
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@tbhb_rules//format:defs.bzl", "format", "format_test")
+load("@afakt_rules//format:defs.bzl", "format", "format_test")
 load(
-    "@tbhb_rules//lint:defs.bzl",
+    "@afakt_rules//lint:defs.bzl",
     "editorconfig_checker_test",
     "gitleaks_test",
     "rumdl_test",
@@ -14,7 +14,7 @@ load(
     "shfmt_test",
     "tombi_test",
 )
-load("@tbhb_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("//private:formatter_include.bzl", "formatter_include")
 
 repo_files(
@@ -49,7 +49,7 @@ LINT_CONFIGS = [
     diff_test(
         name = "config_matches_parent_" + config.lstrip(".").replace(".", "_").replace("-", "_"),
         file1 = config,
-        file2 = "@tbhb_rules//:" + config,
+        file2 = "@afakt_rules//:" + config,
     )
     for config in LINT_CONFIGS
 ]
@@ -92,16 +92,16 @@ editorconfig_checker_test(
 formatter_include(
     name = "shfmt_templates",
     include = ["*.sh.tpl"],
-    formatter = "@tbhb_rules//format:shfmt",
+    formatter = "@afakt_rules//format:shfmt",
 )
 
 FORMATTERS = [
     ":shfmt_templates",
-    "@tbhb_rules//format:buildifier",
-    "@tbhb_rules//format:rumdl",
-    "@tbhb_rules//format:ryl",
-    "@tbhb_rules//format:shfmt",
-    "@tbhb_rules//format:tombi",
+    "@afakt_rules//format:buildifier",
+    "@afakt_rules//format:rumdl",
+    "@afakt_rules//format:ryl",
+    "@afakt_rules//format:shfmt",
+    "@afakt_rules//format:tombi",
 ]
 
 format(

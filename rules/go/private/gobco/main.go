@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Command gobco runs gobco, the Go condition-coverage tool, over one unit, a
-// Go package, for tbhb_rules' gobco_test.
+// Go package, for afakt_rules' gobco_test.
 //
 // It copies the unit's module files into a scratch tree and runs gobco there
 // with the SDK's go, offline. It leaves out of the copy the package's own

@@ -14,7 +14,7 @@ common --repo_env=DO_NOT_TRACK=1
 # following them into the output base.
 common --symlink_prefix=.bazel-
 
-# This module consumes tbhb_rules from the repository root through
+# This module consumes afakt_rules from the repository root through
 # local_path_override, so its lockfile would churn with every change there;
 # it is not committed.
 common --lockfile_mode=off

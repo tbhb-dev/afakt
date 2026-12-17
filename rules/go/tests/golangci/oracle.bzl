@@ -10,12 +10,12 @@ modules come from a go_mod_proxy directory instead of vendor/).
 Its report has the aspect's format, and a test made by
 `golangci_lint_parity_test_factory` compares the two.
 
-Test infrastructure of tbhb_rules_go, loaded by its e2e smoke module too;
+Test infrastructure of afakt_rules_go, loaded by its e2e smoke module too;
 not public API.
 """
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@tbhb_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load("//:defs.bzl", "GolangciLintInfo")
 load("//private:go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
 load("//private:golangci_lint.bzl", "action_binary", "write_report_manifest")
@@ -74,7 +74,7 @@ golangci_lint_oracle = rule(
         "proxy": attr.label(allow_files = True, doc = "A go_mod_proxy repository's `:proxy`, for a module with dependencies and no vendor/."),
         "srcs": attr.label_list(aspects = [go_srcs_aspect], doc = "Go targets whose sources make up the module."),
         "_golangci_lint": attr.label(
-            default = Label("@tbhb_rules_golangci_lint//:golangci-lint"),
+            default = Label("@afakt_rules_golangci_lint//:golangci-lint"),
             executable = True,
             allow_files = True,
             cfg = "exec",

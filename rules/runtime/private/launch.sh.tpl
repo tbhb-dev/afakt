@@ -47,9 +47,9 @@ else
 fi
 
 interpreter="$base/@@INTERPRETER@@"
-export TBHB_PYTHON_SITE_PACKAGES="$base/@@SITE_PACKAGES@@"
-export TBHB_PYTHON_BIN="$base/@@BIN@@"
-export TBHB_PYTHON_UV="$base/@@UV@@"
+export AFAKT_PYTHON_SITE_PACKAGES="$base/@@SITE_PACKAGES@@"
+export AFAKT_PYTHON_BIN="$base/@@BIN@@"
+export AFAKT_PYTHON_UV="$base/@@UV@@"
 
 # Workspace members' source roots, relative to the tree root (the current
 # directory), so a test sees the copy and the formatter the workspace.
@@ -73,8 +73,8 @@ else
   trap 'rm -rf "$shims"' EXIT
   ln -s "$interpreter" "$shims/python"
   ln -s "$interpreter" "$shims/python3"
-  ln -s "$TBHB_PYTHON_UV" "$shims/uv"
-  export PATH="$shims:$TBHB_PYTHON_BIN:$PATH"
+  ln -s "$AFAKT_PYTHON_UV" "$shims/uv"
+  export PATH="$shims:$AFAKT_PYTHON_BIN:$PATH"
 fi
 # A `uv run` inside the tool (a git hook, a script) runs the pinned uv
 # (shimmed above) with this interpreter and its packages rather than

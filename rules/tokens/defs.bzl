@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Public API of tbhb_rules_tokens."""
+"""Public API of afakt_rules_tokens."""
 
 load(
     "//private:tokens.bzl",

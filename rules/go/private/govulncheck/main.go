@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Command govulncheck runs govulncheck, the Go vulnerability scanner, over a
-// module, for tbhb_rules' govulncheck_test.
+// module, for afakt_rules' govulncheck_test.
 //
 // It copies the module's files into a scratch tree and scans it there in
 // source mode with the SDK's go, with modules from an offline proxy. Only
