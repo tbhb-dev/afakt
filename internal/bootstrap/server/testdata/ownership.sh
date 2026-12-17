@@ -5,7 +5,7 @@
 # containing the signed sibling, base assets, OCI fixture and its digest file.
 set -euo pipefail
 vm=${AFAKT_VM_ASSETS:?}
-test ! -e "$vm/db" && test ! -e "$vm/run" || exit 1
+test ! -e "$vm/run" || exit 1
 cd internal
 # Inject only in the test copy. Fail if a crash boundary moves.
 cut_at() {
@@ -50,6 +50,5 @@ for cut in queued admitted placing placed saved linked requested provision locke
   CUT="$cut" "$vm/probe" -test.run '^TestCrash$' || status=$?
   test "$status" = 137
   "$vm/probe" -test.run '^TestCrash$'
-  mv "$vm/db" "$vm/$cut.db"
   mv "$vm/run" "$vm/$cut.run"
 done

@@ -12,6 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/llm"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
@@ -55,12 +56,10 @@ func placeOwner(t *testing.T, first *activities.Agents, launch execution.AgentLa
 }
 
 func TestOwnershipRestart(t *testing.T) {
-	t.Parallel()
+	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
 	ctx := t.Context()
-	store, err := sqlite.Open(ctx, ":memory:")
+	store, err := openStore(ctx)
 	requireOK(t, err)
-
-	defer func() { _ = store.Close() }()
 
 	first := ownerWorker(store)
 	launch := queueOwner(t, first, "first")
@@ -68,7 +67,24 @@ func TestOwnershipRestart(t *testing.T) {
 	launch, err = first.ProvisionWorkload(ctx, launch.ID)
 	requireOK(t, err)
 
+	requireOK(t, store.Close())
+	store, err = openStore(ctx)
+	requireOK(t, err)
+
+	defer func() { _ = store.Close() }()
+
 	second := ownerWorker(store)
+
+	var spec workload.WorkloadSpec
+
+	spec.Labels = map[string]string{"afakt.workload": launch.WorkloadID}
+	requireOK(t, activities.OpenWorkload(ctx, second, spec, ""))
+
+	spec.Labels["afakt.workload"] = "unknown"
+	if activities.OpenWorkload(ctx, second, spec, "") == nil {
+		t.Fatal("adopted an unmatched supervisor")
+	}
+
 	other := queueOwner(t, second, "second")
 	ok, err := second.PlaceLaunch(ctx, other.ID)
 	requireOK(t, err)
@@ -88,9 +104,9 @@ func TestOwnershipRestart(t *testing.T) {
 		t.Error("work key lost")
 	}
 
-	_, err = first.Cleanup(ctx, launch.ID, execution.Succeeded, "")
+	_, err = second.Cleanup(ctx, launch.ID, execution.Succeeded, "")
 	requireOK(t, err)
-	requireOK(t, first.ReleaseWorkload(ctx, launch.WorkloadID))
+	requireOK(t, second.ReleaseWorkload(ctx, launch.WorkloadID))
 	placeOwner(t, second, other)
 }
 

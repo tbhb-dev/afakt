@@ -26,25 +26,12 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 		return nil
 	}
 
-	if !filepath.IsAbs(assets) {
-		return fmt.Errorf("AFAKT_VM_ASSETS: %w", os.ErrInvalid)
-	}
-
 	exe, err := os.Executable()
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	const dirMode = 0o700
-
 	state := filepath.Join(assets, "run")
-
-	//nolint:gosec // Absolute path selected by the operator.
-	err = os.MkdirAll(state, dirMode)
-	if err != nil {
-		return errors.Join(err)
-	}
-
 	provider := vmprovider.Provider{
 		Binary: filepath.Join(filepath.Dir(exe), "afakt-workload"),
 		Assets: assets,

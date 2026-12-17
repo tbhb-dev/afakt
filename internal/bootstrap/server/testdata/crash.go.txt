@@ -9,7 +9,6 @@ import (
 	"syscall"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
@@ -19,7 +18,7 @@ func TestCrash(t *testing.T) {
 	ctx := t.Context()
 	root := os.Getenv("AFAKT_VM_ASSETS") + "/"
 	read := func(name string) string { v, e := os.ReadFile(root + name); requireOK(t, e); return string(v) }
-	db, e := sqlite.Open(ctx, root+"db")
+	db, e := openStore(ctx)
 	requireOK(t, e)
 	defer db.Close()
 	a := &activities.Agents{Store: db}
