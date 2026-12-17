@@ -64,6 +64,33 @@ jobs:
           timeout -k 30s 80m bazel test --config=ci --test_summary=short
           --build_event_json_file="$RUNNER_TEMP/tests.json" //...
 
+      - name: Run store contracts on Postgres 18
+        env:
+          BASE_SHA: >-
+            ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          TARGETS: ${{ steps.affected.outputs.file }}
+        run: |
+          target=//internal/adapter/outbound/store/postgres:postgres_test
+          if git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
+            "internal/domain/port/*store.go" .github/workflows/ci.yml .github/actions &&
+            ! { [[ -n "$TARGETS" ]] && grep -Fxq "$target" "$TARGETS"; }; then
+            exit 0
+          fi
+
+          db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust \
+            postgres:18@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1)
+          trap 'docker stop "$db"' EXIT
+          for _ in {1..30}; do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres; then
+              break
+            fi
+            sleep 1
+          done
+          port=$(docker port "$db" 5432/tcp)
+          export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=${port##*:} user=postgres sslmode=disable"
+          bazel test --config=ci --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
+            --nocache_test_results --test_arg=-test.v --test_output=all "$target"
+
       - name: Report the 20 slowest tests
         if: success() && steps.affected.outputs.count != '0'
         run: |
