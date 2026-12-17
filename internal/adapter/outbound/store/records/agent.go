@@ -5,9 +5,11 @@ package records
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/llm"
@@ -17,10 +19,15 @@ import (
 // ErrConflict means the record changed during the write.
 var ErrConflict = errors.New("agent record changed")
 
-func (s Store) read(ctx context.Context, id, kind string, value any) (string, error) {
+func (s Store) read(ctx context.Context, recordID, kind string, value any) (string, error) {
 	var body string
 
-	err := s.db.QueryRowContext(ctx, "SELECT body FROM agent_records WHERE id=$1 AND kind=$2", id, kind).
+	query := s.db.QueryRowContext
+	if s.tx != nil {
+		query = s.tx.QueryRowContext
+	}
+
+	err := query(ctx, "SELECT body FROM agent_records WHERE id=$1 AND kind=$2", recordID, kind).
 		Scan(&body)
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", kind, err)
@@ -108,12 +115,31 @@ func save[T any](
 }
 
 func (s Store) write(ctx context.Context, event port.Change, previous string) error {
+	if s.tx != nil {
+		return writeChange(ctx, s.tx, event, previous)
+	}
+
 	transaction, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin write: %w", err)
 	}
+
 	defer func() { _ = transaction.Rollback() }()
 
+	err = writeChange(ctx, transaction, event, previous)
+	if err != nil {
+		return err
+	}
+
+	return errors.Join(transaction.Commit())
+}
+
+func writeChange(
+	ctx context.Context,
+	transaction *sql.Tx,
+	event port.Change,
+	previous string,
+) error {
 	const (
 		insert = "INSERT INTO agent_records (id,kind,project,body) VALUES ($1,$2,$3,$4)"
 		update = "UPDATE agent_records SET body=$4 WHERE id=$1 AND kind=$2 AND project=$3 AND body=$5"
@@ -154,11 +180,6 @@ func (s Store) write(ctx context.Context, event port.Change, previous string) er
 	)
 	if err != nil {
 		return fmt.Errorf("enqueue change: %w", err)
-	}
-
-	err = transaction.Commit()
-	if err != nil {
-		return fmt.Errorf("commit change: %w", err)
 	}
 
 	return nil
@@ -226,7 +247,7 @@ func (s Store) SaveWorkload(
 ) (execution.Workload, error) {
 	value.Type = execution.Agent
 
-	err := save(ctx, s, "wl", &value.ID, &value.Project, &value, nil)
+	err := save(ctx, s, "wl", &value.ID, &value.Project, &value, checkWorkload)
 
 	return value, err
 }
@@ -269,4 +290,98 @@ func keepBlock(old llm.CredentialProfile, value *llm.CredentialProfile) error {
 	}
 
 	return nil
+}
+
+func checkWorkload(old execution.Workload, next *execution.Workload) error {
+	if old.Released || next.Generation < old.Generation || next.Generation > old.Generation+1 {
+		return ErrConflict
+	}
+
+	if next.Releasing && old.Workspace.Busy {
+		return ErrConflict
+	}
+
+	if old.Releasing && (!next.Releasing || next.Workspace.Busy) {
+		return ErrConflict
+	}
+
+	return checkChain(old, *next)
+}
+
+func checkChain(old, next execution.Workload) error {
+	if slices.Equal(old.LaunchIDs, next.LaunchIDs) {
+		return nil
+	}
+
+	if old.Workspace.Busy || old.Releasing || !next.Workspace.Busy ||
+		len(next.LaunchIDs) != len(old.LaunchIDs)+1 ||
+		!slices.Equal(old.LaunchIDs, next.LaunchIDs[:len(old.LaunchIDs)]) {
+		return ErrConflict
+	}
+
+	return nil
+}
+
+// WithOwnership serializes decisions across worker processes, including reads
+// of absent reservations. A serialization failure leaves no partial outbox.
+func (s Store) WithOwnership(ctx context.Context, change func(port.Ownership) error) error {
+	transaction, err := s.db.BeginTx(
+		ctx,
+		&sql.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: false},
+	)
+	if err != nil {
+		return fmt.Errorf("begin ownership: %w", err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+
+	s.tx = transaction
+
+	var snapshot port.Ownership
+
+	snapshot.Store = s
+
+	snapshot.Launches, err = inventory[execution.AgentLaunch](ctx, transaction, "al")
+	if err == nil {
+		snapshot.Workloads, err = inventory[execution.Workload](ctx, transaction, "wl")
+	}
+
+	if err == nil {
+		err = change(snapshot)
+	}
+
+	if err == nil {
+		err = transaction.Commit()
+	}
+
+	return errors.Join(err)
+}
+
+func inventory[T any](ctx context.Context, tx *sql.Tx, kind string) ([]T, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT body FROM agent_records WHERE kind=$1", kind)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var values []T
+
+	for rows.Next() {
+		var (
+			data  string
+			value T
+		)
+
+		err = rows.Scan(&data)
+		if err == nil {
+			err = json.Unmarshal([]byte(data), &value)
+		}
+
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+
+		values = append(values, value)
+	}
+
+	return values, errors.Join(rows.Err())
 }

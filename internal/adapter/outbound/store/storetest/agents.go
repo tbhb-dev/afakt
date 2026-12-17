@@ -84,6 +84,7 @@ func workloadRoundTrip(
 	ctx := t.Context()
 	workload, err := store.SaveWorkload(ctx, execution.Workload{
 		ID: "", Project: "", Type: "",
+		Generation: 0, Releasing: false, Released: false,
 		LaunchIDs: []string{launch.ID, next.ID},
 		Workspace: execution.WorkspaceStatus{
 			Repository: launch.Spec.Repository,

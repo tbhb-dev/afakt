@@ -25,6 +25,7 @@ type Limits struct {
 // Session owns one generation. A replacement gets a new Session.
 type Session struct {
 	mu                 sync.Mutex
+	owner              workload.Owner
 	lease              workload.Lease
 	store              port.LeaseStore
 	guest              port.Guest
@@ -57,6 +58,7 @@ func Create(
 	life, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
 	session := &Session{
+		owner:       spec.Owner,
 		mu:          sync.Mutex{},
 		guest:       nil,
 		timer:       nil,
@@ -105,6 +107,9 @@ func Create(
 
 	return session, nil
 }
+
+// Owner returns the immutable launch fence bound at creation.
+func (s *Session) Owner() workload.Owner { return s.owner }
 
 // Wait blocks until cleanup completes, including automatic expiry.
 func (s *Session) Wait() error {
