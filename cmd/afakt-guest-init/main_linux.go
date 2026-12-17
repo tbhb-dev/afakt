@@ -3,4 +3,6 @@
 
 package main
 
-func main() {}
+import "go.tbhb.dev/afakt/internal/guest/pid1"
+
+func main() { pid1.Main() }
