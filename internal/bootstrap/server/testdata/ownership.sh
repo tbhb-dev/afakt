@@ -19,6 +19,8 @@ for package in ("os", "syscall"):
     if f'"{package}"' not in src:
         src = src.replace("import (", f'import (\n"{package}"', 1)
 kill = f'if os.Getenv("CUT")=="{name}" {{ syscall.Kill(os.Getpid(),syscall.SIGKILL); select{{}} }}'
+if name == "spawn":
+    kill = 'os.WriteFile(os.Getenv("AFAKT_VM_ASSETS")+"/child",[]byte(strconv.Itoa(cmd.Process.Pid)),0600)\n' + kill
 parts = [anchor, kill] if side == "after" else [kill, anchor]
 p.write_text(src.replace(anchor, "\n".join(parts)))
 PY
@@ -26,10 +28,10 @@ PY
 a=workflow/activities/agent.go
 l=app/workload/lease.go
 p=adapter/outbound/vmprovider/provider_darwin.go
-cut_at "$a" queued 'a.requests[requestID] = launch.ID' before
-cut_at "$a" placing 'a.slot = launchID' before
+cut_at "$a" queued 'launch, err = queue(ctx, snapshot, requestID)' after
+cut_at "$a" placing 'return placed && err == nil, errors.Join(err)' before
 cut_at "$a" saved 'launch.WorkloadID = workload.ID' after
-cut_at "$a" linked 'if a.session(launch.WorkloadID) != nil {' before
+cut_at "$a" linked 'if session != nil && session.Owner().LaunchID == launchID {' before
 cut_at "$l" requested 'err = session.transition(ctx, workload.Provision)' before
 cut_at "$l" provision 'err = session.boot(ctx, provider, spec)' before
 cut_at "$p" locked 'err := os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)' before
@@ -43,6 +45,7 @@ cp bootstrap/server/testdata/crash.go.txt bootstrap/server/crash_test.go
 go test -c -o "$vm/probe" ./bootstrap/server
 for cut in queued admitted placing placed saved linked requested provision locked spec spawn started healthy booted bound ack ended; do
   echo "$cut"
+  : >"$vm/child"
   status=0
   CUT="$cut" "$vm/probe" -test.run '^TestCrash$' || status=$?
   test "$status" = 137

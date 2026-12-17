@@ -10,8 +10,16 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
+// Ownership is a serializable snapshot. Writes through Store commit together.
+type Ownership struct {
+	Store     AgentStore
+	Launches  []execution.AgentLaunch
+	Workloads []execution.Workload
+}
+
 // AgentStore saves new records with an empty ID and updates existing records by ID.
 type AgentStore interface {
+	WithOwnership(ctx context.Context, change func(Ownership) error) error
 	SaveRequest(ctx context.Context, value execution.LaunchRequest) (execution.LaunchRequest, error)
 	Request(ctx context.Context, id string) (execution.LaunchRequest, error)
 	SaveLaunch(ctx context.Context, value execution.AgentLaunch) (execution.AgentLaunch, error)

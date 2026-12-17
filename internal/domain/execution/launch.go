@@ -136,9 +136,11 @@ func sessionStep(from, to Phase) bool {
 
 // Workload holds the ordered launch chain for a persistent workspace.
 type Workload struct {
-	ID, Project, Type string
-	LaunchIDs         []string
-	Workspace         WorkspaceStatus
+	ID, Project, Type   string
+	LaunchIDs           []string
+	Generation          uint64
+	Releasing, Released bool
+	Workspace           WorkspaceStatus
 }
 
 // Agent is the workload type for agent launches.

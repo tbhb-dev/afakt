@@ -64,6 +64,8 @@ func TestCrash(t *testing.T) {
 		}
 	}
 	requireOK(t, configureWorkloads(ctx, a))
+	l, e := a.QueueLaunch(ctx, read("request"))
+	requireOK(t, e)
 	var original execution.AgentLaunch
 	for seq := int64(0); ; {
 		change, e := db.Outbox(ctx, seq)
@@ -75,12 +77,16 @@ func TestCrash(t *testing.T) {
 			break
 		}
 	}
-	l, e := a.QueueLaunch(ctx, read("request"))
-	requireOK(t, e)
 	if l.ID != original.ID {
 		t.Error("duplicate admission")
 	}
-	b := queueOwner(t, a, "second")
+	q, e := db.Request(ctx, l.RequestID)
+	requireOK(t, e)
+	q.ID, q.Spec.WorkKey = "", "second"
+	q, e = db.SaveRequest(ctx, q)
+	requireOK(t, e)
+	b, e := a.QueueLaunch(ctx, q.ID)
+	requireOK(t, e)
 	if original.Phase != execution.Ended {
 		if original.Phase != execution.Queued {
 			ok, e := a.PlaceLaunch(ctx, b.ID)
@@ -98,6 +104,13 @@ func TestCrash(t *testing.T) {
 			t.Error("duplicate workload")
 		}
 	}
+	if pid := read("child"); pid != "" {
+		paths, e = filepath.Glob(root + "run/*/pid")
+		requireOK(t, e)
+		if len(paths) != 1 || read(paths[0][len(root):]) != pid {
+			t.Fatal("child replaced")
+		}
+	}
 	for path, info := range before {
 		current, e := os.Stat(path)
 		requireOK(t, e)
@@ -108,7 +121,41 @@ func TestCrash(t *testing.T) {
 	_, e = a.Cleanup(ctx, original.ID, execution.Succeeded, "")
 	requireOK(t, e)
 	placeOwner(t, a, b)
-	requireOK(t, a.ReleaseWorkload(ctx, original.WorkloadID))
+	// Model resume through the store while release holds an old idle read.
+	next := &activities.Agents{Store: db}
+	a.Store = delayedIdle{db, func(w execution.Workload) {
+		requireOK(t, configureWorkloads(ctx, next))
+		w, e = db.Workload(ctx, w.ID)
+		requireOK(t, e)
+		w.LaunchIDs = append(w.LaunchIDs, b.ID)
+		w.Workspace.Busy = true
+		_, e = db.SaveWorkload(ctx, w)
+		requireOK(t, e)
+		b.WorkloadID, b.Phase = w.ID, execution.Provisioning
+		_, e = db.SaveLaunch(ctx, b)
+		requireOK(t, e)
+		_, e = next.ProvisionWorkload(ctx, b.ID)
+		requireOK(t, e)
+	}}
+	if a.ReleaseWorkload(ctx, original.WorkloadID) == nil {
+		t.Fatal("stale release")
+	}
+	_, e = a.Cleanup(ctx, original.ID, execution.Succeeded, "")
+	requireOK(t, e)
+	if next.ReleaseWorkload(ctx, original.WorkloadID) == nil {
+		t.Fatal("busy release")
+	}
+	for path, info := range before {
+		current, e := os.Stat(path)
+		requireOK(t, e)
+		if !os.SameFile(info, current) {
+			t.Error("replaced on resume", path)
+		}
+	}
+	_, e = next.Cleanup(ctx, b.ID, execution.Succeeded, "")
+	requireOK(t, e)
+	requireOK(t, next.ReleaseWorkload(ctx, original.WorkloadID))
+	requireOK(t, next.ReleaseWorkload(ctx, original.WorkloadID))
 	disks, e := filepath.Glob(root + "run/*/work")
 	requireOK(t, e)
 	if len(disks) != 0 {

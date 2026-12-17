@@ -5,6 +5,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
@@ -15,27 +16,39 @@ import (
 )
 
 func ownerWorker(store sqlite.Store) *activities.Agents {
-	return &activities.Agents{Store: store, VMProvider: vmprovidertest.NewProcessVMProvider(), Leases: new(guestFixture)}
+	return &activities.Agents{
+		Store:      store,
+		Commands:   new(guestFixture),
+		VMProvider: vmprovidertest.NewProcessVMProvider(),
+		Leases:     new(guestFixture),
+	}
 }
 
-func queueOwner(t *testing.T, a *activities.Agents, key string) execution.AgentLaunch {
+func queueOwner(t *testing.T, first *activities.Agents, key string) execution.AgentLaunch {
 	t.Helper()
 	ctx := t.Context()
-	profile, err := a.Store.SaveProfile(ctx, llm.CredentialProfile{})
+
+	var profile llm.CredentialProfile
+
+	profile, err := first.Store.SaveProfile(ctx, profile)
 	requireOK(t, err)
+
 	var q execution.LaunchRequest
+
 	q.Spec.Account, q.Spec.WorkKey = profile.ID, key
-	q, err = a.Store.SaveRequest(ctx, q)
+	q, err = first.Store.SaveRequest(ctx, q)
 	requireOK(t, err)
-	l, err := a.QueueLaunch(ctx, q.ID)
+	launch, err := first.QueueLaunch(ctx, q.ID)
 	requireOK(t, err)
-	return l
+
+	return launch
 }
 
-func placeOwner(t *testing.T, a *activities.Agents, l execution.AgentLaunch) {
+func placeOwner(t *testing.T, first *activities.Agents, launch execution.AgentLaunch) {
 	t.Helper()
-	ok, err := a.PlaceLaunch(t.Context(), l.ID)
+	ok, err := first.PlaceLaunch(t.Context(), launch.ID)
 	requireOK(t, err)
+
 	if !ok {
 		t.Fatal("owner lost placement")
 	}
@@ -44,37 +57,46 @@ func placeOwner(t *testing.T, a *activities.Agents, l execution.AgentLaunch) {
 func TestOwnershipRestart(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := sqlite.Open(ctx, ":memory:")
+	store, err := sqlite.Open(ctx, ":memory:")
 	requireOK(t, err)
-	defer func() { _ = db.Close() }()
-	a := ownerWorker(db)
-	l := queueOwner(t, a, "first")
-	placeOwner(t, a, l)
-	l, err = a.ProvisionWorkload(ctx, l.ID)
+
+	defer func() { _ = store.Close() }()
+
+	first := ownerWorker(store)
+	launch := queueOwner(t, first, "first")
+	placeOwner(t, first, launch)
+	launch, err = first.ProvisionWorkload(ctx, launch.ID)
 	requireOK(t, err)
-	b := ownerWorker(db)
-	other := queueOwner(t, b, "second")
-	ok, err := b.PlaceLaunch(ctx, other.ID)
+
+	second := ownerWorker(store)
+	other := queueOwner(t, second, "second")
+	ok, err := second.PlaceLaunch(ctx, other.ID)
 	requireOK(t, err)
+
 	if ok {
 		t.Error("second launch took provisioning slot")
 	}
-	replay, err := b.QueueLaunch(ctx, l.RequestID)
+
+	replay, err := second.QueueLaunch(ctx, launch.RequestID)
 	requireOK(t, err)
-	if replay.ID != l.ID {
+
+	if replay.ID != launch.ID {
 		t.Error("request replay changed launch")
 	}
-	if queueOwner(t, b, "first").Reason != execution.Twin {
+
+	if queueOwner(t, second, "first").Reason != execution.Twin {
 		t.Error("work key lost")
 	}
-	_, err = a.Cleanup(ctx, l.ID, execution.Succeeded, "")
+
+	_, err = first.Cleanup(ctx, launch.ID, execution.Succeeded, "")
 	requireOK(t, err)
-	requireOK(t, a.ReleaseWorkload(ctx, l.WorkloadID))
-	placeOwner(t, b, other)
+	requireOK(t, first.ReleaseWorkload(ctx, launch.WorkloadID))
+	placeOwner(t, second, other)
 }
 
 type delayedIdle struct {
 	sqlite.Store
+
 	resume func(execution.Workload)
 }
 
@@ -83,40 +105,47 @@ func (d delayedIdle) Workload(ctx context.Context, id string) (execution.Workloa
 	if err == nil {
 		d.resume(w)
 	}
-	return w, err
+
+	return w, errors.Join(err)
 }
 
 func TestOwnershipStaleRelease(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	db, err := sqlite.Open(ctx, ":memory:")
+	store, err := sqlite.Open(ctx, ":memory:")
 	requireOK(t, err)
-	defer func() { _ = db.Close() }()
-	a := ownerWorker(db)
-	l := queueOwner(t, a, "first")
-	placeOwner(t, a, l)
-	l, err = a.ProvisionWorkload(ctx, l.ID)
+
+	defer func() { _ = store.Close() }()
+
+	first := ownerWorker(store)
+	launch := queueOwner(t, first, "first")
+	placeOwner(t, first, launch)
+	launch, err = first.ProvisionWorkload(ctx, launch.ID)
 	requireOK(t, err)
-	_, err = a.Cleanup(ctx, l.ID, execution.Succeeded, "")
+	_, err = first.Cleanup(ctx, launch.ID, execution.Succeeded, "")
 	requireOK(t, err)
-	b := ownerWorker(db)
-	next := queueOwner(t, b, "second")
-	placeOwner(t, b, next)
-	a.Store = delayedIdle{db, func(w execution.Workload) {
-		w.LaunchIDs = append(w.LaunchIDs, next.ID)
-		w.Workspace.Busy = true
-		_, err = db.SaveWorkload(ctx, w)
+
+	second := ownerWorker(store)
+	next := queueOwner(t, second, "second")
+	placeOwner(t, second, next)
+
+	first.Store = delayedIdle{store, func(record execution.Workload) {
+		record.LaunchIDs = append(record.LaunchIDs, next.ID)
+		record.Workspace.Busy = true
+		_, err = store.SaveWorkload(ctx, record)
 		requireOK(t, err)
-		next.WorkloadID, next.Phase = w.ID, execution.Provisioning
-		_, err = db.SaveLaunch(ctx, next)
+
+		next.WorkloadID, next.Phase = record.ID, execution.Provisioning
+		_, err = store.SaveLaunch(ctx, next)
 		requireOK(t, err)
-		_, err = b.ProvisionWorkload(ctx, next.ID)
+		_, err = second.ProvisionWorkload(ctx, next.ID)
 		requireOK(t, err)
 	}}
-	if a.ReleaseWorkload(ctx, l.WorkloadID) == nil {
+	if first.ReleaseWorkload(ctx, launch.WorkloadID) == nil {
 		t.Error("stale release accepted after resume")
 	}
-	_, err = b.Cleanup(ctx, next.ID, execution.Succeeded, "")
+
+	_, err = second.Cleanup(ctx, next.ID, execution.Succeeded, "")
 	requireOK(t, err)
-	requireOK(t, b.ReleaseWorkload(ctx, l.WorkloadID))
+	requireOK(t, second.ReleaseWorkload(ctx, launch.WorkloadID))
 }

@@ -61,7 +61,7 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 	}
 
 	for _, spec := range specs {
-		err = activities.OpenWorkload(ctx, agents, spec)
+		err = activities.OpenWorkload(ctx, agents, spec, "")
 		if err != nil {
 			return fmt.Errorf("adopt workload: %w", err)
 		}
