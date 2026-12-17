@@ -39,6 +39,7 @@ npm_link_all_packages(name = "node_modules")
 SOURCES = [
     ":site_files",
     "//design/packages/tokens:tokens.css",
+    "//design/packages/ui/Metro:layout.json",
     ":node_modules",
 ]
 

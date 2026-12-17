@@ -1,0 +1,96 @@
+.evidence {
+  min-width: 0;
+  color: var(--tbhbdev-text);
+  background: var(--tbhbdev-canvas);
+  padding: var(--tbhbdev-space-12);
+  overflow-wrap: anywhere;
+}
+.evidence .viz {
+  min-width: 0;
+}
+.evidence h2 {
+  font: var(--tbhbdev-text-heading-medium);
+}
+.evidence .key,
+.evidence .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-12);
+  align-items: center;
+}
+.evidence .key label {
+  cursor: pointer;
+}
+.evidence .key svg {
+  width: var(--tbhbdev-space-32);
+}
+.evidence .unknown {
+  border: var(--tbhbdev-border-width-rule) dashed var(--tbhbdev-muted);
+  padding: var(--tbhbdev-space-8);
+  color: var(--tbhbdev-muted);
+}
+.evidence .pair {
+  display: grid;
+  gap: var(--tbhbdev-space-16);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tbhbdev-width-lane)), 1fr));
+}
+.evidence .pair > * {
+  width: 100%;
+  min-width: 0;
+  margin-block: 0;
+}
+.evidence :focus-visible {
+  outline: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-focus);
+}
+.evidence .narrow {
+  max-width: var(--tbhbdev-width-lane);
+}
+.evidence .paper {
+  --tbhbdev-panel: var(--tbhbdev-paper);
+  --tbhbdev-canvas: var(--tbhbdev-paper);
+  --tbhbdev-text: var(--tbhbdev-dark);
+  --tbhbdev-muted: var(--tbhbdev-line);
+  color: var(--tbhbdev-text);
+  background: var(--tbhbdev-panel);
+  padding: var(--tbhbdev-space-12);
+}
+.evidence .range path[stroke] {
+  stroke: var(--tbhbdev-muted);
+}
+.evidence .route-count {
+  display: inline-block;
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding-inline: var(--tbhbdev-space-4);
+  font: var(--tbhbdev-text-data-small);
+  color: var(--tbhbdev-muted);
+}
+.evidence .route-count[data-active='true'] {
+  color: var(--tbhbdev-text);
+  font-weight: var(--tbhbdev-text-data-large-weight);
+}
+.evidence .plot svg {
+  overflow: hidden;
+}
+.evidence .network {
+  container-type: inline-size;
+}
+.evidence .network svg {
+  width: 100%;
+  max-width: var(--tbhbdev-width-pair);
+}
+.evidence .network text {
+  font: var(--tbhbdev-text-data-small);
+  fill: var(--tbhbdev-text);
+  text-anchor: middle;
+}
+@container (max-width: 38rem) {
+  .evidence .network svg {
+    display: none;
+  }
+}
+.evidence .metro .reticle:has(> .route-stop:focus-visible)::after {
+  inset: 0;
+}
+.evidence time {
+  white-space: nowrap;
+}

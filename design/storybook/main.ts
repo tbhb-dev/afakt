@@ -10,6 +10,7 @@ export default {
         ['Color', ['1 Scales', '2 Semantic roles']],
         'Components',
         'Patterns',
+        'Data visualization',
         'Platforms',
         'Content',
         '*',

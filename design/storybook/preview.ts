@@ -33,8 +33,10 @@ export default {
       storySort: (a, b) => {
         // List overview pages and examples whose reading order differs from source order.
         const order = {
-          '': ['Introduction', 'Foundation', 'Components', 'Patterns', 'Platforms', 'Content', 'Design system'],
+          '': ['Introduction', 'Foundation', 'Components', 'Patterns', 'Data visualization', 'Platforms', 'Content', 'Design system'],
           'Foundation': ['Foundation'],
+          'Data visualization': ['Data visualization'],
+          'Components/Metro': ['Default', 'Busy', 'Stale', 'Selected', 'Terminal', 'Disabled', 'Current', 'Possible', 'Traversed', 'Unconfirmed', 'Moving', 'Phone', 'Hover', 'Focus', 'Issue Workflow', 'PR Workflow', 'Build Workflow', 'Plan', 'Incident', 'Change', 'Compact'],
           'Content': ['Writing for interfaces'],
           'Content/Messages': ['Choosing a message'],
           'Foundation/Color/1 Scales': ['Theme', 'Neutrals', 'Compare Neutrals', 'Accents', 'Status-ready hues'],

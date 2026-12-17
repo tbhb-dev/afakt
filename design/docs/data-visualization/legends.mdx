@@ -1,0 +1,30 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Legends/Legends.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Legends
+
+Label one trace in the heading. For more traces, label them at their ends if the labels fit. If labels overlap, put a key just before the plot in the same order as the table columns.
+
+<Canvas of={Stories.Default} />
+
+Repeat the actual stroke, symbol, and plain name for each series. Give targets and normal bands separate names and values. Preserve order as values change. Wrap whole entries on narrow screens.
+
+## Optional series
+
+Provide a native checkbox with the series name for each optional trace. Check it when the trace shows. Let Space or a tap on the label change visibility. Leave hidden entries in place with their samples and unchecked state.
+
+Update the table and announce the visible set once. Fix the scale so a remaining trace can’t appear to jump. If all traces disappear, show “No series selected” and a Show all button. Keep limits, freshness, and [alarms](./?path=/docs/foundation-color--docs#who-needs-to-act) that require operator action outside the toggles.
+
+<Canvas of={Stories.SingleTrace} />
+
+<Canvas of={Stories.EndLabels} />
+
+<Canvas of={Stories.ManySeries} />
+
+<Canvas of={Stories.NoSeriesSelected} />
+
+<Canvas of={Stories.KeyboardFocus} />
+
+<Canvas of={Stories.NarrowKey} />
