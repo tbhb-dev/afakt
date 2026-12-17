@@ -1,4 +1,6 @@
 packages:
   - design
+  - docs
+  - docs/plugins/*
 
 allowBuilds: {}

@@ -307,7 +307,7 @@ def test_conforming_bundle(tmp_path: Path) -> None:
         + "\nProse.\n- dash list\n",
         "a.md": DOC,
         "sub/b.md": DOC,
-        "sub/index.md": "# Sub\n\n" + entry("b.md") + entry("../a.md"),
+        "sub/index.md": DOC + entry("b.md") + entry("../a.md"),
     }
     assert bundle(tmp_path, files) == []
 
@@ -340,8 +340,8 @@ def test_document_problems_are_prefixed_with_the_path(tmp_path: Path) -> None:
     assert bundle(tmp_path, files) == [
         "docs/a.md: $: 'title' is a required property",
         "docs/a.md: $: 'description' is a required property",
-        "docs/a.md: $: 'tags' is a required property",
         "docs/a.md: $: 'status' is a required property",
+        "docs/a.md: $: 'tags' is a required property",
     ]
 
 
@@ -399,15 +399,13 @@ def test_root_index_takes_only_okf_version(tmp_path: Path) -> None:
     ]
 
 
-def test_nested_index_has_no_frontmatter(tmp_path: Path) -> None:
+def test_nested_index_requires_frontmatter(tmp_path: Path) -> None:
     files = {
         "index.md": ROOT_INDEX + entry("sub/b.md"),
         "sub/b.md": DOC,
-        "sub/index.md": FENCE + 'okf_version: "0.2"\n' + FENCE,
+        "sub/index.md": "# Sub\n",
     }
-    assert bundle(tmp_path, files) == [
-        "docs/sub/index.md: index.md must have no frontmatter"
-    ]
+    assert bundle(tmp_path, files) == ["docs/sub/index.md: no frontmatter"]
 
 
 @pytest.mark.parametrize(

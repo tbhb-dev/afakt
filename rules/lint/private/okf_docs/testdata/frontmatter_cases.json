@@ -1827,8 +1827,8 @@
         "$: 'type' is a required property",
         "$: 'title' is a required property",
         "$: 'description' is a required property",
-        "$: 'tags' is a required property",
-        "$: 'status' is a required property"
+        "$: 'status' is a required property",
+        "$: 'tags' is a required property"
       ]
     },
     {
@@ -1941,7 +1941,7 @@
         ]
       },
       "errors": [
-        "$.type: 'Notes' is not one of ['Readme', 'Agent Instructions', 'Overview', 'Architecture Overview', 'Reference', 'How-to', 'Design Draft', 'Design Appendix', 'Spike', 'Research Report', 'Runbook', 'Incident Report', 'Brief', 'Review Packet', 'Writing Checklist', 'Review Checklist', 'Content Template', 'Decision Record', 'Policy', 'Threat Model', 'Component Design', 'Note', 'Domain Model', 'Report', 'Design Note', 'Design Brainstorm', 'Analysis', 'Host Notes', 'Validation Report', 'Checklist', 'Security Design', 'Plan', 'Data Model', 'Evidence', 'Design Inventory', 'Spike Candidates', 'Changelog', 'Specification', 'API Reference', 'Build Reference', 'Backlog', 'Index', 'CLI Reference', 'Component Reference', 'Glossary', 'Architecture', 'Design Review Template']"
+        "$.type: 'Notes' is not one of ['Standard', 'Readme', 'Agent Instructions', 'Overview', 'Architecture Overview', 'Reference', 'How-to', 'Design Draft', 'Design Appendix', 'Spike', 'Research Report', 'Runbook', 'Incident Report', 'Brief', 'Review Packet', 'Writing Checklist', 'Review Checklist', 'Content Template', 'Decision Record', 'Policy', 'Threat Model', 'Component Design', 'Note', 'Domain Model', 'Report', 'Design Note', 'Design Brainstorm', 'Analysis', 'Host Notes', 'Validation Report', 'Checklist', 'Security Design', 'Plan', 'Data Model', 'Evidence', 'Design Inventory', 'Spike Candidates', 'Changelog', 'Specification', 'API Reference', 'Build Reference', 'Backlog', 'Index', 'CLI Reference', 'Component Reference', 'Glossary', 'Architecture', 'Design Review Template']"
       ]
     },
     {

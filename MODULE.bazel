@@ -254,6 +254,7 @@ http_file(
 )
 
 bazel_dep(name = "aspect_rules_js", version = "3.5.2")
+bazel_dep(name = "bazel_lib", version = "3.7.0")
 
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
@@ -262,6 +263,9 @@ npm.npm_translate_lock(
         "//:package.json",
         "//:pnpm-workspace.yaml",
         "//design:package.json",
+        "//docs:package.json",
+        "//docs/plugins/frontmatter:package.json",
+        "//docs/plugins/links:package.json",
     ],
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//:pnpm-lock.yaml",

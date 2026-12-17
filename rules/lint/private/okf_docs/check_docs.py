@@ -15,7 +15,7 @@ The bundle check covers ROOT/BUNDLE as an OKF v0.2 bundle. Every Markdown
 file other than index.md needs frontmatter that validates against
 SCHEMAS/frontmatter.schema.json. The bundle-root index.md carries only
 `okf_version` (SCHEMAS/index-frontmatter.schema.json), any other index.md
-carries no frontmatter, an index entry reads `* [Title](link) - description`,
+uses the document schema, an index entry reads `* [Title](link) - description`,
 every document is listed by some index.md, and each path segment is a valid
 OKF concept ID.
 
@@ -146,7 +146,6 @@ def _bare(path: Path, rel: PurePosixPath) -> list[str]:
 def _check_index(  # noqa: PLR0913  # one call site; the pieces come from the walk
     rel: PurePosixPath,
     *,
-    is_root: bool,
     data: object,
     body: str,
     validator: Draft202012Validator,
@@ -154,13 +153,7 @@ def _check_index(  # noqa: PLR0913  # one call site; the pieces come from the wa
     folder: Path,
 ) -> list[str]:
     """Check an index.md and record the files its entries list."""
-    errors: list[str]
-    if is_root:
-        errors = [f"{rel}: {line}" for line in problems(data, validator)]
-    elif data is None:
-        errors = []
-    else:
-        errors = [f"{rel}: index.md must have no frontmatter"]
+    errors = [f"{rel}: {line}" for line in problems(data, validator)]
     for line in body.splitlines():
         if not line.startswith("* "):
             continue
@@ -206,10 +199,9 @@ def check_bundle(
             errors.extend(
                 _check_index(
                     rel,
-                    is_root=path.parent == bundle,
                     data=data,
                     body=body,
-                    validator=index,
+                    validator=index if path.parent == bundle else doc,
                     listed=listed,
                     folder=path.parent,
                 )

@@ -1,3 +1,7 @@
 rules/
 node_modules
 design/node_modules
+docs/node_modules
+docs/.astro
+docs/dist
+docs/.cache

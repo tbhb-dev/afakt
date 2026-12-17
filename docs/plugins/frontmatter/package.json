@@ -1,0 +1,5 @@
+{
+  "name": "@afakt/frontmatter",
+  "private": true,
+  "exports": "./index.mjs"
+}

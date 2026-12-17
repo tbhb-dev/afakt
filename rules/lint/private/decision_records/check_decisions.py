@@ -4,8 +4,8 @@
 
 Usage: check_decisions.py [--directory DIR] [ROOT]
 
-ROOT defaults to the current directory and DIR to docs/decisions, relative
-to ROOT. Only immediate children are checked. A superseded_by frontmatter
+ROOT defaults to the current directory and DIR to docs/src/content/docs/decisions,
+relative to ROOT. Only immediate children are checked. A superseded_by frontmatter
 value must name another record in that directory. Unreadable frontmatter
 is left to okf_docs_test.
 Each failure is printed as `path: problem` before the script exits 1.
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-DIRECTORY = "docs/decisions"
+DIRECTORY = "docs/src/content/docs/decisions"
 DIRECTORY_HELP = "the decision records directory, under ROOT"
 EXEMPT = frozenset({"index.md", "AGENTS.md", "CLAUDE.md"})
 FILENAME = re.compile(r"(?P<number>\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")

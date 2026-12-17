@@ -9,7 +9,7 @@ load(":tree_check.bzl", "tree_check_test")
 # Internal: consumers load //lint:defs.bzl.
 visibility("//lint/...")
 
-def decision_records_test(name, srcs, directory = "docs/decisions", advisory = True, **kwargs):
+def decision_records_test(name, srcs, directory = "docs/src/content/docs/decisions", advisory = True, **kwargs):
     """Checks decision record filenames, unique numbers, and replacements.
 
     Checks the immediate children of `directory`, when present. Every child

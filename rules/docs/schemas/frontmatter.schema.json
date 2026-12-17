@@ -3,14 +3,15 @@
   "$id": "https://raw.githubusercontent.com/tbhb-dev/afakt/main/rules/docs/schemas/frontmatter.schema.json",
   "title": "rules Markdown frontmatter",
   "description": "YAML frontmatter of Markdown documents in the rules repository. It follows OKF v0.2 and records authorship with the same fields the Generated-by and Assisted-by commit trailers carry.",
-  "$comment": "The generated entries mirror the Generated-by and Assisted-by commit trailer grammar (Key: LLM attr=value;...), documented in docs/reference/standards/frontmatter.md. The same field names, value formats, and hashed-ID form apply, and, as in a trailer, a field that cannot be determined is omitted and never guessed or defaulted.",
+  "$comment": "The generated entries mirror the Generated-by and Assisted-by commit trailer grammar (Key: LLM attr=value;...), documented in docs/src/content/docs/reference/standards/frontmatter.md. The same field names, value formats, and hashed-ID form apply, and, as in a trailer, a field that cannot be determined is omitted and never guessed or defaulted.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["type", "title", "description", "tags", "status"],
+  "required": ["type", "title", "description", "status"],
   "properties": {
     "type": {
       "description": "What kind of document this is. A closed set: add a value here, in the same change as the first document that needs it.",
       "enum": [
+        "Standard",
         "Readme",
         "Agent Instructions",
         "Overview",
@@ -111,10 +112,9 @@
       "type": "string",
       "pattern": "^(?:[^/\\\\\\s:?#]+/)*[^/\\\\\\s:?#]+\\.md$"
     },
+    "practice": { "type": "string", "pattern": "\\S" },
     "id": {
-      "description": "A project prefix and S- or R- identifier with six digits, for Spike and Research Report only.",
-      "type": "string",
-      "pattern": "^[a-z0-9-]+/[SR]-[0-9]{6}$"
+      "type": "string"
     },
     "platform": {
       "description": "The platform investigated, for Spike only.",
@@ -144,6 +144,23 @@
   },
   "allOf": [
     {
+      "if": { "required": ["type"], "properties": { "type": { "const": "Standard" } } },
+      "then": {
+        "required": ["id", "practice", "owner", "updated"],
+        "properties": {
+          "id": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+          "status": { "enum": ["draft", "active", "deprecated"] }
+        }
+      },
+      "else": {
+        "required": ["tags"],
+        "properties": {
+          "practice": false,
+          "id": { "pattern": "^[a-z0-9-]+/[SR]-[0-9]{6}$" }
+        }
+      }
+    },
+    {
       "if": {
         "required": ["type"],
         "properties": { "type": { "enum": ["Design Draft", "Design Appendix"] } }
@@ -161,7 +178,10 @@
             "properties": { "type": { "const": "Spike" } }
           },
           "then": { "properties": { "status": { "enum": ["not-started", "started", "blocked", "partial", "complete", "invalid"] } } },
-          "else": { "properties": { "status": { "enum": ["draft", "stable", "deprecated"] } } }
+          "else": {
+            "if": { "properties": { "type": { "const": "Standard" } } },
+            "else": { "properties": { "status": { "enum": ["draft", "stable", "deprecated"] } } }
+          }
         }
       }
     },
@@ -184,7 +204,7 @@
     {
       "if": {
         "required": ["type"],
-        "properties": { "type": { "enum": ["Spike", "Research Report"] } }
+        "properties": { "type": { "enum": ["Spike", "Research Report", "Standard"] } }
       },
       "else": { "properties": { "id": false } }
     },

@@ -125,7 +125,7 @@ def test_inline_exceptions(tmp_path: Path) -> None:
 
 
 def test_standards_row_documents_exception_syntax(tmp_path: Path) -> None:
-    # The standards-008 row of docs/standards/standards.md, verbatim.
+    # Verbatim from standards-008 in the standard for writing standards.
     row = (
         "| `standards-008` | `must` | Record an inline exception as "
         "`ast-grep-ignore: <rule-id> -- <reason>`. | A reader can trace each "

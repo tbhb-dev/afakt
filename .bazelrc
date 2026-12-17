@@ -4,6 +4,9 @@
 import %workspace%/rules/preset.bazelrc
 common --symlink_prefix=.bazel-
 common --nosandbox_default_allow_network
+# Bound cache waits before execution, which test timeouts cannot cover.
+common:ci --remote_timeout=30
+common:ci --remote_retries=1
 common:ci --remote_download_outputs=minimal
 test --test_output=errors
 test --test_timeout=60,180,300,900
