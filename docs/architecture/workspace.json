@@ -1,0 +1,358 @@
+{
+  "configuration" : {
+    "scope" : "SoftwareSystem"
+  },
+  "description" : "The architecture of afakt, a software factory that runs coding agents in microVMs through Temporal workflows.",
+  "documentation" : { },
+  "id" : 0,
+  "model" : {
+    "people" : [ {
+      "description" : "Runs afakt, starts agent work and reads the results.",
+      "id" : "1",
+      "name" : "Operator",
+      "properties" : {
+        "structurizr.dsl.identifier" : "operator"
+      },
+      "relationships" : [ {
+        "description" : "Reads health and version",
+        "destinationId" : "5",
+        "id" : "12",
+        "sourceId" : "1",
+        "tags" : "Relationship",
+        "technology" : "HTTP"
+      }, {
+        "description" : "Reads health and version",
+        "destinationId" : "4",
+        "id" : "13",
+        "linkedRelationshipId" : "12",
+        "sourceId" : "1",
+        "technology" : "HTTP"
+      } ],
+      "tags" : "Element,Person"
+    } ],
+    "softwareSystems" : [ {
+      "description" : "Hosts the repositories and sends push webhooks.",
+      "documentation" : { },
+      "id" : "2",
+      "name" : "GitHub",
+      "properties" : {
+        "structurizr.dsl.identifier" : "github"
+      },
+      "relationships" : [ {
+        "description" : "Sends push events",
+        "destinationId" : "5",
+        "id" : "14",
+        "sourceId" : "2",
+        "tags" : "Relationship",
+        "technology" : "HTTPS webhook"
+      }, {
+        "description" : "Sends push events",
+        "destinationId" : "4",
+        "id" : "15",
+        "linkedRelationshipId" : "14",
+        "sourceId" : "2",
+        "technology" : "HTTPS webhook"
+      } ],
+      "tags" : "Element,Software System,External"
+    }, {
+      "description" : "Any process that exports traces over OTLP/HTTP.",
+      "documentation" : { },
+      "id" : "3",
+      "name" : "Telemetry source",
+      "properties" : {
+        "structurizr.dsl.identifier" : "telemetrySource"
+      },
+      "relationships" : [ {
+        "description" : "Exports traces",
+        "destinationId" : "5",
+        "id" : "16",
+        "sourceId" : "3",
+        "tags" : "Relationship",
+        "technology" : "OTLP/HTTP JSON"
+      }, {
+        "description" : "Exports traces",
+        "destinationId" : "4",
+        "id" : "17",
+        "linkedRelationshipId" : "16",
+        "sourceId" : "3",
+        "technology" : "OTLP/HTTP JSON"
+      } ],
+      "tags" : "Element,Software System,External"
+    }, {
+      "containers" : [ {
+        "description" : "The afakt server command. Serves the HTTP API, the GitHub webhook and the OTLP trace receiver on loopback, and hosts the embedded Temporal service, message bus, OCI registry and store.",
+        "documentation" : { },
+        "id" : "5",
+        "name" : "Server",
+        "properties" : {
+          "structurizr.dsl.identifier" : "server"
+        },
+        "relationships" : [ {
+          "description" : "Starts workflows and runs the hello and agents task queues",
+          "destinationId" : "7",
+          "id" : "18",
+          "sourceId" : "5",
+          "tags" : "Relationship",
+          "technology" : "gRPC"
+        }, {
+          "description" : "Reads and writes records",
+          "destinationId" : "10",
+          "id" : "20",
+          "sourceId" : "5",
+          "tags" : "Relationship",
+          "technology" : "SQL"
+        }, {
+          "description" : "Publishes events",
+          "destinationId" : "8",
+          "id" : "21",
+          "sourceId" : "5",
+          "tags" : "Relationship",
+          "technology" : "In-process"
+        }, {
+          "description" : "Starts",
+          "destinationId" : "9",
+          "id" : "22",
+          "sourceId" : "5",
+          "tags" : "Relationship",
+          "technology" : "In-process"
+        }, {
+          "description" : "Controls the guest; the host-side VM driver isn't built yet",
+          "destinationId" : "11",
+          "id" : "23",
+          "sourceId" : "5",
+          "tags" : "Relationship",
+          "technology" : "vsock, yamux"
+        } ],
+        "tags" : "Element,Container",
+        "technology" : "Go"
+      }, {
+        "description" : "The afakt worker command. Dials a Temporal service and runs activities from the compute task queue.",
+        "documentation" : { },
+        "id" : "6",
+        "name" : "Worker",
+        "properties" : {
+          "structurizr.dsl.identifier" : "worker"
+        },
+        "relationships" : [ {
+          "description" : "Polls the compute task queue",
+          "destinationId" : "7",
+          "id" : "19",
+          "sourceId" : "6",
+          "tags" : "Relationship",
+          "technology" : "gRPC"
+        } ],
+        "tags" : "Element,Container",
+        "technology" : "Go"
+      }, {
+        "description" : "Stores workflow histories and dispatches tasks. Runs as a development server inside the server process.",
+        "documentation" : { },
+        "id" : "7",
+        "name" : "Temporal service",
+        "properties" : {
+          "structurizr.dsl.identifier" : "temporal"
+        },
+        "tags" : "Element,Container,Embedded",
+        "technology" : "Temporal"
+      }, {
+        "description" : "Fans out events inside the server process. Binds no port.",
+        "documentation" : { },
+        "id" : "8",
+        "name" : "Message bus",
+        "properties" : {
+          "structurizr.dsl.identifier" : "bus"
+        },
+        "tags" : "Element,Container,Embedded",
+        "technology" : "NATS"
+      }, {
+        "description" : "Stores container images on loopback. Runs inside the server process.",
+        "documentation" : { },
+        "id" : "9",
+        "name" : "OCI registry",
+        "properties" : {
+          "structurizr.dsl.identifier" : "registry"
+        },
+        "tags" : "Element,Container,Embedded",
+        "technology" : "distribution"
+      }, {
+        "description" : "Holds events, agent records and the outbox. In memory today, with the same schema for Postgres.",
+        "documentation" : { },
+        "id" : "10",
+        "name" : "Store",
+        "properties" : {
+          "structurizr.dsl.identifier" : "store"
+        },
+        "tags" : "Element,Container,Database",
+        "technology" : "SQLite, Postgres"
+      }, {
+        "description" : "PID 1 of each Linux microVM. Prepares the workspace, runs containers and commands, and reports ports, over one vsock connection to the host.",
+        "documentation" : { },
+        "id" : "11",
+        "name" : "Guest init",
+        "properties" : {
+          "structurizr.dsl.identifier" : "guest"
+        },
+        "tags" : "Element,Container,Guest",
+        "technology" : "Go"
+      } ],
+      "description" : "Runs coding agents in microVMs, one workflow per launch, and records what they did.",
+      "documentation" : { },
+      "id" : "4",
+      "name" : "afakt",
+      "properties" : {
+        "structurizr.dsl.identifier" : "afakt",
+        "structurizr.inspection.model.softwaresystem.documentation" : "ignore",
+        "structurizr.inspection.model.softwaresystem.decisions" : "ignore"
+      },
+      "tags" : "Element,Software System"
+    } ]
+  },
+  "name" : "afakt",
+  "properties" : {
+    "structurizr.inspection.error" : "0",
+    "structurizr.dsl" : "d29ya3NwYWNlICJhZmFrdCIgIlRoZSBhcmNoaXRlY3R1cmUgb2YgYWZha3QsIGEgc29mdHdhcmUgZmFjdG9yeSB0aGF0IHJ1bnMgY29kaW5nIGFnZW50cyBpbiBtaWNyb1ZNcyB0aHJvdWdoIFRlbXBvcmFsIHdvcmtmbG93cy4iIHsKICAgIG1vZGVsIHsKICAgICAgICBvcGVyYXRvciA9IHBlcnNvbiAiT3BlcmF0b3IiICJSdW5zIGFmYWt0LCBzdGFydHMgYWdlbnQgd29yayBhbmQgcmVhZHMgdGhlIHJlc3VsdHMuIgoKICAgICAgICBnaXRodWIgPSBzb2Z0d2FyZVN5c3RlbSAiR2l0SHViIiAiSG9zdHMgdGhlIHJlcG9zaXRvcmllcyBhbmQgc2VuZHMgcHVzaCB3ZWJob29rcy4iICJFeHRlcm5hbCIKICAgICAgICB0ZWxlbWV0cnlTb3VyY2UgPSBzb2Z0d2FyZVN5c3RlbSAiVGVsZW1ldHJ5IHNvdXJjZSIgIkFueSBwcm9jZXNzIHRoYXQgZXhwb3J0cyB0cmFjZXMgb3ZlciBPVExQL0hUVFAuIiAiRXh0ZXJuYWwiCgogICAgICAgIGFmYWt0ID0gc29mdHdhcmVTeXN0ZW0gImFmYWt0IiAiUnVucyBjb2RpbmcgYWdlbnRzIGluIG1pY3JvVk1zLCBvbmUgd29ya2Zsb3cgcGVyIGxhdW5jaCwgYW5kIHJlY29yZHMgd2hhdCB0aGV5IGRpZC4iIHsKICAgICAgICAgICAgIyBUaGUgYXJjNDIgcGFnZXMgYW5kIGRlY2lzaW9uIHJlY29yZHMgc3RheSBNYXJrZG93biBmaWxlcyByZWFkCiAgICAgICAgICAgICMgYmVzaWRlIHRoaXMgd29ya3NwYWNlLiBTdHJ1Y3R1cml6cidzIGltcG9ydGVycyBkb24ndCBza2lwIFlBTUwKICAgICAgICAgICAgIyBmcm9udG1hdHRlciwgYW5kIHRoZSBNQURSIGltcG9ydGVyIHN0YW1wcyByZWNvcmRzIHdpdGhvdXQgYQogICAgICAgICAgICAjIGRhdGUgZmllbGQgd2l0aCB0aGUgYnVpbGQgdGltZSwgd2hpY2ggYnJlYWtzIHRoZSBmcmVzaG5lc3MgdGVzdC4KICAgICAgICAgICAgcHJvcGVydGllcyB7CiAgICAgICAgICAgICAgICAic3RydWN0dXJpenIuaW5zcGVjdGlvbi5tb2RlbC5zb2Z0d2FyZXN5c3RlbS5kb2N1bWVudGF0aW9uIiAiaWdub3JlIgogICAgICAgICAgICAgICAgInN0cnVjdHVyaXpyLmluc3BlY3Rpb24ubW9kZWwuc29mdHdhcmVzeXN0ZW0uZGVjaXNpb25zIiAiaWdub3JlIgogICAgICAgICAgICB9CiAgICAgICAgICAgIHNlcnZlciA9IGNvbnRhaW5lciAiU2VydmVyIiAiVGhlIGFmYWt0IHNlcnZlciBjb21tYW5kLiBTZXJ2ZXMgdGhlIEhUVFAgQVBJLCB0aGUgR2l0SHViIHdlYmhvb2sgYW5kIHRoZSBPVExQIHRyYWNlIHJlY2VpdmVyIG9uIGxvb3BiYWNrLCBhbmQgaG9zdHMgdGhlIGVtYmVkZGVkIFRlbXBvcmFsIHNlcnZpY2UsIG1lc3NhZ2UgYnVzLCBPQ0kgcmVnaXN0cnkgYW5kIHN0b3JlLiIgIkdvIgogICAgICAgICAgICB3b3JrZXIgPSBjb250YWluZXIgIldvcmtlciIgIlRoZSBhZmFrdCB3b3JrZXIgY29tbWFuZC4gRGlhbHMgYSBUZW1wb3JhbCBzZXJ2aWNlIGFuZCBydW5zIGFjdGl2aXRpZXMgZnJvbSB0aGUgY29tcHV0ZSB0YXNrIHF1ZXVlLiIgIkdvIgogICAgICAgICAgICB0ZW1wb3JhbCA9IGNvbnRhaW5lciAiVGVtcG9yYWwgc2VydmljZSIgIlN0b3JlcyB3b3JrZmxvdyBoaXN0b3JpZXMgYW5kIGRpc3BhdGNoZXMgdGFza3MuIFJ1bnMgYXMgYSBkZXZlbG9wbWVudCBzZXJ2ZXIgaW5zaWRlIHRoZSBzZXJ2ZXIgcHJvY2Vzcy4iICJUZW1wb3JhbCIgIkVtYmVkZGVkIgogICAgICAgICAgICBidXMgPSBjb250YWluZXIgIk1lc3NhZ2UgYnVzIiAiRmFucyBvdXQgZXZlbnRzIGluc2lkZSB0aGUgc2VydmVyIHByb2Nlc3MuIEJpbmRzIG5vIHBvcnQuIiAiTkFUUyIgIkVtYmVkZGVkIgogICAgICAgICAgICByZWdpc3RyeSA9IGNvbnRhaW5lciAiT0NJIHJlZ2lzdHJ5IiAiU3RvcmVzIGNvbnRhaW5lciBpbWFnZXMgb24gbG9vcGJhY2suIFJ1bnMgaW5zaWRlIHRoZSBzZXJ2ZXIgcHJvY2Vzcy4iICJkaXN0cmlidXRpb24iICJFbWJlZGRlZCIKICAgICAgICAgICAgc3RvcmUgPSBjb250YWluZXIgIlN0b3JlIiAiSG9sZHMgZXZlbnRzLCBhZ2VudCByZWNvcmRzIGFuZCB0aGUgb3V0Ym94LiBJbiBtZW1vcnkgdG9kYXksIHdpdGggdGhlIHNhbWUgc2NoZW1hIGZvciBQb3N0Z3Jlcy4iICJTUUxpdGUsIFBvc3RncmVzIiAiRGF0YWJhc2UiCiAgICAgICAgICAgIGd1ZXN0ID0gY29udGFpbmVyICJHdWVzdCBpbml0IiAiUElEIDEgb2YgZWFjaCBMaW51eCBtaWNyb1ZNLiBQcmVwYXJlcyB0aGUgd29ya3NwYWNlLCBydW5zIGNvbnRhaW5lcnMgYW5kIGNvbW1hbmRzLCBhbmQgcmVwb3J0cyBwb3J0cywgb3ZlciBvbmUgdnNvY2sgY29ubmVjdGlvbiB0byB0aGUgaG9zdC4iICJHbyIgIkd1ZXN0IgogICAgICAgIH0KCiAgICAgICAgb3BlcmF0b3IgLT4gc2VydmVyICJSZWFkcyBoZWFsdGggYW5kIHZlcnNpb24iICJIVFRQIgogICAgICAgIGdpdGh1YiAtPiBzZXJ2ZXIgIlNlbmRzIHB1c2ggZXZlbnRzIiAiSFRUUFMgd2ViaG9vayIKICAgICAgICB0ZWxlbWV0cnlTb3VyY2UgLT4gc2VydmVyICJFeHBvcnRzIHRyYWNlcyIgIk9UTFAvSFRUUCBKU09OIgogICAgICAgIHNlcnZlciAtPiB0ZW1wb3JhbCAiU3RhcnRzIHdvcmtmbG93cyBhbmQgcnVucyB0aGUgaGVsbG8gYW5kIGFnZW50cyB0YXNrIHF1ZXVlcyIgImdSUEMiCiAgICAgICAgd29ya2VyIC0+IHRlbXBvcmFsICJQb2xscyB0aGUgY29tcHV0ZSB0YXNrIHF1ZXVlIiAiZ1JQQyIKICAgICAgICBzZXJ2ZXIgLT4gc3RvcmUgIlJlYWRzIGFuZCB3cml0ZXMgcmVjb3JkcyIgIlNRTCIKICAgICAgICBzZXJ2ZXIgLT4gYnVzICJQdWJsaXNoZXMgZXZlbnRzIiAiSW4tcHJvY2VzcyIKICAgICAgICBzZXJ2ZXIgLT4gcmVnaXN0cnkgIlN0YXJ0cyIgIkluLXByb2Nlc3MiCiAgICAgICAgc2VydmVyIC0+IGd1ZXN0ICJDb250cm9scyB0aGUgZ3Vlc3Q7IHRoZSBob3N0LXNpZGUgVk0gZHJpdmVyIGlzbid0IGJ1aWx0IHlldCIgInZzb2NrLCB5YW11eCIKICAgIH0KCiAgICB2aWV3cyB7CiAgICAgICAgc3lzdGVtQ29udGV4dCBhZmFrdCAiY29udGV4dCIgImFmYWt0IGFuZCB0aGUgcGVvcGxlIGFuZCBzeXN0ZW1zIGFyb3VuZCBpdC4iIHsKICAgICAgICAgICAgaW5jbHVkZSAqCiAgICAgICAgICAgIGF1dG9MYXlvdXQgbHIKICAgICAgICB9CgogICAgICAgIGNvbnRhaW5lciBhZmFrdCAiY29udGFpbmVycyIgIlRoZSBwcm9jZXNzZXMgYW5kIHN0b3JlcyBpbnNpZGUgYWZha3QuIiB7CiAgICAgICAgICAgIGluY2x1ZGUgKgogICAgICAgICAgICBhdXRvTGF5b3V0IGxyCiAgICAgICAgfQoKICAgICAgICBzdHlsZXMgewogICAgICAgICAgICBlbGVtZW50ICJFeHRlcm5hbCIgewogICAgICAgICAgICAgICAgYmFja2dyb3VuZCAjOTk5OTk5CiAgICAgICAgICAgICAgICBjb2xvciAjZmZmZmZmCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZWxlbWVudCAiRW1iZWRkZWQiIHsKICAgICAgICAgICAgICAgIGJhY2tncm91bmQgIzZiOGZiMwogICAgICAgICAgICAgICAgY29sb3IgI2ZmZmZmZgogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIkRhdGFiYXNlIiB7CiAgICAgICAgICAgICAgICBzaGFwZSBjeWxpbmRlcgogICAgICAgICAgICB9CiAgICAgICAgICAgIGVsZW1lbnQgIkd1ZXN0IiB7CiAgICAgICAgICAgICAgICBzaGFwZSBib3gKICAgICAgICAgICAgfQogICAgICAgIH0KICAgIH0KCiAgICBjb25maWd1cmF0aW9uIHsKICAgICAgICBzY29wZSBzb2Z0d2FyZXN5c3RlbQogICAgfQp9",
+    "structurizr.inspection.info" : "0",
+    "structurizr.inspection.ignore" : "2",
+    "structurizr.inspection.warning" : "0"
+  },
+  "views" : {
+    "configuration" : {
+      "branding" : { },
+      "styles" : {
+        "elements" : [ {
+          "shape" : "Cylinder",
+          "tag" : "Database"
+        }, {
+          "background" : "#6b8fb3",
+          "color" : "#ffffff",
+          "tag" : "Embedded"
+        }, {
+          "background" : "#999999",
+          "color" : "#ffffff",
+          "tag" : "External"
+        }, {
+          "shape" : "Box",
+          "tag" : "Guest"
+        } ]
+      },
+      "terminology" : { }
+    },
+    "containerViews" : [ {
+      "automaticLayout" : {
+        "applied" : false,
+        "edgeSeparation" : 0,
+        "implementation" : "Graphviz",
+        "nodeSeparation" : 300,
+        "rankDirection" : "LeftRight",
+        "rankSeparation" : 300,
+        "vertices" : false
+      },
+      "description" : "The processes and stores inside afakt.",
+      "elements" : [ {
+        "id" : "1",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "2",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "3",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "5",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "6",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "7",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "8",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "9",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "10",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "11",
+        "x" : 0,
+        "y" : 0
+      } ],
+      "externalSoftwareSystemBoundariesVisible" : false,
+      "key" : "containers",
+      "name" : "Container View: afakt",
+      "order" : 2,
+      "relationships" : [ {
+        "id" : "12"
+      }, {
+        "id" : "14"
+      }, {
+        "id" : "16"
+      }, {
+        "id" : "18"
+      }, {
+        "id" : "19"
+      }, {
+        "id" : "20"
+      }, {
+        "id" : "21"
+      }, {
+        "id" : "22"
+      }, {
+        "id" : "23"
+      } ],
+      "softwareSystemId" : "4"
+    } ],
+    "systemContextViews" : [ {
+      "automaticLayout" : {
+        "applied" : false,
+        "edgeSeparation" : 0,
+        "implementation" : "Graphviz",
+        "nodeSeparation" : 300,
+        "rankDirection" : "LeftRight",
+        "rankSeparation" : 300,
+        "vertices" : false
+      },
+      "description" : "afakt and the people and systems around it.",
+      "elements" : [ {
+        "id" : "1",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "2",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "3",
+        "x" : 0,
+        "y" : 0
+      }, {
+        "id" : "4",
+        "x" : 0,
+        "y" : 0
+      } ],
+      "enterpriseBoundaryVisible" : true,
+      "key" : "context",
+      "name" : "System Context View: afakt",
+      "order" : 1,
+      "relationships" : [ {
+        "id" : "13"
+      }, {
+        "id" : "15"
+      }, {
+        "id" : "17"
+      } ],
+      "softwareSystemId" : "4"
+    } ]
+  }
+}

@@ -32,7 +32,7 @@ repos:
       - id: check-symlinks
       - id: end-of-file-fixer
         exclude: >-
-          ^(\.vale/config/vocabularies/project/reject\.txt|rules/lint/gitleaks/(base|upstream)\.toml)$
+          ^(\.vale/config/vocabularies/project/reject\.txt|rules/lint/gitleaks/(base|upstream)\.toml|docs/architecture/(workspace\.json|diagrams/structurizr-.*))$
       - id: fix-byte-order-marker
       - id: mixed-line-ending
       - id: trailing-whitespace

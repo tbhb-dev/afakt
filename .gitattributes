@@ -12,6 +12,9 @@ rules/**/*.d2.sha256 linguist-generated
 rules/**/structurizr-*.svg -text linguist-generated
 rules/**/structurizr-*.png binary linguist-generated
 rules/**/workspace.json -text linguist-generated
+docs/architecture/diagrams/*.svg -text linguist-generated
+docs/architecture/diagrams/*.png binary linguist-generated
+docs/architecture/workspace.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 
