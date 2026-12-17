@@ -15,11 +15,11 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/oci",
     visibility = ["//:__subpackages__"],
     deps = [
-        "@com_github_distribution_distribution_v3//configuration:go_default_library",
-        "@com_github_distribution_distribution_v3//registry/handlers:go_default_library",
-        "@com_github_distribution_distribution_v3//registry/storage/driver/filesystem:go_default_library",
-        "@com_github_distribution_distribution_v3//registry/storage/driver/s3-aws:go_default_library",
-        "@com_github_sirupsen_logrus//:go_default_library",
+        "@com_github_distribution_distribution_v3//configuration",
+        "@com_github_distribution_distribution_v3//registry/handlers",
+        "@com_github_distribution_distribution_v3//registry/storage/driver/filesystem",
+        "@com_github_distribution_distribution_v3//registry/storage/driver/s3-aws",
+        "@com_github_sirupsen_logrus//:logrus",
     ],
 )
 
@@ -30,13 +30,13 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":oci",
-        "@com_github_distribution_distribution_v3//configuration:go_default_library",
-        "@com_github_distribution_distribution_v3//registry/storage/driver/factory:go_default_library",
-        "@com_github_opencontainers_image_spec//specs-go/v1:go_default_library",
-        "@land_oras_oras_go_v2//:go_default_library",
-        "@land_oras_oras_go_v2//content:go_default_library",
-        "@land_oras_oras_go_v2//content/memory:go_default_library",
-        "@land_oras_oras_go_v2//registry:go_default_library",
-        "@land_oras_oras_go_v2//registry/remote:go_default_library",
+        "@com_github_distribution_distribution_v3//configuration",
+        "@com_github_distribution_distribution_v3//registry/storage/driver/factory",
+        "@com_github_opencontainers_image_spec//specs-go/v1:specs-go",
+        "@land_oras_oras_go_v2//:oras-go",
+        "@land_oras_oras_go_v2//content",
+        "@land_oras_oras_go_v2//content/memory",
+        "@land_oras_oras_go_v2//registry",
+        "@land_oras_oras_go_v2//registry/remote",
     ],
 )
