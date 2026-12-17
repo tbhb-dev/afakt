@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+go_library(
+    name = "vm-base_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/images/vm-base",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//internal/domain/sandbox",
+        "//internal/guest/rpc",
+    ],
+)
+
+go_binary(
+    name = "vm-base",
+    embed = [":vm-base_lib"],
+    pure = "on",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+[
+    genrule(
+        name = arch,
+        srcs = [
+            guest,
+            "init",
+            "build.sh",
+            "package.sh",
+        ],
+        outs = [arch + ".tar"],
+        cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@",
+        tags = [
+            "local",
+            "manual",
+            "requires-network",
+        ],
+    )
+    for arch, guest in [
+        ("arm64", "//cmd/afakt-guest-init"),
+        ("amd64", "//cmd/afakt-guest-init:guest_amd64"),
+    ]
+]
+
+sh_test(
+    name = "vz_test",
+    srcs = ["boot.sh"],
+    args = [
+        "$(location :vm-base)",
+        "$(location vz.plist)",
+        "$(location :arm64)",
+        "$(location boot.swift)",
+    ],
+    data = [
+        "boot.swift",
+        "vz.plist",
+        ":arm64",
+        ":vm-base",
+    ],
+    tags = [
+        "local",
+        "manual",
+        "requires-network",
+    ],
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:arm64",
+    ],
+)
+
+sh_binary(
+    name = "publish",
+    srcs = ["publish.sh"],
+    data = [
+        ":amd64",
+        ":arm64",
+    ],
+    tags = ["manual"],
+)

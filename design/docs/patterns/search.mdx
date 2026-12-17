@@ -1,0 +1,46 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Search/Search.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Search
+
+Find a record by title, identifier, or keywords without knowing where it lives.
+
+<Canvas of={Stories.FindRecords} />
+
+<Canvas of={Stories.AcrossFactory} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ManyResults} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.FilteredIssues} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.NoMatches} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Unavailable} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReadingIndex} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.LinkedHit} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.FullPageHit} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.KeyboardFocus} story={{ inline: false, height: '80vh' }} />
+
+## Rules and states
+
+Label the scope in view. Keep local search beside the list. Require an explicit switch to search across the factory. Combine the query with [filters](./?path=/docs/patterns-filtering--docs).
+
+Match exact identifiers first. Show kind, human title, identifier, and scope for each hit. Preserve the query during a read and discard late results for older queries. Distinguish no matches from unavailable sources. Preserve filters when clearing search.
+
+## Across views
+
+Open linked hits in the session panel. Mark destinations outside the session with Open full page. Use the [command palette](./?path=/docs/patterns-command-palette--docs) for verbs.
+
+## Components and access
+
+[Work table/list](./?path=/docs/components-work-table-list--docs) · [Side panel](./?path=/docs/components-side-panel--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Enter submits. Tab reaches results in order. Name Clear search and speak the number of matches once per completed query.
+
+**Phone.** Use a full-width field and a visible Clear button. Keep the query and scroll position on return from detail.

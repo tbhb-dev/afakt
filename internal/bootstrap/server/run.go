@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 // Run starts the server with its resolved configuration.
@@ -28,12 +29,16 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("%w", err)
 	}
 
-	err = checkStore(ctx)
+	store, err := openStore(ctx)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
+	defer func() { _ = store.Close() }()
+
 	srv := startTemporal()
+
+	registerAgents(srv, &activities.Agents{Store: store, Driver: nil, Leases: nil, Commands: nil})
 	defer srv.Stop()
 
 	bus, err := nats.Start()
@@ -65,6 +70,15 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		<-done
 	}()
 
+	err = errors.Join(serve(ctx, log, cfg), closeRegistry())
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
+	return nil
+}
+
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	mux := http.NewServeMux()
 
 	const maxTraceBytes = 1 << 20
@@ -76,15 +90,6 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))
 
-	err = errors.Join(serve(ctx, log, cfg, mux), closeRegistry())
-	if err != nil {
-		return fmt.Errorf("server: %w", err)
-	}
-
-	return nil
-}
-
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config, mux *http.ServeMux) error {
 	httpapi.RegisterAPI(mux)
 
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))

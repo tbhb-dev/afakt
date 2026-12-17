@@ -11,15 +11,26 @@ go_library(
     name = "afakt-guest-init_lib",
     srcs = [
         "doc.go",
-        "main.go",
+        "main_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-guest-init",
     visibility = ["//visibility:private"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/guest/pid1",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/guest/pid1",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_binary(
     name = "afakt-guest-init",
     embed = [":afakt-guest-init_lib"],
+    goarch = "arm64",
+    goos = "linux",
     pure = "on",
     visibility = ["//visibility:public"],
 )
@@ -27,4 +38,13 @@ go_binary(
 linked_test(
     name = "linked_test",
     binary = ":afakt-guest-init",
+)
+
+go_binary(
+    name = "guest_amd64",
+    embed = [":afakt-guest-init_lib"],
+    goarch = "amd64",
+    goos = "linux",
+    pure = "on",
+    visibility = ["//images/vm-base:__pkg__"],
 )

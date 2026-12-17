@@ -1,0 +1,46 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/StatusChip/StatusChip.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Status chip
+
+Use the record’s own state, such as a planned release, a blocked card, or a draft article. Acknowledge means the operator confirms seeing an alarm. Shelved means the operator pauses announcements until expiry. Disabled means evaluation stops.
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+<Canvas of={Stories.Blocked} meta={Stories} />
+
+<Canvas of={Stories.Alarm} meta={Stories} />
+
+<Canvas of={Stories.Shelved} meta={Stories} />
+
+<Canvas of={Stories.Disabled} meta={Stories} />
+
+Follow the [common contract](./?path=/docs/components-components--docs#common-contract).
+
+## Anatomy and states
+
+Symbol, state, count, cause. Spell out priority and any acknowledgement, shelf expiry, or the Disabled state. → Routine, ! Watch, ⇄ Decision, numbered Alarm, ? Unknown, ✓ Ended. Parent shows blocking child, affected/total, oldest wait, owner, and due time even when siblings finish.
+
+<Canvas of={Stories.Routine} meta={Stories} />
+
+<Canvas of={Stories.Watch} meta={Stories} />
+
+<Canvas of={Stories.Decision} meta={Stories} />
+
+<Canvas of={Stories.Acknowledged} meta={Stories} />
+
+<Canvas of={Stories.Unknown} meta={Stories} />
+
+<Canvas of={Stories.Ended} meta={Stories} />
+
+<Canvas of={Stories.Parent} meta={Stories} />
+
+## From desktop to phone
+
+Place the chip beside the identifier. On phones move it below the title and wrap each cause.
+
+## Keyboard and speech
+
+Plain text stays outside Tab. Hide redundant symbols. Read parent and child together.

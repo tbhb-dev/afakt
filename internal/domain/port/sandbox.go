@@ -43,3 +43,14 @@ type Process interface {
 	Signal(signal sandbox.Signal) error
 	Wait() (sandbox.Exit, error)
 }
+
+// LeaseStore records each lease state and its triggering event together.
+// The initial request has an empty action. Reject stale generations.
+type LeaseStore interface {
+	RecordLease(ctx context.Context, lease sandbox.Lease, action sandbox.Action) error
+}
+
+// WIPPublisher pushes the guest workspace to a work-in-progress Git ref.
+type WIPPublisher interface {
+	PushWIP(ctx context.Context, guest Guest, ref string) error
+}

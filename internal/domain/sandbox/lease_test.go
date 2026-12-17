@@ -38,7 +38,7 @@ func TestTransition(t *testing.T) {
 		{"unknown", [9]sandbox.State{}},
 	} {
 		for i, action := range actions {
-			original := sandbox.Lease{ID: "lease", State: row.from}
+			original := sandbox.Lease{ID: "lease", Generation: 1, State: row.from}
 			got, err := original.Transition(action)
 
 			want := row.want[i]
@@ -50,7 +50,7 @@ func TestTransition(t *testing.T) {
 					got != original {
 					t.Errorf("%s %s: got %v, %v", row.from, action, got, err)
 				}
-			} else if err != nil || got.State != want || got.ID != original.ID {
+			} else if err != nil || got.State != want || got.ID != original.ID || got.Generation != original.Generation {
 				t.Errorf("%s %s: got %v, %v, want %s", row.from, action, got, err, want)
 			}
 		}

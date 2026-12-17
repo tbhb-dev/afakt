@@ -1,0 +1,48 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Filtering/Filtering.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Filtering
+
+Narrow a known collection by host, state, owner, or another property.
+
+<Canvas of={Stories.HostQueue} />
+
+## Rules and states
+
+Show scope and result count. Use one choice for exclusive modes and checkboxes for sets. Match any selection within a property and require every selected property. Try showing queued or running work on the selected host.
+
+Apply cheap changes immediately. Batch expensive changes behind Apply and let Cancel restore the applied set. Show removable active values and Clear filters. Show pending edits separately from applied results. Distinguish an empty result from a failed refresh.
+
+Keep grouping and sort when clearing filters. Mark changes to a saved view until the operator saves or resets them.
+
+## Across views
+
+Filter session links and factory rows locally. Keep full group counts alongside matches and preserve the global alarm strip.
+
+## Components and access
+
+[Work table/list](./?path=/docs/components-work-table-list--docs) · [Disclosure](./?path=/docs/components-disclosure--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-components--docs#common-contract)
+
+**Keyboard and speech.** Use labelled groups and Space to select. Name removal buttons by value. Speak the count after Apply and restore focus after removal.
+
+**Phone.** Show active count on Filters. Use a sheet with Apply and Cancel. Return to the list at the selected record if still present.
+
+<Canvas of={Stories.HostAndStates} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.PendingChanges} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.NoMatches} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.FailedRefresh} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.ClearedFilters} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.SelectedRecord} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.KeyboardFocus} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.ManyItems} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.AppliedSelection} story={{ inline: false, height: "80vh" }} />

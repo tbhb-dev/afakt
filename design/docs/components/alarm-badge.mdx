@@ -1,0 +1,40 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/AlarmBadge/AlarmBadge.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Alarm badge
+
+An alarm calls for human action to prevent harm. Shelved means an operator pauses announcements until expiry. Suppressed by design means the current mode withholds them. Out of service marks a rule under maintenance. Disabled stops evaluation.
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+<Canvas of={Stories.Shelved} meta={Stories} />
+
+<Canvas of={Stories.SuppressedByDesign} meta={Stories} />
+
+<Canvas of={Stories.OutOfService} meta={Stories} />
+
+<Canvas of={Stories.Disabled} meta={Stories} />
+
+Follow the [common contract](./?path=/docs/components-components--docs#common-contract).
+
+## Contract
+
+Show ▲ P1 High, ◆ P2 Medium or ● P3 Low before the cause. Keep the number and word in speech and in grayscale. Hide redundant glyphs from speech. Keep counts separate (“P2 Medium · 4 hosts”). For suppressed rules replace active color with a muted solid outline. Show Ⅱ Shelved until with time zone or ⊘ Disabled inline, with reason, actor, and restore action in detail.
+
+<Canvas of={Stories.High} meta={Stories} />
+
+<Canvas of={Stories.Medium} meta={Stories} />
+
+<Canvas of={Stories.Low} meta={Stories} />
+
+<Canvas of={Stories.Details} meta={Stories} />
+
+<Canvas of={Stories.LongText} meta={Stories} />
+
+<Canvas of={Stories.Empty} meta={Stories} />
+
+<Canvas of={Stories.Hover} meta={Stories} />
+
+<Canvas of={Stories.Focus} meta={Stories} />
