@@ -17,6 +17,7 @@ jobs:
   checks:
     name: Build and test
     runs-on: ubuntu-26.04
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 90
     steps:
       - name: Check out the repository
@@ -25,6 +26,11 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Run all tests
         run: timeout -k 30s 80m bazel test --config=ci //...
 

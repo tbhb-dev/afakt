@@ -80,6 +80,7 @@ zizmor_test(
     name = "zizmor_test",
     srcs = glob(
         [
+            ".github/actions/*/action.yml",
             ".github/workflows/*.yml",
             ".github/workflows/*.yaml",
         ],
