@@ -1,59 +1,59 @@
 .scales {
-  max-width: var(--tbhbdev-width-wide);
-  margin: var(--tbhbdev-space-24) auto;
-  padding: 0 var(--tbhbdev-space-16);
+  max-width: var(--afakt-width-wide);
+  margin: var(--afakt-space-24) auto;
+  padding: 0 var(--afakt-space-16);
   overflow-x: auto;
-  background: var(--tbhbdev-canvas);
+  background: var(--afakt-canvas);
 }
 .scales h2 {
-  margin-top: var(--tbhbdev-space-32);
-  border-bottom: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
-  padding-bottom: var(--tbhbdev-space-8);
+  margin-top: var(--afakt-space-32);
+  border-bottom: var(--afakt-border-width-rule) solid var(--afakt-line);
+  padding-bottom: var(--afakt-space-8);
 }
 .scales article {
-  min-width: var(--tbhbdev-width-pair);
-  margin-bottom: var(--tbhbdev-density-compact-height);
+  min-width: var(--afakt-width-pair);
+  margin-bottom: var(--afakt-density-compact-height);
 }
 .scales header,
 .scales .ratios {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--tbhbdev-space-4);
+  gap: var(--afakt-space-4);
 }
 .scales header {
   justify-content: space-between;
-  margin-bottom: var(--tbhbdev-space-8);
+  margin-bottom: var(--afakt-space-8);
 }
 .scales h3 {
   margin: 0;
 }
 .scales .ratios span {
-  padding: var(--tbhbdev-space-4) var(--tbhbdev-space-8);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
-  clip-path: var(--tbhbdev-clip-control);
-  font: var(--tbhbdev-text-code-small);
+  padding: var(--afakt-space-4) var(--afakt-space-8);
+  border: var(--afakt-border-width-rule) solid var(--afakt-line);
+  clip-path: var(--afakt-clip-control);
+  font: var(--afakt-text-code-small);
 }
 .scales .steps,
 .scales .comparison {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  gap: var(--tbhbdev-space-4);
+  gap: var(--afakt-space-4);
 }
 .scales .comparison {
-  min-width: var(--tbhbdev-width-pair);
-  grid-template-columns: var(--tbhbdev-width-label) repeat(6, 1fr);
+  min-width: var(--afakt-width-pair);
+  grid-template-columns: var(--afakt-width-label) repeat(6, 1fr);
   align-items: center;
 }
 .scales small {
   display: block;
-  min-height: var(--tbhbdev-space-32);
+  min-height: var(--afakt-space-32);
 }
 .scales .chip {
-  height: var(--tbhbdev-space-48);
-  clip-path: var(--tbhbdev-clip-control);
-  box-shadow: inset 0 0 0 var(--tbhbdev-border-width-rule) var(--tbhbdev-line);
+  height: var(--afakt-space-48);
+  clip-path: var(--afakt-clip-control);
+  box-shadow: inset 0 0 0 var(--afakt-border-width-rule) var(--afakt-line);
 }
 .scales code {
-  font: var(--tbhbdev-text-code-small);
+  font: var(--afakt-text-code-small);
 }

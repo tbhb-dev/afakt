@@ -43,7 +43,7 @@ export function RangeIndicator({
         {target !== undefined && (
           <path
             fill="none"
-            stroke="var(--tbhbdev-reference-ink, var(--tbhbdev-watch))"
+            stroke="var(--afakt-reference-ink, var(--afakt-watch))"
             strokeWidth="2"
             d={
               Array.isArray(target)

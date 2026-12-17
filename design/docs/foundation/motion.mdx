@@ -12,10 +12,10 @@ A change in a value must never show an intermediate reading. Apply the same rule
 
 | Token | Duration | Trigger |
 | --- | --- | --- |
-| `tbhbdev.motion.instant` | 0 ms | Live update, focus, sort, new message, or reduced motion |
-| `tbhbdev.motion.disclosure` | 100 ms | Reader opens a disclosure |
-| `tbhbdev.motion.entry` | 200 ms | Reader opens a panel in reserved space |
-| `tbhbdev.motion.exit` | 100 ms | Reader closes either surface |
+| `afakt.motion.instant` | 0 ms | Live update, focus, sort, new message, or reduced motion |
+| `afakt.motion.disclosure` | 100 ms | Reader opens a disclosure |
+| `afakt.motion.entry` | 200 ms | Reader opens a panel in reserved space |
+| `afakt.motion.exit` | 100 ms | Reader closes either surface |
 
 One unit gives about six frames at 60 Hz. Allow two units only when the eye must locate a new pane. Fade opacity with ease-out on entry. Accept input immediately. Reserve the final area before the fade. Cancel the fade if another action follows. Remove it if readers lose their place.
 

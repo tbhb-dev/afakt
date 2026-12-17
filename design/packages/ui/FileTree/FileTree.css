@@ -9,12 +9,12 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 .file-tree, .file-tree-demo section {
-  background: var(--tbhbdev-panel);
-  color: var(--tbhbdev-text);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  padding: var(--tbhbdev-space-8);
+  background: var(--afakt-panel);
+  color: var(--afakt-text);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  padding: var(--afakt-space-8);
   overflow-wrap: anywhere;
-  font: var(--tbhbdev-text-body-medium);
+  font: var(--afakt-text-body-medium);
 }
 .file-tree {
   container-type: inline-size;
@@ -28,56 +28,56 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   box-sizing: border-box;
   width: 100%;
   display: grid;
-  grid-template-columns: var(--tbhbdev-space-12) var(--tbhbdev-space-24) minmax(0, 1fr) auto;
-  gap: var(--tbhbdev-space-4);
+  grid-template-columns: var(--afakt-space-12) var(--afakt-space-24) minmax(0, 1fr) auto;
+  gap: var(--afakt-space-4);
   align-items: center;
-  min-height: var(--tbhbdev-space-32);
-  border-inline-start: var(--tbhbdev-border-width-selection) solid transparent;
-  padding: var(--tbhbdev-space-4);
-  font: var(--tbhbdev-text-code-small);
+  min-height: var(--afakt-space-32);
+  border-inline-start: var(--afakt-border-width-selection) solid transparent;
+  padding: var(--afakt-space-4);
+  font: var(--afakt-text-code-small);
   cursor: pointer;
 }
 .file-tree i {
-  background: var(--tbhbdev-muted);
-  width: var(--tbhbdev-space-24);
-  height: var(--tbhbdev-space-24);
+  background: var(--afakt-muted);
+  width: var(--afakt-space-24);
+  height: var(--afakt-space-24);
 }
-.file-tree [aria-expanded] i, .file-tree [aria-selected=true] i { background: var(--tbhbdev-primary); }
-.file-tree [role=treeitem]:hover, .file-tree [aria-selected=true] { background: var(--tbhbdev-selected); }
-.file-tree [aria-selected=true] { border-inline-start-color: var(--tbhbdev-primary); }
+.file-tree [aria-expanded] i, .file-tree [aria-selected=true] i { background: var(--afakt-primary); }
+.file-tree [role=treeitem]:hover, .file-tree [aria-selected=true] { background: var(--afakt-selected); }
+.file-tree [aria-selected=true] { border-inline-start-color: var(--afakt-primary); }
 .file-tree [role=treeitem]:focus-visible {
-  outline: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-primary);
-  outline-offset: calc(-1 * var(--tbhbdev-border-width-focus));
+  outline: var(--afakt-border-width-focus) solid var(--afakt-primary);
+  outline-offset: calc(-1 * var(--afakt-border-width-focus));
 }
 .file-tree small, .file-tree-demo h2 {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--tbhbdev-space-4);
-  font: var(--tbhbdev-text-label-small);
-  color: var(--tbhbdev-muted);
+  gap: var(--afakt-space-4);
+  font: var(--afakt-text-label-small);
+  color: var(--afakt-muted);
 }
 .file-tree b, .file-tree-demo h2 b {
-  font: var(--tbhbdev-text-code-small);
+  font: var(--afakt-text-code-small);
   font-variant-numeric: tabular-nums;
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  padding-inline: var(--tbhbdev-space-4);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  padding-inline: var(--afakt-space-4);
 }
 .file-tree b[data-zero=false], .file-tree-demo h2 b {
-  color: var(--tbhbdev-text);
-  font-weight: var(--tbhbdev-text-title-large-weight);
+  color: var(--afakt-text);
+  font-weight: var(--afakt-text-title-large-weight);
 }
 @container (width < 32rem) {
-  .file-tree [role=treeitem] { grid-template-columns: var(--tbhbdev-space-12) var(--tbhbdev-space-24) minmax(0, 1fr); }
+  .file-tree [role=treeitem] { grid-template-columns: var(--afakt-space-12) var(--afakt-space-24) minmax(0, 1fr); }
   .file-tree small { grid-column: 3; }
 }
 .file-tree-demo {
-  padding: var(--tbhbdev-space-16);
+  padding: var(--afakt-space-16);
   max-width: 48rem;
   margin-inline: auto;
-  background: var(--tbhbdev-grid-dots);
+  background: var(--afakt-grid-dots);
 }
 .file-tree-demo[data-phone=true] { max-width: 22rem; }
 .file-tree-demo h2 { justify-content: space-between; }
-.file-tree-demo section { margin-top: var(--tbhbdev-space-12); }
-.file-tree-demo code { display: block; font: var(--tbhbdev-text-code-small); margin-bottom: var(--tbhbdev-space-8); }
+.file-tree-demo section { margin-top: var(--afakt-space-12); }
+.file-tree-demo code { display: block; font: var(--afakt-text-code-small); margin-bottom: var(--afakt-space-8); }

@@ -1,10 +1,10 @@
 .rx-avatar {
   display: grid;
   place-items: center;
-  width: var(--tbhbdev-target-touch);
-  height: var(--tbhbdev-target-touch);
-  background: var(--tbhbdev-selected);
-  border-radius: var(--tbhbdev-radius-circle);
+  width: var(--afakt-target-touch);
+  height: var(--afakt-target-touch);
+  background: var(--afakt-selected);
+  border-radius: var(--afakt-radius-circle);
   overflow: hidden;
 }
 .rx-avatar img {

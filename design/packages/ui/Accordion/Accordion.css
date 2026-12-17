@@ -9,12 +9,12 @@
 .rx-accordion button:after {
   content: '+';
   float: right;
-  margin-left: var(--tbhbdev-space-16);
+  margin-left: var(--afakt-space-16);
 }
 .rx-accordion button[data-state='open']:after {
   content: '−';
 }
 .rx-accordion [role='region'] {
-  padding: var(--tbhbdev-space-8);
-  color: var(--tbhbdev-muted);
+  padding: var(--afakt-space-8);
+  color: var(--afakt-muted);
 }

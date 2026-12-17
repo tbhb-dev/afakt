@@ -170,8 +170,8 @@ function ZoneToggle() {
       value={zone}
       onValueChange={(v) => v && setZone(v as 'local' | 'UTC')}
     >
-      <span className="reticle"><ToggleGroup.Item className="tbhbdev-label" value="local">Local</ToggleGroup.Item></span>
-      <span className="reticle"><ToggleGroup.Item className="tbhbdev-label" value="UTC">UTC</ToggleGroup.Item></span>
+      <span className="reticle"><ToggleGroup.Item className="afakt-label" value="local">Local</ToggleGroup.Item></span>
+      <span className="reticle"><ToggleGroup.Item className="afakt-label" value="UTC">UTC</ToggleGroup.Item></span>
     </ToggleGroup.Root>
   )
 }

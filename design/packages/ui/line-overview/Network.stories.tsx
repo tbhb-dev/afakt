@@ -23,11 +23,11 @@ function ConnectorExamples() {
   const id = React.useId()
   const states: ConnectorState[] = ['Traversed', 'Possible', 'Unconfirmed', 'Selected', 'Faulted']
   return (
-    <svg viewBox="0 0 340 215" style={{ maxWidth: 'var(--tbhbdev-width-pane)', width: '100%' }}
+    <svg viewBox="0 0 340 215" style={{ maxWidth: 'var(--afakt-width-pane)', width: '100%' }}
       role="img" aria-label="Heavy confirmed path, possible branch, dotted unknown path, selected branch and faulted retry">
       <defs>
         <marker id={id} markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto">
-          <path d="M0 0L9 4.5L0 9Z" fill="var(--tbhbdev-edge)" />
+          <path d="M0 0L9 4.5L0 9Z" fill="var(--afakt-edge)" />
         </marker>
       </defs>
       <Merge>

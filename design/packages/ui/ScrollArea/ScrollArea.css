@@ -1,25 +1,25 @@
 .rx-scroll {
-  width: var(--tbhbdev-width-lane);
-  background: var(--tbhbdev-panel);
+  width: var(--afakt-width-lane);
+  background: var(--afakt-panel);
 }
 .rx-viewport {
-  height: calc(2 * var(--tbhbdev-space-64));
-  padding: var(--tbhbdev-space-12);
+  height: calc(2 * var(--afakt-space-64));
+  padding: var(--afakt-space-12);
 }
 .rx-rail {
   display: flex;
-  width: var(--tbhbdev-space-8);
-  background: var(--tbhbdev-fill);
+  width: var(--afakt-space-8);
+  background: var(--afakt-fill);
 }
 .rx-rail[data-orientation='horizontal'] {
-  height: var(--tbhbdev-space-8);
+  height: var(--afakt-space-8);
   width: auto;
 }
 .rx-rail div {
   flex: 1;
-  background: var(--tbhbdev-muted);
-  clip-path: var(--tbhbdev-clip-control);
+  background: var(--afakt-muted);
+  clip-path: var(--afakt-clip-control);
 }
 .rx-viewport:is(:hover, [data-preview-hover]) {
-  background: var(--tbhbdev-panel);
+  background: var(--afakt-panel);
 }

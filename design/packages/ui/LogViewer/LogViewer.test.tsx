@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { LogViewer } from './LogViewer'
 
 test('search counts matching lines independently of terminal colors', () => {
-  document.documentElement.style.setProperty('--tbhbdev-space-32', '2rem')
+  document.documentElement.style.setProperty('--afakt-space-32', '2rem')
   document.documentElement.style.fontSize = '16px'
   const iso = '2026-01-01T00:00:00Z'
   const lines = [{ iso, message: 'Started' }, { iso, message: 'Build \u001b[31mfailed' }]

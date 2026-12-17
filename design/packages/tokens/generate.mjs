@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 const source = JSON.parse(fs.readFileSync('tokens.json'))
-const tokens = source.tbhbdev
+const tokens = source.afakt
 let props = {}
 function css(v) {
   if (Array.isArray(v)) return v.map(css).join(', ')
@@ -31,17 +31,17 @@ function walk(group, name) {
       else if (!key.startsWith('$')) walk(value, name + '-' + key)
     }
 }
-walk(tokens ?? {}, 'tbhbdev')
+walk(tokens ?? {}, 'afakt')
 for (const step of Object.keys(tokens.shape.chamfer)) {
-  const cut = 'var(--tbhbdev-shape-chamfer-' + step + ')'
+  const cut = 'var(--afakt-shape-chamfer-' + step + ')'
   const far = 'calc(100% - ' + cut + ')'
-  props['tbhbdev-clip-' + step] = `polygon(${cut} 0, 100% 0, 100% ${far}, ${far} 100%, 0 100%, 0 ${cut})`
+  props['afakt-clip-' + step] = `polygon(${cut} 0, 100% 0, 100% ${far}, ${far} 100%, 0 100%, 0 ${cut})`
 }
 const styles = []
 for (const [family, steps] of Object.entries(tokens.text)) {
   if (family === '$root') continue
   for (const step of Object.keys(steps)) {
-    const name = 'tbhbdev-text-' + family + '-' + step
+    const name = 'afakt-text-' + family + '-' + step
     const ref = key => 'var(--' + name + '-' + key + ')'
     props[name] = ref('weight') + ' ' + ref('size') + '/' + ref('leading') + ' ' + ref('family')
     const extra = family === 'label' ? 'text-transform: ' + ref('case') + ';'
@@ -54,17 +54,17 @@ function block(selector) {
   return selector + ' {\n' + Object.entries(props).map(([k, v]) => '  --' + k + ': ' + v + ';').join('\n') + '\n}\n'
 }
 let output = block(':root')
-const scale = Object.entries(props).filter(([key]) => /^tbhbdev-(text-|space-|density-)/.test(key))
+const scale = Object.entries(props).filter(([key]) => /^afakt-(text-|space-|density-)/.test(key))
 for (const [name, theme] of Object.entries(source.$extensions['dev.tbhb.themes'])) {
   props = {}
-  walk(theme.tbhbdev, 'tbhbdev')
+  walk(theme.afakt, 'afakt')
   output += block('[data-theme="' + name + '"]')
 }
 // Recompute font shorthands inside each specimen even when the toolbar selects the other theme.
 for (const name of ['sci-fi', 'cockpit']) {
   props = Object.fromEntries(scale)
-  const theme = source.$extensions['dev.tbhb.themes'][name]?.tbhbdev
-  if (theme) for (const group of ['text', 'space', 'density']) walk(theme[group], 'tbhbdev-' + group)
+  const theme = source.$extensions['dev.tbhb.themes'][name]?.afakt
+  if (theme) for (const group of ['text', 'space', 'density']) walk(theme[group], 'afakt-' + group)
   output += block('.scale-' + name)
 }
 fs.writeFileSync('tokens.css', output + styles.join('\n') + '\n')

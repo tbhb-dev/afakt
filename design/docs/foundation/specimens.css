@@ -1,21 +1,21 @@
 .palette {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--tbhbdev-width-label), 1fr));
-  gap: var(--tbhbdev-space-16);
+  grid-template-columns: repeat(auto-fit, minmax(var(--afakt-width-label), 1fr));
+  gap: var(--afakt-space-16);
 }
 .palette div {
   display: grid;
-  gap: var(--tbhbdev-space-4);
+  gap: var(--afakt-space-4);
 }
 .palette span {
-  clip-path: var(--tbhbdev-clip-panel);
-  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
-  height: var(--tbhbdev-width-track);
+  clip-path: var(--afakt-clip-panel);
+  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  height: var(--afakt-width-track);
 }
 .type-row {
   display: grid;
-  grid-template-columns: var(--tbhbdev-width-track) 1fr;
+  grid-template-columns: var(--afakt-width-track) 1fr;
   align-items: baseline;
-  padding: var(--tbhbdev-space-12) 0;
-  border-top: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+  padding: var(--afakt-space-12) 0;
+  border-top: var(--afakt-border-width-rule) solid var(--afakt-line);
 }

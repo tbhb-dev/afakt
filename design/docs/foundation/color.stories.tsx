@@ -6,13 +6,13 @@ import { contrast } from './contrast'
 
 type Pair = { against: string; scale?: string; step?: number; ratio?: string; lc?: number }
 const roles: { name: string; label: string; pair: Pair }[] = []
-for (const [name, group] of Object.entries(tokens.tbhbdev)) {
+for (const [name, group] of Object.entries(tokens.afakt)) {
   const token = '$root' in group ? group.$root : group
   if ('$extensions' in token) {
     roles.push({ name, label: token.$description, pair: token.$extensions['dev.tbhb.radix'] })
   }
 }
-const overrides = tokens.$extensions['dev.tbhb.themes'].cockpit.tbhbdev
+const overrides = tokens.$extensions['dev.tbhb.themes'].cockpit.afakt
 const cockpitRoles: typeof roles = roles.map(role => {
   if (role.name === 'selection-mark') return { ...role, label: 'Selection outline and check' }
   const token = overrides[role.name as keyof typeof overrides]
@@ -34,7 +34,7 @@ export default {
 export function Palette() {
   const cockpit = useCockpit()
   const styles = getComputedStyle(document.documentElement)
-  const hex = (role: string) => styles.getPropertyValue('--tbhbdev-' + role).trim()
+  const hex = (role: string) => styles.getPropertyValue('--afakt-' + role).trim()
   const palette: typeof roles = cockpit ? cockpitRoles : roles
   return (
     <section className="color-demo">
@@ -51,9 +51,9 @@ export function Palette() {
                 <span style={{ background: foreground }} />
               </div>
               <strong>{label}</strong>
-              <code>tbhbdev.{name}</code>
+              <code>afakt.{name}</code>
               <small>{pair.scale && pair.scale + ' ' + pair.step + ' · '}{foreground}</small>
-              <small>Paired with tbhbdev.{pair.against}</small>
+              <small>Paired with afakt.{pair.against}</small>
               <b>{cockpit ? contrast(foreground, background).toFixed(2) + '∶1' : pair.ratio + '∶1 · Lc ' + pair.lc}</b>
             </article>
           )

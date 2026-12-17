@@ -17,8 +17,8 @@ export function Surface({
         className="evidence"
         style={
           {
-            '--tbhbdev-paper': ink,
-            '--tbhbdev-dark': 'var(--tbhbdev-canvas)',
+            '--afakt-paper': ink,
+            '--afakt-dark': 'var(--afakt-canvas)',
           } as React.CSSProperties
         }
       >

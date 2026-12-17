@@ -13,7 +13,7 @@ function Faces({ title, children }: React.PropsWithChildren<{ title: string }>) 
       {faces.map((name, i) => (
         <section key={name}>
           <h2>{name}</h2>
-          <div className={i ? 'tbhbdev-text-code-medium' : 'tbhbdev-text-body-medium'}>{children}</div>
+          <div className={i ? 'afakt-text-code-medium' : 'afakt-text-body-medium'}>{children}</div>
         </section>
       ))}
     </main>
@@ -38,11 +38,11 @@ export const CharacterSet = () => (
   </Faces>
 )
 
-const { $root: ink, ...families } = tokens.tbhbdev.text
-const overrides: Record<string, Record<string, { family: { $value: string[] } }>> = tokens.$extensions['dev.tbhb.themes'].cockpit.tbhbdev.text
+const { $root: ink, ...families } = tokens.afakt.text
+const overrides: Record<string, Record<string, { family: { $value: string[] } }>> = tokens.$extensions['dev.tbhb.themes'].cockpit.afakt.text
 const roles = Object.entries(families).flatMap(([family, steps]) =>
   Object.entries(steps).map(([step, style]) => ({
-    name: `tbhbdev.text.${family}.${step}`, style, override: overrides[family][step],
+    name: `afakt.text.${family}.${step}`, style, override: overrides[family][step],
   })),
 )
 
@@ -50,7 +50,7 @@ export function TypeScale() {
   return (
     <main className="spec type-sheet">
       <h1>Type scale</h1>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--tbhbdev-space-16)' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--afakt-space-16)' }}>
         {['sci-fi', 'cockpit'].map(theme => <div key={theme} className={'scale-' + theme}>
           <h2>{theme === 'cockpit' ? 'Cockpit' : 'Sci-fi'}</h2>
           {roles.map(({ name, style: base, override }) => {

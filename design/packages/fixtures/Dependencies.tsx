@@ -147,7 +147,7 @@ export function Diagram({ area }: { area: string }) {
               <rect
                 width={width}
                 height={height}
-                fill="var(--tbhbdev-panel)"
+                fill="var(--afakt-panel)"
                 stroke={name === current ? ink : neutral}
                 strokeWidth={name === current ? 3 : 1}
               />
