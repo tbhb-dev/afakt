@@ -79,6 +79,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/cedar",
     "//internal/adapter/outbound/cow",
     "//internal/adapter/outbound/egress",
+    "//internal/adapter/outbound/egress:egress_test",
     "//internal/adapter/outbound/git",
     "//internal/adapter/outbound/github",
     "//internal/adapter/outbound/llmauth",

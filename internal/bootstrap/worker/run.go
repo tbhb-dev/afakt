@@ -16,11 +16,20 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/support/muxconn"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 // Run starts the worker with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	if address := os.Getenv("AFAKT_LINK_ADDRESS"); address != "" {
+		session, err := muxconn.Dial(ctx, address)
+		if err != nil {
+			return fmt.Errorf("start link: %w", err)
+		}
+		defer func() { _ = session.Close() }()
+	}
+
 	if address := os.Getenv("AFAKT_TEMPORAL_ADDRESS"); address != "" {
 		var opts client.Options
 
