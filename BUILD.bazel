@@ -67,6 +67,7 @@ GO_TARGETS = [
     "//internal/adapter/inbound/httpapi",
     "//internal/adapter/inbound/otlp",
     "//internal/adapter/inbound/webhook",
+    "//internal/adapter/inbound/webhook:webhook_test",
     "//internal/adapter/outbound/acp",
     "//internal/adapter/outbound/cedar",
     "//internal/adapter/outbound/cow",

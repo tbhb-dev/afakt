@@ -2,13 +2,23 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "webhook",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "github.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/webhook",
     visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "webhook_test",
+    srcs = ["github_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [":webhook"],
 )

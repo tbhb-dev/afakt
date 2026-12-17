@@ -14,7 +14,10 @@ import (
 	"time"
 )
 
-const timeout = 5 * time.Second
+const (
+	timeout = 5 * time.Second
+	maxBody = 25 << 20
+)
 
 // Serve exposes the service probes until cancellation and drains active requests.
 func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
@@ -22,8 +25,7 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 }
 
 // ServeAPI exposes the control room API alongside the service probes.
-func ServeAPI(ctx context.Context, log *slog.Logger, port uint16) error {
-	mux := http.NewServeMux()
+func ServeAPI(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMux) error {
 	mux.HandleFunc("GET /api/v1/version", jsonResponse(`{"version":"v1"}`))
 	mux.HandleFunc("GET /api/v1/health", jsonResponse(`{"status":"ok"}`))
 
@@ -59,7 +61,7 @@ func serve(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMu
 		writer.WriteHeader(http.StatusOK)
 	})
 	srv := &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
-		Handler:           http.MaxBytesHandler(mux, 0),
+		Handler:           http.MaxBytesHandler(mux, maxBody),
 		ReadHeaderTimeout: timeout,
 		ReadTimeout:       timeout,
 		WriteTimeout:      timeout,
