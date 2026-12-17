@@ -6,7 +6,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  design:
     dependencies:
       '@fontsource-variable/chivo':
         specifier: ^5.3.1

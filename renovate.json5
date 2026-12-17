@@ -140,6 +140,14 @@
       rebaseWhen: "behind-base-branch",
     },
     {
+      description: "Keep the workspace package manager in sync with mise",
+      matchManagers: ["mise", "npm"],
+      matchPackageNames: ["pnpm"],
+      matchFileNames: ["mise.toml", "package.json"],
+      groupName: "pnpm",
+      rebaseWhen: "conflicted",
+    },
+    {
       description: "Hold typescript below 7 in the astro and typescript rules",
       matchManagers: ["npm"],
       matchPackageNames: ["typescript"],

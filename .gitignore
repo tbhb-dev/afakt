@@ -9,6 +9,7 @@ bazel-*
 .vale/proselint/
 .vale/write-good/
 
+/node_modules/
 /design/node_modules/
 /design/storybook-static/
 /design/storybook-shots/

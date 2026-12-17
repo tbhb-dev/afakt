@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "vale_sync", "vale_test", "zizmor_test")
@@ -9,6 +10,7 @@ load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
+load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
@@ -17,6 +19,8 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
 load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
+
+npm_link_all_packages(name = "node_modules")
 
 stage_rules(
     name = "rule_files",
@@ -256,6 +260,7 @@ format_test(
         "rules/lint/gitleaks/upstream.toml",
         "rules/repo/baseline/seed/*",
         "rules/repo/baseline/files/*",
+        "pnpm-lock.yaml",
         "*/pnpm-lock.yaml",
     ],
     formatters = ["@afakt_rules//format:" + tool for tool in [

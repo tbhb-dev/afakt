@@ -1,5 +1,5 @@
 # pnpm owns the lockfile syntax and line wrapping.
-design/pnpm-lock.yaml
+pnpm-lock.yaml
 rules/tmp/
 rules/.venv/
 rules/.mise/
