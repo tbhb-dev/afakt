@@ -40,6 +40,7 @@ astro_build(
 
 astro_check_test(
     name = "check_test",
+    size = "medium",
     srcs = SITE,
     node_modules = ":node_modules",
     strip_prefix = "docs",
@@ -52,6 +53,7 @@ astro_dev(
 
 js_test(
     name = "links_test",
+    size = "small",
     data = [
         ":dist",
         ":node_modules/parse5",
