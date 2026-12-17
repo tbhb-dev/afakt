@@ -40,8 +40,8 @@ func TestLimits(t *testing.T) {
 	}
 }
 
-func TestWatchdog(t *testing.T) {
-	t.Parallel()
+func sessions(t *testing.T) (rpc.Session, rpc.Session) {
+	t.Helper()
 
 	left, right := net.Pipe()
 
@@ -56,6 +56,96 @@ func TestWatchdog(t *testing.T) {
 	}
 
 	t.Cleanup(func() { _ = host.Close(); _ = guest.Close() })
+
+	return host, guest
+}
+
+func TestStalledHandler(t *testing.T) {
+	t.Parallel()
+
+	host, guest := sessions(t)
+	started := make(chan struct{})
+
+	done := make(chan struct{})
+	defer close(done)
+
+	go func() {
+		_ = guest.Serve(func(net.Conn, string, rpc.Request) error {
+			close(started)
+			<-done
+
+			return nil
+		})
+	}()
+
+	var empty rpc.Request
+
+	start := time.Now()
+
+	conn, err := host.Call("Health", empty, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	_, err = rpc.Read(conn)
+	if err == nil {
+		t.Fatal("stalled call succeeded")
+	}
+
+	select {
+	case <-started:
+	default:
+		t.Fatal("handler never started")
+	}
+
+	if elapsed := time.Since(start); elapsed < time.Second || elapsed > 2*time.Second {
+		t.Fatal(elapsed)
+	}
+}
+
+func TestMissingHeader(t *testing.T) {
+	t.Parallel()
+
+	host, guest := sessions(t)
+
+	go func() {
+		_ = guest.Serve(func(net.Conn, string, rpc.Request) error {
+			t.Error("dispatched without a header")
+
+			return nil
+		})
+	}()
+
+	start := time.Now()
+
+	conn, err := host.OpenStream()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	err = conn.SetReadDeadline(start.Add(2 * time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = rpc.Read(conn)
+	if !errors.Is(err, io.EOF) {
+		t.Fatal(err)
+	}
+
+	if elapsed := time.Since(start); elapsed < time.Second || elapsed > 2*time.Second {
+		t.Fatal(elapsed)
+	}
+}
+
+func TestWatchdog(t *testing.T) {
+	t.Parallel()
+
+	host, guest := sessions(t)
 
 	done := make(chan struct{})
 	defer close(done)
@@ -73,7 +163,7 @@ func TestWatchdog(t *testing.T) {
 	stopped := make(chan struct{})
 	start := time.Now()
 
-	err = host.Shutdown(func() { close(stopped) })
+	err := host.Shutdown(func() { close(stopped) })
 	if err == nil {
 		t.Fatal("ignored shutdown succeeded")
 	}
@@ -86,5 +176,37 @@ func TestWatchdog(t *testing.T) {
 
 	if elapsed := time.Since(start); elapsed < time.Second || elapsed > 2*time.Second {
 		t.Fatal(elapsed)
+	}
+}
+
+func TestLongExec(t *testing.T) {
+	t.Parallel()
+
+	host, guest := sessions(t)
+
+	go func() {
+		_ = guest.Serve(func(net.Conn, string, rpc.Request) error {
+			time.Sleep(1100 * time.Millisecond)
+
+			return nil
+		})
+	}()
+
+	var empty rpc.Request
+
+	conn, err := host.Call("Exec", empty, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	reply, err := rpc.Read(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if reply.Kind != "done" {
+		t.Fatal(reply.Kind)
 	}
 }

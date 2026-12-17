@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "tokens": "cd packages/tokens && node generate.mjs",
-    "storybook": "storybook dev -c storybook",
-    "build-storybook": "pnpm tokens && node packages/ui/Metro/layout.mjs && storybook build -c storybook",
+    "generate-storybook": "node --run tokens && node packages/ui/Metro/layout.mjs",
+    "storybook": "node --run generate-storybook && storybook dev -c storybook",
+    "build-storybook": "node --run generate-storybook && storybook build -c storybook",
     "shots": "node storybook/shots.mjs"
   },
   "dependencies": {

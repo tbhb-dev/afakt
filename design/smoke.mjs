@@ -1,5 +1,31 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+// Start without generated files and check them at the Storybook CLI boundary.
+const cwd = mkdtempSync(join(tmpdir(), 'storybook-'))
+try {
+  for (const file of [
+    'package.json',
+    'packages/tokens/generate.mjs',
+    'packages/tokens/tokens.json',
+    'packages/ui/Metro/layout.mjs',
+    'packages/ui/Metro/routes.ts',
+    'node_modules/elkjs/lib/elk.bundled.js',
+  ]) {
+    mkdirSync(join(cwd, dirname(file)), { recursive: true })
+    copyFileSync(file, join(cwd, file))
+  }
+  mkdirSync(join(cwd, 'node_modules/.bin'))
+  writeFileSync(join(cwd, 'node_modules/.bin/storybook'), `#!/bin/sh
+test -s packages/tokens/tokens.css && test -s packages/ui/Metro/layout.json
+`, { mode: 0o755 })
+  execFileSync(process.execPath, ['--run', 'storybook'], { cwd, stdio: 'inherit' })
+} finally {
+  rmSync(cwd, { recursive: true, force: true })
+}
 
 for (const page of ['index.html', 'iframe.html']) {
   assert.match(readFileSync('storybook-static/' + page, 'utf8'), /<script/)

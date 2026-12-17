@@ -64,7 +64,19 @@ func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	return Session{s}, err
 }
 
-// Call opens one stream with an absolute deadline. The caller owns it.
+// Streams and the operations that drive bulk transfers can outlast a control call.
+func operationTimeout(operation string) time.Duration {
+	switch operation {
+	case "RunContainer", "Exec", "DialPort", "WatchPorts", "Relay",
+		"PrepareWorkspace", "ExtractChanges", "Fetch", "Push", "EnsureImage", "Mirror":
+		return time.Hour
+	default:
+		return time.Second
+	}
+}
+
+// Call opens a stream with the shorter of timeout and the operation limit.
+// The caller owns the stream.
 func (s Session) Call(operation string, req Request, timeout time.Duration) (net.Conn, error) {
 	payload, err := json.Marshal(req) //nolint:musttag // Command uses the shared sandbox schema.
 	if err != nil {
@@ -76,7 +88,7 @@ func (s Session) Call(operation string, req Request, timeout time.Duration) (net
 		return nil, fmt.Errorf("open stream: %w", err)
 	}
 
-	err = conn.SetDeadline(time.Now().Add(timeout))
+	err = conn.SetDeadline(time.Now().Add(min(timeout, operationTimeout(operation))))
 	if err == nil {
 		err = Send(conn, Frame{Kind: "v1/" + operation, Data: payload, Offset: 0})
 	}
@@ -132,7 +144,7 @@ func serveStream(conn net.Conn, handle Handler) {
 		return
 	}
 
-	err = conn.SetDeadline(time.Now().Add(time.Hour))
+	err = conn.SetDeadline(time.Now().Add(operationTimeout(operation)))
 	if err != nil {
 		return
 	}

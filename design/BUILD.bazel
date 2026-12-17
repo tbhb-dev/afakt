@@ -70,7 +70,11 @@ js_test(
 js_test(
     name = "smoke_test",
     chdir = "design",
-    data = [":storybook"],
+    data = [
+        ":node_modules/elkjs",
+        ":site_files",
+        ":storybook",
+    ],
     entry_point = "smoke.mjs",
 )
 
