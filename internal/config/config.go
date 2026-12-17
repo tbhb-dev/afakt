@@ -18,13 +18,30 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// Config holds the resolved loopback port and its origin. Zero requests a free port.
+// Config holds the server settings, port and its origin. Zero requests a free port.
 type Config struct {
 	Port   uint16
 	Source string
+	Server Server
 }
 
+var errCommittedServer = errors.New("committed config cannot set server listeners")
+
 var errArguments = errors.New("unexpected positional arguments")
+
+func defaults(defaultPort uint16) Config {
+	return Config{
+		Port:   defaultPort,
+		Source: "default",
+		Server: Server{
+			Socket:               "",
+			Gateway:              "",
+			Preview:              "",
+			API:                  "127.0.0.1",
+			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
+		},
+	}
+}
 
 // Load resolves the port from defaults, TOML files, environment and explicit flags.
 func Load(
@@ -35,7 +52,7 @@ func Load(
 ) (Config, error) {
 	flags := flag.NewFlagSet("afakt", flag.ContinueOnError)
 	flags.SetOutput(output)
-	port := flags.String("port", "", "localhost port (0 chooses a free port)")
+	port := flags.String("port", "", "service port (0 chooses a free port)")
 
 	skip := flags.Bool("no-user-config", false, "skip system and user config")
 
@@ -61,7 +78,7 @@ func Load(
 		*skip = parsed
 	}
 
-	cfg := Config{Port: defaultPort, Source: "default"}
+	cfg := defaults(defaultPort)
 
 	err = cfg.files(lookup, *skip)
 	if err != nil {
@@ -81,7 +98,7 @@ func Load(
 			return Config{}, fmt.Errorf("%s must be a port in 0..65535: %w", source, err)
 		}
 
-		cfg = Config{Port: uint16(n), Source: source}
+		cfg.Port, cfg.Source = uint16(n), source
 	}
 
 	return cfg, nil
@@ -89,7 +106,7 @@ func Load(
 
 func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 	if path, _ := lookup("AFAKT_CONFIG"); path != "" {
-		return c.read(path, true)
+		return c.read(path, true, false)
 	}
 
 	if !skip {
@@ -107,7 +124,7 @@ func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 	return c.repository(root)
 }
 
-func (c *Config) read(path string, required bool) error {
+func (c *Config) read(path string, required, committed bool) error {
 	data, err := os.ReadFile(path) // #nosec G304 -- Config paths are selected by the operator.
 	if !required && errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -116,9 +133,14 @@ func (c *Config) read(path string, required bool) error {
 	if err != nil {
 		return fmt.Errorf("read config: %w", err)
 	}
-	// Port is safe in committed files. No other key is accepted in any layer.
+
 	var file struct {
-		Port *uint16 `toml:"port"`
+		Server *Server `toml:"server"`
+		Port   *uint16 `toml:"port"`
+	}
+
+	if !committed {
+		file.Server = &c.Server
 	}
 
 	err = toml.NewDecoder(bytes.NewReader(data)).
@@ -128,8 +150,12 @@ func (c *Config) read(path string, required bool) error {
 		return fmt.Errorf("%s (expected port = 0..65535): %w", path, err)
 	}
 
+	if committed && file.Server != nil {
+		return fmt.Errorf("%s: %w", path, errCommittedServer)
+	}
+
 	if file.Port != nil {
-		*c = Config{Port: *file.Port, Source: path}
+		c.Port, c.Source = *file.Port, path
 	}
 
 	return nil
@@ -147,7 +173,7 @@ func (c *Config) host(lookup func(string) (string, bool)) error {
 		}
 	}
 
-	err := c.read(filepath.Join(system, "afakt", "config.toml"), false)
+	err := c.read(filepath.Join(system, "afakt", "config.toml"), false, false)
 	if err != nil {
 		return err
 	}
@@ -159,7 +185,7 @@ func (c *Config) host(lookup func(string) (string, bool)) error {
 	}
 
 	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), false)
+		err := c.read(filepath.Join(user, "afakt", "config.toml"), false, false)
 		if err != nil {
 			return err
 		}

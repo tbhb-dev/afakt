@@ -10,6 +10,7 @@ go_library(
     name = "server",
     srcs = [
         "doc.go",
+        "listeners.go",
         "run.go",
         "store.go",
         "temporal.go",

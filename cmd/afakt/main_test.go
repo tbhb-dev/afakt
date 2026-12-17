@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -239,4 +240,32 @@ func buildBinary(t *testing.T) string {
 	}
 
 	return binary
+}
+
+func TestServerStartRefusesWildcard(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	err := os.WriteFile(path, []byte("[server]\npreview_address='[::]:0'"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lookup := func(key string) (string, bool) { return path, key == "AFAKT_CONFIG" }
+
+	var stderr strings.Builder
+
+	code := cli.Run(
+		t.Context(),
+		[]string{"server", "start"},
+		io.Discard,
+		&stderr,
+		lookup,
+		server.Run,
+		worker.Run,
+	)
+	if code != 1 || !strings.HasPrefix(stderr.String(), "error: unauthenticated-bind:") {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
 }

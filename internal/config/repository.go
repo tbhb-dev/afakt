@@ -103,7 +103,7 @@ func (c *Config) checkout(root, git string, info fs.FileInfo) error {
 		filepath.Join(common, "afakt", "config.toml"),
 		filepath.Join(git, "afakt", "config.worktree.toml"),
 	} {
-		err := c.read(path, false)
+		err := c.read(path, false, path == committed)
 		if err != nil {
 			return err
 		}
