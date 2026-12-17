@@ -70,3 +70,12 @@ js_test(
     ],
     entry_point = "sidebar.test.mjs",
 )
+
+js_test(
+    name = "diagrams_test",
+    data = [
+        ":dist",
+        ":node_modules/parse5",
+    ],
+    entry_point = "diagrams.test.mjs",
+)

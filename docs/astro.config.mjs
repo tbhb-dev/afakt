@@ -3,6 +3,7 @@
 
 import starlight from "@astrojs/starlight"
 import frontmatter from "@afakt/frontmatter"
+import diagrams from "@afakt/starlight-d2"
 import links from "@afakt/links"
 import { parse } from "yaml"
 
@@ -18,6 +19,6 @@ export default {
         ],
       },
     ],
-    plugins: [frontmatter, links(parse)],
+    plugins: [frontmatter, links(parse), diagrams],
   })],
 }
