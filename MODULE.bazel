@@ -153,3 +153,32 @@ go_sdk.nogo(
 )
 
 bazel_dep(name = "rules_shell", version = "0.6.1")
+bazel_dep(name = "gazelle", version = "0.54.0")
+
+go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//:go.mod")
+
+# Root nogo's analyzers and their dependencies are build tools.
+go_deps.module(
+    path = "fillmore-labs.com/errortype",
+    sum = "h1:PrRXOSGgraslCmGoqjpGGsHSu6k9FO+xH1C8Ct47Yis=",
+    version = "v0.0.12",
+)
+go_deps.module(
+    indirect = True,
+    path = "github.com/goccy/go-yaml",
+    sum = "h1:PmFC1S6h8ljIz6gMRBopkjP1TVT7xuwrButHID66PoM=",
+    version = "v1.19.2",
+)
+go_deps.module(
+    path = "go.uber.org/nilaway",
+    sum = "h1:r8ulzp/+P+cnOlginwLLPBIS773aTjKfvKpd6XJw0KI=",
+    version = "v0.0.0-20261207123437-be94db5d41cc",
+)
+go_deps.module(
+    indirect = True,
+    path = "golang.org/x/exp/typeparams",
+    sum = "h1:ZoZmFkcuQ289xJilBm9Ck3W+/okrhXc4LUpbtKFQE4k=",
+    version = "v0.0.0-20260908205506-85c1c2202aba",
+)
+use_repo(go_deps, "com_fillmore_labs_errortype", "org_uber_go_nilaway")

@@ -236,4 +236,8 @@ nogo(
     name = "nogo",
     vet = True,
     visibility = ["//visibility:public"],
+    deps = [
+        "@com_fillmore_labs_errortype//analyzer",
+        "@org_uber_go_nilaway//:nilaway",
+    ],
 )
