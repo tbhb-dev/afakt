@@ -1,0 +1,21 @@
+.palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--tbhbdev-width-label), 1fr));
+  gap: var(--tbhbdev-space-16);
+}
+.palette div {
+  display: grid;
+  gap: var(--tbhbdev-space-4);
+}
+.palette span {
+  clip-path: var(--tbhbdev-clip-panel);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  height: var(--tbhbdev-width-track);
+}
+.type-row {
+  display: grid;
+  grid-template-columns: var(--tbhbdev-width-track) 1fr;
+  align-items: baseline;
+  padding: var(--tbhbdev-space-12) 0;
+  border-top: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-line);
+}

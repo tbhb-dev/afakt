@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design:__subpackages__"])
+
+js_binary(
+    name = "generator",
+    entry_point = "generate.mjs",
+)
+
+js_run_binary(
+    name = "generate",
+    srcs = ["tokens.json"],
+    outs = ["tokens.css"],
+    chdir = "design/packages/tokens",
+    tool = ":generator",
+    visibility = ["//design:__subpackages__"],
+)
+
+design_project(
+    name = "tokens",
+    srcs = [
+        "index.ts",
+        "space.ts",
+        "tokens.json",
+    ],
+    assets = [
+        "fonts.css",
+        "tokens.css",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+)

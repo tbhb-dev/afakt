@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Run the tests discovered by Gazelle with their source dependency closure."""
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
+
+def _sources(dep):
+    if dep.endswith(":styles") or dep.startswith("//design:"):
+        return dep
+    if ":" in dep:
+        return dep + "_sources"
+    return dep + ":" + dep.split("/")[-1] + "_sources"
+
+def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwargs):
+    """Wrap a Gazelle ts_project and run colocated tests from source."""
+    package = native.package_name()
+    if not native.existing_rule("repo_files"):
+        site_files()
+        repo_files(exclude = ["tokens.css", "layout.json"])
+    examples = package.startswith(("design/docs/", "design/storybook", "design/packages/fixtures"))
+    ts_project(
+        name = name,
+        srcs = srcs,
+        assets = assets,
+        deps = deps,
+        testonly = testonly or examples,
+        **kwargs
+    )
+    js_library(
+        name = name + "_sources",
+        srcs = srcs + assets,
+        deps = [_sources(d) for d in deps if not d.startswith("//design:node_modules")],
+        testonly = testonly or examples,
+    )
+    if not testonly:
+        return
+    for kind, suffix in [("unit", ".test.tsx"), ("stories", ".stories.tsx")]:
+        files = [package.removeprefix("design/") + "/" + f for f in srcs if f.endswith(suffix)]
+        if files:
+            js_test(
+                name = name + "_" + kind,
+                args = [kind] + files,
+                chdir = "design",
+                data = [
+                    ":" + name + "_sources",
+                    "//design:node_modules",
+                    "//design:test_support",
+                ],
+                entry_point = "//design:runner",
+            )
+
+def site_files():
+    """Stage source files in their owning package for the Storybook build."""
+    js_library(
+        name = "site_files",
+        srcs = native.glob(
+            ["**/*.tsx", "**/*.ts", "**/*.mdx", "**/*.css", "**/*.json", "**/*.svg", "**/*.d2", "**/*.mjs"],
+            exclude = ["tokens.css", "layout.json"],
+            allow_empty = True,
+        ),
+        deps = ["//" + native.package_name() + "/" + sub + ":site_files" for sub in native.subpackages(include = ["**"], allow_empty = True)],
+        visibility = ["//design:__subpackages__"],
+    )
