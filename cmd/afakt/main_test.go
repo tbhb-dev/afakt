@@ -21,6 +21,8 @@ import (
 	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 )
 
+const serverService = "server"
+
 func checkHealth(ctx context.Context, t *testing.T, service string, logs io.Reader) {
 	t.Helper()
 
@@ -39,10 +41,21 @@ func checkHealth(ctx context.Context, t *testing.T, service string, logs io.Read
 		t.Fatalf("unexpected config %v", entry)
 	}
 
+	checkEndpoint(ctx, t, entry.Address+"/healthz", "")
+
+	if service == serverService {
+		checkEndpoint(ctx, t, entry.Address+"/api/v1/version", `{"version":"v1"}`)
+		checkEndpoint(ctx, t, entry.Address+"/api/v1/health", `{"status":"ok"}`)
+	}
+}
+
+func checkEndpoint(ctx context.Context, t *testing.T, endpoint, want string) {
+	t.Helper()
+
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		"http://"+entry.Address+"/healthz",
+		"http://"+endpoint,
 		nil,
 	)
 	if err != nil {
@@ -62,14 +75,31 @@ func checkHealth(ctx context.Context, t *testing.T, service string, logs io.Read
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		t.Fatal(resp.Status)
+		t.Fatalf("%s: %s", endpoint, resp.Status)
+	}
+
+	if want == "" {
+		return
+	}
+
+	if got := resp.Header.Get("Content-Type"); got != "application/json" {
+		t.Fatalf("%s: content type %q", endpoint, got)
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if string(body) != want {
+		t.Fatalf("%s: got %s, want %s", endpoint, body, want)
 	}
 }
 
 func TestServices(t *testing.T) {
 	t.Parallel()
 
-	for _, service := range []string{"server", "worker"} {
+	for _, service := range []string{serverService, "worker"} {
 		t.Run(service, func(t *testing.T) {
 			t.Parallel()
 
@@ -108,7 +138,7 @@ func TestBinary(t *testing.T) {
 	}
 
 	binary := buildBinary(t)
-	for _, service := range []string{"server", "worker"} {
+	for _, service := range []string{serverService, "worker"} {
 		t.Run(service, func(t *testing.T) {
 			t.Parallel()
 
