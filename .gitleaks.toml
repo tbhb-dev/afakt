@@ -53,6 +53,14 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "Public Go module checksum for github.com/docker/docker-credential-helpers v0.9.5"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['^go\.sum$']
+regexTarget = "line"
+regexes = ['(?m)^github\.com/docker/docker-credential-helpers v0\.9\.5 h1:EFNN8DHvaiK8zVqFA2DT6BjXE0GzfLOZ38ggPTKePkY=$']
+
+[[allowlists]]
 description = "Public Go module checksum for github.com/nats-io/nkeys v0.4.17"
 targetRules = ["generic-api-key"]
 condition = "AND"

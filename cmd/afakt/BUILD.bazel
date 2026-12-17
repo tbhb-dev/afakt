@@ -22,6 +22,7 @@ go_test(
     embed = [":afakt_lib"],
     env = {"AFAKT_TEST_BINARY": "$(rootpath :afakt)"},
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
+    pure = "on",
     rundir = ".",
     deps = [
         "//internal/bootstrap/cli",

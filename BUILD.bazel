@@ -77,7 +77,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/nats",
     "//internal/adapter/outbound/nats:nats_test",
     "//internal/adapter/outbound/netstack",
-    "//internal/adapter/outbound/oci",
+    "//internal/adapter/outbound/oci:oci_test",
     "//internal/adapter/outbound/sandbox",
     "//internal/adapter/outbound/secretstore",
     "//internal/adapter/outbound/store/postgres",
@@ -361,7 +361,8 @@ go_arch_lint_test(
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    srcs = GO_TARGETS,
+    # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
+    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"],
     expect_linted = [":repo_files"],
 )
 
