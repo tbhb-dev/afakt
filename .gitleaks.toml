@@ -41,3 +41,11 @@ condition = "AND"
 paths = ['^go\.sum$']
 regexTarget = "line"
 regexes = ['(?m)^modernc\.org/token v1\.1\.0 h1:Xl7Ap9dKaEs5kLoOQeQmPWevfnk/DM5qcLcYlA8ys6Y=$']
+
+[[allowlists]]
+description = "Public Go module checksum for github.com/nats-io/nkeys v0.4.17"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['^go\.sum$']
+regexTarget = "line"
+regexes = ['(?m)^github\.com/nats-io/nkeys v0\.4\.17 h1:JAJrlDhOyQqOt0a1eg4cbIZ1Kc7\+vmkCigAltpwQpVA=$']
