@@ -1,0 +1,17 @@
+.rs-example {
+  margin-inline: auto;
+  max-width: var(--tbhbdev-width-triple);
+}
+.rs-example dialog {
+  width: min(100%, var(--tbhbdev-width-pane));
+  background: var(--tbhbdev-panel);
+  color: var(--tbhbdev-text);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  padding: var(--tbhbdev-space-16);
+  overflow-wrap: anywhere;
+}
+.rs-example dialog::backdrop { background: var(--tbhbdev-canvas); }
+.rs-turn, .rs-example form { margin-bottom: var(--tbhbdev-space-16); }
+@media (max-width: 46rem) {
+  .rs-example dialog { margin-block-end: 0; }
+}
