@@ -1,7 +1,6 @@
 load("@aspect_rules_ts//ts:defs.bzl", "ts_config")
 load("//design:project.bzl", "site_files")
 
-# gazelle:js_pnpm_lockfile pnpm-lock.yaml
 # gazelle:js_validate_import_statements error
 # gazelle:js_test_files {dirname}_tests **/*.{test,stories}.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl

@@ -7,6 +7,9 @@ version = 1
 path = [
   "go.mod",
   "design/**",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
   "go.sum",
   "mise.lock",
   ".rylignore",
