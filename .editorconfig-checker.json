@@ -1,0 +1,11 @@
+{
+  "Exclude": [
+    "^rules/e2e/smoke/testdata/proofs/editorconfig_bad/bad[.]txt$",
+    "^\\.bazel-",
+    "^bazel-",
+    "^\\.mise/",
+    "^\\.vale/(Google|write-good|proselint|ai-tells.*)/",
+    "^\\.venv/",
+    "^tmp/"
+  ]
+}

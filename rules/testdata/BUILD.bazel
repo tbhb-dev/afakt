@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Inert inputs for tests of the original repository's workflows and policies.
+load("//runtime:defs.bzl", "python_tool")
+
+exports_files(
+    glob([
+        ".github/**",
+        ".vale/**",
+        ".vale.ini",
+        ".cspell*",
+        ".gitattributes",
+        "AGENTS.md",
+        "capacity.bazel.txt",
+    ]),
+    visibility = ["//:__subpackages__"],
+)
+
+python_tool(
+    name = "review_policy_cli",
+    testonly = True,
+    data = glob(["tbhbdev/**"]),
+    main = "review.py",
+    python_env = "@tbhb_rules_python_runtime//:env",
+    visibility = ["//lint:__subpackages__"],
+)

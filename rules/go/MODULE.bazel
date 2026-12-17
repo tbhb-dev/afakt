@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Go rules for tbhb-dev repositories: golangci-lint, deadcode, go mod tidy
+and a golangci-lint formatter.
+
+Consumers load only `@tbhb_rules_go//:defs.bzl`.
+"""
+
+module(
+    name = "tbhb_rules_go",
+    version = "0.0.0",
+    bazel_compatibility = [">=9.0.0"],
+)
+
+bazel_dep(name = "tbhb_rules")
+local_path_override(
+    module_name = "tbhb_rules",
+    path = "..",
+)
+
+# The shared module uses Python for its own checks, and its own override of
+# tbhb_rules_python binds only when it is the root. Resolve that dependency
+# from this checkout when this module is the root.
+local_path_override(
+    module_name = "tbhb_rules_python",
+    path = "../python",
+)
+
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_go", version = "0.65.0")
+bazel_dep(name = "rules_shell", version = "0.6.1")
+
+# private/golangci_lint.bzl and private/deadcode.bzl load GoStdLib from
+# rules_go's private providers.bzl (go:def.bzl does not export it), and the
+# driver reads rules_go's pkg.json format, so this module is tested against
+# exactly this rules_go. The override binds only when this module is the
+# root; consumers should stay on the same version.
+single_version_override(
+    module_name = "rules_go",
+    version = "0.65.0",
+)
+
+# gomodscan, the dependency scanner behind go_mod_scan_test. Not on the BCR,
+# so it comes from Git, pinned to a commit. The patch makes tbhb_rules, which
+# its BUILD files load, a regular dependency and its tool-pin extension a dev
+# dependency, so a dependent module can load it. A consumer
+# pins the same commit.
+bazel_dep(name = "gomodscan_dev", version = "0.0.0")
+git_override(
+    module_name = "gomodscan_dev",
+    commit = "1d7083e6ee351b0b4d7705c9c2346ad45d43127c",
+    patch_strip = 1,
+    patches = ["//:gomodscan_module.patch"],
+    remote = "https://github.com/tbhb-dev/gomodscan.git",
+)
+
+bazel_dep(name = "gazelle", version = "0.54.0")
+
+# rules_go's binaries resolve a C/C++ toolchain, and Bazel's autodetected one
+# fails on a Linux host with no compiler. zig's toolchain downloads one that
+# carries its own glibc headers and startup files, so a minimal Linux image
+# needs nothing installed. Only Linux targets are registered: macOS and
+# Windows keep their local toolchain. hermetic_cc_toolchain's extension makes
+# its repositories only for the root module, so this is a dev dependency: it
+# covers this module's own builds, and a consumer registers it in its own
+# MODULE.bazel, as e2e/smoke does.
+bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0", dev_dependency = True)
+
+zig = use_extension(
+    "@hermetic_cc_toolchain//toolchain:ext.bzl",
+    "toolchains",
+    dev_dependency = True,
+)
+use_repo(zig, "zig_sdk")
+
+register_toolchains(
+    "@zig_sdk//toolchain:linux_amd64_gnu.2.28",
+    "@zig_sdk//toolchain:linux_arm64_gnu.2.28",
+    dev_dependency = True,
+)
+
+# Prebuilt tools (golangci-lint, go-arch-lint): literal per-platform
+# http_archive pins in private/tools.bzl that Renovate bumps, each behind a
+# tbhb_rules_<tool> hub, the same shape as tbhb_rules' own pins. gomutants'
+# gobco's and govulncheck's hubs serve their builds from go.mod below.
+tools = use_extension("//private:tools.bzl", "tools")
+use_repo(tools, "tbhb_rules_go_arch_lint", "tbhb_rules_gobco", "tbhb_rules_golangci_lint", "tbhb_rules_gomutants", "tbhb_rules_govulncheck")
+
+# Go tools without a prebuilt release for every platform (deadcode, and
+# gomutants, gobco and govulncheck behind their tbhb_rules_<tool> hubs) are
+# built by rules_go from the `tool` directives in go.mod. A consumer that
+# also uses go_deps shares the module graph, and its versions win by minimal
+# version selection.
+go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//:go.mod")
+use_repo(go_deps, "com_github_bazel_contrib_buildtools_v10", "com_github_gomutants_gomutants", "com_github_rillig_gobco", "org_golang_x_tools", "org_golang_x_vuln")
+
+# Dev dependencies: this module's own tests.
+bazel_dep(name = "rules_testing", version = "0.9.0")
+
+# Module proxies for go_mod_tidy_test: the fixtures' (the tampered go.sum
+# lists the same modules) and this module's own.
+go_mod_proxy = use_extension("//:extensions.bzl", "go_mod_proxy")
+go_mod_proxy.from_file(
+    name = "gomod_fixture_proxy",
+    go_sum = "//tests/gomod/tidy:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "self_go_mod_proxy",
+    go_sum = "//:go.sum",
+)
+go_mod_proxy.from_file(
+    name = "gomod_retracted_proxy",
+    go_sum = "//tests/gomod/retracted:go.sum",
+)
+use_repo(go_mod_proxy, "gomod_fixture_proxy", "gomod_retracted_proxy", "self_go_mod_proxy")
+
+# The Go SDK the tests build with, from go.mod's toolchain line; consumers
+# bring their own. Keep the archive pins aligned with go.mod's toolchain.
+# //tools:go_sdk_checksums verifies them against Go's published release list.
+go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency = True)
+go_sdk.from_file(
+    go_mod = "//:go.mod",
+    sdks = {
+        "darwin_amd64": [
+            "go1.27.5.darwin-amd64.tar.gz",
+            "830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597",
+        ],
+        "darwin_arm64": [
+            "go1.27.5.darwin-arm64.tar.gz",
+            "fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0",
+        ],
+        "linux_amd64": [
+            "go1.27.5.linux-amd64.tar.gz",
+            "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91",
+        ],
+        "linux_arm64": [
+            "go1.27.5.linux-arm64.tar.gz",
+            "6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb",
+        ],
+        "windows_amd64": [
+            "go1.27.5.windows-amd64.zip",
+            "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847",
+        ],
+        "windows_arm64": [
+            "go1.27.5.windows-arm64.zip",
+            "b7e41817ec8dac63a69df507c489b0ea4d958e7fd14fd16e2cf3656b14abf2ef",
+        ],
+    },
+)

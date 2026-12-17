@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+module(
+    name = "afakt",
+    bazel_compatibility = [">=9.0.0"],
+)
+
+bazel_dep(name = "rules_go", version = "0.65.0")
+
+go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
+go_sdk.from_file(go_mod = "//:go.mod")
+
+git_override(
+    module_name = "gomodscan_dev",
+    commit = "1d7083e6ee351b0b4d7705c9c2346ad45d43127c",
+    patch_strip = 1,
+    patches = ["//:rules/go/gomodscan_module.patch"],
+    remote = "https://github.com/tbhb-dev/gomodscan.git",
+)
+
+bazel_dep(name = "tbhb_rules", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules",
+    path = "rules",
+)
+
+bazel_dep(name = "tbhb_rules_python", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_python",
+    path = "rules/python",
+)
+
+bazel_dep(name = "tbhb_rules_astro", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_astro",
+    path = "rules/astro",
+)
+
+bazel_dep(name = "tbhb_rules_cloudflare", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_cloudflare",
+    path = "rules/cloudflare",
+)
+
+bazel_dep(name = "tbhb_rules_d2", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_d2",
+    path = "rules/diagrams/d2",
+)
+
+bazel_dep(name = "tbhb_rules_structurizr", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_structurizr",
+    path = "rules/diagrams/structurizr",
+)
+
+bazel_dep(name = "tbhb_rules_go", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_go",
+    path = "rules/go",
+)
+
+bazel_dep(name = "tbhb_rules_playwright", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_playwright",
+    path = "rules/playwright",
+)
+
+bazel_dep(name = "tbhb_rules_storybook", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_storybook",
+    path = "rules/storybook",
+)
+
+bazel_dep(name = "tbhb_rules_tokens", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_tokens",
+    path = "rules/tokens",
+)
+
+bazel_dep(name = "tbhb_rules_typescript", version = "0.0.0")
+local_path_override(
+    module_name = "tbhb_rules_typescript",
+    path = "rules/typescript",
+)
+
+python = use_extension("@tbhb_rules_python//:extensions.bzl", "python")
+python.project(
+    lock = "@tbhb_rules//:uv.lock",
+    pyproject = "@tbhb_rules//:pyproject.toml",
+    python_version = "3.15",
+)
+
+rule_sources = use_repo_rule("//:files.bzl", "rule_sources")
+
+rule_sources(name = "rule_sources")
+
+# Pinned copies of the SchemaStore schemas that pyproject.toml's embedded
+# tombi schema refers to by URL, so //:tombi_test validates offline. One
+# archive of a SchemaStore commit, which Renovate can move, because
+# www.schemastore.org serves whatever is current and its digests drift.
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "schemastore",
+    build_file_content = """exports_files(
+    ["src/schemas/json/complexipy.json", "src/schemas/json/partial-pytest.json", "src/schemas/json/ruff.json", "src/schemas/json/uv.json"],
+    visibility = ["//visibility:public"],
+)""",
+    sha256 = "ec800fc5dbfcaeb7033f1ca75a4efcb631e22a4e03803cd9866c8400270f3ac4",
+    strip_prefix = "schemastore-f0e072bb85076fcae82bebf058cf86520d4ea450",
+    url = "https://github.com/SchemaStore/schemastore/archive/f0e072bb85076fcae82bebf058cf86520d4ea450.tar.gz",
+)
