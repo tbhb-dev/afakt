@@ -5,10 +5,12 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/config"
 )
 
@@ -19,7 +21,14 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("server: %w", err)
 	}
 
-	err = httpapi.ServeAPI(ctx, log.With("service", "server", "source", cfg.Source), cfg.Port)
+	addr, closeRegistry, err := oci.Start(ctx, log)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
+	log = log.With("service", "server", "source", cfg.Source, "registry", addr)
+
+	err = errors.Join(httpapi.ServeAPI(ctx, log, cfg.Port), closeRegistry())
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
