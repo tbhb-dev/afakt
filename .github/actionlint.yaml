@@ -2,7 +2,10 @@
 # Copyright Tony Burns
 
 ---
-# actionlint 1.7.12 predates this GitHub-hosted image.
+# actionlint 1.7.12 predates GitHub's ubuntu-26.04 images and reports their
+# labels as unknown. self-hosted-runner.labels is its only way to accept an
+# unknown label. All afakt runners are GitHub-hosted. This list only adds
+# labels actionlint accepts. Remove an entry once the pinned actionlint knows it.
 self-hosted-runner:
   labels:
     - ubuntu-26.04
