@@ -1,0 +1,83 @@
+/*! Material Icon Theme
+The MIT License (MIT)
+Copyright (c) 2025 Material Extensions
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*/
+.file-tree, .file-tree-demo section {
+  background: var(--tbhbdev-panel);
+  color: var(--tbhbdev-text);
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  padding: var(--tbhbdev-space-8);
+  overflow-wrap: anywhere;
+  font: var(--tbhbdev-text-body-medium);
+}
+.file-tree {
+  container-type: inline-size;
+  overflow: auto;
+  max-height: 60vh;
+  overflow-anchor: none;
+}
+.file-tree [role=tree] { position: relative; }
+.file-tree [role=treeitem] {
+  position: absolute;
+  box-sizing: border-box;
+  width: 100%;
+  display: grid;
+  grid-template-columns: var(--tbhbdev-space-12) var(--tbhbdev-space-24) minmax(0, 1fr) auto;
+  gap: var(--tbhbdev-space-4);
+  align-items: center;
+  min-height: var(--tbhbdev-space-32);
+  border-inline-start: var(--tbhbdev-border-width-selection) solid transparent;
+  padding: var(--tbhbdev-space-4);
+  font: var(--tbhbdev-text-code-small);
+  cursor: pointer;
+}
+.file-tree i {
+  background: var(--tbhbdev-muted);
+  width: var(--tbhbdev-space-24);
+  height: var(--tbhbdev-space-24);
+}
+.file-tree [aria-expanded] i, .file-tree [aria-selected=true] i { background: var(--tbhbdev-primary); }
+.file-tree [role=treeitem]:hover, .file-tree [aria-selected=true] { background: var(--tbhbdev-selected); }
+.file-tree [aria-selected=true] { border-inline-start-color: var(--tbhbdev-primary); }
+.file-tree [role=treeitem]:focus-visible {
+  outline: var(--tbhbdev-border-width-focus) solid var(--tbhbdev-primary);
+  outline-offset: calc(-1 * var(--tbhbdev-border-width-focus));
+}
+.file-tree small, .file-tree-demo h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tbhbdev-space-4);
+  font: var(--tbhbdev-text-label-small);
+  color: var(--tbhbdev-muted);
+}
+.file-tree b, .file-tree-demo h2 b {
+  font: var(--tbhbdev-text-code-small);
+  font-variant-numeric: tabular-nums;
+  border: var(--tbhbdev-border-width-rule) solid var(--tbhbdev-edge);
+  padding-inline: var(--tbhbdev-space-4);
+}
+.file-tree b[data-zero=false], .file-tree-demo h2 b {
+  color: var(--tbhbdev-text);
+  font-weight: var(--tbhbdev-text-title-large-weight);
+}
+@container (width < 32rem) {
+  .file-tree [role=treeitem] { grid-template-columns: var(--tbhbdev-space-12) var(--tbhbdev-space-24) minmax(0, 1fr); }
+  .file-tree small { grid-column: 3; }
+}
+.file-tree-demo {
+  padding: var(--tbhbdev-space-16);
+  max-width: 48rem;
+  margin-inline: auto;
+  background: var(--tbhbdev-grid-dots);
+}
+.file-tree-demo[data-phone=true] { max-width: 22rem; }
+.file-tree-demo h2 { justify-content: space-between; }
+.file-tree-demo section { margin-top: var(--tbhbdev-space-12); }
+.file-tree-demo code { display: block; font: var(--tbhbdev-text-code-small); margin-bottom: var(--tbhbdev-space-8); }

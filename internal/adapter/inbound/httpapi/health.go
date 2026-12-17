@@ -14,23 +14,22 @@ import (
 	"time"
 )
 
-const timeout = 5 * time.Second
+const (
+	timeout = 5 * time.Second
+	maxBody = 25 << 20
+)
 
 // Serve exposes the service probes until cancellation and drains active requests.
 func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
-	return serve(ctx, log, port, http.NewServeMux(), 0)
+	return serve(ctx, log, port, http.NewServeMux())
 }
 
 // ServeAPI exposes the control room API alongside the service probes.
-func ServeAPI(ctx context.Context, log *slog.Logger, port uint16, traces http.Handler) error {
-	mux := http.NewServeMux()
-	mux.Handle("POST /v1/traces", traces)
+func ServeAPI(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMux) error {
 	mux.HandleFunc("GET /api/v1/version", jsonResponse(`{"version":"v1"}`))
 	mux.HandleFunc("GET /api/v1/health", jsonResponse(`{"status":"ok"}`))
 
-	const maxTraceBytes = 1 << 20
-
-	return serve(ctx, log, port, mux, maxTraceBytes)
+	return serve(ctx, log, port, mux)
 }
 
 func jsonResponse(body string) http.HandlerFunc {
@@ -40,13 +39,7 @@ func jsonResponse(body string) http.HandlerFunc {
 	}
 }
 
-func serve(
-	ctx context.Context,
-	log *slog.Logger,
-	port uint16,
-	mux *http.ServeMux,
-	maxBytes int64,
-) error {
+func serve(ctx context.Context, log *slog.Logger, port uint16, mux *http.ServeMux) error {
 	var lc net.ListenConfig
 
 	listener, err := lc.Listen(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))))
@@ -68,7 +61,7 @@ func serve(
 		writer.WriteHeader(http.StatusOK)
 	})
 	srv := &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
-		Handler:           http.MaxBytesHandler(mux, maxBytes),
+		Handler:           http.MaxBytesHandler(mux, maxBody),
 		ReadHeaderTimeout: timeout,
 		ReadTimeout:       timeout,
 		WriteTimeout:      timeout,

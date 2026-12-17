@@ -1,0 +1,14 @@
+.rx-switch.rx-control {
+  padding: calc(var(--tbhbdev-space-4) - var(--tbhbdev-border-width-rule));
+  width: var(--tbhbdev-target-touch);
+}
+.rx-switch span {
+  width: var(--tbhbdev-icon-medium);
+  height: var(--tbhbdev-icon-medium);
+  border-radius: var(--tbhbdev-radius-circle);
+  background: var(--tbhbdev-muted);
+}
+.rx-switch[data-state='checked'] span {
+  margin-left: auto;
+  background: var(--tbhbdev-watch);
+}

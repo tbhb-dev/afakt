@@ -1,6 +1,6 @@
-import { useCockpit } from './theme'
+import { useCockpit } from '@afakt/ui'
 import React from 'react'
-import { scales } from './scales'
+import { scales } from '@afakt/ui'
 import './color.css'
 
 export default { title: 'Foundation/Color/1 Scales' }

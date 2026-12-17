@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/docs:__subpackages__"])
+
+design_project(
+    name = "stories",
+    srcs = ["pair.tsx"],
+    assets = ["pair.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+    ],
+)
+
+design_project(
+    name = "stories_tests",
+    testonly = True,
+    srcs = [
+        "command-line.stories.tsx",
+        "forms.stories.tsx",
+        "inclusive-language.stories.tsx",
+        "labels-and-actions.stories.tsx",
+        "numbers-dates-and-times.stories.tsx",
+        "vocabulary.stories.tsx",
+        "voice-and-tone.stories.tsx",
+        "writing-for-accessibility.stories.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":stories",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/radix-ui",
+        "//design:node_modules/react",
+        "//design/packages/fixtures",
+        "//design/packages/ui",
+    ],
+)

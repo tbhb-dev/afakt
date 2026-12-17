@@ -1,6 +1,7 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Examples from './stories/labels-and-actions.stories.tsx'
 
-<Meta title="Content/Labels and actions" />
+<Meta of={Examples} />
 
 {/* SPDX-License-Identifier: Apache-2.0 */}
 {/* Copyright Tony Burns */}
@@ -26,3 +27,9 @@ Before a write show actor, target, scope, effect, why you need consent, and what
 > **Keep session** · **Revoke session**
 
 Make “Keep session” the default. See [confirmation](./?path=/docs/content-messages-success-and-confirmation--docs) for consent and receipts.
+
+<Canvas of={Examples.Buttons} />
+
+<Canvas of={Examples.Menus} />
+
+<Canvas of={Examples.Confirmations} />

@@ -1,0 +1,5 @@
+.rx-popover {
+  display: grid;
+  gap: var(--tbhbdev-space-8);
+  max-width: var(--tbhbdev-width-lane);
+}

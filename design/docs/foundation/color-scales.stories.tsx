@@ -1,5 +1,5 @@
 import React from 'react'
-import { hues, scales } from './scales'
+import { hues, scales } from '@afakt/ui'
 import { tokens } from '@afakt/tokens'
 import './color-scales.css'
 

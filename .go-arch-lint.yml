@@ -88,7 +88,7 @@ deps:
   config: {mayDependOn: [domain, config], canUse: [toml]}
 
   in_httpapi: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
-  in_webhook: {mayDependOn: [s_errs, domain]}
+  in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain, s_telemetry], canUse: [grpc, otel]}
   in_cli: {mayDependOn: [s_errs, domain, config, s_output]}
 

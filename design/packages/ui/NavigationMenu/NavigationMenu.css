@@ -1,0 +1,16 @@
+.rx-navigation-menu {
+  display: flex;
+  background: var(--tbhbdev-panel);
+}
+.rx-navigation-menu-content {
+  min-width: var(--tbhbdev-width-label);
+  position: absolute;
+}
+.rx-navigation-menu ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.rx-navigation-menu a {
+  text-decoration: none;
+}

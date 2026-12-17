@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "StatusChip",
+    srcs = [
+        "StatusChip.tsx",
+        "index.ts",
+    ],
+    assets = ["StatusChip.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/ui/RecordText",
+    ],
+)
+
+design_project(
+    name = "StatusChip_tests",
+    testonly = True,
+    srcs = [
+        "StatusChip.stories.tsx",
+        "StatusChip.test.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":StatusChip",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/vitest",
+        "//design/packages/fixtures",
+        "//design/packages/ui/Time",
+    ],
+)

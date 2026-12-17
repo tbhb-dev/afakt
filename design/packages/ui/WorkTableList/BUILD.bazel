@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "WorkTableList",
+    srcs = [
+        "WorkTableList.tsx",
+        "index.ts",
+    ],
+    assets = ["WorkTableList.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design/packages/ui/Designed:styles",
+        "//design/packages/ui/RecordText",
+        "//design/packages/ui/Time",
+    ],
+)
+
+design_project(
+    name = "WorkTableList_tests",
+    testonly = True,
+    srcs = [
+        "WorkTableList.stories.tsx",
+        "WorkTableList.test.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":WorkTableList",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/react",
+        "//design:node_modules/storybook",
+        "//design:node_modules/vitest",
+        "//design/packages/fixtures",
+    ],
+)

@@ -27,5 +27,6 @@ design_project(
         "//design:node_modules/storybook",
         "//design:test_support",
         "//design/packages/tokens",
+        "//design/packages/ui",
     ],
 )
