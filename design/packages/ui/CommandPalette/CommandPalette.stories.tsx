@@ -1,3 +1,4 @@
+import { Kbd } from '../Kbd'
 import { RecordText } from '../RecordText/RecordText'
 import React from 'react'
 import { useState, useEffect, useRef } from 'react'
@@ -64,7 +65,7 @@ function Palette({
         <Button ref={trigger} primary onClick={launch}>
           Commands
         </Button>
-        <code>⌘ K / Ctrl K</code>
+        <span><Kbd>⌘</Kbd> <Kbd>K</Kbd> / <Kbd>Ctrl</Kbd> <Kbd>K</Kbd></span>
       </div>
       <Work />
       {view === 'Open full page' && (

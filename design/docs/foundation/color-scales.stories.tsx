@@ -97,7 +97,7 @@ function Contrast({ steps }: { steps: string[] }) {
 function Swatch({ color }: { color: string }) {
   return (
     <div title={color}>
-      <div className="chip" style={{ background: color }} />
+      <div className="swatch" style={{ background: color }} />
       <code>{hex(color)}</code>
     </div>
   )

@@ -20,6 +20,7 @@ design_project(
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Button",
+        "//design/packages/ui/Kbd",
         "//design/packages/ui/RecordText",
     ],
 )

@@ -336,6 +336,7 @@ libfontconfig
 libfreetype
 libproc
 libvirtd
+lightbox
 lightningcss
 lineinfile
 listfiles
@@ -623,6 +624,7 @@ settime
 sgconfig
 shellcheck
 shfmt
+shiki
 shopt
 sigalrm
 SIGCONT

@@ -20,15 +20,17 @@ Compare the same fields across records.
 
 ## Anatomy
 
-Align each value under its column heading.
+Put the row identifier and the value operators monitor most often first. These two columns stay pinned as other fields scroll. Give each record a stable ID and replace changed records with new objects for live updates.
+
+<Canvas of={Stories.TenThousandRuns} meta={Stories} />
 
 ## States
 
-Distinguish loading from an empty result.
+Choose compact, standard or relaxed density. Select a row to confirm its ID above the grid.
 
 Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
 
-Give the table a caption and name each column. Show the item link, wait, owner, deadline and action. Identify sortable columns, active filters and selected rows. Explain when results are empty or stale.
+Give the table a caption and name each column. Show the item, wait, owner and deadline. Identify sortable columns, active filters and selected rows. Explain when results are empty or stale.
 
 <Canvas of={Stories.Stale} meta={Stories} />
 
@@ -48,7 +50,7 @@ Give the table a caption and name each column. Show the item link, wait, owner, 
 
 ## Keyboard and speech
 
-Use buttons in column headings and set `aria-sort` on the sorted header. When stacking cells, preserve explicit table, `rowgroup`, row, and cell roles. Show real field labels on phone with a separate sort control. Use headings and definition lists for standalone cards. Expose one representation at a time to assistive technology.
+Tab from the filter to the grid. Use arrow keys to move between rows and cells. Move up from the first row to the headings. Press Enter on a heading to sort and press it again to reverse the order. Press Space on a row to select it. The grid announces sort direction and selection.
 
 <Canvas of={Stories.Hover} meta={Stories} />
 
@@ -56,4 +58,4 @@ Use buttons in column headings and set `aria-sort` on the sorted header. When st
 
 ## Phone
 
-Align rows on desktop. On phones group fields by item and keep the same sort options.
+Keep the two pinned fields narrow enough to leave room for the scrolling fields. Swipe horizontally to compare the remaining columns.

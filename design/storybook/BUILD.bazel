@@ -20,6 +20,7 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
+        "//design:node_modules/@storybook/addon-docs",
         "//design:node_modules/@storybook/react-vite",
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
