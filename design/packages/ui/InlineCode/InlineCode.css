@@ -1,0 +1,6 @@
+.afakt-code {
+  font: var(--afakt-text-code-small);
+  background: var(--afakt-color-surface-level-1);
+  padding-inline: var(--afakt-space-4);
+  overflow-wrap: anywhere;
+}

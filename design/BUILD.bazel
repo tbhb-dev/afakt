@@ -39,6 +39,7 @@ js_library(
 npm_link_all_packages(name = "node_modules")
 
 SOURCES = [
+    "//design/packages/tokens:editor_extension",
     ":site_files",
     "//design/packages/tokens:tokens.css",
     "//design/packages/ui/line-overview:layout.json",
