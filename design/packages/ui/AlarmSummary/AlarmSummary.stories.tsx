@@ -1,22 +1,12 @@
 import React from 'react'
-import { RecordText } from '../RecordText/RecordText'
-import '../Instruments/LinkedRecords.css'
+import { AlarmSummary } from './AlarmSummary'
 
-export default { title: 'Patterns/Alarm summary' }
+export default { title: 'Patterns/Alarm summary', component: AlarmSummary }
 
 export const AlarmList = () => (
-  <section className="ground">
-    <h2>Alarms by priority</h2>
-    <ol role="list">
-      <li className="linked-record" data-status="P1 High">
-        <i aria-hidden="true" /><span><RecordText>P1</RecordText> High · Receiver offline · Switch to standby · <code>4 min</code></span><strong>Unacknowledged</strong>
-      </li>
-      <li className="linked-record" data-status="P2 Medium">
-        <i aria-hidden="true" /><span><RecordText>P2</RecordText> Medium · Queue rising · Check capacity · <code>8 min</code></span><strong>Acknowledged</strong>
-      </li>
-      <li className="linked-record" data-status="P2 Medium">
-        <i aria-hidden="true" /><span><RecordText>P2</RecordText> Medium · Slow replay · Check receiver · <code>2 min</code></span><strong>Unacknowledged</strong>
-      </li>
-    </ol>
-  </section>
+  <AlarmSummary alarms={[
+    { tag: 'RX-7', priority: 1, description: 'Receiver offline', action: 'Switch to standby', type: 'Communication', activeSeconds: 240, active: true, acknowledged: false },
+    { tag: 'Q-4', priority: 2, description: 'Queue rising', action: 'Check capacity', type: 'High limit', activeSeconds: 480, active: true, acknowledged: true },
+    { tag: 'RP-1', priority: 3, description: 'Slow replay', action: 'Review recovery', type: 'Low rate', activeSeconds: 120, active: false, acknowledged: false },
+  ]} />
 )
