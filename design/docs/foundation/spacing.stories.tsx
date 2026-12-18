@@ -4,15 +4,15 @@ import './spacing.css'
 
 export default { title: 'Foundation/Spacing' }
 
-const { space, density } = tokens.afakt
+const { space } = tokens.base
+const { density } = tokens.semantic
 const columns: React.CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))',
   gap: 'var(--afakt-space-16)',
 }
 const scales = {
-  'Standard spacing': Object.values(space).map(token => token.$value.value * 4),
-  'Reduced spacing': Object.values({ ...space, ...tokens.$extensions['dev.tbhb.themes'].cockpit.afakt.space }).map(token => token.$value.value * 4),
+  'Standard spacing': Object.values(space).map(token => parseFloat(token.$value) * 4).filter(value => value >= 0),
   Carbon: [0.5, 1, 2, 3, 4, 6, 8, 10, 12, 16, 20, 24, 40],
   Radix: [1, 2, 3, 4, 6, 8, 10, 12, 16],
   Atlassian: [0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20],
@@ -41,8 +41,6 @@ export const Density = () => (
   <main className="spec">
     <h1>Compare densities</h1>
     <div style={columns}>
-      {['sci-fi', 'cockpit'].map(theme => <div key={theme} className={'scale-' + theme}>
-        <h2>{theme === 'cockpit' ? 'Reduced spacing' : 'Standard spacing'}</h2>
         {Object.keys(density).map(mode => (
           <section className="density-example" key={mode} style={{
             ...Object.fromEntries(Object.keys(density.compact).map(key =>
@@ -62,7 +60,6 @@ export const Density = () => (
             </form>
           </section>
         ))}
-      </div>)}
     </div>
   </main>
 )

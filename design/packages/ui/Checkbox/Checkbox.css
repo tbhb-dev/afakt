@@ -6,7 +6,7 @@
 }
 .rx-checkbox span:before {
   content: '✓';
-  color: var(--afakt-watch);
+  color: var(--afakt-toggle-track-on);
 }
 .rx-checkbox[data-state='indeterminate'] span:before {
   content: '−';

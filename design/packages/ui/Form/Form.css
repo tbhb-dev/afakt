@@ -1,9 +1,9 @@
 .rx-form {
-  width: min(100%, var(--afakt-width-lane));
+  width: min(100%, var(--afakt-layout-width-lane));
 }
 .rx-form button {
   justify-self: start;
 }
 .rx-form [data-invalid] input {
-  border-color: var(--afakt-alarm);
+  border-color: var(--afakt-input-border-invalid);
 }

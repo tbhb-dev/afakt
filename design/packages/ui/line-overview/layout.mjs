@@ -24,7 +24,7 @@ for (const [name, { stops, edges }] of Object.entries(routes)) {
     children: Object.keys(stops).map(id => ({ id, width: 132, height: 132 })),
     edges: edges.map(([from,to,text], i) => ({
       id: String(i), sources: [from], targets: [to],
-      // Chivo Mono advances by 0.6 em. Reserve extra space for the halo and return arrow.
+      // IBM Plex Mono advances by 0.6 em. Reserve extra space for the halo and return arrow.
       labels: [{ text, width: Math.ceil(text.length * 8.4) + 16, height: 22 }],
     })),
   })

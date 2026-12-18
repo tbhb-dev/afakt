@@ -19,7 +19,7 @@ export const Default = () => (
       marks: [
         P.barX(ages, { y: d => d[0], x: d => d[1], fill: ink, insetTop: 5, insetBottom: 5 }),
         P.text(ages, { y: d => d[0], x: d => d[1], text: d => d[1], dx: 12 }),
-        P.ruleX([45], { stroke: referenceInk, strokeWidth: 3 }),
+        P.ruleX([45], { stroke: referenceInk, strokeDasharray: 'var(--afakt-chart-reference-setpoint-dash)', strokeWidth: 3 }),
       ],
     })} />
   </Chart>

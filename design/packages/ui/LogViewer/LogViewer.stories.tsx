@@ -38,7 +38,7 @@ export const ErrorLines: Story = { args: { lines: failures } }
 export const Empty: Story = { args: { lines: [] } }
 export const Loading: Story = { args: { lines: [], loading: true } }
 export const Error: Story = { args: { lines: [], error: 'Could not read the build log. Reload the run to try again.' } }
-export const Phone: Story = { args: { lines: build }, decorators: [Story => <div style={{ maxWidth: 'var(--afakt-width-phone-log)' }}><Story /></div>] }
+export const Phone: Story = { args: { lines: build }, decorators: [Story => <div style={{ maxWidth: 'var(--afakt-layout-width-phone-log)' }}><Story /></div>] }
 export const KeyboardFocus: Story = {
   args: { lines: build },
   play: ({ canvasElement }) => canvasElement.querySelector<HTMLInputElement>('.lv input')?.focus(),

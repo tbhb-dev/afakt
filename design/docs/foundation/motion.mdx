@@ -4,23 +4,20 @@ import { Meta } from '@storybook/addon-docs/blocks'
 
 # Motion
 
-Leave the reading position unchanged when a message grows, a board changes, or a live value refreshes.
+Keep live readings, keyboard focus and text insertion instant. Never animate through values that the instrument did not report.
 
 ## Timing
 
-A change in a value must never show an intermediate reading. Apply the same rule to the keyboard focus, selection, and insertion point.
+The motion roles pair Carbon durations with productive easing curves. For example, `motion.entry` refers to `duration.240`. Pair it with `motion.easing.entrance` when a panel opens.
 
-| Token | Duration | Trigger |
+| Change | Token | Milliseconds |
 | --- | --- | --- |
-| `afakt.motion.instant` | 0 ms | Live update, focus, sort, new message, or reduced motion |
-| `afakt.motion.disclosure` | 100 ms | Reader opens a disclosure |
-| `afakt.motion.entry` | 200 ms | Reader opens a panel in reserved space |
-| `afakt.motion.exit` | 100 ms | Reader closes either surface |
+| Control state | `motion.state` | 70 |
+| Disclosure | `motion.disclosure` | 110 |
+| Fade or exit | `motion.fade` or `motion.exit` | 150 |
+| Panel or scrim | `motion.entry` or `motion.scrim` | 240 |
+| Large transition | `motion.large` | 400 |
 
-One unit gives about six frames at 60 Hz. Allow two units only when the eye must locate a new pane. Fade opacity with ease-out on entry. Accept input immediately. Reserve the final area before the fade. Cancel the fade if another action follows. Remove it if readers lose their place.
+## Reduced motion
 
-## Live changes
-
-Anchor product results and planning cards during updates. Offer a jump to new replies in conversations. Show the latest log line, equipment state, or plot value directly. Keep an article at the same paragraph when references load. Follow [Alarms](./?path=/docs/patterns-alarms--docs) for priority, delivery and recovery. Show the alarm’s symbol and priority word immediately without pulsing or moving the row.
-
-Reduced motion sets every duration to zero. Remove transitions. Respect native preferences. Print terminal updates without animation. Test by opening a panel while values change. The selected record, draft, focus and reading position must survive opening and closing.
+Switch transitions to `motion.instant` and keep the reading position stable. Use a steady symbol and priority label when blinking stops. The [alarm rules](./?path=/docs/foundation-tokens--docs#behavior-rules) keep text steady even when a fill blinks.

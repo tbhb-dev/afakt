@@ -14,7 +14,7 @@
 .type-sheet section {
   margin-top: var(--afakt-space-32);
   padding-top: var(--afakt-space-24);
-  border-top: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  border-top: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
 }
 .type-sheet small, .type-sheet pre {
   font: var(--afakt-text-code-small);
@@ -24,14 +24,14 @@
 }
 .type-line {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--afakt-width-lane)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--afakt-layout-width-lane)), 1fr));
   align-items: baseline;
   padding: var(--afakt-space-4) 0;
-  border-bottom: var(--afakt-border-width-rule) solid var(--afakt-line);
+  border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
 }
 .type-figures {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--afakt-width-label), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--afakt-layout-width-label), 1fr));
   gap: var(--afakt-space-16);
   text-align: right;
 }
@@ -39,7 +39,7 @@
 [data-figures='Tabular'], .type-counts { font-variant-numeric: tabular-nums; }
 [data-figures='Zero'] { font-feature-settings: 'zero' 1; }
 .type-sheet :is(h3, th, .btn, .chip, .tabs [data-state='active']) {
-  font-weight: var(--afakt-text-label-medium-weight);
+  font-weight: var(--afakt-font-weight-semibold);
 }
 .type-sheet :is(.issues, .chip) { font: var(--afakt-text-label-small); }
 .type-sheet :is(.btn, .tabs, .type-counts), .type-fields {
@@ -51,18 +51,18 @@
   grid-template-columns: 2fr 1fr;
   gap: var(--afakt-space-32);
 }
-@media (max-width: 39rem) {
+@media (max-width: 42rem) {
   .type-session { grid-template-columns: 1fr; }
 }
 .type-sheet :is(aside, pre), .type-counts {
-  background: var(--afakt-panel);
-  border: var(--afakt-border-width-rule) solid var(--afakt-line);
+  background: var(--afakt-color-surface-level-1);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
   padding: var(--afakt-space-16);
-  clip-path: var(--afakt-clip-panel);
+  clip-path: var(--afakt-shape-panel-clip);
 }
 .type-sheet a { color: inherit; }
 .type-sheet pre { overflow: auto; }
-.type-old { color: var(--afakt-alarm); }
+.type-old { color: var(--afakt-color-alarm-high-fg); }
 .type-counts {
   display: flex;
   flex-wrap: wrap;
@@ -70,7 +70,7 @@
   align-items: baseline;
 }
 .type-counts small { margin-left: auto; }
-.type-sheet article { font: var(--afakt-text-body-large); max-width: var(--afakt-width-article); margin: auto; }
+.type-sheet article { font: var(--afakt-text-body-large); max-width: var(--afakt-layout-measure-prose); margin: auto; }
 .type-sheet article table {
   width: 100%;
   border-collapse: collapse;
@@ -79,7 +79,7 @@
   margin-bottom: var(--afakt-space-24);
 }
 .type-sheet article :is(th, td) {
-  border-bottom: var(--afakt-border-width-rule) solid var(--afakt-line);
+  border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
   padding: var(--afakt-space-8);
 }
 .type-fields :is(input, textarea) {
@@ -87,20 +87,20 @@
   width: 100%;
   margin: var(--afakt-space-4) 0 var(--afakt-space-12);
   padding: var(--afakt-space-8);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
-  clip-path: var(--afakt-clip-control);
-  background: var(--afakt-canvas);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
+  clip-path: var(--afakt-shape-control-clip);
+  background: var(--afakt-color-surface-canvas);
   color: inherit;
   font: inherit;
 }
-.type-fields input.mono { font-family: var(--afakt-text-code-medium-family); }
+.type-fields input.mono { font-family: var(--afakt-font-family-mono); }
 .type-counts code {
   display: inline-block;
   padding-inline: var(--afakt-space-4);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
-  font-weight: var(--afakt-text-label-medium-weight);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
+  font-weight: var(--afakt-font-weight-semibold);
 }
 .type-counts code[data-zero='true'] {
-  color: var(--afakt-muted);
-  font-weight: var(--afakt-text-label-small-weight);
+  color: var(--afakt-color-fg-muted);
+  font-weight: var(--afakt-font-weight-regular);
 }

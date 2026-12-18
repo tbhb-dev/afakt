@@ -1,13 +1,12 @@
 :root {
-  color-scheme: dark;
-  color: var(--afakt-text);
-  background: var(--afakt-canvas);
+  color: var(--afakt-color-fg-default);
+  background: var(--afakt-color-surface-canvas);
 }
 body.sb-show-main,
 .sbdocs-wrapper.sbdocs {
   font: var(--afakt-text-body-medium);
-  background: var(--afakt-canvas);
-  color: var(--afakt-text);
+  background: var(--afakt-color-surface-canvas);
+  color: var(--afakt-color-fg-default);
 }
 .sbdocs table {
   display: block;
@@ -24,11 +23,11 @@ input, select, textarea {
 /* Bare controls also appear in composed screens and native forms. */
 :where(button, input:not([type=radio], [type=checkbox], [type=range]), textarea, select) {
   border-radius: 0;
-  clip-path: var(--afakt-clip-control);
+  clip-path: var(--afakt-shape-control-clip);
 }
 :where(aside, fieldset, dialog) {
   border-radius: 0;
-  clip-path: var(--afakt-clip-panel);
+  clip-path: var(--afakt-shape-panel-clip);
 }
 button {
   background: none;
@@ -37,19 +36,19 @@ button {
 }
 button:hover:not(:disabled),
 a:hover {
-  background: var(--afakt-selected);
+  background: var(--afakt-color-surface-selected);
 }
 :focus-visible {
-  outline: var(--afakt-border-width-focus) solid var(--afakt-focus);
+  outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
   /* Keep the fallback inside chamfered frames without a reticle. */
-  outline-offset: calc(-1 * var(--afakt-border-width-focus));
+  outline-offset: var(--afakt-stroke-focus-inset-offset);
 }
 /* Radix suppresses the menu container outline with an inline style. */
 .rx-panel[role='menu']:focus-visible {
-  outline: var(--afakt-border-width-focus) solid var(--afakt-focus) !important;
+  outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus) !important;
 }
 a[href]:not([role]):focus-visible {
-  outline-offset: var(--afakt-border-offset);
+  outline-offset: var(--afakt-stroke-focus-offset);
 }
 h1,
 h2,
@@ -59,11 +58,11 @@ p {
 }
 code,
 .mono {
-  font-family: var(--afakt-text-code-medium-family);
+  font-family: var(--afakt-font-family-mono);
 }
 .muted,
 small {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .row {
   display: flex;
@@ -72,13 +71,13 @@ small {
   gap: var(--afakt-space-12);
 }
 .spec {
-  max-width: var(--afakt-width-pair);
+  max-width: var(--afakt-layout-width-pair);
   margin: var(--afakt-space-32) auto;
   padding: var(--afakt-space-24);
 }
 .eyebrow {
   font: var(--afakt-text-label-medium);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
   margin-bottom: var(--afakt-space-12);
 }
 h1 { font: var(--afakt-text-title-large); }
@@ -86,8 +85,7 @@ h2 { font: var(--afakt-text-heading-medium); }
 h3 { font: var(--afakt-text-heading-small); }
 small { font: var(--afakt-text-label-small); }
 .afakt-label:where(:not(.issue-title)), .eyebrow {
-  text-transform: var(--afakt-text-label-small-case);
-  letter-spacing: var(--afakt-text-label-small-tracking);
+  letter-spacing: var(--afakt-letter-spacing-32);
 }
 code, .mono, pre, time, kbd, samp {
   text-transform: none;
@@ -107,7 +105,7 @@ pre { font: var(--afakt-text-code-medium); }
 }
 
 [aria-current='step'] {
-  color: var(--afakt-current-stage);
+  color: var(--afakt-color-accent-fg);
 }
 
 /* The frame clips its corners. Its parent paints the two independent marks. */
@@ -125,7 +123,7 @@ pre { font: var(--afakt-text-code-medium); }
 }
 .reticle > :is(input:not([type='radio'], [type='checkbox']), textarea, select) {
   min-width: 0;
-  clip-path: var(--afakt-clip-control);
+  clip-path: var(--afakt-shape-control-clip);
 }
 .reticle > :focus-visible {
   outline: none;
@@ -144,13 +142,13 @@ body:has(:focus-visible:not(.reticle > *))::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: var(--afakt-z-index-sticky);
+  z-index: var(--afakt-layer-sticky);
   pointer-events: none;
-  --ink: var(--afakt-selection-mark);
-  background: var(--afakt-frame-decoration, var(--brackets));
+  --ink: var(--afakt-color-border-selection-mark);
+  background: var(--brackets);
   --stroke: linear-gradient(var(--ink) 0 0);
   --arm: var(--afakt-space-8);
-  --weight: var(--afakt-border-width-focus);
+  --weight: var(--afakt-stroke-focus-width);
   --brackets:
     var(--stroke) left top / var(--arm) var(--weight) no-repeat,
     var(--stroke) left top / var(--weight) var(--arm) no-repeat,
@@ -163,13 +161,13 @@ body:has(:focus-visible:not(.reticle > *))::after {
 }
 .reticle:has(> :focus-visible)::after {
   inset: calc(-1 * var(--afakt-space-4));
-  --ink: var(--afakt-focus);
+  --ink: var(--afakt-color-border-focus);
 }
 :is(.rs, .ov-frame)[data-selected=true]::before {
-  inset: var(--afakt-shape-chamfer-panel);
+  inset: var(--afakt-shape-panel-corner);
 }
 button[aria-pressed=true]:not(.reticle > *)::after {
-  inset: var(--afakt-shape-chamfer-control);
+  inset: var(--afakt-shape-control-corner);
 }
 body:has(:focus-visible:not(.reticle > *))::after {
   content: none;
@@ -191,42 +189,47 @@ body:has(:focus-visible:not(.reticle > *))::after {
     position-anchor: --focused-control;
     inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
     margin: calc(-1 * var(--afakt-space-4));
-    z-index: var(--afakt-z-index-dialog);
-    --ink: var(--afakt-focus);
+    z-index: var(--afakt-layer-dialog);
+    --ink: var(--afakt-color-border-focus);
     position-visibility: anchors-visible;
   }
 }
 @media (forced-colors: active) {
   .reticle:has(> :focus-visible)::after {
-    outline: var(--afakt-border-width-focus) solid Highlight;
+    outline: var(--afakt-stroke-focus-width) solid Highlight;
   }
   .reticle::before {
-    outline: var(--afakt-border-width-selection) solid CanvasText;
+    outline: var(--afakt-stroke-selection-width) solid CanvasText;
   }
 }
 
-[data-theme="cockpit"] :is(.reticle, .rs, .ov-frame)::before,
-[data-theme="cockpit"] button[aria-pressed=true]:not(.reticle > *)::after,
-[data-theme="cockpit"] .reticle::after,
-[data-theme="cockpit"] body::after {
-  outline: var(--afakt-border-width-selection) solid var(--ink);
-  outline-offset: calc(-1 * var(--afakt-border-width-selection));
+:is(.reticle, .rs, .ov-frame)::before,
+button[aria-pressed=true]:not(.reticle > *)::after,
+.reticle::after,
+body::after {
+  outline: var(--afakt-stroke-selection-width) solid var(--ink);
+  outline-offset: var(--afakt-stroke-focus-inset-offset);
 }
-html[data-theme="cockpit"] body :is(code, time, .mono, .count, .affected-count, .promotion small, .pl-box strong, [data-zero], .chip[data-state="Alarm"] > b, .hash-button, .patch-sheet :is(.diff-gutter, .d2h-code-line, .line-num1, .line-num2), .dv-lines, .record-id, [data-field="Reference"], [data-field="region"]) {
-  font-family: var(--afakt-text-data-small-family);
+body :is(code, time, .mono, .count, .affected-count, .promotion small, .pl-box strong, [data-zero], .chip[data-state="Alarm"] > b, .hash-button, .patch-sheet :is(.diff-gutter, .d2h-code-line, .line-num1, .line-num2), .dv-lines, .record-id, [data-field="Reference"], [data-field="region"]) {
+  font-family: var(--afakt-font-family-mono);
   font-variant-numeric: lining-nums tabular-nums;
 }
 
-html[data-theme="cockpit"] :where(a[href]) {
-  color: var(--afakt-primary);
+:where(a[href]) {
+  color: var(--afakt-color-accent-fg);
   display: inline-block;
   max-inline-size: 100%;
   overflow-wrap: anywhere;
 }
-html[data-theme="cockpit"] :is(summary, a[href], .source code[tabindex="0"], button, input:not([type=hidden]), select, textarea, [role=button], [role=switch], [role=tab], [role=checkbox], [role=radio]) {
+:is(summary, a[href], .source code[tabindex="0"], button, input:not([type=hidden]), select, textarea, [role=button], [role=switch], [role=tab], [role=checkbox], [role=radio]) {
   min-inline-size: var(--target-floor, var(--afakt-target-pointer));
   min-block-size: var(--target-floor, var(--afakt-target-pointer));
 }
-@media (max-width: 44rem), (pointer: coarse) {
-  html[data-theme="cockpit"] { --target-floor: var(--afakt-target-touch); }
+@media (max-width: 42rem), (pointer: coarse) {
+  html { --target-floor: var(--afakt-target-touch); }
+}
+
+mark, .highlighted-line {
+  color: var(--afakt-color-highlight-fg);
+  background: var(--afakt-color-highlight-bg);
 }

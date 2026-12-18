@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--afakt-space-16);
-  max-width: var(--afakt-width-pair);
+  max-width: var(--afakt-layout-width-pair);
   margin-inline: auto;
   overflow-wrap: anywhere;
 }
@@ -18,12 +18,12 @@
 }
 .flow-demo .signal {
   font: var(--afakt-text-label-medium);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .flow-demo :is(.cell, fieldset, dialog) {
   min-width: 0;
-  background: var(--afakt-panel);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  background: var(--afakt-color-surface-level-1);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   padding: var(--afakt-space-16);
   margin: 0;
 }
@@ -34,33 +34,33 @@
   align-content: start;
 }
 .flow-demo .cell {
-  border-inline-start: var(--afakt-border-width-focus) solid
-    var(--afakt-edge);
-  clip-path: var(--afakt-clip-panel);
+  border-inline-start: var(--afakt-stroke-focus-width) solid
+    var(--afakt-color-border-control);
+  clip-path: var(--afakt-shape-panel-clip);
 }
 .flow-demo dialog[open] {
   margin: auto;
-  width: min(var(--afakt-width-chat), var(--afakt-width-chat-viewport));
-  max-height: var(--afakt-height-dialog);
-  color: var(--afakt-text);
-  border-top-color: var(--afakt-edge);
+  width: min(var(--afakt-layout-measure-chat), var(--afakt-layout-width-chat-viewport));
+  max-height: var(--afakt-layout-height-dialog);
+  color: var(--afakt-color-fg-default);
+  border-top-color: var(--afakt-color-border-control);
 }
 .flow-demo dialog::backdrop {
-  background: var(--afakt-canvas);
-  opacity: var(--afakt-opacity-backdrop);
+  background: var(--afakt-color-surface-canvas);
+  opacity: var(--afakt-opacity-80);
 }
 .flow-demo .pairing {
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, var(--afakt-width-lane)), 1fr)
+    minmax(min(100%, var(--afakt-layout-width-lane)), 1fr)
   );
   gap: var(--afakt-space-16);
 }
 .flow-demo :is(input:not([type='radio'], [type='checkbox']), textarea, select) {
   padding: var(--afakt-space-8);
-  background: var(--afakt-canvas);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  background: var(--afakt-color-surface-canvas);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   max-width: 100%;
   min-width: 0;
 }
@@ -68,11 +68,11 @@
   width: 100%;
 }
 .flow-demo :is(a, summary, [aria-pressed='true']) {
-  color: var(--afakt-link);
+  color: var(--afakt-color-link-default);
   cursor: pointer;
 }
 .flow-demo .figure {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
   display: inline-flex;
   align-items: center;
   gap: var(--afakt-space-8);
@@ -81,11 +81,11 @@
   padding-inline: var(--afakt-space-8);
   font: var(--afakt-text-code-small);
   font-variant-numeric: tabular-nums;
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
 }
 .flow-demo .figure b[data-active='true'] {
-  color: var(--afakt-text);
-  font-weight: var(--afakt-text-label-medium-weight);
+  color: var(--afakt-color-fg-default);
+  font-weight: var(--afakt-font-weight-semibold);
 }
 .flow-demo .btn {
   max-width: 100%;
@@ -96,30 +96,30 @@
   cursor: pointer;
 }
 .flow-demo [aria-selected='true'] {
-  background: var(--afakt-selected);
+  background: var(--afakt-color-surface-selected);
 }
 .flow-demo .warn .alarm {
-  color: var(--afakt-watch);
+  color: var(--afakt-color-state-watch-fg);
   border-color: currentColor;
 }
 .flow-demo .high .alarm {
-  background: var(--afakt-alarm-fill);
-  border-color: var(--afakt-alarm-edge);
+  background: var(--afakt-color-alarm-high-subtle);
+  border-color: var(--afakt-color-alarm-high-border);
 }
 .flow-demo .paused {
   border-style: dashed;
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .flow-demo .stream {
-  max-height: var(--afakt-height-stream);
+  max-height: var(--afakt-layout-height-stream);
   overflow: auto;
   padding: var(--afakt-space-4);
 }
 .flow-demo .compose {
-  background: var(--afakt-panel);
+  background: var(--afakt-color-surface-level-1);
   padding: var(--afakt-space-12);
 }
-@media (max-width: 46rem) {
+@media (max-width: 42rem) {
   .flow-demo dialog[open] {
     width: 100%;
     max-width: none;
@@ -134,17 +134,17 @@
   clip-path: inset(50%);
 }
 .flow-demo dialog .btn:focus-visible {
-  outline-offset: calc(-1 * var(--afakt-border-width-focus));
+  outline-offset: var(--afakt-stroke-focus-inset-offset);
 }
 .flow-demo :is(input, progress) {
-  accent-color: var(--afakt-selection-mark);
+  accent-color: var(--afakt-color-border-selection-mark);
 }
-@media (max-width: 46rem) {
+@media (max-width: 42rem) {
   .shell[data-compact='true']:has(.flow-demo) nav {
     max-height: var(--afakt-density-relaxed-height);
   }
   .flow-demo .stream {
-    max-height: var(--afakt-height-stream-compact);
+    max-height: var(--afakt-layout-height-stream-compact);
   }
 }
 
@@ -153,7 +153,7 @@
   align-self: start;
 }
 .flow-demo .session-chat .stream {
-  block-size: var(--afakt-height-stream);
+  block-size: var(--afakt-layout-height-stream);
   max-height: none;
   overflow: auto;
   align-content: safe end;
@@ -164,12 +164,12 @@
 .flow-demo .session-chat .personal {
   justify-self: end;
   max-inline-size: 90%;
-  background: var(--afakt-panel);
+  background: var(--afakt-color-surface-level-1);
   padding: var(--afakt-space-8);
-  border-inline-end: var(--afakt-border-width-focus) solid var(--afakt-edge);
+  border-inline-end: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-control);
 }
-@media (max-width: 46rem) {
+@media (max-width: 42rem) {
   .flow-demo .session-chat .stream {
-    block-size: var(--afakt-height-stream-compact);
+    block-size: var(--afakt-layout-height-stream-compact);
   }
 }

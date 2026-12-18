@@ -14,5 +14,5 @@ design_project(
     preserve_jsx = False,
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
-    deps = ["//design:node_modules/@radix-ui/colors"],
+    deps = ["//design/packages/ui:node_modules/@radix-ui/colors"],
 )

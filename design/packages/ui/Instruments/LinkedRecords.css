@@ -14,14 +14,17 @@
   text-transform: none;
   letter-spacing: normal;
   overflow-wrap: anywhere;
-  --lamp: var(--afakt-muted);
+  --lamp: var(--afakt-color-fg-muted);
 }
-.linked-record[data-status=Unknown] { --lamp: var(--afakt-unknown); }
-.linked-record[data-status=Routine] { --lamp: var(--afakt-advisory, var(--afakt-text)); }
-.linked-record[data-status="P1 High"] { --lamp: var(--afakt-alarm); }
-.linked-record[data-status="P2 Medium"], .linked-record[data-status=Watch], .linked-record[data-status=Decision] { --lamp: var(--afakt-watch); }
-.linked-record[data-status=No-go] { --lamp: var(--afakt-no-go, var(--afakt-watch)); }
-.linked-record[data-status=Go] { --lamp: var(--afakt-go, var(--afakt-text)); }
+.linked-record[data-status=Unknown] { --lamp: var(--afakt-color-state-unknown-fg); }
+.linked-record[data-status=Routine] { --lamp: var(--afakt-color-state-routine-fg); }
+.linked-record[data-status="P1 High"] { --lamp: var(--afakt-color-alarm-high-fg); }
+.linked-record[data-status="P2 Medium"] { --lamp: var(--afakt-color-alarm-medium-fg); }
+.linked-record[data-status="P3 Low"] { --lamp: var(--afakt-color-alarm-low-fg); }
+.linked-record[data-status=Decision] { --lamp: var(--afakt-color-state-decision-fg); }
+.linked-record[data-status=Watch] { --lamp: var(--afakt-color-state-watch-fg); }
+.linked-record[data-status=No-go] { --lamp: var(--afakt-color-fg-default); }
+.linked-record[data-status=Go] { --lamp: var(--afakt-color-state-routine-fg); }
 .linked-record i {
   width: var(--afakt-space-8);
   height: var(--afakt-space-8);
@@ -36,10 +39,10 @@
 .ground {
   display: grid;
   gap: var(--afakt-space-12);
-  background: var(--afakt-panel);
+  background: var(--afakt-color-surface-level-1);
   padding: var(--afakt-space-16);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
-  clip-path: var(--afakt-clip-panel);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
+  clip-path: var(--afakt-shape-panel-clip);
 }
 .ground :is(ol, ul) {
   display: grid;

@@ -5,7 +5,7 @@ export default { title: 'Foundation/Shapes' }
 export function FramesAndReticles() {
   const [selected, setSelected] = React.useState(true)
   return (
-    <main style={{ background: 'var(--afakt-grid-dots), var(--afakt-canvas)', padding: 'var(--afakt-space-24)' }}>
+    <main style={{ background: 'var(--afakt-surface-grid-pattern), var(--afakt-color-surface-canvas)', padding: 'var(--afakt-space-24)' }}>
       <section className="rx-panel">
         <h1>Frames and reticles</h1>
         <p>Tab through the controls. Toggle the report to compare focus with selection.</p>

@@ -13,7 +13,7 @@ Use the [foundation palette](./?path=/docs/foundation-color--docs). Keep each ma
 
 | Purpose | Treatment |
 |---|---|
-| Categorical | Use `afakt.text` and `afakt.muted` on `afakt.panel`. Pair solid circles and dashed squares with names. Split crowded traces into aligned panels. |
+| Categorical | Use `color.fg.default` and `color.fg.muted` on `color.surface.level-1`. Pair solid circles and dashed squares with names. Split crowded traces into aligned panels. |
 | Sequential | Order low to high by position or length. Use muted then text ink for two brightness steps with explicit values. For more steps use labeled bars. Avoid gradients. |
 | Focus and selection | Draw cyan corner brackets for focus and slate corner brackets for selection. Label the selected item. Use the same symbols after selection. |
 | Attention | Keep Watch neutral and give Decision a cyan tint. Keep routine retries gray. |
@@ -23,7 +23,7 @@ Never assign priority colors to categories, scale steps, thresholds, or entire t
 
 ## Plot contrast
 
-Draw range brackets, target ticks and each [sparkline](./?path=/docs/components-sparkline--docs) in `afakt.muted` on `afakt.panel`. Give the actual marker its own row in `afakt.text` against panel. Leave a panel gap at crossings so the marker never depends on contrast with the muted stroke.
+Draw range brackets, target ticks and each [sparkline](./?path=/docs/components-sparkline--docs) in `color.fg.muted` on `color.surface.level-1`. Give the actual marker its own row in `color.fg.default` against panel. Leave a panel gap at crossings so the marker never depends on contrast with the muted stroke.
 
 Check [contrast](./?path=/docs/foundation-accessibility--docs#contrast-checks) against the surrounding background. Require 3∶1 for essential marks, focus, and large text and 4.5∶1 for ordinary text. Check priorities in grayscale and on selected rows.
 

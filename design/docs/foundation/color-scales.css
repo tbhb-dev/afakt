@@ -1,17 +1,17 @@
 .scales {
-  max-width: var(--afakt-width-wide);
+  max-width: var(--afakt-layout-width-wide);
   margin: var(--afakt-space-24) auto;
   padding: 0 var(--afakt-space-16);
   overflow-x: auto;
-  background: var(--afakt-canvas);
+  background: var(--afakt-color-surface-canvas);
 }
 .scales h2 {
   margin-top: var(--afakt-space-32);
-  border-bottom: var(--afakt-border-width-rule) solid var(--afakt-line);
+  border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
   padding-bottom: var(--afakt-space-8);
 }
 .scales article {
-  min-width: var(--afakt-width-pair);
+  min-width: var(--afakt-layout-width-pair);
   margin-bottom: var(--afakt-density-compact-height);
 }
 .scales header,
@@ -30,8 +30,8 @@
 }
 .scales .ratios span {
   padding: var(--afakt-space-4) var(--afakt-space-8);
-  border: var(--afakt-border-width-rule) solid var(--afakt-line);
-  clip-path: var(--afakt-clip-control);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+  clip-path: var(--afakt-shape-control-clip);
   font: var(--afakt-text-code-small);
 }
 .scales .steps,
@@ -41,8 +41,8 @@
   gap: var(--afakt-space-4);
 }
 .scales .comparison {
-  min-width: var(--afakt-width-pair);
-  grid-template-columns: var(--afakt-width-label) repeat(6, 1fr);
+  min-width: var(--afakt-layout-width-pair);
+  grid-template-columns: var(--afakt-layout-width-label) repeat(6, 1fr);
   align-items: center;
 }
 .scales small {
@@ -51,8 +51,8 @@
 }
 .scales .chip {
   height: var(--afakt-space-48);
-  clip-path: var(--afakt-clip-control);
-  box-shadow: inset 0 0 0 var(--afakt-border-width-rule) var(--afakt-line);
+  clip-path: var(--afakt-shape-control-clip);
+  box-shadow: inset 0 0 0 var(--afakt-stroke-rule-width) var(--afakt-color-border-default);
 }
 .scales code {
   font: var(--afakt-text-code-small);

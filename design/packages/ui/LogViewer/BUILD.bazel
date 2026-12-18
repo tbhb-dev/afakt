@@ -19,9 +19,9 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
-        "//design:node_modules/@tanstack/react-virtual",
         "//design:node_modules/@types/react",
-        "//design:node_modules/react",
+        "//design/packages/ui:node_modules/@tanstack/react-virtual",
+        "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Button",
         "//design/packages/ui/Disabled:styles",
         "//design/packages/ui/RecordText",
@@ -47,8 +47,8 @@ design_project(
         "//design:node_modules/@storybook/react-vite",
         "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/react",
         "//design:node_modules/vitest",
         "//design/packages/fixtures",
+        "//design/packages/ui:node_modules/react",
     ],
 )

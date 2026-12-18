@@ -1,9 +1,9 @@
 .rx-select {
   display: flex;
   gap: var(--afakt-space-4);
-  min-width: var(--afakt-width-label);
+  min-width: var(--afakt-layout-width-label);
   justify-content: space-between;
 }
 .rx-select[aria-invalid='true'] {
-  outline: var(--afakt-border-width-rule) solid var(--afakt-alarm);
+  outline: var(--afakt-stroke-rule-width) solid var(--afakt-input-border-invalid);
 }

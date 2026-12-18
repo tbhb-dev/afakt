@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary", "js_test")
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
+load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("//design:project.bzl", "design_project")
 
 package(default_visibility = ["//design:__subpackages__"])
 
 js_binary(
     name = "generator",
+    data = ["//design:node_modules/@radix-ui/colors"],
     entry_point = "generate.mjs",
 )
 
 js_run_binary(
     name = "generate",
     srcs = ["tokens.json"],
-    outs = ["tokens.css"],
+    outs = [
+        "tokens.css",
+        "values.mjs",
+    ],
     chdir = "design/packages/tokens",
     tool = ":generator",
     visibility = ["//design:__subpackages__"],
@@ -38,3 +44,26 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
 )
+
+exports_files(["package.json"])
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        "package.json",
+        "values.mjs",
+        ":tokens",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+js_test(
+    name = "contrast",
+    data = [
+        "tokens.json",
+        "//design:node_modules/@radix-ui/colors",
+    ],
+    entry_point = "contrast.mjs",
+)
+
+npm_link_all_packages(name = "node_modules")

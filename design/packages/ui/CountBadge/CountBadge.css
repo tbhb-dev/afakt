@@ -1,11 +1,11 @@
 .route-count {
   display: inline-block;
-  color: var(--afakt-muted);
-  border: var(--afakt-border-width-rule) solid var(--afakt-line);
+  color: var(--afakt-color-fg-muted);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
   padding-inline: var(--afakt-space-4);
   font: var(--afakt-text-data-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.route-count[data-active=true] { color: var(--afakt-text); font-weight: var(--afakt-text-title-large-weight); }
-.route-count[data-fault=true] { color: var(--afakt-alarm); border-color: var(--afakt-alarm-edge); }
+.route-count[data-active=true] { color: var(--afakt-color-fg-default); font-weight: var(--afakt-font-weight-light); }
+.route-count[data-fault=true] { color: var(--afakt-color-alarm-high-fg); border-color: var(--afakt-color-alarm-high-border); }

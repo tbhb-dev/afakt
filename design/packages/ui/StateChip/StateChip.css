@@ -1,33 +1,36 @@
 .chip {
-  clip-path: var(--afakt-clip-control);
+  clip-path: var(--afakt-shape-control-clip);
   display: inline-flex;
   align-items: center;
   gap: var(--afakt-space-4);
   font: var(--afakt-text-label-small);
-  font-weight: var(--afakt-text-label-medium-weight);
+  font-weight: var(--afakt-font-weight-semibold);
 }
 .chip b {
   display: grid;
   place-items: center;
   width: var(--afakt-target-pointer);
   height: var(--afakt-target-pointer);
-  clip-path: var(--afakt-clip-control);
-  background: var(--afakt-selected);
-  font-family: var(--afakt-text-code-medium-family);
+  clip-path: var(--afakt-shape-control-clip);
+  background: var(--afakt-color-surface-selected);
+  font-family: var(--afakt-font-family-mono);
 }
 .chip[data-state='Decision'] {
-  color: var(--afakt-decision);
+  background: var(--afakt-color-state-decision-subtle);
+  color: var(--afakt-color-state-decision-fg);
 }
 .chip[data-state='Watch'] {
-  color: var(--afakt-watch);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-state-watch-border);
+  font-weight: var(--afakt-state-watch-font-weight);
+  color: var(--afakt-color-state-watch-fg);
 }
 .chip[data-state='Watch'] b {
-  background: var(--afakt-fill);
+  background: var(--afakt-color-surface-control);
 }
 .chip[data-state='Alarm'] {
-  color: var(--afakt-alarm);
+  color: var(--afakt-color-alarm-high-fg);
 }
 .chip[data-state='Alarm'] b {
-  background: var(--afakt-alarm-fill);
-  border: var(--afakt-border-width-rule) solid var(--afakt-alarm-edge);
+  background: var(--afakt-color-alarm-high-subtle);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-alarm-high-border);
 }

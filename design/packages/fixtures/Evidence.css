@@ -1,7 +1,7 @@
 .evidence {
   min-width: 0;
-  color: var(--afakt-text);
-  background: var(--afakt-canvas);
+  color: var(--afakt-color-fg-default);
+  background: var(--afakt-color-surface-canvas);
   padding: var(--afakt-space-12);
   overflow-wrap: anywhere;
 }
@@ -25,14 +25,14 @@
   width: var(--afakt-space-32);
 }
 .evidence .unknown {
-  border: var(--afakt-border-width-rule) dashed var(--afakt-muted);
+  border: var(--afakt-stroke-rule-width) dashed var(--afakt-color-fg-muted);
   padding: var(--afakt-space-8);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .evidence .pair {
   display: grid;
   gap: var(--afakt-space-16);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--afakt-width-lane)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--afakt-layout-width-lane)), 1fr));
 }
 .evidence .pair > * {
   width: 100%;
@@ -40,33 +40,33 @@
   margin-block: 0;
 }
 .evidence :focus-visible {
-  outline: var(--afakt-border-width-focus) solid var(--afakt-focus);
+  outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
 }
 .evidence .narrow {
-  max-width: var(--afakt-width-lane);
+  max-width: var(--afakt-layout-width-lane);
 }
 .evidence .paper {
-  --afakt-panel: var(--afakt-paper);
-  --afakt-canvas: var(--afakt-paper);
-  --afakt-text: var(--afakt-dark);
-  --afakt-muted: var(--afakt-line);
-  color: var(--afakt-text);
-  background: var(--afakt-panel);
+  --afakt-color-surface-level-1: var(--afakt-evidence-paper);
+  --afakt-color-surface-canvas: var(--afakt-evidence-paper);
+  --afakt-color-fg-default: var(--afakt-evidence-ink);
+  --afakt-color-fg-muted: var(--afakt-color-border-default);
+  color: var(--afakt-color-fg-default);
+  background: var(--afakt-color-surface-level-1);
   padding: var(--afakt-space-12);
 }
 .evidence .range path[stroke] {
-  stroke: var(--afakt-muted);
+  stroke: var(--afakt-color-fg-muted);
 }
 .evidence .route-count {
   display: inline-block;
-  border: var(--afakt-border-width-rule) solid var(--afakt-line);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
   padding-inline: var(--afakt-space-4);
   font: var(--afakt-text-data-small);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .evidence .route-count[data-active='true'] {
-  color: var(--afakt-text);
-  font-weight: var(--afakt-text-data-large-weight);
+  color: var(--afakt-color-fg-default);
+  font-weight: var(--afakt-font-weight-semibold);
 }
 .evidence .plot svg {
   overflow: hidden;
@@ -76,11 +76,11 @@
 }
 .evidence .network svg {
   width: 100%;
-  max-width: var(--afakt-width-pair);
+  max-width: var(--afakt-layout-width-pair);
 }
 .evidence .network text {
   font: var(--afakt-text-data-small);
-  fill: var(--afakt-text);
+  fill: var(--afakt-color-fg-default);
   text-anchor: middle;
 }
 @container (max-width: 38rem) {

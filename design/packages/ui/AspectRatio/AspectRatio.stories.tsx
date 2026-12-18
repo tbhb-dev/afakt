@@ -15,7 +15,7 @@ export default {
   },
 }
 const Example = ({ ratio = 16 / 9 }) => (
-  <div style={{ width: 'var(--afakt-width-label)' }}>
+  <div style={{ width: 'var(--afakt-layout-width-label)' }}>
     <AspectRatio ratio={ratio}>
       {historyRun.issue.id} · Build preview
     </AspectRatio>

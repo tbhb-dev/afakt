@@ -1,11 +1,11 @@
 .shell {
   display: grid;
-  grid-template-columns: var(--afakt-width-navigation) minmax(0, 1fr);
+  grid-template-columns: var(--afakt-layout-width-navigation) minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
-  height: var(--afakt-height-viewport);
+  height: var(--afakt-layout-height-viewport);
 }
 .shell[data-compact='true'] {
-  grid-template-columns: var(--afakt-width-rail) minmax(0, 1fr);
+  grid-template-columns: var(--afakt-layout-width-rail) minmax(0, 1fr);
 }
 .shell header,
 .strip {
@@ -14,21 +14,21 @@
   gap: var(--afakt-space-12);
   padding: var(--afakt-space-12) var(--afakt-space-16);
   grid-column: 1/-1;
-  border-bottom: var(--afakt-border-width-rule) solid var(--afakt-line);
+  border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
 }
 .strip {
   flex-wrap: wrap;
-  background: var(--afakt-panel);
+  background: var(--afakt-color-surface-level-1);
   font: var(--afakt-text-label-small);
   gap: var(--afakt-space-4) var(--afakt-space-24);
 }
 .strip span {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .shell nav {
   padding: var(--afakt-space-8);
-  background: var(--afakt-panel);
-  border-right: var(--afakt-border-width-rule) solid var(--afakt-line);
+  background: var(--afakt-color-surface-level-1);
+  border-right: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
   overflow: auto;
 }
 .shell nav :is(button, a) {
@@ -36,11 +36,11 @@
   display: flex;
   align-items: center;
   gap: var(--afakt-space-8);
-  clip-path: var(--afakt-clip-control);
+  clip-path: var(--afakt-shape-control-clip);
   padding: var(--afakt-space-8);
   text-decoration: none;
   color: inherit;
-  font-weight: var(--afakt-text-label-medium-weight);
+  font-weight: var(--afakt-font-weight-semibold);
 }
 .shell nav .reticle { display: grid; }
 .shell nav .width {
@@ -57,22 +57,22 @@
   list-style: none;
 }
 .shell nav a {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
   padding-left: var(--afakt-space-32);
-  font-weight: var(--afakt-text-label-small-weight);
+  font-weight: var(--afakt-font-weight-regular);
 }
 @media (forced-colors: active) {
   .shell nav [aria-current] {
-    outline: var(--afakt-border-width-selection) solid CanvasText;
-    outline-offset: calc(-1 * var(--afakt-border-width-selection));
+    outline: var(--afakt-stroke-selection-width) solid CanvasText;
+    outline-offset: calc(-1 * var(--afakt-stroke-selection-width));
   }
 }
 .shell nav button[data-current='true'],
 .shell nav [aria-current],
 .shell [data-current='true'][data-state='closed'] button {
-  box-shadow: inset 0 0 0 var(--afakt-border-width-rule) var(--afakt-edge);
-  background: var(--afakt-fill);
-  color: var(--afakt-text);
+  box-shadow: inset 0 0 0 var(--afakt-stroke-rule-width) var(--afakt-color-border-control);
+  background: var(--afakt-color-surface-control);
+  color: var(--afakt-color-fg-default);
 }
 .shell button svg:last-child:not(:only-child) {
   margin-left: auto;
@@ -95,25 +95,25 @@
 .shell nav svg { flex-shrink: 0; }
 .shell nav a { overflow-wrap: anywhere; }
 .shell nav .section-flyout {
-  clip-path: var(--afakt-clip-panel);
-  width: var(--afakt-width-navigation);
+  clip-path: var(--afakt-shape-panel-clip);
+  width: var(--afakt-layout-width-navigation);
   max-height: var(--radix-popover-content-available-height);
   overflow: auto;
-  background: var(--afakt-panel);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  background: var(--afakt-color-surface-level-1);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   padding: var(--afakt-space-8);
 }
 .shell nav .section-flyout a { padding-left: var(--afakt-space-8); }
 .shell-context { display: flex; gap: var(--afakt-space-12); }
 .shell main {
-  background: linear-gradient(var(--afakt-canvas) 0 0) center / calc(100% - var(--afakt-space-24)) 100% no-repeat, var(--afakt-grid-dots), var(--afakt-canvas);
+  background: linear-gradient(var(--afakt-color-surface-canvas) 0 0) center / calc(100% - var(--afakt-space-24)) 100% no-repeat, var(--afakt-surface-grid-pattern), var(--afakt-color-surface-canvas);
   padding: var(--afakt-space-24);
   overflow: auto;
 }
 .shell main:focus {
   outline: none;
 }
-@media (max-width: 46rem) {
+@media (max-width: 42rem) {
   .shell[data-compact] {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -132,13 +132,13 @@
   }
   .shell-context > span {
     font: var(--afakt-text-label-small);
-    color: var(--afakt-muted);
+    color: var(--afakt-color-fg-muted);
   }
   .shell > header .btn {
     display: flex;
     padding: var(--afakt-space-8);
   }
-  [data-theme="cockpit"] .shell > header .btn {
+  .shell > header .btn {
     align-items: center;
     justify-content: center;
   }
@@ -154,11 +154,11 @@
     margin: 0;
     padding: 0;
     border: 0;
-    width: var(--afakt-width-navigation);
+    width: var(--afakt-layout-width-navigation);
     height: 100%;
     max-height: 100%;
     color: inherit;
-    background: var(--afakt-panel);
+    background: var(--afakt-color-surface-level-1);
   }
   .workspace-drawer nav {
     min-height: 100%;
@@ -178,23 +178,23 @@
   display: inline-flex;
   align-items: center;
   gap: var(--afakt-space-4);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .strip .count {
-  font-family: var(--afakt-text-code-medium-family);
+  font-family: var(--afakt-font-family-mono);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--afakt-text-label-medium-weight);
-  min-width: var(--afakt-width-counter);
+  font-weight: var(--afakt-font-weight-semibold);
+  min-width: var(--afakt-layout-width-counter);
   padding: 0 var(--afakt-space-4);
   text-align: center;
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
-  clip-path: var(--afakt-clip-control);
-  background: var(--afakt-panel);
-  color: var(--afakt-text);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
+  clip-path: var(--afakt-shape-control-clip);
+  background: var(--afakt-color-surface-level-1);
+  color: var(--afakt-color-fg-default);
 }
 .strip .count[data-zero='true'] {
-  color: var(--afakt-muted);
-  font-weight: var(--afakt-text-label-small-weight);
+  color: var(--afakt-color-fg-muted);
+  font-weight: var(--afakt-font-weight-regular);
 }
 /* Global time-zone toggle: Local (the device zone) or UTC. Every rendered time follows it. */
 .zone-toggle {
@@ -202,19 +202,19 @@
   display: inline-flex;
   margin-left: auto;
   margin-right: var(--afakt-space-12);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
 }
 .zone-toggle button {
-  clip-path: var(--afakt-clip-control);
+  clip-path: var(--afakt-shape-control-clip);
   font: var(--afakt-text-label-small);
   padding: var(--afakt-space-4) var(--afakt-space-8);
   background: transparent;
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
   border: 0;
 }
 .zone-toggle button[data-state='on'] {
-  background: var(--afakt-fill);
-  color: var(--afakt-text);
+  background: var(--afakt-color-surface-control);
+  color: var(--afakt-color-fg-default);
 }
 
 /* Keep collapsed content out of layout, including virtual log rows. */

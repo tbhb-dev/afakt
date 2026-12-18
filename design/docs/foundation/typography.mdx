@@ -5,58 +5,26 @@ import * as Stories from './typography.stories.tsx'
 
 # Typography
 
-Choose a role before setting a size. An identifier should remain recognizable when copied from a dense row into a conversation or article. Keep document heading levels independent of visual size.
+Use IBM Plex Sans for prose and controls. Use IBM Plex Mono for code, identifiers and values that readers compare across rows. Keep heading semantics independent of size.
 
 <Canvas of={Stories.CharacterSet} />
 
-## Choose a family
+## Choose a role
 
-Choose title for the page, heading for groups, and body for continuous reading. Label covers short keys and captions at the same legible floor. Code preserves exact strings. Data aligns changing values independently of nearby text. A separate display family would compete with the primary fact. Limit each group to one large title or metric.
-
-The table gives default CSS pixels at a 16 pixel root. Keep the browser root unchanged. Each style exposes size, leading, weight, tracking, and family. Read the size alone from `afakt.text.body.medium.size`. Apply the complete style to a line of text. Sans means `Chivo` and Mono means `Chivo Mono`.
-
-| Style | Size / line | Weight | Tracking | Face | Use |
-| --- | --- | --- | --- | --- | --- |
-| `afakt.text.title.large` | 32 / 40 | 700 | normal | Sans | Wide page title |
-| `afakt.text.title.small` | 26 / 32 | 600 | normal | Sans | Narrow page title |
-| `afakt.text.heading.medium` | 22 / 28 | 600 | normal | Sans | Section |
-| `afakt.text.heading.small` | 18 / 24 | 600 | normal | Sans | Group |
-| `afakt.text.body.large` | 18 / 28 | 400 | normal | Sans | Article or visitor copy |
-| `afakt.text.body.medium` | 16 / 24 | 400 | normal | Sans | Message, form, or card |
-| `afakt.text.label.medium` | 14 / 20 | 600 | normal | Sans | Action or column heading |
-| `afakt.text.label.small` | 14 / 20 | 400 | normal | Sans | Short field or axis label |
-| `afakt.text.code.medium` | 16 / 24 | 400 | normal | Mono | Sustained review |
-| `afakt.text.code.small` | 14 / 20 | 400 | normal | Mono | Identifier or log |
-| `afakt.text.data.large` | 22 / 28 | 600 | normal | Mono | Primary metric |
-| `afakt.text.data.medium` | 16 / 24 | 400 | normal | Mono | Measure beside prose |
-| `afakt.text.data.small` | 14 / 20 | 400 | normal | Mono | Numeric column |
-
-## Derive the steps
-
-Both faces have a lowercase height of 0.511 em and a capital height of 0.686 em. At 14 pixels a lowercase x reaches 7.2 pixels in either face. Both label steps share a line so emphasis changes weight without shifting adjacent rows. A jump from 400 to 600 marks emphasis without filling small counters. Reserve 700 for the largest title.
+A role such as `text.body-medium` combines base family, weight, size, line height and tracking references. Use `font: var(--afakt-text-body-medium)` for the shorthand. The matching `afakt-text-body-medium` class also applies tracking. Keep the browser root size under the reader’s control.
 
 <Canvas of={Stories.TypeScale} />
-
-Start at one rem. Move an eighth of a rem either way for scanning and reading. A 20 pixel line at 1.4 times the size fits 14 whole pixels. Above 18, multiply each size by 1.2 and round to the nearest even pixel. Stop at 32 to leave room for evidence. Round line heights up to the next four pixel step after multiplying by 1.4 for scanning, 1.5 for reading or 1.2 for headings and titles. Divide line height by size for relative leading. This gives 24 for an 18 pixel heading and 28 for prose at the same size.
-
-## Compact labels
-
-Use sentence case and normal tracking for both label sizes in both modes. Set actions and column headings at weight 600. Write field and axis labels in sentence case too. Let long labels wrap. Match the accessible name to the visible label.
-
-Use sentence case for states and alarms, such as “Go” and “P2 Medium”. Show alarm severity with color, shape, and text.
-
-Reserve uppercase for short fixed codes, such as a two-letter category tag. Type the code in capitals. Never transform its case. Keep the original case of prose, identifiers, and units.
 
 <Canvas of={Stories.MatchingHeights} />
 
 ## Check the reading task
 
-Use standard body text for Products catalogs, Intent messages, and Platform forms. Give Planning cards small headings. Use compact code in Factory logs, data on Insights plots and large body text in Knowledge articles. Keep chat within 60ch and articles within 68ch. Check for about ten to twelve words per line with real translations.
+Compare similar characters in identifiers at normal and increased zoom. Use tabular figures for columns of readings.
 
 <Canvas of={Stories.Legibility} />
 
-Keep exact keys in mono with ligatures off. `Chivo Mono` has no slashed zero. Use lining tabular figures for data. Align numbers to the right and give units their own column. Separate a muted count label from its framed mono cell. Mute zero and give a nonzero count full text contrast.
-
 <Canvas of={Stories.Figures} />
 
-Check `Il1 O0 rn m 5S 8B` at normal size and 200% with both faces and fallback fonts. Swap ones and eights. Reject shifting decimals, clipped accents, or ambiguous keys. Keep native text scaling on phones and desktops. Let terminal readers choose their font.
+## Font files
+
+The web package bundles complete WOFF2 faces from `@ibm/plex-sans` and `@ibm/plex-mono` under the SIL Open Font License. For D2, use the Sans and Mono TrueType files from [IBM Plex releases](https://github.com/IBM/plex/releases). Choose the TTF distribution for the same family and weight as the diagram.

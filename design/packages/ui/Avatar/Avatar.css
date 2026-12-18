@@ -3,8 +3,8 @@
   place-items: center;
   width: var(--afakt-target-touch);
   height: var(--afakt-target-touch);
-  background: var(--afakt-selected);
-  border-radius: var(--afakt-radius-circle);
+  background: var(--afakt-color-surface-selected);
+  border-radius: var(--afakt-shape-pill-corner);
   overflow: hidden;
 }
 .rx-avatar img {

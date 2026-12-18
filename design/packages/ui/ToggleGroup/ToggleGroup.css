@@ -3,7 +3,7 @@
   gap: var(--afakt-space-4);
 }
 .rx-toggle-group[aria-invalid='true'] {
-  box-shadow: 0 0 0 var(--afakt-border-width-rule) var(--afakt-alarm);
+  box-shadow: 0 0 0 var(--afakt-stroke-rule-width) var(--afakt-input-border-invalid);
   padding: var(--afakt-space-4);
 }
 .rx-toggle-group[data-orientation='vertical'] {

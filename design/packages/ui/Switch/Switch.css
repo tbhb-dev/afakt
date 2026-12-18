@@ -1,14 +1,14 @@
 .rx-switch.rx-control {
-  padding: calc(var(--afakt-space-4) - var(--afakt-border-width-rule));
+  padding: calc(var(--afakt-space-4) - var(--afakt-stroke-rule-width));
   width: var(--afakt-target-touch);
 }
 .rx-switch span {
   width: var(--afakt-icon-medium);
   height: var(--afakt-icon-medium);
-  border-radius: var(--afakt-radius-circle);
-  background: var(--afakt-muted);
+  border-radius: var(--afakt-shape-pill-corner);
+  background: var(--afakt-color-fg-muted);
 }
 .rx-switch[data-state='checked'] span {
   margin-left: auto;
-  background: var(--afakt-watch);
+  background: var(--afakt-toggle-track-on);
 }

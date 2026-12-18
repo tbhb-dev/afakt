@@ -1,19 +1,9 @@
-[data-theme="cockpit"] .dv {
-  --afakt-watch: var(--afakt-text);
-}
 .dv {
-  --afakt-diff-literal: color-mix(in srgb, var(--afakt-reference-ink, var(--afakt-alarm)) 70%, var(--afakt-text));
-  --afakt-diff-function: color-mix(in srgb, var(--afakt-primary) 45%, var(--afakt-text));
-  --afakt-diff-comment: color-mix(in srgb, var(--afakt-muted) 70%, var(--afakt-text));
-  --afakt-diff-added: color-mix(in srgb, var(--afakt-primary) 16%, var(--afakt-panel));
-  --afakt-diff-removed: color-mix(in srgb, var(--afakt-reference-ink, var(--afakt-alarm)) 16%, var(--afakt-panel));
-  --afakt-diff-added-edit: color-mix(in srgb, var(--afakt-primary) 24%, var(--afakt-panel));
-  --afakt-diff-removed-edit: color-mix(in srgb, var(--afakt-reference-ink, var(--afakt-alarm)) 24%, var(--afakt-panel));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--afakt-space-12);
   font: var(--afakt-text-body-medium);
-  color: var(--afakt-text);
+  color: var(--afakt-color-fg-default);
   min-width: 0;
 }
 .dv-tools, .dv-header, .dv-counts {
@@ -25,27 +15,27 @@
 .dv-tools { justify-content: space-between; }
 .dv-file {
   min-width: 0;
-  background: var(--afakt-panel);
-  clip-path: var(--afakt-clip-panel);
+  background: var(--afakt-color-surface-level-1);
+  clip-path: var(--afakt-shape-panel-clip);
   font: var(--afakt-text-code-small);
 }
 .dv-header, .dv-note { padding: var(--afakt-space-12); overflow-wrap: anywhere; }
-.dv-header { border-bottom: var(--afakt-border-width-rule) solid var(--afakt-edge); }
-.dv-header > :first-child { color: var(--afakt-muted); }
+.dv-header { border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control); }
+.dv-header > :first-child { color: var(--afakt-color-fg-muted); }
 .dv-counts {
   margin-inline-start: auto;
   font: var(--afakt-text-body-medium);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .dv-counts span {
   font: var(--afakt-text-code-small);
   font-variant-numeric: tabular-nums;
   padding-inline: var(--afakt-space-4);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
 }
-.dv-counts [data-zero=false] { color: var(--afakt-text); font-weight: var(--afakt-text-title-large-weight); }
-.dv-lines { overflow: auto; max-height: var(--afakt-height-scroll-region); padding-block: var(--afakt-space-8); }
-.dv-lines:focus { outline: var(--afakt-border-width-focus) solid var(--afakt-focus); outline-offset: calc(-1 * var(--afakt-border-width-focus)); }
+.dv-counts [data-zero=false] { color: var(--afakt-color-fg-default); font-weight: var(--afakt-font-weight-light); }
+.dv-lines { overflow: auto; max-height: var(--afakt-layout-height-scroll-region); padding-block: var(--afakt-space-8); }
+.dv-lines:focus { outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus); outline-offset: var(--afakt-stroke-focus-inset-offset); }
 .dv-spoken { position: absolute; clip-path: inset(50%); }
 .dv .d2h-file-header { display: none; }
 .dv .d2h-files-diff { display: flex; min-width: max-content; }
@@ -54,20 +44,20 @@
 .dv table { border-collapse: collapse; width: 100%; font: inherit; color: inherit; }
 .dv td { vertical-align: top; padding: 0 var(--afakt-space-4); }
 .dv :is(.d2h-code-linenumber, .d2h-code-side-linenumber) { text-align: right; width: 1%; white-space: nowrap; }
-.dv :is(.line-num1, .line-num2) { display: inline-block; min-width: var(--afakt-width-line-number); }
+.dv :is(.line-num1, .line-num2) { display: inline-block; min-width: var(--afakt-layout-width-line-number); }
 .dv .d2h-code-line { display: flex; overflow-wrap: anywhere; }
-.dv .d2h-code-line-prefix { display: inline-block; min-width: var(--afakt-width-line-prefix); text-align: center; }
+.dv .d2h-code-line-prefix { display: inline-block; min-width: var(--afakt-layout-width-line-prefix); text-align: center; }
 .dv .d2h-code-line-ctn { white-space: break-spaces; }
 .dv .d2h-files-diff .d2h-code-line-ctn { white-space: pre; }
-.dv .d2h-info { color: var(--afakt-muted); overflow-wrap: anywhere; }
-.dv .d2h-ins { background: var(--afakt-diff-added); }
-.dv .d2h-del { background: var(--afakt-diff-removed); }
+.dv .d2h-info { color: var(--afakt-color-fg-muted); overflow-wrap: anywhere; }
+.dv .d2h-ins { background: var(--afakt-diff-added-bg); }
+.dv .d2h-del { background: var(--afakt-diff-removed-bg); }
 .dv :is(ins, del) {
   color: inherit;
   text-decoration: underline;
-  text-decoration-thickness: var(--afakt-border-width-rule);
+  text-decoration-thickness: var(--afakt-stroke-rule-width);
   text-underline-offset: 0.2em;
-  font-weight: var(--afakt-text-title-large-weight);
+  font-weight: var(--afakt-font-weight-light);
 }
-.dv ins { background: var(--afakt-diff-added-edit); }
-.dv del { background: var(--afakt-diff-removed-edit); }
+.dv ins { background: var(--afakt-diff-added-emphasis); }
+.dv del { background: var(--afakt-diff-removed-emphasis); }

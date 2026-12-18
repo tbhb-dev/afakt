@@ -11,9 +11,11 @@ bazel-*
 
 /node_modules/
 /design/node_modules/
+/design/packages/*/node_modules/
 /design/storybook-static/
 /design/storybook-shots/
 /design/packages/tokens/tokens.css
+/design/packages/tokens/values.mjs
 /design/packages/ui/line-overview/layout.json
 
 /docs/node_modules

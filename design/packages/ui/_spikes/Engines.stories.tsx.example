@@ -55,7 +55,7 @@ export const TanStack = () => <Sample>{rows => <Headless rows={rows} />}</Sample
 
 export const Adobe = () => <Sample>{rows =>
   <Virtualizer layout={TableLayout}>
-  <Table aria-label="Runs" selectionMode="multiple" style={{ height: 'var(--afakt-height-scroll-region)', overflow: 'auto' }}>
+  <Table aria-label="Runs" selectionMode="multiple" style={{ height: 'var(--afakt-layout-height-scroll-region)', overflow: 'auto' }}>
     <TableHeader><Column isRowHeader>Run</Column><Column>Alarm</Column></TableHeader>
     <TableBody items={rows}>{run =>
       <Row id={run.id} textValue={String(run.id)}><Cell>{run.id}</Cell><Cell>{alarm(run)}</Cell></Row>
@@ -65,7 +65,7 @@ export const Adobe = () => <Sample>{rows =>
 }</Sample>
 
 export const Community = () => <Sample>{rows =>
-  <div style={{ height: 'var(--afakt-height-scroll-region)' }}>
+  <div style={{ height: 'var(--afakt-layout-height-scroll-region)' }}>
     <AgGridReact<Run> modules={[AllCommunityModule]} rowData={rows}
       getRowId={({ data }) => String(data.id)} rowSelection={{ mode: 'multiRow' }}
       columnDefs={[{ field: 'id', pinned: 'left' },

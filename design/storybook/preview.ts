@@ -5,28 +5,27 @@ import './doc-page.css'
 import { addons } from 'storybook/preview-api'
 import { GLOBALS_UPDATED, SET_GLOBALS } from 'storybook/internal/core-events'
 import { create } from 'storybook/theming'
-import { themes } from 'storybook/theming'
 
 import React from 'react'
 import type { Decorator } from '@storybook/react-vite'
 
 // Docs pages with only iframe examples have no inline story decorator.
-function syncTheme({ globals }: { globals: Record<string, string> }) {
-  document.documentElement.dataset.theme = globals.theme
+function syncMode({ globals }: { globals: Record<string, string> }) {
+  document.documentElement.dataset.mode = globals.mode
 }
-for (const event of [SET_GLOBALS, GLOBALS_UPDATED]) addons.getChannel().on(event, syncTheme)
+for (const event of [SET_GLOBALS, GLOBALS_UPDATED]) addons.getChannel().on(event, syncMode)
 
-const theme: Decorator = (Story, { globals }) => {
-  syncTheme({ globals })
+const mode: Decorator = (Story, { globals }) => {
+  syncMode({ globals })
   return React.createElement(Story)
 }
 
 export default {
   globalTypes: {
-    theme: { toolbar: { title: 'Theme', icon: 'paintbrush', items: ['sci-fi', 'cockpit'], dynamicTitle: true } },
+    mode: { toolbar: { title: 'Mode', icon: 'paintbrush', items: ['light', 'dark'], dynamicTitle: true } },
   },
-  initialGlobals: { theme: 'sci-fi' },
-  decorators: [theme],
+  initialGlobals: { mode: 'dark' },
+  decorators: [mode],
   parameters: {
     a11y: { options },
     options: {
@@ -61,7 +60,7 @@ export default {
         return rank(left[depth] ?? a.name) - rank(right[depth] ?? b.name)
       },
     },
-    docs: { theme: create({ base: 'dark', fontBase: 'var(--afakt-text-body-medium-family)', fontCode: 'var(--afakt-text-code-small-family)' }) },
+    docs: { theme: create({ base: 'dark', fontBase: 'var(--afakt-font-family-sans)', fontCode: 'var(--afakt-font-family-mono)' }) },
     backgrounds: { disable: true },
   },
 }

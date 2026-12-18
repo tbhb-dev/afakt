@@ -17,8 +17,8 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         "//design:node_modules/@types/react",
-        "//design:node_modules/react",
         "//design/packages/fixtures",
+        "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Button",
         "//design/packages/ui/RecordText",
         "//design/packages/ui/Time",

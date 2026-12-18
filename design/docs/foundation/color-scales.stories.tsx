@@ -1,6 +1,5 @@
 import React from 'react'
 import { hues, scales } from '@afakt/ui'
-import { tokens } from '@afakt/tokens'
 import './color-scales.css'
 
 export default { title: 'Foundation/Color/1 Scales' }
@@ -73,7 +72,7 @@ function luminance(...layers: string[]) {
 }
 
 function Contrast({ steps }: { steps: string[] }) {
-  const canvas = tokens.afakt.canvas.$value.hex
+  const canvas = scales.slateDark.slate1
   return (
     <div className="ratios">
       {[0, 1].map((i) =>
@@ -119,7 +118,7 @@ function Group({
       <h1>{title}</h1>
       <p className="muted">
         Steps 3–5 are component backgrounds. Alpha layers use the canvas (
-        {tokens.afakt.canvas.$value.hex}). WCAG ratios use sRGB. P3 hex values
+        {scales.slateDark.slate1}). WCAG ratios use sRGB. P3 hex values
         are sRGB approximations. Hover for the source value.
       </p>
       {variants.map(({ suffix, label }) => {

@@ -3,25 +3,25 @@
   width: 100%;
   justify-items: center;
   align-content: center;
-  background: var(--afakt-panel);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  background: var(--afakt-color-surface-level-1);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   padding: var(--afakt-space-4);
   font: var(--afakt-text-label-medium);
-  color: var(--afakt-text);
+  color: var(--afakt-color-fg-default);
 }
 .route-stop > span:last-child {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
   font: var(--afakt-text-label-small);
 }
-.route-stop[data-state=Current]:not([aria-pressed=true]) { box-shadow: inset 0 0 0 var(--afakt-border-width-selection) var(--afakt-current-stage); }
-.route-stop[data-state=Current]:not([aria-pressed=true]), .route-stop[data-state=Current]:not([aria-pressed=true]) > span:last-child { color: var(--afakt-current-stage); }
+.route-stop[data-state=Current]:not([aria-pressed=true]) { box-shadow: inset 0 0 0 var(--afakt-stroke-selection-width) var(--afakt-color-accent-fg); }
+.route-stop[data-state=Current]:not([aria-pressed=true]), .route-stop[data-state=Current]:not([aria-pressed=true]) > span:last-child { color: var(--afakt-color-accent-fg); }
 .route-stop[data-state=Unconfirmed] { border-style: dotted; }
 .route-stop[data-state=Faulted] {
-  background: var(--afakt-alarm-fill);
-  border-color: var(--afakt-alarm-edge);
+  background: var(--afakt-color-alarm-high-subtle);
+  border-color: var(--afakt-color-alarm-high-border);
 }
-.route-stop[aria-pressed=true], .route-stop[aria-pressed=true] > span:last-child { color: var(--afakt-selection-mark); }
-.route-stop[aria-pressed=true], .route-stop:hover { background: var(--afakt-selected); }
+.route-stop[aria-pressed=true], .route-stop[aria-pressed=true] > span:last-child { color: var(--afakt-color-border-selection-mark); }
+.route-stop[aria-pressed=true], .route-stop:hover { background: var(--afakt-color-surface-selected); }
 .route-corners {
   position: relative;
   display: grid;
@@ -44,7 +44,7 @@
   content: "";
   position: absolute;
   inset: var(--afakt-space-4);
-  border: var(--afakt-border-width-rule) solid;
+  border: var(--afakt-stroke-rule-width) solid;
   transform: rotate(45deg);
 }
 .route-stop[data-terminal=true] b::before { transform: none; }
@@ -56,24 +56,23 @@
 }
 .route-legend span { display: inline-flex; align-items: center; gap: var(--afakt-space-4); }
 .route-legend svg { width: var(--afakt-space-32); height: var(--afakt-space-8); }
-.route-connector:is([data-state=Possible], [data-state=Unconfirmed]) { color: var(--afakt-muted); }
-.route-connector { color: var(--afakt-edge); }
-.route-connector polyline { fill: none; stroke: currentColor; stroke-width: var(--afakt-border-width-rule); }
-.route-connector[data-state=Traversed] { color: var(--afakt-text); }
-.route-connector[data-state=Traversed] polyline { stroke-width: var(--afakt-border-width-urgent); }
-.route-connector[data-state=Unconfirmed] polyline { stroke-linecap: round; stroke-dasharray: 0 var(--afakt-space-4); stroke-width: var(--afakt-border-width-selection); }
-.route-connector[data-state=Faulted] { color: var(--afakt-alarm); }
-.route-connector[data-state=Selected] { color: var(--afakt-link); }
+.route-connector:is([data-state=Possible], [data-state=Unconfirmed]) { color: var(--afakt-color-fg-muted); }
+.route-connector { color: var(--afakt-color-border-control); }
+.route-connector polyline { fill: none; stroke: currentColor; stroke-width: var(--afakt-stroke-rule-width); }
+.route-connector[data-state=Traversed] { color: var(--afakt-color-fg-default); }
+.route-connector[data-state=Traversed] polyline { stroke-width: var(--afakt-stroke-urgent-width); }
+.route-connector[data-state=Unconfirmed] polyline { stroke-linecap: round; stroke-dasharray: 0 var(--afakt-space-4); stroke-width: var(--afakt-stroke-selection-width); }
+.route-connector[data-state=Faulted] { color: var(--afakt-color-alarm-high-fg); }
+.route-connector[data-state=Selected] { color: var(--afakt-color-link-default); }
 .route-connector text {
   font: var(--afakt-text-code-small);
   fill: currentColor;
-  stroke: var(--afakt-canvas);
+  stroke: var(--afakt-color-surface-canvas);
   stroke-width: var(--afakt-space-4);
   paint-order: stroke;
 }
 
-[data-theme="cockpit"] .route-corners b::before { transform: none; }
-[data-theme="cockpit"] .route-stop > strong::before {
+.route-stop > strong::before {
   content: "";
   display: inline-block;
   width: var(--afakt-space-8);
@@ -81,8 +80,8 @@
   margin-right: var(--afakt-space-4);
   background: currentColor;
 }
-[data-theme="cockpit"] .route-stop[data-state=Faulted] > strong::before { background: var(--afakt-alarm); }
-[data-theme="cockpit"] .route-connector[data-state=Unconfirmed] polyline {
+.route-stop[data-state=Faulted] > strong::before { background: var(--afakt-color-alarm-high-fg); }
+.route-connector[data-state=Unconfirmed] polyline {
   stroke-linecap: butt;
   stroke-dasharray: var(--afakt-space-8) var(--afakt-space-4);
 }

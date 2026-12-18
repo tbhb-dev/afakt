@@ -1,13 +1,13 @@
 .screen-notice {
-  clip-path: var(--afakt-clip-panel);
+  clip-path: var(--afakt-shape-panel-clip);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: var(--afakt-space-12);
   padding: var(--afakt-space-16);
   margin-bottom: var(--afakt-space-16);
-  border: var(--afakt-border-width-rule) solid var(--afakt-line);
-  background: var(--afakt-panel);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+  background: var(--afakt-color-surface-level-1);
   overflow-wrap: anywhere;
 }
 .screen-notice > div {
@@ -18,7 +18,7 @@
   gap: var(--afakt-space-16);
 }
 .screen-skeleton span {
-  background: var(--afakt-fill);
+  background: var(--afakt-color-surface-control);
   height: var(--afakt-space-24);
 }
 .screen-skeleton span:first-child {
@@ -26,9 +26,9 @@
 }
 .screen-notice .affected-count {
   font: var(--afakt-text-code-medium);
-  font-weight: var(--afakt-text-label-medium-weight);
+  font-weight: var(--afakt-font-weight-semibold);
   font-variant-numeric: tabular-nums;
-  color: var(--afakt-text);
+  color: var(--afakt-color-fg-default);
   padding-inline: var(--afakt-space-4);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
 }

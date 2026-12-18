@@ -43,7 +43,8 @@ export function RangeIndicator({
         {target !== undefined && (
           <path
             fill="none"
-            stroke="var(--afakt-reference-ink, var(--afakt-watch))"
+            stroke="var(--afakt-color-chart-reference-setpoint)"
+            strokeDasharray="var(--afakt-chart-reference-setpoint-dash)"
             strokeWidth="2"
             d={
               Array.isArray(target)

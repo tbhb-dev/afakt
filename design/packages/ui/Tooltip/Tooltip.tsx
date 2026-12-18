@@ -13,7 +13,7 @@ export function Tooltip({
   defaultOpen?: boolean
 }) {
   return (
-    <T.Provider delayDuration={tokens.afakt.motion.entry.$value.value}>
+    <T.Provider delayDuration={parseFloat(tokens.base.duration[240].$value)}>
       <T.Root defaultOpen={defaultOpen}>
         <T.Trigger asChild>{children}</T.Trigger>
         <T.Portal>

@@ -1,6 +1,6 @@
 .designed {
   font: var(--afakt-text-body-medium);
-  max-width: var(--afakt-width-pair);
+  max-width: var(--afakt-layout-width-pair);
   margin: auto;
   display: grid;
   gap: var(--afakt-space-16);
@@ -12,39 +12,39 @@
   cursor: pointer;
 }
 .designed a {
-  color: var(--afakt-text);
+  color: var(--afakt-color-fg-default);
 }
 .designed button {
-  clip-path: var(--afakt-clip-control);
-  background: var(--afakt-fill);
+  clip-path: var(--afakt-shape-control-clip);
+  background: var(--afakt-color-surface-control);
 }
 .designed button:hover {
-  background: var(--afakt-selected);
+  background: var(--afakt-color-surface-selected);
 }
 .designed :is(article, aside, fieldset),
 .alarm {
   padding: var(--afakt-space-16);
-  background: var(--afakt-panel);
-  border: var(--afakt-border-width-rule) solid var(--afakt-muted);
-  clip-path: var(--afakt-clip-panel);
+  background: var(--afakt-color-surface-level-1);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-fg-muted);
+  clip-path: var(--afakt-shape-panel-clip);
 }
 .alarm {
-  color: var(--afakt-alarm);
+  color: var(--afakt-color-alarm-high-fg);
 }
 .alarm[data-priority='2'] {
-  color: var(--afakt-alarm-medium);
+  color: var(--afakt-color-alarm-medium-fg);
 }
 .alarm[data-priority='3'] {
-  color: var(--afakt-alarm-low);
+  color: var(--afakt-color-alarm-low-fg);
 }
 .alarm.quiet {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .designed :is(dl, .pair) {
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, var(--afakt-width-label)), 1fr)
+    minmax(min(100%, var(--afakt-layout-width-label)), 1fr)
   );
   gap: var(--afakt-space-12);
 }
@@ -52,13 +52,13 @@
   margin: 0;
 }
 .designed dt {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .designed .tabs {
   flex-wrap: wrap;
 }
 .designed svg {
-  color: var(--afakt-text);
+  color: var(--afakt-color-fg-default);
   max-width: 100%;
 }
 .designed input,
@@ -69,14 +69,14 @@
 .designed .row {
   padding-block: var(--afakt-space-8);
 }
-@media (max-width: 39rem) {
+@media (max-width: 42rem) {
   .designed .actions button {
     width: 100%;
   }
 }
 .term-tip[data-side] {
   max-width: min(
-    var(--afakt-width-lane),
+    var(--afakt-layout-width-lane),
     var(--radix-tooltip-content-available-width)
   );
   font: var(--afakt-text-body-medium);
@@ -90,16 +90,16 @@
 
 .designed summary:is(:hover, [data-preview-hover]),
 .designed button[data-preview-hover] {
-  background: var(--afakt-selected);
+  background: var(--afakt-color-surface-selected);
 }
 .designed .figure {
   display: inline-block;
   padding-inline: var(--afakt-space-4);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   font: var(--afakt-text-code-medium);
   font-variant-numeric: tabular-nums;
-  color: var(--afakt-text);
+  color: var(--afakt-color-fg-default);
 }
 .designed .figure[data-zero='true'] {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }

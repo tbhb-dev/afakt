@@ -11,6 +11,7 @@ ignore_directories([
     "bazel-*",
     "rules",
     "design/node_modules",
+    "design/packages/*/node_modules",
     "design/storybook-static",
     "design/storybook-shots",
     "docs/node_modules",
