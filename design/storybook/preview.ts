@@ -5,15 +5,39 @@ import './doc-page.css'
 import { addons } from 'storybook/preview-api'
 import { GLOBALS_UPDATED, SET_GLOBALS } from 'storybook/internal/core-events'
 import { create } from 'storybook/theming'
+import { DocsContainer, type DocsContainerProps } from '@storybook/addon-docs/blocks'
 
 import React from 'react'
 import type { Decorator } from '@storybook/react-vite'
 
-// Docs pages with only iframe examples have no inline story decorator.
+// An example a docs page embeds in its own iframe loads with the initial mode and broadcasts it.
+// The page therefore reads the mode from its store, and an embedded example copies its page.
+const page = window.parent !== window && window.parent !== window.top ? window.parent.document.documentElement : undefined
+type Preview = { storyStoreValue?: { userGlobals?: { get?: () => Record<string, string> } } }
+const store = () => (window as unknown as { __STORYBOOK_PREVIEW__?: Preview }).__STORYBOOK_PREVIEW__?.storyStoreValue
+const selected = (fallback?: string) =>
+  page?.dataset.mode ?? store()?.userGlobals?.get?.()?.mode ?? fallback ?? 'dark'
+
 function syncMode({ globals }: { globals: Record<string, string> }) {
-  document.documentElement.dataset.mode = globals.mode
+  document.documentElement.dataset.mode = selected(globals.mode)
 }
 for (const event of [SET_GLOBALS, GLOBALS_UPDATED]) addons.getChannel().on(event, syncMode)
+if (page) new MutationObserver(() => syncMode({ globals: {} })).observe(page, { attributeFilter: ['data-mode'] })
+
+const fonts = { fontBase: 'var(--afakt-font-family-sans)', fontCode: 'var(--afakt-font-family-mono)' }
+const themes = { light: create({ base: 'light', ...fonts }), dark: create({ base: 'dark', ...fonts }) }
+
+// The docs chrome follows the Mode toolbar, as the token colors on the page do.
+function ModeDocsContainer(props: React.PropsWithChildren<DocsContainerProps>) {
+  const [current, setCurrent] = React.useState(selected())
+  React.useEffect(() => {
+    const channel = addons.getChannel()
+    const update = ({ globals }: { globals: Record<string, string> }) => setCurrent(selected(globals.mode))
+    for (const event of [SET_GLOBALS, GLOBALS_UPDATED]) channel.on(event, update)
+    return () => { for (const event of [SET_GLOBALS, GLOBALS_UPDATED]) channel.off(event, update) }
+  }, [])
+  return React.createElement(DocsContainer, { ...props, theme: themes[current === 'light' ? 'light' : 'dark'] })
+}
 
 const mode: Decorator = (Story, { globals }) => {
   syncMode({ globals })
@@ -60,7 +84,7 @@ export default {
         return rank(left[depth] ?? a.name) - rank(right[depth] ?? b.name)
       },
     },
-    docs: { theme: create({ base: 'dark', fontBase: 'var(--afakt-font-family-sans)', fontCode: 'var(--afakt-font-family-mono)' }) },
+    docs: { container: ModeDocsContainer },
     backgrounds: { disable: true },
   },
 }

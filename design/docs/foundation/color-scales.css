@@ -49,7 +49,7 @@
   display: block;
   min-height: var(--afakt-space-32);
 }
-.scales .chip {
+.scales .swatch {
   height: var(--afakt-space-48);
   clip-path: var(--afakt-shape-control-clip);
   box-shadow: inset 0 0 0 var(--afakt-stroke-rule-width) var(--afakt-color-border-default);
