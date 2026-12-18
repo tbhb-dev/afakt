@@ -13,6 +13,8 @@ function luminance(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
+const exported = JSON.parse(readFileSync(new URL('./values.json', import.meta.url)))
+const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 const surfaces = Object.keys(semantic.color.surface)
   .filter(key => /^(canvas|level-|field-|control|selected|overlay)/.test(key))
   .map(key => 'color.surface.' + key)
@@ -22,6 +24,7 @@ const tinted = ['color.state.decision.subtle', 'color.accent.subtle', 'color.hig
 const failures = new Set()
 for (const mode of ['light', 'dark']) {
   function resolve(path) {
+    if (path.startsWith('docs.')) return exported[mode][path]
     const [tier, scale, step] = path.split('.')
     if (tier === 'palette') return radix[scale + (mode === 'dark' ? 'Dark' : '')][scale + step]
     const value = path.split('.').reduce((group, key) => group[key], source).$value
@@ -37,10 +40,26 @@ for (const mode of ['light', 'dark']) {
   }
   function visit(group, prefix = '') {
     for (const [key, token] of Object.entries(group)) {
-      const name = prefix + key
-      if (key.startsWith('$')) continue
+      const name = key === '$root' ? prefix.slice(0, -1) : prefix + key
+      if (key.startsWith('$') && key !== '$root') continue
       if (!('$value' in token)) {
         visit(token, name + '.')
+        continue
+      }
+      if (name.startsWith('docs.')) {
+        const alias = mode === 'light' ? token.$light ?? token.$value : token.$value
+        assert.match(alias, /^\{(?!docs\.|palette\.)[\w.-]+\}$/, name)
+        const target = alias.slice(1, -1)
+        assert.ok(target in exported[mode], target)
+        assert.deepEqual(exported[mode][name], exported[mode][target], name)
+        assert.ok(css.includes('--afakt-' + name.replaceAll('.', '-') + ': '), name)
+        if (name.startsWith('docs.diagram.')) {
+          assert.match(target, /^color\.(fg|border|surface|accent|chart\.series)\./)
+          const colors = exported[mode]
+          for (const [key, value] of Object.entries(colors)) {
+            if (/^(palette\.violet\.|role\.alarm-)/.test(key)) assert.notEqual(colors[name], value, name)
+          }
+        }
         continue
       }
       const text = /^color\.(fg|link|syntax)\.|^color\.chart\.axis\.(label|title)$|\.(fg|fg-on-subtle|icon|on-solid|placeholder|helper|invalid-text|mark)$/.test(name)
@@ -55,6 +74,14 @@ for (const mode of ['light', 'dark']) {
     }
   }
   visit(semantic)
+  for (const kind of ['note', 'tip', 'caution', 'danger', 'success', 'default']) {
+    const badge = 'docs.badge.' + kind
+    check(badge + '.fg', [badge + '.bg'], 4.5)
+    if (kind === 'default') continue
+    const callout = 'docs.callout.' + kind
+    check(callout + '.fg', [callout + '.bg'], 4.5)
+    check(callout + '.icon', [callout + '.bg'], 3)
+  }
   check('toggle.thumb', ['toggle.track-off', 'toggle.track-on'], 3)
 }
 assert.equal(failures.size, 0, [...failures].join('\n'))

@@ -6,6 +6,8 @@
     ".": "./index.ts",
     "./tokens.css": "./tokens.css",
     "./values": "./values.mjs",
+    "./values.json": "./values.json",
+    "./fonts/*": "./fonts/*",
     "./fonts.css": "./fonts.css"
   },
   "dependencies": {

@@ -19,7 +19,7 @@ def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwarg
     package = native.package_name()
     if not native.existing_rule("repo_files"):
         site_files()
-        repo_files(exclude = ["tokens.css", "values.mjs", "layout.json"])
+        repo_files(exclude = ["tokens.css", "values.mjs", "values.json", "layout.json"])
     examples = package.startswith(("design/docs/", "design/storybook", "design/packages/fixtures"))
     ts_project(
         name = name,
@@ -58,7 +58,7 @@ def site_files():
         name = "site_files",
         srcs = native.glob(
             ["**/*.tsx", "**/*.ts", "**/*.mdx", "**/*.css", "**/*.md", "**/*.html", "**/*.json", "**/*.svg", "**/*.d2", "**/*.mjs"],
-            exclude = ["tokens.css", "values.mjs", "layout.json"],
+            exclude = ["tokens.css", "values.mjs", "values.json", "layout.json"],
             allow_empty = True,
         ),
         deps = ["//" + native.package_name() + "/" + sub + ":site_files" for sub in native.subpackages(include = ["**"], allow_empty = True)],

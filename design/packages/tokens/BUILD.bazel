@@ -19,6 +19,7 @@ js_run_binary(
     srcs = ["tokens.json"],
     outs = [
         "tokens.css",
+        "values.json",
         "values.mjs",
     ],
     chdir = "design/packages/tokens",
@@ -47,11 +48,18 @@ design_project(
 
 exports_files(["package.json"])
 
+filegroup(
+    name = "fonts",
+    srcs = glob(["fonts/*"]),
+)
+
 npm_package(
     name = "pkg",
     srcs = [
         "package.json",
+        "values.json",
         "values.mjs",
+        ":fonts",  # keep
         ":tokens",
     ],
     visibility = ["//visibility:public"],
@@ -60,7 +68,9 @@ npm_package(
 js_test(
     name = "contrast",
     data = [
+        "tokens.css",
         "tokens.json",
+        "values.json",
         "//design:node_modules/@radix-ui/colors",
     ],
     entry_point = "contrast.mjs",
