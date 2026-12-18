@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <path fill="currentColor" fill-rule="evenodd" d="M2 29 13 3h6l11 26h-7l-2-6H11l-2 6zm11-11h6l-3-8z"/>
 </svg>
