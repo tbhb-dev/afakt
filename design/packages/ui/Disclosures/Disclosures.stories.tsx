@@ -3,12 +3,12 @@ import React from 'react'
 import { useState, useRef } from 'react'
 import { Screen, Work, Count } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
-import { StatusChip } from '../StatusChip/StatusChip'
+import { StateChip } from '../StateChip/StateChip'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SbC09PatternsRun as run } from '@afakt/fixtures'
 export default {
-  title: 'Patterns/Disclosures',
+  title: 'Components/Disclosure',
   parameters: { layout: 'fullscreen' },
 }
 
@@ -37,7 +37,7 @@ function History({
     >
       <section className="cell">
         <div className="row">
-          <StatusChip state={alarm ? 'Alarm' : 'Watch'} />
+          <StateChip state={alarm ? 'Alarm' : 'Watch'} />
           {alarm
             ? 'Replay stopped · Restore the runner now'
             : 'Trace missing · Attach the signed trace'}{' '}

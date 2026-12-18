@@ -11,7 +11,6 @@ export default {
         'Components',
         'Patterns',
         'Data visualization',
-        'Platforms',
         'Content',
         '*',
       ],

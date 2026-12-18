@@ -1,7 +1,7 @@
 import React from 'react'
 import { Workspace } from '@afakt/fixtures'
 export default {
-  title: 'Patterns/Navigation and audiences',
+  title: 'Patterns/App shell and navigation',
   parameters: { layout: 'fullscreen' },
 }
 export function AudienceRoutes() {
@@ -35,7 +35,7 @@ export const SiblingHosts = () => <Workspace home="Platform / Deployments" />
 export const KeyboardFocus = () => (
   <Workspace home="Intent / Sessions" focusSkip />
 )
-export const Commandpalette = () => (
+export const CommandPalette = () => (
   <Workspace home="Factory / Overview" initialPanel="Command palette" />
 )
 export const Inbox = () => (

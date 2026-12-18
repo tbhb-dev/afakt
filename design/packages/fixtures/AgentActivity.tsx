@@ -2,7 +2,7 @@ import { RecordText } from '@afakt/ui'
 import React, { useState } from 'react'
 import { steps } from './sb-c08-patterns'
 import { Button } from '@afakt/ui'
-import { StatusChip } from '@afakt/ui'
+import { StateChip } from '@afakt/ui'
 import { Count, Stamp, Work } from './InteractionPatterns'
 
 export function Activity({
@@ -48,10 +48,10 @@ export function Activity({
               }}
             >
               {verb} <code>{target}</code> · <Stamp m={i - 5} /> ·{' '}
-              <StatusChip state={status === 'Complete' ? 'Ended' : 'Watch'}>
+              <StateChip state={status === 'Complete' ? 'Ended' : 'Watch'}>
                 {status}
                 {retry && i > 0 ? ' → Complete' : ''}
-              </StatusChip>
+              </StateChip>
             </summary>
             <p><RecordText>{`Input · ${target} · fixture winter-7`}</RecordText> · token [redacted]</p>
             <p>

@@ -1,5 +1,6 @@
 import { Meta, Canvas } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/Alarms/Alarms.stories.tsx'
+import * as Triage from '../../packages/ui/IncidentTriage/IncidentTriage.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
@@ -11,7 +12,15 @@ Raise an alarm when an abnormal condition needs a human response to prevent harm
 
 Show cause, scope, owner, onset, time left, consequence, and the next action. Link to response guidance and dated proof. Use the service priority everywhere. A missed planning date stays on Watch for review.
 
-Follow the [response and delivery table](./?path=/docs/patterns-attention-and-recovery--docs). Pair each number and word with a symbol and [color](./?path=/docs/foundation-color--docs#who-needs-to-act).
+| Priority | Response | Presentation |
+|---|---|---|
+| P1 High | Material harm underway or imminent, act now | Pin, interrupt once, and notify phone |
+| P2 Medium | Act before a defined deadline, time remains | Pin in scope with time left, no push |
+| P3 Low | Routine corrective action at next review, the usual case | Queue visibly with review time, no push |
+
+No human response means diagnostic Watch or Record. Use the escalation policy for the affected scope for priority changes. Review frequent P1s and recurring nuisance causes.
+
+Pair each number and word with a symbol and [color](./?path=/docs/foundation-color--docs#who-needs-to-act).
 
 - ▲ P1 High uses red `afakt.alarm` ink on `afakt.alarm-fill` with a `afakt.alarm-edge` border.
 - Use amber `afakt.watch` ink for ◆ P2 Medium and ● P3 Low. Place `afakt.watch` on `afakt.panel`. Keep the diamond and circle distinct in grayscale.
@@ -51,8 +60,18 @@ Show the same incident on linked session cards. Keep one interruption per cause 
 
 ## Components and access
 
-[Alarm badge](./?path=/docs/components-alarm-badge--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Operator confirmation](./?path=/docs/components-operator-confirmation--docs) · [common accessibility contract](./?path=/docs/components-overview--docs#common-contract)
+[Alarm badge](./?path=/docs/components-alarm-badge--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [Approval request](./?path=/docs/components-approval-request--docs) · [common accessibility contract](./?path=/docs/components-overview--docs#common-contract)
 
 **Keyboard and speech.** Tab to the cause and use Enter to inspect it. Name Acknowledge with its cause. Speak priority, scope, and response once for a new P1 interruption. Summarize flood counts without reading each symptom.
 
 **Phone.** Keep the highest priority and total in the strip. Open a sheet with the response first, then proof and separate controls.
+
+## Rank incidents by scope
+
+Group by incident key from record to parent to layer. Follow component to product, card to plan, host to service, or item to loop to Factory. Show the operator’s scope first with one entry per cause, affected count, links to symptoms, and highest active priority. Count each incident once even across groups. Keep unrelated incidents reachable. Within priority sort by consequence, shortest time left, then earliest onset.
+
+<Canvas of={Triage.RankedScope} meta={Triage} />
+
+**Keyboard and speech.** Tab from filters to incident links, evidence, then actions. Enter opens a cause. Back restores its row. Speak priority, cause, and affected count together. Announce a new P1 interruption once without moving focus.
+
+**Phone.** Keep the highest active priority and total in the strip. Stack causes in priority order. Show owner, deadline, and next action before symptoms. Put decisive evidence before approval controls.

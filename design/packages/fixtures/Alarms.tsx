@@ -61,7 +61,7 @@ export function Incidents({
   ]
   return (
     <Screen
-      title={children ? 'Attention and recovery' : 'Active alarms'}
+      title={children ? 'Incident triage' : 'Active alarms'}
       scope="Active alarms"
       counts={{
         ['Active alarms · ' + (active ? '▲ P1 High' : '◆ P2 Medium')]: total,

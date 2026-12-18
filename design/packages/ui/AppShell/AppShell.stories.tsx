@@ -4,7 +4,7 @@ import React from 'react'
 import { AppShell } from './AppShell'
 
 export default {
-  title: 'Platforms/Web/App shell',
+  title: 'Components/App shell',
   component: AppShell,
   parameters: {
     layout: 'fullscreen',

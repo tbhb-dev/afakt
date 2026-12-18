@@ -1,7 +1,7 @@
 import { RecordText } from '../RecordText/RecordText'
 import React from 'react'
 import { Time } from '../Time/Time'
-import { StatusChip } from '../StatusChip/StatusChip'
+import { StateChip } from '../StateChip/StateChip'
 import { Button } from '../Button/Button'
 import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
 import '../Disabled/Disabled.css'
@@ -116,9 +116,9 @@ function Identity({ props, detail, cited }: { props: SurfaceProps; detail?: bool
     <div className="rs-type afakt-label">{kind}{!cited && <code> / {r.id}</code>}</div>
     <div className="rs-head">
       {detail || cited ? title : <h2>{title}</h2>}
-      <StatusChip state={r.stale ? 'Unknown' : r.watch ? 'Watch' : r.result ? 'Ended' : 'Routine'}>
+      <StateChip state={r.stale ? 'Unknown' : r.watch ? 'Watch' : r.result ? 'Ended' : 'Routine'}>
         {cited && 'Recorded · '}{r.watch && 'Watch · '}{state}
-      </StatusChip>
+      </StateChip>
     </div>
     {r.result && <div><RecordText>{r.result}</RecordText></div>}
     {r.next && (!cited || r.watch) && <div>Next check · <Value value={r.next} /></div>}

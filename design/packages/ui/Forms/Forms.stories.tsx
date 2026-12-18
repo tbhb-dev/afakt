@@ -4,7 +4,7 @@ import React from 'react'
 import { useState, useRef } from 'react'
 import { Screen } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
-import { StatusChip } from '../StatusChip/StatusChip'
+import { StateChip } from '../StateChip/StateChip'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 export default { title: 'Patterns/Forms', parameters: { layout: 'fullscreen' } }
@@ -56,11 +56,11 @@ function Proposal({
         }}
       >
         <div className="row">
-          <StatusChip
+          <StateChip
             state={state === 'Conflict' ? 'Watch' : saved ? 'Ended' : 'Routine'}
           >
             {state}
-          </StatusChip>
+          </StateChip>
           <RecordText>Observed wait · 18 min ·</RecordText> <Time iso={sample.snapshot} />
         </div>
         {checked && bad && (

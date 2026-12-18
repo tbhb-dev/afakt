@@ -23,7 +23,7 @@ design_project(
         "//design/packages/ui/Button",
         "//design/packages/ui/Disabled:styles",
         "//design/packages/ui/RecordText",
-        "//design/packages/ui/StatusChip",
+        "//design/packages/ui/StateChip",
         "//design/packages/ui/Time",
     ],
 )

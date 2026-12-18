@@ -3,7 +3,7 @@ import './Charts.css'
 import * as P from '@observablehq/plot'
 export const ink = 'var(--afakt-text)',
   neutral = 'var(--afakt-muted)',
-  gold = 'var(--afakt-reference-ink, var(--afakt-watch))'
+  referenceInk = 'var(--afakt-reference-ink, var(--afakt-watch))'
 type Content = React.ReactNode
 export function Chart({
   title,

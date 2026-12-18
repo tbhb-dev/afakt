@@ -1,0 +1,39 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/TermHelp/TermHelp.stories.tsx'
+import * as Tooltip from '../../packages/ui/Tooltip/Tooltip.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Tooltip and term help
+
+Tab to reveal the hint. Press Escape to dismiss it.
+
+<Canvas of={Tooltip.Default} meta={Tooltip} />
+
+## Term help
+
+Define a term where the reader encounters it. Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+## Anatomy and states
+
+Named ? trigger and short definition. Closed, visible, dismissed.
+
+<Canvas of={Stories.Closed} meta={Stories} />
+
+<Canvas of={Stories.Visible} meta={Stories} />
+
+<Canvas of={Stories.Dismissed} meta={Stories} />
+
+## From desktop to phone
+
+Anchor help to its trigger. Keep it inside the viewport and let a tap toggle it.
+
+## Keyboard and speech
+
+Focus or hover opens. Leave the definition open while the pointer rests on it. Escape or outside tap closes. Use aria-describedby and role=tooltip. No interactive children or exclusive evidence.
+
+<Canvas of={Stories.Hover} meta={Stories} />
+
+<Canvas of={Stories.Focus} meta={Stories} />

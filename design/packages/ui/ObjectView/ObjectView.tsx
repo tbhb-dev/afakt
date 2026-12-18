@@ -1,7 +1,7 @@
 import { RecordText } from '../RecordText/RecordText'
 import React, { useRef, useState } from 'react'
 import { Button } from '../Button/Button'
-import { StatusChip } from '../StatusChip/StatusChip'
+import { StateChip } from '../StateChip/StateChip'
 import { Time } from '../Time/Time'
 import '../Disabled/Disabled.css'
 import './ObjectView.css'
@@ -13,7 +13,7 @@ export type Evidence = {
   revision?: number
   title: string
   state: string
-  mark: React.ComponentProps<typeof StatusChip>['state']
+  mark: React.ComponentProps<typeof StateChip>['state']
   values: Record<string, Value>
   relation: string
   history: string
@@ -116,7 +116,7 @@ function RecordView({ record: r, layout, label, fields, className, selected, act
     ? <strong className="ov-alarm" data-priority={priority}>
         <span aria-hidden>{priority.startsWith('P1') ? '▲' : priority.startsWith('P2') ? '◆' : '●'}</span> {state}
       </strong>
-    : <StatusChip state={ack ? 'Ended' : r.mark}>{state}</StatusChip>
+    : <StateChip state={ack ? 'Ended' : r.mark}>{state}</StateChip>
   const link = <a className="ov-name" href={'#' + r.id + (citation ? '-r' + r.revision : '')}
     aria-current={selected || undefined} aria-label={name + (citation ? ', revision ' + r.revision : '')}
     onClick={event => {

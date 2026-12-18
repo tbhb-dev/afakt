@@ -10,7 +10,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 repo_files()
 
 exports_files(
-    ["Instruments.css"],
+    ["LinkedRecords.css"],
     visibility = ["//design/packages/ui:__subpackages__"],
 )
 

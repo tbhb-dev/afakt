@@ -6,6 +6,6 @@ function subscribe(update: () => void) {
   return () => observer.disconnect()
 }
 
-export function useCockpit() {
-  return useSyncExternalStore(subscribe, () => document.documentElement.dataset.theme === 'cockpit')
+export function useTheme() {
+  return useSyncExternalStore(subscribe, () => document.documentElement.dataset.theme)
 }

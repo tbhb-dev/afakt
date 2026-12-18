@@ -31,9 +31,9 @@ for (const page of ['index.html', 'iframe.html']) {
   assert.match(readFileSync('storybook-static/' + page, 'utf8'), /<script/)
 }
 const { entries } = JSON.parse(readFileSync('storybook-static/index.json', 'utf8'))
-for (const section of ['Foundation', 'Components', 'Patterns', 'Data visualization', 'Platforms', 'Content']) {
+for (const section of ['Foundation', 'Components', 'Patterns', 'Data visualization', 'Content']) {
   assert(Object.values(entries).some(entry => entry.title.startsWith(section + '/')), section)
 }
-for (const id of ['components-overview--docs', 'patterns-overview--docs', 'patterns-alarms--latched']) {
+for (const id of ['components-overview--docs', 'components-app-shell--expanded', 'components-linked-records--docs', 'patterns-readiness-checks--alarm-list', 'patterns-overview--docs', 'patterns-alarms--latched']) {
   assert(entries[id], id)
 }
