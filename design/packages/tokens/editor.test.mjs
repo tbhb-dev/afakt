@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { luminance } from './luminance.mjs'
+import { linearRgb, luminance } from './luminance.mjs'
 
 const read = file => JSON.parse(readFileSync(new URL(file, import.meta.url)))
 const values = read('values.json')
@@ -22,6 +22,33 @@ const warnings = new Set([
   'editorWarning.foreground', 'inputValidation.warningBorder', 'list.warningForeground',
   'statusBarItem.warningForeground',
 ])
+
+// Linear sRGB to OKLab, from https://bottosson.github.io/posts/oklab/
+function oklab(hex) {
+  const [r, g, b] = linearRgb(hex)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ]
+}
+
+function distinguish(mode, entries) {
+  // Allow a 50% margin over the CSS Color 4 just-noticeable OKLab
+  // distance (0.02) because small glyphs offer less area than swatches.
+  const minimum = 0.03
+  for (const [i, [id, color]] of entries.entries()) {
+    const [l, a, b] = oklab(color)
+    for (const [other, value] of entries.slice(i + 1)) {
+      const [ll, aa, bb] = oklab(value)
+      const distance = Math.hypot(l - ll, a - aa, b - bb)
+      assert(distance >= minimum, mode + ' ' + id + ' vs ' + other + ': ' + distance)
+    }
+  }
+}
 
 function aliases(group) {
   for (const token of Object.values(group)) {
@@ -51,6 +78,20 @@ for (const { path, uiTheme } of themes) {
   const indigo = palette(/^palette\.indigo\./)
   const ansi = Object.entries(colors).filter(([id]) => id.startsWith('terminal.ansi'))
   assert.equal(new Set(ansi.map(([, color]) => color)).size, 16)
+  // Terminal output can mix normal and bright hues on the same line.
+  distinguish(mode, ansi.filter(([id]) => !/(Black|White)$/.test(id)))
+  const syntax = Object.fromEntries(tokenColors.map(t => [t.name, t.settings.foreground]))
+  // Keywords and functions intentionally share blue. Both need to
+  // stand apart from literals, types and ordinary identifiers.
+  for (const role of ['keyword', 'function']) {
+    const roles = [role, 'string', 'number', 'type', 'variable']
+    for (const source of [syntax, semanticTokenColors]) {
+      distinguish(mode, roles.map(name => [name, source[name]]))
+    }
+  }
+  for (const roles of [['tag', 'attribute', 'string'], ['inserted', 'deleted'], ['heading', 'link']]) {
+    distinguish(mode, roles.map(name => [name, syntax[name]]))
+  }
   for (const id of errors) assert.equal(colors[id], v['color.alarm.high.fg'], id)
   for (const id of warnings) assert.equal(colors[id], v['color.alarm.medium.fg'], id)
   for (const id of ['editorInfo.foreground', 'editorHint.foreground']) assert.equal(colors[id], v['color.accent.fg'])
