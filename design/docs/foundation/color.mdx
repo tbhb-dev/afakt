@@ -12,55 +12,22 @@ Keep routine work quiet. Use color to show where readers can act and what needs 
 
 <Canvas of={Stories.Palette} />
 
-## Sci-fi and cockpit
+## Light and dark modes
 
-Sci-fi is the default. Choose cockpit for flat, square panels. Start near black and increase lightness from canvas through pressed controls. Keep a slight blue cast across those surfaces. Use the brightest neutral for primary actions, selection, focus, and the current step. Reserve green for verified readiness. Use red for P1 High and amber for P2 Medium and P3 Low. Set reading text and small labels in `IBM Plex Sans`. For identifiers, times, counts, and durations, choose `IBM Plex Mono` with tabular figures.
+Use the same roles in both modes. Keep Watch neutral and give Decision a cyan tint. Use red for ▲ P1 High, amber for ◆ P2 Medium and plum for ● P3 Low. Reserve these three hues for alarms. Use a neutral label for a negative vote.
 
-## Cockpit surfaces
-
-Build the five surfaces in 8-bit sRGB. Start green at 11 to keep the canvas near black. Choose an average step of 9 to give hover about 1.10∶1 contrast against fill and pressed about 1.24∶1. This keeps feedback visible while leaving the strongest contrast for text. Give permanent layers one more step than their matching feedback states to emphasize the panel hierarchy. Add 9 and then 10 for the two permanent layers. Use smaller increases of 8 and 9 for temporary feedback. Subtract one more unit of red at each step. Keep blue one unit farther from green than red after the canvas to preserve the cool cast as green increases.
-
-| Role | Green | Red minus green | Blue minus green |
-| --- | --- | --- | --- |
-| `afakt.canvas` | 11 | −3 | +3 |
-| `afakt.panel` | 20 | −4 | +5 |
-| `afakt.fill` | 30 | −5 | +6 |
-| `afakt.hover` | 38 | −6 | +7 |
-| `afakt.pressed` | 47 | −7 | +8 |
-
-Selection shares the pressed fill. Keep the selection outline visible after release. Use step 11 of the Radix dark green scale for `afakt.go` and step 11 of dark cyan for `afakt.advisory`. Both must clear 4.5 to 1 against the lightest fill.
-
-For a negative vote, use dark amber step 11 for readable text on pressed controls. It marks a hold without raising an alarm. The word “No-go” distinguishes the vote from Watch because both share the same amber.
-
-| Cockpit role | Partner | Contrast |
-|---|---|---:|
-| `afakt.canvas` | `afakt.text` | 16.99∶1 |
-| `afakt.panel` | `afakt.text` | 15.92∶1 |
-| `afakt.fill` | `afakt.text` | 14.44∶1 |
-| `afakt.hover` | `afakt.text` | 13.14∶1 |
-| `afakt.pressed` | `afakt.text` | 11.66∶1 |
-| `afakt.go` | `afakt.pressed` | 7.21∶1 |
-| `afakt.advisory` | `afakt.pressed` | 7.14∶1 |
-| `afakt.no-go` | `afakt.pressed` | 8.83∶1 |
-
-The palette reports contrast for the active theme. The scales and reference values below describe sci-fi.
-
-## Sci-fi scales
-
-The theme uses four dark color scales across the seven experience layers.
+## Scales
 
 <Canvas of={ColorActiveStories.Theme} meta={ColorActiveStories} />
 
 - Cool slate carries text, surfaces, links, and selection in a Knowledge article or an Intent conversation. Let spacing and headings separate messages.
-- Reserve cyan 11 for the primary action, the current stage, and keyboard focus. Keep the same slate selection mark on a Planning card and a Platform settings row.
-- Amber flags an exception in a dense Factory list without making every running job look urgent.
-- Red singles out the highest alarm priority. Keep it out of routine Products health summaries and Insights charts.
+- Mark keyboard focus separately from selection. Keep the current stage neutral.
 
 <Canvas of={ColorScalesStories.Neutrals} meta={ColorScalesStories} />
 
 Use steps 1 and 2 for the app and subtle backgrounds, 3 through 5 for resting, hovered, and pressed components, 6 through 8 for separators and borders, 9 and 10 for solid fills and their hover states, and 11 and 12 for supporting and primary text. Choose stronger steps for essential outlines when the border steps lack contrast.
 
-Each scale has 12 steps in opaque and alpha variants for both sRGB and Display P3. Start with opaque sRGB. On wide gamut screens, use the same dark scale and step in P3 after checking contrast. Reserve alpha for overlays. Composite each step over every allowed background and test the result. Keep the opaque version if any pair fails.
+Each scale has 12 steps in opaque and alpha variants for both sRGB and Display P3. Start with opaque sRGB. On wide gamut screens, use the same scale and step in P3 after checking contrast. Reserve alpha for overlays. Composite each step over every allowed background and test the result. Keep the opaque version if any pair fails.
 
 ## Surfaces
 
@@ -70,11 +37,11 @@ For [overlapping layers](./?path=/docs/foundation-z-index--docs#layers-from-back
 
 ## Contrast by role
 
-Read each row as a pair. For a background, the partner gives the foreground. For ink or a stroke, the partner gives the background. Slate 5 tests the lightest neutral surface. The ratios apply to opaque sRGB.
+Check each foreground against its background in both modes. The table gives dark mode reference values for unchanged pairs.
 
 <Canvas of={ColorScalesStories.CompareNeutrals} meta={ColorScalesStories} />
 
-Under the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA, require 4.5∶1 for ordinary text and 3∶1 for large text and essential graphics. Every text pair meets the ordinary threshold. Use the high badge outline only as a stroke. The decorative divider fails both thresholds. Never rely on it to identify a control or group.
+Under the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA, require 4.5∶1 for ordinary text and 3∶1 for large text and essential graphics. Use the high badge outline only as a stroke. The decorative divider fails both thresholds. Never rely on it to identify a control or group.
 
 The Accessible Perceptual Contrast Algorithm (APCA) gives a second check. Negative lightness contrast (`Lc`) means light ink on dark. Reserve the strongest contrast for sustained reading. Check weaker pairs at the actual type size and weight. Use primary text if a label becomes hard to read.
 
@@ -96,23 +63,18 @@ The Accessible Perceptual Contrast Algorithm (APCA) gives a second check. Negati
 | Routine | `afakt.routine` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
 | Unknown | `afakt.unknown` | slate 12 | `afakt.pressed` | 11.26∶1 | -91 |
 | Ended | `afakt.ended` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
-| Watch | `afakt.watch` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
-| Decision | `afakt.decision` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
 | High badge background | `afakt.alarm-fill` | red 3 | `afakt.alarm` | 7.75∶1 | -59 |
 | High badge outline | `afakt.alarm-edge` | red 10 | `afakt.pressed` | 3.92∶1 | -36 |
 | High priority | `afakt.alarm` | red 11 | `afakt.alarm-fill` | 7.75∶1 | -59 |
 | Medium priority | `afakt.alarm-medium` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
-| Low priority | `afakt.alarm-low` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
 | Solid circle | `afakt.category-a` | slate 12 | `afakt.panel` | 15.15∶1 | -95 |
 | Dashed square | `afakt.category-b` | slate 11 | `afakt.panel` | 8.45∶1 | -60 |
 | Lower value | `afakt.sequence-low` | slate 11 | `afakt.panel` | 8.45∶1 | -60 |
 | Higher value | `afakt.sequence-high` | slate 12 | `afakt.panel` | 15.15∶1 | -95 |
-| Primary action | `afakt.primary` | cyan 11 | `afakt.canvas` | 9.96∶1 | +68 |
-| Current stage | `afakt.current-stage` | cyan 11 | `afakt.pressed` | 6.90∶1 | -62 |
 
 ## Interaction
 
-Underline links in prose. Mark selection with slate corner brackets, a check, and the word Selected. Place [focus brackets](./?path=/docs/foundation-shapes--docs#states) outside the selection. Use canvas ink on a primary action. Keep a slate gap around it so the cyan brackets remain visible. Pair the current stage with a word or symbol. Use a required boundary when its outline identifies the control.
+Underline links in prose. Mark selection with a check and the word Selected. Place [focus brackets](./?path=/docs/foundation-shapes--docs#states) outside the selection. Give the quiet primary button a bold label and a gray 12 outline. Use gray 12 for checked and hovered controls, sliders and progress. Mark invalid fields with an outline, an icon and explanatory text. Keep alarm hues out of validation, syntax highlighting and terminal output.
 
 <Canvas of={ColorScalesStories.Accents} meta={ColorScalesStories} />
 
@@ -125,9 +87,9 @@ Follow [quiet routine work and priority without color](./?path=/docs/foundation-
 <Canvas of={ColorScalesStories.StatusReadyHues} meta={ColorScalesStories} />
 
 - Show → Routine for normal progress, including retries within limits. Show ? Unknown when evidence is missing and ✓ Ended when work stops. State the outcome separately.
-- Show ! Watch for a condition to monitor and ⇄ Decision for a choice someone must make. Promote a Decision to an alarm only if it passes the alarm test below.
+- Show neutral ! Watch for a condition to monitor and a cyan tint on ⇄ Decision for a choice someone must make. Follow [Alarms](./?path=/docs/patterns-alarms--docs) before escalating either state.
 - For an exhausted budget, a breached limit, or a measure outside its target band, show ! Watch with the exact comparison unless service policy assigns an alarm.
-- Follow [Alarms](./?path=/docs/patterns-alarms--docs) for escalation. Use the alarm policy to assign priority. Show ▲ P1 High inside the red badge, ◆ P2 Medium and ● P3 Low in amber. Give the consequence, time left, and action beside the badge.
+- Use red for ▲ P1 High, amber for ◆ P2 Medium and plum for ● P3 Low. Give the consequence, time left and action beside the badge.
 
 Keep the number and word in speech. Hide duplicate symbols from screen readers. Check that the labels still distinguish all states in a terminal without color.
 

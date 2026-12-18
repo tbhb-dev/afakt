@@ -11,9 +11,9 @@ Use the <a href={asset1}>token definitions</a> to trace a component through its 
 
 <Canvas of={ColorStories.Palette} meta={ColorStories} />
 
-## Theme selection
+## Light and dark modes
 
-Use sci-fi by default. Set `data-theme="cockpit"` on the document root to apply the cockpit overrides. A nested theme attribute alone leaves the font and clip shorthands bound to the root theme. Resolve the `afakt` roles from the selected theme first. Inherit any missing roles from the default palette. The same attribute selects the Linked panel layout and the type for identifiers and numbers in prose.
+Resolve color roles for the active mode. Keep the same role names in both modes.
 
 ## Naming and resolution
 
@@ -33,7 +33,7 @@ To exempt one declaration, put `token-check: allow` and a reason in a comment on
 
 ## Across platforms
 
-Use typed color values and [fixed spacing steps](./?path=/docs/foundation-spacing--docs) on the web. On iOS and macOS, map roles to native colors, type, and dimensions. Support native text scaling in the dark theme. In terminals without color, show words, priority numbers, and symbols. Web dimensions don’t apply there.
+Use typed color values and [fixed spacing steps](./?path=/docs/foundation-spacing--docs) on the web. On iOS and macOS, map roles to native colors, type, and dimensions. Support native text scaling in both modes. In terminals without color, show words, priority numbers, and symbols. Web dimensions don’t apply there.
 
 Test resolved [foreground and background colors](./?path=/docs/foundation-color--docs) on each platform against the [contrast checks](./?path=/docs/foundation-accessibility--docs#contrast-checks).
 

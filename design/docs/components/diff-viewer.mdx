@@ -23,11 +23,11 @@ Outline changed words and use bold text. Keep the signs visible even when the ba
 
 <Canvas of={Viewer.Intraline} />
 
-Each fill mixes a tint into `afakt.panel` in sRGB. Added lines use `afakt.primary` and removed lines use `afakt.alarm`. Reserve solid alarm colors for alarms.
+Mark additions and removals with plus and minus signs. Outline changed words. Keep red, amber and plum out of diff fills.
 
 ## Syntax highlighting
 
-Use the filename to choose a language. `Shiki` colors the code inside each line. In cockpit, use neutral text for strings and inline code. Reserve amber for status. A word can change color without changing its outline.
+Use the filename to choose a language. `Shiki` colors the code inside each line. Use neutral text for strings and inline code in both modes. Keep alarm hues out of syntax highlighting.
 
 <Canvas of={Viewer.Go} />
 
@@ -43,16 +43,7 @@ For an unknown language, show plain text. Keep the line numbers, signs, and word
 
 ### Contrast
 
-Use a contrast ratio of at least 4.5:1 for each text color on every fill to meet level AA of the Web Content Accessibility Guidelines (WCAG). The table gives contrast ratios on the panel, on rows with a 16% tint and on changed words with a 24% tint. Round each sRGB channel to the nearest byte before calculating relative luminance.
-
-| Code | Color | Panel | Added | Removed | Added word | Removed word |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Plain text | `afakt.text` | 15.15 | 10.95 | 11.21 | 9.02 | 9.34 |
-| Keywords | `afakt.primary` | 9.29 | 6.71 | 6.87 | 5.53 | 5.73 |
-| Strings | `afakt.watch` | 11.49 | 8.30 | 8.50 | 6.83 | 7.08 |
-| Numbers and types | `afakt.diff.literal` | 9.96 | 7.19 | 7.37 | 5.92 | 6.14 |
-| Functions | `afakt.diff.function` | 12.03 | 8.69 | 8.91 | 7.16 | 7.42 |
-| Comments | `afakt.diff.comment` | 10.16 | 7.34 | 7.52 | 6.05 | 6.27 |
+Check each text color against the panel, changed rows and highlighted words in both modes. Require at least 4.5∶1 contrast for ordinary text.
 
 ## Review context
 

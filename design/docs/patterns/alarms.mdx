@@ -24,10 +24,9 @@ No human response means diagnostic Watch or Record. Use the escalation policy fo
 
 Pair each number and word with a symbol and [color](./?path=/docs/foundation-color--docs#who-needs-to-act).
 
-- ▲ P1 High uses red `afakt.alarm` ink on `afakt.alarm-fill` with a `afakt.alarm-edge` border.
-- Use amber `afakt.watch` ink for ◆ P2 Medium and ● P3 Low. Place `afakt.watch` on `afakt.panel`. Keep the diamond and circle distinct in grayscale.
+Use red for ▲ P1 High, amber for ◆ P2 Medium and plum for ● P3 Low. Keep Watch neutral and give Decision a cyan tint. Keep the symbols distinct in grayscale.
 
-Mark the source, its detail, the path to it, the Active alarms link, the pinned strip, and the scoped summary. Keep text steady. Outline faults against the dark panel. Check each foreground against its own fill.
+Mark the source, its detail, the path to it, the Active alarms link, the pinned strip, and the scoped summary. Keep text steady. Outline faults against the panel in both modes. Check each foreground against its own fill.
 
 ## Acknowledge and clear
 
@@ -48,7 +47,7 @@ Clear the active condition on confirmed recovery. If recovery comes first, show 
 | Out of service | An authorized maintainer withdraws the alarm for maintenance | Verify readiness and explicitly restore |
 | Disabled | The system stops evaluating the rule altogether | Explicitly enable the rule |
 
-Shelve pauses announcements until the chosen expiry. Only Disabled stops evaluation. Count each state separately outside active totals. Use muted labels with dashed outlines. Show Ⅱ Shelved with expiry and time zone, or ⊘ Disabled. Spell out Suppressed by design and Out of service in full. Record scope, actor or rule, reason, start, expiry where applicable, and restoration. Confirm manual changes and check permission. On restoration, check current conditions and raise any outstanding alarm at its current priority.
+Shelve pauses announcements until the chosen expiry. Only Disabled stops evaluation. Count each state separately outside active totals. Use muted labels with dashed outlines. Show Ⅱ Shelved with expiry and time zone, or ⊘ Disabled. Spell out Suppressed by design and Out of service in full. Record scope, actor or rule, reason, start, expiry where applicable, and restoration. Confirm manual changes and check permission. Recheck the condition on restoration. When an operator manually ends shelving, return any active alarm to the acknowledged state without a new announcement. This avoids a flood of repeat alerts. At automatic expiry, evaluate the condition under the current alarm policy.
 
 ## Handle an alarm flood
 

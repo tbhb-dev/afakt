@@ -159,8 +159,9 @@ export function Incidents({
           close={() => request(false)}
         >
           <p>
-            Storage maintainer verified. Continue evaluating the replica while
-            announcements pause.
+            Storage maintainer verified. {paused
+              ? 'The active alarm will return acknowledged without another announcement.'
+              : 'Continue evaluating the replica while announcements pause.'}
           </p>
           {!paused && (
             <>
@@ -194,8 +195,11 @@ export function Incidents({
             disabled={!reason.trim()}
             onClick={() => {
               pause(!paused)
-              expire(paused)
-              if (paused) choose(1)
+              expire(false)
+              if (paused) {
+                choose(1)
+                if (!seen.includes(2)) mark([...seen, 2])
+              }
               request(false)
             }}
           >
@@ -322,7 +326,7 @@ export function Incidents({
           {restored.includes(i) ? (
             <>
               <p>
-                Ada Chen restored <Stamp /> · Rechecked
+                Ada Chen restored <Stamp /> · Rechecked{i === 0 && ' · Acknowledged'}
               </p>
               <AlarmBadge
                 priority={3}
@@ -351,8 +355,9 @@ export function Incidents({
           close={() => ask(-1)}
         >
           <p>
-            Maintainer access confirmed. Recheck the current priority and
-            announce outstanding conditions.
+            Maintainer access confirmed. {confirm === 0
+              ? 'Unshelve and acknowledge any active alarm without announcing it again.'
+              : 'Recheck the current priority and announce outstanding conditions.'}
           </p>
           {confirm === 2 && (
             <label>

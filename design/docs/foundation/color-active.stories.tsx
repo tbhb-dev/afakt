@@ -10,7 +10,7 @@ const groups = ['Page', 'Pane', 'Rest', 'Hover', 'Press', 'Divider', 'Border', '
 export function Theme() {
   if (useTheme() === 'cockpit') return (
     <section className="color-demo">
-      <h1>Cockpit</h1>
+      <h1>Control surfaces</h1>
       <p>Neutral controls and surfaces. Color reports status.</p>
       <div className="color-grid">
         {['canvas', 'panel', 'fill', 'hover', 'pressed', 'text', 'go', 'no-go', 'watch', 'alarm', 'advisory'].map(role =>
@@ -20,8 +20,8 @@ export function Theme() {
   )
   return (
   <section className="color-demo">
-    <h1>Theme scales</h1>
-    <p>Dark · opaque sRGB. Only cyan 11 marks primary actions, the current stage and focus.</p>
+    <h1>Color scales</h1>
+    <p>These swatches show the current tokens. Use a bold label and gray 12 outline for primary actions.</p>
     {Object.entries({ slate: 'Slate', cyan: 'Cyan', amber: 'Amber', red: 'Red' }).map(([name, label]) => (
       <section key={name}>
         <h2>{label}</h2>

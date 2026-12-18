@@ -141,7 +141,7 @@ export const graphs: Record<string, Edge[]> = {
 export const pauses = [
   ['Ⅱ Shelved', 'Ada Chen', 'Runner drain', 5, 20],
   ['Suppressed by design', 'Deploy policy', 'Canary active', 22, 34],
-  ['⊘ Disabled', 'Sam Park', 'Sensor service', 40, 58],
+  ['Out of service', 'Sam Park', 'Sensor service', 40, 58],
 ] as const
 export const reviewAreas = [
   {

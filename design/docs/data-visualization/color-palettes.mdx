@@ -7,7 +7,7 @@ import { tokenFile as asset1 } from '@afakt/tokens'
 
 # Color palettes
 
-Use the [foundation palette](./?path=/docs/foundation-color--docs). Keep each mark and label consistent across dashboards, boards, messages, articles, live lists, and forms. Look up each role below in the <a href={asset1}>palette token group</a> using the [primitive naming rule](./?path=/docs/foundation-tokens--docs). Follow the [alarm policy](./?path=/docs/foundation-color--docs#who-needs-to-act) for conditions that require operator action. Color only the affected symbol and short state label.
+Use the [foundation palette](./?path=/docs/foundation-color--docs). Keep each mark and label consistent across dashboards, boards, messages, articles, live lists, and forms. Look up each role below in the <a href={asset1}>palette token group</a> using the [primitive naming rule](./?path=/docs/foundation-tokens--docs). Follow the [alarm policy](./?path=/docs/patterns-alarms--docs) for conditions that require operator action. Color only the affected symbol and short state label.
 
 <Canvas of={ColorStories.Palette} meta={ColorStories} />
 
@@ -16,8 +16,8 @@ Use the [foundation palette](./?path=/docs/foundation-color--docs). Keep each ma
 | Categorical | Use `afakt.text` and `afakt.muted` on `afakt.panel`. Pair solid circles and dashed squares with names. Split crowded traces into aligned panels. |
 | Sequential | Order low to high by position or length. Use muted then text ink for two brightness steps with explicit values. For more steps use labeled bars. Avoid gradients. |
 | Focus and selection | Draw cyan corner brackets for focus and slate corner brackets for selection. Label the selected item. Use the same symbols after selection. |
-| Attention | Use `afakt.watch` for ! Watch or Decision under foundation policy. Keep routine retries gray. |
-| Alarm | Use `afakt.alarm` on `afakt.alarm-fill` with `afakt.alarm-edge` for P1 only. P2 and P3 share the foundation watch ink and require the priority badge. |
+| Attention | Keep Watch neutral and give Decision a cyan tint. Keep routine retries gray. |
+| Alarm | Use red for ▲ P1 High, amber for ◆ P2 Medium and plum for ● P3 Low. |
 
 Never assign priority colors to categories, scale steps, thresholds, or entire traces. A threshold crossing alone can’t set priority. See [alarm and event markers](./?path=/docs/data-visualization-alarm-and-event-markers--docs).
 
@@ -27,6 +27,6 @@ Draw range brackets, target ticks and each [sparkline](./?path=/docs/components-
 
 Check [contrast](./?path=/docs/foundation-accessibility--docs#contrast-checks) against the surrounding background. Require 3∶1 for essential marks, focus, and large text and 4.5∶1 for ordinary text. Check priorities in grayscale and on selected rows.
 
-## Dark theme
+## Light and dark modes
 
-Use bright neutral values, muted labels, and a labeled fault outline. Keep marks steady. Use the three alarm priorities and test each foreground against its own fill.
+Use neutral values that contrast with the background, muted labels, and a labeled fault outline. Keep marks steady. Use the three alarm priorities and test each foreground against its own fill.

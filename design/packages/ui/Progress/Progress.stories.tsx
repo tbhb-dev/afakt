@@ -12,7 +12,7 @@ export default {
     docs: {
       story: { inline: false, height: 340 },
       description: {
-        component: 'Read-only progress is announced without a tab stop.',
+        component: 'Use neutral gray 12 for the completed portion. Read-only progress is announced without a tab stop.',
       },
     },
   },
