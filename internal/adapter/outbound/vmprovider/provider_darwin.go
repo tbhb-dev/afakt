@@ -30,21 +30,12 @@ const (
 	workDisk    = "work"
 	baseDisk    = "base"
 	doneFrame   = "done"
-	privateFile = 0o600
-	privateDir  = 0o700
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
 )
 
 var _ error = syscall.Errno(0)
-
-type boot struct {
-	Managed bool
-	Assets  string
-	Spec    workload.WorkloadSpec
-	NAT     bool
-}
 
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
@@ -161,6 +152,11 @@ func liveSupervisor(dir string) (bool, error) {
 	}
 
 	if err != nil {
+		return false, errors.Join(err)
+	}
+
+	// The owner lock proves no running guest still uses this base.
+	if err := os.RemoveAll(filepath.Join(dir, bootDir)); err != nil {
 		return false, errors.Join(err)
 	}
 
@@ -319,8 +315,11 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 
 		go func(lock *os.File) {
-			if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil && handle.owner.Generation == 0 {
-				_ = os.RemoveAll(dir)
+			if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil {
+				_ = os.RemoveAll(filepath.Join(dir, bootDir))
+				if handle.owner.Generation == 0 {
+					_ = os.RemoveAll(dir)
+				}
 			}
 
 			close(handle.done)
@@ -332,7 +331,11 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	case err != nil:
 		return errors.Join(err)
 	default:
-		return p.spawn(ctx, handle, lock, data)
+		if err := p.spawn(ctx, handle, lock, data); err != nil {
+			return err
+		}
+		// The waiter shares the inherited lock until it removes boot assets.
+		lock = nil
 	}
 
 	return nil
@@ -372,6 +375,10 @@ func (handle *guest) adopt(dir string, spec []byte) error {
 
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data []byte) error {
 	dir := handle.dir
+
+	if err := os.RemoveAll(filepath.Join(dir, bootDir)); err != nil {
+		return errors.Join(err)
+	}
 
 	_, statErr := os.Stat(filepath.Join(dir, "managed"))
 	if !errors.Is(statErr, os.ErrNotExist) {
@@ -421,8 +428,11 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 
 		if handle.owner.Generation == 0 {
 			_ = os.RemoveAll(dir)
+		} else {
+			_ = os.RemoveAll(filepath.Join(dir, bootDir))
 		}
 
+		_ = lock.Close()
 		close(handle.done)
 	}()
 

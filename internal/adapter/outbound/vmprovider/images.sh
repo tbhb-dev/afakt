@@ -7,11 +7,27 @@ assets=$1
 arch=$2
 image=$3
 registry=ghcr.io/tbhb-dev/afakt
-oras pull "$registry-vm-base-$arch:latest" >&2
-tar -xf "$arch.tar" architecture base kernel initrd SHA256SUMS
-shasum -a 256 -c SHA256SUMS >&2
-[[ $(<architecture) == "$arch" ]]
-rm "$arch.tar"
+vm=$registry-vm-base-$arch
+digest=$(oras resolve "$vm:latest")
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+cache="$assets/$arch-${digest#sha256:}.tar"
+archive=$cache
+if [[ ! -f $cache ]]; then
+  oras pull "$vm@$digest" >&2
+  archive=$arch.tar
+fi
+if ! tar -xf "$archive" architecture base kernel initrd SHA256SUMS ||
+  ! shasum -a 256 -c SHA256SUMS >&2 || [[ $(<architecture) != "$arch" ]]; then
+  rm -f "$archive"
+  exit 1
+fi
+if [[ $archive != "$cache" ]]; then
+  # Rename within the cache filesystem so concurrent boots see complete files.
+  tmp=$(mktemp "$cache.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  mv "$archive" "$tmp"
+  mv "$tmp" "$cache"
+fi
 
 for template in scratch workspace.ext4 workspaces; do
   ln -s "$assets/$template" "$template"

@@ -7,17 +7,13 @@ package vmprovider
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -101,27 +97,6 @@ func (plan boot) machine() (*vz.VirtualMachine, error) {
 	return machine, errors.Join(err)
 }
 
-//go:embed images.sh
-var imagesScript string
-
-func (plan *boot) fetchImages(dir string) error {
-	//nolint:gosec // Embedded script, with launch data passed only as arguments.
-	cmd := exec.CommandContext(context.Background(), "/bin/bash", "-c", imagesScript,
-		"images", plan.Assets, runtime.GOARCH, plan.Spec.ImageRef)
-	cmd.Dir = dir
-	cmd.Stderr = os.Stderr
-
-	ref, err := cmd.Output()
-	if err != nil {
-		return fmt.Errorf("fetch workload images: %w", err)
-	}
-
-	plan.Assets = dir
-	plan.Spec.ImageRef = strings.TrimSpace(string(ref))
-
-	return nil
-}
-
 // Serve runs in a private workload directory. The worker can disconnect without
 // losing the guest's yamux session or its running container.
 func Serve() error {
@@ -133,24 +108,11 @@ func Serve() error {
 		return errors.Join(err)
 	}
 
-	err = plan.publish()
+	defer func() { _ = os.RemoveAll(bootDir) }()
+
+	err = plan.stageImages(context.Background(), imagesScript)
 	if err != nil {
 		return err
-	}
-
-	// Keep the original launch record for adoption. Unmanaged digest fixtures
-	// supply their own complete offline asset directory.
-	if plan.Managed || !strings.Contains(plan.Spec.ImageRef, "@sha256:") {
-		dir, err := os.MkdirTemp(plan.Assets, "boot-")
-		if err != nil {
-			return errors.Join(err)
-		}
-		defer func() { _ = os.RemoveAll(dir) }()
-
-		err = plan.fetchImages(dir)
-		if err != nil {
-			return err
-		}
 	}
 
 	machine, err := plan.machine()
@@ -471,15 +433,4 @@ func (f *authority) apply(conn net.Conn, stop chan<- bool, opcode [1]byte, owner
 		default:
 		}
 	}
-}
-
-func (plan boot) publish() error {
-	if plan.Managed {
-		err := os.WriteFile("managed", nil, privateFile)
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
-	return errors.Join(os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile))
 }

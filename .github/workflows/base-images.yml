@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - id: select
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: .github/release/select-image.sh >> "$GITHUB_OUTPUT"
       - if: steps.select.outputs.image
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
@@ -48,6 +48,13 @@ jobs:
         with:
           version: 1.5.0
       - if: steps.select.outputs.image
+        run: |
+          if [[ $IMAGE == vm-base-* ]]; then
+            bazel build "//images/vm-base:${IMAGE##*-}"
+          else
+            bazel build "//images/$IMAGE:push"
+          fi
+      - if: steps.select.outputs.image
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.select.outputs.image }}
@@ -55,7 +62,6 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           if [[ $IMAGE == vm-base-* ]]; then
             arch=${IMAGE##*-}
-            bazel build "//images/vm-base:$arch"
             (
               cd .bazel-bin/images/vm-base
               oras push "ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION,latest" \
