@@ -68,6 +68,7 @@ npm_package(
 js_test(
     name = "contrast",
     data = [
+        "luminance.mjs",
         "tokens.css",
         "tokens.json",
         "values.json",
@@ -77,3 +78,37 @@ js_test(
 )
 
 npm_link_all_packages(name = "node_modules")
+
+js_binary(
+    name = "editor_generator",
+    entry_point = "editor.mjs",
+)
+
+js_run_binary(
+    name = "editor_extension",
+    srcs = [
+        "editor-package.json",
+        "scopes.json",
+        "values.json",
+        "workbench.json",
+    ],
+    outs = [
+        "extension/dark.json",
+        "extension/light.json",
+        "extension/package.json",
+    ],
+    chdir = "design/packages/tokens",
+    tool = ":editor_generator",
+    visibility = ["//visibility:public"],
+)
+
+js_test(
+    name = "editor_test",
+    data = [
+        "luminance.mjs",
+        "tokens.json",
+        "values.json",
+        ":editor_extension",
+    ],
+    entry_point = "editor.test.mjs",
+)

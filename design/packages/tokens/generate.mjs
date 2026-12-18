@@ -22,6 +22,14 @@ function palette(mode) {
   }
   const digest = createHash('sha256').update(JSON.stringify({ palette: result })).digest('hex')
   assert.equal(digest, hashes[mode], mode + ' Radix palette')
+  // Terminal-only scales sit outside the pinned application palette.
+  for (const name of ['pink', 'yellow', 'gray']) {
+    const colors = radix[name + (mode === 'dark' ? 'Dark' : '')]
+    result[name] = {}
+    for (const step of [11, 12]) {
+      result[name][step] = { $type: 'color', $value: colors[name + step] }
+    }
+  }
   return result
 }
 
