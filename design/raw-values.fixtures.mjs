@@ -56,6 +56,14 @@ export const cases = (breakpoints) => [
   { path: 'design/packages/ui/Fixture/plain-object.tsx', source: "export const c = { color: '#fff', padding: 8 }\nexport const A = () => <div style={{ padding: 'var(--afakt-space-8)', width: size, maxWidth: wide ? undefined : '50%' }} />\n" },
   { path: 'design/packages/ui/Fixture/custom-property.css', source: '@font-face {\n  font-family: Chivo;\n}\n.a {\n  --cut: 5px;\n}\n' },
   { path: 'design/packages/starlight-site/theme.css', source: '.a { color: #fff; padding: 8px }\n', fail: 'literal' },
+  // Astro components: style blocks and style attributes; frontmatter and scripts are code.
+  { path: 'design/packages/starlight-site/Block.astro', source: '---\nconst size = "8px"\n---\n<p>text</p>\n<style>\n  p { color: #123456; }\n</style>\n', fail: 'Block.astro:6: color: #123456' },
+  { path: 'design/packages/starlight-site/Attribute.astro', source: '<p style="margin: 8px">text</p>\n', fail: 'literal' },
+  { path: 'design/packages/starlight-site/Code.astro', source: '---\nconst c = { color: "#fff" }\n---\n<p style={{ padding: "var(--afakt-space-8)" }}>text</p>\n<script>\n  document.body.style.color = "#fff"\n</script>\n<style>\n  p { color: var(--afakt-text); }\n</style>\n' },
+  // Modules: string values of CSS-named properties and element.style assignments; numbers are data.
+  { path: 'design/packages/starlight-site/overrides.mjs', source: 'export default { styleOverrides: { borderColor: "#abcdef" } }\n', fail: 'border-color: #abcdef' },
+  { path: 'design/packages/starlight-site/client.mjs', source: 'export function f(el) {\n  el.style.padding = "8px"\n}\n', fail: 'client.mjs:2: padding: 8px' },
+  { path: 'design/packages/starlight-site/data.mjs', source: 'export const layout = { width: 640, height: 480, padding: 8 }\nexport const theme = { borderColor: "var(--afakt-line)" }\nexport function f(el, w) {\n  el.style.width = w + "px"\n}\n' },
   // Allowed paths.
   { path: 'design/packages/tokens/tokens.json', source: '{ "afakt": { "canvas": { "$value": { "hex": "#111113" } } } }' },
   { path: 'design/packages/tokens/generate.mjs', source: 'const x = 1\n' },
