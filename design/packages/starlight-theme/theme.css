@@ -155,6 +155,31 @@
   border-block-end: var(--afakt-docs-divider-width) solid var(--sl-color-hairline);
 }
 
+.breadcrumbs {
+  margin-block-end: var(--afakt-docs-content-gap-y);
+  font: var(--afakt-docs-text-body-small);
+  color: var(--afakt-docs-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--afakt-docs-sidebar-item-pad-x);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.breadcrumbs li {
+  display: flex;
+  gap: var(--afakt-docs-sidebar-item-pad-x);
+}
+
+.breadcrumbs a {
+  color: inherit;
+}
+
 /* Starlight's own title panel in the main column is empty now. */
 main > .content-panel:has(> .sl-container:empty) {
   display: none;

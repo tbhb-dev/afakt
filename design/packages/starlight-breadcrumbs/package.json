@@ -1,0 +1,8 @@
+{
+  "name": "@afakt/starlight-breadcrumbs",
+  "private": true,
+  "exports": {
+    ".": "./index.mjs",
+    "./middleware": "./middleware.mjs"
+  }
+}

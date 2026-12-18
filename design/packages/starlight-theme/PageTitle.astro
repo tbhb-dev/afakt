@@ -2,6 +2,36 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// TwoColumnContent.astro renders the page title in a full-width band, so the
-// slot in the main column renders nothing.
+import Title from "@astrojs/starlight/components/PageTitle.astro"
+
+// Leave Starlight's original title slot empty in the main column.
+interface Props { inBand?: boolean }
+type Crumb = { label: string; href: string }
+const route = Astro.locals.starlightRoute as typeof Astro.locals.starlightRoute & { breadcrumbs?: Crumb[] }
+const crumbs = Astro.props.inBand && route.breadcrumbs
+const schema = crumbs && {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: crumbs.map(({ label, href }, index) => ({
+    "@type": "ListItem",
+    position: index + 1,
+    name: label,
+    item: Astro.site ? new URL(href, Astro.site).href : href,
+  })),
+}
 ---
+
+{crumbs && (
+  <nav class="breadcrumbs" aria-label="Breadcrumbs">
+    <ol>
+      {crumbs.map(({ label, href }, index) => (
+        <li aria-current={index === crumbs.length - 1 ? "page" : undefined}>
+          {index > 0 && <span aria-hidden="true">›</span>}
+          {index === crumbs.length - 1 ? label : <a href={href}>{label}</a>}
+        </li>
+      ))}
+    </ol>
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(schema).replaceAll("<", "\\u003c")} />
+  </nav>
+)}
+{Astro.props.inBand && <Title />}

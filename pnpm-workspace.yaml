@@ -3,6 +3,7 @@ packages:
   - design/packages/tokens
   - design/packages/ui
   - design/packages/fixtures
+  - design/packages/starlight-breadcrumbs
   - design/packages/starlight-d2
   - design/packages/starlight-frontmatter
   - design/packages/starlight-lightbox

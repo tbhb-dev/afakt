@@ -8,6 +8,7 @@
     "vite": "^8.4.2"
   },
   "dependencies": {
+    "@afakt/starlight-breadcrumbs": "workspace:*",
     "@afakt/starlight-d2": "workspace:*",
     "@afakt/starlight-frontmatter": "workspace:*",
     "@afakt/starlight-lightbox": "workspace:*",
