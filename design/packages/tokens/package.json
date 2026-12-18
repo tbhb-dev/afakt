@@ -5,6 +5,7 @@
   "exports": {
     ".": "./index.ts",
     "./tokens.css": "./tokens.css",
+    "./extension/*.json": "./extension/*.json",
     "./values": "./values.mjs",
     "./values.json": "./values.json",
     "./fonts/*": "./fonts/*",

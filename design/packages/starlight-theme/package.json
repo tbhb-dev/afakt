@@ -1,0 +1,11 @@
+{
+  "name": "@afakt/starlight-theme",
+  "private": true,
+  "exports": {
+    ".": "./index.mjs",
+    "./theme.css": "./theme.css"
+  },
+  "dependencies": {
+    "@afakt/tokens": "workspace:*"
+  }
+}

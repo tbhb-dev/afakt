@@ -7,6 +7,7 @@ const allowed = {
   'starlight-frontmatter': [],
   'starlight-lightbox': [],
   'starlight-links': [],
+  'starlight-theme': ['tokens'],
   tokens: [],
   ui: ['tokens'],
   views: ['ui', 'tokens'],
