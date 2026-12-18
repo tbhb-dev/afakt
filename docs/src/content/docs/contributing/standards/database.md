@@ -6,7 +6,7 @@ title: Database schema standard
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-18"
 ---
 
 <!-- cspell:words fkey varchar xact bytea smallint uuidv pgvector pgvectorscale textsearch -->
@@ -83,6 +83,8 @@ The [time standard](time.md) covers stored times in files and payloads, and the 
 | `database-052` | `must` | Change an extension's version in one change that bumps the image's pin and runs `ALTER EXTENSION <name> UPDATE TO '<version>'` in provisioning. | Postgres keeps the old catalog version after new files arrive, until `ALTER EXTENSION` runs. [`ALTER EXTENSION`](https://www.postgresql.org/docs/19/sql-alterextension.html) | Pull request review |
 | `database-053` | `must` | Use an extension on a pooled connection without `LOAD` or a session `SET`: the server preloads any library that needs it, and provisioning sets any `search_path` the extension needs on the role with `ALTER ROLE ... IN DATABASE ... SET`. | Transaction pooling drops session state between transactions. A role setting applies to each new server connection. [PgBouncer features](https://www.pgbouncer.org/features.html) | Pull request review |
 | `database-054` | `should` | Give each AGE graph a lowercase `snake_case` name. The schema and label tables that AGE creates for a graph fall outside `database-002` to `database-027`. | AGE names and shapes those tables itself, and a migration can't change them. | Pull request review |
+| `database-055` | `must` | Name each table for the resource each row represents. Match the noun in the API collection name, as in `agent_launches` for `/agent-launches`. Don't add `_records`, `_rows`, `_table`, `_data`, `_entries`, or `_items` just to say the table holds rows. | Every row is already a record. A generic suffix hides which resource the table holds. | Pull request review |
+| `database-056` | `should` | When a table belongs to another resource, prefix its name with that resource's singular name. For example, `agent_session_turns` belongs to `agent_sessions`. | The prefix tells a reader which resource owns the rows. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
