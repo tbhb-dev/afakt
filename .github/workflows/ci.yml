@@ -46,8 +46,8 @@ jobs:
           bash third_party/vendor.sh
           git add --force --all -- vendor
           git diff --cached --exit-code --stat -- vendor
-      - name: Fetch Gazelle and nogo tool dependencies
-        run: bazel fetch --config=ci //:gazelle_vendor //:nogo
+      - name: Fetch external build and test tools
+        run: bazel fetch --config=ci //...
       - name: Build with Go module downloads disabled
         run: bazel build --config=ci --repo_env=GOPROXY=off --action_env=GOPROXY=off //...
       - name: Check Go BUILD files

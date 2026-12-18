@@ -22,6 +22,6 @@ The script checks that the vendored version matches the rules module.
 Run `bazelisk run //:gazelle_go` to update first-party BUILD files.
 Review the module files and generated changes, including new files under
 `vendor/`. Stage the full tree with `git add --force --all -- vendor`.
-Run `bazelisk fetch //:gazelle_vendor //:nogo` to fetch the build tools,
+Run `bazelisk fetch //...` to fetch the build tools,
 then verify the build with
 `bazelisk build --repo_env=GOPROXY=off --action_env=GOPROXY=off //...`.

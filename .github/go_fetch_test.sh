@@ -20,7 +20,7 @@ steps = [
     "go mod vendor",
     "bash third_party/vendor.sh",
     "git diff --cached --exit-code --stat -- vendor",
-    "bazel fetch --config=ci //:gazelle_vendor //:nogo",
+    "bazel fetch --config=ci //...",
     "bazel build --config=ci --repo_env=GOPROXY=off --action_env=GOPROXY=off //...",
 ]
 positions = [workflow.index(step) for step in steps]
