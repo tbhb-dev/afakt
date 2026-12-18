@@ -4,8 +4,10 @@ generated:
   - role: generated
     harness: codex:0.177.4
     model: openai:gpt-6.3-astra
+    effort: low
     surface: exec
-    at: "2026-12-17T20:47:37Z"
+    session: sha-256-64:18b0c27e4852f616
+    at: "2026-12-18T00:53:45Z"
 status: draft
 tags: [afakt, architecture]
 title: Runtime view
@@ -14,10 +16,10 @@ type: Architecture Overview
 
 # 6. Runtime view
 
-## Server startup
+## Local server startup
 
 1. `afakt server` loads its configuration: the port, from defaults, TOML files, `AFAKT_PORT` and `--port`.
-2. It opens the SQLite store in memory and checks a write and a read.
+2. It opens the SQLite store and checks a write and a read.
 3. It starts the embedded Temporal service and the workers for the `hello` and `agents` task queues.
 4. It starts the in-process message bus and the OCI registry.
 5. It runs the echo workflow once as a smoke check.
@@ -26,8 +28,6 @@ type: Architecture Overview
 ## Agent launch
 
 ![AgentDispatcher queues a request for AgentLauncher](./launch.d2)
-
-The launch path exists as workflows and activities, tested with the fake VM provider. No API route or command starts it yet.
 
 1. `AgentDispatcher`, workflow ID `agent-launch-request/<id>`, records the request and queues it.
 2. `AgentLauncher`, workflow ID `agent-launch/<id>`, places the launch, provisions a workload, prepares its workspace, runs the agent harness, then collects the results and cleans up.

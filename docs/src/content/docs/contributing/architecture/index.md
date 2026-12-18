@@ -12,8 +12,8 @@ generated:
     model: openai:gpt-6.3-astra
     effort: low
     surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    session: sha-256-64:18b0c27e4852f616
+    at: "2026-12-18T00:53:45Z"
 ---
 
 # afakt architecture
@@ -30,5 +30,5 @@ The architecture of afakt in the twelve sections of arc42. The diagrams come fro
 - [Cross-cutting concepts](08-crosscutting-concepts.md): ports, configuration, exposure, leases, records and observability.
 - [Architecture decisions](09-architecture-decisions.md): where decisions are recorded.
 - [Quality requirements](10-quality-requirements.md): scenarios and their checks.
-- [Risks and technical debt](11-risks-and-technical-debt.md): the known gaps.
+- [Risks and technical debt](11-risks-and-technical-debt.md): design risks and how to handle them.
 - [Glossary](12-glossary.md): the terms used.

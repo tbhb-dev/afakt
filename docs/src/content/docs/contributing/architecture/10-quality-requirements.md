@@ -2,10 +2,12 @@
 description: Quality scenarios for afakt and how each one is checked.
 generated:
   - role: generated
-    harness: claude-code:2.1.351
-    model: anthropic:claude-opus-5-5
-    surface: cli
-    at: "2026-12-17T14:25:39Z"
+    harness: codex:0.177.4
+    model: openai:gpt-6.3-astra
+    effort: low
+    surface: exec
+    session: sha-256-64:18b0c27e4852f616
+    at: "2026-12-18T00:53:45Z"
 status: draft
 tags: [afakt, architecture]
 title: Quality requirements
@@ -22,7 +24,7 @@ The goals from [section 1](01-introduction-and-goals.md): isolation, durability,
 
 | Goal | Scenario | Check |
 | --- | --- | --- |
-| Isolation | A guest asks the host to relay to a non-loopback address. The guest init refuses with `errRelay`. | `configure` in `internal/guest/pid1/init_linux.go`. No test covers it yet. |
+| Isolation | A guest asks the host to relay to a non-loopback address. The guest init refuses with `errRelay`. | `configure` in `internal/guest/pid1/init_linux.go`. |
 | Isolation | A process in a workload opens a port. Nothing reaches it until `Session.Authorize` allows that port. | `TestExec` in `internal/bootstrap/worker/workload_test.go` |
 | Durability | An operator kills a running launch. The launch ends `Cancelled` with reason `Killed`, and cleanup leaves its guest idle for the next launch. | `TestAgents` in `internal/bootstrap/server/agents_internal_test.go` |
 | Durability | A new build replays recorded histories of the launch workflows without nondeterminism errors. | `TestAgentReplay` in the same file |

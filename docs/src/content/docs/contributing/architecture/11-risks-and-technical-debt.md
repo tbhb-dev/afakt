@@ -1,11 +1,13 @@
 ---
-description: Known risks and gaps in afakt's architecture.
+description: Design risks in afakt's architecture.
 generated:
   - role: generated
-    harness: claude-code:2.1.351
-    model: anthropic:claude-opus-5-5
-    surface: cli
-    at: "2026-12-17T14:25:39Z"
+    harness: codex:0.177.4
+    model: openai:gpt-6.3-astra
+    effort: low
+    surface: exec
+    session: sha-256-64:18b0c27e4852f616
+    at: "2026-12-18T00:53:45Z"
 status: draft
 tags: [afakt, architecture]
 title: Risks and technical debt
@@ -14,10 +16,7 @@ type: Architecture Overview
 
 # 11. Risks and technical debt
 
-| Item | Risk or debt | Handling |
+| Item | Risk | Handling |
 | --- | --- | --- |
-| No VM provider | Launches can't run real guests until a provider implements `port.VMProvider`. | The macOS Virtualization.framework provider will use the separate `cmd/afakt-workload` host supervisor. |
-| No authentication | The API has no sign-in. | Every listener binds only to loopback until sign-in is designed. |
-| In-memory store | The server forgets everything on restart. | Postgres has the same schema and passes the same tests. Wiring it in is pending. |
-| Embedded Temporal | The development server isn't meant for shared use. | A shared deployment points at an external Temporal service. |
-| Placeholder packages | Several adapters and support packages are only a `doc.go`. | Each is filled when its feature lands. |
+| No authentication | The design doesn't yet cover sign-in. | Bind every listener to loopback until users can sign in. |
+| Embedded Temporal | The embedded server is for development only. | Use an external Temporal service for shared deployments. |
