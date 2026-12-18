@@ -3,6 +3,8 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 
 package(default_visibility = ["//:__pkg__"])
 
@@ -43,5 +45,45 @@ go_library(
         "//internal/bootstrap/cli",
         "//internal/bootstrap/server",
         "//internal/bootstrap/worker",
+    ],
+)
+
+pkg_tar(
+    name = "server_layer",
+    srcs = [":afakt"],
+    empty_dirs = ["var/lib/afakt"],
+    mode = "0700",
+    owner = "65532.65532",
+)
+
+genrule(
+    name = "labels",
+    outs = ["labels.txt"],
+    cmd = """printf '%s\\n' 'org.opencontainers.image.source=https://github.com/tbhb-dev/afakt' >$@
+    awk '/^STABLE_GIT_COMMIT / {print "org.opencontainers.image.revision=" $$2}
+        /^STABLE_VERSION / {print "org.opencontainers.image.version=" $$2}' bazel-out/stable-status.txt >>$@""",
+    stamp = 1,
+)
+
+oci_image(
+    name = "server",
+    base = "@distroless",
+    entrypoint = [
+        "/afakt",
+        "server",
+    ],
+    labels = ":labels",
+    target_compatible_with = ["@platforms//os:linux"],
+    tars = [":server_layer"],
+    user = "65532:65532",
+    volumes = ["/var/lib/afakt"],
+)
+
+oci_image_index(
+    name = "server_index",
+    images = [":server"],
+    platforms = [
+        "@rules_go//go/toolchain:linux_amd64",
+        "@rules_go//go/toolchain:linux_arm64",
     ],
 )

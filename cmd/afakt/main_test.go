@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -56,6 +57,32 @@ func checkHealth(ctx context.Context, t *testing.T, service string, logs *json.D
 	checkEndpoint(ctx, t, entry.Address+"/healthz", "")
 
 	if service == serverService {
+		_, port, err := net.SplitHostPort(entry.Address)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		lookup := func(key string) (string, bool) {
+			if key == "AFAKT_PORT" {
+				return port, true
+			}
+
+			return "", false
+		}
+
+		code := cli.Run(
+			ctx,
+			[]string{"server", "healthcheck"},
+			io.Discard,
+			io.Discard,
+			lookup,
+			server.Run,
+			worker.Run,
+		)
+		if code != 0 {
+			t.Fatalf("healthcheck exit %d", code)
+		}
+
 		checkEndpoint(ctx, t, entry.Address+"/api/v1/version", `{"version":"v1"}`)
 		checkEndpoint(ctx, t, entry.Address+"/api/v1/health", `{"status":"ok"}`)
 	}
