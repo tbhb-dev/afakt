@@ -9,8 +9,12 @@ const cwd = mkdtempSync(join(tmpdir(), 'storybook-'))
 try {
   for (const file of [
     'package.json',
+    'packages/tokens/editor-package.json',
+    'packages/tokens/editor.mjs',
     'packages/tokens/generate.mjs',
+    'packages/tokens/scopes.json',
     'packages/tokens/tokens.json',
+    'packages/tokens/workbench.json',
     'packages/ui/line-overview/layout.mjs',
     'packages/ui/line-overview/routes.ts',
     'node_modules/@radix-ui/colors/package.json',
@@ -22,7 +26,7 @@ try {
   }
   mkdirSync(join(cwd, 'node_modules/.bin'))
   writeFileSync(join(cwd, 'node_modules/.bin/storybook'), `#!/bin/sh
-test -s packages/tokens/tokens.css && test -s packages/tokens/values.mjs && test -s packages/ui/line-overview/layout.json
+test -s packages/tokens/tokens.css && test -s packages/tokens/values.mjs && test -s packages/tokens/extension/light.json && test -s packages/tokens/extension/dark.json && test -s packages/ui/line-overview/layout.json
 `, { mode: 0o755 })
   execFileSync(process.execPath, ['--run', 'storybook'], { cwd, stdio: 'inherit' })
 } finally {
