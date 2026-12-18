@@ -2,24 +2,46 @@
 # Copyright Tony Burns
 #Requires -RunAsAdministrator
 
-param([Parameter(Mandatory)][pscredential]$Credential)
+param(
+    [Parameter(Mandatory)][pscredential]$Credential,
+    [switch]$PrepareOnly
+)
 
 $ErrorActionPreference = 'Stop'
 $name = 'afakt-worker'
 $root = Join-Path $env:ProgramData 'afakt'
 $wrapper = Join-Path $root "$name.exe"
 $log = Join-Path $root 'logs'
+$operator = $Credential.UserName
+New-Item -ItemType Directory -Force -Path $root | Out-Null
+# Use well-known SIDs for SYSTEM and Administrators on localized installations.
+icacls.exe $root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${operator}:(OI)(CI)RX"
+if ($LASTEXITCODE) { throw 'Cannot protect the service directory' }
 New-Item -ItemType Directory -Force -Path $log | Out-Null
+icacls.exe $log /grant:r "${operator}:(OI)(CI)M"
+if ($LASTEXITCODE) { throw 'Cannot grant log access' }
+if ($PrepareOnly) { return }
+
+# https://github.com/winsw/winsw/releases/tag/v2.15.0 (WinSW-x64.exe)
+$expected = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'
+if ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ne $expected) {
+    throw 'Expected WinSW-x64.exe v2.15.0. Check the download before installing.'
+}
 
 # WinSW reads the matching XML beside its executable.
 [xml]$config = @'
 <service>
   <id>afakt-worker</id>
   <name>Afakt worker</name>
-  <executable>%BASE%\afakt.exe</executable>
-  <arguments>worker</arguments>
+  <!-- WinSW reports exit 0 as a service stop. Signal failure on any worker exit. -->
+  <workingdirectory>%BASE%</workingdirectory>
+  <executable>%SystemRoot%\System32\cmd.exe</executable>
+  <arguments>/d /c .\afakt.exe worker &amp; exit /b 1</arguments>
   <logpath>%BASE%\logs</logpath>
-  <log mode="append"/>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
 </service>
 '@
 foreach ($line in Get-Content -LiteralPath "$root\worker.env" -Encoding UTF8) {

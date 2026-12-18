@@ -3,13 +3,12 @@
 
 [Unit]
 Description=Afakt worker
-StartLimitIntervalSec=60
-StartLimitBurst=5
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=%h/.local/bin/afakt worker
 EnvironmentFile=%h/.config/afakt/worker.env
-Restart=on-failure
+Restart=always
 RestartSec=10s
 StandardOutput=journal
 StandardError=journal
@@ -17,8 +16,6 @@ SyslogIdentifier=afakt-worker
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
-StateDirectory=afakt
-RuntimeDirectory=afakt
 
 [Install]
 WantedBy=default.target
