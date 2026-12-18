@@ -1,18 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { luminance } from './luminance.mjs'
 import * as radix from '@radix-ui/colors'
 
 const { base, role, semantic } = JSON.parse(readFileSync(new URL('./tokens.json', import.meta.url)))
 const source = { ...base, role, ...semantic, color: { ...base.color, ...semantic.color } }
-function luminance(hex) {
-  assert.match(hex, /^#[\da-f]{6}$/i)
-  const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
-    const c = parseInt(pair, 16) / 255
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
 const exported = JSON.parse(readFileSync(new URL('./values.json', import.meta.url)))
 const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
 const surfaces = Object.keys(semantic.color.surface)
