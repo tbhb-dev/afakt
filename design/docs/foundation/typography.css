@@ -58,7 +58,7 @@
   background: var(--afakt-color-surface-level-1);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
   padding: var(--afakt-space-16);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
 }
 .type-sheet a { color: inherit; }
 .type-sheet pre { overflow: auto; }
@@ -88,7 +88,7 @@
   margin: var(--afakt-space-4) 0 var(--afakt-space-12);
   padding: var(--afakt-space-8);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
   background: var(--afakt-color-surface-canvas);
   color: inherit;
   font: inherit;

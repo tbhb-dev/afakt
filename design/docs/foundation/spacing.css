@@ -29,7 +29,7 @@
   color: inherit;
   background: var(--afakt-color-surface-level-1);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
   padding: calc(var(--block) - var(--afakt-stroke-rule-width)) var(--inline);
   min-height: var(--height);
 }

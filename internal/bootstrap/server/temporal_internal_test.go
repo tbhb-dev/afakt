@@ -10,6 +10,7 @@ import (
 
 	"go.temporal.io/sdk/client"
 
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/workflow"
 )
 
@@ -19,14 +20,18 @@ func TestHelloWorkflow(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	srv := startTemporal()
-	defer srv.Stop()
+	var addresses config.Addresses
+
+	srv, err := startTemporal(ctx, addresses)
+	requireOK(t, err)
+
+	defer srv.stop()
 
 	var opts client.StartWorkflowOptions
 
 	opts.TaskQueue = helloQueue
 
-	temporalClient := srv.GetDefaultClient()
+	temporalClient := srv.conn
 	if temporalClient == nil {
 		t.Error("Temporal returned a nil client")
 

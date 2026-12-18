@@ -22,6 +22,7 @@ go_binary(
         "//conditions:default": "on",
     }),
     visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
 genrule(

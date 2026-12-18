@@ -13,6 +13,7 @@ go_binary(
     embed = [":afakt_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
     pure = "on",
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
 go_test(
@@ -28,6 +29,7 @@ go_test(
         "//internal/bootstrap/cli",
         "//internal/bootstrap/server",
         "//internal/bootstrap/worker",
+        "//internal/config",
     ],
 )
 

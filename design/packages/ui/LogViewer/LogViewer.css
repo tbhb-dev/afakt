@@ -2,7 +2,7 @@
   margin: var(--afakt-space-16);
   padding: var(--afakt-space-12);
   background: var(--afakt-color-surface-level-1);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
   color: var(--afakt-color-fg-default);
   font: var(--afakt-text-body-medium);
   container-type: inline-size;
@@ -33,7 +33,7 @@
   font: var(--afakt-text-code-small);
   font-variant-numeric: tabular-nums;
 }
-.lv :is(input, button, .lv-view):focus-visible {
+.lv-row button:focus-visible {
   outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
   outline-offset: var(--afakt-stroke-focus-inset-offset);
 }

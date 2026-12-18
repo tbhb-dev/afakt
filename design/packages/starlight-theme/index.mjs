@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import { light, dark } from "@afakt/tokens/values"
+import expressiveCode from "./code.mjs"
+
+// Composite typography tokens expose individual fields in the resolved values.
+function typography(values) {
+  const text = name => values["docs.text." + name]
+  const headings = ["h1", "h2", "h3", "h4", "h5"]
+  const sizes = suffix => headings.map(name =>
+    `--sl-text-${name}: ${text(name + suffix).fontSize};`).join("\n")
+  const fonts = suffix => headings.map(name =>
+    `main ${name} { font: var(--afakt-docs-text-${name}${suffix}); }`).join("\n")
+  return `:root {
+    --sl-font-system: ${text("body").fontFamily};
+    --sl-font-system-mono: ${text("code").fontFamily};
+    --sl-font: ${text("body").fontFamily};
+    --sl-font-mono: ${text("code").fontFamily};
+    --sl-text-2xs: ${text("code-small").fontSize};
+    --sl-text-xs: ${text("body-small").fontSize};
+    --sl-text-sm: ${text("body-small").fontSize};
+    --sl-text-base: ${text("body").fontSize};
+    --sl-text-body: ${text("body").fontSize};
+    --sl-text-body-sm: ${text("body-small").fontSize};
+    --sl-text-code: ${text("code").fontSize};
+    --sl-text-code-sm: ${text("code-small").fontSize};
+    --sl-line-height: ${text("body").lineHeight};
+    ${sizes("")}
+  }
+  ${fonts("")}
+  @media (min-width: ${values["docs.breakpoint.medium"]}) {
+    :root { ${sizes("-wide")} }
+    ${fonts("-wide")}
+  }
+  @media (min-width: ${values["docs.breakpoint.large"]}) {
+    :root { --sl-mobile-toc-height: 0; }
+  }`
+}
+
+// Observe before Starlight's inline ThemeProvider runs. Mutation observers
+// run at the microtask checkpoint before the browser paints.
+const sync = `(() => {
+  document.addEventListener("DOMContentLoaded", () => {
+    // Include Starlight’s platform-specific shortcut in the visible label’s accessible name.
+    const button = document.querySelector("site-search button[data-open-modal]")
+    const label = button?.querySelector("span[aria-hidden]")
+    if (!label) return
+    for (const part of button.querySelectorAll(":scope > .sl-hidden")) {
+      part.classList.replace("sl-hidden", "search-sr-only")
+    }
+    label.removeAttribute("aria-hidden")
+    button.removeAttribute("aria-label")
+  })
+  const root = document.documentElement
+  const colors = ${JSON.stringify({ light: light["docs.page.bg"], dark: dark["docs.page.bg"] })}
+  const apply = () => {
+    const mode = root.dataset.theme
+    if (!mode) return
+    root.dataset.mode = mode
+    document.querySelector('meta[name="theme-color"]').content = colors[mode]
+  }
+  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ["data-theme"] })
+  apply()
+})()`
+
+export default {
+  name: "starlight-theme",
+  hooks: {
+    "config:setup"({ config, updateConfig }) {
+      updateConfig({
+        expressiveCode,
+        customCss: [...(config.customCss ?? []), "@afakt/starlight-theme/theme.css"],
+        head: [
+          ...(config.head ?? []),
+          { tag: "meta", attrs: { name: "theme-color", content: light["docs.page.bg"] } },
+          { tag: "script", content: sync },
+          { tag: "style", content: typography(light) },
+        ],
+      })
+    },
+  },
+}

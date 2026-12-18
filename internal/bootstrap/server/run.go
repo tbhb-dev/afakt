@@ -19,6 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -36,30 +37,44 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 	defer stopLink()
 
-	return runServer(ctx, log, cfg)
-}
+	var store postgres.Store
 
-func runServer(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-	store, err := openStore(ctx)
+	if cfg.PostgresURL != "" {
+		store, err = postgres.Connect(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile)
+	} else {
+		store, err = openStore(ctx)
+	}
+
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
 	defer func() { _ = store.Close() }()
 
-	srv := startTemporal()
+	return runServer(ctx, log, cfg, store)
+}
 
-	agents := &activities.Agents{Store: store, VMProvider: nil, Leases: nil, Commands: nil}
+func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, db postgres.Store) error {
+	agents := &activities.Agents{Store: db, VMProvider: nil, Leases: nil, Commands: nil}
 
-	err = configureWorkloads(ctx, agents)
+	err := configureWorkloads(ctx, agents)
 	if err != nil {
 		return err
 	}
 
-	registerAgents(srv, agents)
-	defer srv.Stop()
+	srv, err := startTemporal(ctx, cfg.Addresses)
+	if err != nil {
+		return err
+	}
+	defer srv.stop()
 
-	bus, err := nats.Start()
+	stopAgents, err := registerAgents(srv.conn, agents)
+	if err != nil {
+		return err
+	}
+	defer stopAgents()
+
+	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile)
 	if err != nil {
 		return fmt.Errorf("start event bus: %w", err)
 	}
@@ -72,7 +87,7 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	log = log.With("service", "server", "source", cfg.Source, "registry", addr)
-	log = log.With("temporal", srv.GetFrontendHostPort(), "namespace", srv.GetDefaultNamespace())
+	log = log.With("temporal", srv.address, "namespace", srv.namespace)
 
 	echoCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -80,7 +95,7 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	go func() {
 		defer close(done)
 
-		runEcho(echoCtx, log, srv)
+		runEcho(echoCtx, log, srv.conn)
 	}()
 
 	defer func() {

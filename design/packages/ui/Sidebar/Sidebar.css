@@ -3,7 +3,7 @@
   align-items: flex-start;
 }
 .factory-shell nav {
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
   width: var(--afakt-layout-width-navigation);
   max-height: var(--afakt-layout-height-navigation);
   overflow: auto;

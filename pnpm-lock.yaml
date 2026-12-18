@@ -160,6 +160,12 @@ importers:
 
   design/packages/starlight-links: {}
 
+  design/packages/starlight-theme:
+    dependencies:
+      '@afakt/tokens':
+        specifier: workspace:*
+        version: link:../tokens
+
   design/packages/tokens:
     dependencies:
       '@ibm/plex-mono':
@@ -234,6 +240,9 @@ importers:
       '@afakt/starlight-links':
         specifier: workspace:*
         version: link:../design/packages/starlight-links
+      '@afakt/starlight-theme':
+        specifier: workspace:*
+        version: link:../design/packages/starlight-theme
       '@afakt/tokens':
         specifier: workspace:*
         version: link:../design/packages/tokens

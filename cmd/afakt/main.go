@@ -14,7 +14,15 @@ import (
 	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 )
 
+var version = "dev"
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		_, _ = os.Stdout.WriteString(version + "\n")
+
+		return
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := cli.Run(ctx, os.Args[1:], os.Stdout, os.Stderr, os.LookupEnv, server.Run, worker.Run)
 
