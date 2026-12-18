@@ -4,10 +4,13 @@
 import starlight from "@astrojs/starlight"
 import frontmatter from "@afakt/starlight-frontmatter"
 import diagrams from "@afakt/starlight-d2"
+import lightbox from "@afakt/starlight-lightbox"
 import links from "@afakt/starlight-links"
 import { parse } from "yaml"
 
 export default {
+  // Keep Starlight’s shared stylesheet linked on every built page.
+  vite: { build: { cssCodeSplit: false } },
   integrations: [starlight({
     title: "afakt",
     sidebar: [
@@ -19,6 +22,6 @@ export default {
         ],
       },
     ],
-    plugins: [frontmatter, links(parse), diagrams],
+    plugins: [frontmatter, links(parse), diagrams, lightbox],
   })],
 }

@@ -5,6 +5,7 @@ import { posix } from 'node:path'
 const allowed = {
   'starlight-d2': [],
   'starlight-frontmatter': [],
+  'starlight-lightbox': [],
   'starlight-links': [],
   tokens: [],
   ui: ['tokens'],

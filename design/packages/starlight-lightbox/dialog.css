@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+.sl-markdown-content [aria-haspopup="dialog"] {
+  cursor: zoom-in;
+}
+
+html:has(.afakt-lightbox[open]) {
+  overflow: hidden;
+}
+
+dialog.afakt-lightbox {
+  margin: auto;
+  width: 96vw;
+  height: 96dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0.5rem;
+  border: 1px solid var(--sl-color-gray-3);
+  background: var(--sl-color-bg);
+  color: var(--sl-color-text);
+}
+
+.afakt-lightbox[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.afakt-lightbox::backdrop {
+  background: var(--sl-color-bg);
+  opacity: 0.8;
+}
+
+.afakt-lightbox header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.afakt-lightbox button {
+  background: var(--sl-color-bg-nav);
+  color: var(--sl-color-white);
+  border: 1px solid var(--sl-color-gray-3);
+  border-radius: 0.3rem;
+  padding: 0.5rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.afakt-lightbox div {
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.afakt-lightbox img {
+  display: block;
+  max-width: none;
+  height: auto;
+  cursor: grab;
+}
+
+.afakt-lightbox p {
+  text-align: center;
+  max-height: 20dvh;
+  overflow: auto;
+}

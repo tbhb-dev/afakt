@@ -78,3 +78,23 @@ js_test(
     ],
     entry_point = "diagrams.test.mjs",
 )
+
+js_test(
+    name = "lightbox_test",
+    size = "large",
+    chdir = "docs",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        "@afakt_rules_playwright//:browsers_path",
+        "@afakt_rules_playwright//:chromium",
+    ],
+    entry_point = "lightbox.test.mjs",
+    env = {
+        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+    },
+    patch_node_fs = False,
+)

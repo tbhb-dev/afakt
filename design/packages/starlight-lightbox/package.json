@@ -1,0 +1,12 @@
+{
+  "name": "@afakt/starlight-lightbox",
+  "private": true,
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.mjs",
+    "./dialog.css": "./dialog.css"
+  },
+  "dependencies": {
+    "parse5": "8.1.1"
+  }
+}
