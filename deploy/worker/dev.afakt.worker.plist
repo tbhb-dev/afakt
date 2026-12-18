@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.afakt.worker</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-ec</string>
+        <string>while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in AFAKT_*=*) export "$line" ;; esac
+done &lt; "$HOME/.config/afakt/worker.env"
+exec "$HOME/.local/bin/afakt" worker</string>
+    </array>
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Logs/afakt/worker.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Logs/afakt/worker.err.log</string>
+</dict>
+</plist>
