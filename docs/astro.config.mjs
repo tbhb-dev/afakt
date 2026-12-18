@@ -14,6 +14,7 @@ export default {
   vite: { build: { cssCodeSplit: false } },
   integrations: [starlight({
     title: "afakt",
+    customCss: ["@afakt/tokens/tokens.css"],
     sidebar: [
       {
         label: "Contributing",

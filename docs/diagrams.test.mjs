@@ -3,7 +3,16 @@
 
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { renderPlan } from "@afakt/starlight-d2"
+import { light, dark } from "@afakt/tokens/values"
 import { parse } from "parse5"
+
+const palettes = { light, dark }
+const hash = values => renderPlan("v1", "a -> b", [], values).hash
+for (const [mode, values] of Object.entries(palettes)) {
+  const changed = { ...values, "docs.diagram.n1": values["docs.diagram.b6"] }
+  assert.notEqual(hash({ ...palettes, [mode]: changed }), hash(palettes))
+}
 
 const root = "docs/dist"
 const page = root + "/contributing/architecture/06-runtime-view/index.html"
@@ -29,7 +38,14 @@ function check(node) {
       const key = "data-" + theme
       assert.ok(svg[key].includes("-" + theme + "."))
       assert.ok(png[key].includes("-" + theme + "."))
-      assert.match(readFileSync(root + svg[key], "utf8"), /<svg .*data-d2-version=/)
+      const diagram = readFileSync(root + svg[key], "utf8")
+      assert.match(diagram, /<svg .*data-d2-version=/)
+      const slots = new Set()
+      for (const [, slot, color] of diagram.matchAll(/\.(?:fill|stroke)-([A-Z]+\d+)\{(?:fill|stroke):([^}]+)}/g)) {
+        assert.equal(color, palettes[theme]["docs.diagram." + slot.toLowerCase()], theme + " " + slot)
+        slots.add(slot)
+      }
+      for (const slot of ["N1", "N7", "B1", "B6"]) assert.ok(slots.has(slot), slot)
       assert.equal(readFileSync(root + png[key]).subarray(0, 8).toString("hex"), "89504e470d0a1a0a")
     }
   }
