@@ -1,0 +1,652 @@
+{
+  "added": [
+    "agentsMobileDiff.addedForeground",
+    "chat.linesAddedForeground",
+    "editorGutter.addedBackground",
+    "editorMinimap.inlineChatInserted",
+    "editorOverviewRuler.addedForeground",
+    "editorOverviewRuler.inlineChatInserted",
+    "gitDecoration.addedResourceForeground",
+    "scmGraph.historyItemHoverAdditionsForeground"
+  ],
+  "ansi.Black": [
+    "terminal.ansiBlack"
+  ],
+  "ansi.Blue": [
+    "terminal.ansiBlue"
+  ],
+  "ansi.BrightBlack": [
+    "terminal.ansiBrightBlack"
+  ],
+  "ansi.BrightBlue": [
+    "terminal.ansiBrightBlue"
+  ],
+  "ansi.BrightCyan": [
+    "terminal.ansiBrightCyan"
+  ],
+  "ansi.BrightGreen": [
+    "terminal.ansiBrightGreen"
+  ],
+  "ansi.BrightMagenta": [
+    "terminal.ansiBrightMagenta"
+  ],
+  "ansi.BrightRed": [
+    "terminal.ansiBrightRed"
+  ],
+  "ansi.BrightWhite": [
+    "terminal.ansiBrightWhite"
+  ],
+  "ansi.BrightYellow": [
+    "terminal.ansiBrightYellow"
+  ],
+  "ansi.Cyan": [
+    "terminal.ansiCyan"
+  ],
+  "ansi.Green": [
+    "terminal.ansiGreen"
+  ],
+  "ansi.Magenta": [
+    "terminal.ansiMagenta"
+  ],
+  "ansi.Red": [
+    "terminal.ansiRed"
+  ],
+  "ansi.White": [
+    "terminal.ansiWhite"
+  ],
+  "ansi.Yellow": [
+    "terminal.ansiYellow"
+  ],
+  "badge": [
+    "activityBarBadge.background",
+    "badge.background",
+    "profileBadge.background"
+  ],
+  "badge-text": [
+    "activityBarBadge.foreground",
+    "badge.foreground",
+    "profileBadge.foreground"
+  ],
+  "border": [
+    "agentFeedbackEditorWidget.border",
+    "agentSessionSelectedBadge.border",
+    "agentSessionSelectedUnfocusedBadge.border",
+    "agentsActivityBar.border",
+    "agentsBottomPanel.border",
+    "agentsCIBanner.border",
+    "agentsCard.border",
+    "agentsPanel.border",
+    "chat.requestBorder",
+    "chat.requestCodeBorder",
+    "chat.sessionStateIndicator.needsInputBorder",
+    "commandCenter.activeBorder",
+    "commandCenter.border",
+    "commandCenter.inactiveBorder",
+    "debugExceptionWidget.border",
+    "diffEditor.move.border",
+    "diffEditor.moveActive.border",
+    "editor.compositionBorder",
+    "editor.lineHighlightBorder",
+    "editor.snippetFinalTabstopHighlightBorder",
+    "editorBracketMatch.border",
+    "editorGroup.border",
+    "editorOverviewRuler.border",
+    "inlineEdit.tabWillAcceptModifiedBorder",
+    "inlineEdit.tabWillAcceptOriginalBorder",
+    "interactive.activeCodeBorder",
+    "interactive.inactiveCodeBorder",
+    "keybindingLabel.border",
+    "keybindingLabel.bottomBorder",
+    "listFilterWidget.noMatchesOutline",
+    "listFilterWidget.outline",
+    "mergeEditor.conflict.handledFocused.border",
+    "mergeEditor.conflict.handledUnfocused.border",
+    "mergeEditor.conflict.unhandledFocused.border",
+    "mergeEditor.conflict.unhandledUnfocused.border",
+    "multiDiffEditor.border",
+    "notebook.cellBorderColor",
+    "panel.border",
+    "panelInput.border",
+    "pickerGroup.border",
+    "radio.inactiveBorder",
+    "surface.border",
+    "tab.activeModifiedBorder",
+    "tab.border",
+    "tab.inactiveModifiedBorder",
+    "tab.unfocusedActiveBorder",
+    "tab.unfocusedActiveBorderTop",
+    "tab.unfocusedActiveModifiedBorder",
+    "tab.unfocusedHoverBorder",
+    "tab.unfocusedInactiveModifiedBorder",
+    "testing.coveredBorder",
+    "testing.message.error.badgeBorder",
+    "testing.peekBorder",
+    "testing.uncoveredBorder",
+    "textBlockQuote.border",
+    "tree.tableColumnsBorder",
+    "welcomePage.tileBorder"
+  ],
+  "button.primary.bg": [
+    "button.background"
+  ],
+  "button.primary.bg-hover": [
+    "button.hoverBackground"
+  ],
+  "button.primary.border": [
+    "button.border"
+  ],
+  "button.primary.fg": [
+    "button.foreground"
+  ],
+  "button.secondary.bg": [
+    "button.secondaryBackground"
+  ],
+  "button.secondary.bg-hover": [
+    "button.secondaryHoverBackground"
+  ],
+  "button.secondary.border": [
+    "button.secondaryBorder"
+  ],
+  "button.secondary.fg": [
+    "button.secondaryForeground"
+  ],
+  "canvas": [
+    "editor.background"
+  ],
+  "delete": [
+    "diffEditor.removedLineBackground",
+    "inlineChatDiff.removed",
+    "inlineEdit.originalBackground",
+    "inlineEdit.originalChangedLineBackground"
+  ],
+  "delete-word": [
+    "diffEditor.removedTextBackground",
+    "inlineEdit.originalChangedTextBackground"
+  ],
+  "diagnostic.error": [
+    "activityErrorBadge.foreground",
+    "editorError.foreground",
+    "editorMarkerNavigationError.background",
+    "editorOverviewRuler.errorForeground",
+    "errorForeground",
+    "inputValidation.errorBorder",
+    "list.errorForeground",
+    "minimap.errorHighlight",
+    "statusBarItem.errorForeground",
+    "terminalCommandDecoration.errorBackground"
+  ],
+  "diagnostic.hint": [
+    "editorHint.foreground"
+  ],
+  "diagnostic.info": [
+    "editorInfo.foreground",
+    "editorMarkerNavigationInfo.background",
+    "inputValidation.infoBorder",
+    "testing.message.info.decorationForeground"
+  ],
+  "diagnostic.warning": [
+    "activityWarningBadge.foreground",
+    "editorMarkerNavigationWarning.background",
+    "editorWarning.foreground",
+    "inputValidation.warningBorder",
+    "list.warningForeground",
+    "statusBarItem.warningForeground"
+  ],
+  "disabled": [
+    "disabledForeground"
+  ],
+  "focus": [
+    "focusBorder"
+  ],
+  "highlight": [
+    "chat.findMatchBackground",
+    "editor.findMatchBackground",
+    "editor.findMatchHighlightBackground",
+    "editor.findRangeHighlightBackground",
+    "editor.wordHighlightBackground",
+    "editor.wordHighlightStrongBackground",
+    "peekViewEditor.matchHighlightBackground",
+    "peekViewResult.matchHighlightBackground",
+    "searchEditor.findMatchBackground",
+    "terminal.findMatchBackground"
+  ],
+  "highlight-border": [
+    "searchEditor.findMatchBorder",
+    "simpleFindWidget.sashBorder"
+  ],
+  "hover": [
+    "agentsCIBanner.buttonHoverBackground",
+    "chat.avatarBackground",
+    "chat.requestBackground",
+    "chat.requestBubbleBackground",
+    "chat.requestBubbleHoverBackground",
+    "chat.slashCommandBackground",
+    "chat.statusBackground",
+    "commandCenter.activeBackground",
+    "commandCenter.background",
+    "commandCenter.debuggingBackground",
+    "editor.focusedStackFrameHighlightBackground",
+    "editor.hoverHighlightBackground",
+    "editor.rangeHighlightBackground",
+    "editor.snippetTabstopHighlightBackground",
+    "editor.stackFrameHighlightBackground",
+    "editorInlayHint.background",
+    "editorStickyScrollHover.background",
+    "inlineEdit.gutterIndicator.background",
+    "inlineEdit.gutterIndicator.primaryBackground",
+    "inlineEdit.gutterIndicator.successfulBackground",
+    "inputOption.hoverBackground",
+    "keybindingLabel.background",
+    "list.hoverBackground",
+    "modernEditorTab.activeHoverActionBackground",
+    "modernEditorTab.hoverActionBackground",
+    "notebook.cellHoverBackground",
+    "notebook.cellStatusBarItemHoverBackground",
+    "notebook.symbolHighlightBackground",
+    "settings.rowHoverBackground",
+    "statusBarItem.compactHoverBackground",
+    "statusBarItem.hoverBackground",
+    "tab.unfocusedHoverBackground",
+    "terminal.hoverHighlightBackground",
+    "terminalStickyScrollHover.background",
+    "textBlockQuote.background",
+    "textCodeBlock.background",
+    "textPreformat.background",
+    "toolbar.hoverBackground"
+  ],
+  "input.bg": [
+    "input.background"
+  ],
+  "input.border": [
+    "input.border"
+  ],
+  "input.fg": [
+    "input.foreground"
+  ],
+  "input.placeholder": [
+    "input.placeholderForeground"
+  ],
+  "insert": [
+    "diffEditor.insertedLineBackground",
+    "inlineChatDiff.inserted",
+    "inlineEdit.modifiedBackground",
+    "inlineEdit.modifiedChangedLineBackground"
+  ],
+  "insert-word": [
+    "diffEditor.insertedTextBackground",
+    "inlineEdit.modifiedChangedTextBackground"
+  ],
+  "merge.common": [
+    "merge.commonContentBackground",
+    "merge.commonHeaderBackground",
+    "mergeEditor.conflictingLines.background"
+  ],
+  "merge.current": [
+    "merge.currentContentBackground",
+    "merge.currentHeaderBackground",
+    "mergeEditor.change.background",
+    "mergeEditor.change.word.background",
+    "mergeEditor.conflict.input1.background"
+  ],
+  "merge.incoming": [
+    "merge.incomingContentBackground",
+    "merge.incomingHeaderBackground",
+    "mergeEditor.changeBase.background",
+    "mergeEditor.changeBase.word.background",
+    "mergeEditor.conflict.input2.background"
+  ],
+  "minimap.mark": [
+    "minimap.chatEditHighlight"
+  ],
+  "modified": [
+    "editorGutter.modifiedBackground",
+    "editorOverviewRuler.modifiedForeground",
+    "gitDecoration.modifiedResourceForeground",
+    "gitDecoration.stageModifiedResourceForeground",
+    "settings.modifiedItemIndicator"
+  ],
+  "muted": [
+    "activityBar.inactiveForeground",
+    "activityBarTop.inactiveForeground",
+    "descriptionForeground",
+    "editorActiveLineNumber.foreground",
+    "editorCodeLens.foreground",
+    "editorGhostText.foreground",
+    "editorLineNumber.foreground",
+    "gitDecoration.ignoredResourceForeground",
+    "gitDecoration.untrackedResourceForeground",
+    "inactiveSessionView.foreground",
+    "list.deemphasizedForeground",
+    "panelTitle.inactiveForeground",
+    "peekViewTitleDescription.foreground",
+    "tab.inactiveForeground",
+    "tab.unfocusedInactiveForeground",
+    "titleBar.inactiveForeground",
+    "tree.inactiveIndentGuidesStroke"
+  ],
+  "overlay": [
+    "dropdown.background",
+    "editorWidget.background",
+    "menu.background"
+  ],
+  "overlay-border": [
+    "dropdown.border",
+    "editorWidget.border",
+    "menu.border"
+  ],
+  "overview.mark": [
+    "editorOverviewRuler.bracketMatchForeground",
+    "editorOverviewRuler.commonContentForeground",
+    "editorOverviewRuler.currentContentForeground",
+    "editorOverviewRuler.findMatchForeground",
+    "editorOverviewRuler.incomingContentForeground",
+    "editorOverviewRuler.rangeHighlightForeground",
+    "editorOverviewRuler.selectionHighlightForeground",
+    "editorOverviewRuler.wordHighlightForeground",
+    "editorOverviewRuler.wordHighlightStrongForeground",
+    "mergeEditor.conflict.handled.minimapOverViewRuler",
+    "mergeEditor.conflict.unhandled.minimapOverViewRuler"
+  ],
+  "panel": [
+    "activeSessionView.background",
+    "activityBar.background",
+    "activityErrorBadge.background",
+    "activityWarningBadge.background",
+    "agentStatusIndicator.background",
+    "agentsActivityBar.background",
+    "agentsCIBanner.buttonBackground",
+    "agentsNewSessionButton.background",
+    "agentsUpdateButton.downloadedBackground",
+    "agentsUpdateButton.downloadingBackground",
+    "agentsVoice.speakingBackground",
+    "debugExceptionWidget.background",
+    "debugToolBar.background",
+    "debugView.exceptionLabelBackground",
+    "debugView.stateLabelBackground",
+    "diffEditor.unchangedCodeBackground",
+    "diffEditor.unchangedRegionBackground",
+    "editor.foldBackground",
+    "editor.inlineValuesBackground",
+    "editor.linkedEditingBackground",
+    "editorBracketMatch.background",
+    "editorCommentsWidget.rangeActiveBackground",
+    "editorCommentsWidget.rangeBackground",
+    "editorGroup.dropBackground",
+    "editorGroupHeader.tabsBackground",
+    "editorGutter.itemBackground",
+    "editorMarkerNavigationError.headerBackground",
+    "editorMarkerNavigationInfo.headerBackground",
+    "editorMarkerNavigationWarning.headerBackground",
+    "inactiveSessionView.background",
+    "inputValidation.errorBackground",
+    "inputValidation.infoBackground",
+    "inputValidation.warningBackground",
+    "list.dropBackground",
+    "menu.separatorBackground",
+    "modernEditorTab.activeActionBackground",
+    "modernEditorTab.inactiveBackground",
+    "modernEditorTab.selectedActionBackground",
+    "multiDiffEditor.headerBackground",
+    "panel.background",
+    "panelSectionHeader.background",
+    "peekViewEditor.background",
+    "peekViewResult.background",
+    "peekViewTitle.background",
+    "quickInputTitle.background",
+    "scmGraph.historyItemHoverDefaultLabelBackground",
+    "settings.focusedRowBackground",
+    "sideBar.background",
+    "sideBarSectionHeader.background",
+    "statusBar.background",
+    "statusBar.debuggingBackground",
+    "statusBar.noFolderBackground",
+    "statusBarItem.activeBackground",
+    "statusBarItem.errorBackground",
+    "statusBarItem.offlineBackground",
+    "statusBarItem.prominentBackground",
+    "statusBarItem.remoteBackground",
+    "statusBarItem.warningBackground",
+    "tab.inactiveBackground",
+    "testing.coveredGutterBackground",
+    "testing.coveredMinimapBackground",
+    "testing.messagePeekHeaderBackground",
+    "testing.peekHeaderBackground",
+    "testing.uncoveredBranchBackground",
+    "testing.uncoveredGutterBackground",
+    "testing.uncoveredMinimapBackground",
+    "titleBar.activeBackground",
+    "titleBar.inactiveBackground",
+    "tree.tableOddRowsBackground",
+    "walkThrough.embeddedEditorBackground"
+  ],
+  "removed": [
+    "agentsMobileDiff.deletedForeground",
+    "chat.linesRemovedForeground",
+    "editorGutter.deletedBackground",
+    "editorOverviewRuler.deletedForeground",
+    "editorOverviewRuler.inlineChatRemoved",
+    "gitDecoration.deletedResourceForeground",
+    "gitDecoration.stageDeletedResourceForeground",
+    "scmGraph.historyItemHoverDeletionsForeground"
+  ],
+  "scrollbar.active": [
+    "minimapSlider.activeBackground",
+    "scrollbarSlider.activeBackground"
+  ],
+  "scrollbar.hover": [
+    "minimapSlider.hoverBackground",
+    "scrollbarSlider.hoverBackground"
+  ],
+  "scrollbar.normal": [
+    "minimapSlider.background",
+    "scrollbarSlider.background"
+  ],
+  "selected": [
+    "inputOption.activeBackground",
+    "list.activeSelectionBackground",
+    "list.inactiveSelectionBackground",
+    "peekViewResult.selectionBackground"
+  ],
+  "selection": [
+    "editor.inactiveSelectionBackground",
+    "editor.selectionBackground",
+    "terminal.inactiveSelectionBackground"
+  ],
+  "selection-border": [
+    "inputOption.activeBorder",
+    "list.focusAndSelectionOutline"
+  ],
+  "shadow": [
+    "diffEditor.unchangedRegionShadow",
+    "editorBracketPairGuide.activeBackground1",
+    "editorBracketPairGuide.activeBackground2",
+    "editorBracketPairGuide.activeBackground3",
+    "editorBracketPairGuide.activeBackground4",
+    "editorBracketPairGuide.activeBackground5",
+    "editorBracketPairGuide.activeBackground6",
+    "editorBracketPairGuide.background1",
+    "editorBracketPairGuide.background2",
+    "editorBracketPairGuide.background3",
+    "editorBracketPairGuide.background4",
+    "editorBracketPairGuide.background5",
+    "editorBracketPairGuide.background6",
+    "editorIndentGuide.activeBackground2",
+    "editorIndentGuide.activeBackground3",
+    "editorIndentGuide.activeBackground4",
+    "editorIndentGuide.activeBackground5",
+    "editorIndentGuide.activeBackground6",
+    "editorIndentGuide.background2",
+    "editorIndentGuide.background3",
+    "editorIndentGuide.background4",
+    "editorIndentGuide.background5",
+    "editorIndentGuide.background6",
+    "scrollbar.shadow",
+    "widget.shadow"
+  ],
+  "terminal": [
+    "terminal.background"
+  ],
+  "test.failed": [
+    "testing.iconErrored",
+    "testing.iconErrored.retired",
+    "testing.iconFailed",
+    "testing.iconFailed.retired"
+  ],
+  "test.passed": [
+    "testing.iconPassed",
+    "testing.iconPassed.retired"
+  ],
+  "test.skipped": [
+    "testing.iconSkipped",
+    "testing.iconSkipped.retired"
+  ],
+  "text": [
+    "activeSessionView.foreground",
+    "activityBar.foreground",
+    "activityBarTop.foreground",
+    "agentSessionNeedsInput.foreground",
+    "agentSessionReadIndicator.foreground",
+    "agentsCIBanner.buttonForeground",
+    "agentsCIBanner.iconForeground",
+    "agentsWindowGraphic.orange",
+    "breadcrumb.foreground",
+    "button.separator",
+    "chart.axis",
+    "chart.guide",
+    "chart.line",
+    "charts.blue",
+    "charts.green",
+    "charts.lines",
+    "charts.orange",
+    "charts.purple",
+    "charts.red",
+    "charts.yellow",
+    "chat.checkpointSeparator",
+    "chat.dictationActiveMicGlow",
+    "chat.editedFileForeground",
+    "chat.fusionBadgeGradientEnd",
+    "chat.fusionBadgeGradientStart",
+    "chat.mcpCompatibilityWarningForeground",
+    "chat.slashCommandForeground",
+    "chat.thinkingShimmer",
+    "chat.workingProgressInsidersIconForeground",
+    "chat.workingProgressStableIconForeground",
+    "debugIcon.breakpointCurrentStackframeForeground",
+    "debugIcon.breakpointDisabledForeground",
+    "debugIcon.breakpointForeground",
+    "debugIcon.breakpointStackframeForeground",
+    "debugIcon.breakpointUnverifiedForeground",
+    "debugIcon.continueForeground",
+    "debugIcon.disconnectForeground",
+    "debugIcon.pauseForeground",
+    "debugIcon.restartForeground",
+    "debugIcon.startForeground",
+    "debugIcon.stepBackForeground",
+    "debugIcon.stepIntoForeground",
+    "debugIcon.stepOutForeground",
+    "debugIcon.stepOverForeground",
+    "debugIcon.stopForeground",
+    "debugTokenExpression.boolean",
+    "debugTokenExpression.error",
+    "debugTokenExpression.name",
+    "debugTokenExpression.number",
+    "debugTokenExpression.string",
+    "debugTokenExpression.type",
+    "debugTokenExpression.value",
+    "debugView.exceptionLabelForeground",
+    "debugView.valueChangedHighlight",
+    "diffEditor.diagonalFill",
+    "dropdown.foreground",
+    "editor.foldPlaceholderForeground",
+    "editor.foreground",
+    "editor.inlineValuesForeground",
+    "editorBracketHighlight.foreground1",
+    "editorBracketHighlight.foreground2",
+    "editorBracketHighlight.foreground3",
+    "editorBracketHighlight.foreground4",
+    "editorBracketHighlight.foreground5",
+    "editorBracketHighlight.foreground6",
+    "editorBracketHighlight.unexpectedBracket.foreground",
+    "editorCursor.foreground",
+    "editorGutter.commentRangeForeground",
+    "editorInlayHint.foreground",
+    "editorLightBulb.foreground",
+    "editorLightBulbAutoFix.foreground",
+    "editorLink.activeForeground",
+    "editorRuler.foreground",
+    "editorSuggestWidget.focusHighlightForeground",
+    "editorSuggestWidgetStatus.foreground",
+    "editorUnnecessaryCode.opacity",
+    "editorWhitespace.foreground",
+    "extensionIcon.preReleaseForeground",
+    "extensionIcon.privateForeground",
+    "extensionIcon.sponsorForeground",
+    "extensionIcon.starForeground",
+    "foreground",
+    "gitDecoration.conflictingResourceForeground",
+    "gitDecoration.renamedResourceForeground",
+    "gitDecoration.submoduleResourceForeground",
+    "icon.foreground",
+    "inputOption.activeForeground",
+    "keybindingLabel.foreground",
+    "list.activeSelectionForeground",
+    "list.focusHighlightForeground",
+    "list.highlightForeground",
+    "list.invalidItemForeground",
+    "mcpIcon.starForeground",
+    "minimap.foregroundOpacity",
+    "modernSash.gripForeground",
+    "notebook.cellToolbarSeparator",
+    "panelTitle.activeForeground",
+    "peekViewResult.fileForeground",
+    "peekViewResult.lineForeground",
+    "peekViewResult.selectionForeground",
+    "peekViewTitleLabel.foreground",
+    "pickerGroup.foreground",
+    "ports.iconRunningProcessForeground",
+    "progressBar.background",
+    "scmGraph.foreground1",
+    "scmGraph.foreground2",
+    "scmGraph.foreground3",
+    "scmGraph.foreground4",
+    "scmGraph.foreground5",
+    "scmGraph.historyItemBaseRefColor",
+    "search.resultsInfoForeground",
+    "settings.headerForeground",
+    "settings.settingsHeaderHoverForeground",
+    "statusBar.foreground",
+    "statusBarItem.offlineForeground",
+    "statusBarItem.remoteForeground",
+    "strongForeground",
+    "symbolIcon.classForeground",
+    "symbolIcon.constructorForeground",
+    "symbolIcon.enumeratorForeground",
+    "symbolIcon.enumeratorMemberForeground",
+    "symbolIcon.eventForeground",
+    "symbolIcon.fieldForeground",
+    "symbolIcon.functionForeground",
+    "symbolIcon.interfaceForeground",
+    "symbolIcon.methodForeground",
+    "symbolIcon.variableForeground",
+    "tab.activeForeground",
+    "tab.unfocusedActiveForeground",
+    "tab.unfocusedHoverForeground",
+    "terminal.foreground",
+    "terminal.initialHintForeground",
+    "terminalCommandDecoration.defaultBackground",
+    "terminalCommandDecoration.successBackground",
+    "terminalCommandGuide.foreground",
+    "terminalOverviewRuler.cursorForeground",
+    "testing.iconQueued",
+    "testing.iconQueued.retired",
+    "testing.iconUnset",
+    "testing.iconUnset.retired",
+    "textLink.activeForeground",
+    "textLink.foreground",
+    "textPreformat.foreground",
+    "textSeparator.foreground",
+    "titleBar.activeForeground",
+    "tree.indentGuidesStroke",
+    "walkthrough.stepTitle.foreground"
+  ]
+}

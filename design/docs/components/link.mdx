@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Link/Link.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Link
+
+## Purpose
+
+Open a related destination.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Link the attempt number when another page shows its log.
+
+## Anatomy
+
+Describe the destination in the cyan underlined text.
+
+## States
+
+Keep the underline after a visit and show focus when tabbing.
+
+## Props
+
+<ArgTypes of={UI.Link} />
+
+## Keyboard and speech
+
+Tab to the link and press Enter to follow it. Give each link a name that makes sense on its own.
+
+## Phone
+
+Let long names wrap and keep adjacent targets apart.

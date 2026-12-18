@@ -59,3 +59,30 @@ test('component and pattern sections follow their layouts', () => {
     }
   }
 })
+
+test('standard components have source, stories and a page in their section', () => {
+  const sections = {
+    'Actions': ['Link'],
+    'Inputs': ['TextField', 'TextArea', 'NumberInput'],
+  }
+  const index = read('docs/components/README.mdx')
+  const exported = new Set(components('packages/ui/index.ts'))
+  for (const [section, names] of Object.entries(sections)) {
+    const entries = index.split(`## ${section}\n`)[1].split('\n## ')[0]
+    for (const name of names) {
+      const title = name[0] + name.slice(1).replace(/[A-Z]/g, ' $&').toLowerCase()
+      const slug = title.toLowerCase().replaceAll(' ', '-')
+      const base = `packages/ui/${name}/${name}`
+      assert.ok(exported.has(name), name)
+      assert.ok(read(base + '.tsx').includes(`export function ${name}(`), name)
+      const stories = read(base + '.stories.tsx')
+      assert.ok(stories.includes(`title: 'Components/${title}'`), name)
+      assert.ok(stories.includes(`component: ${name}`), name)
+      const page = read(`docs/components/${slug}.mdx`)
+      assert.ok(page.includes(`from '../../${base}.stories.tsx'`), name)
+      assert.ok(page.includes(`<ArgTypes of={UI.${name}} />`), name)
+      const linkText = name === 'Link' ? 'Link component' : title
+      assert.ok(entries.includes(`[${linkText}](./?path=/docs/components-${slug}--docs)`), name)
+    }
+  }
+})

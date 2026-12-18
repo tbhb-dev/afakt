@@ -111,6 +111,7 @@ export function Incidents({
             ) : i || active ? (
               <AlarmBadge
                 priority={(i + 1) as 1 | 2 | 3}
+                acknowledged={i === 0 ? ack : seen.includes(i)}
                 cause={cause}
                 count={['Flight controls', 'Release', 'Storage'][i]}
               />
@@ -331,6 +332,7 @@ export function Incidents({
               <AlarmBadge
                 priority={3}
                 cause="Delayed probe · Inspect at review"
+                acknowledged={i === 0}
                 count={'Relay ' + (i + 1)}
               />
             </>
