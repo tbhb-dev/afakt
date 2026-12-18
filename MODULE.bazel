@@ -330,3 +330,18 @@ go_mod_proxy.from_file(
     go_sum = "//:go.sum",
 )
 use_repo(go_mod_proxy, "go_mod_proxy")
+
+bazel_dep(name = "rules_oci", version = "2.3.5")
+bazel_dep(name = "rules_pkg", version = "1.0.1")
+
+oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
+oci.pull(
+    name = "distroless",
+    digest = "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+    image = "gcr.io/distroless/static-debian13",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64/v8",
+    ],
+)
+use_repo(oci, "distroless", "distroless_linux_amd64", "distroless_linux_arm64_v8")

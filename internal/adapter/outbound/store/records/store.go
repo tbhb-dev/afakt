@@ -70,3 +70,6 @@ func (s Store) ReadEvent(ctx context.Context, seq int64) (string, error) {
 
 	return body, nil
 }
+
+// Connected checks the live SQL pool.
+func (s Store) Connected(ctx context.Context) bool { return s.db.PingContext(ctx) == nil }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.afakt.rotate</string>
+    <key>StartInterval</key>
+    <integer>300</integer>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-ec</string>
+        <string>cd "$HOME/Library/Logs/afakt"
+before=$(stat -f %i worker.out.log worker.err.log)
+/usr/sbin/newsyslog -rs -f "$HOME/.config/afakt/newsyslog.conf"
+if [ "$before" != "$(stat -f %i worker.out.log worker.err.log)" ]; then
+    launchctl kill SIGTERM "gui/$(id -u)/dev.afakt.worker"
+fi</string>
+    </array>
+</dict>
+</plist>

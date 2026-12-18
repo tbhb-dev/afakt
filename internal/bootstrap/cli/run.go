@@ -10,6 +10,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -40,6 +45,11 @@ func Run(
 		port uint16
 	)
 
+	probe := slices.Equal(args, []string{"server", "healthcheck"})
+	if probe {
+		args = args[:1]
+	}
+
 	switch args[0] {
 	case "server":
 		run, port = server, 8080
@@ -64,9 +74,17 @@ func Run(
 		return usageError
 	}
 
+	if probe {
+		return healthcheck(ctx, cfg)
+	}
+
+	return runService(ctx, run, cfg, stderr)
+}
+
+func runService(ctx context.Context, run Runner, cfg config.Config, stderr io.Writer) int {
 	log := slog.New(slog.NewJSONHandler(stderr, nil))
 
-	err = run(ctx, log, cfg)
+	err := run(ctx, log, cfg)
 	if err != nil {
 		if errors.Is(err, config.ErrBind) {
 			_, _ = fmt.Fprintln(stderr, "error:", err)
@@ -86,4 +104,32 @@ func serverArgs(args []string) []string {
 	}
 
 	return args
+}
+
+func healthcheck(ctx context.Context, cfg config.Config) int {
+	const timeout = 4 * time.Second
+
+	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/readyz", nil)
+	if err != nil {
+		return 1
+	}
+
+	var client http.Client
+
+	client.Timeout = timeout
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return 1
+	}
+
+	_ = resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+
+	return 0
 }

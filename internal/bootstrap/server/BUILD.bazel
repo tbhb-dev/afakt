@@ -63,6 +63,7 @@ go_test(
     embed = [":server"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//internal/adapter/inbound/httpapi",
         "//internal/adapter/outbound/store/sqlite",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/config",
