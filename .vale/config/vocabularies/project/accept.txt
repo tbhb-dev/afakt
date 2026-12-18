@@ -39,7 +39,6 @@ gomutants
 govulncheck
 lego
 lightbox
-microtask
 mutmut
 npm
 oxipng

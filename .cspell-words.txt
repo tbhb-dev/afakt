@@ -381,7 +381,6 @@ meminfo
 memorystatus
 memswap
 Menlo
-microtask
 milestoned
 mkey
 mkfifo
