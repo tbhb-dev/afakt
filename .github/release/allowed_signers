@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+release@afakt ssh-ed25519 REPLACE_WITH_RELEASE_TAG_SIGNING_PUBLIC_KEY
