@@ -21,6 +21,10 @@ paths = [
   '''^\.(ruff|pytest|hypothesis|rumdl)_cache/''',
 ]
 
+[[allowlists]]
+description = "Go module sources copied by go mod vendor"
+paths = ["^vendor/"]
+
 # The Bedrock rule contains its own public detection prefix. Allow only that
 # exact regex declaration in generated policy files (including old copies
 # in history), for that rule alone.

@@ -15,6 +15,7 @@ exclude: |
     \.bazel-.*/|
     bazel-.*/|
     tmp/|
+    vendor/|
     \.mise/|
     rules/repo/baseline/(files|kinds|visibility|seed)/|
     \.worktrees/|

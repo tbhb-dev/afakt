@@ -13,6 +13,23 @@ export PREK_HOME="$TEST_TMPDIR/prek"
 git clone --quiet --local --no-checkout "$GITHUB_WORKSPACE" "$TEST_TMPDIR/repo"
 cd "$TEST_TMPDIR/repo"
 git checkout --quiet --detach "$GITHUB_SHA"
+# REUSE checks our own files. Read upstream license texts separately in
+# this checkout, including those beneath nested Bazel packages.
+if [[ -f vendor/modules.txt ]]; then
+  git ls-files -z -- ':(icase,glob)vendor/**/LICENSE*' ':(icase,glob)vendor/**/LICENCE*' \
+    ':(icase,glob)vendor/**/COPYING*' ':(exclude)vendor/*.go' >"$TEST_TMPDIR/licenses"
+  if [[ ! -s $TEST_TMPDIR/licenses ]]; then
+    echo "No vendored licenses found" >&2
+    exit 1
+  fi
+  while IFS= read -r -d '' license; do
+    if [[ -L $license ]] || ! grep -q '[^[:space:]]' "$license"; then
+      echo "Invalid vendored license: $license" >&2
+      exit 1
+    fi
+  done <"$TEST_TMPDIR/licenses"
+fi
+
 # Cog reads the local identity even for read-only verification.
 git config user.name "Commit verifier"
 git config user.email "verifier@example.invalid"
