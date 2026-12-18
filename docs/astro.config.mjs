@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 import starlight from "@astrojs/starlight"
+import breadcrumbs from "@afakt/starlight-breadcrumbs"
 import frontmatter from "@afakt/starlight-frontmatter"
 import diagrams from "@afakt/starlight-d2"
 import lightbox from "@afakt/starlight-lightbox"
@@ -30,6 +31,6 @@ export default {
         items: [{ label: "Policies", items: [{ autogenerate: { directory: "reference/policies" } }] }],
       },
     ],
-    plugins: [frontmatter, links(parse), diagrams, theme, lightbox],
+    plugins: [frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs],
   })],
 }

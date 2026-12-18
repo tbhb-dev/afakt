@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Section indexes have the sidebar label "Overview" (see docs/sidebar.test.mjs).
+function landing(entries) {
+  const index = entries.find(item => item.type === "link" && item.label === "Overview")
+  if (index) return index.href
+  for (const item of entries) {
+    const href = item.type === "link" ? item.href : landing(item.entries)
+    if (href) return href
+  }
+}
+
+function trail(entries) {
+  for (const item of entries) {
+    if (item.type === "link") {
+      if (item.isCurrent) return [{ label: item.label, href: item.href }]
+    } else {
+      const children = trail(item.entries)
+      if (children) return [{ label: item.label, href: landing(item.entries) }, ...children]
+    }
+  }
+}
+
+export function onRequest({ locals, url }) {
+  const route = locals.starlightRoute
+  const crumbs = trail(route.sidebar) ?? [{ label: route.entry.data.title, href: url.pathname }]
+  if (route.topic) {
+    const { label, href, landingPage } = route.topic
+    crumbs.unshift({ label, href: href ?? landingPage })
+  }
+  route.breadcrumbs = crumbs
+}

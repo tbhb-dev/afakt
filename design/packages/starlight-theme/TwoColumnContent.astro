@@ -6,14 +6,14 @@
 // spans both columns, so the table of contents starts level with the content.
 // PageTitle.astro empties Starlight's own title slot in the main column.
 import ContentPanel from "@astrojs/starlight/components/ContentPanel.astro"
-import Title from "@astrojs/starlight/components/PageTitle.astro"
+import Title from "./PageTitle.astro"
 
 const { toc, entry } = Astro.locals.starlightRoute
 ---
 
 {!entry.data.hero && (
   <section class="page-title-band" aria-labelledby="_top">
-    <ContentPanel><Title /></ContentPanel>
+    <ContentPanel><Title inBand /></ContentPanel>
   </section>
 )}
 <div class="lg:sl-flex page-columns">
