@@ -1,5 +1,5 @@
 .screen-notice {
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;

@@ -4,7 +4,7 @@
   background: var(--afakt-color-surface-level-1);
   color: var(--afakt-color-fg-default);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
   padding: calc(var(--afakt-density-standard-block) - var(--afakt-stroke-rule-width)) var(--afakt-density-standard-inline);
 }
 .rx-control,
@@ -18,14 +18,14 @@
   gap: var(--afakt-space-8);
 }
 .rx-panel {
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
   box-shadow: var(--afakt-elevation-flat);
   z-index: var(--afakt-layer-popover);
 }
 .rx-item {
   display: block;
   padding: var(--afakt-space-4) var(--afakt-space-8);
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
   color: var(--afakt-color-fg-default);
   cursor: pointer;
 }
@@ -58,28 +58,11 @@
   background: var(--afakt-color-surface-selected);
 }
 
-.rx-input, .rx-control, .btn {
-  --corner: var(--afakt-shape-control-corner);
-}
-/* Each cut crosses the center of a square with the same side as the cut. */
-:is(.rx-panel, .designed article, .designed aside, .designed fieldset, .alarm) {
-  --corner: var(--afakt-shape-panel-corner);
-}
-:is(.rx-input, .rx-control, .btn, .rx-panel, .designed article, .designed aside, .designed fieldset, .alarm):not(:disabled, .issue-title) {
-  --rule-end: calc(50% + var(--afakt-stroke-rule-width));
-  background-image:
-    linear-gradient(to bottom right, var(--afakt-color-border-control) var(--rule-end), transparent 0),
-    linear-gradient(to top left, var(--afakt-color-border-control) var(--rule-end), transparent 0);
-  background-origin: border-box;
-  background-size: var(--corner) var(--corner);
-  background-position: left top, right bottom;
-  background-repeat: no-repeat;
-}
-
 .rx-error::before {
   content: "⚠ ";
 }
-.rx-input:is([aria-invalid=true], :user-invalid), [data-invalid] .rx-input {
+.rx-input:is([aria-invalid=true], :user-invalid):not(:focus-visible),
+[data-invalid] .rx-input:not(:focus-visible) {
   outline: var(--afakt-input-border-width-invalid) solid var(--afakt-input-border-invalid);
   outline-offset: var(--afakt-stroke-focus-inset-offset);
 }

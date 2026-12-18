@@ -8,7 +8,7 @@
   gap: var(--afakt-space-4);
 }
 .palette span {
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   height: var(--afakt-layout-width-track);
 }

@@ -5,7 +5,7 @@
   margin-bottom: var(--afakt-space-16);
 }
 .tabs button {
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
   padding: var(--afakt-space-8) var(--afakt-space-8);
   color: var(--afakt-color-fg-muted);
   border-bottom: var(--afakt-stroke-selection-width) solid transparent;

@@ -18,7 +18,7 @@
 .rx-rail div {
   flex: 1;
   background: var(--afakt-color-fg-muted);
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
 }
 .rx-viewport:is(:hover, [data-preview-hover]) {
   background: var(--afakt-color-surface-level-1);
