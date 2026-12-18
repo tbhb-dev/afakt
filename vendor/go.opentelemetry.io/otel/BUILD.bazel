@@ -1,0 +1,27 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "otel",
+    srcs = [
+        "doc.go",
+        "error_handler.go",
+        "handler.go",
+        "internal_logging.go",
+        "log.go",
+        "metric.go",
+        "propagation.go",
+        "trace.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel",
+    importpath = "go.opentelemetry.io/otel",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-logr/logr",
+        "//vendor/go.opentelemetry.io/otel/internal/global",
+        "//vendor/go.opentelemetry.io/otel/log",
+        "//vendor/go.opentelemetry.io/otel/metric",
+        "//vendor/go.opentelemetry.io/otel/propagation",
+        "//vendor/go.opentelemetry.io/otel/trace",
+    ],
+)

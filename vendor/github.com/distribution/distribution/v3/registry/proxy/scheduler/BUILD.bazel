@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "scheduler",
+    srcs = ["scheduler.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/registry/proxy/scheduler",
+    importpath = "github.com/distribution/distribution/v3/registry/proxy/scheduler",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3/internal/dcontext",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/driver",
+        "//vendor/github.com/distribution/reference",
+    ],
+)

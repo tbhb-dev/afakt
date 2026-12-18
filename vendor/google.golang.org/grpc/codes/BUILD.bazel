@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "codes",
+    srcs = [
+        "code_string.go",
+        "codes.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/codes",
+    importpath = "google.golang.org/grpc/codes",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/google.golang.org/grpc/internal"],
+)

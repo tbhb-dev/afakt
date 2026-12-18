@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgdatetime",
+    srcs = ["pgdatetime.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5/internal/pgdatetime",
+    importpath = "github.com/jackc/pgx/v5/internal/pgdatetime",
+    visibility = ["//vendor/github.com/jackc/pgx/v5:__subpackages__"],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "orderedmap",
+    srcs = ["orderedmap.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/util/orderedmap",
+    importpath = "go.uber.org/nilaway/util/orderedmap",
+    visibility = ["//visibility:public"],
+)

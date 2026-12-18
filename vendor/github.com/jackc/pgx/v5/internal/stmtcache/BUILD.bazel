@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "stmtcache",
+    srcs = [
+        "lru_cache.go",
+        "stmtcache.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5/internal/stmtcache",
+    importpath = "github.com/jackc/pgx/v5/internal/stmtcache",
+    visibility = ["//vendor/github.com/jackc/pgx/v5:__subpackages__"],
+    deps = ["//vendor/github.com/jackc/pgx/v5/pgconn"],
+)

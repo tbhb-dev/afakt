@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "lifecycle",
+    srcs = ["lifecycle.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/fx/internal/lifecycle",
+    importpath = "go.uber.org/fx/internal/lifecycle",
+    visibility = ["//vendor/go.uber.org/fx:__subpackages__"],
+    deps = [
+        "//vendor/go.uber.org/fx/fxevent",
+        "//vendor/go.uber.org/fx/internal/fxclock",
+        "//vendor/go.uber.org/fx/internal/fxreflect",
+        "//vendor/go.uber.org/multierr",
+    ],
+)

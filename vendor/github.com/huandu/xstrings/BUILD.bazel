@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "xstrings",
+    srcs = [
+        "common.go",
+        "convert.go",
+        "count.go",
+        "doc.go",
+        "format.go",
+        "manipulate.go",
+        "stringbuilder.go",
+        "stringbuilder_go110.go",
+        "translate.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/huandu/xstrings",
+    importpath = "github.com/huandu/xstrings",
+    visibility = ["//visibility:public"],
+)

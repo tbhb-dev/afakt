@@ -1,0 +1,35 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "worker_versioning",
+    srcs = [
+        "routing_info_cache.go",
+        "version_membership_cache.go",
+        "worker_versioning.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/worker_versioning",
+    importpath = "go.temporal.io/server/common/worker_versioning",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/dgryski/go-farm",
+        "//vendor/github.com/temporalio/sqlparser",
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/deployment/v1:deployment",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/api/workflow/v1:workflow",
+        "//vendor/go.temporal.io/server/api/deployment/v1:deployment",
+        "//vendor/go.temporal.io/server/api/matchingservice/v1:matchingservice",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/api/taskqueue/v1:taskqueue",
+        "//vendor/go.temporal.io/server/common/cache",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence/visibility/manager",
+        "//vendor/go.temporal.io/server/common/resource",
+        "//vendor/go.temporal.io/server/common/searchattribute/sadefs",
+        "//vendor/go.temporal.io/server/common/serviceerror",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+    ],
+)

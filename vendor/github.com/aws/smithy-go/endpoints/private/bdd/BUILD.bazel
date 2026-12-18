@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bdd",
+    srcs = ["evaluate.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/endpoints/private/bdd",
+    importpath = "github.com/aws/smithy-go/endpoints/private/bdd",
+    visibility = ["//visibility:public"],
+)

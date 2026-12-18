@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "weightedroundrobin",
+    srcs = [
+        "balancer.go",
+        "config.go",
+        "logging.go",
+        "scheduler.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/balancer/weightedroundrobin",
+    importpath = "google.golang.org/grpc/balancer/weightedroundrobin",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cncf/xds/go/xds/data/orca/v3:orca",
+        "//vendor/google.golang.org/grpc/balancer",
+        "//vendor/google.golang.org/grpc/balancer/endpointsharding",
+        "//vendor/google.golang.org/grpc/balancer/pickfirst",
+        "//vendor/google.golang.org/grpc/balancer/weightedroundrobin/internal",
+        "//vendor/google.golang.org/grpc/balancer/weightedtarget",
+        "//vendor/google.golang.org/grpc/connectivity",
+        "//vendor/google.golang.org/grpc/experimental/stats",
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpcsync",
+        "//vendor/google.golang.org/grpc/internal/serviceconfig",
+        "//vendor/google.golang.org/grpc/orca",
+        "//vendor/google.golang.org/grpc/resolver",
+        "//vendor/google.golang.org/grpc/serviceconfig",
+    ],
+)

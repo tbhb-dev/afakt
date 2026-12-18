@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "logger",
+    srcs = [
+        "log.go",
+        "syslog.go",
+        "syslog_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats-server/v2/logger",
+    importpath = "github.com/nats-io/nats-server/v2/logger",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows/svc/eventlog",
+        ],
+        "//conditions:default": [],
+    }),
+)

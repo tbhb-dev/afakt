@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "progress",
+    srcs = ["reader.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v3/internal/progress",
+    importpath = "github.com/Code-Hex/vz/v3/internal/progress",
+    visibility = ["//vendor/github.com/Code-Hex/vz/v3:__subpackages__"],
+)

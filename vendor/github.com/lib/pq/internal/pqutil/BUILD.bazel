@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pqutil",
+    srcs = [
+        "path.go",
+        "perm.go",
+        "perm_unsupported.go",
+        "pqutil.go",
+        "user_other.go",
+        "user_posix.go",
+        "user_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/lib/pq/internal/pqutil",
+    importpath = "github.com/lib/pq/internal/pqutil",
+    visibility = ["//vendor/github.com/lib/pq:__subpackages__"],
+)

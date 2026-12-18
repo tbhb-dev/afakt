@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mem",
+    srcs = [
+        "buffer_pool.go",
+        "buffer_slice.go",
+        "buffers.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/mem",
+    importpath = "google.golang.org/grpc/mem",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc/internal",
+        "//vendor/google.golang.org/grpc/internal/mem",
+    ],
+)

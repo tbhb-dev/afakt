@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sanitize",
+    srcs = ["sanitize.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5/internal/sanitize",
+    importpath = "github.com/jackc/pgx/v5/internal/sanitize",
+    visibility = ["//vendor/github.com/jackc/pgx/v5:__subpackages__"],
+    deps = ["//vendor/github.com/jackc/pgx/v5/internal/pgdatetime"],
+)

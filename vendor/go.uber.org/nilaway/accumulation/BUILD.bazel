@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "accumulation",
+    srcs = ["analyzer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/accumulation",
+    importpath = "go.uber.org/nilaway/accumulation",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/annotation",
+        "//vendor/go.uber.org/nilaway/assertion",
+        "//vendor/go.uber.org/nilaway/config",
+        "//vendor/go.uber.org/nilaway/diagnostic",
+        "//vendor/go.uber.org/nilaway/inference",
+        "//vendor/go.uber.org/nilaway/util/analysishelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

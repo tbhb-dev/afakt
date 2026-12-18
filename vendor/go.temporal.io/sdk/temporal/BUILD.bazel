@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "temporal",
+    srcs = [
+        "build_id_versioning.go",
+        "default_failure_converter.go",
+        "doc.go",
+        "error.go",
+        "plugin.go",
+        "priority.go",
+        "retry_policy.go",
+        "search_attributes.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/sdk/temporal",
+    importpath = "go.temporal.io/sdk/temporal",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/sdk/converter",
+        "//vendor/go.temporal.io/sdk/internal",
+    ],
+)

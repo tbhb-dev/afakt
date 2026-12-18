@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "retrypolicy",
+    srcs = ["retry_policy.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/retrypolicy",
+    importpath = "go.temporal.io/server/common/retrypolicy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/failure/v1:failure",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/primitives/timestamp",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+    ],
+)

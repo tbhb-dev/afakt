@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "guard",
+    srcs = ["guard.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/guard",
+    importpath = "go.uber.org/nilaway/guard",
+    visibility = ["//visibility:public"],
+)

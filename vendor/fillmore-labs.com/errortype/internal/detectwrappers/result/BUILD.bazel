@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "result",
+    srcs = [
+        "call.go",
+        "doc.go",
+        "result.go",
+        "wrappertype.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/detectwrappers/result",
+    importpath = "fillmore-labs.com/errortype/internal/detectwrappers/result",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+    deps = ["//vendor/fillmore-labs.com/errortype/internal/typeutil"],
+)

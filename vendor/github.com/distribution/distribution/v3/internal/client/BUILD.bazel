@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "client",
+    srcs = [
+        "blob_writer.go",
+        "errors.go",
+        "repository.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/internal/client",
+    importpath = "github.com/distribution/distribution/v3/internal/client",
+    visibility = ["//vendor/github.com/distribution/distribution/v3:__subpackages__"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3:distribution",
+        "//vendor/github.com/distribution/distribution/v3/internal/client/auth/challenge",
+        "//vendor/github.com/distribution/distribution/v3/internal/client/transport",
+        "//vendor/github.com/distribution/distribution/v3/registry/api/errcode",
+        "//vendor/github.com/distribution/distribution/v3/registry/api/v2:api",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/cache",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/cache/memory",
+        "//vendor/github.com/distribution/reference",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ldap",
+    srcs = ["dn.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats-server/v2/internal/ldap",
+    importpath = "github.com/nats-io/nats-server/v2/internal/ldap",
+    visibility = ["//vendor/github.com/nats-io/nats-server/v2:__subpackages__"],
+)

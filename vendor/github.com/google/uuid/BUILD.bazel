@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "uuid",
+    srcs = [
+        "dce.go",
+        "doc.go",
+        "hash.go",
+        "marshal.go",
+        "node.go",
+        "node_js.go",
+        "node_net.go",
+        "null.go",
+        "sql.go",
+        "time.go",
+        "util.go",
+        "uuid.go",
+        "version1.go",
+        "version4.go",
+        "version6.go",
+        "version7.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/google/uuid",
+    importpath = "github.com/google/uuid",
+    visibility = ["//visibility:public"],
+)

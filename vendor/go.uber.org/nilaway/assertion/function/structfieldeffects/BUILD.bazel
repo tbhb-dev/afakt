@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "structfieldeffects",
+    srcs = [
+        "analyzer.go",
+        "collector.go",
+        "effects.go",
+        "fact.go",
+        "return_contracts.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/assertion/function/structfieldeffects",
+    importpath = "go.uber.org/nilaway/assertion/function/structfieldeffects",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/annotation",
+        "//vendor/go.uber.org/nilaway/config",
+        "//vendor/go.uber.org/nilaway/util/analysishelper",
+        "//vendor/go.uber.org/nilaway/util/asthelper",
+        "//vendor/go.uber.org/nilaway/util/typeshelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+        "@org_golang_x_tools//go/types/objectpath:go_default_library",
+    ],
+)

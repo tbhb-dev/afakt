@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "testutils",
+    srcs = [
+        "certificate.go",
+        "io.go",
+        "source_root.go",
+        "tls.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/tests/testutils",
+    importpath = "go.temporal.io/server/tests/testutils",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/stretchr/testify/require"],
+)

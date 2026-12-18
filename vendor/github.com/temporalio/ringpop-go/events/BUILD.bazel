@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "events",
+    srcs = ["events.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/ringpop-go/events",
+    importpath = "github.com/temporalio/ringpop-go/events",
+    visibility = ["//visibility:public"],
+)

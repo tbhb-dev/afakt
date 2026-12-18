@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cluster",
+    srcs = [
+        "frontend_http_client.go",
+        "fx.go",
+        "metadata.go",
+        "metadata_mock.go",
+        "metadata_test_config.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/cluster",
+    importpath = "go.temporal.io/server/common/cluster",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/collection",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/goro",
+        "//vendor/go.temporal.io/server/common/headers",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/pingable",
+        "//vendor/go.uber.org/fx",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

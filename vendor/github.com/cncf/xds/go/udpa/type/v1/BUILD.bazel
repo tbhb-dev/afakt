@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "type",
+    srcs = [
+        "typed_struct.pb.go",
+        "typed_struct.pb.validate.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cncf/xds/go/udpa/type/v1",
+    importpath = "github.com/cncf/xds/go/udpa/type/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+        "//vendor/google.golang.org/protobuf/types/known/structpb",
+    ],
+)

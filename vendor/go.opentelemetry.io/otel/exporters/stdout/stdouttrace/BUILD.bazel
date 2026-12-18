@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "stdouttrace",
+    srcs = [
+        "config.go",
+        "doc.go",
+        "trace.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/stdout/stdouttrace",
+    importpath = "go.opentelemetry.io/otel/exporters/stdout/stdouttrace",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/exporters/stdout/stdouttrace/internal/counter",
+        "//vendor/go.opentelemetry.io/otel/exporters/stdout/stdouttrace/internal/observ",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace/tracetest",
+    ],
+)

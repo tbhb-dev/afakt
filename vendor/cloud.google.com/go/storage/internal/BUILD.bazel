@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "experimental.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/storage/internal",
+    importpath = "cloud.google.com/go/storage/internal",
+    visibility = ["//vendor/cloud.google.com/go/storage:__subpackages__"],
+)

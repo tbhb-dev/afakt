@@ -1,0 +1,34 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "client",
+    srcs = [
+        "aws.go",
+        "bulk_processor.go",
+        "bulk_processor_mock.go",
+        "bulk_processor_v7.go",
+        "bulk_service.go",
+        "bulk_service_v7.go",
+        "client.go",
+        "client_factory.go",
+        "client_mock.go",
+        "client_v7.go",
+        "config.go",
+        "logger.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/persistence/visibility/store/elasticsearch/client",
+    importpath = "go.temporal.io/server/common/persistence/visibility/store/elasticsearch/client",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/aws/aws-sdk-go-v2/aws",
+        "//vendor/github.com/aws/aws-sdk-go-v2/aws/signer/v4:signer",
+        "//vendor/github.com/aws/aws-sdk-go-v2/config",
+        "//vendor/github.com/aws/aws-sdk-go-v2/credentials",
+        "//vendor/github.com/olivere/elastic/v7:elastic",
+        "//vendor/github.com/olivere/elastic/v7/uritemplates",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/server/common/auth",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

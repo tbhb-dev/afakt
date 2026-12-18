@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workflow",
+    srcs = ["checker.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/sdk/contrib/tools/workflowcheck/workflow",
+    importpath = "go.temporal.io/sdk/contrib/tools/workflowcheck/workflow",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/sdk/contrib/tools/workflowcheck/determinism",
+        "//vendor/gopkg.in/yaml.v2:yaml_v2",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

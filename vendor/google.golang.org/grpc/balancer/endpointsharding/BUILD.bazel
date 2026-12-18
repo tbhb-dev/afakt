@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "endpointsharding",
+    srcs = ["endpointsharding.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/balancer/endpointsharding",
+    importpath = "google.golang.org/grpc/balancer/endpointsharding",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc/balancer",
+        "//vendor/google.golang.org/grpc/balancer/base",
+        "//vendor/google.golang.org/grpc/connectivity",
+        "//vendor/google.golang.org/grpc/resolver",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "float16",
+    srcs = ["float16.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/x448/float16",
+    importpath = "github.com/x448/float16",
+    visibility = ["//visibility:public"],
+)

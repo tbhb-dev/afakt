@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "csds",
+    srcs = ["csds.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/xds/csds",
+    importpath = "google.golang.org/grpc/xds/csds",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/service/status/v3:status",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/xds/xdsclient",
+        "//vendor/google.golang.org/grpc/status",
+    ],
+)

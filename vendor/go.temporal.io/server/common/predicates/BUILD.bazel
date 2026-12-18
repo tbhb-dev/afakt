@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "predicates",
+    srcs = [
+        "and.go",
+        "empty.go",
+        "not.go",
+        "or.go",
+        "predicates.go",
+        "universal.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/predicates",
+    importpath = "go.temporal.io/server/common/predicates",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/api/enums/v1:enums",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+    ],
+)

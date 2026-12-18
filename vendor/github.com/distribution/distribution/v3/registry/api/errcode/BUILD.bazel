@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errcode",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "register.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/registry/api/errcode",
+    importpath = "github.com/distribution/distribution/v3/registry/api/errcode",
+    visibility = ["//visibility:public"],
+)

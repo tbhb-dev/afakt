@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "btree",
+    srcs = [
+        "btree.go",
+        "btreeg.go",
+        "map.go",
+        "set.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/tidwall/btree",
+    importpath = "github.com/tidwall/btree",
+    visibility = ["//visibility:public"],
+)

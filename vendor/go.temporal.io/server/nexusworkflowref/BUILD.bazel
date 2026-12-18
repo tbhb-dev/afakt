@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "nexusworkflowref",
+    srcs = ["nexusworkflowref.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/nexusworkflowref",
+    importpath = "go.temporal.io/server/nexusworkflowref",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/api/token/v1:token",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/components/nexusoperations",
+    ],
+)

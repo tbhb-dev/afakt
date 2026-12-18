@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "circuitbreakerpool",
+    srcs = [
+        "circuit_breaker_factory.go",
+        "fx.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/circuitbreakerpool",
+    importpath = "go.temporal.io/server/service/history/circuitbreakerpool",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/common/circuitbreaker",
+        "//vendor/go.temporal.io/server/common/collection",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/service/history/configs",
+        "//vendor/go.temporal.io/server/service/history/tasks",
+        "//vendor/go.uber.org/fx",
+    ],
+)

@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "inference",
+    srcs = [
+        "api_surface.go",
+        "engine.go",
+        "explained_bool.go",
+        "inferred_map.go",
+        "inferred_value.go",
+        "primitive.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/inference",
+    importpath = "go.uber.org/nilaway/inference",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/klauspost/compress/s2",
+        "//vendor/go.uber.org/nilaway/annotation",
+        "//vendor/go.uber.org/nilaway/assertion/function/assertiontree",
+        "//vendor/go.uber.org/nilaway/util/analysishelper",
+        "//vendor/go.uber.org/nilaway/util/orderedmap",
+        "//vendor/go.uber.org/nilaway/util/tokenhelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+        "@org_golang_x_tools//go/types/objectpath:go_default_library",
+    ],
+)

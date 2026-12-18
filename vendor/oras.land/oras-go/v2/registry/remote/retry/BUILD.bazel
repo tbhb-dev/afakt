@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "retry",
+    srcs = [
+        "client.go",
+        "policy.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/oras.land/oras-go/v2/registry/remote/retry",
+    importpath = "oras.land/oras-go/v2/registry/remote/retry",
+    visibility = ["//visibility:public"],
+)

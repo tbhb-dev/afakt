@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workflowservicemock",
+    srcs = ["service_grpc.pb.mock.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/testing/mockapi/workflowservicemock/v1",
+    importpath = "go.temporal.io/server/common/testing/mockapi/workflowservicemock/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
+        "//vendor/go.uber.org/mock/gomock",
+        "//vendor/google.golang.org/grpc",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "auth",
+    srcs = ["auth.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/registry/auth",
+    importpath = "github.com/distribution/distribution/v3/registry/auth",
+    visibility = ["//visibility:public"],
+)

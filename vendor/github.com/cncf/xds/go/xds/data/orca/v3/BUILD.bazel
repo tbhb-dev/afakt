@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "orca",
+    srcs = [
+        "orca_load_report.pb.go",
+        "orca_load_report.pb.validate.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cncf/xds/go/xds/data/orca/v3",
+    importpath = "github.com/cncf/xds/go/xds/data/orca/v3",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/envoyproxy/protoc-gen-validate/validate",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

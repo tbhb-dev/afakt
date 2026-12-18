@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "merge",
+    srcs = [
+        "conflict.go",
+        "update.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/sigs.k8s.io/structured-merge-diff/v6/merge",
+    importpath = "sigs.k8s.io/structured-merge-diff/v6/merge",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/sigs.k8s.io/structured-merge-diff/v6/fieldpath",
+        "//vendor/sigs.k8s.io/structured-merge-diff/v6/typed",
+        "//vendor/sigs.k8s.io/structured-merge-diff/v6/value",
+    ],
+)

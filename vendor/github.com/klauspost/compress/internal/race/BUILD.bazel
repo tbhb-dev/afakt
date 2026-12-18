@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "race",
+    srcs = [
+        "norace.go",
+        "race.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/klauspost/compress/internal/race",
+    importpath = "github.com/klauspost/compress/internal/race",
+    visibility = ["//vendor/github.com/klauspost/compress:__subpackages__"],
+)

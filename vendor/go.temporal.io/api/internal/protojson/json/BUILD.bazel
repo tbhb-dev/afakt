@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "json",
+    srcs = [
+        "decode.go",
+        "decode_number.go",
+        "decode_string.go",
+        "decode_token.go",
+        "encode.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/internal/protojson/json",
+    importpath = "go.temporal.io/api/internal/protojson/json",
+    visibility = ["//vendor/go.temporal.io/api:__subpackages__"],
+    deps = [
+        "//vendor/go.temporal.io/api/internal/protojson/errors",
+        "//vendor/go.temporal.io/api/internal/protojson/strs",
+    ],
+)

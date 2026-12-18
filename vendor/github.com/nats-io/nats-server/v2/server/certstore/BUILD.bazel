@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "certstore",
+    srcs = [
+        "certstore.go",
+        "certstore_other.go",
+        "certstore_windows.go",
+        "errors.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats-server/v2/server/certstore",
+    importpath = "github.com/nats-io/nats-server/v2/server/certstore",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/crypto/cryptobyte",
+            "//vendor/golang.org/x/crypto/cryptobyte/asn1",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

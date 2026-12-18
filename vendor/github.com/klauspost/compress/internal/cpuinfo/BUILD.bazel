@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cpuinfo",
+    srcs = [
+        "cpuinfo.go",
+        "cpuinfo_amd64.go",
+        "cpuinfo_amd64.s",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/klauspost/compress/internal/cpuinfo",
+    importpath = "github.com/klauspost/compress/internal/cpuinfo",
+    visibility = ["//vendor/github.com/klauspost/compress:__subpackages__"],
+)

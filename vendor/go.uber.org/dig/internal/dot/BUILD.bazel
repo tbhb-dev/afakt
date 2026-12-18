@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dot",
+    srcs = ["graph.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/dig/internal/dot",
+    importpath = "go.uber.org/dig/internal/dot",
+    visibility = ["//vendor/go.uber.org/dig:__subpackages__"],
+)

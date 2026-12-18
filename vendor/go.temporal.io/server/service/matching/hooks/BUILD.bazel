@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hooks",
+    srcs = ["task_lifecycle_hooks.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/matching/hooks",
+    importpath = "go.temporal.io/server/service/matching/hooks",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/deployment/v1:deployment",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/tqid",
+    ],
+)

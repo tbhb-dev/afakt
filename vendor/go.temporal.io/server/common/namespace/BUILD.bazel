@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "namespace",
+    srcs = [
+        "archival_config_state_machine.go",
+        "const.go",
+        "mutate.go",
+        "namespace.go",
+        "registry.go",
+        "registry_mock.go",
+        "replication_resolver.go",
+        "testconstructors.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/namespace",
+    importpath = "go.temporal.io/server/common/namespace",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/namespace/v1:namespace",
+        "//vendor/go.temporal.io/api/rules/v1:rules",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/pingable",
+        "//vendor/go.temporal.io/server/common/util",
+        "//vendor/go.uber.org/mock/gomock",
+        "//vendor/golang.org/x/exp/maps",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+    ],
+)

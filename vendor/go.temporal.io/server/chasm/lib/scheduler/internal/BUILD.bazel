@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["request_id.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/chasm/lib/scheduler/internal",
+    importpath = "go.temporal.io/server/chasm/lib/scheduler/internal",
+    visibility = ["//vendor/go.temporal.io/server/chasm/lib/scheduler:__subpackages__"],
+    deps = ["//vendor/github.com/google/uuid"],
+)

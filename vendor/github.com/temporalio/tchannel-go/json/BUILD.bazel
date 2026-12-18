@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "json",
+    srcs = [
+        "call.go",
+        "context.go",
+        "handler.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/tchannel-go/json",
+    importpath = "github.com/temporalio/tchannel-go/json",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/opentracing/opentracing-go",
+        "//vendor/github.com/temporalio/tchannel-go",
+        "//vendor/golang.org/x/net/context",
+    ],
+)

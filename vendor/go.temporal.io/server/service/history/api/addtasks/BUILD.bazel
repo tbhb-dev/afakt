@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "addtasks",
+    srcs = ["api.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/api/addtasks",
+    importpath = "go.temporal.io/server/service/history/api/addtasks",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/service/history/api",
+        "//vendor/go.temporal.io/server/service/history/interfaces",
+        "//vendor/go.temporal.io/server/service/history/tasks",
+    ],
+)

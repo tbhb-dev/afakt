@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "iam",
+    srcs = ["iam.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/iam",
+    importpath = "cloud.google.com/go/iam",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cloud.google.com/go/iam/apiv1/iampb",
+        "//vendor/github.com/googleapis/gax-go/v2:gax-go",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/metadata",
+    ],
+)

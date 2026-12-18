@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "iobufpool",
+    srcs = ["iobufpool.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5/internal/iobufpool",
+    importpath = "github.com/jackc/pgx/v5/internal/iobufpool",
+    visibility = ["//vendor/github.com/jackc/pgx/v5:__subpackages__"],
+)

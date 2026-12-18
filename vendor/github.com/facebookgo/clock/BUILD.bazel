@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "clock",
+    srcs = ["clock.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/facebookgo/clock",
+    importpath = "github.com/facebookgo/clock",
+    visibility = ["//visibility:public"],
+)

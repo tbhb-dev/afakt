@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "box",
+    srcs = ["box.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/nacl/box",
+    importpath = "golang.org/x/crypto/nacl/box",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/crypto/blake2b",
+        "//vendor/golang.org/x/crypto/curve25519",
+        "//vendor/golang.org/x/crypto/nacl/secretbox",
+        "//vendor/golang.org/x/crypto/salsa20/salsa",
+    ],
+)

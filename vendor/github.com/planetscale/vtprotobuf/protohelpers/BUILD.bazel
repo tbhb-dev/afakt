@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "protohelpers",
+    srcs = ["protohelpers.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/planetscale/vtprotobuf/protohelpers",
+    importpath = "github.com/planetscale/vtprotobuf/protohelpers",
+    visibility = ["//visibility:public"],
+)

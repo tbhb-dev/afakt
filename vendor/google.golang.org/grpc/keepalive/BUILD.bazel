@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "keepalive",
+    srcs = ["keepalive.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/keepalive",
+    importpath = "google.golang.org/grpc/keepalive",
+    visibility = ["//visibility:public"],
+)

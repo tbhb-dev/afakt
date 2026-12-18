@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "credentialstype",
+    srcs = ["credentialstype.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/api/internal/credentialstype",
+    importpath = "google.golang.org/api/internal/credentialstype",
+    visibility = ["//vendor/google.golang.org/api:__subpackages__"],
+)

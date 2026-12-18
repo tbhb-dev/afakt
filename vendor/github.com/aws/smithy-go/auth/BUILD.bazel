@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "auth",
+    srcs = [
+        "auth.go",
+        "identity.go",
+        "option.go",
+        "scheme_id.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/auth",
+    importpath = "github.com/aws/smithy-go/auth",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/aws/smithy-go"],
+)

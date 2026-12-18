@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tasktoken",
+    srcs = [
+        "serializer.go",
+        "token.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/tasktoken",
+    importpath = "go.temporal.io/server/common/tasktoken",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/api/clock/v1:clock",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/api/token/v1:token",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

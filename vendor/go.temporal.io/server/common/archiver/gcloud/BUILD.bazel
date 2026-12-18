@@ -1,0 +1,37 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "gcloud",
+    srcs = [
+        "history_archiver.go",
+        "query_parser.go",
+        "query_parser_mock.go",
+        "util.go",
+        "visibility_archiver.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/archiver/gcloud",
+    importpath = "go.temporal.io/server/common/archiver/gcloud",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/dgryski/go-farm",
+        "//vendor/github.com/temporalio/sqlparser",
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/history/v1:history",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/api/workflow/v1:workflow",
+        "//vendor/go.temporal.io/server/api/archiver/v1:archiver",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/archiver",
+        "//vendor/go.temporal.io/server/common/archiver/gcloud/connector",
+        "//vendor/go.temporal.io/server/common/codec",
+        "//vendor/go.temporal.io/server/common/config",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/searchattribute",
+        "//vendor/go.temporal.io/server/common/sqlquery",
+        "//vendor/go.uber.org/mock/gomock",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

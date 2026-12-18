@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-jose",
+    srcs = [
+        "asymmetric.go",
+        "crypter.go",
+        "doc.go",
+        "encoding.go",
+        "jwe.go",
+        "jwk.go",
+        "jws.go",
+        "opaque.go",
+        "shared.go",
+        "signing.go",
+        "symmetric.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-jose/go-jose/v4",
+    importpath = "github.com/go-jose/go-jose/v4",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-jose/go-jose/v4/cipher",
+        "//vendor/github.com/go-jose/go-jose/v4/json",
+    ],
+)

@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "listqueues",
+    srcs = ["api.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/api/listqueues",
+    importpath = "go.temporal.io/server/service/history/api/listqueues",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/service/history/consts",
+    ],
+)

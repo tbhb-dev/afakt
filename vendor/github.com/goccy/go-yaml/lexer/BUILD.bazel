@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "lexer",
+    srcs = ["lexer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/goccy/go-yaml/lexer",
+    importpath = "github.com/goccy/go-yaml/lexer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/goccy/go-yaml/scanner",
+        "//vendor/github.com/goccy/go-yaml/token",
+    ],
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "driver",
+    srcs = [
+        "interface.go",
+        "pgx.go",
+        "pq.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql/driver",
+    importpath = "go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql/driver",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/jackc/pgx/v5:pgx",
+        "//vendor/github.com/jackc/pgx/v5/pgconn",
+        "//vendor/github.com/jackc/pgx/v5/stdlib",
+        "//vendor/github.com/jmoiron/sqlx",
+        "//vendor/github.com/lib/pq",
+        "//vendor/go.temporal.io/server/common/persistence/sql/sqlplugin",
+    ],
+)

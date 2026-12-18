@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "json",
+    srcs = ["json.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/util/json",
+    importpath = "k8s.io/apimachinery/pkg/util/json",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/sigs.k8s.io/json"],
+)

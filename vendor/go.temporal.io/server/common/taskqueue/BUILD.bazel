@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "taskqueue",
+    srcs = ["stats.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/taskqueue",
+    importpath = "go.temporal.io/server/common/taskqueue",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/taskqueue/v1:taskqueue",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+    ],
+)

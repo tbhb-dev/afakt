@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "softassert",
+    srcs = [
+        "serviceerror.go",
+        "softassert.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/softassert",
+    importpath = "go.temporal.io/server/common/softassert",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+    ],
+)

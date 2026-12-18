@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "yaml",
+    srcs = [
+        "fields.go",
+        "yaml.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/sigs.k8s.io/yaml",
+    importpath = "sigs.k8s.io/yaml",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.yaml.in/yaml/v2:yaml"],
+)

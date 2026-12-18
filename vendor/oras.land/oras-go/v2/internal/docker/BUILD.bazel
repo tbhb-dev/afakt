@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "docker",
+    srcs = ["mediatype.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/oras.land/oras-go/v2/internal/docker",
+    importpath = "oras.land/oras-go/v2/internal/docker",
+    visibility = ["//vendor/oras.land/oras-go/v2:__subpackages__"],
+)

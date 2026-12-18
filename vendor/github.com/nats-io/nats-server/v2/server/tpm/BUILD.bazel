@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tpm",
+    srcs = [
+        "js_ek_tpm_other.go",
+        "js_ek_tpm_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats-server/v2/server/tpm",
+    importpath = "github.com/nats-io/nats-server/v2/server/tpm",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/google/go-tpm/legacy/tpm2",
+            "//vendor/github.com/google/go-tpm/tpmutil",
+            "//vendor/github.com/nats-io/nkeys",
+        ],
+        "//conditions:default": [],
+    }),
+)

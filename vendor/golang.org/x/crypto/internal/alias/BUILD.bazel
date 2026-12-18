@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "alias",
+    srcs = [
+        "alias.go",
+        "alias_purego.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/internal/alias",
+    importpath = "golang.org/x/crypto/internal/alias",
+    visibility = ["//vendor/golang.org/x/crypto:__subpackages__"],
+)

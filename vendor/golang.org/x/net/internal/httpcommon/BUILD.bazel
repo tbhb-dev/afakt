@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "httpcommon",
+    srcs = [
+        "ascii.go",
+        "gzip.go",
+        "headermap.go",
+        "request.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/net/internal/httpcommon",
+    importpath = "golang.org/x/net/internal/httpcommon",
+    visibility = ["//vendor/golang.org/x/net:__subpackages__"],
+    deps = [
+        "//vendor/golang.org/x/net/http/httpguts",
+        "//vendor/golang.org/x/net/http2/hpack",
+    ],
+)

@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tqid",
+    srcs = [
+        "task_queue_id.go",
+        "task_queue_validator.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/tqid",
+    importpath = "go.temporal.io/server/common/tqid",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/api/taskqueue/v1:taskqueue",
+        "//vendor/go.temporal.io/server/api/taskqueue/v1:taskqueue",
+        "//vendor/go.temporal.io/server/common/enums",
+        "//vendor/go.temporal.io/server/common/primitives",
+    ],
+)

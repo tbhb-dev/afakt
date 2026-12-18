@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "encoding",
+    srcs = [
+        "encoding.go",
+        "encoding_v2.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/encoding",
+    importpath = "google.golang.org/grpc/encoding",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc/encoding/internal",
+        "//vendor/google.golang.org/grpc/internal/grpcutil",
+        "//vendor/google.golang.org/grpc/mem",
+    ],
+)

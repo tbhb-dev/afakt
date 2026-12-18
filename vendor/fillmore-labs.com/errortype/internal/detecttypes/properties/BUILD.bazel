@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "properties",
+    srcs = [
+        "errorproperty.go",
+        "errorproperty_bitmask.go",
+        "properties.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/detecttypes/properties",
+    importpath = "fillmore-labs.com/errortype/internal/detecttypes/properties",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+    deps = [
+        "//vendor/fillmore-labs.com/errortype/internal/bitmask",
+        "//vendor/fillmore-labs.com/errortype/internal/detecttypes/result",
+    ],
+)

@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "metadata",
+    srcs = [
+        "log.go",
+        "metadata.go",
+        "retry.go",
+        "retry_linux.go",
+        "syscheck.go",
+        "syscheck_linux.go",
+        "syscheck_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/compute/metadata",
+    importpath = "cloud.google.com/go/compute/metadata",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows/registry",
+        ],
+        "//conditions:default": [],
+    }),
+)

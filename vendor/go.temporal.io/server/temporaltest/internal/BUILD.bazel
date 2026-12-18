@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["lite_server.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/temporaltest/internal",
+    importpath = "go.temporal.io/server/temporaltest/internal",
+    visibility = ["//vendor/go.temporal.io/server/temporaltest:__subpackages__"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/server/common/authorization",
+        "//vendor/go.temporal.io/server/common/cluster",
+        "//vendor/go.temporal.io/server/common/config",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/persistence/sql/sqlplugin/sqlite",
+        "//vendor/go.temporal.io/server/common/testing/freeport",
+        "//vendor/go.temporal.io/server/schema/sqlite",
+        "//vendor/go.temporal.io/server/temporal",
+        "//vendor/golang.org/x/exp/maps",
+    ],
+)

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "util",
+    srcs = [
+        "trie.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/kube-openapi/pkg/util",
+    importpath = "k8s.io/kube-openapi/pkg/util",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workflowservicenexus",
+    srcs = ["service_nexus.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/workflowservice/v1/workflowservicenexus",
+    importpath = "go.temporal.io/api/workflowservice/v1/workflowservicenexus",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/nexus-rpc/sdk-go/nexus",
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
+    ],
+)

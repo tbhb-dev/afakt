@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "faultinjection",
+    srcs = [
+        "cluster_metadata_store_gen.go",
+        "data_store_factory.go",
+        "execution_store_gen.go",
+        "fault.go",
+        "fault_generator.go",
+        "metadata_store_gen.go",
+        "method_fault_generator.go",
+        "nexus_endpoint_store_gen.go",
+        "queue_gen.go",
+        "queue_v2_gen.go",
+        "shard_store_gen.go",
+        "store_fault_generator.go",
+        "task_store_gen.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/persistence/faultinjection",
+    importpath = "go.temporal.io/server/common/persistence/faultinjection",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/config",
+        "//vendor/go.temporal.io/server/common/persistence",
+    ],
+)

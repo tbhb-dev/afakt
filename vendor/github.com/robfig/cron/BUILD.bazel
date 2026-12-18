@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cron",
+    srcs = [
+        "constantdelay.go",
+        "cron.go",
+        "doc.go",
+        "parser.go",
+        "spec.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/robfig/cron",
+    importpath = "github.com/robfig/cron",
+    visibility = ["//visibility:public"],
+)

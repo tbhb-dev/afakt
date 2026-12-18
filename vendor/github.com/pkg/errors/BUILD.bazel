@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errors",
+    srcs = [
+        "errors.go",
+        "go113.go",
+        "stack.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pkg/errors",
+    importpath = "github.com/pkg/errors",
+    visibility = ["//visibility:public"],
+)

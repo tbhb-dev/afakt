@@ -1,0 +1,34 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "grpctransport",
+    srcs = [
+        "dial_socketopt.go",
+        "directpath.go",
+        "grpctransport.go",
+        "pool.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/auth/grpctransport",
+    importpath = "cloud.google.com/go/auth/grpctransport",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cloud.google.com/go/auth",
+        "//vendor/cloud.google.com/go/auth/credentials",
+        "//vendor/cloud.google.com/go/auth/internal",
+        "//vendor/cloud.google.com/go/auth/internal/compute",
+        "//vendor/cloud.google.com/go/auth/internal/transport",
+        "//vendor/cloud.google.com/go/auth/internal/transport/headers",
+        "//vendor/github.com/googleapis/gax-go/v2:gax-go",
+        "//vendor/github.com/googleapis/gax-go/v2/callctx",
+        "//vendor/github.com/googleapis/gax-go/v2/internallog",
+        "//vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/trace",
+        "//vendor/golang.org/x/time/rate",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/credentials",
+        "//vendor/google.golang.org/grpc/credentials/google",
+        "//vendor/google.golang.org/grpc/credentials/insecure",
+        "//vendor/google.golang.org/grpc/stats",
+    ],
+)

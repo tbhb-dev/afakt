@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "io",
+    srcs = ["safe.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/transport/http/internal/io",
+    importpath = "github.com/aws/smithy-go/transport/http/internal/io",
+    visibility = ["//vendor/github.com/aws/smithy-go/transport/http:__subpackages__"],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "resourcemapping",
+    srcs = ["resourcemapping.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping",
+    importpath = "github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping",
+    visibility = ["//vendor/github.com/GoogleCloudPlatform/opentelemetry-operations-go:__subpackages__"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/semconv/v1.37.0:v1_37_0",
+        "//vendor/google.golang.org/genproto/googleapis/api/monitoredres",
+    ],
+)

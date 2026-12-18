@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "temporaltest",
+    srcs = [
+        "logger.go",
+        "options.go",
+        "server.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/temporaltest",
+    importpath = "go.temporal.io/server/temporaltest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/log",
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/temporal",
+        "//vendor/go.temporal.io/server/temporaltest/internal",
+    ],
+)

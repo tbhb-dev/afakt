@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "printer",
+    srcs = [
+        "color.go",
+        "printer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/goccy/go-yaml/printer",
+    importpath = "github.com/goccy/go-yaml/printer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/goccy/go-yaml/ast",
+        "//vendor/github.com/goccy/go-yaml/token",
+    ],
+)

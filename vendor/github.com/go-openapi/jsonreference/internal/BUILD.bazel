@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["normalize_url.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/jsonreference/internal",
+    importpath = "github.com/go-openapi/jsonreference/internal",
+    visibility = ["//vendor/github.com/go-openapi/jsonreference:__subpackages__"],
+)

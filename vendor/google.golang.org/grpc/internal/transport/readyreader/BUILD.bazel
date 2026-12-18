@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "readyreader",
+    srcs = [
+        "raw_conn_linux.go",
+        "raw_conn_nonlinux.go",
+        "ready_reader.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/transport/readyreader",
+    importpath = "google.golang.org/grpc/internal/transport/readyreader",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = ["//vendor/google.golang.org/grpc/mem"],
+)

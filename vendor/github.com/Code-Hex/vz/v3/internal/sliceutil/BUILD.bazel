@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sliceutil",
+    srcs = ["sliceutil.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v3/internal/sliceutil",
+    importpath = "github.com/Code-Hex/vz/v3/internal/sliceutil",
+    visibility = ["//vendor/github.com/Code-Hex/vz/v3:__subpackages__"],
+)

@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgservice",
+    srcs = ["pgservice.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/lib/pq/internal/pgservice",
+    importpath = "github.com/lib/pq/internal/pgservice",
+    visibility = ["//vendor/github.com/lib/pq:__subpackages__"],
+    deps = ["//vendor/github.com/lib/pq/internal/pqutil"],
+)

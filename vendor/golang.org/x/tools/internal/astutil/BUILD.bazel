@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "astutil",
+    srcs = [
+        "clone.go",
+        "comment.go",
+        "equal.go",
+        "fields.go",
+        "purge.go",
+        "stringlit.go",
+        "unpack.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/tools/internal/astutil",
+    importpath = "golang.org/x/tools/internal/astutil",
+    visibility = ["//vendor/golang.org/x/tools:__subpackages__"],
+    deps = [
+        "//vendor/golang.org/x/tools/go/ast/inspector",
+        "//vendor/golang.org/x/tools/internal/cursorutil",
+    ],
+)

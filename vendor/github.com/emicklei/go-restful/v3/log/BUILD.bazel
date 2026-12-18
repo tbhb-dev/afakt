@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "log",
+    srcs = ["log.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/emicklei/go-restful/v3/log",
+    importpath = "github.com/emicklei/go-restful/v3/log",
+    visibility = ["//visibility:public"],
+)

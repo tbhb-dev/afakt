@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "store",
+    srcs = [
+        "errors.go",
+        "util.go",
+        "visibility_store.go",
+        "visibility_store_mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/persistence/visibility/store",
+    importpath = "go.temporal.io/server/common/persistence/visibility/store",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/visibilityservice/v1:visibilityservice",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/persistence/visibility/manager",
+        "//vendor/go.temporal.io/server/common/searchattribute",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

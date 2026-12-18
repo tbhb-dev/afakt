@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cmdutils",
+    srcs = [
+        "cmd_utils.go",
+        "doc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/swag/cmdutils",
+    importpath = "github.com/go-openapi/swag/cmdutils",
+    visibility = ["//visibility:public"],
+)

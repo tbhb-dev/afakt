@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bytes2",
+    srcs = ["buffer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/sqlparser/dependency/bytes2",
+    importpath = "github.com/temporalio/sqlparser/dependency/bytes2",
+    visibility = ["//visibility:public"],
+)

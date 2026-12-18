@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "runes",
+    srcs = [
+        "cond.go",
+        "runes.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/runes",
+    importpath = "golang.org/x/text/runes",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/text/transform"],
+)

@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "router",
+    srcs = ["router.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/httpfilter/router",
+    importpath = "google.golang.org/grpc/internal/xds/httpfilter/router",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/router/v3:router",
+        "//vendor/google.golang.org/grpc/internal/resolver",
+        "//vendor/google.golang.org/grpc/internal/xds/httpfilter",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

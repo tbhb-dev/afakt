@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "backoff",
+    srcs = [
+        "backoff.go",
+        "error.go",
+        "exponential.go",
+        "retry.go",
+        "ticker.go",
+        "timer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cenkalti/backoff/v5",
+    importpath = "github.com/cenkalti/backoff/v5",
+    visibility = ["//visibility:public"],
+)

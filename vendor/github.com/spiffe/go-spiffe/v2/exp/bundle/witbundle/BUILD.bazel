@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "witbundle",
+    srcs = [
+        "bundle.go",
+        "set.go",
+        "source.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/spiffe/go-spiffe/v2/exp/bundle/witbundle",
+    importpath = "github.com/spiffe/go-spiffe/v2/exp/bundle/witbundle",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-jose/go-jose/v4:go-jose",
+        "//vendor/github.com/spiffe/go-spiffe/v2/internal/jwtutil",
+        "//vendor/github.com/spiffe/go-spiffe/v2/spiffeid",
+    ],
+)

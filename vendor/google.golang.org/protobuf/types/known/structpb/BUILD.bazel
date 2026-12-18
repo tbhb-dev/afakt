@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "structpb",
+    srcs = ["struct.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/protobuf/types/known/structpb",
+    importpath = "google.golang.org/protobuf/types/known/structpb",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

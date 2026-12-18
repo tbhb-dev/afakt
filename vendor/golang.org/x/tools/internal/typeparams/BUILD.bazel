@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "typeparams",
+    srcs = [
+        "common.go",
+        "coretype.go",
+        "free.go",
+        "normalize.go",
+        "termlist.go",
+        "typeset.go",
+        "typeterm.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/tools/internal/typeparams",
+    importpath = "golang.org/x/tools/internal/typeparams",
+    visibility = ["//vendor/golang.org/x/tools:__subpackages__"],
+    deps = ["//vendor/golang.org/x/tools/internal/moreiters"],
+)

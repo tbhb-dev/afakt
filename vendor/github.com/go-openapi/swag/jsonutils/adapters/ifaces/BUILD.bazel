@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ifaces",
+    srcs = [
+        "doc.go",
+        "ifaces.go",
+        "registry_iface.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/swag/jsonutils/adapters/ifaces",
+    importpath = "github.com/go-openapi/swag/jsonutils/adapters/ifaces",
+    visibility = ["//visibility:public"],
+)

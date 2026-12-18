@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "contextutil",
+    srcs = [
+        "deadline.go",
+        "metadata.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/contextutil",
+    importpath = "go.temporal.io/server/common/contextutil",
+    visibility = ["//visibility:public"],
+)

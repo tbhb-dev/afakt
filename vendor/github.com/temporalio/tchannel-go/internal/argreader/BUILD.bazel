@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "argreader",
+    srcs = ["empty.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/tchannel-go/internal/argreader",
+    importpath = "github.com/temporalio/tchannel-go/internal/argreader",
+    visibility = ["//vendor/github.com/temporalio/tchannel-go:__subpackages__"],
+)

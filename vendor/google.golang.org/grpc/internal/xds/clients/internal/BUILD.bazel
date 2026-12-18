@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["internal.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/clients/internal",
+    importpath = "google.golang.org/grpc/internal/xds/clients/internal",
+    visibility = ["//vendor/google.golang.org/grpc/internal/xds/clients:__subpackages__"],
+    deps = [
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/config/core/v3:core",
+        "//vendor/google.golang.org/grpc/internal/xds/clients",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/types/known/structpb",
+    ],
+)

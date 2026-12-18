@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "strcase",
+    srcs = [
+        "acronyms.go",
+        "camel.go",
+        "doc.go",
+        "snake.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/iancoleman/strcase",
+    importpath = "github.com/iancoleman/strcase",
+    visibility = ["//visibility:public"],
+)

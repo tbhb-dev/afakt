@@ -1,0 +1,75 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sqlite",
+    srcs = [
+        "authorizer.go",
+        "backup.go",
+        "busy.go",
+        "conn.go",
+        "connector.go",
+        "convert.go",
+        "dbstatus.go",
+        "doc.go",
+        "driver.go",
+        "error.go",
+        "fcntl.go",
+        "fdatasync.go",
+        "fdatasync_stub.go",
+        "fdatasync_unix.go",
+        "mutex.go",
+        "nodmesg.go",
+        "norlimit.go",
+        "ofd.go",
+        "ofd_stub.go",
+        "ofd_unix.go",
+        "pagecache.go",
+        "pagecache_trampolines.go",
+        "pre_update_hook.go",
+        "result.go",
+        "rlimit.go",
+        "rows.go",
+        "rows_go127.go",
+        "rulimit.go",
+        "sqlite.go",
+        "stmt.go",
+        "strictpragma.go",
+        "tx.go",
+        "vtab.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/modernc.org/sqlite",
+    importpath = "modernc.org/sqlite",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/modernc.org/libc",
+        "//vendor/modernc.org/libc/sys/types",
+        "//vendor/modernc.org/sqlite/lib",
+        "//vendor/modernc.org/sqlite/vtab",
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)

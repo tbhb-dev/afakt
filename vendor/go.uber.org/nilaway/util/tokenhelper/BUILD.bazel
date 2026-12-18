@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tokenhelper",
+    srcs = ["tokenhelper.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/util/tokenhelper",
+    importpath = "go.uber.org/nilaway/util/tokenhelper",
+    visibility = ["//visibility:public"],
+)

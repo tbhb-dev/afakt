@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ratelimit",
+    srcs = [
+        "none.go",
+        "token_bucket.go",
+        "token_rate_limit.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go-v2/aws/ratelimit",
+    importpath = "github.com/aws/aws-sdk-go-v2/aws/ratelimit",
+    visibility = ["//visibility:public"],
+)

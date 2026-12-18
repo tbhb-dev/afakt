@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bidi",
+    srcs = [
+        "bidi.go",
+        "bracket.go",
+        "core.go",
+        "prop.go",
+        "tables15.0.0.go",
+        "tables17.0.0.go",
+        "trieval.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/unicode/bidi",
+    importpath = "golang.org/x/text/unicode/bidi",
+    visibility = ["//visibility:public"],
+)

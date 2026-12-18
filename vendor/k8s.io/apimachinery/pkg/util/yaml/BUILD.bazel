@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "yaml",
+    srcs = [
+        "decoder.go",
+        "stream_reader.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/util/yaml",
+    importpath = "k8s.io/apimachinery/pkg/util/yaml",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/k8s.io/apimachinery/pkg/util/json",
+        "//vendor/sigs.k8s.io/yaml",
+    ],
+)

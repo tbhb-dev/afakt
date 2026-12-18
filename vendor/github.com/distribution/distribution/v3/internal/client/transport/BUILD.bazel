@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transport",
+    srcs = [
+        "http_reader.go",
+        "transport.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/internal/client/transport",
+    importpath = "github.com/distribution/distribution/v3/internal/client/transport",
+    visibility = ["//vendor/github.com/distribution/distribution/v3:__subpackages__"],
+    deps = ["//vendor/github.com/klauspost/compress/zstd"],
+)

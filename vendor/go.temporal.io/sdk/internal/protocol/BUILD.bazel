@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "protocol",
+    srcs = [
+        "registry.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/sdk/internal/protocol",
+    importpath = "go.temporal.io/sdk/internal/protocol",
+    visibility = ["//vendor/go.temporal.io/sdk:__subpackages__"],
+    deps = [
+        "//vendor/go.temporal.io/api/protocol/v1:protocol",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "distribution",
+    srcs = [
+        "blobs.go",
+        "doc.go",
+        "errors.go",
+        "manifests.go",
+        "registry.go",
+        "tags.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3",
+    importpath = "github.com/distribution/distribution/v3",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/reference",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

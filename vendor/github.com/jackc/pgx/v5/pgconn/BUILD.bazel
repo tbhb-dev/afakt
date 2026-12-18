@@ -1,0 +1,33 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgconn",
+    srcs = [
+        "auth_oauth.go",
+        "auth_scram.go",
+        "config.go",
+        "defaults.go",
+        "defaults_windows.go",
+        "doc.go",
+        "errors.go",
+        "krb5.go",
+        "parse_url.go",
+        "pgconn.go",
+        "require_auth.go",
+        "saslprep_unassigned.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5/pgconn",
+    importpath = "github.com/jackc/pgx/v5/pgconn",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/jackc/pgpassfile",
+        "//vendor/github.com/jackc/pgservicefile",
+        "//vendor/github.com/jackc/pgx/v5/internal/iobufpool",
+        "//vendor/github.com/jackc/pgx/v5/internal/pgio",
+        "//vendor/github.com/jackc/pgx/v5/pgconn/ctxwatch",
+        "//vendor/github.com/jackc/pgx/v5/pgconn/internal/bgreader",
+        "//vendor/github.com/jackc/pgx/v5/pgproto3",
+        "//vendor/github.com/jackc/pgx/v5/pgtype",
+        "//vendor/golang.org/x/text/secure/precis",
+    ],
+)

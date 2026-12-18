@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "grpcsync",
+    srcs = [
+        "callback_serializer.go",
+        "event.go",
+        "pubsub.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/grpcsync",
+    importpath = "google.golang.org/grpc/internal/grpcsync",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = ["//vendor/google.golang.org/grpc/internal/buffer"],
+)

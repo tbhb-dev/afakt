@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "json",
+    srcs = [
+        "doc.go",
+        "json.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/sigs.k8s.io/json",
+    importpath = "sigs.k8s.io/json",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/sigs.k8s.io/json/internal/golang/encoding/json"],
+)

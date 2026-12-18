@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "json",
+    srcs = [
+        "decoder.go",
+        "doc.go",
+        "encoder.go",
+        "json.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/document/json",
+    importpath = "github.com/aws/smithy-go/document/json",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go/document",
+        "//vendor/github.com/aws/smithy-go/document/internal/serde",
+        "//vendor/github.com/aws/smithy-go/encoding/json",
+    ],
+)

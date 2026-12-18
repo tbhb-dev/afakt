@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "stdlib",
+    srcs = [
+        "deps.go",
+        "import.go",
+        "manifest.go",
+        "stdlib.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/tools/internal/stdlib",
+    importpath = "golang.org/x/tools/internal/stdlib",
+    visibility = ["//vendor/golang.org/x/tools:__subpackages__"],
+)

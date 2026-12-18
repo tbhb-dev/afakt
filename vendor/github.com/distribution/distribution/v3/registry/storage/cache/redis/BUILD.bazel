@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "redis",
+    srcs = ["redis.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/registry/storage/cache/redis",
+    importpath = "github.com/distribution/distribution/v3/registry/storage/cache/redis",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3:distribution",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/cache",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/cache/metrics",
+        "//vendor/github.com/distribution/reference",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/github.com/redis/go-redis/v9:go-redis",
+    ],
+)

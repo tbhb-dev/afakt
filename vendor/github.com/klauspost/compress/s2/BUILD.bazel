@@ -1,0 +1,36 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "s2",
+    srcs = [
+        "decode.go",
+        "decode_amd64.s",
+        "decode_arm64.s",
+        "decode_asm.go",
+        "decode_other.go",
+        "dict.go",
+        "encode.go",
+        "encode_all.go",
+        "encode_asm.go",
+        "encode_best.go",
+        "encode_better.go",
+        "encode_go.go",
+        "encodeblock_amd64.s",
+        "encodeblock_arm64.s",
+        "encodeblock_asm.go",
+        "hashtable_pool.go",
+        "index.go",
+        "lz4convert.go",
+        "lz4sconvert.go",
+        "reader.go",
+        "s2.go",
+        "writer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/klauspost/compress/s2",
+    importpath = "github.com/klauspost/compress/s2",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/klauspost/compress/internal/le",
+        "//vendor/github.com/klauspost/compress/internal/race",
+    ],
+)

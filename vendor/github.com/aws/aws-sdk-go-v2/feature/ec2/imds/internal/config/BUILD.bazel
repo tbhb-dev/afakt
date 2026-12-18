@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "config",
+    srcs = ["resolvers.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go-v2/feature/ec2/imds/internal/config",
+    importpath = "github.com/aws/aws-sdk-go-v2/feature/ec2/imds/internal/config",
+    visibility = ["//vendor/github.com/aws/aws-sdk-go-v2/feature/ec2/imds:__subpackages__"],
+)

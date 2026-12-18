@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "metric",
+    srcs = [
+        "asyncfloat64.go",
+        "asyncint64.go",
+        "config.go",
+        "doc.go",
+        "instrument.go",
+        "meter.go",
+        "syncfloat64.go",
+        "syncint64.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/metric",
+    importpath = "go.opentelemetry.io/otel/metric",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/metric/embedded",
+    ],
+)

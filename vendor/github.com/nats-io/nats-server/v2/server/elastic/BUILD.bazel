@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "elastic",
+    srcs = ["elastic.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats-server/v2/server/elastic",
+    importpath = "github.com/nats-io/nats-server/v2/server/elastic",
+    visibility = ["//visibility:public"],
+)

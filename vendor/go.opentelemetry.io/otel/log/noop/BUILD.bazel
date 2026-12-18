@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "noop",
+    srcs = ["noop.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/log/noop",
+    importpath = "go.opentelemetry.io/otel/log/noop",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/log",
+        "//vendor/go.opentelemetry.io/otel/log/embedded",
+    ],
+)

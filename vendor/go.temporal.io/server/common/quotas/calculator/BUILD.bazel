@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "calculator",
+    srcs = [
+        "calculator.go",
+        "cluster_aware_quota_calculator.go",
+        "logged_calculator.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/quotas/calculator",
+    importpath = "go.temporal.io/server/common/quotas/calculator",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+    ],
+)

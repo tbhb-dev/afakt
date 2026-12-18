@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "conv",
+    srcs = [
+        "convert.go",
+        "convert_types.go",
+        "doc.go",
+        "format.go",
+        "sizeof.go",
+        "type_constraints.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/swag/conv",
+    importpath = "github.com/go-openapi/swag/conv",
+    visibility = ["//visibility:public"],
+)

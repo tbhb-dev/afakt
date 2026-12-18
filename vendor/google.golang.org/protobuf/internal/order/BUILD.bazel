@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "order",
+    srcs = [
+        "order.go",
+        "range.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/protobuf/internal/order",
+    importpath = "google.golang.org/protobuf/internal/order",
+    visibility = ["//vendor/google.golang.org/protobuf:__subpackages__"],
+    deps = ["//vendor/google.golang.org/protobuf/reflect/protoreflect"],
+)

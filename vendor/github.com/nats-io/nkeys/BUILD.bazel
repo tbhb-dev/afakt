@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "nkeys",
+    srcs = [
+        "crc16.go",
+        "creds_utils.go",
+        "errors.go",
+        "keypair.go",
+        "nkeys.go",
+        "public.go",
+        "strkey.go",
+        "xkeys.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nkeys",
+    importpath = "github.com/nats-io/nkeys",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/crypto/curve25519",
+        "//vendor/golang.org/x/crypto/nacl/box",
+    ],
+)

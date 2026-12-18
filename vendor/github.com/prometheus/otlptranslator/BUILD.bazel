@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "otlptranslator",
+    srcs = [
+        "constants.go",
+        "doc.go",
+        "label_namer.go",
+        "metric_namer.go",
+        "metric_type.go",
+        "strategy.go",
+        "strconv.go",
+        "unit_namer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/prometheus/otlptranslator",
+    importpath = "github.com/prometheus/otlptranslator",
+    visibility = ["//visibility:public"],
+)

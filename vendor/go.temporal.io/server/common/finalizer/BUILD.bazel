@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "finalizer",
+    srcs = ["finalizer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/finalizer",
+    importpath = "go.temporal.io/server/common/finalizer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/common/clock",
+        "//vendor/go.temporal.io/server/common/goro",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+    ],
+)

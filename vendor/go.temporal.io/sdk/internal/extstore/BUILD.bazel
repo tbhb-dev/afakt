@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "extstore",
+    srcs = [
+        "extstore.go",
+        "internal_extstore.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/sdk/internal/extstore",
+    importpath = "go.temporal.io/sdk/internal/extstore",
+    visibility = ["//vendor/go.temporal.io/sdk:__subpackages__"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/proxy",
+        "//vendor/go.temporal.io/api/sdk/v1:sdk",
+        "//vendor/golang.org/x/sync/errgroup",
+        "//vendor/google.golang.org/protobuf/encoding/protojson",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Self-hosted Renovate must allow only the exact preset regeneration command below.
+// Self-hosted Renovate must allow only the exact regeneration commands below.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: [
@@ -240,6 +240,17 @@
         fileFilters: ["rules/preset.bazelrc"],
         executionMode: "branch",
         installTools: { bazelisk: {} },
+      },
+    },
+    {
+      description: "Regenerate Go sources and BUILD files for the root module",
+      matchManagers: ["gomod"],
+      matchFileNames: ["go.mod"],
+      postUpgradeTasks: {
+        commands: ["bash third_party/vendor.sh bazelisk"],
+        fileFilters: ["vendor/**"],
+        executionMode: "branch",
+        installTools: { bazelisk: {}, go: {} },
       },
     },
     {

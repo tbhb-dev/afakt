@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hsm",
+    srcs = [
+        "events.go",
+        "executor.go",
+        "registry.go",
+        "remote_methods.go",
+        "sm.go",
+        "tasks.go",
+        "tree.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/hsm",
+    importpath = "go.temporal.io/server/service/history/hsm",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/history/v1:history",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/api/token/v1:token",
+        "//vendor/go.temporal.io/server/common/definition",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/service/history/consts",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

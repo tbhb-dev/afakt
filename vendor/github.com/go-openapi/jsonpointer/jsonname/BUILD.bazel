@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "jsonname",
+    srcs = [
+        "doc.go",
+        "go_name_provider.go",
+        "ifaces.go",
+        "name_provider.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/jsonpointer/jsonname",
+    importpath = "github.com/go-openapi/jsonpointer/jsonname",
+    visibility = ["//visibility:public"],
+)

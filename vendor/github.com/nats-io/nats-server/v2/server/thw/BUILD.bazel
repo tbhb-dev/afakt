@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "thw",
+    srcs = ["thw.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats-server/v2/server/thw",
+    importpath = "github.com/nats-io/nats-server/v2/server/thw",
+    visibility = ["//visibility:public"],
+)

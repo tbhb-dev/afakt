@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "weight",
+    srcs = ["weight.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/experimental/balancer/weight",
+    importpath = "google.golang.org/grpc/experimental/balancer/weight",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/google.golang.org/grpc/resolver"],
+)

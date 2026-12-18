@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "gcp",
+    srcs = [
+        "app_engine.go",
+        "bms.go",
+        "detector.go",
+        "faas.go",
+        "gce.go",
+        "gke.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp",
+    importpath = "github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/cloud.google.com/go/compute/metadata"],
+)

@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "serviceerror",
+    srcs = [
+        "activity_start_during_transition.go",
+        "convert.go",
+        "current_branch_changed.go",
+        "obsolete_dispatch_build_id.go",
+        "obsolete_matching_task.go",
+        "retry_replication.go",
+        "service_error_with_dpanic.go",
+        "shard_ownership_lost.go",
+        "stale_partition_counts.go",
+        "sticky_worker_unavailable.go",
+        "sync_state.go",
+        "task_already_started.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/serviceerror",
+    importpath = "go.temporal.io/server/common/serviceerror",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/errordetails/v1:errordetails",
+        "//vendor/go.temporal.io/server/api/history/v1:history",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

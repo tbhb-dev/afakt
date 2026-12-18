@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "genid",
+    srcs = [
+        "any_gen.go",
+        "api_gen.go",
+        "descriptor_gen.go",
+        "doc.go",
+        "duration_gen.go",
+        "empty_gen.go",
+        "field_mask_gen.go",
+        "goname.go",
+        "map_entry.go",
+        "source_context_gen.go",
+        "struct_gen.go",
+        "timestamp_gen.go",
+        "type_gen.go",
+        "wrappers.go",
+        "wrappers_gen.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/internal/protojson/genid",
+    importpath = "go.temporal.io/api/internal/protojson/genid",
+    visibility = ["//vendor/go.temporal.io/api:__subpackages__"],
+    deps = ["//vendor/google.golang.org/protobuf/reflect/protoreflect"],
+)

@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "stream_batcher",
+    srcs = ["batcher.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/stream_batcher",
+    importpath = "go.temporal.io/server/common/stream_batcher",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.temporal.io/server/common/clock"],
+)

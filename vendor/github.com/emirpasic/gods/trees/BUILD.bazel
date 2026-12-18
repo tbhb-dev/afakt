@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "trees",
+    srcs = ["trees.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/emirpasic/gods/trees",
+    importpath = "github.com/emirpasic/gods/trees",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/emirpasic/gods/containers"],
+)

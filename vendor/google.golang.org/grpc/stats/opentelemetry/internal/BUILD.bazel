@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["pluginoption.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/stats/opentelemetry/internal",
+    importpath = "google.golang.org/grpc/stats/opentelemetry/internal",
+    visibility = ["//vendor/google.golang.org/grpc/stats/opentelemetry:__subpackages__"],
+    deps = ["//vendor/google.golang.org/grpc/metadata"],
+)

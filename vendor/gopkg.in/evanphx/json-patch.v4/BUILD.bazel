@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "json-patch_v4",
+    srcs = [
+        "errors.go",
+        "merge.go",
+        "patch.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/gopkg.in/evanphx/json-patch.v4",
+    importpath = "gopkg.in/evanphx/json-patch.v4",
+    visibility = ["//visibility:public"],
+)

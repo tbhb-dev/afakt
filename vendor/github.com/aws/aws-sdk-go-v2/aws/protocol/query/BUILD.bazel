@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "query",
+    srcs = [
+        "array.go",
+        "encoder.go",
+        "map.go",
+        "middleware.go",
+        "object.go",
+        "value.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go-v2/aws/protocol/query",
+    importpath = "github.com/aws/aws-sdk-go-v2/aws/protocol/query",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go/encoding/httpbinding",
+        "//vendor/github.com/aws/smithy-go/middleware",
+        "//vendor/github.com/aws/smithy-go/transport/http",
+    ],
+)

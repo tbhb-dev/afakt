@@ -18,6 +18,7 @@ docs/src/content/docs/contributing/architecture/diagrams/*.png binary linguist-g
 docs/src/content/docs/contributing/architecture/workspace.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
+vendor/** -text linguist-vendored
 
 # Append-only list: keep both sides when two branches add words.
 .cspell-words.txt merge=union

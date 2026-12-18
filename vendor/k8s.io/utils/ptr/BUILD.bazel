@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ptr",
+    srcs = ["ptr.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/utils/ptr",
+    importpath = "k8s.io/utils/ptr",
+    visibility = ["//visibility:public"],
+)

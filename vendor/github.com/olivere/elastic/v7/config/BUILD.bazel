@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "config",
+    srcs = [
+        "config.go",
+        "doc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/olivere/elastic/v7/config",
+    importpath = "github.com/olivere/elastic/v7/config",
+    visibility = ["//visibility:public"],
+)

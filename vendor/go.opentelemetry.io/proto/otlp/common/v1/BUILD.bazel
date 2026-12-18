@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "common",
+    srcs = ["common.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/proto/otlp/common/v1",
+    importpath = "go.opentelemetry.io/proto/otlp/common/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

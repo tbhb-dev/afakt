@@ -1,0 +1,33 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "archival",
+    srcs = [
+        "archiver.go",
+        "archiver_mock.go",
+        "fx.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/archival",
+    importpath = "go.temporal.io/server/service/history/archival",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/archiver/v1:archiver",
+        "//vendor/go.temporal.io/server/common/archiver",
+        "//vendor/go.temporal.io/server/common/archiver/provider",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/persistence/visibility/manager",
+        "//vendor/go.temporal.io/server/common/quotas",
+        "//vendor/go.temporal.io/server/common/searchattribute",
+        "//vendor/go.temporal.io/server/service/history/configs",
+        "//vendor/go.uber.org/fx",
+        "//vendor/go.uber.org/mock/gomock",
+        "//vendor/go.uber.org/multierr",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

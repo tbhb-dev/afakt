@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "vtab",
+    srcs = [
+        "doc.go",
+        "vtab.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/modernc.org/sqlite/vtab",
+    importpath = "modernc.org/sqlite/vtab",
+    visibility = ["//visibility:public"],
+)
