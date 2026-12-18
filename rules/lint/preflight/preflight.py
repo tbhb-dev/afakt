@@ -62,7 +62,12 @@ FIXED_COMMANDS = {
         *BAZEL_TEST,
         "//factory/metrics:govulncheck_test",
     ),
-    "pyrefly-cli": (*BAZEL_TEST, "//factory/cli:pyrefly_test"),
+    # Keep the type checks in sync with the root pre-push hook.
+    "pyrefly-cli": (
+        *BAZEL_TEST,
+        "@afakt_rules//tools:pyrefly_test",
+        "@afakt_rules_python//private:pyrefly_test",
+    ),
     "agent-capacity-images": (
         *BAZEL_TEST,
         "-c",
