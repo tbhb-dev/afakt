@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/PageHeader/PageHeader.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Page header
+
+## Purpose
+
+Identify the current page.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Introduce a loop before its filters and records.
+
+## Anatomy
+
+Use one top-level heading and follow it with optional context.
+
+## States
+
+Update the count without changing the title.
+
+## Props
+
+<ArgTypes of={UI.PageHeader} />
+
+## Keyboard and speech
+
+Heading navigation reaches the title directly. Keep the heading out of the tab order.
+
+## Phone
+
+Stack the summary below the title.

@@ -64,7 +64,9 @@ test('standard components have source, stories and a page in their section', () 
   const sections = {
     'Actions': ['Link'],
     'Inputs': ['TextField', 'TextArea', 'NumberInput', 'Combobox', 'Multiselect', 'SegmentedControl', 'DateAndTimeRange'],
+    'Records': ['Card', 'DataList'],
     'Status': ['CountBadge', 'Tag'],
+    'Navigation and shell': ['Breadcrumbs', 'PageHeader'],
     'Feedback': ['Banner', 'InlineMessage', 'Skeleton', 'Spinner', 'EmptyState'],
   }
   const index = read('docs/components/README.mdx')
