@@ -67,6 +67,7 @@ design_project(
         "//design/packages/ui/NumberInput",
         "//design/packages/ui/OneTimePasswordField",
         "//design/packages/ui/PageHeader",
+        "//design/packages/ui/Pagination",
         "//design/packages/ui/PasswordToggleField",
         "//design/packages/ui/Popover",
         "//design/packages/ui/Progress",
