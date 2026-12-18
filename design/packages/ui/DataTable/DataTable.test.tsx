@@ -1,7 +1,11 @@
 import React from 'react'
 import { render } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { DataTable } from './DataTable'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 test('empty queue displays a clear explanation', () => {
   vi.stubGlobal('ResizeObserver', class {
@@ -13,5 +17,4 @@ test('empty queue displays a clear explanation', () => {
       columns={[{ id: 'id', label: 'Item', width: 120, value: row => row.id }]} />,
   )
   expect(container.textContent).toContain('No matching issues')
-  vi.unstubAllGlobals()
 })

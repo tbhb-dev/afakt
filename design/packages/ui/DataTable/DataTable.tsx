@@ -23,6 +23,10 @@ class PinnedLayout extends TableLayout<Entry> {
   }
 }
 
+function inDataRow(target: EventTarget | null) {
+  return target instanceof Element && target.closest('[role="row"][data-key]')
+}
+
 const compare = new Intl.Collator('en', { numeric: true }).compare
 
 export function DataTable<T extends Entry>({
@@ -40,14 +44,22 @@ export function DataTable<T extends Entry>({
   })
   const [filter, setFilter] = React.useState('')
   const [selected, setSelected] = React.useState('')
+  const caption = React.useId()
+  // Keep live values current but defer reordering until navigation leaves the rows.
+  const [order, setOrder] = React.useState<Map<string, number> | null>(null)
   const rows = React.useMemo(() => {
     const query = filter.trim().toLowerCase()
     const { value } = columns.find(column => column.id === sort.column)!
-    return records.filter(row => !query || columns.some(column =>
+    const matches = records.filter(row => !query || columns.some(column =>
       String(column.value(row)).toLowerCase().includes(query),
-    )).sort((a, b) => compare(String(value(a)), String(value(b))) *
+    ))
+    if (order) {
+      return matches.sort((a, b) =>
+        (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size))
+    }
+    return matches.sort((a, b) => compare(String(value(a)), String(value(b))) *
       (sort.direction === 'ascending' ? 1 : -1))
-  }, [records, columns, filter, sort])
+  }, [records, columns, filter, sort, order])
   const current = rows.find(row => row.id === selected)
   const measure = React.useRef<HTMLSpanElement>(null)
   const [height, setHeight] = React.useState(0)
@@ -61,7 +73,15 @@ export function DataTable<T extends Entry>({
   }, [])
 
   return (
-    <section className="data-table" data-density={density}>
+    <section className="data-table" data-density={density}
+      onFocusCapture={event => {
+        if (!order && inDataRow(event.target)) {
+          setOrder(new Map(rows.map((row, index) => [row.id, index])))
+        }
+      }}
+      onBlurCapture={event => {
+        if (!inDataRow(event.relatedTarget)) setOrder(null)
+      }}>
       <span ref={measure} className="row-measure" aria-hidden />
       <label>
         Filter {label}{' '}
@@ -69,13 +89,13 @@ export function DataTable<T extends Entry>({
           <input value={filter} onChange={event => setFilter(event.target.value)} />
         </span>
       </label>
-      <p>{label} · {stale ? 'Stale · Last good ' : ''}<Time iso={snapshot} /></p>
+      <p id={caption}>{label} · {stale ? 'Stale · Last good ' : ''}<Time iso={snapshot} /></p>
       <p role="status">
         {rows.length ? <RecordText>{rows.length + ' ' + label}</RecordText> : 'No matching ' + label}
         {current && <RecordText>{' · Selected ' + current.id}</RecordText>}
       </p>
       {height > 0 && <Virtualizer layout={PinnedLayout} layoutOptions={{ rowHeight: height, headingHeight: height }}>
-        <Table aria-label={label} selectionMode="single"
+        <Table aria-label={label} aria-describedby={caption} selectionMode="single"
           selectedKeys={current ? [current.id] : []}
           onSelectionChange={keys => setSelected(keys === 'all' ? '' : String([...keys][0] ?? ''))}
           sortDescriptor={sort} onSortChange={setSort}>

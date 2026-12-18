@@ -20,6 +20,14 @@ try {
   for (const { id } of stories) {
     await page.goto(new URL('iframe.html?viewMode=story&id=' + id, server.resolvedUrls.local[0]).href)
     await page.locator('#storybook-root > *').first().waitFor()
+    if (id === 'components-data-table--stale') {
+      const grid = page.getByRole('grid')
+      await grid.waitFor()
+      const description = await grid.evaluate(element =>
+        element.ariaDescribedByElements.map(node => node.textContent).join(' '),
+      )
+      assert.match(description, /Stale · Last good/)
+    }
     if (id === 'components-data-table--ten-thousand-runs') await checkLiveRows(page)
     assert.deepEqual(errors, [], id)
   }
@@ -31,21 +39,72 @@ try {
 async function checkLiveRows(page) {
   const grid = page.getByRole('grid')
   const row = grid.locator('[role="row"][data-key="Run 42"]')
+  const press = key => page.keyboard.press(key)
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 700, height: 800 })
   for (const density of ['compact', 'standard', 'relaxed']) {
+    await page.reload()
     await page.getByRole('combobox').selectOption(density)
-    await grid.evaluate(element => {
-      const height = element.querySelector('[role="columnheader"]').offsetHeight
-      element.scrollTop = height * 38
-    })
-    await row.focus()
+    await grid.waitFor()
+    await checkVirtualRows(grid)
+    await press('Tab') // Density
+    await press('Tab') // Update run 42
+    await press('Tab')
+    await page.keyboard.type('Run 42')
+    await page.getByRole('status').getByText('111 runs', { exact: true }).waitFor()
+    await press('Tab')
+    await press('ArrowUp')
+    await press('Enter')
+    assert.equal(await grid.getByRole('columnheader').first().getAttribute('aria-sort'), 'descending')
+    await press('ArrowRight')
+    await press('Enter')
+    assert.equal(await grid.getByRole('columnheader').nth(1).getAttribute('aria-sort'), 'ascending')
+
+    // The 22 runs with zero alarms precede Run 42, which has one.
+    for (let i = 0; i < 23; i++) await press('ArrowDown')
+    await press('Space')
+    await row.and(page.locator('[aria-selected="true"]')).waitFor()
+    await checkVirtualRows(grid)
+    const count = row.getByRole('gridcell').first()
     const top = await grid.evaluate(element => element.scrollTop)
     assert(top > 0)
-    const count = row.getByRole('gridcell').first()
-    const next = Number(await count.innerText()) + 1
-    // Dispatch without moving keyboard focus away from the row.
+    const position = await count.boundingBox()
+    // Dispatch without moving keyboard focus away from the sorted cell.
     await page.getByRole('button', { name: 'Update run 42' }).dispatchEvent('click')
-    await count.filter({ hasText: String(next) }).waitFor()
-    assert(await row.evaluate(element => document.activeElement === element))
+    await count.filter({ hasText: /^2$/ }).waitFor()
+    assert(await count.evaluate(element => document.activeElement === element))
+    assert.equal(await row.getAttribute('aria-selected'), 'true')
     assert.equal(await grid.evaluate(element => element.scrollTop), top)
+    assert.deepEqual(await count.boundingBox(), position)
+    await checkPinning(grid, row)
+    await press('Shift+Tab')
+    // Once focus leaves, Run 42 sorts into the offscreen group with two alarms.
+    await row.waitFor({ state: 'detached' })
   }
+  await page.setViewportSize(viewport)
+}
+
+async function checkVirtualRows(grid) {
+  const { mounted, visible } = await grid.evaluate(element => ({
+    mounted: element.querySelectorAll('[role="row"][aria-selected]').length,
+    visible: Math.ceil(element.clientHeight / element.querySelector('[role="rowheader"]').offsetHeight),
+  }))
+  // Allow a viewport of overscan on either side.
+  assert(mounted > 0 && mounted <= visible * 3, `Mounted ${mounted} rows for ${visible} visible rows`)
+}
+
+async function checkPinning(grid, row) {
+  const positions = () => row.locator('[role="rowheader"], [role="gridcell"]').evaluateAll(
+    cells => cells.map(cell => cell.getBoundingClientRect().x),
+  )
+  const headings = () => grid.getByRole('columnheader').evaluateAll(
+    cells => cells.slice(0, 2).map(cell => cell.getBoundingClientRect().x),
+  )
+  const before = await positions()
+  assert.deepEqual(await headings(), before.slice(0, 2))
+  await grid.evaluate(element => { element.scrollLeft = 100 })
+  const after = await positions()
+  assert.deepEqual(await headings(), before.slice(0, 2))
+  assert(after[2] < before[2])
+  assert.deepEqual(after.slice(0, 2), before.slice(0, 2))
 }
