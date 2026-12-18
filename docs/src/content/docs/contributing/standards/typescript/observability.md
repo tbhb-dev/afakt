@@ -21,10 +21,10 @@ Stable rule IDs (`typescript-observability-NNN`) let reviews and build briefs ci
 ## Scope
 
 This standard applies to any TypeScript or web project in this repository. It covers Workers and browser code.
-The language-neutral [observability standard](observability.md) sets the signal policy, such as where logs go, how the OpenTelemetry Protocol (OTLP) exports them, and which label values a metric may take. This page adds the TypeScript practice.
+The language-neutral [observability standard](../observability.md) sets the signal policy, such as where logs go, how the OpenTelemetry Protocol (OTLP) exports them, and which label values a metric may take. This page adds the TypeScript practice.
 
 A TypeScript project that adds an OpenTelemetry SDK follows the observability standard for export and naming, and amends this page in the same pull request.
-Browser diagnostics follow `web-026` in the [web standard](web.md).
+Browser diagnostics follow `web-026` in the [web standard](../web.md).
 
 ## Rules
 
@@ -55,9 +55,9 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [TypeScript standard](typescript.md)
-- [TypeScript service standard](typescript-service.md)
-- [Web standard](web.md)
-- [Observability standard](observability.md)
-- [Go observability standard](go-observability.md)
+- [Standard for writing standards](../standards.md)
+- [TypeScript standard](index.md)
+- [TypeScript service standard](service.md)
+- [Web standard](../web.md)
+- [Observability standard](../observability.md)
+- [Go observability standard](../go/observability.md)

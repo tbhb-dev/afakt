@@ -45,6 +45,6 @@ Reviewers compare each changed command with this page. For each documented failu
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Go standard](go.md)
+- [Go standard](go/index.md)
 - [Command-line UX for agents](ux-cli-agent.md)
 - [Human command-line experience](ux-cli-human.md)

@@ -64,7 +64,7 @@ Run the root checks and the tests for each rules module you change before pushin
 
 ## Standards
 
-Read the [repository standards](docs/src/content/docs/contributing/standards/). Follow the [Go layout standard](docs/src/content/docs/contributing/standards/go-layout.md) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
+Read the [repository standards](docs/src/content/docs/contributing/standards/). Follow the [Go layout standard](docs/src/content/docs/contributing/standards/go/layout.md) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
 
 ## Commits and pull requests
 

@@ -19,7 +19,7 @@ Stable rule IDs (`python-testing-NNN`) let reviews and build briefs cite the sam
 ## Scope
 
 This standard covers unit and integration tests of an afakt Python project. Where the project runs the repository's lint, the lint's baseline is the exception to the double rules.
-The [Python standard](python.md) sets the language version, typing, and lint rules that these rules build on.
+The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 
@@ -48,6 +48,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Python standard](python.md)
-- [Python boundaries standard](python-boundaries.md)
-- [Go testing standard](go-testing.md)
+- [Python standard](index.md)
+- [Python boundaries standard](boundaries.md)
+- [Go testing standard](../go/testing.md)

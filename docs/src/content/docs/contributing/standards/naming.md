@@ -54,6 +54,6 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Go standard](go.md)
+- [Go standard](go/index.md)
 - [Human command-line experience](ux-cli-human.md)
 - [Repository instructions](../../../../../../AGENTS.md)

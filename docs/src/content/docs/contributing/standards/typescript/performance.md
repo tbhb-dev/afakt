@@ -21,7 +21,7 @@ Stable rule IDs (`typescript-performance-NNN`) let reviews and checks cite the s
 ## Scope
 
 Apply this standard to every TypeScript or web project in this repository. Check bundle sizes. Include browser and Worker bundles and the cost of checking them.
-The [web standard](web.md) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This page says how authors measure and change those budgets and any new ones.
+The [web standard](../web.md) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This page says how authors measure and change those budgets and any new ones.
 Use the budgets below for browser builds and Worker bundles.
 
 ## Rules
@@ -62,9 +62,9 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [TypeScript standard](typescript.md)
-- [Web standard](web.md)
-- [TypeScript service standard](typescript-service.md)
-- [Go performance standard](go-performance.md)
-- [Efficiency standard](efficiency.md)
+- [Standard for writing standards](../standards.md)
+- [TypeScript standard](index.md)
+- [Web standard](../web.md)
+- [TypeScript service standard](service.md)
+- [Go performance standard](../go/performance.md)
+- [Efficiency standard](../efficiency.md)

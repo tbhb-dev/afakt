@@ -57,7 +57,7 @@ This standard has no exceptions.
 
 - [Standard for writing standards](standards.md)
 - [Web standard](web.md)
-- [TypeScript boundaries standard](typescript-boundaries.md)
-- [TypeScript testing standard](typescript-testing.md)
-- [Go service standard](go-service.md)
+- [TypeScript boundaries standard](typescript/boundaries.md)
+- [TypeScript testing standard](typescript/testing.md)
+- [Go service standard](go/service.md)
 - [Security standard](security.md)

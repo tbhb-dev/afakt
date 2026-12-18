@@ -52,7 +52,7 @@ Otherwise this standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [Go standard](go.md)
-- [Go boundaries standard](go-boundaries.md)
-- [Configuration standard](configuration.md)
+- [Standard for writing standards](../standards.md)
+- [Go standard](index.md)
+- [Go boundaries standard](boundaries.md)
+- [Configuration standard](../configuration.md)

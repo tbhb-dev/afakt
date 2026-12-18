@@ -87,37 +87,37 @@ This standard has no exceptions.
 
 ### Go
 
-- [Go boundaries standard](go-boundaries.md)
-- [Go command-line tool standard](go-cli.md)
-- [Go layout standard](go-layout.md)
-- [Go observability standard](go-observability.md)
-- [Go performance standard](go-performance.md)
-- [Go security standard](go-security.md)
-- [Go service standard](go-service.md)
-- [Go testing standard](go-testing.md)
-- [Go standard](go.md)
+- [Go boundaries standard](go/boundaries.md)
+- [Go command-line tool standard](go/cli.md)
+- [Go layout standard](go/layout.md)
+- [Go observability standard](go/observability.md)
+- [Go performance standard](go/performance.md)
+- [Go security standard](go/security.md)
+- [Go service standard](go/service.md)
+- [Go testing standard](go/testing.md)
+- [Go standard](go/index.md)
 
 ### Python
 
-- [Python boundaries standard](python-boundaries.md)
-- [Python command-line tool standard](python-cli.md)
-- [Python layout and build standard](python-layout.md)
-- [Python observability standard](python-observability.md)
-- [Python performance standard](python-performance.md)
-- [Python security standard](python-security.md)
-- [Python testing standard](python-testing.md)
-- [Python standard](python.md)
+- [Python boundaries standard](python/boundaries.md)
+- [Python command-line tool standard](python/cli.md)
+- [Python layout and build standard](python/layout.md)
+- [Python observability standard](python/observability.md)
+- [Python performance standard](python/performance.md)
+- [Python security standard](python/security.md)
+- [Python testing standard](python/testing.md)
+- [Python standard](python/index.md)
 
 ### TypeScript
 
-- [TypeScript boundaries standard](typescript-boundaries.md)
-- [TypeScript layout and build standard](typescript-layout.md)
-- [TypeScript observability standard](typescript-observability.md)
-- [TypeScript performance standard](typescript-performance.md)
-- [TypeScript security standard](typescript-security.md)
-- [TypeScript service standard](typescript-service.md)
-- [TypeScript testing standard](typescript-testing.md)
-- [TypeScript standard](typescript.md)
+- [TypeScript boundaries standard](typescript/boundaries.md)
+- [TypeScript layout and build standard](typescript/layout.md)
+- [TypeScript observability standard](typescript/observability.md)
+- [TypeScript performance standard](typescript/performance.md)
+- [TypeScript security standard](typescript/security.md)
+- [TypeScript service standard](typescript/service.md)
+- [TypeScript testing standard](typescript/testing.md)
+- [TypeScript standard](typescript/index.md)
 
 ### Command-line interfaces
 

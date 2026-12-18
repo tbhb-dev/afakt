@@ -52,6 +52,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [Go standard](go.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Standard for writing standards](../standards.md)
+- [Go standard](index.md)
+- [Repository instructions](../../../../../../../AGENTS.md)

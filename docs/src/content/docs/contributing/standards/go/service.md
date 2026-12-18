@@ -47,7 +47,7 @@ This standard applies to every Go binary in this repository that serves requests
 ## How it's checked
 
 Reviewers check signal setup in `main` and look for liveness and readiness routes. Reviewers check service behavior and cite the rule ID in findings.
-Service tests should call `/healthz` and `/readyz` and assert exit 0 after a signal stop. They should also start the service with an invalid setting. The shared Go lints in the [Go standard](go.md) apply to a service as they do to any Go module.
+Service tests should call `/healthz` and `/readyz` and assert exit 0 after a signal stop. They should also start the service with an invalid setting. The shared Go lints in the [Go standard](index.md) apply to a service as they do to any Go module.
 
 Other standards own what this page leaves out. Logs, metrics, and traces belong to the observability standard. Secrets and authentication belong to the security standard. Payload formats belong to the data format standard.
 
@@ -57,8 +57,8 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [Go standard](go.md)
-- [Go boundaries standard](go-boundaries.md)
-- [Configuration standard](configuration.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Standard for writing standards](../standards.md)
+- [Go standard](index.md)
+- [Go boundaries standard](boundaries.md)
+- [Configuration standard](../configuration.md)
+- [Repository instructions](../../../../../../../AGENTS.md)
