@@ -1,0 +1,152 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright Tony Burns */
+
+@import "@afakt/tokens/fonts.css";
+@import "@afakt/tokens/tokens.css";
+
+:root {
+  --sl-color-white: var(--afakt-docs-text-default);
+  --sl-color-gray-1: var(--afakt-docs-text-default);
+  --sl-color-gray-2: var(--afakt-docs-text-muted);
+  --sl-color-gray-3: var(--afakt-docs-hairline-strong);
+  --sl-color-gray-4: var(--afakt-docs-hairline);
+  --sl-color-gray-5: var(--afakt-docs-code-inline-bg);
+  --sl-color-gray-6: var(--afakt-docs-nav-bg);
+  --sl-color-gray-7: var(--afakt-docs-page-bg);
+  --sl-color-black: var(--afakt-docs-page-bg);
+  --sl-color-accent-low: var(--afakt-docs-nav-item-current-bg);
+  --sl-color-accent: var(--afakt-docs-text-accent);
+  --sl-color-accent-high: var(--afakt-docs-text-accent);
+  --sl-color-text: var(--afakt-docs-text-default);
+  --sl-color-text-accent: var(--afakt-docs-text-accent);
+  --sl-color-text-invert: var(--afakt-docs-nav-item-current-fg);
+  --sl-color-banner-text: var(--afakt-docs-nav-item-current-fg);
+  --sl-color-bg: var(--afakt-docs-page-bg);
+  --sl-color-bg-nav: var(--afakt-docs-nav-bg);
+  --sl-color-bg-sidebar: var(--afakt-docs-sidebar-bg);
+  --sl-color-bg-inline-code: var(--afakt-docs-code-inline-bg);
+  --sl-color-bg-accent: var(--afakt-docs-nav-item-current-bg);
+  --sl-color-hairline: var(--afakt-docs-hairline);
+  --sl-color-hairline-light: var(--afakt-docs-hairline);
+  --sl-color-hairline-shade: var(--afakt-docs-hairline-strong);
+  --sl-color-backdrop-overlay: var(--afakt-docs-lightbox-backdrop);
+
+  --sl-color-blue-low: var(--afakt-docs-callout-note-bg);
+  --sl-color-blue: var(--afakt-docs-callout-note-border);
+  --sl-color-blue-high: var(--afakt-docs-callout-note-fg);
+  --sl-badge-note-bg: var(--afakt-docs-badge-note-bg);
+  --sl-badge-note-border: var(--afakt-docs-badge-note-border);
+  --sl-badge-note-text: var(--afakt-docs-badge-note-fg);
+
+  --sl-color-purple-low: var(--afakt-docs-callout-tip-bg);
+  --sl-color-purple: var(--afakt-docs-callout-tip-border);
+  --sl-color-purple-high: var(--afakt-docs-callout-tip-fg);
+  --sl-badge-tip-bg: var(--afakt-docs-badge-tip-bg);
+  --sl-badge-tip-border: var(--afakt-docs-badge-tip-border);
+  --sl-badge-tip-text: var(--afakt-docs-badge-tip-fg);
+
+  --sl-color-orange-low: var(--afakt-docs-callout-caution-bg);
+  --sl-color-orange: var(--afakt-docs-callout-caution-border);
+  --sl-color-orange-high: var(--afakt-docs-callout-caution-fg);
+  --sl-badge-caution-bg: var(--afakt-docs-badge-caution-bg);
+  --sl-badge-caution-border: var(--afakt-docs-badge-caution-border);
+  --sl-badge-caution-text: var(--afakt-docs-badge-caution-fg);
+
+  --sl-color-red-low: var(--afakt-docs-callout-danger-bg);
+  --sl-color-red: var(--afakt-docs-callout-danger-border);
+  --sl-color-red-high: var(--afakt-docs-callout-danger-fg);
+  --sl-badge-danger-bg: var(--afakt-docs-badge-danger-bg);
+  --sl-badge-danger-border: var(--afakt-docs-badge-danger-border);
+  --sl-badge-danger-text: var(--afakt-docs-badge-danger-fg);
+
+  --sl-color-green-low: var(--afakt-docs-callout-success-bg);
+  --sl-color-green: var(--afakt-docs-callout-success-border);
+  --sl-color-green-high: var(--afakt-docs-callout-success-fg);
+  --sl-badge-success-bg: var(--afakt-docs-badge-success-bg);
+  --sl-badge-success-border: var(--afakt-docs-badge-success-border);
+  --sl-badge-success-text: var(--afakt-docs-badge-success-fg);
+
+  --sl-badge-default-bg: var(--afakt-docs-badge-default-bg);
+  --sl-badge-default-border: var(--afakt-docs-badge-default-border);
+  --sl-badge-default-text: var(--afakt-docs-badge-default-fg);
+
+  --sl-content-width: var(--afakt-docs-content-width);
+  --sl-content-pad-x: var(--afakt-docs-content-pad-x);
+  --sl-content-gap-y: var(--afakt-docs-content-gap-y);
+  --sl-nav-height: var(--afakt-docs-nav-height);
+  --sl-nav-pad-x: var(--afakt-docs-nav-pad-x);
+  --sl-nav-pad-y: var(--afakt-docs-nav-pad-y);
+  --sl-sidebar-width: var(--afakt-docs-sidebar-width);
+  --sl-sidebar-pad-x: var(--afakt-docs-sidebar-pad-x);
+  --sl-menu-button-size: var(--afakt-docs-menu-button-size);
+  --sl-shadow-sm: var(--afakt-docs-shadow-sm);
+  --sl-shadow-md: var(--afakt-docs-shadow-md);
+  --sl-shadow-lg: var(--afakt-docs-shadow-lg);
+  --sl-z-index-toc: var(--afakt-docs-layer-toc);
+  --sl-z-index-menu: var(--afakt-docs-layer-menu);
+  --sl-z-index-navbar: var(--afakt-docs-layer-navbar);
+  --sl-z-index-skiplink: var(--afakt-docs-layer-skiplink);
+  --sl-outline-offset-inside: var(--afakt-docs-focus-inset);
+  --sl-mobile-toc-height: var(--afakt-docs-toc-mobile-height);
+}
+
+.starlight-aside--note {
+  --sl-color-asides-text-accent: var(--afakt-docs-callout-note-fg);
+  --sl-color-asides-border: var(--afakt-docs-callout-note-border);
+  background-color: var(--afakt-docs-callout-note-bg);
+  color: var(--afakt-docs-callout-note-fg);
+}
+
+.starlight-aside--note .starlight-aside__icon {
+  color: var(--afakt-docs-callout-note-icon);
+}
+
+.starlight-aside--tip {
+  --sl-color-asides-text-accent: var(--afakt-docs-callout-tip-fg);
+  --sl-color-asides-border: var(--afakt-docs-callout-tip-border);
+  background-color: var(--afakt-docs-callout-tip-bg);
+  color: var(--afakt-docs-callout-tip-fg);
+}
+
+.starlight-aside--tip .starlight-aside__icon {
+  color: var(--afakt-docs-callout-tip-icon);
+}
+
+.starlight-aside--caution {
+  --sl-color-asides-text-accent: var(--afakt-docs-callout-caution-fg);
+  --sl-color-asides-border: var(--afakt-docs-callout-caution-border);
+  background-color: var(--afakt-docs-callout-caution-bg);
+  color: var(--afakt-docs-callout-caution-fg);
+}
+
+.starlight-aside--caution .starlight-aside__icon {
+  color: var(--afakt-docs-callout-caution-icon);
+}
+
+.starlight-aside--danger {
+  --sl-color-asides-text-accent: var(--afakt-docs-callout-danger-fg);
+  --sl-color-asides-border: var(--afakt-docs-callout-danger-border);
+  background-color: var(--afakt-docs-callout-danger-bg);
+  color: var(--afakt-docs-callout-danger-fg);
+}
+
+.starlight-aside--danger .starlight-aside__icon {
+  color: var(--afakt-docs-callout-danger-icon);
+}
+
+.site-title::before {
+  content: "";
+  width: var(--sl-text-h4);
+  height: var(--sl-text-h4);
+  background: currentColor;
+  mask: url("/favicon.svg") center / contain no-repeat;
+}
+
+.sidebar-content a:hover {
+  background-color: var(--afakt-docs-nav-item-hover-bg);
+}
+
+.sidebar-content a[aria-current="page"] {
+  background-color: var(--afakt-docs-nav-item-current-bg);
+  color: var(--afakt-docs-nav-item-current-fg);
+}

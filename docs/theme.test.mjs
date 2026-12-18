@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import assert from "node:assert/strict"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+import axe from "axe-core"
+import values from "@afakt/tokens/values.json" with { type: "json" }
+import { preview } from "vite"
+
+const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
+const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
+process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT_BROWSERS)
+const { chromium } = await import("playwright")
+const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.0.0.1" } })
+
+const browser = await chromium.launch()
+try {
+  const page = await browser.newPage({ colorScheme: "light" })
+  const base = server.resolvedUrls.local[0]
+  await page.goto(new URL("contributing/architecture/01-introduction-and-goals/", base).href)
+  const select = page.locator("starlight-theme-select select").first()
+  const start = await page.evaluate(() => performance.timeOrigin)
+  await page.addScriptTag({ content: axe.source })
+  for (const mode of ["light", "dark"]) {
+    await select.selectOption(mode)
+    await page.locator(`html[data-mode="${mode}"]`).waitFor()
+    assert.equal(await page.evaluate(() => performance.timeOrigin), start)
+    const tokens = values[mode]
+    assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), tokens["docs.page.bg"])
+    const violations = await page.evaluate(async () => (await window.axe.run()).violations)
+    assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes.map(n => n.target)]), [])
+
+    const failures = await page.evaluate(tokens => {
+      const failures = []
+      if (!getComputedStyle(document.body).fontFamily.startsWith(tokens["docs.text.body"].fontFamily)) {
+        failures.push("body font")
+      }
+      const probe = document.createElement("span")
+      document.body.append(probe)
+      function check(node, property, name) {
+        probe.style.color = tokens["docs." + name]
+        const expected = getComputedStyle(probe).color
+        const actual = getComputedStyle(node)[property]
+        if (expected !== actual) failures.push({ name, expected, actual })
+      }
+      check(document.body, "backgroundColor", "page.bg")
+      check(document.body, "color", "text.default")
+      const content = document.querySelector(".sl-markdown-content")
+      check(content.querySelector('a[href*="quality-requirements"]'), "color", "text.accent")
+      // The content corpus has no asides. Exercise Starlight's aside markup in place.
+      for (const kind of ["note", "tip", "caution", "danger"]) {
+        const aside = document.createElement("aside")
+        aside.className = "starlight-aside starlight-aside--" + kind
+        aside.innerHTML = '<p class="starlight-aside__title"><svg class="starlight-aside__icon"></svg></p>'
+        content.append(aside)
+        const prefix = "callout." + kind + "."
+        check(aside, "backgroundColor", prefix + "bg")
+        check(aside, "color", prefix + "fg")
+        check(aside, "borderInlineStartColor", prefix + "border")
+        check(aside.querySelector("svg"), "color", prefix + "icon")
+        aside.remove()
+      }
+      probe.remove()
+      return failures
+    }, tokens)
+    assert.deepEqual(failures, [])
+  }
+  await select.selectOption("auto")
+  await page.locator('html[data-mode="light"]').waitFor()
+
+  await page.goto(new URL("contributing/architecture/06-runtime-view/", base).href)
+  for (const mode of ["light", "dark"]) {
+    await select.selectOption(mode)
+    const source = page.locator("picture[data-d2] source").first()
+    const svg = await (await page.request.get(new URL(await source.getAttribute("srcset"), base).href)).text()
+    for (const [property, slot] of [["fill", "B6"], ["stroke", "B1"]]) {
+      const color = values[mode]["docs.diagram." + slot.toLowerCase()]
+      assert.ok(svg.includes(`.${property}-${slot}{${property}:${color}}`), mode + " " + property)
+    }
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}

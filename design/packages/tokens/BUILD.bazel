@@ -59,6 +59,7 @@ npm_package(
         "package.json",
         "values.json",
         "values.mjs",
+        ":editor_extension",  # keep
         ":fonts",  # keep
         ":tokens",
     ],

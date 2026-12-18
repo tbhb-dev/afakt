@@ -6,6 +6,7 @@ import frontmatter from "@afakt/starlight-frontmatter"
 import diagrams from "@afakt/starlight-d2"
 import lightbox from "@afakt/starlight-lightbox"
 import links from "@afakt/starlight-links"
+import theme from "@afakt/starlight-theme"
 import { parse } from "yaml"
 
 export default {
@@ -22,6 +23,6 @@ export default {
         ],
       },
     ],
-    plugins: [frontmatter, links(parse), diagrams, lightbox],
+    plugins: [frontmatter, links(parse), diagrams, theme, lightbox],
   })],
 }
