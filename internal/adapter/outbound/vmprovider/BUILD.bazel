@@ -22,6 +22,7 @@ go_library(
         "unsupported.go",
         "vz_darwin.go",
     ],
+    embedsrcs = ["images.sh"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider",
     visibility = ["//:__subpackages__"],
     # keep
