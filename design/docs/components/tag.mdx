@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Tag/Tag.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Tag
+
+## Purpose
+
+Identify a record category.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Mark documentation work in a mixed queue.
+
+## Anatomy
+
+Use a short noun inside a neutral border.
+
+## States
+
+Keep the tag static even when the record changes state.
+
+## Props
+
+<ArgTypes of={UI.Tag} />
+
+## Keyboard and speech
+
+Read the category as text and leave it out of the tab order.
+
+## Phone
+
+Wrap long labels within the record.
