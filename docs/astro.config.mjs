@@ -20,14 +20,16 @@ export default {
     sidebar: [
       {
         label: "Contributing",
+        collapsed: true,
         items: [
-          { label: "Architecture", items: [{ autogenerate: { directory: "contributing/architecture" } }] },
-          { label: "Standards", items: [{ autogenerate: { directory: "contributing/standards" } }] },
+          { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "contributing/architecture", collapsed: true } }] },
+          { label: "Standards", collapsed: true, items: [{ autogenerate: { directory: "contributing/standards", collapsed: true } }] },
         ],
       },
       {
         label: "Reference",
-        items: [{ label: "Policies", items: [{ autogenerate: { directory: "reference/policies" } }] }],
+        collapsed: true,
+        items: [{ label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "reference/policies", collapsed: true } }] }],
       },
     ],
     plugins: [frontmatter, links(parse), diagrams, theme, lightbox],
