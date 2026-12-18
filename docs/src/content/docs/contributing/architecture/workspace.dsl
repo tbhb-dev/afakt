@@ -19,7 +19,7 @@ workspace "afakt" "The architecture of afakt, a software factory that runs codin
             temporal = container "Temporal service" "Stores workflow histories and dispatches tasks. Runs as a development server inside the server process." "Temporal" "Embedded"
             bus = container "Message bus" "Fans out events inside the server process. Binds no port." "NATS" "Embedded"
             registry = container "OCI registry" "Stores container images on loopback. Runs inside the server process." "distribution" "Embedded"
-            store = container "Store" "Holds events, agent records and the outbox. In memory today, with the same schema for Postgres." "SQLite, Postgres" "Database"
+            store = container "Store" "Holds events, agent records and the outbox. SQLite and Postgres share one schema." "SQLite, Postgres" "Database"
             guest = container "Guest init" "PID 1 of each Linux microVM. Prepares the workspace, runs containers and commands, and reports ports, over one vsock connection to the host." "Go" "Guest"
         }
 
@@ -31,7 +31,7 @@ workspace "afakt" "The architecture of afakt, a software factory that runs codin
         server -> store "Reads and writes records" "SQL"
         server -> bus "Publishes events" "In-process"
         server -> registry "Starts" "In-process"
-        server -> guest "Controls the guest; the host-side VM driver isn't built yet" "vsock, yamux"
+        server -> guest "Controls the guest" "vsock, yamux"
     }
 
     views {

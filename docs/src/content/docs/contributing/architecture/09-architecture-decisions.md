@@ -10,15 +10,15 @@ generated:
     model: openai:gpt-6.3-astra
     effort: low
     surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    session: sha-256-64:18b0c27e4852f616
+    at: "2026-12-18T00:53:45Z"
 ---
 
 # 9. Architecture decisions
 
-afakt records its decisions in `docs/src/content/docs/decisions/`, one file per decision, as the [decision records standard](../standards/decision-records.md) describes. That directory has no records yet.
+afakt records its decisions in `docs/src/content/docs/decisions/`, one file per decision, as the [decision records standard](../standards/decision-records.md) describes.
 
-The choices in [section 4](04-solution-strategy.md) are the first candidates for records:
+These decisions guide the [solution strategy](04-solution-strategy.md).
 
 - Temporal workflows run every stage, with no stand-in loops.
 - Every agent run is in a microVM.

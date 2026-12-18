@@ -2,10 +2,12 @@
 description: Concepts that apply across afakt's building blocks.
 generated:
   - role: generated
-    harness: claude-code:2.1.351
-    model: anthropic:claude-opus-5-5
-    surface: cli
-    at: "2026-12-17T14:25:39Z"
+    harness: codex:0.177.4
+    model: openai:gpt-6.3-astra
+    effort: low
+    surface: exec
+    session: sha-256-64:18b0c27e4852f616
+    at: "2026-12-18T00:53:45Z"
 status: draft
 tags: [afakt, architecture]
 title: Cross-cutting concepts
@@ -24,7 +26,7 @@ The domain names what it needs as interfaces in `internal/domain/port`. Adapters
 
 ## Network exposure
 
-Every listener binds to loopback. Inside a guest, the relay accepts only loopback addresses, `DialPort` dials only `127.0.0.1`, and watching ports never grants access. `app/workload` authorizes each port forward separately.
+Every listener binds to loopback. Inside a guest, the relay accepts only loopback addresses, `DialPort` dials only `127.0.0.1`, and watching ports never grants access. `internal/app/workload` authorizes each port forward separately.
 
 ## Leases
 
