@@ -33,7 +33,7 @@
   font: var(--afakt-text-code-small);
   font-variant-numeric: tabular-nums;
 }
-.lv :is(input, button, .lv-view):focus-visible {
+.lv-row button:focus-visible {
   outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
   outline-offset: var(--afakt-stroke-focus-inset-offset);
 }

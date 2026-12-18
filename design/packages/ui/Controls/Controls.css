@@ -61,7 +61,8 @@
 .rx-error::before {
   content: "⚠ ";
 }
-.rx-input:is([aria-invalid=true], :user-invalid), [data-invalid] .rx-input {
+.rx-input:is([aria-invalid=true], :user-invalid):not(:focus-visible),
+[data-invalid] .rx-input:not(:focus-visible) {
   outline: var(--afakt-input-border-width-invalid) solid var(--afakt-input-border-invalid);
   outline-offset: var(--afakt-stroke-focus-inset-offset);
 }
