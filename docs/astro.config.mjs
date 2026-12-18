@@ -30,7 +30,7 @@ export default {
         items: [
           { label: "Architecture", items: [{ autogenerate: { directory: "contributing/architecture" } }] },
           { label: "Standards", items: [{ autogenerate: { directory: "contributing/standards" } }] },
-          { label: "Design", items: [{ autogenerate: { directory: "contributing/design" } }] },
+          { label: "Design", collapsed: true, items: [{ autogenerate: { directory: "contributing/design", collapsed: true } }] },
         ],
       },
       {
