@@ -15,6 +15,8 @@ export default {
   integrations: [starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css"],
+    // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
+    pagination: false,
     sidebar: [
       {
         label: "Contributing",

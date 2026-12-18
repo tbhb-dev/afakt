@@ -3,9 +3,14 @@
   "private": true,
   "exports": {
     ".": "./index.mjs",
-    "./theme.css": "./theme.css"
+    "./theme.css": "./theme.css",
+    "./Search.astro": "./Search.astro",
+    "./Sidebar.astro": "./Sidebar.astro",
+    "./PageTitle.astro": "./PageTitle.astro",
+    "./TwoColumnContent.astro": "./TwoColumnContent.astro"
   },
   "dependencies": {
-    "@afakt/tokens": "workspace:*"
+    "@afakt/tokens": "workspace:*",
+    "@astrojs/starlight": "0.43.3"
   }
 }

@@ -73,9 +73,11 @@
   --sl-content-width: var(--afakt-docs-content-width);
   --sl-content-pad-x: var(--afakt-docs-content-pad-x);
   --sl-content-gap-y: var(--afakt-docs-content-gap-y);
+  --sl-content-margin-inline: 0;
   --sl-nav-height: var(--afakt-docs-nav-height);
   --sl-nav-pad-x: var(--afakt-docs-nav-pad-x);
   --sl-nav-pad-y: var(--afakt-docs-nav-pad-y);
+  --sl-nav-gap: var(--afakt-docs-nav-gap);
   --sl-sidebar-width: var(--afakt-docs-sidebar-width);
   --sl-sidebar-pad-x: var(--afakt-docs-sidebar-pad-x);
   --sl-menu-button-size: var(--afakt-docs-menu-button-size);
@@ -142,6 +144,116 @@
   mask: url("/favicon.svg") center / contain no-repeat;
 }
 
+/* Page layout (TwoColumnContent.astro): a title band across the full width,
+   then left-aligned content and a table of contents level with it. */
+.main-pane {
+  --sl-content-margin-inline: 0;
+  isolation: isolate;
+}
+
+.page-title-band {
+  border-block-end: var(--afakt-docs-divider-width) solid var(--sl-color-hairline);
+}
+
+/* Starlight's own title panel in the main column is empty now. */
+main > .content-panel:has(> .sl-container:empty) {
+  display: none;
+}
+
+main > .content-panel:has(> .sl-container:empty) + .content-panel {
+  border-block-start: 0;
+}
+
+/* token-check: allow Matches Starlight's 72rem breakpoint for the table of contents column. */
+@media (min-width: 72rem) {
+  /* The contents column replaces the mobile contents bar; reserve no room for it. */
+  :root {
+    --sl-mobile-toc-height: 0rem;
+  }
+
+  .right-sidebar-container {
+    order: 2;
+    flex-shrink: 0;
+    width: var(--sl-sidebar-width);
+    border-inline-start: var(--afakt-docs-divider-width) solid var(--sl-color-hairline);
+  }
+
+  .right-sidebar {
+    position: sticky;
+    top: var(--sl-nav-height);
+    /* token-check: allow The viewport height below the navigation bar, as in Starlight. */
+    max-height: calc(100vh - var(--sl-nav-height));
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .right-sidebar-panel {
+    padding-block-start: var(--afakt-docs-content-pad-y);
+  }
+
+  /* The columns fill the window below the title band, so the contents divider runs to the bottom. */
+  .main-frame {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+  }
+
+  .page-columns {
+    flex-grow: 1;
+  }
+
+  /* The content column stops at its widest content; the contents column follows it. */
+  .main-pane {
+    order: 1;
+    flex: 0 1 calc(var(--sl-content-width) + 2 * var(--sl-content-pad-x));
+    min-width: 0;
+  }
+}
+
+.content-panel {
+  padding: var(--afakt-docs-content-pad-y) var(--afakt-docs-content-pad-x);
+}
+
+/* Trim the title's line box to cap height and baseline, so the padding shows
+   as the same space above the capitals as below the baseline. */
+h1#_top {
+  margin-top: 0;
+  text-box: trim-both cap alphabetic;
+}
+
+.sidebar-search {
+  margin-block-end: var(--afakt-docs-sidebar-gap-y);
+}
+
+/* Starlight's own spacing, moved onto the space scale. */
+.sidebar-content ul {
+  --sl-sidebar-item-padding-inline: var(--afakt-docs-sidebar-item-pad-x);
+}
+
+.sidebar-content :is(a, summary) {
+  padding-block: var(--afakt-docs-sidebar-item-pad-y);
+}
+
+.sl-markdown-content :not(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6):not(:where(.not-content *)) {
+  margin-top: var(--afakt-docs-content-heading-gap);
+}
+
+.sl-markdown-content :is(ol, ul):has(> li > :not(a, strong, em, del, span, input, code, br, script, ol, ul)) > li > :last-child:not(a, strong, em, del, span, input, code, br, script, :where(.not-content *)) {
+  margin-bottom: var(--afakt-docs-content-end-gap);
+}
+
+.sl-markdown-content code:not(:where(.not-content *)) {
+  padding: var(--afakt-docs-code-inline-pad-y) var(--afakt-docs-code-inline-pad-x);
+}
+
+site-search button > kbd {
+  padding-inline: var(--afakt-docs-nav-kbd-pad-x);
+}
+
+starlight-theme-select select {
+  padding-block: var(--afakt-docs-nav-control-pad-y);
+}
+
 .sidebar-content a:hover {
   background-color: var(--afakt-docs-nav-item-hover-bg);
 }
@@ -159,4 +271,9 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+
+/* Running text keeps to the prose measure; tables, code and figures use the full content width. */
+.sl-markdown-content > :is(p, ul, ol, dl, blockquote, h2, h3, h4, h5, h6, .sl-heading-wrapper, .starlight-aside, details) {
+  max-width: var(--afakt-docs-content-prose);
 }

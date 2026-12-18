@@ -1,0 +1,24 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import Search from "@astrojs/starlight/components/Search.astro"
+import Default from "@astrojs/starlight/components/Sidebar.astro"
+---
+
+<div class="sidebar-search print:hidden"><Search /></div>
+<Default />
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>(".sidebar-search dialog")
+  const pane = dialog?.closest<HTMLElement>("sl-sidebar-pane")
+
+  // Reveal the menu before showModal() moves focus. Leave an already open menu alone.
+  dialog?.addEventListener("beforetoggle", event => {
+    if (event.newState !== "open" || !pane?.matches("[popover]:not(:popover-open)")) return
+    pane.showPopover()
+    dialog.addEventListener("close", () => {
+      if (pane.matches(":popover-open")) pane.hidePopover()
+    }, { once: true })
+  })
+</script>

@@ -11,7 +11,7 @@ function typography(values) {
   const sizes = suffix => headings.map(name =>
     `--sl-text-${name}: ${text(name + suffix).fontSize};`).join("\n")
   const fonts = suffix => headings.map(name =>
-    `main ${name} { font: var(--afakt-docs-text-${name}${suffix}); }`).join("\n")
+    `:is(main, .page-title-band) ${name} { font: var(--afakt-docs-text-${name}${suffix}); }`).join("\n")
   return `:root {
     --sl-font-system: ${text("body").fontFamily};
     --sl-font-system-mono: ${text("code").fontFamily};
@@ -32,9 +32,6 @@ function typography(values) {
   @media (min-width: ${values["docs.breakpoint.medium"]}) {
     :root { ${sizes("-wide")} }
     ${fonts("-wide")}
-  }
-  @media (min-width: ${values["docs.breakpoint.large"]}) {
-    :root { --sl-mobile-toc-height: 0; }
   }`
 }
 
@@ -70,6 +67,13 @@ export default {
     "config:setup"({ config, updateConfig }) {
       updateConfig({
         expressiveCode,
+        components: {
+          ...config.components,
+          Search: "@afakt/starlight-theme/Search.astro",
+          Sidebar: "@afakt/starlight-theme/Sidebar.astro",
+          PageTitle: "@afakt/starlight-theme/PageTitle.astro",
+          TwoColumnContent: "@afakt/starlight-theme/TwoColumnContent.astro",
+        },
         customCss: [...(config.customCss ?? []), "@afakt/starlight-theme/theme.css"],
         head: [
           ...(config.head ?? []),
