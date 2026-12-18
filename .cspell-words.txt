@@ -336,6 +336,7 @@ libfontconfig
 libfreetype
 libproc
 libvirtd
+lightbox
 lightningcss
 lineinfile
 listfiles
@@ -380,6 +381,7 @@ meminfo
 memorystatus
 memswap
 Menlo
+microtask
 milestoned
 mkey
 mkfifo
@@ -623,6 +625,7 @@ settime
 sgconfig
 shellcheck
 shfmt
+shiki
 shopt
 sigalrm
 SIGCONT

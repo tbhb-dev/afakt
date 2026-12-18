@@ -38,6 +38,8 @@ gobco
 gomutants
 govulncheck
 lego
+lightbox
+microtask
 mutmut
 npm
 oxipng
@@ -51,6 +53,8 @@ rules_multitool
 rumdl
 scp
 shellcheck
+Shiki
+Starlark
 Structurizr
 subcommand
 subcommands?
