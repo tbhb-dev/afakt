@@ -45,7 +45,7 @@ for (const mode of ['light', 'dark']) {
         assert.ok(target in exported[mode], target)
         assert.deepEqual(exported[mode][name], exported[mode][target], name)
         assert.ok(css.includes('--afakt-' + name.replaceAll('.', '-') + ': '), name)
-        if (name.startsWith('docs.diagram.')) {
+        if (/^docs\.diagram\.[a-z]+\d+$/.test(name)) {
           assert.match(target, /^color\.(fg|border|surface|accent|chart\.series)\./)
           const colors = exported[mode]
           for (const [key, value] of Object.entries(colors)) {

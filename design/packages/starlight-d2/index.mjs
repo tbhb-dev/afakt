@@ -10,17 +10,53 @@ import { light, dark } from "@afakt/tokens/values"
 import sharp from "sharp"
 
 const binary = fileURLToPath(new URL("./d2", import.meta.url))
-function overrides(values) {
+const fonts = {
+  regular: "IBMPlexSans-Regular",
+  italic: "IBMPlexSans-Italic",
+  bold: "IBMPlexSans-Bold",
+  mono: "IBMPlexMono-Regular",
+  "mono-bold": "IBMPlexMono-Bold",
+  "mono-italic": "IBMPlexMono-Italic",
+}
+const fontArgs = []
+const fontHash = createHash("sha256")
+for (const [flag, name] of Object.entries(fonts)) {
+  const file = fileURLToPath(import.meta.resolve(`@afakt/tokens/fonts/${name}.ttf`))
+  fontArgs.push("--font-" + flag, file)
+  fontHash.update(flag).update(fs.readFileSync(file))
+}
+const fontDigest = fontHash.digest("hex")
+
+// D2 takes whole pixels. Standalone SVGs use the default CSS root size.
+function pixels(value) {
+  return Math.round(parseFloat(value) * (value.endsWith("rem") ? 16 : 1))
+}
+
+function theme(values) {
   const prefix = "docs.diagram."
   const slots = Object.entries(values)
-    .filter(([name]) => name.startsWith(prefix))
+    .filter(([name]) => /^docs\.diagram\.[a-z]+\d+$/.test(name))
     .map(([name, color]) => name.slice(prefix.length).toUpperCase() + ": " + JSON.stringify(color))
-  return "\nvars: { d2-config: { theme-overrides: { " + slots.join("; ") + " } } }"
+  const stroke = pixels(values[prefix + "stroke-width"])
+  const corner = pixels(values[prefix + "corner"])
+  const shape = pixels(values[prefix + "shape-label"].fontSize)
+  const connection = pixels(values[prefix + "connection-label"].fontSize)
+  const defaults = [
+    `**.style: { stroke-width: ${stroke}; border-radius: ${corner}; font-size: ${shape} }`,
+    ...["->", "--", "<->"].map(arrow =>
+      `(** ${arrow} **)[*].style: { stroke-width: ${stroke}; font-size: ${connection} }`),
+  ]
+  return {
+    rules: defaults.join("; "),
+    pad: pixels(values[prefix + "padding"]),
+    colors: "\nvars: { d2-config: { theme-overrides: { " + slots.join("; ") + " } } }",
+  }
 }
 
 export function renderPlan(version, source, inputs, palettes) {
-  const themes = { light: overrides(palettes.light), dark: overrides(palettes.dark) }
-  const hash = createHash("sha256").update(JSON.stringify([version, themes, source, inputs])).digest("hex")
+  const themes = { light: theme(palettes.light), dark: theme(palettes.dark) }
+  const hash = createHash("sha256").update(fontDigest)
+    .update(JSON.stringify([version, themes, source, inputs])).digest("hex")
   return { hash, themes }
 }
 
@@ -49,12 +85,14 @@ function render(source, folder, dir, version, dependencies, location) {
     const svg = path.join(dir, hash + "-" + mode + ".svg")
     const fallback = path.join(dir, hash + "-" + mode + ".png")
     if (!fs.existsSync(svg)) {
-      const result = spawnSync(binary, ["-", "-"], {
-        cwd: folder, input: source + theme, encoding: "utf8", maxBuffer: 32 * 1024 * 1024,
+      const result = spawnSync(binary, [...fontArgs, "--pad", String(theme.pad), "-", "-"], {
+        // Put defaults first so explicit styles win. Discount this line in diagnostics.
+        cwd: folder, input: theme.rules + "\n" + source + theme.colors,
+        encoding: "utf8", maxBuffer: 32 * 1024 * 1024,
       })
       if (result.error) throw result.error
       if (result.status !== 0) {
-        const offset = Number(result.stderr.match(/-:(\d+):/)?.[1] ?? 0)
+        const offset = Number(result.stderr.match(/-:(\d+):/)?.[1] ?? 1) - 1
         throw new Error(location(offset) + " " + result.stderr)
       }
       fs.writeFileSync(svg, result.stdout)
