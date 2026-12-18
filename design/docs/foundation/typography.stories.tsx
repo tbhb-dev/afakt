@@ -52,7 +52,7 @@ export function TypeScale() {
       <h1>Type scale</h1>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--afakt-space-16)' }}>
         {['sci-fi', 'cockpit'].map(theme => <div key={theme} className={'scale-' + theme}>
-          <h2>{theme === 'cockpit' ? 'Cockpit' : 'Sci-fi'}</h2>
+          <h2>{theme === 'cockpit' ? 'IBM Plex' : 'Chivo'}</h2>
           {roles.map(({ name, style: base, override }) => {
             const style = theme === 'cockpit' ? { ...base, ...override } : base
             const size = style.size.$value.value * 16

@@ -7,6 +7,7 @@ import { TimesSample as sample } from '@afakt/fixtures'
 import { AlarmBadge } from './AlarmBadge'
 
 export default { title: 'Components/Alarm badge', component: AlarmBadge }
+const ruleDetails = 'Ada Chen · Scheduled host maintenance'
 export const Default = () => (
   <div className="designed">
     <AlarmBadge
@@ -26,15 +27,17 @@ export const Default = () => (
         count="1 host"
         cause="Check standby capacity"
         mode={mode}
+        ruleDetails={ruleDetails}
+        shelved={index === 0}
       />
     ))}
   </div>
 )
 
-function badge(priority: 1 | 2 | 3, mode?: React.ReactNode) {
+function badge(priority: 1 | 2 | 3, mode?: React.ReactNode, shelved = false) {
   return (
     <Example page="Active alarms">
-      <AlarmBadge priority={priority} count="2 hosts" cause="Restore standby capacity" mode={mode} />
+      <AlarmBadge priority={priority} count="2 hosts" cause="Restore standby capacity" mode={mode} ruleDetails={ruleDetails} shelved={shelved} />
     </Example>
   )
 }
@@ -44,7 +47,7 @@ export const Acknowledged = () => (
 export const High = () => badge(1)
 export const Medium = () => badge(2)
 export const Low = () => badge(3)
-export const Shelved = () => badge(3, <>Ⅱ Shelved until <Time iso={sample.due} /></>)
+export const Shelved = () => badge(3, <>Ⅱ Shelved until <Time iso={sample.due} /></>, true)
 export const SuppressedByDesign = () => badge(3, 'Suppressed by design during drain')
 export const OutOfService = () => badge(3, 'Out of service')
 export const Disabled = () => badge(3, '⊘ Disabled')
@@ -56,7 +59,7 @@ export const LongText = () => (
 )
 export const Empty = () => (
   <Example page="Active alarms">
-    <AlarmBadge priority={3} count="0 hosts" cause="Standby capacity restored" mode="Out of service" />
+    <AlarmBadge priority={3} count="0 hosts" cause="Standby capacity restored" ruleDetails={ruleDetails} mode="Out of service" />
   </Example>
 )
 

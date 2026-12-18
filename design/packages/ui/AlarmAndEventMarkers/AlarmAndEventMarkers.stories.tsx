@@ -131,6 +131,7 @@ export const ReportingInterruptions = () => (
           priority={3}
           cause="Pool sensor"
           count="1 host"
+          ruleDetails="Ada Chen · Scheduled host maintenance"
           mode={<>Out of service · Sensor service until {at(58)}</>}
         />
       </div>

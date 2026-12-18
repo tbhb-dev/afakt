@@ -16,11 +16,15 @@ export function AlarmBadge({
   cause,
   count,
   mode,
+  ruleDetails,
+  shelved,
 }: {
   priority: 1 | 2 | 3
   cause: string
   count: string
   mode?: React.ReactNode
+  ruleDetails?: React.ReactNode
+  shelved?: boolean
 }) {
   const [restored, set] = React.useState(false)
   const quantity = count.match(/^(\d+) (.+)$/)
@@ -34,13 +38,14 @@ export function AlarmBadge({
           <span className="figure" data-zero={quantity[1] === '0'}>{quantity[1]}</span>
         </>
       ) : <RecordText>{count}</RecordText>} · <RecordText>{cause}</RecordText>
+      {restored && shelved && ' · Acknowledged'}
       {quiet && (
         <>
           {' '}
           · {mode}
           <details>
-            <summary>Rule details</summary>Ada Chen · Scheduled host maintenance{' '}
-            <span className="reticle"><button onClick={() => set(true)}>Restore notifications</button></span>
+            <summary>Rule details</summary>{ruleDetails}{' '}
+            <span className="reticle"><button onClick={() => set(true)}>{shelved ? 'Unshelve' : 'Restore notifications'}</button></span>
           </details>
         </>
       )}

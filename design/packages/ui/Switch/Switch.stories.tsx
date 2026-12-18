@@ -11,7 +11,7 @@ export default {
     docs: {
       story: { inline: false, height: 340 },
       description: {
-        component: 'Tab to focus. Press Space or Enter to activate.',
+        component: 'Use neutral gray 12 for active and hovered switches. Tab to focus. Press Space or Enter to activate.',
       },
     },
   },

@@ -12,7 +12,7 @@ export default {
     docs: {
       story: { inline: false, height: 340 },
       description: {
-        component: 'Tab to focus and press Enter or Space to activate.',
+        component: 'Keep the primary button quiet with a bold label and a gray 12 outline. Tab to focus and press Enter or Space to activate.',
       },
     },
   },

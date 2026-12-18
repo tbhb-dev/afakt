@@ -12,7 +12,7 @@ export default {
       story: { inline: false, height: 340 },
       description: {
         component:
-          'Tab from the required title through the optional description to submit. Enter submits and focuses the first invalid control.',
+          'Mark invalid fields with an outline, an icon and text. Reserve alarm hues for alarms. Tab from the required title through the optional description to submit. Enter submits and focuses the first invalid control.',
       },
     },
   },

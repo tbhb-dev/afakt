@@ -13,7 +13,7 @@ Follow the [common contract](./?path=/docs/components-overview--docs#common-cont
 
 ## Anatomy and states
 
-Caption, named columns, item link, wait, owner, deadline, action. Sortable, filtered, selected, empty, stale.
+Give the table a caption and name each column. Show the item link, wait, owner, deadline and action. Identify sortable columns, active filters and selected rows. Explain when results are empty or stale.
 
 <Canvas of={Stories.Stale} meta={Stories} />
 
@@ -33,7 +33,7 @@ Align rows on desktop. On phones group fields by item and keep the same sort opt
 
 ## Keyboard and speech
 
-Header buttons and aria-sort on sorted header. When stacking cells, preserve explicit table, `rowgroup`, row, and cell roles. Show real field labels on phone with a separate sort control. Use headings and definition lists for standalone cards. One accessible representation at a time.
+Use buttons in column headings and set `aria-sort` on the sorted header. When stacking cells, preserve explicit table, `rowgroup`, row, and cell roles. Show real field labels on phone with a separate sort control. Use headings and definition lists for standalone cards. Expose one representation at a time to assistive technology.
 
 <Canvas of={Stories.Hover} meta={Stories} />
 

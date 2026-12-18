@@ -18,7 +18,7 @@ Define a term where the reader encounters it. Follow the [common contract](./?pa
 
 ## Anatomy and states
 
-Named ? trigger and short definition. Closed, visible, dismissed.
+Give the question mark button an accessible name. Keep the short definition hidden until the reader opens it and hide it again on dismissal.
 
 <Canvas of={Stories.Closed} meta={Stories} />
 
@@ -32,7 +32,7 @@ Anchor help to its trigger. Keep it inside the viewport and let a tap toggle it.
 
 ## Keyboard and speech
 
-Focus or hover opens. Leave the definition open while the pointer rests on it. Escape or outside tap closes. Use aria-describedby and role=tooltip. No interactive children or exclusive evidence.
+Focus or hover on the trigger opens the definition. Leave the definition open while the pointer rests on it. Press Escape or tap outside to close it. Link the trigger to the tooltip with `aria-describedby` and use `role="tooltip"`. Keep interactive controls and essential evidence outside the tooltip.
 
 <Canvas of={Stories.Hover} meta={Stories} />
 

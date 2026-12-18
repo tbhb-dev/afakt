@@ -12,7 +12,7 @@ export default {
       story: { inline: false, height: 340 },
       description: {
         component:
-          'Tab to the control. Arrow keys move between choices. Space selects the focused option.',
+          'Use neutral gray 12 for selected and hovered options. Tab to the control. Arrow keys move between choices. Space selects the focused option.',
       },
     },
   },

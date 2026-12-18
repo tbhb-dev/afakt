@@ -1,35 +1,56 @@
 import React from 'react'
 import { Button } from '../Button/Button'
 
-type Props = { action: string; onConfirm: () => void }
+type Props = { action: string; timeoutSeconds?: number; onConfirm: () => void }
 
 export function SelectBeforeOperate(props: Props) {
   return <ActionSwitch key={props.action} {...props} />
 }
 
-function ActionSwitch({ action, onConfirm }: Props) {
-  const [armed, setArmed] = React.useState(false)
+function ActionSwitch({ action, onConfirm, timeoutSeconds = 30 }: Props) {
+  const [deadline, setDeadline] = React.useState<number | null>(null)
+  const [remaining, setRemaining] = React.useState(0)
+  const armed = deadline !== null
   const control = React.useRef<HTMLButtonElement>(null)
+  const confirm = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => {
+    if (deadline === null) return
+    const timer = setInterval(() => {
+      const seconds = Math.ceil((deadline - Date.now()) / 1000)
+      if (seconds > 0) {
+        setRemaining(seconds)
+      } else {
+        if (document.activeElement === confirm.current) control.current?.focus()
+        setDeadline(null)
+      }
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [deadline])
+
   return (
     <div className="row" role="group" aria-label={action} onKeyDown={event => {
       if (event.key === 'Escape' && armed) {
         event.stopPropagation()
-        setArmed(false)
+        setDeadline(null)
         control.current?.focus()
       }
     }}>
       <Button type="button" ref={control} role="switch" aria-checked={armed}
-        aria-label={'Arm ' + action} onClick={() => setArmed(!armed)}>
+        aria-label={'Arm ' + action} onClick={() => {
+          setRemaining(timeoutSeconds)
+          setDeadline(armed ? null : Date.now() + timeoutSeconds * 1000)
+        }}>
         Arm {action} · {armed ? 'Armed' : 'Safe'}
       </Button>
-      <Button type="button" disabled={!armed}
+      {armed && <span role="timer">{remaining} s remaining</span>}
+      <Button type="button" ref={confirm} disabled={!armed}
         className="armed-confirm"
         onClick={() => {
-          setArmed(false)
+          setDeadline(null)
           control.current?.focus()
-          onConfirm()
+          if (deadline !== null && Date.now() < deadline) onConfirm()
         }}>
-        Confirm {action}
+        {armed && <span aria-hidden>⚠ </span>}Confirm {action}
       </Button>
     </div>
   )

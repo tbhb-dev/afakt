@@ -5,17 +5,17 @@ import * as Stories from './spacing.stories.tsx'
 
 # Spacing
 
-In sci-fi, use four pixels at the default root as one unit. Open dense data views in compact mode with a pointer. Offer standard and relaxed modes without removing fields. The [grid](./?path=/docs/foundation-grid--docs) uses the same unit for gutters and margins.
+Use four pixels at the default root as one unit. Open dense data views in compact mode with a pointer. Offer standard and relaxed modes without removing fields. The [grid](./?path=/docs/foundation-grid--docs) uses the same unit for gutters and margins.
 
 <Canvas of={Stories.Density} />
 
 ## Choose the progression
 
-In sci-fi, start with gaps of four, eight, twelve, and sixteen pixels. The first doubling lets a reader distinguish a symbol with its label from two adjacent facts. Linear steps then decrease in relative size. Small increments help fit controls. Larger changes make groups easier to distinguish across a board or article.
+Start with gaps of four, eight, twelve, and sixteen pixels. The first doubling lets a reader distinguish a symbol with its label from two adjacent facts. Linear steps then decrease in relative size. Small increments help fit controls. Larger changes make groups easier to distinguish across a board or article.
 
 <Canvas of={Stories.Scale} />
 
-In sci-fi, use a 20 pixel line with four pixels on each side so focus brackets have room around the text.
+Use a 20 pixel line with four pixels on each side so focus brackets have room around the text.
 
 Use one through four units, then alternate three and four units at twice and four times the starting unit. After 12 the ratios alternate between 4/3 and 3/2. Every second step doubles. This preserves the difference between groups as the area grows. Reserve two pixels for optical alignment.
 
@@ -29,7 +29,7 @@ Use one through four units, then alternate three and four units at twice and fou
 
 ## Derive density
 
-In sci-fi, a 24 pixel row leaves two pixels per side around a 20 pixel line. Add a full unit per side instead. That preserves a 14 pixel label and fits 25 single lines in 700 pixels. Standard fits 17 and relaxed fits 14. Grow every row for wrapping, larger controls, or text overrides. Draw the separator inside the box.
+A 24 pixel row leaves two pixels per side around a 20 pixel line. Add a full unit per side instead. That preserves a 14 pixel label and fits 25 single lines in 700 pixels. Standard fits 17 and relaxed fits 14. Grow every row for wrapping, larger controls, or text overrides. Draw the separator inside the box.
 
 | Mode | Line + two insets | Row and control floor | Inline inset | Group gap |
 | --- | --- | --- | --- | --- |
@@ -37,28 +37,7 @@ In sci-fi, a 24 pixel row leaves two pixels per side around a 20 pixel line. Add
 | Standard | 24 + 2 × 8 | 40 | 12 | 16 |
 | Relaxed | 24 + 2 × 12 | 48 | 16 | 24 |
 
-For sci-fi, use fixed proportions of 7∶10∶12 for heights, 1∶2∶3 for block insets, 2∶3∶4 for inline insets, and 3∶4∶6 for group gaps. One multiplier would turn a four pixel inset into a fraction of a unit or enlarge the text along with the gaps. Scale each kind of gap separately to keep whole units around a stable line. The height factors relative to compact are 1, 10/7, and 12/7. Keep the text floor and grid independent of those factors. Use `afakt.density.compact.height` and its standard or relaxed counterpart for the height floor.
-
-## Cockpit spacing
-
-Keep joined edges at zero, optical offsets at two, and the smallest readable gap at four. Above four, use three quarters of each sci-fi step. This follows the change from a 24 pixel body line to 18.
-
-Read the suffix as the sci-fi step.
-
-| Step | Sci-fi pixels | Cockpit pixels |
-| --- | --- | --- |
-| Symbol and siblings | 4, 8 | 4, 6 |
-| Card and region | 12, 16 | 9, 12 |
-| Group and section | 24, 32 | 18, 24 |
-| Major break and end | 48, 64 | 36, 48 |
-
-| Mode | Sci-fi floor | Cockpit line + insets | Cockpit floor | Inline inset | Group gap |
-| --- | --- | --- | --- | --- | --- |
-| Compact | 28 | 16 + 2 × 4 | 24 | 6 | 9 |
-| Standard | 40 | 18 + 2 × 6 | 30 | 9 | 12 |
-| Relaxed | 48 | 18 + 2 × 13 | 44 | 12 | 18 |
-
-Compact fits a label and two four pixel insets inside a 24 pixel target. Standard adds two pixels per side to separate actions beside prose. Relaxed splits the space around one body line equally inside a 44 pixel target. Use the sibling, card, and region steps for inline padding. Take the next step for each group gap. Count borders inside the insets. Let rows grow with text and keep phone targets at least 44 pixels even in compact mode.
+Use fixed proportions of 7∶10∶12 for heights, 1∶2∶3 for block insets, 2∶3∶4 for inline insets, and 3∶4∶6 for group gaps. One multiplier would turn a four pixel inset into a fraction of a unit or enlarge the text along with the gaps. Scale each kind of gap separately to keep whole units around a stable line. The height factors relative to compact are 1, 10/7, and 12/7. Keep the text floor and grid independent of those factors. Use `afakt.density.compact.height` and its standard or relaxed counterpart for the height floor.
 
 ## Opening mode
 

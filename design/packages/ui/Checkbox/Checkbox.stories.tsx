@@ -11,7 +11,7 @@ export default {
     docs: {
       story: { inline: false, height: 340 },
       description: {
-        component: 'Tab to focus. Space checks or clears the box.',
+        component: 'Use neutral gray 12 for checked and hovered boxes. Tab to focus. Space checks or clears the box.',
       },
     },
   },

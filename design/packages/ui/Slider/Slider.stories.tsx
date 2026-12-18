@@ -12,7 +12,7 @@ export default {
     docs: {
       story: { inline: false, height: 340 },
       description: {
-        component: 'Arrow keys adjust by one. Home and End jump to the limits.',
+        component: 'Use neutral gray 12 for the track value and thumb. Arrow keys adjust by one. Home and End jump to the limits.',
       },
     },
   },
