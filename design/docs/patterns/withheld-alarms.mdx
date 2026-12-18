@@ -1,0 +1,22 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/WithheldAlarms/WithheldAlarms.stories.tsx'
+
+<Meta title="Patterns/Withheld alarms" />
+
+# Withheld alarms
+
+## Problem
+
+Review alarms withheld from announcements.
+
+## Rules
+
+Separate shelves, suppression by design and alarms out of service. Sort shelves by earliest expiry and other lists by earliest start. Choose Priority to see P1 first. Recheck the condition when a shelf expires. Follow [Alarms](./?path=/docs/patterns-alarms--docs) for handling.
+
+## Examples
+
+<Canvas of={Stories.ByHandling} meta={Stories} />
+
+## Components used
+
+[Withheld alarms](./?path=/docs/components-withheld-alarms--docs)

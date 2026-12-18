@@ -1,0 +1,22 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/AlarmJournal/AlarmJournal.stories.tsx'
+
+<Meta title="Patterns/Alarm journal" />
+
+# Alarm journal
+
+## Problem
+
+Trace alarm transitions in time order.
+
+## Rules
+
+Use the [Timeline](./?path=/docs/components-timeline--docs) to keep onset, acknowledgement, return and reset as distinct events. Preserve the recorded actor and reason. Follow [Alarms](./?path=/docs/patterns-alarms--docs) for handling.
+
+## Examples
+
+<Canvas of={Stories.Recovery} meta={Stories} />
+
+## Components used
+
+[Alarm journal](./?path=/docs/components-alarm-journal--docs)
