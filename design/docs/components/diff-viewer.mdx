@@ -1,23 +1,40 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Viewer from '../../packages/ui/DiffViewer/DiffViewer.stories.tsx'
 
 <Meta of={Viewer} name="Docs" />
 
 # Diff viewer
 
+## Purpose
+
 Compare two versions of a file. Read the path, change type and line counts before reviewing the code.
 
-## Read a change
-
-Start in unified view. The left column gives the old line number and the right column gives the new one. A minus sign marks a removal and a plus sign marks an addition. Screen readers announce “Removed” or “Added” before each changed line.
+## Example
 
 <Canvas of={Viewer.Typical} />
+
+## When to use
+
+Review a patch before accepting it.
+
+## Anatomy
+
+Pair file paths with numbered lines and change marks.
+
+## States
+
+Preserve line references when changing views.
+
+### Read a change
+
+Start in unified view. The left column gives the old line number and the right column gives the new one. A minus sign marks a removal and a plus sign marks an addition. Screen readers announce “Removed” or “Added” before each changed line.
 
 Choose **Split** to put the old file on the left and the new file on the right. Use unified view to hear the changes in order. In split view a screen reader reads the old table first.
 
 <Canvas of={Viewer.Split} />
 
-## Changes within a line
+### Changes within a line
 
 Outline changed words and use bold text. Keep the signs visible even when the background colors look alike. In this Go example the retry limit increases from two to five.
 
@@ -25,7 +42,7 @@ Outline changed words and use bold text. Keep the signs visible even when the ba
 
 Mark additions and removals with plus and minus signs. Outline changed words. Keep red, amber and plum out of diff fills.
 
-## Syntax highlighting
+### Syntax highlighting
 
 Use the filename to choose a language. `Shiki` colors the code inside each line. Use neutral text for strings and inline code in both modes. Keep alarm hues out of syntax highlighting.
 
@@ -41,11 +58,11 @@ For an unknown language, show plain text. Keep the line numbers, signs, and word
 
 <Canvas of={Viewer.UnknownLanguage} />
 
-### Contrast
+#### Contrast
 
 Check each text color against the panel, changed rows and highlighted words in both modes. Require at least 4.5∶1 contrast for ordinary text.
 
-## Review context
+### Review context
 
 Offer **Show unchanged lines** when the surrounding source is available. Expanding the context must preserve the change counts.
 
@@ -55,7 +72,7 @@ Show the first lines immediately. Load more lines as the reader scrolls. This ex
 
 <Canvas of={Viewer.Large} />
 
-## File summaries
+### File summaries
 
 Show both paths for a rename. A rename alone leaves both counts at zero.
 
@@ -65,7 +82,7 @@ Identify binary files and explain why a line comparison is unavailable.
 
 <Canvas of={Viewer.Binary} />
 
-## Loading and results
+### Loading and results
 
 Show a loading message while the comparison is in progress.
 
@@ -79,12 +96,20 @@ If the comparison fails, explain how to try again.
 
 <Canvas of={Viewer.Error} />
 
-## Phones and keyboards
+## Props
 
-Use unified view on phones and wrap long lines inside the code column.
+<ArgTypes of={UI.DiffViewer} />
 
-<Canvas of={Viewer.Phone} />
+## Keyboard and speech
+
+Read the change type with each affected line.
 
 Press Tab to move from the controls into the code region. In the layout controls, use arrow keys to move and Space to select. In the code region, use arrow keys to scroll.
 
 <Canvas of={Viewer.KeyboardFocus} />
+
+## Phone
+
+Use unified view on phones and wrap long lines inside the code column.
+
+<Canvas of={Viewer.Phone} />

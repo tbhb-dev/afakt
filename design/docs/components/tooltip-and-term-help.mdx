@@ -1,4 +1,5 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/TermHelp/TermHelp.stories.tsx'
 import * as Tooltip from '../../packages/ui/Tooltip/Tooltip.stories.tsx'
 
@@ -6,17 +7,31 @@ import * as Tooltip from '../../packages/ui/Tooltip/Tooltip.stories.tsx'
 
 # Tooltip and term help
 
+## Purpose
+
 Tab to reveal the hint. Press Escape to dismiss it.
+
+## Example
 
 <Canvas of={Tooltip.Default} meta={Tooltip} />
 
-## Term help
+## When to use
+
+Clarify an unfamiliar term.
+
+## Anatomy
+
+Anchor a short hint to the named control.
+
+## States
+
+Keep essential instructions visible after dismissal.
+
+### Term help
 
 Define a term where the reader encounters it. Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
 
 <Canvas of={Stories.Default} meta={Stories} />
-
-## Anatomy and states
 
 Give the question mark button an accessible name. Keep the short definition hidden until the reader opens it and hide it again on dismissal.
 
@@ -26,9 +41,15 @@ Give the question mark button an accessible name. Keep the short definition hidd
 
 <Canvas of={Stories.Dismissed} meta={Stories} />
 
-## From desktop to phone
+## Props
 
-Anchor help to its trigger. Keep it inside the viewport and let a tap toggle it.
+### Tooltip
+
+<ArgTypes of={UI.Tooltip} />
+
+### TermHelp
+
+<ArgTypes of={UI.TermHelp} />
 
 ## Keyboard and speech
 
@@ -37,3 +58,7 @@ Focus or hover on the trigger opens the definition. Leave the definition open wh
 <Canvas of={Stories.Hover} meta={Stories} />
 
 <Canvas of={Stories.Focus} meta={Stories} />
+
+## Phone
+
+Anchor help to its trigger. Keep it inside the viewport and let a tap toggle it.

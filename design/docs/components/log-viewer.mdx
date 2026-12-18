@@ -1,19 +1,32 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Log from '../../packages/ui/LogViewer/LogViewer.stories.tsx'
 
 <Meta of={Log} name="Docs" />
 
 # Log viewer
 
+## Purpose
+
 Read build output and agent activity, find a failure, and share the exact line.
 
-## Rendering engine
-
-Use [TanStack Virtual](https://tanstack.com/virtual/latest/docs/api/virtualizer). It measures rows when text wraps and can scroll to a line by index. [React LogViewer](https://github.com/melloware/react-logviewer) includes a control to follow new output. TanStack lets each row use the shared clock, color tokens and line link while keeping only nearby rows on the page.
+## Example
 
 <Canvas of={Log.Typical} />
 
-## Inspect output
+## When to use
+
+Trace a failure to its output.
+
+## Anatomy
+
+Pair each line with its time and stable link.
+
+### Rendering engine
+
+Use [TanStack Virtual](https://tanstack.com/virtual/latest/docs/api/virtualizer). It measures rows when text wraps and can scroll to a line by index. [React LogViewer](https://github.com/melloware/react-logviewer) includes a control to follow new output. TanStack lets each row use the shared clock, color tokens and line link while keeping only nearby rows on the page.
+
+### Inspect output
 
 | Control | Behavior |
 | --- | --- |
@@ -28,14 +41,30 @@ Use the shell’s Local or Coordinated Universal Time (UTC) setting for every ti
 
 <Canvas of={Log.Search} />
 
-## Color and errors
+## States
+
+Keep earlier lines readable as output arrives.
+
+### Color and errors
 
 Map standard and bright American National Standards Institute (ANSI) foreground colors to readable text colors in both modes. Keep red, amber and plum out of ANSI output. Keep the error label visible without color. A colored message alone never determines which line **First error** selects.
 
 <Canvas of={Log.ANSIColors} />
 
-## Availability
+### Availability
 
 Show a loading message while waiting for the log. Show an empty state when the log has no lines. If the request fails, explain how to retry. Keep failures within the run visible alongside the surrounding output.
 
 <Canvas of={Log.ErrorLines} />
+
+## Props
+
+<ArgTypes of={UI.LogViewer} />
+
+## Keyboard and speech
+
+Provide keyboard access to search and line links.
+
+## Phone
+
+Wrap output without losing line numbers.

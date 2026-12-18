@@ -5,7 +5,6 @@ import { FixturesIssues as issues } from '@afakt/fixtures'
 
 export default {
   title: 'Components/Separator',
-  tags: ['autodocs'],
   component: Separator,
   parameters: {
     layout: 'centered',

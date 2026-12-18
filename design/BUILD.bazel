@@ -63,6 +63,13 @@ js_run_binary(
 )
 
 js_test(
+    name = "docs_test",
+    chdir = "design",
+    data = [":site_files"],
+    entry_point = "docs.test.mjs",
+)
+
+js_test(
     name = "typecheck",
     chdir = "design",
     data = SOURCES,

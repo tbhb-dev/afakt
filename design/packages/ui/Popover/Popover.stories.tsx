@@ -4,7 +4,6 @@ import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Popover',
-  tags: ['autodocs'],
   component: Popover,
   parameters: {
     layout: 'centered',

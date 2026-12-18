@@ -5,7 +5,6 @@ import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 
 export default {
   title: 'Components/Progress',
-  tags: ['autodocs'],
   component: Progress,
   parameters: {
     layout: 'centered',

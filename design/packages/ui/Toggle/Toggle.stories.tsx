@@ -4,7 +4,6 @@ import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Toggle',
-  tags: ['autodocs'],
   component: Toggle,
   parameters: {
     layout: 'centered',

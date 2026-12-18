@@ -1,21 +1,36 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/StateChip/StateChip.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # State chip
 
+## Purpose
+
 Use the record’s own state, such as a planned release, a blocked card, or a draft article. See [State and priority](./?path=/docs/patterns-state-and-priority--docs) to choose between a process state and an [Alarm badge](./?path=/docs/components-alarm-badge--docs).
+
+## Example
 
 <Canvas of={Stories.Default} meta={Stories} />
 
-<Canvas of={Stories.Blocked} meta={Stories} />
+## When to use
+
+Identify the current stage of work.
+
+## Anatomy
+
+Combine a short label with a state mark.
+
+## States
+
+Update the label when the record changes.
 
 Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
 
-## Anatomy and states
-
 Pair each process state with its symbol and cause. For a blocked parent show the blocking child, affected count, total, oldest wait, owner and due time.
+
+<Canvas of={Stories.Blocked} meta={Stories} />
 
 <Canvas of={Stories.Routine} meta={Stories} />
 
@@ -29,10 +44,14 @@ Pair each process state with its symbol and cause. For a blocked parent show the
 
 <Canvas of={Stories.Parent} meta={Stories} />
 
-## From desktop to phone
+## Props
 
-Place the chip beside the identifier. On phones move it below the title and wrap each cause.
+<ArgTypes of={UI.StateChip} />
 
 ## Keyboard and speech
 
 Plain text stays outside Tab. Hide redundant symbols. Read parent and child together.
+
+## Phone
+
+Place the chip beside the identifier. On phones move it below the title and wrap each cause.

@@ -1,14 +1,43 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/Dialog/Dialog.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Dialog
 
+## Purpose
+
 Use a dialog for a short task that needs the operator’s full attention. See [Dialogs](./?path=/docs/patterns-dialogs--docs) for when to interrupt a task.
 
+## Example
+
 <Canvas of={Stories.Default} />
+
+## When to use
+
+Finish a focused task before returning to the source.
+
+## Anatomy
+
+Group a title, controls and close action.
+
+## States
+
+Restore the source on dismissal.
 
 Give the dialog a heading and a visible close button. Move focus inside on open. Keep Tab and Shift+Tab inside until Escape or Close returns focus to the trigger. Let long content scroll while the actions stay reachable on phones.
 
 <Canvas of={Stories.Open} story={{ inline: false, height: 400 }} />
+
+## Props
+
+<ArgTypes of={UI.Dialog} />
+
+## Keyboard and speech
+
+Keep Tab within the open dialog and return focus on close.
+
+## Phone
+
+Scroll the body while keeping dismissal reachable.

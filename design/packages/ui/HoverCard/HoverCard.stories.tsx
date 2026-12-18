@@ -4,7 +4,6 @@ import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Hover card',
-  tags: ['autodocs'],
   component: HoverCard,
   parameters: {
     layout: 'centered',

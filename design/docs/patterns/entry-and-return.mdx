@@ -5,67 +5,19 @@ import * as Stories from '../../packages/ui/EntryAndReturn/EntryAndReturn.storie
 
 # Entry and return
 
-Open the requested record if the reader has access. Otherwise start at the layer’s home for a normal visit. Show the scope and current selection before local actions. Restore the reader’s place on return.
+## Problem
 
-<Canvas of={Stories.EntryAndReturn} />
+Open the requested record if the reader has access.
 
-<Canvas of={Stories.Products} story={{ inline: false, height: '80vh' }} />
+## Rules
 
-<Canvas of={Stories.Intent} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Planning} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Platform} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Insights} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Knowledge} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Loading} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Unknown} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Quiet} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Loop} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Item} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Proof} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Inbox} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Search} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Commands} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Notifications} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Activity} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.AccessDenied} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.ActiveAlarms} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Queue} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Merges} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Sessions} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.RequestedRecord} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.ReturnToDraft} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.PreviousPeriod} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.DeploymentProof} story={{ inline: false, height: '80vh' }} />
+Otherwise start at the layer’s home for a normal visit. Show the scope and current selection before local actions. Restore the reader’s place on return.
 
 See [first views and what to keep in reach by layer](./?path=/docs/foundation-layout--docs#spend-extra-width-by-task).
 
 On a phone, put the selected group before its cards, the question before the composer, and the comparison before its chart. Keep article text clear of navigation. Announce the destination heading once and keep focus steady as data arrives.
 
-## Across layers
+### Across layers
 
 Keep these features in reach on entry. When readers close one, restore their selection and focus.
 
@@ -77,7 +29,7 @@ Keep these features in reach on entry. When readers close one, restore their sel
 | Notifications | Show what changed, when, and which record it affects. Keep focus in place as updates arrive. |
 | Activity | Show dated events for the current scope. Link each event to the affected revision. |
 
-## Factory summary
+### Factory summary
 
 Pin a compact factory strip on every Factory screen through scrolling, tab changes, and detail navigation. Show active alarm count (goal zero), oldest queue age against its idle limit and merges/hour against the target band. Include observation time and current scope. Keep factory totals independent of local filters. Link each measure to its detail. Use the [range](./?path=/docs/components-range-indicator--docs) and [trend](./?path=/docs/components-sparkline--docs) components in the overview. Keep numeric comparisons in the strip even on phones. Wrap into short rows and reserve space so focus and actions remain clear.
 
@@ -94,10 +46,86 @@ While loading, keep the measure labels and mark the strip busy. If coverage fail
 
 Use all available width. At 1920 try three regions. At 1280 to 1600 use 2∶1 for overview flow and decisions, then 1∶2 for previews and detail with history below detail. At 800 to 1024 stack broad sections and pair short facts. At 390 × 844 use one column. Switch earlier if labels collide at zoom. Limit prose to about 70ch. Only raw diffs scroll sideways.
 
-## Components and access
+### Access
 
 Follow the [navigation order](./?path=/docs/patterns-app-shell-and-navigation--docs#width-and-focus) in every layer. The following controls and announcements apply to Factory.
 
-[Line overview](./?path=/docs/components-line-overview--docs) · [Alarm badge](./?path=/docs/components-alarm-badge--docs) · [State chip](./?path=/docs/components-state-chip--docs) · [Data table](./?path=/docs/components-data-table--docs) · [Approval request](./?path=/docs/components-approval-request--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [common accessibility contract](./?path=/docs/components-overview--docs#common-contract)
-
 **Keyboard and speech.** In Factory, after Skip to content, Tab through Factory, Active alarms, strip links, navigation, then content. Enter follows each link. Name the strip “Factory summary”. Read scope, values, targets, and observation time on entry to the region. Announce changed alarm totals once in a polite live region. For a new P1 High alarm that requires immediate action, include the count in that assertive alert. Never announce clock ticks or move focus on refresh.
+
+## Examples
+
+Open the requested destination in its own workspace.
+
+<Canvas of={Stories.EntryAndReturn} />
+
+<Canvas of={Stories.Products} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Intent} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Planning} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Platform} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Insights} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Knowledge} story={{ inline: false, height: '80vh' }} />
+
+Distinguish pending data from an empty or unknown result.
+
+<Canvas of={Stories.Loading} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Unknown} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Quiet} story={{ inline: false, height: '80vh' }} />
+
+Preserve the path from the overview to the item and its evidence.
+
+<Canvas of={Stories.Loop} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Item} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Proof} story={{ inline: false, height: '80vh' }} />
+
+Open shared tools in the current workspace.
+
+<Canvas of={Stories.Inbox} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Search} story={{ inline: false, height: '80vh' }} />
+
+Show matching commands in the current scope.
+
+<Canvas of={Stories.Commands} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Notifications} story={{ inline: false, height: '80vh' }} />
+
+Open an event by its stable link and check the actor and time.
+
+<Canvas of={Stories.Activity} story={{ inline: false, height: '80vh' }} />
+
+Explain the access boundary without revealing protected detail.
+
+<Canvas of={Stories.AccessDenied} story={{ inline: false, height: '80vh' }} />
+
+Keep urgent conditions visible alongside routine work.
+
+<Canvas of={Stories.ActiveAlarms} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Queue} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Merges} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Sessions} story={{ inline: false, height: '80vh' }} />
+
+Restore the requested record, draft or reporting period on return.
+
+<Canvas of={Stories.RequestedRecord} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReturnToDraft} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.PreviousPeriod} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.DeploymentProof} story={{ inline: false, height: '80vh' }} />
+
+## Components used
+
+[App shell](./?path=/docs/components-app-shell--docs) · [Sidebar](./?path=/docs/components-sidebar--docs) · [Line overview](./?path=/docs/components-line-overview--docs) · [Alarm badge](./?path=/docs/components-alarm-badge--docs) · [State chip](./?path=/docs/components-state-chip--docs) · [Data table](./?path=/docs/components-data-table--docs) · [Approval request](./?path=/docs/components-approval-request--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [common accessibility contract](./?path=/docs/components-overview--docs#common-contract)

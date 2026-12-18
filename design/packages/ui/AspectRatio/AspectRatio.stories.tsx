@@ -4,7 +4,6 @@ import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 
 export default {
   title: 'Components/Aspect ratio',
-  tags: ['autodocs'],
   component: AspectRatio,
   parameters: {
     layout: 'centered',

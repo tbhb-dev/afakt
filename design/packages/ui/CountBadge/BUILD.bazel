@@ -23,3 +23,20 @@ design_project(
         "//design/packages/ui:node_modules/react",
     ],
 )
+
+design_project(
+    name = "CountBadge_tests",
+    testonly = True,
+    srcs = ["CountBadge.stories.tsx"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":CountBadge",
+        "//design:node_modules/@types/react",
+        "//design/packages/ui:node_modules/react",
+    ],
+)

@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Avatar/Avatar.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Avatar
+
+## Purpose
+
+Identify a person beside their work.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Distinguish authors in a list.
+
+## Anatomy
+
+Place the portrait beside the full name.
+
+## States
+
+Use initials when the image fails.
+
+## Props
+
+<ArgTypes of={UI.Avatar} />
+
+## Keyboard and speech
+
+Read the name once and skip decorative portraits.
+
+## Phone
+
+Keep the name available beside the small image.

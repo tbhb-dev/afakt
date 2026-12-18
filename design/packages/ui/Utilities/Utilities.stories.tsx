@@ -6,7 +6,6 @@ import { ToggleGroup } from '../ToggleGroup/ToggleGroup'
 import { FixturesIssues as issues, FixturesHistoryRun as historyRun, FixturesHosts as hosts } from '@afakt/fixtures'
 export default {
   title: 'Components/Utilities',
-  tags: ['autodocs'],
   parameters: {
     layout: 'centered',
     docs: {

@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Select/Select.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Select
+
+## Purpose
+
+Choose one value from a list.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Save space when only the selection needs to stay visible.
+
+## Anatomy
+
+Pair the trigger with a label and list of options.
+
+## States
+
+Distinguish the placeholder from a chosen value.
+
+## Props
+
+<ArgTypes of={UI.Select} />
+
+## Keyboard and speech
+
+Move with arrows, select with Enter and cancel with Escape.
+
+## Phone
+
+Keep the selected option in view when opening the list.

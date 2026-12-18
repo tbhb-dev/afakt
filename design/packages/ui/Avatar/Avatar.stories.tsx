@@ -4,7 +4,6 @@ import { FixturesIssues as issues } from '@afakt/fixtures'
 
 export default {
   title: 'Components/Avatar',
-  tags: ['autodocs'],
   component: Avatar,
   parameters: {
     layout: 'centered',

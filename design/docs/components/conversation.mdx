@@ -1,24 +1,65 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/Conversation/Conversation.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Conversation
 
-## Composer
+## Purpose
+
+Keep a draft, its replies and linked evidence in one thread.
+
+## Example
+
+### Composer
 
 Label the draft and preserve it when the operator inspects evidence. Disable duplicate sends while a reply is pending. When delivery is uncertain, check the receipt before retrying.
 
 <Canvas of={Stories.UncertainSend} />
 
-## Message
+## When to use
+
+Follow a reply while checking linked records.
+
+## Anatomy
+
+Group the draft, speaker and evidence links.
+
+## States
+
+Protect unsent text through interruptions.
+
+### Message
 
 Name the speaker and keep replies in reading order. Announce completed replies once. Preserve the reader’s scroll position while text arrives.
 
 <Canvas of={Stories.LiveReply} />
 
-## Contact card
+### Contact card
 
 Show the linked item’s kind, identifier and title. Open its [record view](./?path=/docs/components-record-view--docs) without losing the draft. Return focus to the card after inspection.
 
 <Canvas of={Stories.TerminalCalls} />
+
+## Props
+
+### Composer
+
+<ArgTypes of={UI.Composer} />
+
+### Message
+
+<ArgTypes of={UI.Message} />
+
+### ContactCard
+
+<ArgTypes of={UI.ContactCard} />
+
+## Keyboard and speech
+
+Announce finished replies once and restore focus after inspection.
+
+## Phone
+
+Keep the draft above the keyboard and wrap long replies.

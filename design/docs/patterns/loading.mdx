@@ -5,33 +5,11 @@ import * as Stories from '../../packages/ui/Loading/Loading.stories.tsx'
 
 # Loading
 
+## Problem
+
 Show that a read or command remains in progress until its result arrives.
 
-<Canvas of={Stories.EvidenceRead} />
-
-<Canvas of={Stories.IdentityCheck} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Refreshing} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.PartialCoverage} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.ReadFailed} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Ready} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.MoreRows} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.Submitting} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.UncertainWrite} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.ReceiptFound} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.FirstLoad} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={Stories.RetainedSelection} story={{ inline: false, height: '80vh' }} />
-
-## Rules and states
+## Rules
 
 On first load reserve space for headings and rows with quiet placeholders. Hide decorative placeholders from speech. Use a local busy label for one action. Reserve a blocking screen for a prerequisite such as identity.
 
@@ -39,14 +17,58 @@ During refresh show the last observation with its time. Mark partial coverage an
 
 On failure show Retry beside the failed read. Resolve uncertain writes through their receipts. Restore the selected row on success.
 
-## Across views
+### Across views
 
 Refresh a session card and factory detail from the same revision. Leave chat usable while evidence loads.
-
-## Components and access
-
-[State chip](./?path=/docs/components-state-chip--docs) · [Data table](./?path=/docs/components-data-table--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)
 
 **Keyboard and speech.** Set `aria-busy` on the changing region. Preserve Tab order and speak the result once outside that region. Avoid moving focus when rows arrive.
 
 **Phone.** Reserve the strip and composer space. Use Load more after the last row and preserve the reading position.
+
+## Examples
+
+Limit the busy indication to the pending read.
+
+<Canvas of={Stories.EvidenceRead} />
+
+Block the workspace only while checking a prerequisite.
+
+<Canvas of={Stories.IdentityCheck} story={{ inline: false, height: '80vh' }} />
+
+Keep the last observation visible during refresh.
+
+<Canvas of={Stories.Refreshing} story={{ inline: false, height: '80vh' }} />
+
+Identify gaps before the reader acts on a partial result.
+
+<Canvas of={Stories.PartialCoverage} story={{ inline: false, height: '80vh' }} />
+
+Offer a retry for the failed read.
+
+<Canvas of={Stories.ReadFailed} story={{ inline: false, height: '80vh' }} />
+
+Restore selection when results arrive.
+
+<Canvas of={Stories.Ready} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.MoreRows} story={{ inline: false, height: '80vh' }} />
+
+Prevent a second submission while the first is pending.
+
+<Canvas of={Stories.Submitting} story={{ inline: false, height: '80vh' }} />
+
+Check the receipt before sending again.
+
+<Canvas of={Stories.UncertainWrite} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.ReceiptFound} story={{ inline: false, height: '80vh' }} />
+
+Reserve space for the result and keep the selected row in place.
+
+<Canvas of={Stories.FirstLoad} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.RetainedSelection} story={{ inline: false, height: '80vh' }} />
+
+## Components used
+
+[State chip](./?path=/docs/components-state-chip--docs) · [Data table](./?path=/docs/components-data-table--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)

@@ -1,12 +1,30 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/AccountControl/AccountControl.stories.tsx'
 
-<Meta title="Components/Account control" />
+<Meta of={Stories} name="Docs" />
 
 # Account control
 
+## Purpose
+
 Show the current account or explain when to log in. Keep the account control at the end of the [App shell](./?path=/docs/components-app-shell--docs) top bar in every workspace.
 
-## Choose the state
+## Example
+
+<Canvas of={Stories.SignedIn} />
+
+## When to use
+
+Check who can act in the current workspace.
+
+## Anatomy
+
+Keep the login and avatar together at the end of the bar.
+
+## States
+
+Show only actions available for the session.
 
 Use the result of `GET /api/v1/me` and the session history together.
 
@@ -20,6 +38,14 @@ Use the result of `GET /api/v1/me` and the session history together.
 
 A failed request leaves the session unknown. Keep the last confirmed session history for the next check.
 
-## Keyboard access
+## Props
 
-Tab to the [account button](./?path=/story/components-app-shell--signed-in). Press Down Arrow to focus **Log out**. Press Escape to close the menu and return focus to the button.
+<ArgTypes of={UI.AccountControl} />
+
+## Keyboard and speech
+
+Tab to the [account button](./?path=/story/components-account-control--signed-in). Press Down Arrow to focus **Log out**. Press Escape to close the menu and return focus to the button.
+
+## Phone
+
+Keep the login action reachable in the header.

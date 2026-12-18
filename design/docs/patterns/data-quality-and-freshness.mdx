@@ -5,9 +5,13 @@ import * as Stories from '../../packages/ui/Freshness/Freshness.stories.tsx'
 
 # Data quality and freshness
 
-Show the source time, expected update interval, and coverage beside the measure. Use the freshness limit for that source. A recent screen refresh proves only that the screen refreshed.
+## Problem
 
-<Canvas of={Stories.Default} />
+Show the source time, expected update interval, and coverage beside the measure.
+
+## Rules
+
+Use the freshness limit for that source. A recent screen refresh proves only that the screen refreshed.
 
 | State | Display |
 |---|---|
@@ -23,16 +27,36 @@ Stop dependent decisions when evidence goes stale. Explain what must refresh. Ap
 
 On recovery, plot new observations at source time. Fill a gap only with verified history. Update the alternative and announce the state change once without reading each clock tick.
 
+## Examples
+
+Show the observation time alongside the reading.
+
+<Canvas of={Stories.Default} />
+
+Distinguish a measured zero from a missing observation.
+
 <Canvas of={Stories.MeasuredZero} />
 
+Identify gaps before the reader acts on a partial result.
+
 <Canvas of={Stories.PartialCoverage} />
+
+Show the observation time when a decision depends on freshness.
 
 <Canvas of={Stories.StaleDecision} />
 
 <Canvas of={Stories.NoObservation} />
 
+Keep a paused reading distinct from a verified recovery.
+
 <Canvas of={Stories.PausedSnapshot} />
 
 <Canvas of={Stories.VerifiedRecovery} />
 
+Explain why the denominator is empty.
+
 <Canvas of={Stories.NoEligibleResults} />
+
+## Components used
+
+[Time](./?path=/docs/components-time--docs) · [State chip](./?path=/docs/components-state-chip--docs)

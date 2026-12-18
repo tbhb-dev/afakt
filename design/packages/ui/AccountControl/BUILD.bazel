@@ -32,7 +32,10 @@ design_project(
 design_project(
     name = "AccountControl_tests",
     testonly = True,
-    srcs = ["AccountControl.test.tsx"],
+    srcs = [
+        "AccountControl.stories.tsx",
+        "AccountControl.test.tsx",
+    ],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,

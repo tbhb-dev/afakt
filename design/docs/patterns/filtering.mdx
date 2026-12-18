@@ -5,11 +5,11 @@ import * as Stories from '../../packages/ui/Filtering/Filtering.stories.tsx'
 
 # Filtering
 
+## Problem
+
 Narrow a known collection by host, state, owner, or another property.
 
-<Canvas of={Stories.HostQueue} />
-
-## Rules and states
+## Rules
 
 Show scope and result count. Use one choice for exclusive modes and checkboxes for sets. Match any selection within a property and require every selected property. Try showing queued or running work on the selected host.
 
@@ -17,32 +17,50 @@ Apply cheap changes immediately. Batch expensive changes behind Apply and let Ca
 
 Keep grouping and sort when clearing filters. Mark changes to a saved view until the operator saves or resets them.
 
-## Across views
+### Across views
 
 Filter session links and factory rows locally. Keep full group counts alongside matches and preserve the global alarm strip.
-
-## Components and access
-
-[Data table](./?path=/docs/components-data-table--docs) · [Disclosure](./?path=/docs/components-disclosure--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)
 
 **Keyboard and speech.** Use labelled groups and Space to select. Name removal buttons by value. Speak the count after Apply and restore focus after removal.
 
 **Phone.** Show active count on Filters. Use a sheet with Apply and Cancel. Return to the list at the selected record if still present.
 
+## Examples
+
+Show the active scope alongside the result count.
+
+<Canvas of={Stories.HostQueue} />
+
 <Canvas of={Stories.HostAndStates} story={{ inline: false, height: "80vh" }} />
+
+Distinguish pending choices from applied filters.
 
 <Canvas of={Stories.PendingChanges} story={{ inline: false, height: "80vh" }} />
 
+Explain an empty result and keep the query editable.
+
 <Canvas of={Stories.NoMatches} story={{ inline: false, height: "80vh" }} />
 
+Keep the last known results identifiable when a refresh fails.
+
 <Canvas of={Stories.FailedRefresh} story={{ inline: false, height: "80vh" }} />
+
+Preserve the selected record when it remains in scope.
 
 <Canvas of={Stories.ClearedFilters} story={{ inline: false, height: "80vh" }} />
 
 <Canvas of={Stories.SelectedRecord} story={{ inline: false, height: "80vh" }} />
 
+Preserve a predictable focus order through navigation and commands.
+
 <Canvas of={Stories.KeyboardFocus} story={{ inline: false, height: "80vh" }} />
+
+Keep applied choices visible in long lists.
 
 <Canvas of={Stories.ManyItems} story={{ inline: false, height: "80vh" }} />
 
 <Canvas of={Stories.AppliedSelection} story={{ inline: false, height: "80vh" }} />
+
+## Components used
+
+[Data table](./?path=/docs/components-data-table--docs) · [Disclosure](./?path=/docs/components-disclosure--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)

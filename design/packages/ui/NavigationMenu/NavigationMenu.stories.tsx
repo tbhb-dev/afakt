@@ -4,7 +4,6 @@ import { FixturesIssues as issues, FixturesHosts as hosts } from '@afakt/fixture
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Navigation menu',
-  tags: ['autodocs'],
   component: NavigationMenu,
   parameters: {
     layout: 'centered',

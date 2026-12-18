@@ -5,7 +5,6 @@ import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Scroll area',
-  tags: ['autodocs'],
   component: ScrollArea,
   parameters: {
     layout: 'centered',

@@ -5,7 +5,6 @@ import { FixturesHistoryRun as historyRun, FixturesHosts as hosts } from '@afakt
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Slider',
-  tags: ['autodocs'],
   component: Slider,
   parameters: {
     layout: 'centered',

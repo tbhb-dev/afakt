@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Form/Form.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Form
+
+## Purpose
+
+Collect and validate an issue title.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Check a required title before submission.
+
+## Anatomy
+
+Keep the label above the field and the message beside it.
+
+## States
+
+Preserve the title on error and block edits during submission.
+
+## Props
+
+<ArgTypes of={UI.Form} />
+
+## Keyboard and speech
+
+Tab through the field and submit button. Associate errors with the field.
+
+## Phone
+
+Keep the field and correction visible above the keyboard.

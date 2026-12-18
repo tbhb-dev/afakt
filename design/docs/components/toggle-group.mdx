@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/ToggleGroup/ToggleGroup.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Toggle group
+
+## Purpose
+
+Choose related view options.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Switch between a few short labels.
+
+## Anatomy
+
+Name the group and each button.
+
+## States
+
+Choose single or multiple selection to match the task.
+
+## Props
+
+<ArgTypes of={UI.ToggleGroup} />
+
+## Keyboard and speech
+
+Move with arrows and press Space to toggle.
+
+## Phone
+
+Keep each label intact when arranging the group.

@@ -1,7 +1,7 @@
 import React from 'react'
 import { SelectBeforeOperate } from './SelectBeforeOperate'
 
-export default { title: 'Components/Select before operate' }
+export default { title: 'Components/Select before operate', component: SelectBeforeOperate }
 
 export function StopRun() {
   const [stopped, stop] = React.useState(false)

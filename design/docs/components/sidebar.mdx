@@ -1,15 +1,30 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/Sidebar/Sidebar.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Sidebar
 
+## Purpose
+
 Use the sidebar to switch layers and destinations on desktop. Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
+
+## Example
 
 <Canvas of={Stories.Default} meta={Stories} />
 
-## Anatomy and states
+## When to use
+
+Move between workspaces.
+
+## Anatomy
+
+Group destinations by area.
+
+## States
+
+Mark the active destination.
 
 Use a named navigation landmark. Task and System label lists in the [menu](./?path=/docs/patterns-app-shell-and-navigation--docs). Each area button controls a nested list of native destination links through `aria-controls` and `aria-expanded`. Start with all permitted areas open. Hide empty areas and unauthorized destinations.
 
@@ -23,11 +38,9 @@ For temporary outages use `aria-disabled="true"` with an inline reason through `
 
 <Canvas of={Stories.Disabled} meta={Stories} />
 
-## From desktop to phone
+## Props
 
-Start at `layout.width.navigation` (240 pixels). Collapse to `layout.width.rail` (64 pixels). Include borders in both widths. Label the separate button Collapse sidebar or Expand sidebar. Use `aria-controls` alone because both widths support navigation. Preserve focus, open areas, and scroll.
-
-Save explicit width choices per operator and factory in local browser storage. Restore before paint or use memory if storage fails. Switch to the phone stack when one workspace column no longer fits beside navigation. Leave the saved choice alone.
+<ArgTypes of={UI.Sidebar} />
 
 ## Keyboard and speech
 
@@ -40,3 +53,9 @@ Order Tab stops from Skip to content through Factory, Active alarms, remaining s
 In compact mode give every area and open destination a distinct icon and full accessible name. Show area chevrons and smaller destination icons. Match tooltips to names on hover and focus. Allow hover over the tip until exit or blur. Escape dismisses it. Scroll navigation independently to reveal focus. Distinguish focus from the current outline.
 
 <Canvas of={Stories.Compact} meta={Stories} />
+
+## Phone
+
+Start at `layout.width.navigation` (240 pixels). Collapse to `layout.width.rail` (64 pixels). Include borders in both widths. Label the separate button Collapse sidebar or Expand sidebar. Use `aria-controls` alone because both widths support navigation. Preserve focus, open areas, and scroll.
+
+Save explicit width choices per operator and factory in local browser storage. Restore before paint or use memory if storage fails. Switch to the phone stack when one workspace column no longer fits beside navigation. Leave the saved choice alone.

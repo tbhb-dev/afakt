@@ -4,7 +4,6 @@ import { FixturesIssues as issues, FixturesHosts as hosts } from '@afakt/fixture
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Menubar',
-  tags: ['autodocs'],
   component: Menubar,
   parameters: {
     layout: 'centered',

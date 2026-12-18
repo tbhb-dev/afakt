@@ -5,6 +5,20 @@ import * as Stories from '../../packages/ui/GoNoGoPoll/GoNoGoPoll.stories.tsx'
 
 # Go or no-go poll
 
-Show one response per check. Use the no-go lamp for a negative vote and give the reason. Always show the vote in words. Keep the hold while any required response is missing or negative. A complete poll still requires separate authorization for the action. Read each check with its reason and response. Say “No response” for a missing vote and use the unknown lamp. See [Readiness checks](./?path=/docs/patterns-readiness-checks--docs) for the release sequence.
+## Problem
+
+Show one response per check.
+
+## Rules
+
+Use the no-go lamp for a negative vote and give the reason. Always show the vote in words. Keep the hold while any required response is missing or negative. A complete poll still requires separate authorization for the action. Read each check with its reason and response. Say “No response” for a missing vote and use the unknown lamp. See [Readiness checks](./?path=/docs/patterns-readiness-checks--docs) for the release sequence.
+
+## Examples
+
+Keep the hold until every required check has a positive response.
 
 <Canvas of={Stories.GoNoGoPoll} />
+
+## Components used
+
+[Status tile](./?path=/docs/components-status-tile--docs) · [Countdown](./?path=/docs/components-countdown--docs)
