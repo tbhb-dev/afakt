@@ -22,14 +22,18 @@ design_project(
         "//design:node_modules/react",
         "//design/packages/ui/Button",
         "//design/packages/ui/Instruments:styles",
-        "//design/packages/ui/ObjectView",
+        "//design/packages/ui/RecordView",
+        "//design/packages/ui/Utilities",
     ],
 )
 
 design_project(
     name = "LinkedRecords_tests",
     testonly = True,
-    srcs = ["LinkedRecords.test.tsx"],
+    srcs = [
+        "LinkedRecords.stories.tsx",
+        "LinkedRecords.test.tsx",
+    ],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -42,5 +46,6 @@ design_project(
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
         "//design:node_modules/vitest",
+        "//design/packages/fixtures",
     ],
 )

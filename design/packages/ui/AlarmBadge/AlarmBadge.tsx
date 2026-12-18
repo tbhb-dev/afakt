@@ -1,6 +1,16 @@
 import { RecordText } from '../RecordText/RecordText'
 import React from 'react'
 import '../Designed/Designed.css'
+
+export function AlarmPriority({ priority }: { priority: 1 | 2 | 3 }) {
+  return (
+    <strong>
+      <span aria-hidden>{['▲', '◆', '●'][priority - 1]}</span> <RecordText>{'P' + priority}</RecordText>{' '}
+      {['High', 'Medium', 'Low'][priority - 1]}
+    </strong>
+  )
+}
+
 export function AlarmBadge({
   priority,
   cause,
@@ -17,10 +27,7 @@ export function AlarmBadge({
   const quiet = mode && !restored
   return (
     <div data-priority={priority} className={quiet ? 'alarm quiet' : 'alarm'}>
-      <strong>
-        <span aria-hidden>{['▲', '◆', '●'][priority - 1]}</span> <RecordText>{'P' + priority}</RecordText>{' '}
-        {['High', 'Medium', 'Low'][priority - 1]}
-      </strong>{' '}
+      <AlarmPriority priority={priority} />{' '}
       · {quantity ? (
         <>
           <span className="muted">{quantity[2]}</span>{' '}

@@ -1,0 +1,20 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Time/Time.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Time
+
+Use the app shell’s Local or UTC setting for every timestamp. Default to local time. Include the date when the range crosses midnight and the offset when an hour repeats. Never announce each tick.
+
+<Canvas of={Stories.LocalAndUTC} />
+
+<Canvas of={Stories.ClockOnly} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.WithDate} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.Midnight} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.SpringForward} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Stories.RepeatedHour} story={{ inline: false, height: '80vh' }} />

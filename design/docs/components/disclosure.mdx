@@ -1,5 +1,7 @@
 import { Meta, Canvas } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/Disclosure/Disclosure.stories.tsx'
+import * as Single from '../../packages/ui/Collapsible/Collapsible.stories.tsx'
+import * as Group from '../../packages/ui/Accordion/Accordion.stories.tsx'
 import * as Attempts from '../../packages/ui/Disclosures/Disclosures.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
@@ -12,7 +14,7 @@ Reveal supporting detail without losing the summary. Follow the [common contract
 
 ## Anatomy and states
 
-Item-specific summary with count, older attempts, disposition detail, or raw output. Closed/open.
+Name the hidden evidence and include its count in the summary.
 
 <Canvas of={Stories.Closed} meta={Stories} />
 
@@ -28,11 +30,23 @@ Open below the row. Use the full width on phones.
 
 ## Keyboard and speech
 
-Native details/summary exposes expanded state. Enter or Space toggles. Keep current reason visible outside.
+Use native details and summary to expose the expanded state. Enter or Space toggles the panel. Return focus to the summary before hiding a focused child.
 
 <Canvas of={Stories.Hover} meta={Stories} />
 
 <Canvas of={Stories.Focus} meta={Stories} />
+
+## Collapsible
+
+Use native details for independent text. Choose Collapsible when the application controls a single panel’s expanded state across refreshes.
+
+<Canvas of={Single.Open} meta={Single} />
+
+## Accordion
+
+Group related sections under labelled heading buttons. Allow multiple sections to stay open when readers compare evidence. Use arrow keys between headings and Enter or Space to expand the focused section.
+
+<Canvas of={Group.Multiple} meta={Group} />
 
 ## Earlier attempts
 
@@ -49,14 +63,6 @@ Keep the summary in place when open. Fetch large evidence on demand. Show loadin
 ### Across views
 
 An agent step and a factory attempt expose the same evidence. A new alarm updates the visible summary even when closed.
-
-### Components and access
-
-[Evidence card](./?path=/docs/components-evidence-card--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)
-
-**Keyboard and speech.** Use native details and summary. Enter or Space toggles. Expose expanded state and return focus to the summary before hiding a focused child.
-
-**Phone.** Expand below the trigger at full width. Keep the summary reachable when output grows.
 
 <Canvas of={Attempts.LoadingEvidence} meta={Attempts} story={{ inline: false, height: "80vh" }} />
 

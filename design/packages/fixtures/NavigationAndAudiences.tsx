@@ -4,7 +4,7 @@ import React from 'react'
 import { useState, useRef, useEffect } from 'react'
 import { Work, Sheet } from './InteractionPatterns'
 import { Button } from '@afakt/ui'
-import { StateChip } from '@afakt/ui'
+import { AlarmBadge } from '@afakt/ui'
 import { Time } from '@afakt/ui'
 import { sample } from './times'
 import { run } from './sb-c09-patterns'
@@ -160,7 +160,7 @@ function Destination({
     <div className="stack">
       {active ? (
         <>
-          <StateChip state="Alarm">P1 · Runner offline</StateChip>Restore
+          <AlarmBadge priority={1} count="1 runner" cause="Runner offline" />Restore
           north before the queue stalls.
           <Button
             disabled={alarm === 'Acknowledged'}

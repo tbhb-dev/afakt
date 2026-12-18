@@ -1,4 +1,4 @@
-import type { ObjectViewEvidence as Evidence } from '@afakt/ui'
+import type { Evidence } from '@afakt/ui'
 
 export const at = (minute = 0) =>
   new Date(Date.UTC(2026, 11, 14, 16, minute)).toISOString()

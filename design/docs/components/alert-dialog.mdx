@@ -1,0 +1,14 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/AlertDialog/AlertDialog.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Alert dialog
+
+Use an alert dialog for a consequential choice that requires an explicit response. Follow [Dialogs](./?path=/docs/patterns-dialogs--docs) for the decision and recovery rules.
+
+<Canvas of={Stories.Default} />
+
+Name the affected record and explain the consequence before the action. Focus Cancel first. Keep both actions visible on phones. Escape cancels and returns focus to the trigger. Clicking outside must leave the choice pending.
+
+<Canvas of={Stories.Open} story={{ inline: false, height: 400 }} />

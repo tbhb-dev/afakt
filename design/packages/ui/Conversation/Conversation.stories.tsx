@@ -2,7 +2,7 @@ import React from 'react'
 import { Chat } from '@afakt/fixtures'
 
 export default {
-  title: 'Patterns/Conversation',
+  title: 'Components/Conversation',
   parameters: { layout: 'fullscreen' },
 }
 export const LiveReply = () => <Chat />

@@ -4,7 +4,6 @@ import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Collapsible',
-  tags: ['autodocs'],
   component: Collapsible,
   parameters: {
     layout: 'centered',

@@ -1,6 +1,7 @@
 import React from 'react'
+import { VisuallyHidden } from '../Utilities/Utilities'
 import { Button } from '../Button/Button'
-import type { Evidence } from '../ObjectView/ObjectView'
+import type { Evidence } from '../RecordView/RecordView'
 import '../Instruments/LinkedRecords.css'
 
 const slots = ['Issue', 'Pull request', 'Run', 'Artifact', 'Release', 'Incident', 'Change', 'Plan']
@@ -25,12 +26,12 @@ export function LinkedRecords({ items, alarm, stale, inspect }: {
           const index = items.indexOf(item)
           const high = alarm && kind === 'Incident'
           const status = high || item.mark === 'Alarm' ? 'P1 High' : stale ? 'Unknown' : item.mark
-          return <Button key={item.id} id={'linked-' + index} onClick={() => inspect(index)}
-            aria-label={[kind, item.id, item.title, item.state, status].filter(Boolean).join(', ')}>
+          return <Button key={item.id} id={'linked-' + index} onClick={() => inspect(index)}>
+            <VisuallyHidden>{kind},</VisuallyHidden>{' '}
             <span className="linked-record" data-status={status}>
               <i aria-hidden="true" />
-              <code>{item.id}</code>
-              <span>{item.state}</span>
+              <code>{item.id},</code>{' '}
+              <span>{item.title}, {item.state},</span>{' '}
               <strong>{status}</strong>
             </span>
           </Button>

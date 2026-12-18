@@ -1,10 +1,11 @@
 import { RecordText } from '../RecordText/RecordText'
 import React, { useRef, useState } from 'react'
+import { AlarmPriority } from '../AlarmBadge/AlarmBadge'
 import { Button } from '../Button/Button'
 import { StateChip } from '../StateChip/StateChip'
 import { Time } from '../Time/Time'
 import '../Disabled/Disabled.css'
-import './ObjectView.css'
+import './RecordView.css'
 
 type Value = string | number | undefined
 export type Evidence = {
@@ -13,7 +14,7 @@ export type Evidence = {
   revision?: number
   title: string
   state: string
-  mark: React.ComponentProps<typeof StateChip>['state']
+  mark: React.ComponentProps<typeof StateChip>['state'] | 'Alarm'
   values: Record<string, Value>
   relation: string
   history: string
@@ -96,27 +97,28 @@ type Props = ViewProps & {
   role?: string
 }
 
-export function ObjectView(props: Props) {
-  const view = <RecordView key={props.record.id} {...props}/>
+export function RecordView(props: Props) {
+  const view = <RecordBody key={props.record.id} {...props}/>
   return props.layout === 'citation' ? view : <div className="ov-container">{view}</div>
 }
 
-function RecordView({ record: r, layout, label, fields, className, selected, action, role, authorized }: Props) {
+function RecordBody({ record: r, layout, label, fields, className, selected, action, role, authorized }: Props) {
   const preview = useRef<HTMLDialogElement>(null)
   const sheet = useRef<HTMLDialogElement>(null)
   const [ack, setAck] = useState('')
   const citation = layout === 'citation'
   const detail = layout === 'detail'
   const session = layout === 'session-panel-entry'
-  const active = r.mark === 'Alarm'
+  const mark = r.mark
+  const active = mark === 'Alarm'
   const state = ack ? active ? 'active, acknowledged' : 'cleared and recognized' : r.state
   const name = [r.kind, r.title, state].join(', ')
   const priority = String(r.values.priority)
   const status = active
-    ? <strong className="ov-alarm" data-priority={priority}>
-        <span aria-hidden>{priority.startsWith('P1') ? '▲' : priority.startsWith('P2') ? '◆' : '●'}</span> {state}
-      </strong>
-    : <StateChip state={ack ? 'Ended' : r.mark}>{state}</StateChip>
+    ? <span className="ov-alarm" data-priority={priority}>
+        <AlarmPriority priority={priority.startsWith('P1') ? 1 : priority.startsWith('P2') ? 2 : 3} /> {state}
+      </span>
+    : <StateChip state={ack ? 'Ended' : mark}>{state}</StateChip>
   const link = <a className="ov-name" href={'#' + r.id + (citation ? '-r' + r.revision : '')}
     aria-current={selected || undefined} aria-label={name + (citation ? ', revision ' + r.revision : '')}
     onClick={event => {
@@ -153,7 +155,7 @@ function RecordView({ record: r, layout, label, fields, className, selected, act
     {r.revision == null ? 'Unavailable' : <>
       <span className="ov-type afakt-label">{r.kind}</span> {link} {status} <code>{r.id} · r{r.revision}</code>
       {' · '}<span className="muted">{fields[0]}</span> <span data-field={fields[0]}>{value(r.values[fields[0]])}</span>
-      {active && <> · <RecordText>{priority}</RecordText> · <RecordText>{r.values['time left']}</RecordText> left</>}
+      {active && <> · <RecordText>{r.values['time left']}</RecordText> left</>}
     </>}
     </span>
     {r.revision != null && open}

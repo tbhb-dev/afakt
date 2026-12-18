@@ -19,6 +19,7 @@ design_project(
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
         "//design/packages/fixtures",
+        "//design/packages/ui/AlarmBadge",
         "//design/packages/ui/Button",
         "//design/packages/ui/StateChip",
         "//design/packages/ui/Time",

@@ -7,7 +7,6 @@ import { Dialog } from './Dialog'
 export default {
   title: 'Components/Dialog',
   component: Dialog,
-  tags: ['autodocs'],
   parameters: {
     layout: 'centered',
     docs: {

@@ -5,7 +5,6 @@ import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Accordion',
-  tags: ['autodocs'],
   component: Accordion,
   parameters: {
     layout: 'centered',

@@ -1,10 +1,15 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import * as Events from '../../packages/ui/Timeline/Timeline.stories.tsx'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
 
 <Meta title="Patterns/Activity history" />
 
 # Activity history
 
 Open **Activity** from any record to see who changed it and when. Start with the latest change to this record. Keep a link to the exact event so another reader can inspect the same evidence.
+
+Use the [Timeline](./?path=/docs/components-timeline--docs) for the event list.
+
+<Canvas of={Events.Activity} meta={Events} />
 
 ## Read an event
 

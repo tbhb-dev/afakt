@@ -131,7 +131,7 @@ export const ReportingInterruptions = () => (
           priority={3}
           cause="Pool sensor"
           count="1 host"
-          mode={<>⊘ Disabled · Sensor service until {at(58)}</>}
+          mode={<>Out of service · Sensor service until {at(58)}</>}
         />
       </div>
       <Plot
@@ -145,7 +145,7 @@ export const ReportingInterruptions = () => (
             P.barX(pauses, {
               x1: (d) => d[3],
               x2: (d) => d[4],
-              y: (_, i) => ['Shelved', 'Policy', 'Disabled'][i],
+              y: (_, i) => ['Shelved', 'Policy', 'Out of service'][i],
               fill: 'none',
               stroke: neutral,
               strokeDasharray: '4 3',

@@ -1,0 +1,12 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Timeline/Timeline.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Timeline
+
+Show changes in an ordered list with a stable link for each event. Pair the actor and action with [Time](./?path=/docs/components-time--docs). Spell out the old and new values below the link so the change wraps on narrow screens.
+
+<Canvas of={Stories.Activity} />
+
+Follow [Activity history](./?path=/docs/patterns-activity-history--docs) for ordering, permissions and loading older changes.
