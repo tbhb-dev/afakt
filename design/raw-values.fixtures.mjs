@@ -55,10 +55,10 @@ export const cases = (breakpoints) => [
   { path: 'design/docs/shown.mdx', source: '# Page\n\n| Width | Use |\n| --- | --- |\n| 16px | Gutter `style="margin: 8px"` |\n\n```ts\nconst c = { color: "#fff" }\n```\n\n```css\n.a { color: var(--afakt-text); }\n```\n' },
   { path: 'design/packages/ui/Fixture/plain-object.tsx', source: "export const c = { color: '#fff', padding: 8 }\nexport const A = () => <div style={{ padding: 'var(--afakt-space-8)', width: size, maxWidth: wide ? undefined : '50%' }} />\n" },
   { path: 'design/packages/ui/Fixture/custom-property.css', source: '@font-face {\n  font-family: Chivo;\n}\n.a {\n  --cut: 5px;\n}\n' },
+  { path: 'design/packages/starlight-site/theme.css', source: '.a { color: #fff; padding: 8px }\n', fail: 'literal' },
   // Allowed paths.
   { path: 'design/packages/tokens/tokens.json', source: '{ "afakt": { "canvas": { "$value": { "hex": "#111113" } } } }' },
   { path: 'design/packages/tokens/generate.mjs', source: 'const x = 1\n' },
-  { path: 'design/packages/starlight-site/theme.css', source: '.a { color: #fff; padding: 8px }\n' },
   { path: 'rules/tokens/e2e/palette.css', source: '.a { color: #fff; padding: 8px }\n' },
   { path: 'design/docs/architecture/diagram.svg', source: '<svg style="fill: #fff"></svg>\n' },
   // Exemptions.

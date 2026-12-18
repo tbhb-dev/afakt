@@ -11,7 +11,9 @@ html:has(.afakt-lightbox[open]) {
 
 dialog.afakt-lightbox {
   margin: auto;
+  /* token-check: allow No docs token for the lightbox dialog width. */
   width: 96vw;
+  /* token-check: allow No docs token for the lightbox dialog height. */
   height: 96dvh;
   max-width: none;
   max-height: none;
@@ -62,6 +64,7 @@ dialog.afakt-lightbox {
 
 .afakt-lightbox p {
   text-align: center;
+  /* token-check: allow No docs token for the lightbox caption height limit. */
   max-height: 20dvh;
   overflow: auto;
 }

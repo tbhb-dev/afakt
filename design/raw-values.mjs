@@ -14,7 +14,6 @@ import { cases } from './raw-values.fixtures.mjs'
 const allowedPaths = [
   'design/packages/tokens/tokens.json', // base tokens
   'design/packages/tokens/generate.mjs',
-  'design/packages/starlight-', // site packages owned by other runs
   'rules/tokens/e2e/', // the token rule's test palettes
 ]
 const allowedSuffixes = ['.svg'] // rendered D2 diagrams
