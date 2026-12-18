@@ -1,17 +1,32 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/DataTable/DataTable.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Data table
 
+## Purpose
+
 Choose columns for the question. Match card groups and order on a planning board. Offer exact dashboard values by period, document titles with revisions, and account roles with their scope. Keep live waits and deadlines on queue rows.
+
+## Example
 
 <Canvas of={Stories.Default} meta={Stories} />
 
-Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
+## When to use
 
-## Anatomy and states
+Compare the same fields across records.
+
+## Anatomy
+
+Align each value under its column heading.
+
+## States
+
+Distinguish loading from an empty result.
+
+Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
 
 Give the table a caption and name each column. Show the item link, wait, owner, deadline and action. Identify sortable columns, active filters and selected rows. Explain when results are empty or stale.
 
@@ -27,9 +42,9 @@ Give the table a caption and name each column. Show the item link, wait, owner, 
 
 <Canvas of={Stories.LongText} meta={Stories} />
 
-## From desktop to phone
+## Props
 
-Align rows on desktop. On phones group fields by item and keep the same sort options.
+<ArgTypes of={UI.DataTable} />
 
 ## Keyboard and speech
 
@@ -38,3 +53,7 @@ Use buttons in column headings and set `aria-sort` on the sorted header. When st
 <Canvas of={Stories.Hover} meta={Stories} />
 
 <Canvas of={Stories.Focus} meta={Stories} />
+
+## Phone
+
+Align rows on desktop. On phones group fields by item and keep the same sort options.

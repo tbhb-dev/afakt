@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/ContextMenu/ContextMenu.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Context menu
+
+## Purpose
+
+Offer actions on the current item.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Speed up repeated row operations.
+
+## Anatomy
+
+Attach the menu to the affected row.
+
+## States
+
+Close after selection or dismissal.
+
+## Props
+
+<ArgTypes of={UI.ContextMenu} />
+
+## Keyboard and speech
+
+Offer a visible menu button for keyboard access. Move with arrows and dismiss with Escape.
+
+## Phone
+
+Expose the same commands without a long press.

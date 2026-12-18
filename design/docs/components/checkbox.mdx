@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Checkbox/Checkbox.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Checkbox
+
+## Purpose
+
+Include or exclude one option.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Allow several independent choices.
+
+## Anatomy
+
+Pair each box with its own label.
+
+## States
+
+Use mixed for a partially selected group.
+
+## Props
+
+<ArgTypes of={UI.Checkbox} />
+
+## Keyboard and speech
+
+Press Space to change the focused box.
+
+## Phone
+
+Make the label part of the tap target.

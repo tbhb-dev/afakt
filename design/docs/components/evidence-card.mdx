@@ -1,17 +1,32 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/EvidenceCard/EvidenceCard.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Evidence card
 
+## Purpose
+
 Attach the source to the claim. Pair a product release with observed health, a dashboard value with its sample window and a quoted passage with its document revision. Keep the pair together inside a message.
+
+## Example
 
 <Canvas of={Stories.Default} meta={Stories} />
 
-Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
+## When to use
 
-## Anatomy and states
+Verify a claim against a source.
+
+## Anatomy
+
+Group the claim, revision and source link.
+
+## States
+
+Identify unavailable evidence explicitly.
+
+Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
 
 Show the revision, attempt, time and source alongside the expected and observed values. Say whether the check passed, found a mismatch or is pending. Flag missing or superseded evidence.
 
@@ -25,9 +40,9 @@ Show the revision, attempt, time and source alongside the expected and observed 
 
 <Canvas of={Stories.Superseded} meta={Stories} />
 
-## From desktop to phone
+## Props
 
-Align each pair for comparison. On phones stack the two values before the next check.
+<ArgTypes of={UI.EvidenceCard} />
 
 ## Keyboard and speech
 
@@ -36,3 +51,7 @@ Label values in a definition list. Name links by check and revision. Keep standa
 <Canvas of={Stories.Hover} meta={Stories} />
 
 <Canvas of={Stories.Focus} meta={Stories} />
+
+## Phone
+
+Align each pair for comparison. On phones stack the two values before the next check.

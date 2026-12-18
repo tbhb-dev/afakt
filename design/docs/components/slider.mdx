@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Slider/Slider.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Slider
+
+## Purpose
+
+Adjust a value within limits.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Explore a range of parallel check counts.
+
+## Anatomy
+
+Show bounds, track and a thumb for each value.
+
+## States
+
+Keep minimum and maximum in order.
+
+## Props
+
+<ArgTypes of={UI.Slider} />
+
+## Keyboard and speech
+
+Tab to each thumb and adjust with arrows.
+
+## Phone
+
+Leave room to drag without covering the value.

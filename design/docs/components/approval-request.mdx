@@ -1,17 +1,32 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/ApprovalRequest/ApprovalRequest.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Approval request
 
+## Purpose
+
 Describe the proposed change before asking for consent. Show the delegation limit in a conversation, the affected cards on a board and the permissions a role change would grant in an access form.
+
+## Example
 
 <Canvas of={Stories.Default} meta={Stories} />
 
-Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
+## When to use
 
-## Anatomy and states
+Review a proposed change in authority.
+
+## Anatomy
+
+Pair scope and duration with the decision controls.
+
+## States
+
+Keep the receipt after a decision.
+
+Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
 
 Actor, boundary, scope, revision, consequence, evidence, verb, receipt. Eligible, unavailable with reason, submitting, rejected, accepted, executing, verified, undone.
 
@@ -33,9 +48,9 @@ Actor, boundary, scope, revision, consequence, evidence, verb, receipt. Eligible
 
 <Canvas of={Stories.Undone} meta={Stories} />
 
-## From desktop to phone
+## Props
 
-On wide screens, place actions beside the checks. On phones, put full-width actions immediately after the evidence.
+<ArgTypes of={UI.ApprovalRequest} />
 
 ## Keyboard and speech
 
@@ -46,3 +61,7 @@ Separate Approve once, Widen, and Decline. Keep focus during updates. If the act
 <Canvas of={Stories.Hover} meta={Stories} />
 
 <Canvas of={Stories.Focus} meta={Stories} />
+
+## Phone
+
+On wide screens, place actions beside the checks. On phones, put full-width actions immediately after the evidence.

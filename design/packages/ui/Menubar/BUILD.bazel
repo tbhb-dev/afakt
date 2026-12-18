@@ -30,10 +30,7 @@ design_project(
 design_project(
     name = "Menubar_tests",
     testonly = True,
-    srcs = [
-        "Menubar.stories.tsx",
-        "Menubar.test.tsx",
-    ],
+    srcs = ["Menubar.test.tsx"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -45,7 +42,6 @@ design_project(
         "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
         "//design:node_modules/vitest",
-        "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
     ],
 )

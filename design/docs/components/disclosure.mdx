@@ -1,4 +1,5 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/Disclosure/Disclosure.stories.tsx'
 import * as Single from '../../packages/ui/Collapsible/Collapsible.stories.tsx'
 import * as Group from '../../packages/ui/Accordion/Accordion.stories.tsx'
@@ -8,11 +9,25 @@ import * as Attempts from '../../packages/ui/Disclosures/Disclosures.stories.tsx
 
 # Disclosure
 
+## Purpose
+
 Reveal supporting detail without losing the summary. Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
+
+## Example
 
 <Canvas of={Stories.Default} meta={Stories} />
 
-## Anatomy and states
+## When to use
+
+Reveal evidence only when needed.
+
+## Anatomy
+
+Pair the summary trigger with its content.
+
+## States
+
+Keep the summary visible while collapsed.
 
 Name the hidden evidence and include its count in the summary.
 
@@ -24,43 +39,31 @@ Name the hidden evidence and include its count in the summary.
 
 <Canvas of={Stories.LongText} meta={Stories} />
 
-## From desktop to phone
-
-Open below the row. Use the full width on phones.
-
-## Keyboard and speech
-
-Use native details and summary to expose the expanded state. Enter or Space toggles the panel. Return focus to the summary before hiding a focused child.
-
-<Canvas of={Stories.Hover} meta={Stories} />
-
-<Canvas of={Stories.Focus} meta={Stories} />
-
-## Collapsible
+### Collapsible
 
 Use native details for independent text. Choose Collapsible when the application controls a single panel’s expanded state across refreshes.
 
 <Canvas of={Single.Open} meta={Single} />
 
-## Accordion
+### Accordion
 
 Group related sections under labelled heading buttons. Allow multiple sections to stay open when readers compare evidence. Use arrow keys between headings and Enter or Space to expand the focused section.
 
 <Canvas of={Group.Multiple} meta={Group} />
 
-## Earlier attempts
+### Earlier attempts
 
 Reveal optional detail within the row it explains.
 
 <Canvas of={Attempts.AttemptHistory} meta={Attempts} />
 
-### Rules and states
+#### Rules and states
 
 Show the current cause, deadline, required proof, and next action outside. Describe the hidden content and count, such as “3 earlier attempts.” Open only on request.
 
 Keep the summary in place when open. Fetch large evidence on demand. Show loading, a dated result, or a local Retry below it. Preserve expansion by record through refresh. Use a panel for a separate investigation.
 
-### Across views
+#### Across views
 
 An agent step and a factory attempt expose the same evidence. A new alarm updates the visible summary even when closed.
 
@@ -77,3 +80,29 @@ An agent step and a factory attempt expose the same evidence. A new alarm update
 <Canvas of={Attempts.SummaryFocus} meta={Attempts} story={{ inline: false, height: "80vh" }} />
 
 <Canvas of={Attempts.LongOutput} meta={Attempts} story={{ inline: false, height: "80vh" }} />
+
+## Props
+
+### Disclosure
+
+<ArgTypes of={UI.Disclosure} />
+
+### Collapsible
+
+<ArgTypes of={UI.Collapsible} />
+
+### Accordion
+
+<ArgTypes of={UI.Accordion} />
+
+## Keyboard and speech
+
+Use native details and summary to expose the expanded state. Enter or Space toggles the panel. Return focus to the summary before hiding a focused child.
+
+<Canvas of={Stories.Hover} meta={Stories} />
+
+<Canvas of={Stories.Focus} meta={Stories} />
+
+## Phone
+
+Open below the row. Use the full width on phones.

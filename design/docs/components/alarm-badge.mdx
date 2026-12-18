@@ -1,13 +1,34 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/AlarmBadge/AlarmBadge.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Alarm badge
 
+## Purpose
+
 Show priority, condition and handling together. Follow [Alarms](./?path=/docs/patterns-alarms--docs) for the rules that govern each state.
 
+## Example
+
 <Canvas of={Stories.Acknowledged} meta={Stories} />
+
+## When to use
+
+Flag a condition that needs an operator response.
+
+## Anatomy
+
+Lead with priority and follow with the cause.
+
+## States
+
+Distinguish the condition from its handling.
+
+Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
+
+Show ▲ P1 High, ◆ P2 Medium or ● P3 Low before the cause. Keep the number and word in speech and in grayscale. Hide redundant glyphs from speech. Keep counts separate (“P2 Medium · 4 hosts”). For suppressed rules replace active color with a muted solid outline. Show Ⅱ Shelved until with time zone or ⊘ Disabled inline, with reason, actor, and restore action in detail.
 
 <Canvas of={Stories.Default} meta={Stories} />
 
@@ -18,12 +39,6 @@ Show priority, condition and handling together. Follow [Alarms](./?path=/docs/pa
 <Canvas of={Stories.OutOfService} meta={Stories} />
 
 <Canvas of={Stories.Disabled} meta={Stories} />
-
-Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
-
-## Contract
-
-Show ▲ P1 High, ◆ P2 Medium or ● P3 Low before the cause. Keep the number and word in speech and in grayscale. Hide redundant glyphs from speech. Keep counts separate (“P2 Medium · 4 hosts”). For suppressed rules replace active color with a muted solid outline. Show Ⅱ Shelved until with time zone or ⊘ Disabled inline, with reason, actor, and restore action in detail.
 
 <Canvas of={Stories.High} meta={Stories} />
 
@@ -40,3 +55,15 @@ Show ▲ P1 High, ◆ P2 Medium or ● P3 Low before the cause. Keep the number 
 <Canvas of={Stories.Hover} meta={Stories} />
 
 <Canvas of={Stories.Focus} meta={Stories} />
+
+## Props
+
+<ArgTypes of={UI.AlarmBadge} />
+
+## Keyboard and speech
+
+Read the priority word and number before the reason.
+
+## Phone
+
+Keep priority visible when the cause wraps.

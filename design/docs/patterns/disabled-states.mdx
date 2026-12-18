@@ -5,11 +5,11 @@ import * as Stories from '../../packages/ui/DisabledStates/DisabledStates.storie
 
 # Disabled states
 
+## Problem
+
 Keep an unavailable action visible when its explanation helps someone meet a prerequisite.
 
-<Canvas of={Stories.ReviewGate} />
-
-## Rules and states
+## Rules
 
 Explain the cause and remedy beside the control. Try “Merge waits for review.” Hide destinations outside access rights. Use [read-only states](./?path=/docs/patterns-read-only-states--docs) for values people can still inspect.
 
@@ -17,22 +17,34 @@ Use legible slate labels. Remove hover and pressed effects. Block pointer, keybo
 
 An alarm in the Disabled state has no evaluation. Disabling an Acknowledge button only blocks that command. See [alarms](./?path=/docs/patterns-alarms--docs).
 
-## Across views
+### Across views
 
 Show the same pending check on a session card and the factory record. Recheck authority on submit.
-
-## Components and access
-
-[Approval request](./?path=/docs/components-approval-request--docs) · [Term help](./?path=/docs/components-tooltip-and-term-help--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)
 
 **Keyboard and speech.** Use a native button with `disabled` with a visible reason in reading order. If an unavailable control accepts focus, use `aria-disabled` and associate the reason with `aria-describedby`. Speak restored availability once.
 
 **Phone.** Wrap the reason below the action. Make the remedy reachable with a tap.
 
+## Examples
+
+Show which prerequisite blocks the action.
+
+<Canvas of={Stories.ReviewGate} />
+
 <Canvas of={Stories.MissingAuthority} story={{ inline: false, height: "80vh" }} />
+
+Restore the action when its prerequisite is met.
 
 <Canvas of={Stories.RestoredAvailability} story={{ inline: false, height: "80vh" }} />
 
+Make the explanation reachable without activating the action.
+
 <Canvas of={Stories.FocusableUnavailable} story={{ inline: false, height: "80vh" }} />
 
+Block duplicate submissions until the result arrives.
+
 <Canvas of={Stories.Submitted} story={{ inline: false, height: "80vh" }} />
+
+## Components used
+
+[Approval request](./?path=/docs/components-approval-request--docs) · [Term help](./?path=/docs/components-tooltip-and-term-help--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)

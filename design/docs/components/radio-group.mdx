@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/RadioGroup/RadioGroup.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Radio group
+
+## Purpose
+
+Choose one of several visible options.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Compare mutually exclusive settings.
+
+## Anatomy
+
+Give the group a question and each option a label.
+
+## States
+
+Mark one selection and explain disabled choices.
+
+## Props
+
+<ArgTypes of={UI.RadioGroup} />
+
+## Keyboard and speech
+
+Tab into the group and change selection with arrows.
+
+## Phone
+
+Stack long options vertically.

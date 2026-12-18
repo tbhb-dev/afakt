@@ -1,14 +1,43 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/AlertDialog/AlertDialog.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Alert dialog
 
+## Purpose
+
 Use an alert dialog for a consequential choice that requires an explicit response. Follow [Dialogs](./?path=/docs/patterns-dialogs--docs) for the decision and recovery rules.
 
+## Example
+
 <Canvas of={Stories.Default} />
+
+## When to use
+
+Require a decision before continuing.
+
+## Anatomy
+
+Pair a consequence with Cancel and the named action.
+
+## States
+
+Keep the choice pending until the operator responds.
 
 Name the affected record and explain the consequence before the action. Focus Cancel first. Keep both actions visible on phones. Escape cancels and returns focus to the trigger. Clicking outside must leave the choice pending.
 
 <Canvas of={Stories.Open} story={{ inline: false, height: 400 }} />
+
+## Props
+
+<ArgTypes of={UI.AlertDialog} />
+
+## Keyboard and speech
+
+Press Escape to cancel.
+
+## Phone
+
+Stack actions if both labels cannot fit.

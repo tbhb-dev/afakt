@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Progress/Progress.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Progress
+
+## Purpose
+
+Show how much work has finished.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Track a batch with a known total.
+
+## Anatomy
+
+Pair the bar with a completed count and total.
+
+## States
+
+Omit the percentage while the total is unknown.
+
+## Props
+
+<ArgTypes of={UI.Progress} />
+
+## Keyboard and speech
+
+Name the task and announce completion once.
+
+## Phone
+
+Keep the count legible as the bar shrinks.

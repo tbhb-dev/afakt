@@ -4,7 +4,6 @@ import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Toolbar',
-  tags: ['autodocs'],
   component: Toolbar,
   parameters: {
     layout: 'centered',

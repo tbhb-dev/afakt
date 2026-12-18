@@ -26,7 +26,10 @@ design_project(
 design_project(
     name = "RecordText_tests",
     testonly = True,
-    srcs = ["RecordText.test.tsx"],
+    srcs = [
+        "RecordText.stories.tsx",
+        "RecordText.test.tsx",
+    ],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,

@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Separator/Separator.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Separator
+
+## Purpose
+
+Mark a boundary between groups.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Separate related sets of commands.
+
+## Anatomy
+
+Run the line across the gap between groups.
+
+## States
+
+Use a decorative separator when headings already explain the grouping.
+
+## Props
+
+<ArgTypes of={UI.Separator} />
+
+## Keyboard and speech
+
+Keep it out of the tab order.
+
+## Phone
+
+Reorient the line when groups stack.

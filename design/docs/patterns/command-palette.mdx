@@ -5,42 +5,60 @@ import * as Stories from '../../packages/ui/CommandPalette/CommandPalette.storie
 
 # Command palette
 
+## Problem
+
 Let people find a destination or start an action by name without leaving their current work.
 
-## Rules and states
+## Rules
 
 Open from a visible Commands button or Command+K on Mac and Ctrl+K elsewhere when available. Show current scope. Group destinations separately from verbs. Narrow by name as the operator types.
 
-<Canvas of={Stories.Commands} />
-
 List the target beside each command. Explain unavailable actions. Distinguish initial suggestions, matching results, and no matches. Escape dismisses without effects. Selecting a consequential command opens its review with the current revision and authority checks.
 
-## Across views
+### Across views
 
 Open linked objects in the session panel. Label route changes Open full page. Keep agent slash commands in the composer so the session records them as statements.
-
-## Components and access
-
-[Side panel](./?path=/docs/components-side-panel--docs) · [Approval request](./?path=/docs/components-approval-request--docs) · [State chip](./?path=/docs/components-state-chip--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)
 
 **Keyboard and speech.** Use a labelled combobox with a `listbox`. Arrow keys change the active option. Enter selects it. Speak group, target, and availability. Restore focus on dismissal.
 
 **Phone.** Open Commands as a searchable sheet. Scroll the selected result into view and offer a visible Close button.
 
+## Examples
+
+Show matching commands in the current scope.
+
+<Canvas of={Stories.Commands} />
+
 <Canvas of={Stories.Suggestions} story={{ inline: false, height: "80vh" }} />
 
 <Canvas of={Stories.MatchingResults} story={{ inline: false, height: "80vh" }} />
 
+Explain an empty result and keep the query editable.
+
 <Canvas of={Stories.NoMatches} story={{ inline: false, height: "80vh" }} />
+
+Explain why a command cannot run.
 
 <Canvas of={Stories.UnavailableAction} story={{ inline: false, height: "80vh" }} />
 
+Keep the active result visible as focus moves.
+
 <Canvas of={Stories.KeyboardSelection} story={{ inline: false, height: "80vh" }} />
 
+Review the target before a consequential command.
+
 <Canvas of={Stories.ReviewStop} story={{ inline: false, height: "80vh" }} />
+
+Preserve the source session when opening a result.
 
 <Canvas of={Stories.SessionPanel} story={{ inline: false, height: "80vh" }} />
 
 <Canvas of={Stories.FullPage} story={{ inline: false, height: "80vh" }} />
 
+Show the outcome against the original command.
+
 <Canvas of={Stories.StopReceipt} story={{ inline: false, height: "80vh" }} />
+
+## Components used
+
+[Side panel](./?path=/docs/components-side-panel--docs) · [Approval request](./?path=/docs/components-approval-request--docs) · [State chip](./?path=/docs/components-state-chip--docs) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](./?path=/docs/components-overview--docs#common-contract)

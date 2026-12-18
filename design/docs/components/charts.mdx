@@ -1,0 +1,49 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Charts/Charts.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Charts
+
+## Purpose
+
+Pair a visual comparison with its evidence.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Compare queue lengths across hosts.
+
+## Anatomy
+
+Place `Plot` and a `Values` table below the title and finding.
+
+## States
+
+Explain missing observations before drawing marks.
+
+## Props
+
+### Chart
+
+<ArgTypes of={UI.Chart} />
+
+### Plot
+
+<ArgTypes of={UI.Plot} />
+
+### Values
+
+<ArgTypes of={UI.Values} />
+
+## Keyboard and speech
+
+`Plot` is hidden from speech. Give the table a caption and descriptive headers.
+
+## Phone
+
+Recalculate the plot at the available width and retain the values.

@@ -5,6 +5,20 @@ import * as Stories from '../../packages/ui/AlarmSummary/AlarmSummary.stories.ts
 
 # Alarm summary
 
-List P1 High, P2 Medium and P3 Low alarms in that order. Within each priority, put the oldest first. Show the condition, the next action, and the priority in each row. Read the priority, condition, next action, age, and acknowledgment state in list order. Follow [Alarms](./?path=/docs/patterns-alarms--docs) for acknowledgement, handling and flood grouping.
+## Problem
+
+List P1 High, P2 Medium and P3 Low alarms in that order.
+
+## Rules
+
+Within each priority, put the oldest first. Show the condition, the next action, and the priority in each row. Read the priority, condition, next action, age, and acknowledgment state in list order. Follow [Alarms](./?path=/docs/patterns-alarms--docs) for acknowledgement, handling and flood grouping.
+
+## Examples
+
+Sort by priority, then by age within each priority.
 
 <Canvas of={Stories.AlarmList} />
+
+## Components used
+
+[Alarm badge](./?path=/docs/components-alarm-badge--docs) · [Data table](./?path=/docs/components-data-table--docs)

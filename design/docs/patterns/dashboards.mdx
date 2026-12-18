@@ -5,15 +5,19 @@ import * as Stories from '../../packages/ui/Dashboards/Dashboards.stories.tsx'
 
 # Dashboards
 
-Start with the question for one area. Promote a comparison to the overview only when people need it across areas. Lead with the most urgent consequence and time left at the top left. Keep the overview to one screen of exceptions, flow, and short trends. Link to the work and put commands in detail.
+## Problem
 
-<Canvas of={Stories.Default} />
+Start with the question for one area.
 
-## Choose the comparison
+## Rules
+
+Promote a comparison to the overview only when people need it across areas. Lead with the most urgent consequence and time left at the top left. Keep the overview to one screen of exceptions, flow, and short trends. Link to the work and put commands in detail.
+
+### Choose the comparison
 
 See [dashboard questions, comparisons and links by layer](./?path=/docs/foundation-layout--docs#spend-extra-width-by-task).
 
-## Arrange the evidence
+### Arrange the evidence
 
 Group related plots and align their time axes. Separate unrelated windows. Put the exact comparison beside each plot and offer a [text or table view](./?path=/docs/data-visualization-chart-anatomy--docs). In a message or article, keep the comparison beside the claim and link to the full dashboard.
 
@@ -21,11 +25,19 @@ Scope charts, tables, and local alarms together. Follow [Alarms](./?path=/docs/p
 
 Open a record beside the list with history alongside or below. Use tabs for peers. On phones stack the same facts in reading order. Link to raw evidence and response guidance. From Notifications or Activity, open the dashboard at the affected period. Back restores the time window, filters, and row.
 
-## Measure placement and coverage
+### Measure placement and coverage
 
 Show unit, window, source time, and coverage. Give both counts for a ratio. An empty denominator means unknown. Separate pending results from missing links. Keep the original criteria for including records in each measure. Include all failed results. Count each event once and label replays separately.
 
 Use the flow measures to distinguish delivery at the final required merge from deployment and observed acceptance.
+
+## Examples
+
+Show the comparison and the scope together.
+
+<Canvas of={Stories.Default} />
+
+Choose a comparison that answers the workspace question.
 
 <Canvas of={Stories.ProductsComparison} />
 
@@ -41,8 +53,16 @@ Use the flow measures to distinguish delivery at the final required merge from d
 
 <Canvas of={Stories.KnowledgeComparison} />
 
+Align time windows before comparing measures.
+
 <Canvas of={Stories.AlignedWindows} />
+
+Show how much of the selected scope the figures cover.
 
 <Canvas of={Stories.Coverage} />
 
 <Canvas of={Stories.ScopedOverview} />
+
+## Components used
+
+[Charts](./?path=/docs/components-charts--docs) · [Range indicator](./?path=/docs/components-range-indicator--docs) · [Sparkline](./?path=/docs/components-sparkline--docs)

@@ -4,7 +4,6 @@ import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Toast',
-  tags: ['autodocs'],
   component: Toast,
   parameters: {
     layout: 'centered',

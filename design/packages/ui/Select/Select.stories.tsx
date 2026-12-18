@@ -4,7 +4,6 @@ import { FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
   title: 'Components/Select',
-  tags: ['autodocs'],
   component: Select,
   parameters: {
     layout: 'centered',

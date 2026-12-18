@@ -1,13 +1,30 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/Sparkline/Sparkline.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
 # Sparkline
 
-Show recent movement beside a value. <Canvas of={Stories.Default} meta={Stories} />
+## Purpose
 
-## Contract
+Show recent movement beside a value.
+
+## Example
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+## When to use
+
+Check direction before opening a full trend.
+
+## Anatomy
+
+Pair the trace with a value and time window.
+
+## States
+
+Leave gaps where samples are missing.
 
 Plot a trend beside each changing measure, including throughput, queue depth, and failure rate. Plot older to newer over a named window with consistent time steps. Break the line at gaps. With fewer than two observations show “Insufficient history”. Provide a text summary with value, unit, target, window, direction, and gaps. Hide duplicate graphics from speech. On phones wrap the plot below the value and keep the comparison visible.
 
@@ -22,3 +39,15 @@ Plot a trend beside each changing measure, including throughput, queue depth, an
 <Canvas of={Stories.InsufficientHistory} meta={Stories} />
 
 <Canvas of={Stories.Empty} meta={Stories} />
+
+## Props
+
+<ArgTypes of={UI.Sparkline} />
+
+## Keyboard and speech
+
+Describe the trend in words.
+
+## Phone
+
+Keep the time window legible beside the trace.
