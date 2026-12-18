@@ -17,7 +17,12 @@ function overrides(values) {
     .map(([name, color]) => name.slice(prefix.length).toUpperCase() + ": " + JSON.stringify(color))
   return "\nvars: { d2-config: { theme-overrides: { " + slots.join("; ") + " } } }"
 }
-const themes = { light: overrides(light), dark: overrides(dark) }
+
+export function renderPlan(version, source, inputs, palettes) {
+  const themes = { light: overrides(palettes.light), dark: overrides(palettes.dark) }
+  const hash = createHash("sha256").update(JSON.stringify([version, themes, source, inputs])).digest("hex")
+  return { hash, themes }
+}
 
 // D2 imports can spread a file (...@flow) or select a key (x: @flow.key).
 function imports(source, folder, files, dependencies) {
@@ -38,7 +43,7 @@ function render(source, folder, dir, version, dependencies, location) {
   const files = new Map()
   imports(source, folder, files, dependencies)
   const inputs = [...files].map(([file, text]) => [path.relative(folder, file), text])
-  const hash = createHash("sha256").update(JSON.stringify([version, themes, source, inputs])).digest("hex")
+  const { hash, themes } = renderPlan(version, source, inputs, { light, dark })
   const images = []
   for (const [mode, theme] of Object.entries(themes)) {
     const svg = path.join(dir, hash + "-" + mode + ".svg")

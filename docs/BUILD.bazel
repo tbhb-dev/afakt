@@ -74,6 +74,8 @@ js_test(
     name = "diagrams_test",
     data = [
         ":dist",
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@afakt/tokens",
         ":node_modules/parse5",
     ],
     entry_point = "diagrams.test.mjs",
@@ -85,6 +87,7 @@ js_test(
     chdir = "docs",
     data = [
         ":dist",
+        ":node_modules/@afakt/tokens",
         ":node_modules/axe-core",
         ":node_modules/playwright",
         ":node_modules/vite",

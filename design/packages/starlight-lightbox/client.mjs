@@ -133,6 +133,7 @@ function setup() {
       if (event.metaKey || event.ctrlKey || event.shiftKey) return
       event.preventDefault()
       trigger = button
+      dialog.dataset.mode = document.documentElement.dataset.theme
       dialog.showModal()
       show(i)
     }

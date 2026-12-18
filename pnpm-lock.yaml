@@ -225,6 +225,9 @@ importers:
       '@afakt/starlight-links':
         specifier: workspace:*
         version: link:../design/packages/starlight-links
+      '@afakt/tokens':
+        specifier: workspace:*
+        version: link:../design/packages/tokens
       '@astrojs/markdown-remark':
         specifier: 7.4.0
         version: 7.4.0
