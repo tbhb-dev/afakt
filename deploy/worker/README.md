@@ -7,6 +7,19 @@ Run these commands from `deploy/worker`. Install the release binary as
 `~/.local/bin/afakt` for the agent on Linux and macOS. Windows uses the
 operator account and the paths below. Updates and pinning belong to tbhb-dev/afakt#169.
 
+## Prepare macOS VM launches
+
+Put the ORAS CLI on the workload supervisor's `PATH` and give it read
+access to the image packages in GHCR. The embedded worker uses
+`AFAKT_VM_ASSETS` for private state and writable disk templates. Keep
+`scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
+
+Each new managed VM pulls `ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest`
+on Apple silicon. An empty workspace image selects Alpine. Use `alpine`
+or `ubuntu` to select the latest published base for that distribution.
+The supervisor resolves the platform digest before boot. Running guests
+keep their own files. Custom digest references use the local `oci/` layout.
+
 ## Configure the connection
 
 Create `~/.config/afakt/worker.env` (mode 600) or

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Keep ten development indexes per workload base, ordered by main commit count."""
+"""Keep ten development versions per workload base, ordered by main commit count."""
 
 import argparse
 import json
@@ -32,7 +32,10 @@ def expired(versions: list[dict[str, Any]]) -> list[int]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("image", choices=("base-alpine", "base-ubuntu"))
+    parser.add_argument(
+        "image",
+        choices=("base-alpine", "base-ubuntu", "vm-base-arm64", "vm-base-amd64"),
+    )
     image = parser.parse_args().image
     path = f"/orgs/tbhb-dev/packages/container/afakt-{image}/versions"
     pages = json.loads(output("gh", "api", "--paginate", "--slurp", path))
