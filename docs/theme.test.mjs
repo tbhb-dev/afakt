@@ -26,8 +26,25 @@ try {
   assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 720 })
-    const search = page.locator("site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
+    // Search sits at the top of the sidebar, which narrow layouts show in the menu.
+    const menu = page.locator("button.sl-menu-button")
+    const narrow = await menu.isVisible()
+    if (narrow) await menu.click()
+    const search = page.locator(".sidebar-search site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
     assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
+    if (narrow) await menu.click()
+
+    const dialog = page.locator(".sidebar-search dialog")
+    for (const shortcut of ["Control+k", "Meta+k"]) {
+      await page.keyboard.press(shortcut)
+      assert.ok(await dialog.evaluate(node => node.open), `${shortcut} opens search at ${width}px`)
+      assert.ok(await dialog.isVisible(), `Search is visible at ${width}px`)
+      assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)), `Search holds focus at ${width}px`)
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "hidden" })
+      assert.ok(await dialog.evaluate(node => !node.open), `Escape closes search at ${width}px`)
+      await page.locator(".main-frame:not([inert])").waitFor()
+    }
   }
   const select = page.locator("starlight-theme-select select").first()
   const start = await page.evaluate(() => performance.timeOrigin)

@@ -15,6 +15,8 @@ export default {
   integrations: [starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css"],
+    // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
+    pagination: false,
     sidebar: [
       {
         label: "Contributing",
@@ -23,6 +25,11 @@ export default {
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "contributing/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: [{ autogenerate: { directory: "contributing/standards", collapsed: true } }] },
         ],
+      },
+      {
+        label: "Reference",
+        collapsed: true,
+        items: [{ label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "reference/policies", collapsed: true } }] }],
       },
     ],
     plugins: [frontmatter, links(parse), diagrams, theme, lightbox],
