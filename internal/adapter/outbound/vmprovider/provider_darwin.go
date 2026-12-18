@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -108,7 +107,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 // Running reads the launch records held by live supervisors after a worker restart.
 func (p Provider) Running() ([]workload.WorkloadSpec, error) {
-	paths, err := filepath.Glob(filepath.Join(p.State, "*", "spec"))
+	paths, err := filepath.Glob(filepath.Join(p.State, "*", "owner"))
 	if err != nil {
 		return nil, errors.Join(err)
 	}
@@ -126,17 +125,15 @@ func (p Provider) Running() ([]workload.WorkloadSpec, error) {
 		}
 
 		var record boot
-		//nolint:gosec // Private workload records below the operator-selected state directory.
-		data, err := os.ReadFile(path)
+
+		data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "spec"))
 		if err == nil {
 			//nolint:musttag // Private launch schema shared with the supervisor.
 			err = json.Unmarshal(data, &record)
 		}
 
 		if err != nil {
-			slog.Warn("skipping unreadable supervisor record", "path", path, "error", err)
-
-			continue
+			return nil, fmt.Errorf("live supervisor %s: %w", path, err)
 		}
 
 		specs = append(specs, record.Spec)
@@ -396,7 +393,15 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 		p.Binary,
 	)
 	cmd.Dir = dir
-	cmd.Stdin = bytes.NewReader(data)
+	// Pass an inherited file. A pipe writer dies with the worker at Start.
+	//nolint:gosec // Private boot record just written under the owner lock.
+	spec, err := os.Open(filepath.Join(dir, "spec"))
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = spec.Close() }()
+
+	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
 	cmd.ExtraFiles = []*os.File{lock}
 

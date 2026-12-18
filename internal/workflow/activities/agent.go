@@ -35,43 +35,51 @@ type Agents struct {
 	Commands   GuestCommands
 
 	mu       sync.Mutex
-	keys     map[string]string
-	requests map[string]string
-	slot     string
 	sessions map[string]*workload.Session
 }
 
-// QueueLaunch checks the resolved credential profile and claims the work key atomically.
+// QueueLaunch returns the durable receipt, even after cleanup.
 func (a *Agents) QueueLaunch(ctx context.Context, requestID string) (execution.AgentLaunch, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
 	var launch execution.AgentLaunch
 
-	if a.keys == nil {
-		a.keys = make(map[string]string)
-		a.requests = make(map[string]string)
+	err := a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+		var err error
+
+		launch, err = queue(ctx, snapshot, requestID)
+
+		return err
+	})
+
+	return launch, errors.Join(err)
+}
+
+func queue(
+	ctx context.Context,
+	snapshot port.Ownership,
+	requestID string,
+) (execution.AgentLaunch, error) {
+	var launch execution.AgentLaunch
+
+	for _, existing := range snapshot.Launches {
+		if existing.RequestID == requestID {
+			return existing, nil
+		}
 	}
 
-	if existing := a.requests[requestID]; existing != "" {
-		return a.load(ctx, existing)
-	}
-
-	request, err := a.Store.Request(ctx, requestID)
+	request, err := snapshot.Store.Request(ctx, requestID)
 	if err != nil {
 		return launch, fmt.Errorf("request: %w", err)
 	}
 
 	launch.RequestID, launch.Project, launch.Spec = requestID, request.Project, request.Spec
 
-	key := request.Spec.WorkKey
-	if a.keys[key] != "" {
+	if twin(snapshot, request.Spec.WorkKey) {
 		launch.Phase, launch.Outcome, launch.Reason = execution.Ended, execution.Refused, execution.Twin
 
 		return launch, nil
 	}
 
-	profile, err := a.Store.Profile(ctx, request.Spec.Account)
+	profile, err := snapshot.Store.Profile(ctx, request.Spec.Account)
 	if err != nil {
 		return launch, fmt.Errorf("profile: %w", err)
 	}
@@ -82,14 +90,9 @@ func (a *Agents) QueueLaunch(ctx context.Context, requestID string) (execution.A
 		return launch, nil
 	}
 
-	launch, err = a.Store.SaveLaunch(ctx, launch)
+	launch, err = snapshot.Store.SaveLaunch(ctx, launch)
 	if err != nil {
 		return launch, fmt.Errorf("queue: %w", err)
-	}
-
-	a.requests[requestID] = launch.ID
-	if key != "" {
-		a.keys[key] = launch.ID
 	}
 
 	return launch, nil
@@ -97,40 +100,44 @@ func (a *Agents) QueueLaunch(ctx context.Context, requestID string) (execution.A
 
 // PlaceLaunch reserves the single local slot until Cleanup.
 func (a *Agents) PlaceLaunch(ctx context.Context, launchID string) (bool, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	placed := false
+	err := a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+		launch, err := snapshot.Store.Launch(ctx, launchID)
+		if err != nil || !available(snapshot, launchID) || launch.Phase == execution.Ended {
+			return errors.Join(err)
+		}
 
-	if a.slot != "" {
-		return a.slot == launchID, nil
-	}
+		if launch.Phase == execution.Queued {
+			launch.Phase = execution.Placing
+			_, err = snapshot.Store.SaveLaunch(ctx, launch)
+		}
 
-	launch, err := a.load(ctx, launchID)
-	if err != nil {
-		return false, err
-	}
+		placed = err == nil
 
-	err = a.save(ctx, launch, execution.Placing)
-	if err != nil {
-		return false, err
-	}
+		return errors.Join(err)
+	})
 
-	a.slot = launchID
-
-	return true, nil
+	return placed && err == nil, errors.Join(err)
 }
 
-// ProvisionWorkload creates a lease without expiry, retaining it across launches.
-func (a *Agents) ProvisionWorkload(
+func link(
 	ctx context.Context,
+	snapshot port.Ownership,
 	launchID string,
 ) (execution.AgentLaunch, error) {
-	launch, err := a.load(ctx, launchID)
+	launch, err := snapshot.Store.Launch(ctx, launchID)
 	if err != nil {
-		return launch, err
+		return launch, errors.Join(err)
 	}
 
-	if a.VMProvider == nil {
-		return launch, model.ErrUnsupported
+	if !available(snapshot, launchID) ||
+		(launch.Phase != execution.Placing && launch.Phase != execution.Provisioning) {
+		return launch, errBusy
+	}
+
+	err = recoverLink(snapshot, &launch)
+	if err != nil {
+		return launch, err
 	}
 
 	if launch.WorkloadID == "" {
@@ -141,20 +148,48 @@ func (a *Agents) ProvisionWorkload(
 		workload.Workspace.Busy = true
 		workload.Workspace.Repository = launch.Spec.Repository
 
-		workload, err = a.Store.SaveWorkload(ctx, workload)
+		workload, err = snapshot.Store.SaveWorkload(ctx, workload)
 		if err != nil {
 			return launch, fmt.Errorf("workload: %w", err)
 		}
 
 		launch.WorkloadID = workload.ID
-
-		err = a.save(ctx, launch, execution.Provisioning)
-		if err != nil {
-			return launch, err
-		}
 	}
 
-	if a.session(launch.WorkloadID) != nil {
+	launch.Phase = execution.Provisioning
+	launch, err = snapshot.Store.SaveLaunch(ctx, launch)
+
+	return launch, errors.Join(err)
+}
+
+// ProvisionWorkload records both links before any guest can start.
+func (a *Agents) ProvisionWorkload(
+	ctx context.Context,
+	launchID string,
+) (execution.AgentLaunch, error) {
+	var launch execution.AgentLaunch
+	if a.VMProvider == nil {
+		return launch, model.ErrUnsupported
+	}
+
+	err := a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+		var err error
+
+		launch, err = link(ctx, snapshot, launchID)
+
+		return err
+	})
+	if err != nil {
+		return launch, fmt.Errorf("link: %w", err)
+	}
+
+	session := a.session(launch.WorkloadID)
+	if session != nil && session.Owner().LaunchID == launchID {
+		record, err := a.Store.Workload(ctx, launch.WorkloadID)
+		if err != nil || session.Owner() != owner(record) {
+			return launch, errors.Join(errBusy, err)
+		}
+
 		return launch, nil
 	}
 
@@ -163,12 +198,24 @@ func (a *Agents) ProvisionWorkload(
 	spec.Labels = map[string]string{"afakt.workload": launch.WorkloadID}
 	spec.ImageRef, spec.Resources, spec.Egress = launch.Spec.Image, launch.Spec.Resources, model.EgressDenied
 
-	return launch, OpenWorkload(ctx, a, spec)
+	return launch, OpenWorkload(ctx, a, spec, launchID)
 }
 
 // OpenWorkload binds a newly provisioned or recovered supervisor to the embedded worker.
-func OpenWorkload(ctx context.Context, agents *Agents, spec model.WorkloadSpec) error {
+func OpenWorkload(
+	ctx context.Context,
+	agents *Agents,
+	spec model.WorkloadSpec,
+	expected string,
+) error {
 	workloadID := spec.Labels["afakt.workload"]
+
+	err := agents.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+		return claim(ctx, snapshot, workloadID, expected, &spec)
+	})
+	if err != nil {
+		return fmt.Errorf("claim: %w", err)
+	}
 
 	var limits workload.Limits
 
@@ -177,7 +224,7 @@ func OpenWorkload(ctx context.Context, agents *Agents, spec model.WorkloadSpec) 
 		agents.VMProvider,
 		agents.Leases,
 		workloadID,
-		1,
+		spec.Owner.Generation,
 		spec,
 		limits,
 	)
@@ -190,6 +237,11 @@ func OpenWorkload(ctx context.Context, agents *Agents, spec model.WorkloadSpec) 
 
 	if agents.sessions == nil {
 		agents.sessions = make(map[string]*workload.Session)
+	}
+
+	if old := agents.sessions[workloadID]; old != nil &&
+		old.Owner().Generation >= spec.Owner.Generation {
+		return errBusy
 	}
 
 	agents.sessions[workloadID] = session
@@ -356,23 +408,39 @@ func (a *Agents) Cleanup(
 	if launch.Phase == execution.Ended {
 		return launch, nil
 	}
-	defer a.free(launch)
-
-	err = a.save(ctx, launch, execution.Stopping)
-	if err != nil {
-		return launch, err
-	}
 
 	if launch.WorkloadID != "" {
-		err = a.idle(ctx, launch)
+		err = stop(a.session(launch.WorkloadID), launchID)
 		if err != nil {
 			return launch, err
 		}
 	}
 
-	launch.Phase, launch.Outcome, launch.Reason = execution.Ended, outcome, reason
+	err = a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+		launch, err = snapshot.Store.Launch(ctx, launchID)
+		if err != nil || launch.Phase == execution.Ended {
+			return errors.Join(err)
+		}
 
-	return launch, a.save(ctx, launch, execution.Ended)
+		launch.Phase = execution.Stopping
+
+		_, err = snapshot.Store.SaveLaunch(ctx, launch)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		err = a.idle(ctx, snapshot, launchID)
+		if err != nil {
+			return err
+		}
+
+		launch.Phase, launch.Outcome, launch.Reason = execution.Ended, outcome, reason
+		_, err = snapshot.Store.SaveLaunch(ctx, launch)
+
+		return errors.Join(err)
+	})
+
+	return launch, errors.Join(err)
 }
 
 var errBusy = errors.New("workload busy")
@@ -384,18 +452,36 @@ func (a *Agents) ReleaseWorkload(ctx context.Context, workloadID string) error {
 		return fmt.Errorf("load workload: %w", err)
 	}
 
+	if workload.Released {
+		return nil
+	}
+
 	if workload.Workspace.Busy {
 		return errBusy
 	}
 
 	session := a.session(workloadID)
-	if session == nil {
-		return nil
+	if session == nil || session.Owner() != owner(workload) {
+		return model.ErrStopped
+	}
+
+	workload.Releasing = true
+
+	_, err = a.Store.SaveWorkload(ctx, workload)
+	if err != nil {
+		return fmt.Errorf("claim release: %w", err)
 	}
 
 	err = session.Terminate(ctx)
 	if err != nil {
 		return fmt.Errorf("terminate: %w", err)
+	}
+
+	workload.Released = true
+
+	_, err = a.Store.SaveWorkload(ctx, workload)
+	if err != nil {
+		return fmt.Errorf("record release: %w", err)
 	}
 
 	a.mu.Lock()
@@ -434,40 +520,4 @@ func (a *Agents) session(workloadID string) *workload.Session {
 	defer a.mu.Unlock()
 
 	return a.sessions[workloadID]
-}
-
-func (a *Agents) idle(ctx context.Context, launch execution.AgentLaunch) error {
-	err := stop(a.session(launch.WorkloadID), launch.ID)
-	if err != nil {
-		return err
-	}
-
-	workload, err := a.Store.Workload(ctx, launch.WorkloadID)
-	if err != nil {
-		return fmt.Errorf("load workload: %w", err)
-	}
-
-	workload.Workspace.Busy = false
-
-	_, err = a.Store.SaveWorkload(ctx, workload)
-	if err != nil {
-		return fmt.Errorf("idle workload: %w", err)
-	}
-
-	return nil
-}
-
-func (a *Agents) free(launch execution.AgentLaunch) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	if a.slot == launch.ID {
-		a.slot = ""
-	}
-
-	if a.keys[launch.Spec.WorkKey] == launch.ID {
-		delete(a.keys, launch.Spec.WorkKey)
-	}
-
-	delete(a.requests, launch.RequestID)
 }

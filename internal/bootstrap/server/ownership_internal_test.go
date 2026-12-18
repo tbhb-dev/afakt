@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package server
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
+	"go.tbhb.dev/afakt/internal/domain/execution"
+	"go.tbhb.dev/afakt/internal/domain/llm"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/workflow/activities"
+)
+
+func ownerWorker(store sqlite.Store) *activities.Agents {
+	return &activities.Agents{
+		Store:      store,
+		Commands:   new(guestFixture),
+		VMProvider: vmprovidertest.NewProcessVMProvider(),
+		Leases:     new(guestFixture),
+	}
+}
+
+func queueOwner(t *testing.T, first *activities.Agents, key string) execution.AgentLaunch {
+	t.Helper()
+	ctx := t.Context()
+
+	var profile llm.CredentialProfile
+
+	profile, err := first.Store.SaveProfile(ctx, profile)
+	requireOK(t, err)
+
+	var q execution.LaunchRequest
+
+	q.Spec.Account, q.Spec.WorkKey = profile.ID, key
+	q, err = first.Store.SaveRequest(ctx, q)
+	requireOK(t, err)
+	launch, err := first.QueueLaunch(ctx, q.ID)
+	requireOK(t, err)
+
+	return launch
+}
+
+func placeOwner(t *testing.T, first *activities.Agents, launch execution.AgentLaunch) {
+	t.Helper()
+	ok, err := first.PlaceLaunch(t.Context(), launch.ID)
+	requireOK(t, err)
+
+	if !ok {
+		t.Fatal("owner lost placement")
+	}
+}
+
+func TestOwnershipRestart(t *testing.T) {
+	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+	ctx := t.Context()
+	store, err := openStore(ctx)
+	requireOK(t, err)
+
+	first := ownerWorker(store)
+	launch := queueOwner(t, first, "first")
+	placeOwner(t, first, launch)
+	launch, err = first.ProvisionWorkload(ctx, launch.ID)
+	requireOK(t, err)
+
+	requireOK(t, store.Close())
+	store, err = openStore(ctx)
+	requireOK(t, err)
+
+	defer func() { _ = store.Close() }()
+
+	second := ownerWorker(store)
+
+	var spec workload.WorkloadSpec
+
+	spec.Labels = map[string]string{"afakt.workload": launch.WorkloadID}
+	requireOK(t, activities.OpenWorkload(ctx, second, spec, ""))
+
+	spec.Labels["afakt.workload"] = "unknown"
+	if activities.OpenWorkload(ctx, second, spec, "") == nil {
+		t.Fatal("adopted an unmatched supervisor")
+	}
+
+	other := queueOwner(t, second, "second")
+	ok, err := second.PlaceLaunch(ctx, other.ID)
+	requireOK(t, err)
+
+	if ok {
+		t.Error("second launch took provisioning slot")
+	}
+
+	replay, err := second.QueueLaunch(ctx, launch.RequestID)
+	requireOK(t, err)
+
+	if replay.ID != launch.ID {
+		t.Error("request replay changed launch")
+	}
+
+	if queueOwner(t, second, "first").Reason != execution.Twin {
+		t.Error("work key lost")
+	}
+
+	_, err = second.Cleanup(ctx, launch.ID, execution.Succeeded, "")
+	requireOK(t, err)
+	requireOK(t, second.ReleaseWorkload(ctx, launch.WorkloadID))
+	placeOwner(t, second, other)
+}
+
+type delayedIdle struct {
+	sqlite.Store
+
+	resume func(execution.Workload)
+}
+
+func (d delayedIdle) Workload(ctx context.Context, id string) (execution.Workload, error) {
+	w, err := d.Store.Workload(ctx, id)
+	if err == nil {
+		d.resume(w)
+	}
+
+	return w, errors.Join(err)
+}
+
+func TestOwnershipStaleRelease(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, ":memory:")
+	requireOK(t, err)
+
+	defer func() { _ = store.Close() }()
+
+	first := ownerWorker(store)
+	launch := queueOwner(t, first, "first")
+	placeOwner(t, first, launch)
+	launch, err = first.ProvisionWorkload(ctx, launch.ID)
+	requireOK(t, err)
+	_, err = first.Cleanup(ctx, launch.ID, execution.Succeeded, "")
+	requireOK(t, err)
+
+	second := ownerWorker(store)
+	next := queueOwner(t, second, "second")
+	placeOwner(t, second, next)
+
+	first.Store = delayedIdle{store, func(record execution.Workload) {
+		record.LaunchIDs = append(record.LaunchIDs, next.ID)
+		record.Workspace.Busy = true
+		_, err = store.SaveWorkload(ctx, record)
+		requireOK(t, err)
+
+		next.WorkloadID, next.Phase = record.ID, execution.Provisioning
+		_, err = store.SaveLaunch(ctx, next)
+		requireOK(t, err)
+		_, err = second.ProvisionWorkload(ctx, next.ID)
+		requireOK(t, err)
+	}}
+	if first.ReleaseWorkload(ctx, launch.WorkloadID) == nil {
+		t.Error("stale release accepted after resume")
+	}
+
+	_, err = second.Cleanup(ctx, next.ID, execution.Succeeded, "")
+	requireOK(t, err)
+	requireOK(t, second.ReleaseWorkload(ctx, launch.WorkloadID))
+}
