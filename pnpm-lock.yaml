@@ -131,6 +131,12 @@ importers:
 
   design/packages/starlight-frontmatter: {}
 
+  design/packages/starlight-lightbox:
+    dependencies:
+      parse5:
+        specifier: 8.1.1
+        version: 8.1.1
+
   design/packages/starlight-links: {}
 
   docs:
@@ -141,6 +147,9 @@ importers:
       '@afakt/starlight-frontmatter':
         specifier: workspace:*
         version: link:../design/packages/starlight-frontmatter
+      '@afakt/starlight-lightbox':
+        specifier: workspace:*
+        version: link:../design/packages/starlight-lightbox
       '@afakt/starlight-links':
         specifier: workspace:*
         version: link:../design/packages/starlight-links
@@ -168,6 +177,16 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+    devDependencies:
+      axe-core:
+        specifier: ^4.14.1
+        version: 4.14.1
+      playwright:
+        specifier: ^1.66.0
+        version: 1.66.0
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
 
 packages:
 

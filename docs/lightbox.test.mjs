@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import assert from "node:assert/strict"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+import axe from "axe-core"
+import { preview } from "vite"
+
+const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
+const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
+process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT_BROWSERS)
+const { chromium } = await import("playwright")
+const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.0.0.1" } })
+const url = new URL("contributing/architecture/06-runtime-view/", server.resolvedUrls.local[0]).href
+const browser = await chromium.launch()
+try {
+  const plain = await browser.newPage({ javaScriptEnabled: false })
+  await plain.goto(url)
+  const link = plain.locator("a[data-lightbox]").first()
+  assert.equal(await link.getAttribute("href"), await link.locator("source").getAttribute("srcset"))
+  await link.click()
+  assert.match(plain.url(), /\.svg$/)
+  await plain.close()
+
+  for (const colorScheme of ["light", "dark"]) {
+    const page = await browser.newPage({ colorScheme, reducedMotion: "reduce", hasTouch: true })
+    await page.goto(url)
+    await page.locator(`html[data-theme="${colorScheme}"]`).waitFor()
+    const first = page.getByRole("button", { name: /^Enlarge AgentDispatcher/ })
+    const dialog = page.getByRole("dialog", { name: "Image viewer" })
+    const image = dialog.locator("img")
+    const button = name => dialog.getByRole("button", { name, exact: true })
+    const focused = locator => locator.evaluate(node => node === document.activeElement)
+    const box = () => image.boundingBox()
+    const key = value => page.keyboard.press(value)
+    await first.press("Enter")
+    await dialog.waitFor()
+    assert.equal(await dialog.evaluate(node => getComputedStyle(node).display), "grid")
+    assert.ok(await focused(button("Close")))
+    await image.evaluate(node => node.decode())
+    const src = await image.getAttribute("src")
+    assert.ok(src.includes("-" + colorScheme + ".") && src.endsWith(".svg"))
+    await page.addScriptTag({ content: axe.source })
+    assert.deepEqual(await dialog.evaluate(async node => (await window.axe.run(node)).violations), [])
+
+    const fit = await box()
+    await key("+")
+    await key("+")
+    const large = await box()
+    assert.ok(large.width > fit.width)
+    assert.equal(await image.getAttribute("src"), src)
+    await key("ArrowRight")
+    await key("ArrowDown")
+    const moved = await box()
+    assert.ok(moved.x < large.x || moved.y < large.y)
+    await key("-")
+    assert.ok((await box()).width < large.width)
+    await key("0")
+    assert.equal((await box()).width, fit.width)
+    await key("PageDown")
+    assert.match(await dialog.textContent(), /The guest dials/)
+    await key("PageUp")
+    assert.equal(await image.getAttribute("src"), src)
+    await key("Escape")
+    await dialog.waitFor({ state: "hidden" })
+    assert.ok(await focused(first))
+
+    await first.press("Space")
+    await button("Close").click()
+    await first.click()
+    await image.hover()
+    await page.mouse.wheel(0, -500)
+    await page.waitForFunction(width => document.querySelector(".afakt-lightbox img").width > width, fit.width + 1)
+    const before = await box()
+    const { width, height } = page.viewportSize()
+    const x = width / 2
+    const y = height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 40, y + 40, { steps: 5 })
+    await page.mouse.up()
+    const after = await box()
+    assert.ok(after.x > before.x || after.y > before.y)
+    await button("Reset").click()
+
+    const session = await page.context().newCDPSession(page)
+    const touch = (type, touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints })
+    await touch("touchStart", [{ x: x - 20, y }, { x: x + 20, y }])
+    await touch("touchMove", [{ x: x - 60, y }, { x: x + 60, y }])
+    await touch("touchEnd", [])
+    assert.ok((await box()).width > fit.width)
+    await button("Next").click()
+    assert.match(await dialog.textContent(), /The guest dials/)
+    await button("Previous").click()
+    assert.equal(await image.getAttribute("src"), src)
+    await page.mouse.click(1, 1)
+    await dialog.waitFor({ state: "hidden" })
+    assert.ok(await focused(first))
+    await page.close()
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}
