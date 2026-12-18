@@ -59,6 +59,10 @@ export const cases = (breakpoints) => [
   // Astro components: style blocks and style attributes; frontmatter and scripts are code.
   { path: 'design/packages/starlight-site/Block.astro', source: '---\nconst size = "8px"\n---\n<p>text</p>\n<style>\n  p { color: #123456; }\n</style>\n', fail: 'Block.astro:6: color: #123456' },
   { path: 'design/packages/starlight-site/Attribute.astro', source: '<p style="margin: 8px">text</p>\n', fail: 'literal' },
+  { path: 'design/packages/starlight-site/Comment.astro', source: '<!-- an old <script> lived here -->\n<p>text</p>\n<style>\n  p { color: #123456; }\n</style>\n<script>\n  const n = 1\n</script>\n', fail: 'Comment.astro:4: color: #123456' },
+  { path: 'design/packages/starlight-site/Broken.astro', source: '<style>\n  p { color: var(--afakt-text)\n</style>\n', fail: 'cannot parse style block' },
+  { path: 'design/packages/starlight-site/global.astro', source: '<style is:global>\n  p { margin: 8px; }\n</style>\n', fail: 'margin: 8px' },
+  { path: 'design/packages/starlight-site/template.mjs', source: 'export const size = (el, w) => { el.style.width = `${w}px` }\n' },
   { path: 'design/packages/starlight-site/Code.astro', source: '---\nconst c = { color: "#fff" }\n---\n<p style={{ padding: "var(--afakt-space-8)" }}>text</p>\n<script>\n  document.body.style.color = "#fff"\n</script>\n<style>\n  p { color: var(--afakt-text); }\n</style>\n' },
   // Modules: string values of CSS-named properties and element.style assignments; numbers are data.
   { path: 'design/packages/starlight-site/overrides.mjs', source: 'export default { styleOverrides: { borderColor: "#abcdef" } }\n', fail: 'border-color: #abcdef' },

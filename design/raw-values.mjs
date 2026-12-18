@@ -4,7 +4,7 @@
 // style blocks and style attributes in Astro components; and in .mjs modules, string values of
 // properties named for a CSS property (Expressive Code's styleOverrides, for one) and of
 // assignments to element.style. A number in an .mjs object is data, such as a measured layout,
-// so only strings count there. CSS assembled from template substitutions isn't checked.
+// so only strings count there, and template literals don't. HTML comments in Astro components are skipped.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -170,7 +170,8 @@ function css(file, source, firstLine, breakpoints) {
 function styleProps(item, program) {
   const module = item.file.path.endsWith('.mjs')
   const sourceFile = program.getSourceFile(item.path)
-  const text = (node) => {
+  // In a module, a template's substitutions are data like any number, so templates don't count.
+  const text = (node, templates = true) => {
     switch (node.kind) {
       case SyntaxKind.StringLiteral:
       case SyntaxKind.NoSubstitutionTemplateLiteral:
@@ -180,10 +181,11 @@ function styleProps(item, program) {
       case SyntaxKind.PrefixUnaryExpression:
         return node.operator === SyntaxKind.MinusToken ? text(node.operand).map((value) => -value) : []
       case SyntaxKind.ParenthesizedExpression:
-        return text(node.expression)
+        return text(node.expression, templates)
       case SyntaxKind.ConditionalExpression:
-        return [...text(node.whenTrue), ...text(node.whenFalse)]
+        return [...text(node.whenTrue, templates), ...text(node.whenFalse, templates)]
       case SyntaxKind.TemplateExpression:
+        if (!templates) return []
         // Fill each substitution with 1 so a unit after it still shows.
         return [node.head.text + node.templateSpans.map((span) => '1' + span.literal.text).join('')]
       default:
@@ -197,7 +199,7 @@ function styleProps(item, program) {
     if (found.length) report(item.file, line(from), line(to), prop + ': ' + css + ' has the literal ' + found.join(', '))
   }
   const kebab = (name) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
-  const strings = (node) => text(node).filter((value) => typeof value === 'string')
+  const strings = (node) => text(node, false).filter((value) => typeof value === 'string')
   const visit = (node) => {
     if (module && node.kind === SyntaxKind.PropertyAssignment && node.name.text && flags.has(kebab(node.name.text))) {
       for (const value of strings(node.initializer)) check(kebab(node.name.text), value, node.name.end, node.end)
@@ -276,9 +278,15 @@ function markup(file, source, breakpoints, jsx) {
 function astro(file, source, breakpoints, jsx) {
   const blank = (text) => text.replace(/[^\n]/g, ' ')
   let rest = source.replace(/^---\n[\s\S]*?\n---(?=\n)/, blank)
+  rest = rest.replace(/<!--[\s\S]*?-->/g, blank)
   rest = rest.replace(/<script\b[\s\S]*?<\/script>/g, blank)
   rest = rest.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/g, (all, open, body, close, at) => {
-    css(file, body, rest.slice(0, at + open.length).split('\n').length, breakpoints)
+    const firstLine = rest.slice(0, at + open.length).split('\n').length
+    try {
+      css(file, body, firstLine, breakpoints)
+    } catch (error) {
+      file.problems.push(file.path + ':' + firstLine + ': cannot parse style block: ' + error.message)
+    }
     return blank(all)
   })
   markup(file, rest, breakpoints, jsx)
@@ -331,6 +339,7 @@ assert(breakpoints.length > 0, 'packages/tokens/tokens.css has no --afakt-layout
 
 const files = []
 for (const dir of ['docs', 'packages', 'storybook']) walk(dir, files)
+assert(files.some(([path]) => path.endsWith('.astro')), 'no .astro file was scanned; check the site_files glob')
 const results = scan(files, breakpoints)
 const problems = [...results.values()].flatMap((file) => file.problems)
 const exemptions = [...results.values()].flatMap((file) => file.exemptions)
