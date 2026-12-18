@@ -7,7 +7,7 @@ load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorcon
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
-load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
@@ -21,6 +21,11 @@ load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
 
 npm_link_all_packages(name = "node_modules")
+
+python_tool(
+    name = "preflight",
+    main = "@afakt_rules//lint:preflight/preflight.py",
+)
 
 stage_rules(
     name = "rule_files",
