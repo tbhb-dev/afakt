@@ -11,10 +11,27 @@ export function AlarmPriority({ priority }: { priority: 1 | 2 | 3 }) {
   )
 }
 
+export function AlarmState({ active, acknowledged, quiet = false }: {
+  active: boolean
+  acknowledged: boolean
+  quiet?: boolean
+}) {
+  return (
+    <span>
+      {active ? 'Active' : 'Returned to normal'} ·{' '}
+      {!acknowledged && !quiet && <span aria-hidden className="alarm-cue">! </span>}
+      {acknowledged ? 'Acknowledged' : 'Unacknowledged'}
+    </span>
+  )
+}
+
 export function AlarmBadge({
   priority,
   cause,
   count,
+  active = true,
+  acknowledged = false,
+  handling,
   mode,
   ruleDetails,
   shelved,
@@ -22,15 +39,19 @@ export function AlarmBadge({
   priority: 1 | 2 | 3
   cause: string
   count: string
+  active?: boolean
+  acknowledged?: boolean
+  handling?: 'Shelved' | 'Suppressed by design' | 'Out of service' | 'Disabled'
   mode?: React.ReactNode
   ruleDetails?: React.ReactNode
   shelved?: boolean
 }) {
   const [restored, set] = React.useState(false)
   const quantity = count.match(/^(\d+) (.+)$/)
-  const quiet = mode && !restored
+  const quiet = Boolean(handling || mode) && !restored
+  const paused = handling === 'Shelved' || Boolean(shelved)
   return (
-    <div data-priority={priority} className={quiet ? 'alarm quiet' : 'alarm'}>
+    <div data-priority={priority} className={quiet || !active ? 'alarm quiet' : 'alarm'}>
       <AlarmPriority priority={priority} />{' '}
       · {quantity ? (
         <>
@@ -38,14 +59,14 @@ export function AlarmBadge({
           <span className="figure" data-zero={quantity[1] === '0'}>{quantity[1]}</span>
         </>
       ) : <RecordText>{count}</RecordText>} · <RecordText>{cause}</RecordText>
-      {restored && shelved && ' · Acknowledged'}
+      {' · '}<AlarmState active={active} acknowledged={acknowledged || (restored && paused)} quiet={quiet} />
       {quiet && (
         <>
           {' '}
-          · {mode}
+          · {handling} {mode}
           <details>
             <summary>Rule details</summary>{ruleDetails}{' '}
-            <span className="reticle"><button onClick={() => set(true)}>{shelved ? 'Unshelve' : 'Restore notifications'}</button></span>
+            <span className="reticle"><button onClick={() => set(true)}>{paused ? 'Unshelve' : 'Restore notifications'}</button></span>
           </details>
         </>
       )}

@@ -103,3 +103,29 @@
 .designed .figure[data-zero='true'] {
   color: var(--afakt-color-fg-muted);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .alarm-cue {
+    animation: alarm-blink var(--afakt-motion-alarm-blink-period) infinite;
+  }
+}
+@keyframes alarm-blink {
+  0%, 49.99% {
+    opacity: var(--afakt-opacity-100);
+  }
+  50%, 99.99% {
+    opacity: var(--afakt-motion-alarm-blink-dim-opacity);
+  }
+}
+.alarm-table {
+  overflow-x: auto;
+}
+.alarm-table :is(th, td) {
+  padding: var(--afakt-space-8);
+  text-align: start;
+  border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-fg-muted);
+}
+.alarm-table .alarm {
+  display: inline-block;
+  padding: var(--afakt-space-4);
+}
