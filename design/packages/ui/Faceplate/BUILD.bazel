@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "Faceplate",
+    srcs = [
+        "Faceplate.tsx",
+        "index.ts",
+    ],
+    assets = ["Faceplate.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design/packages/ui:node_modules/react",
+        "//design/packages/ui/SidePanel",
+        "//design/packages/ui/Tabs",
+    ],
+)
+
+design_project(
+    name = "Faceplate_tests",
+    testonly = True,
+    srcs = [
+        "Faceplate.stories.tsx",
+        "Faceplate.test.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":Faceplate",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/vitest",
+        "//design/packages/ui:node_modules/react",
+    ],
+)

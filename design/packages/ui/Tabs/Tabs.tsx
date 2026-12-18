@@ -5,12 +5,14 @@ import { Tabs as T } from 'radix-ui'
 import './Tabs.css'
 export function Tabs({
   items,
+  labels,
   label,
   disabled = '',
   defaultValue = '',
   manual = false,
 }: {
   items: Record<string, React.ReactNode>
+  labels?: Record<string, string>
   label: string
   disabled?: string
   defaultValue?: string
@@ -26,7 +28,7 @@ export function Tabs({
         {keys.map((k) => (
           <span className="reticle" key={k}>
             <T.Trigger disabled={disabled === k} value={encodeURIComponent(k)}>
-              <RecordText>{k}</RecordText>
+              <RecordText>{labels?.[k] ?? k}</RecordText>
             </T.Trigger>
           </span>
         ))}

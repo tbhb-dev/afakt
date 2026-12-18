@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/HoldFactory/HoldFactory.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Hold factory
+
+## Purpose
+
+Guard a request to hold the entire factory.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Use when the operator needs to stop work across the factory. For one run, use a run action.
+
+## Anatomy
+
+Name the factory and scope above the arming switch and confirmation button.
+
+## States
+
+Start safe. Arming lasts 30 seconds. Changing the factory clears the selection. After confirmation, replace the control with the command receipt until the service reports the outcome.
+
+## Props
+
+<ArgTypes of={UI.HoldFactory} />
+
+## Keyboard and speech
+
+Press Space on the switch, then Tab to confirm with Enter. Escape cancels the selection. Both controls name the factory.
+
+## Phone
+
+Keep both controls visible and separate as they wrap.
