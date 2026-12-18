@@ -44,7 +44,13 @@ for (const { path, uiTheme } of themes) {
   const palette = re => new Set(Object.entries(v).filter(([k]) => re.test(k)).map(([, color]) => color))
   const forbidden = palette(/^palette\.(violet|iris)\./)
   const alarms = palette(/^role\.alarm-/)
-  const pink = palette(/^palette\.pink\./)
+  // The published palette must contain only the 13 pinned scales, including alpha steps.
+  assert.equal(Object.keys(v).filter(key => key.startsWith('palette.')).length, 13 * 24)
+  // ANSI slots carry application output, so none can signal an editor alarm.
+  // Keep all 16 values distinct even where the palette lacks a matching hue.
+  const indigo = palette(/^palette\.indigo\./)
+  const ansi = Object.entries(colors).filter(([id]) => id.startsWith('terminal.ansi'))
+  assert.equal(new Set(ansi.map(([, color]) => color)).size, 16)
   for (const id of errors) assert.equal(colors[id], v['color.alarm.high.fg'], id)
   for (const id of warnings) assert.equal(colors[id], v['color.alarm.medium.fg'], id)
   for (const id of ['editorInfo.foreground', 'editorHint.foreground']) assert.equal(colors[id], v['color.accent.fg'])
@@ -72,11 +78,11 @@ for (const { path, uiTheme } of themes) {
   function check(id, color) {
     assert.match(color, /^#[\da-f]{6}([\da-f]{2})?$/i)
     assert(!forbidden.has(color), id)
+    if (!errors.has(id) && !warnings.has(id)) assert(!alarms.has(color), id)
     if (id.startsWith('terminal.ansi')) {
-      if (id.endsWith('Magenta')) assert(pink.has(color), id)
+      if (id.endsWith('Magenta')) assert(indigo.has(color), id)
       return contrast(id, color, colors['terminal.background'])
     }
-    if (!errors.has(id) && !warnings.has(id)) assert(!alarms.has(color), id)
     if (/^(activityBarBadge|badge|profileBadge)\.foreground$/.test(id)) {
       return contrast(id, color, colors[id.replace('foreground', 'background')])
     }
