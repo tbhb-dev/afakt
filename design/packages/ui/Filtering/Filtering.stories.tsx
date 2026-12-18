@@ -3,7 +3,7 @@ import React from 'react'
 import { useState, useRef } from 'react'
 import { Screen, Work, Sheet, Count } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
-import { StatusChip } from '../StatusChip/StatusChip'
+import { StateChip } from '../StateChip/StateChip'
 import { SbC09PatternsRun as run, SbC09PatternsJobs as exampleJobs } from '@afakt/fixtures'
 export default {
   title: 'Patterns/Filtering',
@@ -44,7 +44,7 @@ function Queue({
           Saved view · In flight{' '}
           {changed && (
             <>
-              <StatusChip state="Watch">Modified</StatusChip>
+              <StateChip state="Watch">Modified</StateChip>
               <Button onClick={() => save({ active, host })}>Save</Button>
               <Button
                 onClick={() => {

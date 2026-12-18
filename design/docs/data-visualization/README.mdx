@@ -1,11 +1,12 @@
 import { Meta, Canvas } from '@storybook/addon-docs/blocks'
 import * as DashboardsStories from '../../packages/ui/Dashboards/Dashboards.stories.tsx'
+import * as RangesAndTargetsStories from '../../packages/ui/RangesAndTargets/RangesAndTargets.stories.tsx'
 
 <Meta title="Data visualization/Overview" />
 
 # Data visualization
 
-Start with the [value and its context](./?path=/docs/foundation-data-visualization--docs). If the operator needs one exact answer, show a number with its reference, such as “0 active alarms · target 0”. Use a table to look up exact values across many items.
+Start with the [value and its context](#values-and-context). If the operator needs one exact answer, show a number with its reference, such as “0 active alarms · target 0”. Use a table to look up exact values across many items.
 
 <Canvas of={DashboardsStories.Default} meta={DashboardsStories} />
 
@@ -19,7 +20,7 @@ Choose a trend for product health or cost, a timeline for a cycle and a dependen
 
 - [Simple charts](./?path=/docs/data-visualization-simple-charts--docs) compare values, trends, and distributions.
 - [Timeline charts](./?path=/docs/data-visualization-timeline-charts--docs) show when work ran and where it waited.
-- [Flow charts](./?path=/docs/data-visualization-flow-charts--docs) show which handoff or dependency blocks progress.
+- [Flow charts](./?path=/docs/data-visualization-flow-charts--docs) show which handoff or dependency blocks progress. See [Line overview](./?path=/docs/components-line-overview--docs) for workflow routes.
 
 ## Chart design
 
@@ -31,7 +32,37 @@ Choose a trend for product health or cost, a timeline for a cycle and a dependen
 | Which series is which? | [Legends](./?path=/docs/data-visualization-legends--docs) |
 | How close is the limit? | [Ranges and targets](./?path=/docs/data-visualization-ranges-and-targets--docs) |
 | Which way is the value moving? | [Trends](./?path=/docs/data-visualization-trends--docs) |
-| Can the operator trust the latest point? | [Freshness](./?path=/docs/data-visualization-freshness--docs) |
 | What happened at that time? | [Alarm and event markers](./?path=/docs/data-visualization-alarm-and-event-markers--docs) |
 | How can someone inspect the evidence? | [Interactivity](./?path=/docs/data-visualization-interactivity--docs) |
-| What belongs on each display? | [Dashboards](./?path=/docs/data-visualization-dashboards--docs) |
+
+## Values and context
+
+Show where a value sits against its target and how it got there. Use the [chart guide](#chart-design) to choose a display.
+
+<Canvas of={RangesAndTargetsStories.Default} meta={RangesAndTargetsStories} />
+
+For product health, compare the same release across environments. On an Insights dashboard, pair each goal with progress and each cost with its period and account. Keep the comparison with a board card, message, or article excerpt. In administration, show usage beside the limit under edit.
+
+### Targets and ranges
+
+Pair each number with its unit and normal range, target, or limit. Say when the target is unset. Preserve the exact comparison on phones. See [ranges and targets](./?path=/docs/data-visualization-ranges-and-targets--docs).
+
+### Recent trend
+
+Show direction beside a changing value. Open the full trend from its miniature plot with the same time window and reference lines. Specify the window and distinguish missing history from a flat trend. See [trends](./?path=/docs/data-visualization-trends--docs).
+
+### Plot contrast
+
+State the comparison in words without the graphic. Check each mark against its immediate background under [plot strokes and crossings](./?path=/docs/data-visualization-color-palettes--docs#plot-contrast).
+
+### Measure placement and coverage
+
+Show a measure when it helps someone decide where to look or what to do. Give the window, source time, and coverage. For ratios show both counts. An empty denominator means unknown. Keep a measured zero distinct from missing evidence.
+
+See [measure placements and coverage](./?path=/docs/patterns-dashboards--docs#measure-placement-and-coverage) for delivery and acceptance rules.
+
+### Application
+
+- **Tokens** Use [neutral text and surface roles](./?path=/docs/foundation-tokens--docs) for routine readings.
+- **Accessibility · dark only · accessibility contract** Give each chart a text or table alternative with the same comparison.
+- See [chart guidance](./?path=/docs/data-visualization-overview--docs#chart-design) for context, position in range, recent trend, overview, and persistent numbers.

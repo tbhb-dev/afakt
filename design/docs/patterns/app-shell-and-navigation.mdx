@@ -1,0 +1,145 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/AppShellAndNavigation/AppShellAndNavigation.stories.tsx'
+import * as Routes from '../../packages/ui/NavigationAndAudiences/NavigationAndAudiences.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# App shell and navigation
+
+Keep scope and navigation in the same place across signed-in workspaces.
+
+<Canvas of={Stories.FactoryHeader} />
+
+## Rules and states
+
+Pin the layer home and current scope. Keep Products, Intent, Planning, Factory, Platform administration, Insights, and Knowledge in navigation. Pair live values with reference and observation time. Preserve article headings, conversation drafts, board selection, and dashboard periods. In Factory, pin Factory and Active alarms with the total ahead of the [factory strip](./?path=/docs/patterns-entry-and-return--docs). Show scope, observation time, oldest wait against its limit, and merges per hour against target. Keep account, sign-out, and build information reachable. Put local actions with the item.
+
+Use the [two-level menu](./?path=/docs/patterns-app-shell-and-navigation--docs#audience-routes). Start wide with areas open. Collapse labels independently of area disclosures. Mark the current destination through detail routes. Use tabs for sibling instances.
+
+On area changes update scoped lists, trends, and alarm summaries together. In Factory, preserve factory totals. Show Unknown and the last good time if coverage fails. Mark affected navigation with the highest active priority until confirmed recovery, even after the operator acknowledges it.
+
+## Across views
+
+Collapsing navigation leaves the session panel untouched. In Factory, a new alarm updates the strip without replacing the conversation.
+
+## Components and access
+
+[Sidebar](./?path=/docs/components-sidebar--docs) · [Range indicator](./?path=/docs/components-range-indicator--docs) · [Alarm badge](./?path=/docs/components-alarm-badge--docs) · [Sibling tabs](./?path=/docs/components-tabs--docs#sibling-tabs) · [common accessibility contract](./?path=/docs/components-overview--docs#common-contract)
+
+**Keyboard and speech.** Offer Skip to content first. Tab through pinned links, the sidebar, and main content. In Factory, visit strip links before the sidebar. Name navigation landmarks and speak the destination heading on entry. Keep focus clear of the strip.
+
+**Phone.** Switch to stacked navigation before columns overflow. Wrap strip comparisons in Factory. Open its alarms in a sheet. Preserve desktop width preferences.
+
+<Canvas of={Stories.CollapsedLabels} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.SkipLinkFocus} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.CoverageUnknown} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.ActivePriority} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.AcknowledgedPriority} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.AlarmSheet} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.AccountAndBuild} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.ProductCatalog} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.SessionDraft} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.BoardSelection} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.PlatformAdministration} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.DashboardPeriod} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.ArticleHeading} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.DetailRoute} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.AlarmDuringSession} story={{ inline: false, height: "80vh" }} />
+
+<Canvas of={Stories.ClosedArea} story={{ inline: false, height: "80vh" }} />
+
+## Audience routes
+
+Use the [sidebar](./?path=/docs/components-sidebar--docs) for two levels of navigation. Open a layer, then choose a destination. Task and System label groups without adding a level. Keep individual records in the workspace.
+
+<Canvas of={Routes.AudienceRoutes} meta={Routes} />
+
+<Canvas of={Routes.Expanded} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.CollapsedRail} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.ClosedAreas} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.Business} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.Visitor} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.OperatorAlarm} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.CoverageLost} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.Board} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.AccessForm} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.SiblingHosts} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.KeyboardFocus} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.CommandPalette} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.Inbox} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.Notifications} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.Activity} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.Search} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.Evidence} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.DetailAndHistory} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+<Canvas of={Routes.DestinationSearch} meta={Routes} story={{ inline: false, height: '80vh' }} />
+
+| Group | Layer | Destinations |
+|---|---|---|
+| Task | Products | Catalog, components, environments, releases, health, roadmap |
+| Task | Intent | New intent, sessions |
+| Task | Planning | Initiatives, cycles, boards, issues |
+| Task | Factory | Overview, active alarms, decisions, loops, history, proof (expected and observed results for one attempt) |
+| System | Platform | Hosts, deployments, settings, access, administration |
+| Task | Insights | Dashboards, objectives, cost |
+| Task | Knowledge | Decisions, standards, runbooks, glossary |
+
+### Across layers
+
+Keep Inbox, Search, the command palette, Notifications, and Activity available from every layer. Open an inbox request at the decision it needs. Show the layer and record type in search results. Let the command palette find permitted destinations and actions. Keep confirmation at the action. Open Notifications at the affected record. Link each dated activity entry to its record and revision.
+
+Preserve the source when crossing layers. Open linked work inside a conversation until the reader chooses Open full page. Back restores the message and draft, board card, dashboard period, form selection, or article heading.
+
+### Desktop navigation
+
+Start expanded with every permitted area open. Hide only unauthorized choices and empty areas. Explain temporary unavailability in place and make long lists searchable. Keep instances in the workspace and use [sibling tabs](./?path=/docs/components-tabs--docs#sibling-tabs) for sibling hosts or runs. Pin the current layer home. In Factory, pin Factory and Active alarms with its total before the workspace for direct access even with all areas closed.
+
+### Width and focus
+
+Use `afakt.width.navigation` expanded and `afakt.width.rail` collapsed. Save explicit width choices for each person and workspace on this device. Collapse labels only. Keep distinct named icons with hover and focus tooltips. Outline the current link neutrally in either width with `aria-current="page"`. Mark its area while closed and keep the destination name in the heading.
+
+Use [disclosure navigation](./?path=/docs/components-sidebar--docs) for native link traversal. Tab through shortcuts, the navigation toggle, each area and its visible links, then content. In Factory, place the strip links between the shortcuts and the toggle. Enter or Space toggles buttons. Enter follows links. Return focus before hiding a focused link. Follow the [common accessibility contract](./?path=/docs/components-overview--docs#common-contract). Give each area button its visible name and expose its expanded state to speech. Announce the destination heading on entry.
+
+**Phone.** Stack area buttons and their links below the layer home. In Factory, open Active alarms in a sheet. Preserve the desktop width choice for the next wide view.
+
+### Workspace layout
+
+Give articles a reading column and boards room for named groups. Keep a dashboard’s period beside its filters and the scope of an access form beside its controls. In Factory, fit flow, bottlenecks, capacity and exceptions on one screen before supporting lists.
+
+In detail views the left column holds compact selectable previews with ID, state, and key comparison. The [side panel](./?path=/docs/components-side-panel--docs) in the center shows full selected detail and action. The right column shows dated history for that selection. At two columns put history below detail and give detail the wider share. At phone width Open takes a preview to detail followed by history. Back restores the list. Keep the selected record visible. In Factory, keep the strip visible too.
+
+### Audiences
+
+Give operators live exceptions and the next action first. Show business readers results against goals for the selected period. In Factory, compare throughput with the target for each stage. Explain each layer’s purpose and terms to visitors in plain language. Keep measures and permission checks consistent across audiences.

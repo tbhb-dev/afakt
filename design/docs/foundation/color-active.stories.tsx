@@ -1,4 +1,4 @@
-import { useCockpit } from '@afakt/ui'
+import { useTheme } from '@afakt/ui'
 import React from 'react'
 import { scales } from '@afakt/ui'
 import './color.css'
@@ -8,13 +8,13 @@ export default { title: 'Foundation/Color/1 Scales' }
 const groups = ['Page', 'Pane', 'Rest', 'Hover', 'Press', 'Divider', 'Border', 'Strong', 'Solid', 'Hover', 'Label', 'Body']
 
 export function Theme() {
-  if (useCockpit()) return (
+  if (useTheme() === 'cockpit') return (
     <section className="color-demo">
       <h1>Cockpit</h1>
       <p>Neutral controls and surfaces. Color reports status.</p>
       <div className="color-grid">
         {['canvas', 'panel', 'fill', 'hover', 'pressed', 'text', 'go', 'no-go', 'watch', 'alarm', 'advisory'].map(role =>
-          <article key={role}><span style={{ background: 'var(--afakt-' + role + ')' }} />{role}</article>)}
+          <article key={role}><span style={{ background: 'var(--afakt-' + role + ')' }} />{role === 'advisory' ? 'Information' : role}</article>)}
       </div>
     </section>
   )

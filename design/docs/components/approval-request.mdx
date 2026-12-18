@@ -1,0 +1,48 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/ApprovalRequest/ApprovalRequest.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Approval request
+
+Describe the proposed change before asking for consent. Show the delegation limit in a conversation, the affected cards on a board and the permissions a role change would grant in an access form.
+
+<Canvas of={Stories.Default} meta={Stories} />
+
+Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
+
+## Anatomy and states
+
+Actor, boundary, scope, revision, consequence, evidence, verb, receipt. Eligible, unavailable with reason, submitting, rejected, accepted, executing, verified, undone.
+
+<Canvas of={Stories.Rejected} meta={Stories} />
+
+<Canvas of={Stories.Eligible} meta={Stories} />
+
+<Canvas of={Stories.Unavailable} meta={Stories} />
+
+<Canvas of={Stories.LongText} meta={Stories} />
+
+<Canvas of={Stories.Submitting} meta={Stories} />
+
+<Canvas of={Stories.Accepted} meta={Stories} />
+
+<Canvas of={Stories.Executing} meta={Stories} />
+
+<Canvas of={Stories.Verified} meta={Stories} />
+
+<Canvas of={Stories.Undone} meta={Stories} />
+
+## From desktop to phone
+
+On wide screens, place actions beside the checks. On phones, put full-width actions immediately after the evidence.
+
+## Keyboard and speech
+
+Separate Approve once, Widen, and Decline. Keep focus during updates. If the action disappears, focus its receipt once without a second live announcement. Associate errors and announce receipt and undo expiry.
+
+<Canvas of={Stories.Expired} meta={Stories} />
+
+<Canvas of={Stories.Hover} meta={Stories} />
+
+<Canvas of={Stories.Focus} meta={Stories} />

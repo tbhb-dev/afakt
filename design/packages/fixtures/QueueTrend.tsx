@@ -4,7 +4,7 @@ import { sample } from './times'
 import { AlarmBadge } from '@afakt/ui'
 import { Sparkline } from '@afakt/ui'
 import * as P from '@observablehq/plot'
-import { Chart, Plot, Values, ink, neutral, gold } from '@afakt/ui'
+import { Chart, Plot, Values, ink, neutral, referenceInk } from '@afakt/ui'
 const samples = [30, 35, 41, 54, 63, 49, 42]
 const prior = [22, 29, 33, 38, 41, 36, 30]
 const halfHourPrior = [30, 35, 41, 54]
@@ -110,8 +110,8 @@ export function QueueTrend({
         y: { domain: [0, 90], ticks: [0, 30, 60, 90], label: null },
         marks: [
           P.ruleY([0, 30, 90], { stroke: 'var(--afakt-line)' }),
-          P.ruleY([60], { stroke: gold }),
-          P.text(['Limit'], { x: 6, y: 60, dx: 8, textAnchor: 'start', fill: gold }),
+          P.ruleY([60], { stroke: referenceInk }),
+          P.text(['Limit'], { x: 6, y: 60, dx: 8, textAnchor: 'start', fill: referenceInk }),
           ...series.flatMap((values, j) => {
             if (!shown.includes(labels[j])) return []
             const points = values.map((wait, i) => ({ i, wait })).slice(start)

@@ -1,8 +1,8 @@
 import React from 'react'
-import { useCockpit } from './theme'
+import { useTheme } from './theme'
 
 export function RecordText({ children }: { children: React.ReactNode }) {
-  if (!useCockpit()) return children
+  if (useTheme() !== 'cockpit') return children
   return formatText(children)
 }
 

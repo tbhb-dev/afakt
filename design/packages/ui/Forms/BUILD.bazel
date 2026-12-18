@@ -21,7 +21,7 @@ design_project(
         "//design/packages/fixtures",
         "//design/packages/ui/Button",
         "//design/packages/ui/RecordText",
-        "//design/packages/ui/StatusChip",
+        "//design/packages/ui/StateChip",
         "//design/packages/ui/Time",
     ],
 )

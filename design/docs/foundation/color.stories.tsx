@@ -1,7 +1,7 @@
 import React from 'react'
 import { tokens } from '@afakt/tokens'
 import './color.css'
-import { useCockpit } from '@afakt/ui'
+import { useTheme } from '@afakt/ui'
 import { contrast } from './contrast'
 
 type Pair = { against: string; scale?: string; step?: number; ratio?: string; lc?: number }
@@ -23,7 +23,7 @@ const cockpitRoles: typeof roles = roles.map(role => {
 })
 for (const name of ['go', 'advisory', 'no-go'] as const) {
   const token = overrides[name]
-  cockpitRoles.push({ name, label: token.$description, pair: token.$extensions['dev.tbhb.radix'] })
+  cockpitRoles.push({ name, label: name === 'advisory' ? 'Information' : token.$description, pair: token.$extensions['dev.tbhb.radix'] })
 }
 
 export default {
@@ -32,7 +32,7 @@ export default {
 }
 
 export function Palette() {
-  const cockpit = useCockpit()
+  const cockpit = useTheme() === 'cockpit'
   const styles = getComputedStyle(document.documentElement)
   const hex = (role: string) => styles.getPropertyValue('--afakt-' + role).trim()
   const palette: typeof roles = cockpit ? cockpitRoles : roles

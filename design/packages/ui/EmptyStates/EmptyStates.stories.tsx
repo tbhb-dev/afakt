@@ -2,7 +2,7 @@ import React from 'react'
 import { useState } from 'react'
 import { Screen, Work } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
-import { StatusChip } from '../StatusChip/StatusChip'
+import { StateChip } from '../StateChip/StateChip'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SbC09PatternsRun as run, SbC09PatternsRequests as requests } from '@afakt/fixtures'
@@ -59,7 +59,7 @@ function Results({ initial = 'Filter miss', focus = false }) {
           )}
           {mode === 'Failed' ? (
             <>
-              <StatusChip state="Unknown" />
+              <StateChip state="Unknown" />
               <Button onClick={() => set('Filter miss')}>Retry</Button>
             </>
           ) : mode === 'Restricted' ? (

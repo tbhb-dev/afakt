@@ -1,5 +1,6 @@
 import { Meta, Canvas } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/InboxAndTriage/InboxAndTriage.stories.tsx'
+import * as Triage from '../../packages/ui/IncidentTriage/IncidentTriage.stories.tsx'
 
 <Meta of={Stories} name="Docs" />
 
@@ -23,7 +24,7 @@ Use one request across the session card, inbox, and item detail. Ordinary issue 
 
 ## Components and access
 
-[Work table/list](./?path=/docs/components-work-table-list--docs) · [Operator confirmation](./?path=/docs/components-operator-confirmation--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [common accessibility contract](./?path=/docs/components-overview--docs#common-contract)
+[Data table](./?path=/docs/components-data-table--docs) · [Approval request](./?path=/docs/components-approval-request--docs) · [Evidence card](./?path=/docs/components-evidence-card--docs) · [common accessibility contract](./?path=/docs/components-overview--docs#common-contract)
 
 **Keyboard and speech.** Tab to Next request and Previous request. Enter opens evidence. Require a separate button press to decide. Speak remaining count and outcome once.
 
@@ -56,3 +57,23 @@ Use one request across the session card, inbox, and item detail. Ordinary issue 
 <Canvas of={Stories.Verified} story={{ inline: false, height: "80vh" }} />
 
 <Canvas of={Stories.DecidedElsewhere} story={{ inline: false, height: "80vh" }} />
+
+## Review and recovery
+
+- Decision waits safely in deadline then age order. Watch names automatic owner, cause, and next check without a push. Record updates in place with dated receipt. Never page or create a second alarm solely because a metric crosses a threshold. Reuse the incident key, windows, and escalation policy.
+- Keep an affected passage, message, or dashboard value visible with its source. Explain the effect on the record before a change, including access changes. Recheck actor authority, self-approval exclusion and exact revision on submit. Before approving or widening show scope, policy, dry run, verification, rollback, undo window, and decline effect. A changed revision invalidates consent. Refresh proof and request a new choice. Report acceptance, execution, and verification independently.
+- Empty queue says “No requests”. Filter miss offers Clear filter. Loading keeps headings and marks busy. Missing coverage says “Unknown” with scope and last good time. Block dependent decisions. Give Retry beside the failed read. On uncertain submission reconcile the receipt before retry. Apply the same alarm test to lost visibility.
+
+<Canvas of={Triage.Empty} meta={Triage} />
+
+<Canvas of={Triage.Loading} meta={Triage} />
+
+<Canvas of={Triage.Unknown} meta={Triage} />
+
+<Canvas of={Triage.SelfApproval} meta={Triage} />
+
+<Canvas of={Triage.ExpiredRole} meta={Triage} />
+
+<Canvas of={Triage.ConcurrentUpdate} meta={Triage} />
+
+<Canvas of={Triage.DeliveryLoss} meta={Triage} />

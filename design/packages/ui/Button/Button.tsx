@@ -23,7 +23,7 @@ export const Button = React.forwardRef<
   )
 })
 
-export function HashButton({ value, label }: { value: string; label: string }) {
+export function CopyIdButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = React.useState(false)
   async function copy() {
     try {

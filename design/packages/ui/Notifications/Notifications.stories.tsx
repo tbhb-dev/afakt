@@ -3,7 +3,7 @@ import { SbC32PatternStatesBTraceNames as traceNames } from '@afakt/fixtures'
 import React, { useState } from 'react'
 import { Screen, Count, Work, Sheet } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
-import { StatusChip } from '../StatusChip/StatusChip'
+import { StateChip } from '../StateChip/StateChip'
 import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
 import { Time } from '../Time/Time'
 import { SbC10PatternsRecords as records, SbC10PatternsObserved as observed, SbC10PatternsAt as at } from '@afakt/fixtures'
@@ -101,10 +101,10 @@ function Notices({
             Event · Replay finished · <Time iso={observed} />
           </p>
           <p>
-            <StatusChip state="Watch" /> Latency rising
+            <StateChip state="Watch" /> Latency rising
           </p>
           <p>
-            <StatusChip state="Decision" /> Repeat replay? No deadline · safe to
+            <StateChip state="Decision" /> Repeat replay? No deadline · safe to
             wait
           </p>
           <Button onClick={() => open(2)}>Inspect run</Button>

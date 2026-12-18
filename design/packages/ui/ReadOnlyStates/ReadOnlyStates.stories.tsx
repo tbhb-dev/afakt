@@ -12,7 +12,7 @@ import {
 import '../Disabled/Disabled.css'
 
 export default {
-  title: 'Patterns/Read only states',
+  title: 'Patterns/Read-only states',
   parameters: { layout: 'fullscreen' },
 }
 function EvidenceForm({

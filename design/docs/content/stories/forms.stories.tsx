@@ -1,6 +1,6 @@
 import React from 'react'
 import { Pair } from './pair'
-import { LabelLabel as Label } from '@afakt/ui'
+import { Label } from '@afakt/ui'
 
 function Timeout({ good }: { good: boolean }) {
   const id = React.useId()

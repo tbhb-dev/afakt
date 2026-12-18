@@ -33,7 +33,7 @@ export default {
       storySort: (a, b) => {
         // List overview pages and examples whose reading order differs from source order.
         const order = {
-          '': ['Introduction', 'Foundation', 'Components', 'Patterns', 'Data visualization', 'Platforms', 'Content', 'Design system'],
+          '': ['Introduction', 'Foundation', 'Components', 'Patterns', 'Data visualization', 'Content', 'Design system'],
           'Foundation': ['Overview'],
           'Components': ['Overview'],
           'Patterns': ['Overview'],
@@ -49,7 +49,7 @@ export default {
           'Components/Alarm badge': ['Default', 'Shelved', 'Suppressed By Design', 'Out Of Service', 'Disabled', 'High', 'Medium', 'Low', 'Details', 'Long Text', 'Empty', 'Hover', 'Focus'],
           'Components/Side panel': ['Default', 'Unavailable', 'Unselected', 'Loading', 'Current', 'Long Text', 'Read Only', 'Hover', 'Focus'],
           'Components/Sidebar': ['Default', 'Expanded', 'Closed Area', 'Disabled', 'Hover', 'Focus', 'Compact'],
-          'Components/Status chip': ['Default', 'Blocked', 'Alarm', 'Shelved', 'Disabled', 'Routine', 'Watch', 'Decision', 'Acknowledged', 'Unknown', 'Ended', 'Parent'],
+          'Components/State chip': ['Default', 'Blocked', 'Alarm', 'Shelved', 'Disabled', 'Routine', 'Watch', 'Decision', 'Acknowledged', 'Unknown', 'Ended', 'Parent'],
         }
         const left = a.title.split('/')
         const right = b.title.split('/')

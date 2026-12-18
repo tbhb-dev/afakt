@@ -1,12 +1,12 @@
 import React from 'react'
-import { useCockpit } from '@afakt/ui'
+import { useTheme } from '@afakt/ui'
 import { tokens } from '@afakt/tokens'
 import './typography.css'
 
 export default { title: 'Foundation/Typography/1 Specimen' }
 
 function Faces({ title, children }: React.PropsWithChildren<{ title: string }>) {
-  const faces = useCockpit() ? ['IBM Plex Sans', 'IBM Plex Mono'] : ['Chivo', 'Chivo Mono']
+  const faces = useTheme() === 'cockpit' ? ['IBM Plex Sans', 'IBM Plex Mono'] : ['Chivo', 'Chivo Mono']
   return (
     <main className="spec type-sheet">
       <h1>{title}</h1>

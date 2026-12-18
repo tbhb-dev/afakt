@@ -55,7 +55,7 @@ design_project(
     name = "line-overview_tests",
     testonly = True,
     srcs = [
-        "Network.stories.tsx",
+        "LineOverview.stories.tsx",
         "line-overview.stories.tsx",
         "line-overview.test.tsx",
     ],
