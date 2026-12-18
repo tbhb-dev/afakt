@@ -15,6 +15,18 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 workflow = Path(".github/workflows/ci.yml").read_text()
+# A warm repository cache can hide a missing tool fetch on CI.
+steps = [
+    "go mod vendor",
+    "bash third_party/vendor.sh",
+    "git diff --cached --exit-code --stat -- vendor",
+    "bazel fetch --config=ci //:gazelle_vendor //:nogo",
+    "bazel build --config=ci --repo_env=GOPROXY=off --action_env=GOPROXY=off //...",
+]
+positions = [workflow.index(step) for step in steps]
+if positions != sorted(positions):
+    sys.exit("check Renovate regeneration and fetch Go tools before the offline build")
+
 prefix = "build:macos --repo_env=GOPROXY="
 [policy] = [line.strip()[len(prefix):] for line in workflow.splitlines()
             if line.strip().startswith(prefix)]

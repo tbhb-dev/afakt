@@ -39,13 +39,17 @@ jobs:
         run: >-
           bazel test --config=ci --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //:hooks_test
-      - name: Build with Go module downloads disabled
-        run: bazel build --config=ci --repo_env=GOPROXY=off --action_env=GOPROXY=off //...
       - name: Check vendored Go sources and BUILD files
         run: |
+          # Reproduce Renovate's removal of the generated BUILD files.
+          go mod vendor
           bash third_party/vendor.sh
           git add --force --all -- vendor
           git diff --cached --exit-code --stat -- vendor
+      - name: Fetch Gazelle and nogo tool dependencies
+        run: bazel fetch --config=ci //:gazelle_vendor //:nogo
+      - name: Build with Go module downloads disabled
+        run: bazel build --config=ci --repo_env=GOPROXY=off --action_env=GOPROXY=off //...
       - name: Check Go BUILD files
         run: bazel run --config=ci //:gazelle_go -- -mode=diff
       - name: Check JS BUILD files
