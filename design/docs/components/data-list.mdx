@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/DataList/DataList.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Data list
+
+## Purpose
+
+Present named facts about one record.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Show the branch and elapsed time for a run.
+
+## Anatomy
+
+Pair each unique term with its value in a definition list.
+
+## States
+
+Write “Unknown” when a value is missing so readers can distinguish it from zero.
+
+## Props
+
+<ArgTypes of={UI.DataList} />
+
+## Keyboard and speech
+
+Readers encounter each term before its definition. Only linked values need focus.
+
+## Phone
+
+Keep each value below its term.

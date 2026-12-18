@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Spinner/Spinner.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Spinner
+
+## Purpose
+
+Show that a local operation is in progress.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Show a short wait when you can’t measure progress.
+
+## Anatomy
+
+Pair the rotating ring with text naming the work.
+
+## States
+
+Replace the label with the outcome when work ends. Reduced motion keeps the ring still.
+
+## Props
+
+<ArgTypes of={UI.Spinner} />
+
+## Keyboard and speech
+
+The status region announces the text. Screen readers skip the ring.
+
+## Phone
+
+Keep the label beside the ring and allow it to wrap.

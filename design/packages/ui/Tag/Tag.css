@@ -1,0 +1,5 @@
+.record-tag {
+  padding-inline: var(--afakt-space-4);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Banner/Banner.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Banner
+
+## Purpose
+
+Keep a notice visible across an affected area.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Explain why a loop is temporarily read-only.
+
+## Anatomy
+
+State which area the restriction affects, what changed, and what you can still do.
+
+## States
+
+Keep the notice in place until the restriction ends.
+
+## Props
+
+<ArgTypes of={UI.Banner} />
+
+## Keyboard and speech
+
+Update the status text politely without moving focus.
+
+## Phone
+
+Wrap the notice before the affected controls.

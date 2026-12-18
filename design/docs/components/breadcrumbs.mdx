@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Breadcrumbs/Breadcrumbs.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Breadcrumbs
+
+## Purpose
+
+Show the route from the factory to the current display.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Help someone who opened check evidence directly return to its item or loop.
+
+## Anatomy
+
+Order the path by display level from L1 Factory through L2 Loop and L3 Item to L4 Item evidence.
+
+## States
+
+End at the current level. Only ancestors are links.
+
+## Props
+
+<ArgTypes of={UI.Breadcrumbs} />
+
+## Keyboard and speech
+
+Tab through ancestors and press Enter to return. The navigation landmark identifies the current page and hides decorative separators from speech.
+
+## Phone
+
+Wrap long labels and show all ancestors.

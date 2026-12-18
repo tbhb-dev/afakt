@@ -1,0 +1,17 @@
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  border: none;
+}
+.segments label {
+  padding: var(--afakt-space-8);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-segmented-border);
+  background: var(--afakt-segmented-bg);
+  cursor: pointer;
+  accent-color: var(--afakt-color-fg-default);
+}
+.segments label:has(:checked) {
+  background: var(--afakt-segmented-selected-bg);
+  border-color: var(--afakt-segmented-selected-border);
+  font-weight: var(--afakt-segmented-selected-font-weight);
+}

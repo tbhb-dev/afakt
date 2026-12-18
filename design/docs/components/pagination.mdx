@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Pagination/Pagination.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Pagination
+
+## Purpose
+
+Move through pages of records.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Split a long result set when you know the total number of pages.
+
+## Anatomy
+
+Place the current page and total between Previous and Next.
+
+## States
+
+Start at page one. Disable Previous on the first page and Next on the last.
+
+## Props
+
+<ArgTypes of={UI.Pagination} />
+
+## Keyboard and speech
+
+Activate either button with Enter or Space. A screen reader announces the new page number.
+
+## Phone
+
+Let the controls wrap while retaining their order.

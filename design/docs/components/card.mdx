@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Card/Card.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Card
+
+## Purpose
+
+Group the facts about one record.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Summarize a check attempt in a list of recent work.
+
+## Anatomy
+
+Lead with the record identity and follow with its result.
+
+## States
+
+Reserve space for the result to avoid shifting nearby records.
+
+## Props
+
+<ArgTypes of={UI.Card} />
+
+## Keyboard and speech
+
+The article groups its content for reading. Only embedded controls take focus.
+
+## Phone
+
+Stack facts below the identity.
