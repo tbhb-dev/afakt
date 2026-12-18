@@ -1,0 +1,67 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Research/Data table engines" />
+
+# Choose a grid for run operators
+
+**Recommend React Aria Table with Adobe’s Virtualizer and TableLayout, pending tbhb’s approval.**
+WorkTableList slices its input to four issues. At 10,000 runs, an operator needs to find a run, select it by keyboard and keep their place when alarms change.
+Adobe supplies grid navigation and selection while afakt owns the CSS. The main uncertainty is whether pinned cells stay aligned and accessible under virtualization.
+Wait for approval on [#131](https://github.com/tbhb-dev/afakt/issues/131) before rebuilding DataTable.
+
+## Scorecard
+
+Each row carries equal weight. **2** means direct support, **1** needs integration or has a constraint, **0** requires building the behavior or misses the stated threshold.
+Scores estimate implementation effort from the linked APIs. They do not establish latency, accessibility conformance or focus retention.
+License and [token compliance](https://github.com/tbhb-dev/afakt/issues/107) are mandatory regardless of total.
+
+| Operator task or constraint | TanStack v8 | AG Community | React Aria | React Data Grid |
+| --- | ---: | ---: | ---: | ---: |
+| Sort and filter 10,000 runs with virtual rows | 1 | 2 | 1 | 1 |
+| Pin run and alarm columns | 2 | 2 | 1 | 2 |
+| Select by keyboard alone | 1 | 2 | 2 | 2 |
+| Preserve scroll and focus on live edits | 1 | 1 | 1 | 1 |
+| Render afakt AlarmBadge | 2 | 2 | 2 | 2 |
+| Switch between 32, 40 and 48 px rows | 2 | 2 | 2 | 1 |
+| Theme exclusively through CSS custom properties | 2 | 1 | 2 | 1 |
+| Announce grid position, sort and selection | 0 | 1 | 2 | 1 |
+| Bundle cost | 2 | 0 | 1 | 2 |
+| Apache-2.0 compatible, free feature set | 2 | 2 | 2 | 2 |
+| Maintenance of evaluated line | 0 | 2 | 2 | 1 |
+| **Total out of 22** | **15** | **17** | **18** | **16** |
+
+## What afakt would own
+
+- **[React Aria](https://react-aria.adobe.com/Table)** provides row headers, controlled selection, arrow navigation and sort announcements. Apply the sort descriptor and filter to the collection in afakt. Prefer [Adobe’s virtualizer](https://react-aria.adobe.com/Virtualizer) for its focus integration. TanStack Virtual is already installed, but using it here would require coordinating mounted rows with Adobe’s collection. Test sticky offsets for both pinned columns in one grid.
+- **[AG Grid Community](https://www.ag-grid.com/react-data-grid/community-vs-enterprise/)** supplies client sorting, basic filters, virtualization, pinning and Space selection. Use row IDs and [transactions](https://www.ag-grid.com/react-data-grid/data-update-transactions/) for edits. [Separate pinned containers](https://www.ag-grid.com/react-data-grid/accessibility/) complicate screen reader order. Map [theme variables](https://www.ag-grid.com/react-data-grid/theming-css/) and audit defaults. No Enterprise filters or server model required.
+- **[TanStack Table v8](https://tanstack.com/table/v8/docs/guide/column-pinning)** supplies sorted and filtered models and pin offsets. Pair with [TanStack Virtual](https://tanstack.com/table/v8/docs/guide/virtualization). Native checkboxes support Space, but afakt must implement grid roles, roving focus, virtual indices and announcements. A native table alone does not provide that interaction model.
+- **[React Data Grid](https://github.com/Comcast/react-data-grid)** supplies frozen columns, virtualization, SelectColumn, Shift+Space selection and grid roles. Own filtering and apply sort changes externally. Read numeric row height from computed tokens, audit the shipped stylesheet and verify sort announcements across recycled rows. The evaluated release is a beta.
+
+All four accept React cells. Sort and filter by priority or count before rendering AlarmBadge. Keep any acknowledgement state outside recycled cells.
+
+## Cost and release evidence
+
+Measured minified browser ESM with esbuild 0.28.2, React and React DOM external, then Node gzip at default compression. JavaScript only, before sharing dependencies with afakt.
+For each entry, re-export the listed names and bundle with `--bundle --minify --format=esm --external:react --external:react-dom`.
+Score 2 below 32 KiB, 1 through 100 KiB and 0 above. These are comparison bands, not product budgets.
+
+| Package and npm release | Exports measured | Gzip bytes | License |
+| --- | --- | ---: | --- |
+| [@tanstack/react-table 8.21.3](https://registry.npmjs.org/@tanstack/react-table) · Apr 2025 | useReactTable, flexRender, getCoreRowModel, getSortedRowModel, getFilteredRowModel and useVirtualizer from @tanstack/react-virtual 3.15.3 | 27,260 | MIT |
+| [ag-grid-react 37.0.0](https://registry.npmjs.org/ag-grid-react) · Dec 2026 | AgGridReact and AllCommunityModule from ag-grid-community | 387,239 | MIT |
+| [react-aria-components 1.23.0](https://registry.npmjs.org/react-aria-components) · Dec 2026 | Table, TableHeader, Column, TableBody, Row, Cell, Virtualizer, TableLayout | 71,867 | Apache-2.0 |
+| [react-data-grid 7.0.0-beta.64](https://registry.npmjs.org/react-data-grid) · Nov 2026 | DataGrid, SelectColumn | 24,391 | MIT |
+
+As of 17 December 2026, score 2 for a stable release within 90 days, 1 for a recent prerelease and 0 for an older line. TanStack has moved to v9. The v8 score measures release recency only.
+AG’s full Community import is an upper estimate for this scope. Select modules before budgeting. TanStack’s incremental cost may be lower because afakt already ships Virtual.
+Keep license notices when distributing [MIT dependencies with Apache-2.0](https://www.apache.org/legal/resolved.html).
+
+## Approval risks and checks
+
+1. Filter by ID and sort by count over 10,000 runs. Record input-to-paint time and mounted row count. With both columns pinned, scroll in both directions and check that each row header is announced once.
+2. Select a run with arrows and Space midway down the grid. Patch that run and one above it by immutable ID. Check the focused cell, selection and top visible ID. Defer reordering while navigating or restore the anchor by ID. If filtering removes the focused run, announce the change and focus the next visible row.
+3. Bind row size and sticky offsets to semantic CSS properties. Feed measured token sizes to numeric layout APIs. At all three densities check long alarms, zoom, focus rings and token lint. Verify row count, position, sort direction and selection with VoiceOver and NVDA.
+4. If pinning breaks reading order or focus, repeat those checks with AG Community before reconsidering the choice.
+
+The opt-in file `design/packages/ui/_spikes/Engines.stories.tsx.example` contains four Storybook stories. In a disposable checkout install the four listed engines plus matching ag-grid-community in design, remove the final `.example` and run `pnpm --dir design storybook`. Open Research → Run grids.
+The shared controls filter IDs, reverse order and update run 42. The TanStack sample renders all rows. These are integration examples only. Browser performance and assistive technology checks remain open.
