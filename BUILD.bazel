@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# gazelle:exclude vendor
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
@@ -39,8 +40,13 @@ repo_files(
         ".vale/ai-tells-experimental/**",
         ".vale/proselint/**",
         ".vale/write-good/**",
+        "vendor/**",
     ],
-    exclude_subpackages = ["rules"],
+    exclude_subpackages = [
+        "rules",
+        "vendor",
+        "vendor/**",
+    ],
 )
 
 filegroup(

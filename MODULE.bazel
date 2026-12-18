@@ -153,6 +153,7 @@ rules_smoke = use_extension("@afakt_rules//smoke:extension.bzl", "workspaces", d
 use_repo(rules_smoke, "rules_smoke_workspaces")
 
 go_sdk.nogo(
+    excludes = ["//vendor:__subpackages__"],
     includes = ["//:__subpackages__"],
     nogo = "//:nogo",
 )

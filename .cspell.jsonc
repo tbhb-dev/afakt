@@ -17,6 +17,7 @@
     "MODULE.bazel.lock",
     "mise.lock",
     "tmp/**/*",
+    "vendor/**/*",
     "**/testdata/**/*",
     "**/*.d2.svg",
     "**/*.d2.sha256",
