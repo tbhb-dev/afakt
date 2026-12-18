@@ -1,7 +1,7 @@
 .btn {
   border: var(--afakt-stroke-rule-width) solid var(--afakt-button-secondary-border);
   background: var(--afakt-button-secondary-bg);
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
   padding: calc(var(--afakt-density-standard-block) - var(--afakt-stroke-rule-width)) var(--afakt-button-padding-inline);
   font: var(--afakt-button-font);
 }

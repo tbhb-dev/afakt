@@ -29,7 +29,7 @@
 }
 .ov-frame, .ov-dialog {
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
   padding: var(--afakt-space-16);
   background: var(--afakt-color-surface-level-1);
   min-width: 0;

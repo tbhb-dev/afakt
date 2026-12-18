@@ -16,7 +16,7 @@
 .dv-file {
   min-width: 0;
   background: var(--afakt-color-surface-level-1);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
   font: var(--afakt-text-code-small);
 }
 .dv-header, .dv-note { padding: var(--afakt-space-12); overflow-wrap: anywhere; }

@@ -21,7 +21,7 @@
   padding: var(--afakt-space-16);
   background: var(--afakt-color-surface-level-1);
   border-top: var(--afakt-stroke-selection-width) solid var(--afakt-color-border-default);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
 }
 .copy-columns > div:first-child {
   border-color: var(--afakt-color-border-focus);

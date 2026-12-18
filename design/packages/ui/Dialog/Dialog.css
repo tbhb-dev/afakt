@@ -12,7 +12,7 @@
   padding: var(--afakt-space-24);
   background: var(--afakt-color-surface-level-1);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
 }
 .dialog .btn {
   margin-top: var(--afakt-space-12);

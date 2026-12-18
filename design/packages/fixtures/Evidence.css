@@ -88,9 +88,6 @@
     display: none;
   }
 }
-.evidence .line-overview .reticle:has(> .route-stop:focus-visible)::after {
-  inset: 0;
-}
 .evidence time {
   white-space: nowrap;
 }

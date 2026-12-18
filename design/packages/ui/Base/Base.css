@@ -23,11 +23,11 @@ input, select, textarea {
 /* Bare controls also appear in composed screens and native forms. */
 :where(button, input:not([type=radio], [type=checkbox], [type=range]), textarea, select) {
   border-radius: 0;
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
 }
 :where(aside, fieldset, dialog) {
   border-radius: 0;
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
 }
 button {
   background: none;
@@ -40,8 +40,7 @@ a:hover {
 }
 :focus-visible {
   outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
-  /* Keep the fallback inside chamfered frames without a reticle. */
-  outline-offset: var(--afakt-stroke-focus-inset-offset);
+  outline-offset: var(--afakt-stroke-focus-offset);
 }
 /* Radix suppresses the menu container outline with an inline style. */
 .rx-panel[role='menu']:focus-visible {
@@ -108,7 +107,7 @@ pre { font: var(--afakt-text-code-medium); }
   color: var(--afakt-color-accent-fg);
 }
 
-/* The frame clips its corners. Its parent paints the two independent marks. */
+/* A layout wrapper only. Focus and selection draw outlines on the control. */
 .reticle {
   display: inline-grid;
   position: relative;
@@ -123,92 +122,27 @@ pre { font: var(--afakt-text-code-medium); }
 }
 .reticle > :is(input:not([type='radio'], [type='checkbox']), textarea, select) {
   min-width: 0;
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
 }
-.reticle > :focus-visible {
-  outline: none;
-}
-/* A selected frame paints its brackets inside the cuts. */
+/* A selected item draws a solid outline inside its edge. */
 :is(.rs, .ov-frame)[data-selected=true],
-button[aria-pressed=true]:not(.reticle > *) {
-  position: relative;
+.reticle.selected,
+.reticle > :is([aria-selected='true'], [aria-pressed='true'], [role='radio'][data-state='on']),
+button[aria-pressed=true] {
+  outline: var(--afakt-stroke-selection-width) solid var(--afakt-color-border-selection-mark);
+  outline-offset: calc(-1 * var(--afakt-stroke-selection-width));
 }
-:is(.rs, .ov-frame)[data-selected=true]::before,
-button[aria-pressed=true]:not(.reticle > *)::after,
-.reticle.selected::before,
-.reticle:has(> :is([aria-selected='true'], [aria-pressed='true'], [role='radio'][data-state='on']))::before,
-.reticle:has(> :focus-visible)::after,
-body:has(:focus-visible:not(.reticle > *))::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: var(--afakt-layer-sticky);
-  pointer-events: none;
-  --ink: var(--afakt-color-border-selection-mark);
-  background: var(--brackets);
-  --stroke: linear-gradient(var(--ink) 0 0);
-  --arm: var(--afakt-space-8);
-  --weight: var(--afakt-stroke-focus-width);
-  --brackets:
-    var(--stroke) left top / var(--arm) var(--weight) no-repeat,
-    var(--stroke) left top / var(--weight) var(--arm) no-repeat,
-    var(--stroke) right top / var(--arm) var(--weight) no-repeat,
-    var(--stroke) right top / var(--weight) var(--arm) no-repeat,
-    var(--stroke) left bottom / var(--arm) var(--weight) no-repeat,
-    var(--stroke) left bottom / var(--weight) var(--arm) no-repeat,
-    var(--stroke) right bottom / var(--arm) var(--weight) no-repeat,
-    var(--stroke) right bottom / var(--weight) var(--arm) no-repeat;
-}
-.reticle:has(> :focus-visible)::after {
-  inset: calc(-1 * var(--afakt-space-4));
-  --ink: var(--afakt-color-border-focus);
-}
-:is(.rs, .ov-frame)[data-selected=true]::before {
-  inset: var(--afakt-shape-panel-corner);
-}
-button[aria-pressed=true]:not(.reticle > *)::after {
-  inset: var(--afakt-shape-control-corner);
-}
-body:has(:focus-visible:not(.reticle > *))::after {
-  content: none;
-}
-/* Anchor the outer mark to an unwrapped control without clipping it or
-   changing its layout. Keep the inset outline in browsers without anchors. */
-@supports (top: anchor(top)) {
-  :focus-visible:not(.reticle > *) {
-    anchor-name: --focused-control;
-  }
-  @media (forced-colors: none) {
-    :focus-visible:not(.reticle > *, dialog *, dialog) {
-      outline: none;
-    }
-  }
-  body:has(:focus-visible:not(.reticle > *))::after {
-    content: '';
-    position: fixed;
-    position-anchor: --focused-control;
-    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
-    margin: calc(-1 * var(--afakt-space-4));
-    z-index: var(--afakt-layer-dialog);
-    --ink: var(--afakt-color-border-focus);
-    position-visibility: anchors-visible;
-  }
+:is(:is(.rs, .ov-frame)[data-selected=true], .reticle.selected, .reticle > *, button[aria-pressed=true]):focus-visible {
+  outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-border-focus);
+  outline-offset: var(--afakt-stroke-focus-offset);
 }
 @media (forced-colors: active) {
-  .reticle:has(> :focus-visible)::after {
-    outline: var(--afakt-stroke-focus-width) solid Highlight;
+  :is(.rs, .ov-frame)[data-selected=true],
+  .reticle.selected,
+  .reticle > :is([aria-selected='true'], [aria-pressed='true'], [role='radio'][data-state='on']),
+  button[aria-pressed=true] {
+    outline-color: CanvasText;
   }
-  .reticle::before {
-    outline: var(--afakt-stroke-selection-width) solid CanvasText;
-  }
-}
-
-:is(.reticle, .rs, .ov-frame)::before,
-button[aria-pressed=true]:not(.reticle > *)::after,
-.reticle::after,
-body::after {
-  outline: var(--afakt-stroke-selection-width) solid var(--ink);
-  outline-offset: var(--afakt-stroke-focus-inset-offset);
 }
 body :is(code, time, .mono, .count, .affected-count, .promotion small, .pl-box strong, [data-zero], .chip[data-state="Alarm"] > b, .hash-button, .patch-sheet :is(.diff-gutter, .d2h-code-line, .line-num1, .line-num2), .dv-lines, .record-id, [data-field="Reference"], [data-field="region"]) {
   font-family: var(--afakt-font-family-mono);

@@ -78,11 +78,6 @@ function block(mode) {
     }
     lines.push('  ' + property(name) + ': ' + output + ';')
   }
-  for (const part of ['control', 'panel']) {
-    const cut = 'var(--afakt-shape-' + part + '-corner)'
-    const far = 'calc(100% - ' + cut + ')'
-    lines.push(`  --afakt-shape-${part}-clip: polygon(${cut} 0, 100% 0, 100% ${far}, ${far} 100%, 0 100%, 0 ${cut});`)
-  }
   return ' {\n' + lines.join('\n') + '\n}\n'
 }
 const light = block('light')

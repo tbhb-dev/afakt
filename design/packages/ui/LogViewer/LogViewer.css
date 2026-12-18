@@ -2,7 +2,7 @@
   margin: var(--afakt-space-16);
   padding: var(--afakt-space-12);
   background: var(--afakt-color-surface-level-1);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
   color: var(--afakt-color-fg-default);
   font: var(--afakt-text-body-medium);
   container-type: inline-size;

@@ -42,7 +42,7 @@
   background: var(--afakt-color-surface-level-1);
   padding: var(--afakt-space-16);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
 }
 .ground :is(ol, ul) {
   display: grid;

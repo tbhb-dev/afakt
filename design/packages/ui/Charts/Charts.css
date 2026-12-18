@@ -10,7 +10,7 @@
 }
 .viz .plot {
   background: var(--afakt-color-surface-level-1);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
 }
 .viz svg {
   display: block;

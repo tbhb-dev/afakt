@@ -36,7 +36,7 @@
 .flow-demo .cell {
   border-inline-start: var(--afakt-stroke-focus-width) solid
     var(--afakt-color-border-control);
-  clip-path: var(--afakt-shape-panel-clip);
+  border-radius: var(--afakt-shape-panel-corner);
 }
 .flow-demo dialog[open] {
   margin: auto;

@@ -31,7 +31,7 @@
 .scales .ratios span {
   padding: var(--afakt-space-4) var(--afakt-space-8);
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
   font: var(--afakt-text-code-small);
 }
 .scales .steps,
@@ -51,7 +51,7 @@
 }
 .scales .swatch {
   height: var(--afakt-space-48);
-  clip-path: var(--afakt-shape-control-clip);
+  border-radius: var(--afakt-shape-control-corner);
   box-shadow: inset 0 0 0 var(--afakt-stroke-rule-width) var(--afakt-color-border-default);
 }
 .scales code {
