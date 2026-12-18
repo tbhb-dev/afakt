@@ -17,6 +17,7 @@ bazel-*
 /design/packages/tokens/tokens.css
 /design/packages/tokens/values.mjs
 /design/packages/tokens/values.json
+/design/packages/tokens/extension/
 /design/packages/ui/line-overview/layout.json
 
 /docs/node_modules
