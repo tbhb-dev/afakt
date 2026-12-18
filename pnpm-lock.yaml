@@ -134,6 +134,9 @@ importers:
 
   design/packages/starlight-d2:
     dependencies:
+      '@afakt/tokens':
+        specifier: workspace:*
+        version: link:../tokens
       '@astrojs/starlight':
         specifier: 0.43.3
         version: 0.43.3(@astrojs/markdown-remark@7.4.0)(astro@7.5.1(@astrojs/markdown-remark@7.4.0)(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))(typescript@7.0.2)
@@ -231,6 +234,9 @@ importers:
       '@afakt/starlight-links':
         specifier: workspace:*
         version: link:../design/packages/starlight-links
+      '@afakt/tokens':
+        specifier: workspace:*
+        version: link:../design/packages/tokens
       '@astrojs/markdown-remark':
         specifier: 7.4.0
         version: 7.4.0

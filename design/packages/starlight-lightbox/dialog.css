@@ -15,36 +15,34 @@ dialog.afakt-lightbox {
   height: 96dvh;
   max-width: none;
   max-height: none;
-  padding: 0.5rem;
-  border: 1px solid var(--sl-color-gray-3);
-  background: var(--sl-color-bg);
-  color: var(--sl-color-text);
+  padding: var(--afakt-docs-nav-pad-y);
+  border: thin solid var(--afakt-docs-lightbox-control-border);
+  background: var(--afakt-docs-page-bg);
+  color: var(--afakt-docs-text-default);
 }
 
 .afakt-lightbox[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  gap: var(--afakt-docs-nav-pad-y);
 }
 
 .afakt-lightbox::backdrop {
-  background: var(--sl-color-bg);
-  opacity: 0.8;
+  background: var(--afakt-docs-lightbox-backdrop);
 }
 
 .afakt-lightbox header {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.5rem;
+  gap: var(--afakt-docs-nav-pad-y);
 }
 
 .afakt-lightbox button {
-  background: var(--sl-color-bg-nav);
-  color: var(--sl-color-white);
-  border: 1px solid var(--sl-color-gray-3);
-  border-radius: 0.3rem;
-  padding: 0.5rem;
+  background: var(--afakt-docs-lightbox-control-bg);
+  color: var(--afakt-docs-lightbox-control-fg);
+  border: thin solid var(--afakt-docs-lightbox-control-border);
+  padding: var(--afakt-docs-nav-pad-y);
   font: inherit;
   cursor: pointer;
 }
@@ -66,4 +64,14 @@ dialog.afakt-lightbox {
   text-align: center;
   max-height: 20dvh;
   overflow: auto;
+}
+
+.afakt-lightbox button:hover {
+  background: var(--afakt-docs-lightbox-control-hover-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .afakt-lightbox button {
+    transition: background-color var(--afakt-docs-lightbox-motion);
+  }
 }

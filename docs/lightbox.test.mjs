@@ -4,6 +4,7 @@
 import assert from "node:assert/strict"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
+import { light, dark } from "@afakt/tokens/values"
 import axe from "axe-core"
 import { preview } from "vite"
 
@@ -23,8 +24,13 @@ try {
   assert.match(plain.url(), /\.svg$/)
   await plain.close()
 
-  for (const colorScheme of ["light", "dark"]) {
-    const page = await browser.newPage({ colorScheme, reducedMotion: "reduce", hasTouch: true })
+  for (const [colorScheme, values] of Object.entries({ light, dark })) {
+    const page = await browser.newPage({
+      colorScheme: colorScheme === "light" ? "dark" : "light",
+      reducedMotion: "reduce",
+      hasTouch: true,
+    })
+    await page.addInitScript(mode => localStorage.setItem("starlight-theme", mode), colorScheme)
     await page.goto(url)
     await page.locator(`html[data-theme="${colorScheme}"]`).waitFor()
     const first = page.getByRole("button", { name: /^Enlarge AgentDispatcher/ })
@@ -38,6 +44,43 @@ try {
     await dialog.waitFor()
     assert.equal(await dialog.evaluate(node => getComputedStyle(node).display), "grid")
     assert.ok(await focused(button("Close")))
+    // Let Chromium normalize token colors (including alpha) and durations to computed CSS.
+    const expected = await page.evaluate(tokens => {
+      const probe = document.body.appendChild(document.createElement("span"))
+      probe.style.transitionProperty = "none"
+      const color = name => {
+        probe.style.color = tokens["docs." + name]
+        return getComputedStyle(probe).color
+      }
+      probe.style.transitionDuration = tokens["docs.lightbox.motion"]
+      const styles = {
+        background: color("page.bg"),
+        text: color("text.default"),
+        backdrop: color("lightbox.backdrop"),
+        control: color("lightbox.control.bg"),
+        foreground: color("lightbox.control.fg"),
+        border: color("lightbox.control.border"),
+        hover: color("lightbox.control.hover.bg"),
+        duration: getComputedStyle(probe).transitionDuration,
+      }
+      probe.remove()
+      return styles
+    }, values)
+    const close = button("Close")
+    assert.equal(await dialog.evaluate(node => getComputedStyle(node).backgroundColor), expected.background)
+    assert.equal(await dialog.evaluate(node => getComputedStyle(node).color), expected.text)
+    assert.equal(await dialog.evaluate(node => getComputedStyle(node, "::backdrop").backgroundColor), expected.backdrop)
+    const style = property => close.evaluate((node, key) => getComputedStyle(node)[key], property)
+    assert.equal(await style("backgroundColor"), expected.control)
+    assert.equal(await style("color"), expected.foreground)
+    assert.equal(await style("borderTopColor"), expected.border)
+    assert.equal(await style("transitionDuration"), "0s")
+    await close.hover()
+    assert.equal(await style("backgroundColor"), expected.hover)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    assert.equal(await style("transitionProperty"), "background-color")
+    assert.equal(await style("transitionDuration"), expected.duration)
+    await page.emulateMedia({ reducedMotion: "reduce" })
     await image.evaluate(node => node.decode())
     const src = await image.getAttribute("src")
     assert.ok(src.includes("-" + colorScheme + ".") && src.endsWith(".svg"))

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { posix } from 'node:path'
 
 const allowed = {
-  'starlight-d2': [],
+  'starlight-d2': ['tokens'],
   'starlight-frontmatter': [],
   'starlight-lightbox': [],
   'starlight-links': [],
