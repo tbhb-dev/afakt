@@ -12,6 +12,7 @@ const mark = "var(--afakt-docs-code-mark-border)"
 
 export default {
   themes: [dark, light],
+  shiki: { langAlias: { starlark: "python" } },
   minSyntaxHighlightingColorContrast: 0,
   styleOverrides: {
     codeBackground: block,
