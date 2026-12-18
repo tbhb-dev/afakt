@@ -440,6 +440,20 @@ aspect_gazelle(
 
 gazelle(name = "gazelle_go")
 
+sh_test(
+    name = "go_fetch_test",
+    size = "small",
+    srcs = [".github/go_fetch_test.sh"],
+    args = ["$(rootpath @rules_go//go)"],
+    data = [
+        ".github/workflows/ci.yml",
+        "go.mod",
+        "go.sum",
+        "@rules_go//go",
+    ],
+    tags = ["requires-network"],
+)
+
 # Signing requires a fresh OIDC token and the runner's native trust store.
 sh_test(
     name = "signature_test",
