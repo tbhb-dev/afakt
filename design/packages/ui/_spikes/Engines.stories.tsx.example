@@ -1,0 +1,84 @@
+import React from 'react'
+import { flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
+import { AgGridReact } from 'ag-grid-react'
+import { AllCommunityModule } from 'ag-grid-community'
+import { Cell, Column, Row, Table, TableBody, TableHeader, TableLayout, Virtualizer } from 'react-aria-components'
+import { DataGrid, SelectColumn } from 'react-data-grid'
+import 'react-data-grid/lib/styles.css'
+import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
+
+export default { title: 'Research/Run grids' }
+
+const runs = Array.from({ length: 10000 }, (_, id) => ({ id, count: id % 5 }))
+type Run = (typeof runs)[number]
+const alarm = (run: Run) => (
+  <AlarmBadge priority={2} cause="Timeout" count={run.count + ' retries'} />
+)
+
+function Sample({ children }: { children: (rows: Run[]) => React.ReactNode }) {
+  const [query, filter] = React.useState('')
+  const [descending, reverse] = React.useState(false)
+  const [tick, update] = React.useState(0)
+  const rows = React.useMemo(() => {
+    const matches = runs.filter(run => String(run.id).includes(query))
+    if (descending) matches.reverse()
+    return matches.map(run => run.id === 42 ? { ...run, count: run.count + tick } : run)
+  }, [query, descending, tick])
+  return <>
+    <label>Run ID <input value={query} onChange={e => filter(e.target.value)} /></label>
+    <button onClick={() => reverse(!descending)}>Reverse run order</button>
+    <button onClick={() => update(tick + 1)}>Update run 42</button>
+    {children(rows)}
+  </>
+}
+
+function Headless({ rows }: { rows: Run[] }) {
+  const table = useReactTable({
+    data: rows,
+    getRowId: run => String(run.id),
+    getCoreRowModel: getCoreRowModel(),
+    columns: [
+      { accessorKey: 'id', cell: c => <label><input type="checkbox" checked={c.row.getIsSelected()}
+        onChange={c.row.getToggleSelectedHandler()} />{c.row.original.id}</label> },
+      { id: 'alarm', cell: c => alarm(c.row.original) },
+    ],
+  })
+  return <table><thead><tr><th>Run</th><th>Alarm</th></tr></thead>
+    <tbody>{table.getRowModel().rows.map(row => <tr key={row.id}>
+      {row.getVisibleCells().map(cell => <td key={cell.id}>
+        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+      </td>)}
+    </tr>)}</tbody></table>
+}
+
+export const TanStack = () => <Sample>{rows => <Headless rows={rows} />}</Sample>
+
+export const Adobe = () => <Sample>{rows =>
+  <Virtualizer layout={TableLayout}>
+  <Table aria-label="Runs" selectionMode="multiple" style={{ height: 'var(--afakt-height-scroll-region)', overflow: 'auto' }}>
+    <TableHeader><Column isRowHeader>Run</Column><Column>Alarm</Column></TableHeader>
+    <TableBody items={rows}>{run =>
+      <Row id={run.id} textValue={String(run.id)}><Cell>{run.id}</Cell><Cell>{alarm(run)}</Cell></Row>
+    }</TableBody>
+  </Table>
+  </Virtualizer>
+}</Sample>
+
+export const Community = () => <Sample>{rows =>
+  <div style={{ height: 'var(--afakt-height-scroll-region)' }}>
+    <AgGridReact<Run> modules={[AllCommunityModule]} rowData={rows}
+      getRowId={({ data }) => String(data.id)} rowSelection={{ mode: 'multiRow' }}
+      columnDefs={[{ field: 'id', pinned: 'left' },
+        { headerName: 'Alarm', cellRenderer: ({ data }: { data: Run }) => alarm(data) }]} />
+  </div>
+}</Sample>
+
+export function ReactDataGrid() {
+  const [selected, select] = React.useState<ReadonlySet<number>>(new Set())
+  return <Sample>{rows =>
+    <DataGrid<Run, unknown, number> aria-label="Runs" rows={rows} getRowKey={run => run.id}
+      selectedRows={selected} onSelectedRowsChange={select}
+      columns={[SelectColumn, { key: 'id', name: 'Run', frozen: true },
+        { key: 'alarm', name: 'Alarm', renderCell: ({ row }) => alarm(row) }]} />
+  }</Sample>
+}
