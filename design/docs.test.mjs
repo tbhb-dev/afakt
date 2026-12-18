@@ -65,6 +65,7 @@ test('standard components have source, stories and a page in their section', () 
     'Actions': ['Link'],
     'Inputs': ['TextField', 'TextArea', 'NumberInput', 'Combobox', 'Multiselect', 'SegmentedControl', 'DateAndTimeRange'],
     'Status': ['CountBadge', 'Tag'],
+    'Feedback': ['Banner', 'InlineMessage', 'Skeleton', 'Spinner', 'EmptyState'],
   }
   const index = read('docs/components/README.mdx')
   const exported = new Set(components('packages/ui/index.ts'))

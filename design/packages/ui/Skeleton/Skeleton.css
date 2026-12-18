@@ -1,0 +1,4 @@
+.skeleton-line {
+  height: var(--afakt-space-16);
+  background: var(--afakt-color-surface-skeleton-element);
+}

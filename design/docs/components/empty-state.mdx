@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/EmptyState/EmptyState.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Empty state
+
+## Purpose
+
+Explain why a result area is empty.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Explain why a search returned zero runs.
+
+## Anatomy
+
+Describe the empty result in the heading and offer a recovery step below it.
+
+## States
+
+Wait for the search to finish. Explain a failed request separately.
+
+## Props
+
+<ArgTypes of={UI.EmptyState} />
+
+## Keyboard and speech
+
+Use heading navigation to find the explanation and keep focus on the filter that changed.
+
+## Phone
+
+Keep the recovery step immediately below the heading.

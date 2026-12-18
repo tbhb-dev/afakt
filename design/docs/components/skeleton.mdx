@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Skeleton/Skeleton.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Skeleton
+
+## Purpose
+
+Reserve space for loading content.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Reserve room for a record during its first load.
+
+## Anatomy
+
+Match the line count to the expected text.
+
+## States
+
+Replace the lines with the record, an empty state, or a failure message.
+
+## Props
+
+<ArgTypes of={UI.Skeleton} />
+
+## Keyboard and speech
+
+Skip the lines in speech and keyboard navigation. Announce loading once on the parent region.
+
+## Phone
+
+Let each line fill the available width.

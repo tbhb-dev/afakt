@@ -1,0 +1,11 @@
+.busy-ring {
+  width: var(--afakt-space-16);
+  height: var(--afakt-space-16);
+  border: var(--afakt-stroke-rule-width) solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .busy-ring { animation: busy-turn var(--afakt-surface-skeleton-period) var(--afakt-easing-linear) infinite; }
+}
+@keyframes busy-turn { to { transform: rotate(1turn); } }

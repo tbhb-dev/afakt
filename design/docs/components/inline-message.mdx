@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/InlineMessage/InlineMessage.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Inline message
+
+## Purpose
+
+Report the outcome of a local action.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Confirm a draft save beside the editor.
+
+## Anatomy
+
+Tell readers where the editor saved the draft.
+
+## States
+
+Update the message in place when the result changes.
+
+## Props
+
+<ArgTypes of={UI.InlineMessage} />
+
+## Keyboard and speech
+
+Update the status region without moving focus away from the editor.
+
+## Phone
+
+Place the result directly below the control.
