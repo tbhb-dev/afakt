@@ -16,13 +16,36 @@ cp "$root/.github/release/version.sh" .github/release/
 git add .
 git commit -qm initial
 
+mkdir assets bin
+export PATH="$dir/bin:$PATH"
+export PUBLISHED
+cat >bin/gh <<'STUB'
+#!/usr/bin/env bash
+set -eu
+[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions" ]]
+if [[ -z $PUBLISHED ]]; then
+  echo '{"message":"Not Found"}'
+  exit 1
+fi
+echo '[[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}}],
+        [{"metadata":{"container":{"tags":["latest","v0.1.0-dev.1_'"$PUBLISHED"'"]}}}]]'
+STUB
+chmod +x bin/gh
+select_image() {
+  IMAGE=$1 "$root/.github/release/select-image.sh"
+}
+PUBLISHED=
+first=$(select_image vm-base-arm64)
+[[ $first == *image=v0.1.0-dev.* ]]
+
 check_change() {
+  PUBLISHED=$(git rev-parse --short HEAD)
   local image actual
   echo change >>"$1"
   git add .
   git commit -qm change
   for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64; do
-    actual=$(BEFORE=HEAD^ IMAGE=$image "$root/.github/release/select-image.sh")
+    actual=$(select_image "$image")
     if [[ $image == "$2"* ]]; then
       [[ $actual == *image=v0.1.0-dev.* ]]
     else
@@ -34,20 +57,34 @@ check_change README none
 check_change internal/guest/main_test.go none
 check_change images/vm-base/init vm-base
 check_change internal/guest/main.go vm-base
+check_change go.mod vm-base
+# A failed or superseded run leaves latest at the pre-change commit.
+echo unrelated >>README
+git commit -qam unrelated
+pending=$(select_image vm-base-amd64)
+[[ $pending == *image=v0.1.0-dev.* ]]
+PUBLISHED=$(git rev-parse --short HEAD^)
+published=$(select_image vm-base-amd64)
+[[ -z $published ]]
+check_change go.sum vm-base
+check_change MODULE.bazel vm-base
 check_change images/base-alpine/BUILD.bazel base-alpine
 mkdir images/base-ubuntu
 check_change images/base-ubuntu/base.MODULE.bazel base-ubuntu
 
-mkdir assets bin
-export PATH="$dir/bin:$PATH"
 cat >bin/oras <<'STUB'
 #!/usr/bin/env bash
 set -eu
 case "$*" in
-"pull ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest")
+"resolve ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest")
+  echo "$VM_DIGEST"
+  ;;
+"pull ghcr.io/tbhb-dev/afakt-vm-base-arm64@$VM_DIGEST")
+  echo pull >>"$LOG"
   touch base kernel initrd
-  echo arm64 >architecture
+  echo "${ARCH:-arm64}" >architecture
   shasum -a 256 architecture base kernel initrd >SHA256SUMS
+  if [[ -n ${CORRUPT:-} ]]; then echo bad >kernel; fi
   tar -cf arm64.tar architecture base kernel initrd SHA256SUMS
   rm architecture base kernel initrd SHA256SUMS
   ;;
@@ -61,12 +98,33 @@ case "$*" in
 esac
 STUB
 chmod +x bin/oras
-export BASE DIGEST
+export BASE DIGEST VM_DIGEST LOG="$dir/pulls"
+VM_DIGEST=sha256:$(printf '%064d' 1)
+script=$root/internal/adapter/outbound/vmprovider/images.sh
 for BASE in alpine ubuntu; do
   mkdir "$BASE"
   cd "$dir/$BASE"
   DIGEST=sha256:$(printf %s "$BASE" | shasum -a 256 | cut -d' ' -f1)
-  ref=$(bash "$root/internal/adapter/outbound/vmprovider/images.sh" "$dir/assets" arm64 "${BASE/alpine/}")
+  ref=$(bash "$script" "$dir/assets" arm64 "${BASE/alpine/}")
   [[ $ref == "$BASE@$DIGEST" && -f base && -d oci ]]
+  cd "$dir"
+done
+pulls=$(wc -l <"$LOG")
+[[ $pulls -eq 1 ]]
+
+for failure in checksum architecture; do
+  mkdir "$failure"
+  cd "$dir/$failure"
+  VM_DIGEST=sha256:$(printf %s "$failure" | shasum -a 256 | cut -d' ' -f1)
+  if [[ $failure == checksum ]]; then
+    export CORRUPT=1
+  else
+    unset CORRUPT
+    export ARCH=amd64
+  fi
+  if bash "$script" "$dir/assets" arm64 ubuntu; then
+    exit 1
+  fi
+  [[ -f kernel && ! -e oci && ! -f $dir/assets/arm64-${VM_DIGEST#sha256:}.tar ]]
   cd "$dir"
 done
