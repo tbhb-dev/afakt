@@ -57,7 +57,7 @@ def site_files():
     js_library(
         name = "site_files",
         srcs = native.glob(
-            ["**/*.tsx", "**/*.ts", "**/*.mdx", "**/*.css", "**/*.md", "**/*.html", "**/*.json", "**/*.svg", "**/*.d2", "**/*.mjs"],
+            ["**/*.tsx", "**/*.ts", "**/*.mdx", "**/*.css", "**/*.md", "**/*.html", "**/*.json", "**/*.svg", "**/*.d2", "**/*.mjs", "**/*.astro"],
             exclude = ["tokens.css", "values.mjs", "values.json", "layout.json"],
             allow_empty = True,
         ),
