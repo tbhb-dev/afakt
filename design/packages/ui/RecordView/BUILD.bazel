@@ -6,12 +6,12 @@ load("//design:project.bzl", "design_project")
 package(default_visibility = ["//design/packages/ui:__subpackages__"])
 
 design_project(
-    name = "ObjectView",
+    name = "RecordView",
     srcs = [
-        "ObjectView.tsx",
+        "RecordView.tsx",
         "index.ts",
     ],
-    assets = ["ObjectView.css"],
+    assets = ["RecordView.css"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -21,6 +21,7 @@ design_project(
     deps = [
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
+        "//design/packages/ui/AlarmBadge",
         "//design/packages/ui/Button",
         "//design/packages/ui/Disabled:styles",
         "//design/packages/ui/RecordText",
@@ -30,9 +31,12 @@ design_project(
 )
 
 design_project(
-    name = "ObjectView_tests",
+    name = "RecordView_tests",
     testonly = True,
-    srcs = ["ObjectView.test.tsx"],
+    srcs = [
+        "RecordView.stories.tsx",
+        "RecordView.test.tsx",
+    ],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -40,10 +44,11 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
-        ":ObjectView",
+        ":RecordView",
         "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
         "//design:node_modules/vitest",
+        "//design/packages/fixtures",
     ],
 )

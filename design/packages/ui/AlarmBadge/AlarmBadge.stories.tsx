@@ -18,7 +18,7 @@ export const Default = () => (
     {[
       <>Ⅱ Shelved until <Time iso={sample.due} /></>,
       'Suppressed by design during drain',
-      '⊘ Disabled · Out of service',
+      'Out of service',
     ].map((mode, index) => (
       <AlarmBadge
         key={index}
@@ -38,6 +38,9 @@ function badge(priority: 1 | 2 | 3, mode?: React.ReactNode) {
     </Example>
   )
 }
+export const Acknowledged = () => (
+  <AlarmBadge priority={1} count="1 host" cause="Restore registry access · Acknowledged" />
+)
 export const High = () => badge(1)
 export const Medium = () => badge(2)
 export const Low = () => badge(3)

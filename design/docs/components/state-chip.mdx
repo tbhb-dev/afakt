@@ -5,31 +5,23 @@ import * as Stories from '../../packages/ui/StateChip/StateChip.stories.tsx'
 
 # State chip
 
-Use the record’s own state, such as a planned release, a blocked card, or a draft article. Acknowledge means the operator confirms seeing an alarm. Shelved means the operator pauses announcements until expiry. Disabled means evaluation stops.
+Use the record’s own state, such as a planned release, a blocked card, or a draft article. See [State and priority](./?path=/docs/patterns-state-and-priority--docs) to choose between a process state and an [Alarm badge](./?path=/docs/components-alarm-badge--docs).
 
 <Canvas of={Stories.Default} meta={Stories} />
 
 <Canvas of={Stories.Blocked} meta={Stories} />
 
-<Canvas of={Stories.Alarm} meta={Stories} />
-
-<Canvas of={Stories.Shelved} meta={Stories} />
-
-<Canvas of={Stories.Disabled} meta={Stories} />
-
 Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
 
 ## Anatomy and states
 
-Symbol, state, count, cause. Spell out priority and any acknowledgement, shelf expiry, or the Disabled state. → Routine, ! Watch, ⇄ Decision, numbered Alarm, ? Unknown, ✓ Ended. Parent shows blocking child, affected/total, oldest wait, owner, and due time even when siblings finish.
+Pair each process state with its symbol and cause. For a blocked parent show the blocking child, affected count, total, oldest wait, owner and due time.
 
 <Canvas of={Stories.Routine} meta={Stories} />
 
 <Canvas of={Stories.Watch} meta={Stories} />
 
 <Canvas of={Stories.Decision} meta={Stories} />
-
-<Canvas of={Stories.Acknowledged} meta={Stories} />
 
 <Canvas of={Stories.Unknown} meta={Stories} />
 

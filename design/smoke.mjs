@@ -34,6 +34,21 @@ const { entries } = JSON.parse(readFileSync('storybook-static/index.json', 'utf8
 for (const section of ['Foundation', 'Components', 'Patterns', 'Data visualization', 'Content']) {
   assert(Object.values(entries).some(entry => entry.title.startsWith(section + '/')), section)
 }
-for (const id of ['components-overview--docs', 'components-app-shell--expanded', 'components-linked-records--docs', 'patterns-readiness-checks--alarm-list', 'patterns-overview--docs', 'patterns-alarms--latched']) {
+for (const id of [
+  'components-overview--docs',
+  'components-app-shell--expanded',
+  'components-linked-records--docs',
+  'components-linked-records--default',
+  'components-record-view--card',
+  'components-status-tile--status-wall-tile',
+  'components-countdown--release',
+  'components-timeline--activity',
+  'components-conversation--live-reply',
+  'patterns-readiness-checks--docs',
+  'patterns-alarm-summary--alarm-list',
+  'patterns-go-or-no-go-poll--go-no-go-poll',
+  'patterns-overview--docs',
+  'patterns-alarms--latched',
+]) {
   assert(entries[id], id)
 }

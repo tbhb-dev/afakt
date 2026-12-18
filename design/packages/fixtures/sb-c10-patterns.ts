@@ -1,4 +1,4 @@
-import type { ObjectViewEvidence as Evidence } from '@afakt/ui'
+import type { Evidence } from '@afakt/ui'
 export const observed = '2026-12-14T14:00:00Z'
 export const at = (minutes: number) =>
   new Date(Date.parse(observed) + minutes * 60000).toISOString()

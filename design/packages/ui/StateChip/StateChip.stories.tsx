@@ -20,7 +20,7 @@ export default {
 export const Default = () => (
   <div className="row">
     {(
-      ['Routine', 'Watch', 'Decision', 'Alarm', 'Unknown', 'Ended'] as const
+      ['Routine', 'Watch', 'Decision', 'Unknown', 'Ended'] as const
     ).map((state) => (
       <StateChip key={state} state={state} />
     ))}
@@ -28,7 +28,7 @@ export const Default = () => (
 )
 Default.parameters = { layout: 'centered' }
 export const Blocked = () => (
-  <StateChip state="Alarm">
+  <StateChip state="Watch">
     {issues[1].id} · {issues[1].readiness}
   </StateChip>
 )
@@ -45,10 +45,6 @@ function status(state: React.ComponentProps<typeof StateChip>['state'], cause: R
 export const Routine = () => status('Routine', 'Release planned')
 export const Watch = () => status('Watch', 'Standby capacity low')
 export const Decision = () => status('Decision', 'Approve one retry')
-export const Alarm = () => status('Alarm', 'P1 High · Restore registry access')
-export const Acknowledged = () => status('Alarm', <>P1 High · Acknowledged at <Time iso={sample.acknowledged} /></>)
-export const Shelved = () => status('Alarm', <>P1 High · Shelved until <Time iso={sample.due} /></>)
-export const Disabled = () => status('Unknown', 'Disabled · Evaluation stopped')
 export const Unknown = () => status('Unknown', 'Unknown · No sample')
 export const Ended = () => status('Ended', 'Deployment complete')
 export const Parent = () => status('Watch', <>

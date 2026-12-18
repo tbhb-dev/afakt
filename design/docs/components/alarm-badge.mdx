@@ -5,7 +5,9 @@ import * as Stories from '../../packages/ui/AlarmBadge/AlarmBadge.stories.tsx'
 
 # Alarm badge
 
-An alarm calls for human action to prevent harm. Shelved means an operator pauses announcements until expiry. Suppressed by design means the current mode withholds them. Out of service marks a rule under maintenance. Disabled stops evaluation.
+Show priority, condition and handling together. Follow [Alarms](./?path=/docs/patterns-alarms--docs) for the rules that govern each state.
+
+<Canvas of={Stories.Acknowledged} meta={Stories} />
 
 <Canvas of={Stories.Default} meta={Stories} />
 

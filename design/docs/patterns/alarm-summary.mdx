@@ -1,0 +1,10 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/AlarmSummary/AlarmSummary.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Alarm summary
+
+List P1 High, P2 Medium and P3 Low alarms in that order. Within each priority, put the oldest first. Show the condition, the next action, and the priority in each row. Read the priority, condition, next action, age, and acknowledgment state in list order. Follow [Alarms](./?path=/docs/patterns-alarms--docs) for acknowledgement, handling and flood grouping.
+
+<Canvas of={Stories.AlarmList} />

@@ -1,4 +1,4 @@
-import type { ObjectViewEvidence as Evidence } from '@afakt/ui'
+import type { Evidence } from '@afakt/ui'
 import { sample } from './times'
 
 export const run: Evidence = {

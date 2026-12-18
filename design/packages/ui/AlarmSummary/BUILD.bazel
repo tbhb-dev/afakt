@@ -6,9 +6,9 @@ load("//design:project.bzl", "design_project")
 package(default_visibility = ["//design/packages/ui:__subpackages__"])
 
 design_project(
-    name = "ReadinessChecks_tests",
+    name = "AlarmSummary_tests",
     testonly = True,
-    srcs = ["ReadinessChecks.stories.tsx"],
+    srcs = ["AlarmSummary.stories.tsx"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -18,7 +18,6 @@ design_project(
     deps = [
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
-        "//design/packages/ui/Button",
         "//design/packages/ui/Instruments:styles",
         "//design/packages/ui/RecordText",
     ],

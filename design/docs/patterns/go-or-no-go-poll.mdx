@@ -1,0 +1,10 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/GoNoGoPoll/GoNoGoPoll.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Go or no-go poll
+
+Show one response per check. Use the no-go lamp for a negative vote and give the reason. Always show the vote in words. Keep the hold while any required response is missing or negative. A complete poll still requires separate authorization for the action. Read each check with its reason and response. Say “No response” for a missing vote and use the unknown lamp. See [Readiness checks](./?path=/docs/patterns-readiness-checks--docs) for the release sequence.
+
+<Canvas of={Stories.GoNoGoPoll} />

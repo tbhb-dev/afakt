@@ -50,6 +50,8 @@ Use an ordered list of buttons. Expose each button’s pressed state and mark th
 
 ## Route grammar
 
+Give a table with one row per step. Include step name, queue count, oldest wait, limit, onward routes, and returns.
+
 Show the key when the view opens. In compact diagrams put faults upper left, waiting count upper right, and oldest wait lower right. Allow space for three digits and a unit. Label each value in a text row. Use a solid actual path, dashed unknown with text, and explicitly labelled conditional branches. Avoid drawing a connector over a label.
 
 <Canvas of={Stories.IssueWorkflow} meta={Stories} />
@@ -95,7 +97,3 @@ In the cockpit theme, use square stages with a state chip. Draw a bold solid con
 <Canvas of={Routes.IncidentRoute} meta={Routes} />
 
 <Canvas of={Routes.ChangeRoute} meta={Routes} />
-
-### Cockpit example
-
-<Canvas of={Routes.Cockpit} meta={Routes} story={{ inline: false, height: 900 }} />

@@ -5,7 +5,6 @@ const marks = {
   Routine: '→',
   Watch: '!',
   Decision: '⇄',
-  Alarm: '1',
   Unknown: '?',
   Ended: '✓',
 }

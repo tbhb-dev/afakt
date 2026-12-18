@@ -1,7 +1,7 @@
 import { RecordText } from '@afakt/ui'
 import React, { useRef, useLayoutEffect } from 'react'
 import { AppShell } from '@afakt/ui'
-import { ObjectView, type Evidence } from '@afakt/ui'
+import { RecordView, type Evidence } from '@afakt/ui'
 import { Button } from '@afakt/ui'
 import { issue } from './sb-c08-patterns'
 import { at } from './sb-c08-patterns'
@@ -56,7 +56,7 @@ export function Work({
   panel?: boolean
 }) {
   return (
-    <ObjectView
+    <RecordView
       layout={panel ? 'session-panel-entry' : 'card'}
       label={record.kind}
       fields={Object.keys(record.values)}

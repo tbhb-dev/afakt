@@ -3,6 +3,7 @@ import React from 'react'
 import { useState, useRef } from 'react'
 import { Screen, Work, Count } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
+import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
 import { StateChip } from '../StateChip/StateChip'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
@@ -37,9 +38,9 @@ function History({
     >
       <section className="cell">
         <div className="row">
-          <StateChip state={alarm ? 'Alarm' : 'Watch'} />
+          {alarm ? <AlarmBadge priority={1} count="1 runner" cause="Replay stopped" /> : <StateChip state="Watch" />}
           {alarm
-            ? 'Replay stopped · Restore the runner now'
+            ? 'Restore the runner now'
             : 'Trace missing · Attach the signed trace'}{' '}
           by <Time iso={sample.due} />
         </div>

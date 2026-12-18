@@ -1,0 +1,12 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/RecordView/RecordView.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Record view
+
+Use the same identifier, revision and evidence across a card, list row, citation, detail and session panel entry. Choose fields for the available space. Keep the state and next action beside the title.
+
+<Canvas of={Stories.Card} />
+
+Open a preview from the title with Enter. Keep a citation tied to its revision and mark an unavailable revision explicitly. Return focus to the title on close. Use [Linked records](./?path=/docs/components-linked-records--docs) to inspect related items.

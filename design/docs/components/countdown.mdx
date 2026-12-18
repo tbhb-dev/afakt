@@ -1,0 +1,10 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Countdown/Countdown.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Countdown
+
+Show time remaining at each checkpoint. Freeze the countdown at each hold point. Show the missing condition. Resume only after the responsible person verifies it. Only that person can restart the countdown. Other viewers see the hold status. Mark the current item in the ordered list with `aria-current="step"`. Announce a hold or resume in a status region. Avoid announcing each tick. See [Readiness checks](./?path=/docs/patterns-readiness-checks--docs) for the release sequence.
+
+<Canvas of={Stories.Release} />

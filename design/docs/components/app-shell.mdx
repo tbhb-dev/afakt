@@ -1,0 +1,14 @@
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/AppShell/AppShell.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# App shell
+
+Frame the current workspace with a [Sidebar](./?path=/docs/components-sidebar--docs), a scope heading and the [Account control](./?path=/docs/components-account-control--docs). Keep one main landmark for the selected destination.
+
+<Canvas of={Stories.Expanded} story={{ inline: false, height: 600 }} />
+
+Keep the current destination accessible when labels collapse. On phones, return focus to the menu button when the drawer closes. Follow [App shell and navigation](./?path=/docs/patterns-app-shell-and-navigation--docs) for scope changes.
+
+<Canvas of={Stories.Phone} story={{ inline: false, height: 600 }} />

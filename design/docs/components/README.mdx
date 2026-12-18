@@ -1,5 +1,4 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
-import * as TimeStories from '../../packages/ui/Time/Time.stories.tsx'
+import { Meta } from '@storybook/addon-docs/blocks'
 
 <Meta title="Components/Overview" />
 
@@ -9,57 +8,45 @@ Choose a component by the task and apply its interaction rules at every width.
 
 ## Common contract
 
-Apply the common contract to every row. Meet Web Content Accessibility Guidelines (WCAG) 2.2 AA in the dark theme. Require 4.5∶1 for ordinary text, 3∶1 for large text and symbols, boundaries, and focus. Pair color with words and a symbol. Use the [type scale](./?path=/docs/foundation-typography-1-specimen--docs) for the active theme’s copy and labels. Aim for 44px actions, keep small help targets at least 24 × 24 CSS pixels. Allow zoom, text spacing, and wrapping.
+Apply the common contract to every row. Meet Web Content Accessibility Guidelines (WCAG) 2.2 AA in both the sci-fi and cockpit themes. Require 4.5∶1 for ordinary text, 3∶1 for large text and symbols, boundaries, and focus. Pair color with words and a symbol. Use the [type scale](./?path=/docs/foundation-typography-1-specimen--docs) for the active theme’s copy and labels. Aim for 44px actions, keep small help targets at least 24 × 24 CSS pixels. Allow zoom, text spacing, and wrapping.
 
 Tab in reading order. Use links for navigation, native buttons for actions (Enter or Space), visible focus, and unique accessible names. Announce results politely once. Reserve assertive updates for new P1 High alarms that qualify for [interruption](./?path=/docs/patterns-alarms--docs). Never announce a ticking clock.
 
-Keep counts in separate framed cells with tabular mono figures. Mute labels and zero counts. Give nonzero counts full weight. Use `<Time>` for times and respect the app shell’s Local or Coordinated Universal Time (UTC) setting. Default to the operator’s local zone.
-
-<Canvas of={TimeStories.LocalAndUTC} meta={TimeStories} />
-
-<Canvas of={TimeStories.ClockOnly} meta={TimeStories} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={TimeStories.WithDate} meta={TimeStories} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={TimeStories.Midnight} meta={TimeStories} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={TimeStories.SpringForward} meta={TimeStories} story={{ inline: false, height: '80vh' }} />
-
-<Canvas of={TimeStories.RepeatedHour} meta={TimeStories} story={{ inline: false, height: '80vh' }} />
+Keep counts in separate framed cells with tabular mono figures. Mute labels and zero counts. Give nonzero counts full weight. See [Time](./?path=/docs/components-time--docs) for timestamps.
 
 ## Shared components
 
 Bind each instance to the same record and type across overview, preview, and detail. Derive labels, units, priority marks and missing states once in the shared component. The service supplies limits, permissions, and escalation state. Views choose density and fields without reclassifying records.
 
-## Choose by reading mode
-
-| Layer | Use |
-|---|---|
-| Products | Pair a health trend with a release and its evidence. |
-| Intent | Keep the selected message beside its linked record in a side panel. |
-| Planning | Give board cards the same status and owner as list rows. |
-| Factory | Pair live route stops with a filtered data table. |
-| Platform | Put a change preview before consent in an access form. |
-| Insights | Pair [charts](./?path=/docs/data-visualization-overview--docs) with exact values and a table. |
-| Knowledge | Give terms inline help and put citations beside the passage they support. |
+See [component uses by layer](./?path=/docs/foundation-layout--docs#spend-extra-width-by-task). Plain text marks planned pages. Links open the available guidance.
 
 ## Actions
 
 - [Button](./?path=/docs/components-button--docs)
+- Link
 - [Select before operate](./?path=/docs/components-select-before-operate--docs)
 - [Approval request](./?path=/docs/components-approval-request--docs)
+- Command receipt
+- Hold factory
 
 ## Inputs
 
+- Text field
+- Text area
+- Number input
 - [Checkbox](./?path=/docs/components-checkbox--docs)
 - [Radio group](./?path=/docs/components-radio-group--docs)
 - [Switch](./?path=/docs/components-switch--docs)
 - [Slider](./?path=/docs/components-slider--docs)
-- [Toggle](./?path=/docs/components-toggle--docs)
 - [Select](./?path=/docs/components-select--docs)
+- Combobox
+- Multiselect
+- Segmented control
+- [Toggle](./?path=/docs/components-toggle--docs)
 - [Toggle group](./?path=/docs/components-toggle-group--docs)
-- [One-time password field](./?path=/docs/components-one-time-password-field--docs)
-- [Password toggle field](./?path=/docs/components-password-toggle-field--docs)
+- Date and time range
+- [One-time password](./?path=/docs/components-one-time-password-field--docs)
+- [Password field](./?path=/docs/components-password-toggle-field--docs)
 - [Label](./?path=/docs/components-label--docs)
 - [Form](./?path=/docs/components-form--docs)
 
@@ -67,23 +54,40 @@ Bind each instance to the same record and type across overview, preview, and det
 
 - [Alarm badge](./?path=/docs/components-alarm-badge--docs)
 - [State chip](./?path=/docs/components-state-chip--docs)
+- Count badge
+- Tag
+- Quality mark
+- Mode chip
 
 ## Measures
 
 - [Range indicator](./?path=/docs/components-range-indicator--docs)
 - [Sparkline](./?path=/docs/components-sparkline--docs)
+- [Status tile](./?path=/docs/components-status-tile--docs)
+- [Countdown](./?path=/docs/components-countdown--docs)
 
 ## Records
 
 - [Data table](./?path=/docs/components-data-table--docs)
+- Pagination
+- [Record view](./?path=/docs/components-record-view--docs)
+- Card
+- Data list
 - [Evidence card](./?path=/docs/components-evidence-card--docs)
 - [Linked records](./?path=/docs/components-linked-records--docs)
+- Faceplate
+- [Timeline](./?path=/docs/components-timeline--docs)
+- Check run list
+- Review verdict
+- Queue position
 
 ## Code and logs
 
 - [Diff viewer](./?path=/docs/components-diff-viewer--docs)
 - [Log viewer](./?path=/docs/components-log-viewer--docs)
 - [File tree](./?path=/docs/components-file-tree--docs)
+- Code block and inline code
+- Kbd
 
 ## Overlays
 
@@ -91,7 +95,6 @@ Bind each instance to the same record and type across overview, preview, and det
 - [Alert dialog](./?path=/docs/components-alert-dialog--docs)
 - [Popover](./?path=/docs/components-popover--docs)
 - [Hover card](./?path=/docs/components-hover-card--docs)
-- [Tooltip](./?path=/docs/components-tooltip--docs)
 - [Tooltip and term help](./?path=/docs/components-tooltip-and-term-help--docs)
 - [Dropdown menu](./?path=/docs/components-dropdown-menu--docs)
 - [Context menu](./?path=/docs/components-context-menu--docs)
@@ -101,32 +104,43 @@ Bind each instance to the same record and type across overview, preview, and det
 ## Disclosure
 
 - [Disclosure](./?path=/docs/components-disclosure--docs)
-- [Collapsible](./?path=/docs/components-collapsible--docs)
-- [Accordion](./?path=/docs/components-accordion--docs)
 
 ## Navigation and shell
 
-- [App shell](./?path=/story/components-app-shell--expanded)
+- [App shell](./?path=/docs/components-app-shell--docs)
 - [Sidebar](./?path=/docs/components-sidebar--docs)
-- [Tabs](./?path=/docs/components-tabs--docs)
-- [Toolbar](./?path=/docs/components-toolbar--docs)
-- [Menubar](./?path=/docs/components-menubar--docs)
 - [Navigation menu](./?path=/docs/components-navigation-menu--docs)
+- [Tabs](./?path=/docs/components-tabs--docs)
+- Breadcrumbs
+- [Menubar](./?path=/docs/components-menubar--docs)
+- [Toolbar](./?path=/docs/components-toolbar--docs)
 - [Account control](./?path=/docs/components-account-control--docs)
+- Page header
 
 ## Feedback
 
+- Banner
+- Inline message
 - [Progress](./?path=/docs/components-progress--docs)
+- Skeleton
+- Spinner
+- Empty state
+
+## Conversation
+
+- [Composer](./?path=/docs/components-conversation--docs#composer)
+- [Message](./?path=/docs/components-conversation--docs#message)
+- [Contact card](./?path=/docs/components-conversation--docs#contact-card)
 
 ## Time and workflows
 
-- [Time](./?path=/story/components-time--local-and-utc)
+- [Time](./?path=/docs/components-time--docs)
 - [Line overview](./?path=/docs/components-line-overview--docs)
 
 ## Utilities
 
 - [Utilities](./?path=/docs/components-utilities--docs)
-- [Avatar](./?path=/docs/components-avatar--docs)
 - [Aspect ratio](./?path=/docs/components-aspect-ratio--docs)
+- [Avatar](./?path=/docs/components-avatar--docs)
 - [Separator](./?path=/docs/components-separator--docs)
 - [Scroll area](./?path=/docs/components-scroll-area--docs)

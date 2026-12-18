@@ -1,10 +1,11 @@
-import { Meta } from '@storybook/addon-docs/blocks'
+import { Meta, Canvas } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/LinkedRecords/LinkedRecords.stories.tsx'
 
-<Meta title="Components/Linked records" />
+<Meta of={Stories} name="Docs" />
 
 # Linked records
 
-In the cockpit theme, use fixed positions in the Linked panel. Reserve slots in this order on desktop and phone.
+Use fixed positions in the Linked panel. Reserve slots in this order on desktop and phone.
 
 1. Issue
 2. Pull request
@@ -16,6 +17,12 @@ In the cockpit theme, use fixed positions in the Linked panel. Reserve slots in 
 8. Plan
 
 Keep an empty slot visible. Keep the first link in its slot. List extra links in link order after the fixed slots. Follow them with any other kinds in alphabetical order. Never sort by urgency. Show the identifier and workflow state followed by the state chip text or alarm priority. Repeat the meaning of the symbol in text. Open a row to inspect its record.
+
+<Canvas of={Stories.Default} />
+
+When evidence expires, show Unknown until the record refreshes.
+
+<Canvas of={Stories.Stale} />
 
 ## Keyboard and speech
 

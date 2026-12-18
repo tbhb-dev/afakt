@@ -120,8 +120,3 @@ export const ChangeRoute = () => (
     <LineOverview workflow="change" snapshot={workflowSnapshots.change} />
   </Surface>
 )
-
-export const Cockpit = {
-  globals: { theme: 'cockpit' },
-  render: () => <LineOverview workflow="issue" snapshot={busy} />,
-}

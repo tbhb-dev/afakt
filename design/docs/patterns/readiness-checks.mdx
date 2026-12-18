@@ -1,36 +1,11 @@
-import { Meta, Canvas } from '@storybook/addon-docs/blocks'
-import * as Stories from '../../packages/ui/ReadinessChecks/ReadinessChecks.stories.tsx'
+import { Meta } from '@storybook/addon-docs/blocks'
 
-<Meta of={Stories} name="Docs" />
+<Meta title="Patterns/Readiness checks" />
 
 # Readiness checks
 
-Keep each check in place so a team can scan readiness before a shared action.
+Keep each [status tile](./?path=/docs/components-status-tile--docs) in a fixed position so the team can compare checks before a shared action. Keep the [alarm summary](./?path=/docs/patterns-alarm-summary--docs) visible throughout the check.
 
-## Keyboard and speech
+At a hold point, pause the [countdown](./?path=/docs/components-countdown--docs) and collect a [go or no-go poll](./?path=/docs/patterns-go-or-no-go-poll--docs). Show who can resume and why the team is waiting. Require separate authorization before release.
 
-Tab skips the read-only tiles and rows. Press Enter or Space on the countdown button to hold or resume. Screen reader users can move by heading and list item. Hide each lamp from screen readers and include its meaning in text.
-
-## Status wall tile
-
-Show the check, Go or Watch, and a measured value with its unit. Use Go only after a positive check. Show Unknown when evidence expires. Read the check heading, status, and value in order. Replace an expired value with the reason for the gap.
-
-<Canvas of={Stories.StatusWallTile} />
-
-## Alarms by priority
-
-List P1 High, P2 Medium and P3 Low alarms in that order. Within each priority, put the oldest first. Show the condition, the next action, and the priority in each row. Read the priority, condition, next action, age, and acknowledgment state in list order. Acknowledgment means someone has seen the alarm. It doesn’t clear the condition.
-
-<Canvas of={Stories.AlarmList} />
-
-## Countdown
-
-Show time remaining at each checkpoint. Freeze the countdown at each hold point. Show the missing condition. Resume only after the responsible person verifies it. Only that person can restart the countdown. Other viewers see the hold status. Mark the current item in the ordered list with `aria-current="step"`. Announce a hold or resume in a status region. Avoid announcing each tick.
-
-<Canvas of={Stories.Countdown} />
-
-## Go or no-go poll
-
-Show one response per check. Use the no-go lamp for a negative vote and give the reason. Both themes use amber for the lamp. Always show the vote in words. Reserve red for a P1 High alarm. Keep the hold while any required response is missing or negative. A complete poll still requires separate authorization for the action. Read each check with its reason and response. Say “No response” for a missing vote and use the unknown lamp. The sci-fi theme uses a neutral lamp for both go and unknown. Read the status word to distinguish them.
-
-<Canvas of={Stories.GoNoGoPoll} />
+Tab skips status tiles. With focus on the countdown control, press Enter or Space to hold or resume the countdown. Hide decorative lamps from screen readers and expose each check’s status as text.

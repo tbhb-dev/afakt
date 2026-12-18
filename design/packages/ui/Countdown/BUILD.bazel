@@ -6,12 +6,11 @@ load("//design:project.bzl", "design_project")
 package(default_visibility = ["//design/packages/ui:__subpackages__"])
 
 design_project(
-    name = "RecordSurfaces",
+    name = "Countdown",
     srcs = [
-        "RecordSurfaces.tsx",
+        "Countdown.tsx",
         "index.ts",
     ],
-    assets = ["RecordSurfaces.css"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -21,19 +20,15 @@ design_project(
     deps = [
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
-        "//design/packages/ui/AlarmBadge",
         "//design/packages/ui/Button",
-        "//design/packages/ui/Disabled:styles",
-        "//design/packages/ui/RecordText",
-        "//design/packages/ui/StateChip",
-        "//design/packages/ui/Time",
+        "//design/packages/ui/Instruments:styles",
     ],
 )
 
 design_project(
-    name = "RecordSurfaces_tests",
+    name = "Countdown_tests",
     testonly = True,
-    srcs = ["RecordSurfaces.test.tsx"],
+    srcs = ["Countdown.stories.tsx"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -41,10 +36,8 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
-        ":RecordSurfaces",
-        "//design:node_modules/@testing-library/react",
+        ":Countdown",
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
-        "//design:node_modules/vitest",
     ],
 )
