@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/SegmentedControl/SegmentedControl.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Segmented control
+
+## Purpose
+
+Switch between views of the same content.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Offer Split and Unified views of a diff.
+
+## Anatomy
+
+Give the group a visible legend and each segment a short label.
+
+## States
+
+Select one option at a time. Its border and weight reinforce the radio mark.
+
+## Props
+
+<ArgTypes of={UI.SegmentedControl} />
+
+## Keyboard and speech
+
+Tab into the group and use arrow keys to change the checked option. Readers hear the group name and choice.
+
+## Phone
+
+Wrap complete segments onto another line.
