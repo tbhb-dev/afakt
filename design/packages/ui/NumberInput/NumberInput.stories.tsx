@@ -1,0 +1,6 @@
+import React from 'react'
+import { NumberInput } from './NumberInput'
+
+export default { title: 'Components/Number input', component: NumberInput }
+
+export const Default = () => <NumberInput label="Timeout" min={1} max={60} unit="minutes" defaultValue={5} required />
