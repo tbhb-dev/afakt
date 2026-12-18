@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/ReviewVerdict/ReviewVerdict.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Review verdict
+
+## Purpose
+
+Show one reviewer’s decision on a pull request.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Use beside checks when an operator needs to see whose review is outstanding.
+
+## Anatomy
+
+Pair the reviewer name with the verdict.
+
+## States
+
+Pending awaits review. Approval and requested changes carry decisions. Comments and dismissed reviews grant no approval.
+
+## Props
+
+<ArgTypes of={UI.ReviewVerdict} />
+
+## Keyboard and speech
+
+Read the reviewer before the verdict. The row takes no focus.
+
+## Phone
+
+Allow the verdict to wrap after the reviewer.

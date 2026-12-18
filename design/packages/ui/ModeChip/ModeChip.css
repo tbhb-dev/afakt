@@ -1,0 +1,6 @@
+.mode-chip {
+  display: inline-block;
+  padding: var(--afakt-space-4) var(--afakt-space-8);
+  background: var(--afakt-color-surface-selected);
+  font: var(--afakt-text-label-small);
+}

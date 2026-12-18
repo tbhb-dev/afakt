@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/QueuePosition/QueuePosition.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Queue position
+
+## Purpose
+
+Show the place of a pull request in the merge queue.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Use when the service reports membership and order.
+
+## Anatomy
+
+Follow the queue label with the one-based position.
+
+## States
+
+One is first. Pass null when the pull request is outside the queue. A position gives no estimate of wait time.
+
+## Props
+
+<ArgTypes of={UI.QueuePosition} />
+
+## Keyboard and speech
+
+Read the queue label with the position. The value takes no focus.
+
+## Phone
+
+Keep the short label with the number.

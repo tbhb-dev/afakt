@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Faceplate/Faceplate.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Faceplate
+
+## Purpose
+
+Inspect one record without leaving the surrounding work list.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Open a faceplate for a run, pull request, issue or session.
+
+## Anatomy
+
+Keep identity and state above the tabs. Put commands on Overview, then show Evidence, Trends, Configuration and Alarms.
+
+## States
+
+Changing records returns to Overview. Supply the highest active priority on the Alarms tab and clear it when alarms resolve.
+
+## Props
+
+<ArgTypes of={UI.Faceplate} />
+
+## Keyboard and speech
+
+Tab into the named tab list. Use the arrow keys to select a panel and Tab to reach its controls.
+
+## Phone
+
+Tabs wrap inside the panel. Keep the record heading visible above them.

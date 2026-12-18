@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/CheckRunList/CheckRunList.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Check run list
+
+## Purpose
+
+List the checks for one revision.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Inspect individual jobs before merging a pull request.
+
+## Anatomy
+
+Link each name and run identifier to evidence. Follow the link with the result.
+
+## States
+
+Distinguish queued and running checks from passed, failed, skipped and cancelled jobs. An empty list leaves the outcome open.
+
+## Props
+
+<ArgTypes of={UI.CheckRunList} />
+
+## Keyboard and speech
+
+Tab through the links and press Enter to inspect a run. The identifier distinguishes repeated names.
+
+## Phone
+
+Let the result wrap under the job name.

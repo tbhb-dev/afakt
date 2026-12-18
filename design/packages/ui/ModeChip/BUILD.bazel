@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "ModeChip",
+    srcs = [
+        "ModeChip.tsx",
+        "index.ts",
+    ],
+    assets = ["ModeChip.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design/packages/ui:node_modules/react",
+    ],
+)
+
+design_project(
+    name = "ModeChip_tests",
+    testonly = True,
+    srcs = ["ModeChip.stories.tsx"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":ModeChip",
+        "//design:node_modules/@types/react",
+        "//design/packages/ui:node_modules/react",
+    ],
+)
