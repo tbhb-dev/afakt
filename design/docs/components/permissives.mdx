@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Permissives/Permissives.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Permissives
+
+## Purpose
+
+Show the conditions for starting a run or merging a change.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Explain a blocked action or an exception before the operator commits. The service decides whether the action can proceed.
+
+## Anatomy
+
+Give each condition a unique name. Keep the observed result beside any bypass, its actor and its reason.
+
+## States
+
+A bypass allows an unmet condition to stand. Keep the unmet result visible.
+
+## Props
+
+<ArgTypes of={UI.Permissives} />
+
+## Keyboard and speech
+
+Read the list in order. Each item includes the result and any exception in text.
+
+## Phone
+
+Wrap long reasons inside their condition.
