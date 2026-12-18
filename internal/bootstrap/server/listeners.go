@@ -19,7 +19,12 @@ type endpoint struct {
 	handler          http.Handler
 }
 
-func serveAll(ctx context.Context, log *slog.Logger, endpoints []endpoint) error {
+func serveAll(
+	ctx context.Context,
+	log *slog.Logger,
+	endpoints []endpoint,
+	checks httpapi.Checks,
+) error {
 	var lc net.ListenConfig
 
 	listeners := make([]net.Listener, 0, len(endpoints))
@@ -42,7 +47,7 @@ func serveAll(ctx context.Context, log *slog.Logger, endpoints []endpoint) error
 	done := make(chan error, len(listeners))
 	for i, listener := range listeners {
 		go func() {
-			done <- httpapi.ServeListener(ctx, log, listener, endpoints[i].handler)
+			done <- httpapi.ServeListener(ctx, log, listener, endpoints[i].handler, checks)
 		}()
 	}
 

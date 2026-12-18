@@ -1,0 +1,33 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+services:
+  server:
+    image: ghcr.io/tbhb-dev/afakt-server:${AFAKT_VERSION:?required}
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    volumes: ["state:/var/lib/afakt"]
+    tmpfs: ["/tmp:mode=1777"]
+    environment:
+      AFAKT_TEMPORAL_ADDRESS: ${AFAKT_TEMPORAL_ADDRESS:?required}
+      AFAKT_TEMPORAL_NAMESPACE: ${AFAKT_TEMPORAL_NAMESPACE:-default}
+      AFAKT_POSTGRES_URL: ${AFAKT_POSTGRES_URL:?required}
+      AFAKT_NATS_URL: ${AFAKT_NATS_URL:?required}
+      AFAKT_POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      AFAKT_NATS_CREDS_FILE: /run/secrets/nats_creds
+    secrets: [postgres_password, nats_creds]
+    healthcheck:
+      test: ["CMD", "/afakt", "server", "healthcheck"]
+      timeout: 5s
+      interval: 15s
+      start_period: 30s
+volumes:
+  state: {}
+secrets:
+  postgres_password:
+    file: ${AFAKT_POSTGRES_PASSWORD_FILE:?required}
+  nats_creds:
+    file: ${AFAKT_NATS_CREDS_FILE:?required}

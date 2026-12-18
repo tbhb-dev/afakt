@@ -61,6 +61,7 @@ repo_layout_test(
         ".vale",
         "LICENSES",
         "cmd",
+        "deploy",
         "design",
         "docs",
         "images",

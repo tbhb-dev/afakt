@@ -54,8 +54,8 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	return runServer(ctx, log, cfg, store)
 }
 
-func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, db postgres.Store) error {
-	agents := &activities.Agents{Store: db, VMProvider: nil, Leases: nil, Commands: nil}
+func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
+	agents := &activities.Agents{Store: sql, VMProvider: nil, Leases: nil, Commands: nil}
 
 	err := configureWorkloads(ctx, agents)
 	if err != nil {
@@ -103,7 +103,9 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, db post
 		<-done
 	}()
 
-	err = errors.Join(serve(ctx, log, cfg), closeRegistry())
+	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
+
+	err = errors.Join(serve(ctx, log, cfg, checks), closeRegistry())
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -111,7 +113,7 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, db post
 	return nil
 }
 
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks) error {
 	mux := http.NewServeMux()
 
 	const maxTraceBytes = 1 << 20
@@ -123,7 +125,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))
 
-	httpapi.RegisterAPI(mux)
+	httpapi.RegisterAPI(ctx, mux, checks)
 
 	address := net.JoinHostPort(cfg.Server.API, strconv.Itoa(int(cfg.Port)))
 
@@ -138,7 +140,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		}
 	}
 
-	return serveAll(ctx, log, endpoints)
+	return serveAll(ctx, log, endpoints, checks)
 }
 
 func startLink(ctx context.Context, log *slog.Logger) (func(), error) {
@@ -155,4 +157,30 @@ func startLink(ctx context.Context, log *slog.Logger) (func(), error) {
 	log.InfoContext(ctx, "worker link listening", "address", address)
 
 	return stop, nil
+}
+
+func serviceChecks(
+	cfg config.Addresses,
+	srv temporalService,
+	database postgres.Store,
+	bus nats.Bus,
+) httpapi.Checks {
+	checks := httpapi.Checks{}
+	if cfg.TemporalAddress != "" {
+		checks["temporal"] = func(ctx context.Context) bool {
+			_, err := srv.conn.CheckHealth(ctx, nil)
+
+			return err == nil
+		}
+	}
+
+	if cfg.PostgresURL != "" {
+		checks["postgresql"] = database.Connected
+	}
+
+	if cfg.NATSURL != "" {
+		checks["nats"] = bus.Connected
+	}
+
+	return checks
 }
