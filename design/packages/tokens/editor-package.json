@@ -1,0 +1,14 @@
+{
+  "name": "afakt-theme",
+  "displayName": "afakt",
+  "publisher": "tbhb-dev",
+  "version": "1.0.0",
+  "engines": { "vscode": "^1.151.0" },
+  "categories": ["Themes"],
+  "contributes": {
+    "themes": [
+      { "label": "afakt Light", "uiTheme": "vs", "path": "./light.json" },
+      { "label": "afakt Dark", "uiTheme": "vs-dark", "path": "./dark.json" }
+    ]
+  }
+}

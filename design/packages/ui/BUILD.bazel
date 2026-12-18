@@ -27,6 +27,7 @@ design_project(
         "//design/packages/ui/AccountControl",
         "//design/packages/ui/AlarmBadge",
         "//design/packages/ui/AlarmCounts",
+        "//design/packages/ui/AlarmJournal",
         "//design/packages/ui/AlarmSummary",
         "//design/packages/ui/AlertDialog",
         "//design/packages/ui/AppShell",
@@ -97,6 +98,7 @@ design_project(
         "//design/packages/ui/Toolbar",
         "//design/packages/ui/Tooltip",
         "//design/packages/ui/Utilities",
+        "//design/packages/ui/WithheldAlarms",
         "//design/packages/ui/line-overview",
     ],
 )
