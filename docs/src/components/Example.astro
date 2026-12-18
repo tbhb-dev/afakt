@@ -6,6 +6,8 @@
 // Design CSS applies only inside the frame.
 // Import Expressive Code directly: Starlight's component index also loads its Markdown parser.
 import { Code } from "astro-expressive-code/components"
+// The package entry loads the shared base styles, such as .row.
+import "@afakt/ui"
 
 interface Props {
   // The example file's text, imported with ?raw.

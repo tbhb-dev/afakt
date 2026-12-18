@@ -20,10 +20,12 @@ const SECTION = "/contributing/design/"
 
 const trim = (href: string) => href.replace(/\/$/, "")
 
-// A group is a component when it holds a Guidelines page and only tab pages.
+// A group is a component when it holds a Guidelines page and only tab pages
+// of the design section.
 function tabsOf(entries: Entry[]): Map<string, Link> | undefined {
   const links = entries.filter((e): e is Link => e.type === "link")
-  if (links.length !== entries.length) return
+  if (!links.length || links.length !== entries.length) return
+  if (!links.every((e) => e.href.startsWith(SECTION))) return
   const base = links.map((e) => trim(e.href)).sort((a, b) => a.length - b.length)[0]
   const found = new Map<string, Link>()
   for (const link of links) {
@@ -52,11 +54,12 @@ function collapse(entries: Entry[], path: string, out: { tabs?: Tab[] }): Entry[
   })
 }
 
+// Every page shows the design section in its sidebar, so every page collapses
+// the component groups. Only the section's own pages get tabs.
 export const onRequest = defineRouteMiddleware((context) => {
   const path = trim(context.url.pathname)
-  if (!(path + "/").startsWith(SECTION)) return
   const { starlightRoute: route } = context.locals as { starlightRoute: StarlightRouteData & { tabs?: Tab[] } }
   const out: { tabs?: Tab[] } = {}
   route.sidebar = collapse(route.sidebar, path, out)
-  if (out.tabs) route.tabs = out.tabs
+  if (out.tabs && (path + "/").startsWith(SECTION)) route.tabs = out.tabs
 })
