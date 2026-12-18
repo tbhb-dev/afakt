@@ -1,0 +1,35 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// A live design system example followed by the source that renders it.
+// Design CSS applies only inside the frame.
+// Import Expressive Code directly: Starlight's component index also loads its Markdown parser.
+import { Code } from "astro-expressive-code/components"
+
+interface Props {
+  // The example file's text, imported with ?raw.
+  source: string
+}
+
+// Show the import a consumer writes, not the package-relative one.
+const code = Astro.props.source
+  .replace(/^(\/\/ (SPDX-License-Identifier|Copyright).*\n)+\n?/, "")
+  .replace(/from '\.\/[\w-]+'/g, "from '@afakt/ui'")
+---
+<figure class="afakt-example not-content">
+  <slot />
+</figure>
+<Code code={code} lang="tsx" />
+
+<style>
+  .afakt-example {
+    margin-block: var(--afakt-space-24) 0;
+    padding: var(--afakt-space-24);
+    border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+    border-radius: var(--afakt-shape-panel-corner);
+    background: var(--afakt-color-surface-canvas);
+    color: var(--afakt-color-fg-default);
+    overflow: auto;
+  }
+</style>
