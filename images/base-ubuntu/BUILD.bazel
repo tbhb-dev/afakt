@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_push")
+
+repo_files()
+
+genrule(
+    name = "labels",
+    outs = ["labels.txt"],
+    cmd = """echo org.opencontainers.image.source=https://github.com/tbhb-dev/afakt >$@
+    awk '/^STABLE_GIT_COMMIT / {print "org.opencontainers.image.revision=" $$2}' bazel-out/stable-status.txt >>$@""",
+    stamp = 1,
+)
+
+[
+    oci_image(
+        name = arch,
+        base = "@ubuntu_linux_" + arch,
+        labels = ":labels",
+    )
+    for arch in [
+        "amd64",
+        "arm64_v8",
+    ]
+]
+
+oci_image_index(
+    name = "index",
+    images = [
+        ":amd64",
+        ":arm64_v8",
+    ],
+)
+
+oci_push(
+    name = "push",
+    image = ":index",
+    repository = "ghcr.io/tbhb-dev/afakt-base-ubuntu",
+)
