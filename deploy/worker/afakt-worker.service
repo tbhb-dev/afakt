@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+[Unit]
+Description=Afakt worker
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+ExecStart=%h/.local/bin/afakt worker
+EnvironmentFile=%h/.config/afakt/worker.env
+Restart=on-failure
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=afakt-worker
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+StateDirectory=afakt
+RuntimeDirectory=afakt
+
+[Install]
+WantedBy=default.target
