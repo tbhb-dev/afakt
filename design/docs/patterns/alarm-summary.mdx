@@ -1,3 +1,4 @@
+import * as Counts from '../../packages/ui/AlarmCounts/AlarmCounts.stories.tsx'
 import { Meta, Canvas } from '@storybook/addon-docs/blocks'
 import * as Stories from '../../packages/ui/AlarmSummary/AlarmSummary.stories.tsx'
 
@@ -19,6 +20,10 @@ Sort by priority, then by age within each priority.
 
 <Canvas of={Stories.AlarmList} />
 
+Compare counts by area in the strip or sidebar.
+
+<Canvas of={Counts.ByArea} meta={Counts} />
+
 ## Components used
 
-[Alarm badge](./?path=/docs/components-alarm-badge--docs) · [Data table](./?path=/docs/components-data-table--docs)
+[Alarm badge](./?path=/docs/components-alarm-badge--docs) · [Alarm summary](./?path=/docs/components-alarm-summary--docs) · [Alarm counts](./?path=/docs/components-alarm-counts--docs)

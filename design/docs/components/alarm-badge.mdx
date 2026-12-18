@@ -24,7 +24,9 @@ Lead with priority and follow with the cause.
 
 ## States
 
-Distinguish the condition from its handling.
+Set active and acknowledged independently. Keep the text steady. The exclamation mark blinks only when recognition is pending and motion is allowed. Handling pauses the cue.
+
+<Canvas of={Stories.Returned} meta={Stories} />
 
 Follow the [common contract](./?path=/docs/components-overview--docs#common-contract).
 
@@ -57,6 +59,8 @@ Show ▲ P1 High, ◆ P2 Medium or ● P3 Low before the cause. Keep the number 
 <Canvas of={Stories.Focus} meta={Stories} />
 
 ## Props
+
+Pass `priority` (1, 2 or 3), `count` and `cause`. The badge defaults to `active` true and `acknowledged` false. Set `handling` to Shelved, Suppressed by design, Out of service or Disabled. Use `ruleDetails` for the actor and reason. Existing callers can supply a custom `mode` label and mark it `shelved`.
 
 <ArgTypes of={UI.AlarmBadge} />
 
