@@ -1,0 +1,41 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/AlarmSummary/AlarmSummary.stories.tsx'
+
+<Meta title="Components/Alarm summary" />
+
+# Alarm summary
+
+## Purpose
+
+Review current conditions and returns awaiting acknowledgement.
+
+## Example
+
+<Canvas of={Stories.AlarmList} meta={Stories} />
+
+## When to use
+
+Choose the next response across several alarms.
+
+## Anatomy
+
+Read priority, tag, description, next action, active duration, type and state.
+
+## States
+
+Supply one row per tag. Freeze active seconds on return. The caption counts all rows and pending acknowledgements.
+
+## Props
+
+Each entry in `alarms` supplies `tag`, `description`, `action`, `type`, `priority` (1, 2 or 3), `active`, `acknowledged` and `activeSeconds`.
+
+<ArgTypes of={UI.AlarmSummary} />
+
+## Keyboard and speech
+
+Focus the region and use the arrow keys to scroll. Row headers identify the alarm.
+
+## Phone
+
+Scroll horizontally to read every column.

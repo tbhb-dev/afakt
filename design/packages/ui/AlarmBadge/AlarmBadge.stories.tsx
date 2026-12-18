@@ -42,7 +42,10 @@ function badge(priority: 1 | 2 | 3, mode?: React.ReactNode, shelved = false) {
   )
 }
 export const Acknowledged = () => (
-  <AlarmBadge priority={1} count="1 host" cause="Restore registry access · Acknowledged" />
+  <AlarmBadge priority={1} count="1 host" cause="Restore registry access" acknowledged />
+)
+export const Returned = () => (
+  <AlarmBadge priority={2} count="1 host" cause="Registry reachable" active={false} />
 )
 export const High = () => badge(1)
 export const Medium = () => badge(2)
@@ -59,7 +62,7 @@ export const LongText = () => (
 )
 export const Empty = () => (
   <Example page="Active alarms">
-    <AlarmBadge priority={3} count="0 hosts" cause="Standby capacity restored" ruleDetails={ruleDetails} mode="Out of service" />
+    <AlarmBadge priority={3} count="0 hosts" cause="Standby capacity restored" ruleDetails={ruleDetails} handling="Out of service" />
   </Example>
 )
 
