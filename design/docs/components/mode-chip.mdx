@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/ModeChip/ModeChip.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Mode chip
+
+## Purpose
+
+Identify who controls the next step.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Show the current mode beside an agent or run.
+
+## Anatomy
+
+Pair a fixed mode label with the service value.
+
+## States
+
+Automatic lets the agent advance. Held pauses progress. Manual gives the operator control.
+
+## Props
+
+<ArgTypes of={UI.ModeChip} />
+
+## Keyboard and speech
+
+Read the mode as text. Use a separate control to change it.
+
+## Phone
+
+Wrap the chip below the record name.

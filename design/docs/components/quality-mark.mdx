@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/QualityMark/QualityMark.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Quality mark
+
+## Purpose
+
+Show how much an operator can rely on a value.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Mark a reading when its source qualifies it. Leave current, complete readings unmarked.
+
+## Anatomy
+
+Place the mark after the value and unit. Include the sample time for stale readings.
+
+## States
+
+Stale means the reading is too old. Unknown means no reading exists. Partial covers missing samples. Estimated identifies a calculation.
+
+## Props
+
+<ArgTypes of={UI.QualityMark} />
+
+## Keyboard and speech
+
+Read the qualification with the value. The mark takes no focus.
+
+## Phone
+
+Keep the mark in the same row as the reading and allow wrapping.
