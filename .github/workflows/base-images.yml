@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+name: Publish workload bases
+on:
+  push:
+    branches: [main]
+    paths:
+      - images/base-alpine/**
+      - images/base-ubuntu/**
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [base-alpine, base-ubuntu]
+    concurrency:
+      group: publish-${{ matrix.image }}
+    env:
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if git diff --quiet "$BEFORE" HEAD -- "images/$IMAGE"; then
+            exit 0
+          else
+            test "$?" = 1
+          fi
+          .github/release/version.sh >> "$GITHUB_OUTPUT"
+      - if: steps.select.outputs.image
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - if: steps.select.outputs.image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.select.outputs.image }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          bazel run "//images/$IMAGE:push" -- --tag "$VERSION" --tag latest
+          python3 .github/release/prune_bases.py "$IMAGE"

@@ -345,3 +345,6 @@ oci.pull(
     ],
 )
 use_repo(oci, "distroless", "distroless_linux_amd64", "distroless_linux_arm64_v8")
+
+include("//images/base-alpine:base.MODULE.bazel")
+include("//images/base-ubuntu:base.MODULE.bazel")
