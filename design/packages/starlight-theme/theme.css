@@ -151,12 +151,10 @@
   color: var(--afakt-docs-nav-item-current-fg);
 }
 
-/* Starlight displays the search label and shortcut from 50rem up. */
+/* token-check: allow Matches Starlight's 50rem breakpoint for showing the search label. */
 @media (width < 50rem) {
   .search-sr-only {
     position: absolute;
-    width: 1px;
-    height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
