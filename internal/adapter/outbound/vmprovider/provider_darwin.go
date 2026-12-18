@@ -156,7 +156,8 @@ func liveSupervisor(dir string) (bool, error) {
 	}
 
 	// The owner lock proves no running guest still uses this base.
-	if err := os.RemoveAll(filepath.Join(dir, bootDir)); err != nil {
+	err = os.RemoveAll(filepath.Join(dir, bootDir))
+	if err != nil {
 		return false, errors.Join(err)
 	}
 
@@ -331,7 +332,8 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	case err != nil:
 		return errors.Join(err)
 	default:
-		if err := p.spawn(ctx, handle, lock, data); err != nil {
+		err = p.spawn(ctx, handle, lock, data)
+		if err != nil {
 			return err
 		}
 		// The waiter shares the inherited lock until it removes boot assets.
@@ -376,7 +378,8 @@ func (handle *guest) adopt(dir string, spec []byte) error {
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data []byte) error {
 	dir := handle.dir
 
-	if err := os.RemoveAll(filepath.Join(dir, bootDir)); err != nil {
+	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	if err != nil {
 		return errors.Join(err)
 	}
 
@@ -389,7 +392,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 
-	err := os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
+	err = os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
 	if err != nil {
 		return errors.Join(err)
 	}
