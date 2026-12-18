@@ -25,12 +25,12 @@ function palette(mode) {
   return result
 }
 
-function flatten(group, prefix = '', values = {}) {
+function flatten(group, mode, prefix = '', values = {}) {
   for (const [key, item] of Object.entries(group)) {
-    if (key.startsWith('$')) continue
-    const name = prefix + key
-    if ('$value' in item) values[name] = item.$value
-    else flatten(item, name + '.', values)
+    if (key.startsWith('$') && key !== '$root') continue
+    const name = key === '$root' ? prefix.slice(0, -1) : prefix + key
+    if ('$value' in item) values[name] = mode === 'light' ? item.$light ?? item.$value : item.$value
+    else flatten(item, mode, name + '.', values)
   }
   return values
 }
@@ -39,7 +39,7 @@ const reference = /^\{([\w.-]+)\}$/
 const styles = []
 const resolved = {}
 function block(mode) {
-  const values = { ...flatten(base), ...flatten({ palette: palette(mode), role }), ...flatten(semantic) }
+  const values = { ...flatten(base, mode), ...flatten({ palette: palette(mode), role }, mode), ...flatten(semantic, mode) }
   function resolve(name, stack = []) {
     assert(name in values, 'Missing ' + name)
     assert(!stack.includes(name), 'Circular alias ' + name)
@@ -71,7 +71,7 @@ function block(mode) {
       output = css(fontWeight) + ' ' + css(fontSize) + '/' + css(lineHeight) + ' ' + css(fontFamily)
       if (mode === 'light') styles.push('.' + property(name).slice(2) + ' { font: var(' + property(name) + '); letter-spacing: ' + css(letterSpacing) + '; }')
     }
-    if (name.startsWith('layout.breakpoint.')) {
+    if (name.startsWith('layout.breakpoint.') || name.startsWith('docs.breakpoint.')) {
       const width = resolve(name)
       if (mode === 'light') styles.push('@custom-media ' + property(name) + ' (min-width: ' + width + ');')
       output = width
@@ -87,6 +87,7 @@ function block(mode) {
 }
 const light = block('light')
 const dark = block('dark')
+fs.writeFileSync('values.json', JSON.stringify(resolved, null, 2) + '\n')
 fs.writeFileSync('values.mjs', 'export const { light, dark } = ' + JSON.stringify(resolved, null, 2) + '\n')
 fs.writeFileSync('tokens.css', ':root, [data-mode="light"]' + light +
   '@media (prefers-color-scheme: dark) {\n:root:not([data-mode="light"])' + dark +
