@@ -1,0 +1,41 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/WithheldAlarms/WithheldAlarms.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Withheld alarms
+
+## Purpose
+
+Review alarms withheld from announcements.
+
+## Example
+
+<Canvas of={Stories.ByHandling} meta={Stories} />
+
+## When to use
+
+Check the reason for a quiet alarm before restoring it.
+
+## Anatomy
+
+Each list gives the tag, priority, actor or rule, reason and start time. Shelves include expiry and time left.
+
+## States
+
+Provide ISO timestamps. At expiry the list drops the shelf and calls onExpire with its tag for policy evaluation.
+
+## Props
+
+Each entry in `alarms` supplies `tag`, `priority`, `actor`, `reason`, `since` and `handling` (Shelved, Suppressed by design or Out of service). Shelved entries also require `until`. Supply `onExpire(tag)` to recheck the condition.
+
+<ArgTypes of={UI.WithheldAlarms} />
+
+## Keyboard and speech
+
+Tab to Sort by and choose Time or Priority with the arrow keys.
+
+## Phone
+
+Read the expiry below the reason.
