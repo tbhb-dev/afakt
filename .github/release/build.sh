@@ -4,20 +4,16 @@
 set -euo pipefail
 
 version=${1:?release version}
-for platform in linux_amd64 linux_arm64 windows_amd64 darwin_arm64; do
-  flags=(--stamp --embed_label="$version")
-  targets=(//cmd/afakt //cmd/afakt-workload)
-  case "$platform" in
-  linux_arm64) targets+=(//cmd/afakt-guest-init) ;;
-  linux_amd64) targets+=(//cmd/afakt-guest-init:guest_amd64) ;;
-  esac
+
+build_targets() {
+  local platform=$1
+  shift
+  local flags=(--config=ci --remote_download_outputs=toplevel --stamp --embed_label="$version")
   if [[ $platform != darwin_arm64 ]]; then
     flags+=(--platforms="@rules_go//go/toolchain:$platform")
   fi
-  # Darwin mixes pure Go and cgo. Build each target alone so .bazel-bin
-  # points to its own configuration.
-  for target in "${targets[@]}"; do
-    bazel build "${flags[@]}" "$target"
+  bazel build "${flags[@]}" "$@"
+  for target in "$@"; do
     label=${target##*/}
     name=${label%:*}
     binary=${label##*:}
@@ -33,4 +29,22 @@ for platform in linux_amd64 linux_arm64 windows_amd64 darwin_arm64; do
       [[ $actual == "$version" ]]
     fi
   done
-done
+}
+
+# Group targets only when they share the same .bazel-bin configuration.
+# The guest pins its own architecture and Darwin mixes pure Go and cgo.
+case "$(uname -s)" in
+Linux)
+  commands=(//cmd/afakt //cmd/afakt-workload)
+  build_targets linux_amd64 "${commands[@]}"
+  build_targets linux_amd64 //cmd/afakt-guest-init:guest_amd64
+  build_targets linux_arm64 "${commands[@]}"
+  build_targets linux_arm64 //cmd/afakt-guest-init
+  build_targets windows_amd64 "${commands[@]}"
+  ;;
+Darwin)
+  build_targets darwin_arm64 //cmd/afakt
+  build_targets darwin_arm64 //cmd/afakt-workload
+  ;;
+*) exit 1 ;;
+esac
