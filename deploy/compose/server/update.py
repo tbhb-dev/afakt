@@ -17,7 +17,10 @@ IMAGE = "ghcr.io/tbhb-dev/afakt-server:"
 TAG = re.compile(r"v(\d+)\.(\d+)\.0-dev\.(\d+)\+[a-f0-9]{7,40}", re.ASCII)
 ENV = Path(".env")
 PIN = Path("pin")
-SIGNERS = Path("allowed_signers").absolute()
+SIGNERS = Path("allowed_signers")
+FAILED = Path("failed-tag")
+ROLLBACK = Path("rollback-image")
+REGISTRY_TAG = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}")
 
 
 def run(*args: str, timeout: int = 45) -> str:
@@ -27,33 +30,33 @@ def run(*args: str, timeout: int = 45) -> str:
     ).stdout.strip()
 
 
-def desired() -> str:
+def desired() -> tuple[str, str]:
     if PIN.is_symlink() or PIN.exists():
         tag = PIN.read_text().strip()
         if not TAG.fullmatch(tag):
             msg = "Invalid dev tag in pin"
             raise ValueError(msg)
-        return tag
+        return tag, "pin"
 
     refs = run("git", "ls-remote", "--refs", "--tags", REMOTE)
     versions = {}
     for ref in refs.splitlines():
         tag = ref.split("refs/tags/")[-1]
-        if match := TAG.fullmatch(tag):
-            versions[tuple(map(int, match.groups()))] = tag
-    return versions[max(versions)]
+        if TAG.fullmatch(tag):
+            versions[version(tag)] = tag
+    return versions[max(versions)], "auto"
 
 
 def verify(tag: str) -> None:
     with TemporaryDirectory() as repo:
         run("git", "init", "--bare", repo)
-        git = ("git", "-C", repo)
+        git = ("git", "--git-dir", repo)
         ref = f"refs/tags/{tag}"
         run(*git, "fetch", "--depth=1", "--no-tags", REMOTE, ref)
         run(
             *git,
             "-c",
-            f"gpg.ssh.allowedSignersFile={SIGNERS}",
+            f"gpg.ssh.allowedSignersFile={SIGNERS.absolute()}",
             "verify-tag",
             "FETCH_HEAD",
         )
@@ -80,13 +83,46 @@ def start(version: str) -> None:
     )
 
 
+def blocked(tag: str, source: str) -> bool:
+    if not FAILED.exists():
+        return False
+    mode, failed = FAILED.read_text().strip().split()
+    if mode == source == "pin" and tag == failed:
+        return True
+    if mode == source == "auto" and version(tag) <= version(failed):
+        return True
+    FAILED.unlink()
+    return False
+
+
+def version(tag: str) -> tuple[int, ...]:
+    match = TAG.fullmatch(tag)
+    if not match:
+        msg = "Invalid dev tag in update state"
+        raise ValueError(msg)
+    return tuple(map(int, match.groups()))
+
+
+def rotate_images(previous: str, target: str, directory: Path) -> None:
+    # Retire only a rollback tag recorded by this installation.
+    try:
+        expired = ROLLBACK.read_text().strip() if ROLLBACK.exists() else ""
+        staged = directory / ROLLBACK
+        staged.write_text(previous + "\n")
+        staged.replace(ROLLBACK)
+        if expired not in {previous, target} and REGISTRY_TAG.fullmatch(expired):
+            run("docker", "image", "rm", IMAGE + expired)
+    except UPDATE_ERRORS:
+        LOG.exception("Could not rotate local server images")
+
+
 def update() -> None:
-    tag = desired()
+    tag, source = desired()
     target = tag.replace("+", "_")
     config = ENV.read_text()
     line = re.compile(r"^AFAKT_VERSION=(.*)$", re.MULTILINE)
     [previous] = line.findall(config)
-    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}", previous):
+    if not REGISTRY_TAG.fullmatch(previous):
         msg = "Expected one unquoted registry tag in .env"
         raise ValueError(msg)
     container = run("docker", "compose", "ps", "-q", "server")
@@ -100,7 +136,7 @@ def update() -> None:
     if status != f"{IMAGE}{previous} healthy":
         msg = "Expected healthy server matching .env"
         raise RuntimeError(msg)
-    if target == previous:
+    if blocked(tag, source) or target == previous:
         return
 
     # Refuse to replace a container whose rollback image is missing or retagged.
@@ -118,13 +154,19 @@ def update() -> None:
         staged = Path(directory) / ".env"
         staged.write_text(line.sub(f"AFAKT_VERSION={target}", config))
         staged.chmod(0o600)
+        marker = Path(directory) / FAILED
+        marker.write_text(f"{source} {tag}\n")
         try:
             start(target)
             staged.replace(ENV)
         except UPDATE_ERRORS:
             LOG.exception("Update failed, restoring %s", previous)
-            start(previous)
+            try:
+                start(previous)
+            finally:
+                marker.replace(FAILED)
             raise
+        rotate_images(previous, target, Path(directory))
 
 
 if __name__ == "__main__":

@@ -40,9 +40,18 @@ registry pruning if the release still needs to be pulled.
 Compose replaces the container during an update. Expect a short
 interruption. If startup or saving the version fails, the updater
 starts the previous image from local storage and waits for health.
+It records the failed tag and pin status in `failed-tag`. Automatic
+updates wait for a newer dev version. Changing, adding or removing a
+pin lets the updater try the selected release. To retry the same
+release manually, remove `failed-tag` after fixing the problem.
 If recovery fails or a run is interrupted, inspect the journal and
 restore the healthy version recorded in `.env` with
 `docker compose up -d --pull never --wait server` in the install directory.
+
+After a successful update, the updater keeps the previous server
+image for rollback and records its tag in `rollback-image`. It removes
+the older rollback tag unless the server still needs it. Check the
+journal for cleanup errors. They leave the healthy server running.
 
 ## Verify
 

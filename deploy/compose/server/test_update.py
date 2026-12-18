@@ -67,8 +67,10 @@ def test_failure(
     failure: str,
 ) -> None:
     run = update.run
+    update.ROLLBACK.write_text("older")
 
     def fail(*args: str, **kwargs: int) -> str:
+        assert "rm" not in args
         result = run(*args, **kwargs)
         if failure in args and os.environ["AFAKT_VERSION"] == NEW:
             raise subprocess.CalledProcessError(1, args)
@@ -79,17 +81,56 @@ def test_failure(
         update.update()
     assert starts == ([NEW, OLD] if failure == "up" else [])
     assert OLD in update.ENV.read_text()
+    assert update.ROLLBACK.read_text() == "older"
+    if failure == "up":
+        update.update()
+        assert starts == [NEW, OLD]
+        update.PIN.write_text(OLD.replace("_", "+"))
+        update.update()
+        assert not update.FAILED.exists()
+    else:
+        assert not update.FAILED.exists()
 
 
-def test_reject_wrong_signed_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    def command(*args: str) -> str:
-        if "cat-file" in args:
-            return "tag v0.1.0-dev.8+1234567\n\nmessage"
-        return ""
+@pytest.fixture
+def signed_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    git = update.run
+    git("git", "config", "--global", "safe.bareRepository", "explicit")
+    git(
+        "git", "config", "--global", f"url.{tmp_path.as_uri()}.insteadOf", update.REMOTE
+    )
+    git("git", "init")
+    git("git", "config", "user.name", "Test")
+    git("git", "config", "user.email", "test@example.org")
+    git("git", "config", "gpg.format", "ssh")
+    git("git", "commit", "--allow-empty", "-m", "release")
+    for key in ("trusted", "unknown"):
+        git("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key)
+    update.SIGNERS.write_text("release " + (tmp_path / "trusted.pub").read_text())
+    return NEW.replace("_", "+")
 
-    monkeypatch.setattr(update, "run", command)
+
+@pytest.mark.parametrize("key", ["trusted", "unknown", "unsigned"])
+def test_verify(signed_repo: str, key: str) -> None:
+    if key == "unsigned":
+        update.run("git", "tag", "-a", signed_repo, "-m", "release")
+    else:
+        update.run("git", "tag", "-u", f"./{key}", signed_repo, "-m", "release")
+    if key == "trusted":
+        update.verify(signed_repo)
+    else:
+        with pytest.raises(subprocess.CalledProcessError, match="verify-tag"):
+            update.verify(signed_repo)
+
+
+def test_reject_wrong_signed_name(signed_repo: str) -> None:
+    update.run("git", "tag", "-u", "./trusted", "other", "-m", "release")
+    update.run("git", "update-ref", f"refs/tags/{signed_repo}", "refs/tags/other")
     with pytest.raises(ValueError, match="Signed tag name"):
-        update.verify(NEW.replace("_", "+"))
+        update.verify(signed_repo)
 
 
 def test_missing_rollback(starts: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -104,3 +145,52 @@ def test_missing_rollback(starts: list[str], monkeypatch: pytest.MonkeyPatch) ->
     with pytest.raises(subprocess.CalledProcessError):
         update.update()
     assert starts == []
+
+
+@pytest.mark.parametrize("failed", ["11", "12"])
+def test_skip_failed_or_older(starts: list[str], failed: str) -> None:
+    update.FAILED.write_text(f"auto v0.1.0-dev.{failed}+abcdef1")
+    update.update()
+    assert starts == []
+
+
+def test_newer_release(starts: list[str]) -> None:
+    update.FAILED.write_text("auto v0.1.0-dev.10+abcdef1")
+    update.update()
+    assert starts == [NEW]
+    assert not update.FAILED.exists()
+
+
+def test_change_failed_pin(starts: list[str]) -> None:
+    tag = NEW.replace("_", "+")
+    update.FAILED.write_text(f"pin {tag}")
+    update.PIN.write_text(tag)
+    update.update()
+    assert starts == []
+    update.PIN.write_text("v0.1.0-dev.8+1234567")
+    update.update()
+    assert starts == ["v0.1.0-dev.8_1234567"]
+
+
+@pytest.mark.parametrize("expired", ["older", "in-use", OLD, NEW])
+def test_rotate_images(
+    starts: list[str], monkeypatch: pytest.MonkeyPatch, expired: str
+) -> None:
+    update.ROLLBACK.write_text(expired)
+    removed = []
+    run = update.run
+
+    def command(*args: str, **kwargs: int) -> str:
+        if "rm" in args:
+            assert NEW in update.ENV.read_text()
+            removed.append(args)
+            if expired == "in-use":
+                raise subprocess.CalledProcessError(1, args)
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(update, "run", command)
+    update.update()
+    assert starts == [NEW]
+    assert update.ROLLBACK.read_text().strip() == OLD
+    expected = [("docker", "image", "rm", update.IMAGE + expired)]
+    assert removed == (expected if expired not in {OLD, NEW} else [])

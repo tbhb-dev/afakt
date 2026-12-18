@@ -10,3 +10,7 @@ WorkingDirectory=/etc/afakt/server
 ExecStart=/usr/bin/python3 -I update.py
 Environment=GIT_TERMINAL_PROMPT=0
 UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/afakt/server
