@@ -33,6 +33,7 @@ go_binary(
     goos = "linux",
     pure = "on",
     visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
 linked_test(
@@ -47,4 +48,5 @@ go_binary(
     goos = "linux",
     pure = "on",
     visibility = ["//images/vm-base:__pkg__"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
