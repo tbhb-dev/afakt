@@ -55,6 +55,6 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Go standard](go.md)
-- [Go boundaries standard](go-boundaries.md)
+- [Go standard](go/index.md)
+- [Go boundaries standard](go/boundaries.md)
 - [Repository instructions](../../../../../../AGENTS.md)

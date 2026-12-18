@@ -29,7 +29,7 @@ Stable rule IDs (`go-layout-NNN`) let reviews, build briefs, and checks cite the
 ## Scope
 
 This standard applies to every afakt Go module and to each new or changed Go program.
-The [Go boundaries standard](go-boundaries.md) sets the layers and import edges inside a module and the [Go standard](go.md) sets size caps, so this page links to them. New module paths apply to new modules, and existing modules keep their published paths.
+The [Go boundaries standard](boundaries.md) sets the layers and import edges inside a module and the [Go standard](index.md) sets size caps, so this page links to them. New module paths apply to new modules, and existing modules keep their published paths.
 
 ## Rules
 
@@ -40,7 +40,7 @@ The [Go boundaries standard](go-boundaries.md) sets the layers and import edges 
 | `go-layout-003` | `must` | Put `README.md` and `OWNERS` at the root of each module. | Readers can find what the module does and who owns it. | Pull request review |
 | `go-layout-004` | `must` | Put each program in `cmd/<name>/main.go` with `package main`, where `<name>` is the binary name. | A fixed location lets tooling and readers find every entry point. | Pull request review |
 | `go-layout-005` | `must` | Limit `main.go` to the package doc comment `// Command <name> ...`, a signal-aware context, an invocation built from `os.Args`, the standard streams, and environment variables, one call into `internal/cli`, and `os.Exit` with the result. | A thin entry point leaves flag parsing, policy, and I/O to packages that tests can call without a process. | `go_arch_lint_test` (a command's `mayDependOn` list names only `internal/cli`) and Pull request review |
-| `go-layout-006` | `must` | Put every other package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](go-boundaries.md). | `internal/` stops other modules from importing a package that has no stable API. | `go_arch_lint_test` |
+| `go-layout-006` | `must` | Put every other package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.md). | `internal/` stops other modules from importing a package that has no stable API. | `go_arch_lint_test` |
 | `go-layout-007` | `must` | Give each package a doc comment that states what it does. | Readers and generated documentation can tell what a package is for. | Pull request review |
 | `go-layout-008` | `must` | Declare a Bazel target for each Go package and its tests. | Package targets limit how much Bazel rebuilds. | Pull request review |
 | `go-layout-009` | `must` | Put a test in `<file>_test.go` beside the code it tests, and put fixtures in `testdata/` beside the test. | Keeping a test and its fixtures beside the code they cover makes them easy to find, and the Go tool ignores `testdata/` when it builds packages. | Pull request review |
@@ -48,7 +48,7 @@ The [Go boundaries standard](go-boundaries.md) sets the layers and import edges 
 
 ## How it's checked
 
-`go_arch_lint_test` checks the package placement and the import edges that the [Go boundaries standard](go-boundaries.md) defines.
+`go_arch_lint_test` checks the package placement and the import edges that the [Go boundaries standard](boundaries.md) defines.
 Reviewers check the rules that cite pull request review against the changed files.
 
 ## Exceptions
@@ -57,7 +57,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [Go boundaries standard](go-boundaries.md)
-- [Go standard](go.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Standard for writing standards](../standards.md)
+- [Go boundaries standard](boundaries.md)
+- [Go standard](index.md)
+- [Repository instructions](../../../../../../../AGENTS.md)

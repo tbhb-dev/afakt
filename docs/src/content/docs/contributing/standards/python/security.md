@@ -18,8 +18,8 @@ Stable rule IDs (`python-security-NNN`) let reviews and build briefs cite the sa
 
 ## Scope
 
-This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](security.md) sets the rules that apply to every language.
-The [Python standard](python.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../security.md) sets the rules that apply to every language.
+The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 
@@ -46,6 +46,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Python standard](python.md)
-- [Security standard](security.md)
-- [Go security standard](go-security.md)
+- [Python standard](index.md)
+- [Security standard](../security.md)
+- [Go security standard](../go/security.md)

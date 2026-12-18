@@ -53,7 +53,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [Go standard](go.md)
-- [Go boundaries standard](go-boundaries.md)
-- [Go testing standard](go-testing.md)
+- [Standard for writing standards](../standards.md)
+- [Go standard](index.md)
+- [Go boundaries standard](boundaries.md)
+- [Go testing standard](testing.md)

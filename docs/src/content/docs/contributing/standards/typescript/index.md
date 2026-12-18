@@ -3,6 +3,8 @@ type: Standard
 id: typescript
 practice: software-development
 title: TypeScript standard
+sidebar:
+  label: Overview
 description: Strictly typed, linted, formatted, and reproducible TypeScript projects.
 status: active
 owner: tools
@@ -22,9 +24,9 @@ Stable rule IDs (`typescript-NNN`) let reviews, build briefs, and checks cite th
 
 This standard applies to any TypeScript or web project in this repository. New projects follow it from their first change, and existing projects come into line as their handwritten TypeScript changes.
 Generated files, such as rendered client types or `wrangler types` output, follow their generator, and a freshness check covers them instead.
-Companion pages cover the rest. See the [layout and build standard](typescript-layout.md) for project files and toolchains, and the [boundaries standard](typescript-boundaries.md) for imports.
+Companion pages cover the rest. See the [layout and build standard](layout.md) for project files and toolchains, and the [boundaries standard](boundaries.md) for imports.
 
-This page has no command-line tool rules. First-party repositories write command-line tools in Go under the [Go command-line tool standard](go-cli.md), and TypeScript's Node code is build and test tooling for a web or Worker project.
+This page has no command-line tool rules. First-party repositories write command-line tools in Go under the [Go command-line tool standard](../go/cli.md), and TypeScript's Node code is build and test tooling for a web or Worker project.
 
 ## Rules
 
@@ -59,14 +61,14 @@ Otherwise this standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [TypeScript layout and build](typescript-layout.md)
-- [TypeScript testing](typescript-testing.md)
-- [TypeScript boundaries](typescript-boundaries.md)
-- [TypeScript security](typescript-security.md)
-- [TypeScript observability](typescript-observability.md)
-- [TypeScript performance](typescript-performance.md)
-- [TypeScript service](typescript-service.md)
-- [Web standard](web.md)
-- [Naming standard](naming.md)
-- [Errors and exit codes for command-line tools](errors-and-exit-codes.md)
+- [Standard for writing standards](../standards.md)
+- [TypeScript layout and build](layout.md)
+- [TypeScript testing](testing.md)
+- [TypeScript boundaries](boundaries.md)
+- [TypeScript security](security.md)
+- [TypeScript observability](observability.md)
+- [TypeScript performance](performance.md)
+- [TypeScript service](service.md)
+- [Web standard](../web.md)
+- [Naming standard](../naming.md)
+- [Errors and exit codes for command-line tools](../errors-and-exit-codes.md)

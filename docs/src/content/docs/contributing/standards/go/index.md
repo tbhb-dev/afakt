@@ -3,6 +3,8 @@ type: Standard
 id: go
 practice: software-development
 title: Go standard
+sidebar:
+  label: Overview
 description: Small, typed, formatted Go modules, packages, functions, and pull requests with no ambient process state.
 status: active
 owner: tools
@@ -61,6 +63,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [Go boundaries standard](go-boundaries.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Standard for writing standards](../standards.md)
+- [Go boundaries standard](boundaries.md)
+- [Repository instructions](../../../../../../../AGENTS.md)

@@ -19,7 +19,7 @@ Stable rule IDs (`python-boundaries-NNN`) let reviews and build briefs cite the 
 ## Scope
 
 This standard covers the imports between modules of an afakt Python project that runs `import-linter`.
-The [Python standard](python.md) sets the language version, typing, and lint rules that these rules build on.
+The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 
@@ -45,6 +45,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Python standard](python.md)
-- [Python testing standard](python-testing.md)
-- [Go boundaries standard](go-boundaries.md)
+- [Python standard](index.md)
+- [Python testing standard](testing.md)
+- [Go boundaries standard](../go/boundaries.md)
