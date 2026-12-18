@@ -19,6 +19,11 @@ try {
   const page = await browser.newPage({ colorScheme: "light" })
   const base = server.resolvedUrls.local[0]
   await page.goto(new URL("contributing/architecture/01-introduction-and-goals/", base).href)
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 720 })
+    const search = page.locator("site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
+    assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
+  }
   const select = page.locator("starlight-theme-select select").first()
   const start = await page.evaluate(() => performance.timeOrigin)
   await page.addScriptTag({ content: axe.source })

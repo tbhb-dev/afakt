@@ -44,8 +44,13 @@ const sync = `(() => {
   document.addEventListener("DOMContentLoaded", () => {
     // Include Starlight’s platform-specific shortcut in the visible label’s accessible name.
     const button = document.querySelector("site-search button[data-open-modal]")
-    button?.removeAttribute("aria-label")
-    button?.querySelector("span[aria-hidden]")?.removeAttribute("aria-hidden")
+    const label = button?.querySelector("span[aria-hidden]")
+    if (!label) return
+    for (const part of button.querySelectorAll(":scope > .sl-hidden")) {
+      part.classList.replace("sl-hidden", "search-sr-only")
+    }
+    label.removeAttribute("aria-hidden")
+    button.removeAttribute("aria-label")
   })
   const root = document.documentElement
   const colors = ${JSON.stringify({ light: light["docs.page.bg"], dark: dark["docs.page.bg"] })}
