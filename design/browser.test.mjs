@@ -78,8 +78,14 @@ async function checkLiveRows(page) {
     assert.deepEqual(await count.boundingBox(), position)
     await checkPinning(grid, row)
     await press('Shift+Tab')
-    // Once focus leaves, Run 42 sorts into the offscreen group with two alarms.
-    await row.waitFor({ state: 'detached' })
+    // Run 422 becomes the first one-alarm row when Run 42 moves to two alarms.
+    const next = grid.locator('[role="row"][data-key="Run 422"]')
+    assert.equal((await next.boundingBox()).y, position.y)
+
+    // React Aria can retain Run 42 for focus. Its unselected neighbor should unmount.
+    await grid.evaluate(element => { element.scrollTop = element.scrollHeight })
+    await next.waitFor({ state: 'detached' })
+    await checkVirtualRows(grid)
   }
   await page.setViewportSize(viewport)
 }
