@@ -23,6 +23,10 @@ export default {
           { label: "Standards", items: [{ autogenerate: { directory: "contributing/standards" } }] },
         ],
       },
+      {
+        label: "Reference",
+        items: [{ label: "Policies", items: [{ autogenerate: { directory: "reference/policies" } }] }],
+      },
     ],
     plugins: [frontmatter, links(parse), diagrams, theme, lightbox],
   })],
