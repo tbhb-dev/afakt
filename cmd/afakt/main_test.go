@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,9 +21,12 @@ import (
 	"go.tbhb.dev/afakt/internal/bootstrap/cli"
 	"go.tbhb.dev/afakt/internal/bootstrap/server"
 	"go.tbhb.dev/afakt/internal/bootstrap/worker"
+	"go.tbhb.dev/afakt/internal/config"
 )
 
 const serverService = "server"
+
+func services() []string { return []string{serverService, "worker"} }
 
 type serviceLog struct {
 	Service   string `json:"service"`
@@ -109,7 +113,7 @@ func checkEndpoint(ctx context.Context, t *testing.T, endpoint, want string) {
 func TestServices(t *testing.T) {
 	t.Parallel()
 
-	for _, service := range []string{serverService, "worker"} {
+	for _, service := range services() {
 		t.Run(service, func(t *testing.T) {
 			t.Parallel()
 
@@ -267,5 +271,94 @@ func TestServerStartRefusesWildcard(t *testing.T) {
 	)
 	if code != 1 || !strings.HasPrefix(stderr.String(), "error: unauthenticated-bind:") {
 		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+}
+
+func TestServiceAddresses(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	const file = `temporal_address="file"
+temporal_namespace="file"
+postgres_url="postgres://file"
+nats_url="nats://file"`
+
+	err := os.WriteFile(path, []byte(file), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	env := map[string]string{"AFAKT_CONFIG": path}
+	lookup := func(key string) (string, bool) {
+		value, ok := env[key]
+
+		return value, ok
+	}
+
+	var got config.Addresses
+
+	run := func(ctx context.Context, _ *slog.Logger, cfg config.Config) error {
+		got = cfg.Addresses
+
+		return ctx.Err()
+	}
+	check := func(source string, args ...string) {
+		t.Helper()
+
+		for _, service := range services() {
+			argv := append([]string{service}, args...)
+
+			code := cli.Run(t.Context(), argv, io.Discard, io.Discard, lookup, run, run)
+			if code != 0 || got.TemporalAddress != source || got.TemporalNamespace != source ||
+				got.PostgresURL != "postgres://"+source || got.NATSURL != "nats://"+source {
+				t.Fatalf("%s %s exit %d got %+v", service, source, code, got)
+			}
+		}
+	}
+
+	check("file")
+
+	env["AFAKT_TEMPORAL_ADDRESS"] = "environment"
+	env["AFAKT_TEMPORAL_NAMESPACE"] = "environment"
+	env["AFAKT_POSTGRES_URL"] = "postgres://environment"
+	env["AFAKT_NATS_URL"] = "nats://environment"
+
+	check("environment")
+	check("flag", "--temporal-address=flag", "--temporal-namespace=flag",
+		"--postgres-url=postgres://flag", "--nats-url=nats://flag")
+}
+
+func TestServiceHelpAndCredentials(t *testing.T) {
+	t.Parallel()
+
+	empty := func(string) (string, bool) { return "", false }
+
+	for _, service := range services() {
+		var out strings.Builder
+
+		code := cli.Run(t.Context(), []string{service, "--help"}, io.Discard, &out, empty, nil, nil)
+
+		for _, name := range []string{"temporal-address", "temporal-namespace", "postgres-url", "nats-url"} {
+			env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+			if code != 0 || !strings.Contains(out.String(), "--"+name+" ("+env+")") {
+				t.Fatalf("%s: %s", service, out.String())
+			}
+		}
+
+		for arg, hint := range map[string]string{
+			"--postgres-url=postgres://user:hidden@db":       "AFAKT_POSTGRES_PASSWORD_FILE",
+			"--postgres-url=postgres://db?%70assword=hidden": "AFAKT_POSTGRES_PASSWORD_FILE",
+			"--nats-url=nats://hidden@bus":                   "AFAKT_NATS_CREDS_FILE",
+			"--nats-url=nats://user:hidden@bus":              "AFAKT_NATS_CREDS_FILE",
+		} {
+			out.Reset()
+
+			code = cli.Run(t.Context(), []string{service, arg}, io.Discard, &out, empty, nil, nil)
+			if code != 2 || !strings.Contains(out.String(), hint) ||
+				strings.Contains(out.String(), "hidden") {
+				t.Fatalf("%s: %s", service, out.String())
+			}
+		}
 	}
 }
