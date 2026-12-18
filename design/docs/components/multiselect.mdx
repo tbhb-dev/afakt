@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/Multiselect/Multiselect.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Multiselect
+
+## Purpose
+
+Select multiple values from a fixed list.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Filter runs by one or more loops.
+
+## Anatomy
+
+Place the filter label before the list and give each option a distinct name.
+
+## States
+
+Readers can select any number of options or clear the selection.
+
+## Props
+
+<ArgTypes of={UI.Multiselect} />
+
+## Keyboard and speech
+
+The browser announces selected options. Use Shift with arrow keys for a range where supported.
+
+## Phone
+
+Use the device picker and keep the filter name visible.
