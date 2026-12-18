@@ -16,6 +16,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
+        "//internal/adapter/outbound/nats",
+        "//internal/adapter/outbound/store/postgres",
         "//internal/config",
         "//internal/support/muxconn",
         "//internal/workflow/activities",

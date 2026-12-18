@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,17 +21,25 @@ import (
 
 // Config holds the server settings, port and its origin. Zero requests a free port.
 type Config struct {
+	Addresses
+
 	Port   uint16
 	Source string
 	Server Server
+
+	PostgresPasswordFile, NATSCredsFile string
 }
 
-var errCommittedServer = errors.New("committed config cannot set server listeners")
+var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 var errArguments = errors.New("unexpected positional arguments")
 
 func defaults(defaultPort uint16) Config {
 	return Config{
+		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
+		PostgresPasswordFile: "",
+		NATSCredsFile:        "",
+
 		Port:   defaultPort,
 		Source: "default",
 		Server: Server{
@@ -43,7 +52,7 @@ func defaults(defaultPort uint16) Config {
 	}
 }
 
-// Load resolves the port from defaults, TOML files, environment and explicit flags.
+// Load resolves service settings from defaults, TOML files, environment and explicit flags.
 func Load(
 	args []string,
 	lookup func(string) (string, bool),
@@ -55,6 +64,9 @@ func Load(
 	port := flags.String("port", "", "service port (0 chooses a free port)")
 
 	skip := flags.Bool("no-user-config", false, "skip system and user config")
+
+	cfg := defaults(defaultPort)
+	resolve := cfg.addressFlags(flags, lookup)
 
 	err := flags.Parse(args)
 	if err != nil {
@@ -78,8 +90,6 @@ func Load(
 		*skip = parsed
 	}
 
-	cfg := defaults(defaultPort)
-
 	err = cfg.files(lookup, *skip)
 	if err != nil {
 		return Config{}, err
@@ -101,7 +111,65 @@ func Load(
 		cfg.Port, cfg.Source = uint16(n), source
 	}
 
-	return cfg, nil
+	return resolve()
+}
+
+func (c *Config) addressFlags(
+	flags *flag.FlagSet,
+	lookup func(string) (string, bool),
+) func() (Config, error) {
+	settings := []struct {
+		name, env string
+		dest      *string
+	}{
+		{"temporal-address", "AFAKT_TEMPORAL_ADDRESS", &c.TemporalAddress},
+		{"temporal-namespace", "AFAKT_TEMPORAL_NAMESPACE", &c.TemporalNamespace},
+		{"postgres-url", "AFAKT_POSTGRES_URL", &c.PostgresURL},
+		{"nats-url", "AFAKT_NATS_URL", &c.NATSURL},
+	}
+
+	var invalid error
+
+	values := make(map[string]string)
+
+	for _, setting := range settings {
+		flags.Func(
+			setting.name,
+			"--"+setting.name+" ("+setting.env+")",
+			func(value string) error {
+				// Returning an error to flag would echo the credential.
+				switch {
+				case setting.name == "postgres-url" && value != "":
+					invalid = errors.Join(invalid, checkPostgresURL(value))
+				case setting.name == "nats-url" && strings.ContainsAny(value, "@?#"):
+					invalid = errNATS
+				}
+
+				values[setting.name] = value
+
+				return nil
+			},
+		)
+	}
+
+	return func() (Config, error) {
+		for _, setting := range settings {
+			if value, ok := values[setting.name]; ok {
+				*setting.dest = value
+			} else if value, ok := lookup(setting.env); ok {
+				*setting.dest = value
+			}
+		}
+
+		c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
+		c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDS_FILE")
+
+		if invalid != nil {
+			return Config{}, invalid
+		}
+
+		return *c, nil
+	}
 }
 
 func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
@@ -135,11 +203,14 @@ func (c *Config) read(path string, required, committed bool) error {
 	}
 
 	var file struct {
+		*Addresses
+
 		Server *Server `toml:"server"`
 		Port   *uint16 `toml:"port"`
 	}
 
 	if !committed {
+		file.Addresses = &c.Addresses
 		file.Server = &c.Server
 	}
 
@@ -150,7 +221,7 @@ func (c *Config) read(path string, required, committed bool) error {
 		return fmt.Errorf("%s (expected port = 0..65535): %w", path, err)
 	}
 
-	if committed && file.Server != nil {
+	if committed && (file.Server != nil || file.Addresses != nil) {
 		return fmt.Errorf("%s: %w", path, errCommittedServer)
 	}
 
@@ -188,6 +259,43 @@ func (c *Config) host(lookup func(string) (string, bool)) error {
 		err := c.read(filepath.Join(user, "afakt", "config.toml"), false, false)
 		if err != nil {
 			return err
+		}
+	}
+
+	return nil
+}
+
+// Addresses selects external services. Empty addresses preserve local startup.
+type Addresses struct {
+	TemporalAddress   string `toml:"temporal_address"`
+	TemporalNamespace string `toml:"temporal_namespace"`
+	PostgresURL       string `toml:"postgres_url"`
+	NATSURL           string `toml:"nats_url"`
+}
+
+var (
+	errPostgres = errors.New("--postgres-url rejects passwords, use AFAKT_POSTGRES_PASSWORD_FILE")
+	errNATS     = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDS_FILE")
+)
+
+func checkPostgresURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") ||
+		parsed.Opaque != "" {
+		return errPostgres
+	}
+
+	_, password := parsed.User.Password()
+
+	query, err := url.ParseQuery(parsed.RawQuery)
+	if password || err != nil {
+		return errPostgres
+	}
+
+	for key := range query {
+		switch strings.ToLower(key) {
+		case "password", "passfile", "sslpassword", "sslkey", "service", "servicefile":
+			return errPostgres
 		}
 	}
 

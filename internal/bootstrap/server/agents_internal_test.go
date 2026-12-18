@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -71,12 +72,16 @@ func TestAgents(t *testing.T) {
 
 	defer func() { _ = store.Close() }()
 
-	srv := startTemporal()
-	defer srv.Stop()
+	var addresses config.Addresses
+
+	srv, err := startTemporal(ctx, addresses)
+	requireOK(t, err)
+
+	defer srv.stop()
 
 	guest := new(guestFixture)
-	registerAgents(
-		srv,
+	stop, err := registerAgents(
+		srv.conn,
 		&activities.Agents{
 			Store:      store,
 			VMProvider: vmprovidertest.NewProcessVMProvider(),
@@ -85,6 +90,10 @@ func TestAgents(t *testing.T) {
 		},
 	)
 
+	requireOK(t, err)
+
+	defer stop()
+
 	var profile llm.CredentialProfile
 
 	profile, err = store.SaveProfile(ctx, profile)
@@ -92,7 +101,7 @@ func TestAgents(t *testing.T) {
 
 	runs := fixture{
 		store:   store,
-		api:     AgentClient{Temporal: srv.GetDefaultClient()},
+		api:     AgentClient{Temporal: srv.conn},
 		account: profile.ID,
 	}
 	runs.cancel(ctx, t, guest)

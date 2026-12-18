@@ -144,7 +144,7 @@ deps:
     canUse: [temporal_sdk]
   boot_worker:
     mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_cow,
-                  out_netstack, out_git, out_oci,
+                  out_netstack, out_git, out_oci, out_postgres, out_nats,
                   s_telemetry, s_process, s_muxconn]
     canUse: [temporal_sdk]
   boot_cli:

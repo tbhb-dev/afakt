@@ -39,7 +39,12 @@ func (l listenerLog) Handle(_ context.Context, record slog.Record) error {
 }
 
 func listenerConfig(host, socket string) config.Config {
+	var addresses config.Addresses
+
 	return config.Config{
+		Addresses:            addresses,
+		PostgresPasswordFile: "", NATSCredsFile: "",
+
 		Port: 0, Source: "test",
 		Server: config.Server{
 			API: host, Socket: socket, Gateway: "", Preview: "",

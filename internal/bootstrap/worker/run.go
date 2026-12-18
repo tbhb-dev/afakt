@@ -15,6 +15,8 @@ import (
 	temporallog "go.temporal.io/sdk/log"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/support/muxconn"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
@@ -30,11 +32,31 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		defer func() { _ = session.Close() }()
 	}
 
-	if address := os.Getenv("AFAKT_TEMPORAL_ADDRESS"); address != "" {
+	if cfg.PostgresURL != "" {
+		store, err := postgres.Connect(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile)
+		if err != nil {
+			return fmt.Errorf("worker: %w", err)
+		}
+		defer func() { _ = store.Close() }()
+	}
+
+	if cfg.NATSURL != "" {
+		bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile)
+		if err != nil {
+			return fmt.Errorf("worker: %w", err)
+		}
+		defer bus.Stop()
+	}
+
+	return serve(ctx, log, cfg)
+}
+
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	if address := cfg.TemporalAddress; address != "" {
 		var opts client.Options
 
 		opts.HostPort = address
-		opts.Namespace = os.Getenv("AFAKT_TEMPORAL_NAMESPACE")
+		opts.Namespace = cfg.TemporalNamespace
 		opts.Logger = temporallog.NewStructuredLogger(log)
 
 		conn, err := client.DialContext(ctx, opts)

@@ -11,23 +11,28 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
-func registerAgents(srv *temporalserver.Server, agents *activities.Agents) {
+func registerAgents(conn client.Client, agents *activities.Agents) (func(), error) {
 	var opts worker.Options
 
 	const heartbeat = 10 * time.Second
 
 	opts.MaxHeartbeatThrottleInterval = heartbeat
-	srv.NewWorkerWithOptions(workflow.AgentQueue, func(registry worker.Registry) {
-		registry.RegisterWorkflow(workflow.AgentDispatcher)
-		registry.RegisterWorkflow(workflow.AgentLauncher)
-		registry.RegisterWorkflow(workflow.WorkloadRelease)
-		registry.RegisterActivity(agents)
-	}, opts)
+	registry := worker.New(conn, workflow.AgentQueue, opts)
+	registry.RegisterWorkflow(workflow.AgentDispatcher)
+	registry.RegisterWorkflow(workflow.AgentLauncher)
+	registry.RegisterWorkflow(workflow.WorkloadRelease)
+	registry.RegisterActivity(agents)
+
+	err := registry.Start()
+	if err != nil {
+		return nil, fmt.Errorf("start agent worker: %w", err)
+	}
+
+	return registry.Stop, nil
 }
 
 // AgentClient starts and cancels workflows for the API without holding guest handles.

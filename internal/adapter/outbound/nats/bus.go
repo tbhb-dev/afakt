@@ -59,7 +59,10 @@ func Start() (Bus, error) {
 // Stop closes the connection and shuts down the broker.
 func (b Bus) Stop() {
 	b.conn.Close()
-	b.srv.Shutdown()
+
+	if b.srv != nil {
+		b.srv.Shutdown()
+	}
 }
 
 // Publish queues a message for delivery to the subject.
@@ -81,3 +84,24 @@ func (b Bus) Subscribe(subject string, receive func([]byte)) error {
 
 	return nil
 }
+
+// Connect uses the embedded broker when no external URL is supplied.
+func Connect(address, credsFile string) (Bus, error) {
+	if address == "" {
+		return Start()
+	}
+
+	var opts []nats.Option
+	if credsFile != "" {
+		opts = append(opts, nats.UserCredentials(credsFile))
+	}
+
+	conn, err := nats.Connect(address, opts...)
+	if err != nil {
+		return Bus{}, errConnect
+	}
+
+	return Bus{srv: nil, conn: conn}, nil
+}
+
+var errConnect = errors.New("cannot connect to NATS, check URL and AFAKT_NATS_CREDS_FILE")

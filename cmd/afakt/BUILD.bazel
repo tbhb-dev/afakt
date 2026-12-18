@@ -28,6 +28,7 @@ go_test(
         "//internal/bootstrap/cli",
         "//internal/bootstrap/server",
         "//internal/bootstrap/worker",
+        "//internal/config",
     ],
 )
 
