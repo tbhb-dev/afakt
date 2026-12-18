@@ -7,7 +7,6 @@ package vmprovider
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -55,11 +56,13 @@ func (plan *boot) stageImages(ctx context.Context, script string) error {
 		return errors.Join(err)
 	}
 
-	if err := os.Mkdir(dir, privateDir); err != nil {
+	err = os.Mkdir(dir, privateDir)
+	if err != nil {
 		return errors.Join(err)
 	}
 
-	if err := plan.fetchImages(ctx, dir, script); err != nil {
+	err = plan.fetchImages(ctx, dir, script)
+	if err != nil {
 		return err
 	}
 
@@ -79,7 +82,8 @@ func (plan *boot) fetchImages(parent context.Context, dir, script string) error 
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", script,
 		"images", plan.Assets, runtime.GOARCH, plan.Spec.ImageRef)
 	// Kill registry clients too, including children holding the output pipe.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = new(syscall.SysProcAttr)
+	cmd.SysProcAttr.Setpgid = true
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.Dir = dir
 	cmd.Stderr = os.Stderr

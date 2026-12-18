@@ -3,7 +3,7 @@
 
 //go:build darwin || linux
 
-package vmprovider
+package vmprovider //nolint:testpackage // Exercise the private supervisor launch record.
 
 import (
 	"context"
@@ -17,24 +17,35 @@ import (
 func TestManagedFetchRetry(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	plan := boot{Managed: true}
-	if err := plan.stageImages(t.Context(), "exit 1"); err == nil {
+	var plan boot
+
+	plan.Managed = true
+
+	// With no registry client available the embedded pull must fail.
+	t.Setenv("PATH", t.TempDir())
+
+	err := plan.stageImages(t.Context(), imagesScript)
+	if err == nil {
 		t.Fatal("failed fetch accepted")
 	}
 
-	if _, err := os.Stat("managed"); !errors.Is(err, os.ErrNotExist) {
+	_, err = os.Stat("managed")
+	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("failed fetch left marker: %v", err)
 	}
 
-	if err := os.RemoveAll(bootDir); err != nil {
+	err = os.RemoveAll(bootDir)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := plan.stageImages(t.Context(), "echo resolved"); err != nil {
+	err = plan.stageImages(t.Context(), "echo resolved")
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := os.Stat("managed"); err != nil {
+	_, err = os.Stat("managed")
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -45,10 +56,14 @@ func TestFetchDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 
-	plan := boot{Managed: true}
+	var plan boot
+
+	plan.Managed = true
+
 	start := time.Now()
 
-	if err := plan.stageImages(ctx, "sleep 10 & wait"); err == nil || ctx.Err() == nil {
+	err := plan.stageImages(ctx, "sleep 10 & wait")
+	if err == nil || ctx.Err() == nil {
 		t.Fatalf("expected fetch timeout, got %v", err)
 	}
 
