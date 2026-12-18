@@ -63,7 +63,7 @@ test('component and pattern sections follow their layouts', () => {
 test('standard components have source, stories and a page in their section', () => {
   const sections = {
     'Actions': ['Link'],
-    'Inputs': ['TextField', 'TextArea', 'NumberInput'],
+    'Inputs': ['TextField', 'TextArea', 'NumberInput', 'Combobox', 'Multiselect', 'DateAndTimeRange'],
   }
   const index = read('docs/components/README.mdx')
   const exported = new Set(components('packages/ui/index.ts'))
