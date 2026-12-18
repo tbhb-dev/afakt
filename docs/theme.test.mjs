@@ -19,6 +19,11 @@ try {
   const page = await browser.newPage({ colorScheme: "light" })
   const base = server.resolvedUrls.local[0]
   await page.goto(new URL("contributing/architecture/01-introduction-and-goals/", base).href)
+  // Sidebar groups start collapsed, except the ones that hold the current page.
+  const groups = await page.locator("#starlight__sidebar details").evaluateAll(all =>
+    all.map(d => ({ open: d.open, current: !!d.querySelector('[aria-current="page"]') })))
+  assert.ok(groups.length > 2, "Sidebar has groups")
+  assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 720 })
     const search = page.locator("site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })

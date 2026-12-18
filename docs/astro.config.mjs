@@ -18,9 +18,10 @@ export default {
     sidebar: [
       {
         label: "Contributing",
+        collapsed: true,
         items: [
-          { label: "Architecture", items: [{ autogenerate: { directory: "contributing/architecture" } }] },
-          { label: "Standards", items: [{ autogenerate: { directory: "contributing/standards" } }] },
+          { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "contributing/architecture", collapsed: true } }] },
+          { label: "Standards", collapsed: true, items: [{ autogenerate: { directory: "contributing/standards", collapsed: true } }] },
         ],
       },
     ],
