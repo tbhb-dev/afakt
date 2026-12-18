@@ -1,0 +1,20 @@
+.afakt-code-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--afakt-space-8);
+  padding: var(--afakt-space-12);
+  background: var(--afakt-color-surface-level-1);
+}
+
+.afakt-code-block > .reticle {
+  justify-self: end;
+}
+
+.afakt-code-block pre {
+  overflow: auto;
+  margin: 0;
+}
+
+.afakt-code-block code {
+  font: var(--afakt-text-code-small);
+}

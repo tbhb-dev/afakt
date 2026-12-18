@@ -1,0 +1,39 @@
+import * as UI from '@afakt/ui'
+import { Meta, Canvas, ArgTypes } from '@storybook/addon-docs/blocks'
+import * as Stories from '../../packages/ui/CodeBlock/CodeBlock.stories.tsx'
+
+<Meta of={Stories} name="Docs" />
+
+# Code block
+
+## Purpose
+
+Read and copy a complete snippet.
+
+## Example
+
+<Canvas of={Stories.Default} />
+
+## When to use
+
+Show a command or configuration that someone can reuse. Use inline code for a single name.
+
+## Anatomy
+
+Place Copy above the source so it stays visible when a line scrolls.
+
+## States
+
+Show plain text until the language loads. Copy reports success or failure.
+
+## Props
+
+<ArgTypes of={UI.CodeBlock} />
+
+## Keyboard and speech
+
+Tab to Copy and press Enter. The button announces the result. Focus the code to scroll with the arrow keys.
+
+## Phone
+
+Scroll long lines within the block to preserve indentation.

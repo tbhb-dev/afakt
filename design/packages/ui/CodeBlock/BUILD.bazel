@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "CodeBlock",
+    srcs = [
+        "CodeBlock.tsx",
+        "index.ts",
+    ],
+    assets = ["CodeBlock.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design/packages/tokens",
+        "//design/packages/ui:node_modules/react",
+        "//design/packages/ui:node_modules/shiki",
+        "//design/packages/ui/Button",
+        "//design/packages/ui/DiffSyntax",
+    ],
+)
+
+design_project(
+    name = "CodeBlock_tests",
+    testonly = True,
+    srcs = [
+        "CodeBlock.stories.tsx",
+        "CodeBlock.test.tsx",
+    ],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":CodeBlock",
+        "//design:node_modules/@testing-library/react",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/vitest",
+        "//design/packages/tokens",
+        "//design/packages/ui:node_modules/react",
+    ],
+)

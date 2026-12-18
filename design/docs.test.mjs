@@ -63,6 +63,7 @@ test('component and pattern sections follow their layouts', () => {
 test('standard components have source, stories and a page in their section', () => {
   const sections = {
     'Actions': ['Link'],
+    'Code and logs': ['CodeBlock', 'InlineCode', 'Kbd'],
     'Inputs': ['TextField', 'TextArea', 'NumberInput', 'Combobox', 'Multiselect', 'DateAndTimeRange'],
   }
   const index = read('docs/components/README.mdx')

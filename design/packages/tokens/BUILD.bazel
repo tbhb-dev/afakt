@@ -30,6 +30,8 @@ js_run_binary(
 design_project(
     name = "tokens",
     srcs = [
+        "extension/dark.json",  # keep
+        "extension/light.json",  # keep
         "index.ts",
         "space.ts",
         "tokens.json",
