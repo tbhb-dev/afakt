@@ -6,11 +6,18 @@ import { createHash } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { light, dark } from "@afakt/tokens/values"
 import sharp from "sharp"
 
 const binary = fileURLToPath(new URL("./d2", import.meta.url))
-// TODO(#88): include generated token overrides in both the render and the hash.
-const themes = { light: 0, dark: 200 }
+function overrides(values) {
+  const prefix = "docs.diagram."
+  const slots = Object.entries(values)
+    .filter(([name]) => name.startsWith(prefix))
+    .map(([name, color]) => name.slice(prefix.length).toUpperCase() + ": " + JSON.stringify(color))
+  return "\nvars: { d2-config: { theme-overrides: { " + slots.join("; ") + " } } }"
+}
+const themes = { light: overrides(light), dark: overrides(dark) }
 
 // D2 imports can spread a file (...@flow) or select a key (x: @flow.key).
 function imports(source, folder, files, dependencies) {
@@ -33,12 +40,12 @@ function render(source, folder, dir, version, dependencies, location) {
   const inputs = [...files].map(([file, text]) => [path.relative(folder, file), text])
   const hash = createHash("sha256").update(JSON.stringify([version, themes, source, inputs])).digest("hex")
   const images = []
-  for (const [mode, id] of Object.entries(themes)) {
+  for (const [mode, theme] of Object.entries(themes)) {
     const svg = path.join(dir, hash + "-" + mode + ".svg")
     const fallback = path.join(dir, hash + "-" + mode + ".png")
     if (!fs.existsSync(svg)) {
-      const result = spawnSync(binary, ["--theme", String(id), "-", "-"], {
-        cwd: folder, input: source, encoding: "utf8", maxBuffer: 32 * 1024 * 1024,
+      const result = spawnSync(binary, ["-", "-"], {
+        cwd: folder, input: source + theme, encoding: "utf8", maxBuffer: 32 * 1024 * 1024,
       })
       if (result.error) throw result.error
       if (result.status !== 0) {
