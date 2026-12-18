@@ -1,17 +1,17 @@
 /* Keep state cues stable across component variants and hover styles. */
 :is(button, input, textarea, select, a, [role], .rx-item, .rx-input, .rx-control):is(:disabled, [data-disabled], [aria-disabled='true']):not([role='group'], [role='radiogroup'], .rx-slider, label),
 .rx-slider[data-disabled] > span:first-child {
-  border: var(--afakt-border-width-rule) var(--afakt-border-style-disabled) var(--afakt-muted) !important;
+  border: var(--afakt-stroke-rule-width) dashed var(--afakt-color-fg-muted) !important;
   background: transparent !important;
-  color: var(--afakt-muted) !important;
+  color: var(--afakt-color-fg-muted) !important;
   -webkit-text-fill-color: currentColor;
-  opacity: var(--afakt-opacity-full);
+  opacity: var(--afakt-opacity-100);
   box-shadow: none !important;
   cursor: not-allowed;
 }
 :is(button, input, textarea, select, .rx-control, .rx-input, [role='button'], [role='switch'], [role='combobox']):is(:disabled, [data-disabled], [aria-disabled='true']):not(.rx-menubar .rx-item, .rx-navigation-menu .rx-item, .rx-checkbox, .rx-radio, [type='checkbox'], [type='radio'], [role='checkbox'], [role='radio']:not(.rx-toggle-group *), [role^='menuitem']),
 .rx-slider[data-disabled] > span:first-child {
-  background-image: var(--afakt-fill-disabled) !important;
+  background-image: var(--afakt-surface-disabled-pattern) !important;
 }
 .rx-slider[data-disabled] > span:first-child {
   height: var(--afakt-space-8);
@@ -20,11 +20,11 @@
   background: transparent;
 }
 .rx-radio:disabled::before {
-  border-style: var(--afakt-border-style-disabled);
+  border-style: dashed;
 }
 .rx-checkbox:disabled span::before {
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .rx-switch:disabled span {
-  background: var(--afakt-muted);
+  background: var(--afakt-color-fg-muted);
 }

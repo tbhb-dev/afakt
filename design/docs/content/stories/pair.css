@@ -1,7 +1,7 @@
 .copy-pair {
   padding: var(--afakt-space-16);
-  background: var(--afakt-grid-dots);
-  color: var(--afakt-text);
+  background: var(--afakt-surface-grid-pattern);
+  color: var(--afakt-color-fg-default);
 }
 .copy-pair h3 {
   margin: 0;
@@ -9,7 +9,7 @@
 }
 .copy-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--afakt-width-lane)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--afakt-layout-width-lane)), 1fr));
   gap: var(--afakt-space-12);
 }
 .copy-columns > div {
@@ -19,12 +19,12 @@
   align-content: start;
   gap: var(--afakt-space-12);
   padding: var(--afakt-space-16);
-  background: var(--afakt-panel);
-  border-top: var(--afakt-border-width-selection) solid var(--afakt-line);
-  clip-path: var(--afakt-clip-panel);
+  background: var(--afakt-color-surface-level-1);
+  border-top: var(--afakt-stroke-selection-width) solid var(--afakt-color-border-default);
+  clip-path: var(--afakt-shape-panel-clip);
 }
 .copy-columns > div:first-child {
-  border-color: var(--afakt-focus);
+  border-color: var(--afakt-color-border-focus);
 }
 .copy-pair pre {
   white-space: pre-wrap;

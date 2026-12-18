@@ -1,9 +1,9 @@
 import React from 'react'
 import './Charts.css'
 import * as P from '@observablehq/plot'
-export const ink = 'var(--afakt-text)',
-  neutral = 'var(--afakt-muted)',
-  referenceInk = 'var(--afakt-reference-ink, var(--afakt-watch))'
+export const ink = 'var(--afakt-color-fg-default)',
+  neutral = 'var(--afakt-color-fg-muted)',
+  referenceInk = 'var(--afakt-color-chart-reference-setpoint)'
 type Content = React.ReactNode
 export function Chart({
   title,

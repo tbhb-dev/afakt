@@ -16,5 +16,5 @@
 }
 .rx-accordion [role='region'] {
   padding: var(--afakt-space-8);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }

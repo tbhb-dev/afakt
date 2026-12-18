@@ -8,73 +8,27 @@ import * as ColorUseStories from './color-use.stories.tsx'
 
 # Color
 
-Keep routine work quiet. Use color to show where readers can act and what needs attention. Preserve every distinction in grayscale.
+Choose a [semantic token](./?path=/docs/foundation-tokens--docs) for the job. For example, `color.surface.canvas` uses `role.gray.1`, which selects slate 1 from the current Radix palette. Change the mode in the toolbar to check the same screen in light and dark.
 
 <Canvas of={Stories.Palette} />
 
-## Light and dark modes
-
-Use the same roles in both modes. Keep Watch neutral and give Decision a cyan tint. Use red for ▲ P1 High, amber for ◆ P2 Medium and plum for ● P3 Low. Reserve these three hues for alarms. Use a neutral label for a negative vote.
-
 ## Scales
+
+Slate carries structure and text. Cyan marks links, focus, selection and decisions. Reserve red, amber and plum for alarms. Keep syntax, terminal output, diffs and validation independent of alarm priority.
 
 <Canvas of={ColorActiveStories.Theme} meta={ColorActiveStories} />
 
-- Cool slate carries text, surfaces, links, and selection in a Knowledge article or an Intent conversation. Let spacing and headings separate messages.
-- Mark keyboard focus separately from selection. Keep the current stage neutral.
-
 <Canvas of={ColorScalesStories.Neutrals} meta={ColorScalesStories} />
-
-Use steps 1 and 2 for the app and subtle backgrounds, 3 through 5 for resting, hovered, and pressed components, 6 through 8 for separators and borders, 9 and 10 for solid fills and their hover states, and 11 and 12 for supporting and primary text. Choose stronger steps for essential outlines when the border steps lack contrast.
-
-Each scale has 12 steps in opaque and alpha variants for both sRGB and Display P3. Start with opaque sRGB. On wide gamut screens, use the same scale and step in P3 after checking contrast. Reserve alpha for overlays. Composite each step over every allowed background and test the result. Keep the opaque version if any pair fails.
-
-## Surfaces
-
-Use `afakt.canvas` for the page and `afakt.panel` for distinct regions such as the navigation area and the factory strip. Resting cards are flat. Use only a border to mark their edges. Pair `afakt.selected` with the [selection marks](#interaction) on selected rows and cards.
-
-For [overlapping layers](./?path=/docs/foundation-z-index--docs#layers-from-back-to-front), use `afakt.fill` over the canvas or a panel. Over `afakt.fill`, use `afakt.panel`. Draw a `afakt.edge` border with at least 3:1 contrast against both adjacent surfaces. Check every background the layer can cross.
 
 ## Contrast by role
 
-Check each foreground against its background in both modes. The table gives dark mode reference values for unchanged pairs.
+Check text and icons at 4.5:1 or higher and outlines at 3:1 or higher against every adjacent surface. Check [nested surfaces](./?path=/docs/foundation-surfaces--docs), pressed rows and selected rows in both modes. Use `color.highlight.fg` with `color.highlight.bg` for search matches and highlighted code lines.
 
 <Canvas of={ColorScalesStories.CompareNeutrals} meta={ColorScalesStories} />
 
-Under the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA, require 4.5∶1 for ordinary text and 3∶1 for large text and essential graphics. Use the high badge outline only as a stroke. The decorative divider fails both thresholds. Never rely on it to identify a control or group.
-
-The Accessible Perceptual Contrast Algorithm (APCA) gives a second check. Negative lightness contrast (`Lc`) means light ink on dark. Reserve the strongest contrast for sustained reading. Check weaker pairs at the actual type size and weight. Use primary text if a label becomes hard to read.
-
-| Job | Token | Dark step | Partner | WCAG | APCA `Lc` |
-|---|---|---|---|---:|---:|
-| Page | `afakt.canvas` | slate 1 | `afakt.text` | 16.25∶1 | -96 |
-| Reading pane or plot | `afakt.panel` | slate 2 | `afakt.text` | 15.15∶1 | -95 |
-| Control at rest | `afakt.fill` | slate 3 | `afakt.text` | 13.70∶1 | -94 |
-| Pointer over control | `afakt.hover` | slate 4 | `afakt.text` | 12.43∶1 | -93 |
-| Control held down | `afakt.pressed` | slate 5 | `afakt.text` | 11.26∶1 | -91 |
-| Decorative divider | `afakt.line` | slate 6 | `afakt.panel` | 1.54∶1 | 0 |
-| Required boundary | `afakt.edge` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
-| Body and causes | `afakt.text` | slate 12 | `afakt.pressed` | 11.26∶1 | -91 |
-| Supporting text | `afakt.muted` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
-| Underlined navigation | `afakt.link` | slate 12 | `afakt.pressed` | 11.26∶1 | -91 |
-| Focus brackets | `afakt.focus` | cyan 11 | `afakt.pressed` | 6.90∶1 | -62 |
-| Selected row | `afakt.selected` | slate 4 | `afakt.text` | 12.43∶1 | -93 |
-| Selection brackets and check | `afakt.selection-mark` | slate 12 | `afakt.selected` | 12.43∶1 | -93 |
-| Routine | `afakt.routine` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
-| Unknown | `afakt.unknown` | slate 12 | `afakt.pressed` | 11.26∶1 | -91 |
-| Ended | `afakt.ended` | slate 11 | `afakt.pressed` | 6.28∶1 | -56 |
-| High badge background | `afakt.alarm-fill` | red 3 | `afakt.alarm` | 7.75∶1 | -59 |
-| High badge outline | `afakt.alarm-edge` | red 10 | `afakt.pressed` | 3.92∶1 | -36 |
-| High priority | `afakt.alarm` | red 11 | `afakt.alarm-fill` | 7.75∶1 | -59 |
-| Medium priority | `afakt.alarm-medium` | amber 11 | `afakt.pressed` | 8.53∶1 | -74 |
-| Solid circle | `afakt.category-a` | slate 12 | `afakt.panel` | 15.15∶1 | -95 |
-| Dashed square | `afakt.category-b` | slate 11 | `afakt.panel` | 8.45∶1 | -60 |
-| Lower value | `afakt.sequence-low` | slate 11 | `afakt.panel` | 8.45∶1 | -60 |
-| Higher value | `afakt.sequence-high` | slate 12 | `afakt.panel` | 15.15∶1 | -95 |
-
 ## Interaction
 
-Underline links in prose. Mark selection with a check and the word Selected. Place [focus brackets](./?path=/docs/foundation-shapes--docs#states) outside the selection. Give the quiet primary button a bold label and a gray 12 outline. Use gray 12 for checked and hovered controls, sliders and progress. Mark invalid fields with an outline, an icon and explanatory text. Keep alarm hues out of validation, syntax highlighting and terminal output.
+A bold label and gray 12 outline identify the primary action. An armed action uses a gray 12 fill, inverse text and a hazard mark. Show invalid input with a neutral outline, an icon and a message that explains how to correct it.
 
 <Canvas of={ColorScalesStories.Accents} meta={ColorScalesStories} />
 
@@ -82,19 +36,10 @@ Underline links in prose. Mark selection with a check and the word Selected. Pla
 
 ## Who needs to act
 
-Follow [quiet routine work and priority without color](./?path=/docs/foundation-principles--docs#quiet-routine-work). Color never determines whether to page. Color only the symbol and short label. Keep the cause, count, and next action in primary text.
+Use the [alarm criteria](./?path=/docs/patterns-alarms--docs) before assigning priority. Pair P1 with red, P2 with amber and P3 with plum. Keep the number and symbol visible. Watch uses a neutral outline and an exclamation mark. Decision uses a cyan tint and names the choice.
 
 <Canvas of={ColorScalesStories.StatusReadyHues} meta={ColorScalesStories} />
 
-- Show → Routine for normal progress, including retries within limits. Show ? Unknown when evidence is missing and ✓ Ended when work stops. State the outcome separately.
-- Show neutral ! Watch for a condition to monitor and a cyan tint on ⇄ Decision for a choice someone must make. Follow [Alarms](./?path=/docs/patterns-alarms--docs) before escalating either state.
-- For an exhausted budget, a breached limit, or a measure outside its target band, show ! Watch with the exact comparison unless service policy assigns an alarm.
-- Use red for ▲ P1 High, amber for ◆ P2 Medium and plum for ● P3 Low. Give the consequence, time left and action beside the badge.
-
-Keep the number and word in speech. Hide duplicate symbols from screen readers. Check that the labels still distinguish all states in a terminal without color.
-
 ## Charts
 
-Use the plot contrast rules. For two categories, pair a solid line and circle with one name and a dashed line and square with the other. Leave a panel gap at crossings. Split more series into aligned plots.
-
-For ordered values, use two brightness steps from low to high. Label each value and show size by length or position. Use labeled bars for finer comparisons. Keep alarm marks separate from the series.
+Draw the setpoint with `color.chart.reference.setpoint` and `chart.reference.setpoint.dash`. Label the line and distinguish series by shape or dash as well as color.

@@ -10,7 +10,6 @@ design_project(
     srcs = [
         "RecordText.tsx",
         "index.ts",
-        "theme.ts",
     ],
     declaration = True,
     emit_declaration_only = True,
@@ -20,7 +19,7 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         "//design:node_modules/@types/react",
-        "//design:node_modules/react",
+        "//design/packages/ui:node_modules/react",
     ],
 )
 
@@ -38,7 +37,7 @@ design_project(
         ":RecordText",
         "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/react",
         "//design:node_modules/vitest",
+        "//design/packages/ui:node_modules/react",
     ],
 )

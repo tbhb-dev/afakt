@@ -1,12 +1,11 @@
 import React from 'react'
-import { useTheme } from '@afakt/ui'
 import { tokens } from '@afakt/tokens'
 import './typography.css'
 
 export default { title: 'Foundation/Typography/1 Specimen' }
 
 function Faces({ title, children }: React.PropsWithChildren<{ title: string }>) {
-  const faces = useTheme() === 'cockpit' ? ['IBM Plex Sans', 'IBM Plex Mono'] : ['Chivo', 'Chivo Mono']
+  const faces = ['IBM Plex Sans', 'IBM Plex Mono']
   return (
     <main className="spec type-sheet">
       <h1>{title}</h1>
@@ -38,36 +37,16 @@ export const CharacterSet = () => (
   </Faces>
 )
 
-const { $root: ink, ...families } = tokens.afakt.text
-const overrides: Record<string, Record<string, { family: { $value: string[] } }>> = tokens.$extensions['dev.tbhb.themes'].cockpit.afakt.text
-const roles = Object.entries(families).flatMap(([family, steps]) =>
-  Object.entries(steps).map(([step, style]) => ({
-    name: `afakt.text.${family}.${step}`, style, override: overrides[family][step],
-  })),
-)
-
 export function TypeScale() {
   return (
     <main className="spec type-sheet">
       <h1>Type scale</h1>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--afakt-space-16)' }}>
-        {['sci-fi', 'cockpit'].map(theme => <div key={theme} className={'scale-' + theme}>
-          <h2>{theme === 'cockpit' ? 'IBM Plex' : 'Chivo'}</h2>
-          {roles.map(({ name, style: base, override }) => {
-            const style = theme === 'cockpit' ? { ...base, ...override } : base
-            const size = style.size.$value.value * 16
-            return (
-              <div className="type-line" key={name}>
-                <small>{name}<br />
-                  {size}/{Math.round(size * style.leading.$value)} px · {style.weight.$value} ·
-                  {' '}{style.tracking.$value} · {style.family.$value[0]}
-                </small>
-                <span className={name.replaceAll('.', '-')}>Release 108 · Il1 O0 · 8,001.25</span>
-              </div>
-            )
-          })}
-        </div>)}
-      </div>
+      {Object.entries(tokens.semantic.text).map(([name, token]) => (
+        <div className="type-line" key={name}>
+          <small>{name}<br />{token.$description}</small>
+          <span className={'afakt-text-' + name}>Release 108 · Il1 O0 · 8,001.25</span>
+        </div>
+      ))}
     </main>
   )
 }
@@ -110,10 +89,10 @@ export const Legibility = () => (
 export const MatchingHeights = () => (
   <main className="spec type-sheet">
     <h1>Matching heights</h1>
-    {roles.map(({ name }) => (
+    {Object.keys(tokens.semantic.text).map((name) => (
       <div className="type-line" key={name}>
         <small>{name}</small>
-        <span className={name.replaceAll('.', '-')}>Hxgj 018 <code>Hxgj 018</code></span>
+        <span className={'afakt-text-' + name}>Hxgj 018 <code>Hxgj 018</code></span>
       </div>
     ))}
   </main>

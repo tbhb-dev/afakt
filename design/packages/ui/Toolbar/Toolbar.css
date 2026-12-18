@@ -7,7 +7,7 @@
   flex-direction: column;
 }
 .rx-toolbar [role='separator'] {
-  background: var(--afakt-edge);
-  width: var(--afakt-border-width-rule);
+  background: var(--afakt-color-border-control);
+  width: var(--afakt-stroke-rule-width);
   align-self: stretch;
 }

@@ -9,9 +9,9 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 .file-tree, .file-tree-demo section {
-  background: var(--afakt-panel);
-  color: var(--afakt-text);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  background: var(--afakt-color-surface-level-1);
+  color: var(--afakt-color-fg-default);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   padding: var(--afakt-space-8);
   overflow-wrap: anywhere;
   font: var(--afakt-text-body-medium);
@@ -19,7 +19,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 .file-tree {
   container-type: inline-size;
   overflow: auto;
-  max-height: var(--afakt-height-scroll-region);
+  max-height: var(--afakt-layout-height-scroll-region);
   overflow-anchor: none;
 }
 .file-tree [role=tree] { position: relative; }
@@ -32,22 +32,22 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   gap: var(--afakt-space-4);
   align-items: center;
   min-height: var(--afakt-space-32);
-  border-inline-start: var(--afakt-border-width-selection) solid transparent;
+  border-inline-start: var(--afakt-stroke-selection-width) solid transparent;
   padding: var(--afakt-space-4);
   font: var(--afakt-text-code-small);
   cursor: pointer;
 }
 .file-tree i {
-  background: var(--afakt-muted);
+  background: var(--afakt-color-fg-muted);
   width: var(--afakt-space-24);
   height: var(--afakt-space-24);
 }
-.file-tree [aria-expanded] i, .file-tree [aria-selected=true] i { background: var(--afakt-primary); }
-.file-tree [role=treeitem]:hover, .file-tree [aria-selected=true] { background: var(--afakt-selected); }
-.file-tree [aria-selected=true] { border-inline-start-color: var(--afakt-primary); }
+.file-tree [aria-expanded] i, .file-tree [aria-selected=true] i { background: var(--afakt-color-accent-fg); }
+.file-tree [role=treeitem]:hover, .file-tree [aria-selected=true] { background: var(--afakt-color-surface-selected); }
+.file-tree [aria-selected=true] { border-inline-start-color: var(--afakt-color-accent-fg); }
 .file-tree [role=treeitem]:focus-visible {
-  outline: var(--afakt-border-width-focus) solid var(--afakt-primary);
-  outline-offset: calc(-1 * var(--afakt-border-width-focus));
+  outline: var(--afakt-stroke-focus-width) solid var(--afakt-color-accent-fg);
+  outline-offset: var(--afakt-stroke-focus-inset-offset);
 }
 .file-tree small, .file-tree-demo h2 {
   display: flex;
@@ -55,17 +55,17 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   flex-wrap: wrap;
   gap: var(--afakt-space-4);
   font: var(--afakt-text-label-small);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }
 .file-tree b, .file-tree-demo h2 b {
   font: var(--afakt-text-code-small);
   font-variant-numeric: tabular-nums;
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   padding-inline: var(--afakt-space-4);
 }
 .file-tree b[data-zero=false], .file-tree-demo h2 b {
-  color: var(--afakt-text);
-  font-weight: var(--afakt-text-title-large-weight);
+  color: var(--afakt-color-fg-default);
+  font-weight: var(--afakt-font-weight-light);
 }
 @container (width < 32rem) {
   .file-tree [role=treeitem] { grid-template-columns: var(--afakt-space-12) var(--afakt-space-24) minmax(0, 1fr); }
@@ -73,11 +73,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 }
 .file-tree-demo {
   padding: var(--afakt-space-16);
-  max-width: var(--afakt-width-demo);
+  max-width: var(--afakt-layout-width-demo);
   margin-inline: auto;
-  background: var(--afakt-grid-dots);
+  background: var(--afakt-surface-grid-pattern);
 }
-.file-tree-demo[data-phone=true] { max-width: var(--afakt-width-phone); }
+.file-tree-demo[data-phone=true] { max-width: var(--afakt-layout-width-phone); }
 .file-tree-demo h2 { justify-content: space-between; }
 .file-tree-demo section { margin-top: var(--afakt-space-12); }
 .file-tree-demo code { display: block; font: var(--afakt-text-code-small); margin-bottom: var(--afakt-space-8); }

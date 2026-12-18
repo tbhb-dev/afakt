@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
+load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("//design:project.bzl", "design_project")
 
 package(default_visibility = [
@@ -89,3 +91,16 @@ design_project(
         "//design/packages/ui/line-overview",
     ],
 )
+
+exports_files(["package.json"])
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        "package.json",
+        ":ui",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+npm_link_all_packages(name = "node_modules")

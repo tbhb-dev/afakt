@@ -1,30 +1,7 @@
 import React from 'react'
 import { tokens } from '@afakt/tokens'
-import './color.css'
-import { useTheme } from '@afakt/ui'
 import { contrast } from './contrast'
-
-type Pair = { against: string; scale?: string; step?: number; ratio?: string; lc?: number }
-const roles: { name: string; label: string; pair: Pair }[] = []
-for (const [name, group] of Object.entries(tokens.afakt)) {
-  const token = '$root' in group ? group.$root : group
-  if ('$extensions' in token) {
-    roles.push({ name, label: token.$description, pair: token.$extensions['dev.tbhb.radix'] })
-  }
-}
-const overrides = tokens.$extensions['dev.tbhb.themes'].cockpit.afakt
-const cockpitRoles: typeof roles = roles.map(role => {
-  if (role.name === 'selection-mark') return { ...role, label: 'Selection outline and check' }
-  const token = overrides[role.name as keyof typeof overrides]
-  if (!token || !('$extensions' in token)) return role
-  const source = token.$extensions
-  const pair = 'dev.tbhb.surface' in source ? source['dev.tbhb.surface'] : {}
-  return { name: role.name, label: token.$description, pair: { ...pair, against: role.pair.against } }
-})
-for (const name of ['go', 'advisory', 'no-go'] as const) {
-  const token = overrides[name]
-  cockpitRoles.push({ name, label: name === 'advisory' ? 'Information' : token.$description, pair: token.$extensions['dev.tbhb.radix'] })
-}
+import './color.css'
 
 export default {
   title: 'Foundation/Color/2 Semantic roles',
@@ -32,33 +9,27 @@ export default {
 }
 
 export function Palette() {
-  const cockpit = useTheme() === 'cockpit'
   const styles = getComputedStyle(document.documentElement)
-  const hex = (role: string) => styles.getPropertyValue('--afakt-' + role).trim()
-  const palette: typeof roles = cockpit ? cockpitRoles : roles
+  const color = (key: string) => styles.getPropertyValue('--afakt-color-' + key).trim()
+  const highlight = color('highlight-bg')
+  const ink = color('highlight-fg')
   return (
     <section className="color-demo">
-      <h1>Semantic roles</h1>
-      <p>Opaque sRGB · WCAG ratio{!cockpit && ' and APCA lightness contrast'} for each pair.
-        The divider is decorative. The high badge outline is a stroke only.</p>
-      <div className="color-grid">
-        {palette.map(({ name, label, pair }) => {
-          const foreground = hex(name)
-          const background = hex(pair.against)
-          return (
-            <article key={name}>
-              <div style={{ background }}>
-                <span style={{ background: foreground }} />
-              </div>
-              <strong>{label}</strong>
-              <code>afakt.{name}</code>
-              <small>{pair.scale && pair.scale + ' ' + pair.step + ' · '}{foreground}</small>
-              <small>Paired with afakt.{pair.against}</small>
-              <b>{cockpit ? contrast(foreground, background).toFixed(2) + '∶1' : pair.ratio + '∶1 · Lc ' + pair.lc}</b>
-            </article>
-          )
-        })}
-      </div>
+      <h1>Semantic colors</h1>
+      {highlight && ink && <p><mark>Search match</mark> · {contrast(ink, highlight).toFixed(2)}:1</p>}
+      {Object.entries(tokens.semantic.color).map(([group, entries]) => (
+        <section key={group}>
+          <h2>{group}</h2>
+          <div className="color-grid">
+            {Object.entries(entries).map(([name, token]) => '$value' in token && (
+              <article key={name}>
+                <span style={{ background: `var(--afakt-color-${group}-${name})` }} />
+                {name} · {token.$value}
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
     </section>
   )
 }

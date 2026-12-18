@@ -5,40 +5,18 @@ import * as Stories from './spacing.stories.tsx'
 
 # Spacing
 
-Use four pixels at the default root as one unit. Open dense data views in compact mode with a pointer. Offer standard and relaxed modes without removing fields. The [grid](./?path=/docs/foundation-grid--docs) uses the same unit for gutters and margins.
+Choose the density for the task. Start with compact for pointer tables, standard for forms and relaxed for touch. Keep every field available when density changes.
 
 <Canvas of={Stories.Density} />
 
 ## Choose the progression
 
-Start with gaps of four, eight, twelve, and sixteen pixels. The first doubling lets a reader distinguish a symbol with its label from two adjacent facts. Linear steps then decrease in relative size. Small increments help fit controls. Larger changes make groups easier to distinguish across a board or article.
+The Carbon spacing scale uses rem values. At the default root, `space.4` separates an icon and label, `space.8` groups related controls and `space.16` separates regions. Use `space.2` for fine alignment. The larger steps extend to `space.160`.
 
 <Canvas of={Stories.Scale} />
 
-Use a 20 pixel line with four pixels on each side so focus brackets have room around the text.
+## Density and breakpoints
 
-Use one through four units, then alternate three and four units at twice and four times the starting unit. After 12 the ratios alternate between 4/3 and 3/2. Every second step doubles. This preserves the difference between groups as the area grows. Reserve two pixels for optical alignment.
+Use the height, block padding, inline padding and gap from the same density. Compact, standard and relaxed heights resolve to 32, 40 and 48 pixels at the default root. For example, `button.height` uses `density.standard.height`, which refers to `size.40`.
 
-| Tokens | Default pixels | Use in order |
-| --- | --- | --- |
-| `afakt.space.0`, `afakt.space.2` | 0, 2 | Joined edges, optical alignment |
-| `afakt.space.4`, `afakt.space.8` | 4, 8 | Symbol to label, sibling facts |
-| `afakt.space.12`, `afakt.space.16` | 12, 16 | Card inset, region gap |
-| `afakt.space.24`, `afakt.space.32` | 24, 32 | Paragraph or group, section |
-| `afakt.space.48`, `afakt.space.64` | 48, 64 | Major break, end of article |
-
-## Derive density
-
-A 24 pixel row leaves two pixels per side around a 20 pixel line. Add a full unit per side instead. That preserves a 14 pixel label and fits 25 single lines in 700 pixels. Standard fits 17 and relaxed fits 14. Grow every row for wrapping, larger controls, or text overrides. Draw the separator inside the box.
-
-| Mode | Line + two insets | Row and control floor | Inline inset | Group gap |
-| --- | --- | --- | --- | --- |
-| Compact | 20 + 2 × 4 | 28 | 8 | 12 |
-| Standard | 24 + 2 × 8 | 40 | 12 | 16 |
-| Relaxed | 24 + 2 × 12 | 48 | 16 | 24 |
-
-Use fixed proportions of 7∶10∶12 for heights, 1∶2∶3 for block insets, 2∶3∶4 for inline insets, and 3∶4∶6 for group gaps. One multiplier would turn a four pixel inset into a fraction of a unit or enlarge the text along with the gaps. Scale each kind of gap separately to keep whole units around a stable line. The height factors relative to compact are 1, 10/7, and 12/7. Keep the text floor and grid independent of those factors. Use `afakt.density.compact.height` and its standard or relaxed counterpart for the height floor.
-
-## Opening mode
-
-Start Planning lists, Factory logs, Platform readings, and Insights tables in compact mode. Start Products catalogs, Intent chat, boards, dashboards, and administration in standard mode. Use relaxed spacing for Knowledge articles, visitor copy, and phones. Respect a reader's override and the [target size](./?path=/docs/foundation-shapes--docs).
+The small, medium, large, xlarge and max breakpoints start at 20, 42, 66, 82 and 99rem. Use `@media (--afakt-layout-breakpoint-medium)` with a custom media processor. The generator resolves each width because a media condition cannot read a CSS variable.

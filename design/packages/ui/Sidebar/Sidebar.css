@@ -3,13 +3,13 @@
   align-items: flex-start;
 }
 .factory-shell nav {
-  clip-path: var(--afakt-clip-panel);
-  width: var(--afakt-width-navigation);
-  max-height: var(--afakt-height-navigation);
+  clip-path: var(--afakt-shape-panel-clip);
+  width: var(--afakt-layout-width-navigation);
+  max-height: var(--afakt-layout-height-navigation);
   overflow: auto;
   flex: none;
-  border: var(--afakt-border-width-rule) solid var(--afakt-muted);
-  background: var(--afakt-panel);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-fg-muted);
+  background: var(--afakt-color-surface-level-1);
 }
 .factory-shell ul {
   list-style: none;
@@ -28,13 +28,13 @@
 }
 .factory-shell .current,
 .factory-shell [aria-current] {
-  box-shadow: inset 0 0 0 var(--afakt-border-width-selection) var(--afakt-muted);
+  box-shadow: inset 0 0 0 var(--afakt-stroke-selection-width) var(--afakt-color-fg-muted);
 }
 .factory-shell main {
   padding: var(--afakt-space-16);
 }
 .factory-shell nav.compact {
-  width: var(--afakt-width-rail);
+  width: var(--afakt-layout-width-rail);
 }
 .compact .nav-label {
   display: none;
@@ -46,14 +46,14 @@
 .factory-shell b {
   font: var(--afakt-text-heading-small);
 }
-@media (max-width: 46rem) {
+@media (max-width: 42rem) {
   .factory-shell {
     display: block;
   }
   .factory-shell nav.compact,
   .factory-shell nav {
     width: 100%;
-    max-height: var(--afakt-height-navigation-compact);
+    max-height: var(--afakt-layout-height-navigation-compact);
   }
   .compact .nav-label {
     display: inline;

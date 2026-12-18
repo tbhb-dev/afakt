@@ -1,9 +1,9 @@
 .rx-navigation-menu {
   display: flex;
-  background: var(--afakt-panel);
+  background: var(--afakt-color-surface-level-1);
 }
 .rx-navigation-menu-content {
-  min-width: var(--afakt-width-label);
+  min-width: var(--afakt-layout-width-label);
   position: absolute;
 }
 .rx-navigation-menu ul {

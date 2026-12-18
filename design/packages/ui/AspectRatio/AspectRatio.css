@@ -1,7 +1,7 @@
 .rx-ratio {
   display: grid;
   place-content: center;
-  background: var(--afakt-panel);
-  clip-path: var(--afakt-clip-panel);
-  color: var(--afakt-muted);
+  background: var(--afakt-color-surface-level-1);
+  clip-path: var(--afakt-shape-panel-clip);
+  color: var(--afakt-color-fg-muted);
 }

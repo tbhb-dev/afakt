@@ -1,17 +1,22 @@
 .btn {
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
-  background: var(--afakt-fill);
-  clip-path: var(--afakt-clip-control);
-  padding: calc(var(--afakt-density-standard-block) - var(--afakt-border-width-rule)) var(--afakt-density-standard-inline);
-  font: var(--afakt-text-label-medium);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-button-secondary-border);
+  background: var(--afakt-button-secondary-bg);
+  clip-path: var(--afakt-shape-control-clip);
+  padding: calc(var(--afakt-density-standard-block) - var(--afakt-stroke-rule-width)) var(--afakt-button-padding-inline);
+  font: var(--afakt-button-font);
 }
 .btn[data-primary='true'] {
-  color: var(--afakt-canvas);
-  background: var(--afakt-primary);
+  color: var(--afakt-button-primary-fg);
+  background: var(--afakt-button-primary-bg);
+  border: var(--afakt-button-primary-border-width) solid var(--afakt-button-primary-border);
+  font-weight: var(--afakt-button-primary-font-weight);
 }
 .btn[data-primary='true']:hover:not(:disabled) {
-  background: var(--afakt-primary);
+  background: var(--afakt-button-primary-bg-hover);
   text-decoration: underline;
+}
+.btn[data-primary='true']:active:not(:disabled) {
+  background: var(--afakt-button-primary-bg-pressed);
 }
 .btn.hash-button {
   font: var(--afakt-text-code-small);
@@ -21,8 +26,8 @@
 }
 
 .btn.armed-confirm:enabled {
-  background: var(--afakt-decision);
-  color: var(--afakt-canvas);
+  background: var(--afakt-button-armed-bg);
+  color: var(--afakt-button-armed-fg);
 }
 @media (forced-colors: active) {
   .btn.armed-confirm:enabled {

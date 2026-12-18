@@ -12,7 +12,7 @@ export const PRWorkflow = () => <LineOverview workflow="pr" snapshot={workflowSn
 export const BuildWorkflow = () => <LineOverview workflow="build" snapshot={workflowSnapshots.build} />
 export const Busy = () => <LineOverview workflow="issue" snapshot={busy} updated={sample.retry} />
 export const Phone = () => (
-  <div style={{ maxWidth: 'var(--afakt-width-lane)' }}>
+  <div style={{ maxWidth: 'var(--afakt-layout-width-lane)' }}>
     <PRWorkflow />
   </div>
 )
@@ -46,7 +46,7 @@ export const Unconfirmed = {
 }
 export const Moving = () => <LineOverview workflow="pr" snapshot={retry} />
 export const Compact = () => (
-  <div style={{ maxWidth: 'var(--afakt-width-pane)' }}>
+  <div style={{ maxWidth: 'var(--afakt-layout-width-pane)' }}>
     <LineOverview workflow="issue" snapshot={busy} />
   </div>
 )

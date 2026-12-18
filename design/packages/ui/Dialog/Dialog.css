@@ -1,18 +1,18 @@
 .shade {
   position: fixed;
   inset: 0;
-  background: var(--afakt-scrim);
+  background: var(--afakt-color-surface-scrim);
 }
 .dialog {
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(var(--afakt-width-pane), var(--afakt-width-dialog-viewport));
+  width: min(var(--afakt-layout-width-pane), var(--afakt-layout-width-dialog-viewport));
   padding: var(--afakt-space-24);
-  background: var(--afakt-panel);
-  border: var(--afakt-border-width-rule) solid var(--afakt-edge);
-  clip-path: var(--afakt-clip-panel);
+  background: var(--afakt-color-surface-level-1);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
+  clip-path: var(--afakt-shape-panel-clip);
 }
 .dialog .btn {
   margin-top: var(--afakt-space-12);

@@ -27,7 +27,7 @@ export const Default = () => {
         marks: [
           P.barX(spans, { x1: d => d[3], x2: d => d[4], y: d => d[1],
             stroke: ink, fill: d => d[2] === 'Waiting' ? 'none' : ink }),
-          P.ruleX([20], { stroke: 'var(--afakt-watch)', strokeWidth: 2 }),
+          P.ruleX([20], { stroke: 'var(--afakt-color-state-watch-fg)', strokeWidth: 2 }),
         ],
       })} />
       <p>Open bar · Waiting for a slot. Vertical line · Acknowledged <Time iso={sample.deploy} />.</p>
@@ -112,11 +112,11 @@ function Tracks({ rows }: { rows: Span[] }) {
             P.dot(points, { x: (d) => d[3], y: (d) => d[1], symbol: 'diamond', fill: ink, r: 5 }),
             P.dot(
               spans.filter((r) => r[2] === 'Running'),
-              { x: 60, y: (d) => d[1], fill: 'var(--afakt-panel)', stroke: ink, r: 8 },
+              { x: 60, y: (d) => d[1], fill: 'var(--afakt-color-surface-level-1)', stroke: ink, r: 8 },
             ),
             P.text(
               spans.filter((r) => r[3] < 0),
-              { x: 0, y: (d) => d[1], text: () => '←', dx: 7, fill: 'var(--afakt-canvas)' },
+              { x: 0, y: (d) => d[1], text: () => '←', dx: 7, fill: 'var(--afakt-color-surface-canvas)' },
             ),
             P.text(
               spans.filter((r) => r[4] > 60),

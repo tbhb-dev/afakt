@@ -147,7 +147,7 @@ export function Diagram({ area }: { area: string }) {
               <rect
                 width={width}
                 height={height}
-                fill="var(--afakt-panel)"
+                fill="var(--afakt-color-surface-level-1)"
                 stroke={name === current ? ink : neutral}
                 strokeWidth={name === current ? 3 : 1}
               />

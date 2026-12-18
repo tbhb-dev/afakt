@@ -19,7 +19,7 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         "//design:node_modules/@types/react",
-        "//design:node_modules/react",
+        "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Designed:styles",
         "//design/packages/ui/RecordText",
         "//design/packages/ui/Time",
@@ -43,8 +43,8 @@ design_project(
         ":RangeIndicator",
         "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/react",
         "//design:node_modules/vitest",
         "//design/packages/fixtures",
+        "//design/packages/ui:node_modules/react",
     ],
 )

@@ -1,6 +1,9 @@
 rules/
 node_modules
 design/node_modules
+design/packages/fixtures/node_modules
+design/packages/tokens/node_modules
+design/packages/ui/node_modules
 docs/node_modules
 docs/.astro
 docs/dist

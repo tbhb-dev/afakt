@@ -1,4 +1,3 @@
 import { create } from 'storybook/theming'
 import { addons } from 'storybook/manager-api'
-import { themes } from 'storybook/theming'
-addons.setConfig({ theme: create({ base: 'dark', fontBase: "'Chivo Variable', system-ui, sans-serif", fontCode: "'Chivo Mono Variable', ui-monospace, monospace" }) })
+addons.setConfig({ theme: create({ base: 'dark', fontBase: "'IBM Plex Sans', system-ui, sans-serif", fontCode: "'IBM Plex Mono', ui-monospace, monospace" }) })

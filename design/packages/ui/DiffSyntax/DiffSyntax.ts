@@ -39,13 +39,13 @@ function createSyntax() {
   return createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
     themes: [{
-      name: 'afakt', type: 'dark', fg: 'var(--afakt-text)', bg: 'var(--afakt-panel)',
+      name: 'afakt', type: 'dark', fg: 'var(--afakt-color-fg-default)', bg: 'var(--afakt-color-surface-level-1)',
       settings: [
-        { scope: ['keyword', 'storage', 'entity.name.tag'], settings: { foreground: 'var(--afakt-primary)' } },
-        { scope: ['string', 'markup.inline.raw'], settings: { foreground: 'var(--afakt-watch)' } },
-        { scope: ['constant', 'entity.name.type', 'support.type'], settings: { foreground: 'var(--afakt-diff-literal)' } },
-        { scope: ['entity.name.function', 'support.function', 'markup.heading'], settings: { foreground: 'var(--afakt-diff-function)' } },
-        { scope: 'comment', settings: { foreground: 'var(--afakt-diff-comment)' } },
+        { scope: ['keyword', 'storage', 'entity.name.tag'], settings: { foreground: 'var(--afakt-color-syntax-keyword)' } },
+        { scope: ['string', 'markup.inline.raw'], settings: { foreground: 'var(--afakt-color-syntax-string)' } },
+        { scope: ['constant', 'entity.name.type', 'support.type'], settings: { foreground: 'var(--afakt-color-syntax-number)' } },
+        { scope: ['entity.name.function', 'support.function', 'markup.heading'], settings: { foreground: 'var(--afakt-color-syntax-function)' } },
+        { scope: 'comment', settings: { foreground: 'var(--afakt-color-syntax-comment)' } },
       ],
     }],
   })
@@ -67,7 +67,7 @@ function paint(line: Element, tokens: ThemedToken[]) {
     while (remaining && index < tokens.length) {
       const { content, color } = tokens[index]
       const part = content.slice(used, used + remaining)
-      if (color && color !== 'var(--afakt-text)') {
+      if (color && color !== 'var(--afakt-color-fg-default)') {
         const span = document.createElement('span')
         span.style.color = color
         span.textContent = part

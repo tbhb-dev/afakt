@@ -19,7 +19,7 @@ def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwarg
     package = native.package_name()
     if not native.existing_rule("repo_files"):
         site_files()
-        repo_files(exclude = ["tokens.css", "layout.json"])
+        repo_files(exclude = ["tokens.css", "values.mjs", "layout.json"])
     examples = package.startswith(("design/docs/", "design/storybook", "design/packages/fixtures"))
     ts_project(
         name = name,
@@ -32,7 +32,7 @@ def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwarg
     js_library(
         name = name + "_sources",
         srcs = srcs + assets,
-        deps = [_sources(d) for d in deps if not d.startswith("//design:node_modules")],
+        deps = [_sources(d) for d in deps if ":node_modules/" not in d],
         testonly = testonly or examples,
     )
     if not testonly:
@@ -58,7 +58,7 @@ def site_files():
         name = "site_files",
         srcs = native.glob(
             ["**/*.tsx", "**/*.ts", "**/*.mdx", "**/*.css", "**/*.md", "**/*.html", "**/*.json", "**/*.svg", "**/*.d2", "**/*.mjs"],
-            exclude = ["tokens.css", "layout.json"],
+            exclude = ["tokens.css", "values.mjs", "layout.json"],
             allow_empty = True,
         ),
         deps = ["//" + native.package_name() + "/" + sub + ":site_files" for sub in native.subpackages(include = ["**"], allow_empty = True)],

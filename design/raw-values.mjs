@@ -296,10 +296,10 @@ function walk(dir, files) {
 
 // The generated tokens carry the breakpoints, since a media query cannot read a custom property.
 const breakpoints = []
-postcss.parse(readFileSync('packages/tokens/tokens.css', 'utf8')).walkDecls(/^--afakt-breakpoint-/, (decl) => {
+postcss.parse(readFileSync('packages/tokens/tokens.css', 'utf8')).walkDecls(/^--afakt-layout-breakpoint-/, (decl) => {
   breakpoints.push(remValue(decl.value))
 })
-assert(breakpoints.length > 0, 'packages/tokens/tokens.css has no --afakt-breakpoint-* tokens')
+assert(breakpoints.length > 0, 'packages/tokens/tokens.css has no --afakt-layout-breakpoint-* tokens')
 
 const files = []
 for (const dir of ['docs', 'packages', 'storybook']) walk(dir, files)

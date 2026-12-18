@@ -20,9 +20,9 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         "//design:node_modules/@types/react",
-        "//design:node_modules/radix-ui",
-        "//design:node_modules/react",
         "//design/packages/tokens",
+        "//design/packages/ui:node_modules/radix-ui",
+        "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Controls:styles",
     ],
 )
@@ -44,8 +44,8 @@ design_project(
         ":HoverCard",
         "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/react",
         "//design:node_modules/vitest",
         "//design/packages/fixtures",
+        "//design/packages/ui:node_modules/react",
     ],
 )

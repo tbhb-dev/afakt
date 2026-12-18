@@ -48,7 +48,7 @@ export function LineOverview({ workflow, snapshot, updated, stale }: {
       <svg className="route-map" viewBox={`0 0 ${layout.width} ${layout.height}`} aria-label={title}>
         <defs>
           <marker id={id} markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto">
-            <path d="M0 0L9 4.5L0 9Z" fill="var(--afakt-edge)" />
+            <path d="M0 0L9 4.5L0 9Z" fill="var(--afakt-color-border-control)" />
           </marker>
         </defs>
         <g aria-hidden="true">

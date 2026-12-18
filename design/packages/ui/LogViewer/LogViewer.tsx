@@ -15,17 +15,17 @@ type Props = {
   initialFollow?: boolean
 }
 
-const colors = ['muted', 'alarm', 'primary', 'watch', 'focus', 'decision', 'primary', 'text']
+const colors = ['comment', 'deleted', 'inserted', 'number', 'function', 'keyword', 'type', 'variable']
 const sgr = /\x1b\[([\d;]*)m/g
 
 function messageParts(message: string, query: string) {
-  let color = 'text'
+  let color = 'variable'
   let offset = 0
   const start = query ? message.replace(sgr, '').toLowerCase().indexOf(query) : -1
   return message.split(sgr).map((part, i) => {
     if (i % 2) {
       for (const code of part.split(';').map(Number)) {
-        if (code === 0 || code === 39) color = 'text'
+        if (code === 0 || code === 39) color = 'variable'
         if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) color = colors[code % 10]
       }
       return null
@@ -33,7 +33,7 @@ function messageParts(message: string, query: string) {
     const from = Math.max(0, start - offset)
     const to = start < 0 ? 0 : Math.max(0, start + query.length - offset)
     offset += part.length
-    return <span key={i} style={{ color: `var(--afakt-${color})` }}>
+    return <span key={i} style={{ color: `var(--afakt-color-syntax-${color})` }}>
       {part.slice(0, from)}{to > from && from < part.length && <mark>{part.slice(from, to)}</mark>}{part.slice(Math.max(from, to))}
     </span>
   })

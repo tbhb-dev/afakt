@@ -6,5 +6,5 @@
 }
 .rx-collapse [data-state='open']:not(button) {
   padding: var(--afakt-space-12);
-  color: var(--afakt-muted);
+  color: var(--afakt-color-fg-muted);
 }

@@ -14,13 +14,13 @@
   max-width: none;
 }
 .arrival p {
-  max-width: var(--afakt-width-measure);
+  max-width: var(--afakt-layout-measure-prose);
 }
 .arrival .skip:not(:focus) {
   position: absolute;
   clip-path: inset(50%);
 }
-@media (min-width: 70rem) {
+@media (min-width: 66rem) {
   .arrival .overview {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
@@ -28,7 +28,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
-@media (max-width: 46rem) {
+@media (max-width: 42rem) {
   .arrival .overview > :last-child {
     grid-row: 1;
   }

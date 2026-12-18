@@ -1,0 +1,16 @@
+{
+  "name": "@afakt/tokens",
+  "private": false,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./tokens.css": "./tokens.css",
+    "./values": "./values.mjs",
+    "./fonts.css": "./fonts.css"
+  },
+  "dependencies": {
+    "@ibm/plex-mono": "2.5.0",
+    "@ibm/plex-sans": "2.0.0",
+    "@radix-ui/colors": "3.0.0"
+  }
+}

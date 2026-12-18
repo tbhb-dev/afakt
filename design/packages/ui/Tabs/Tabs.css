@@ -1,21 +1,21 @@
 .tabs {
   display: flex;
   gap: var(--afakt-space-12);
-  border-bottom: var(--afakt-border-width-rule) solid var(--afakt-line);
+  border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
   margin-bottom: var(--afakt-space-16);
 }
 .tabs button {
-  clip-path: var(--afakt-clip-control);
+  clip-path: var(--afakt-shape-control-clip);
   padding: var(--afakt-space-8) var(--afakt-space-8);
-  color: var(--afakt-muted);
-  border-bottom: var(--afakt-border-width-selection) solid transparent;
+  color: var(--afakt-color-fg-muted);
+  border-bottom: var(--afakt-stroke-selection-width) solid transparent;
 }
 .tabs [data-state='active'] {
-  color: var(--afakt-text);
+  color: var(--afakt-color-fg-default);
   border-color: currentColor;
-  font-weight: var(--afakt-text-label-medium-weight);
+  font-weight: var(--afakt-font-weight-semibold);
 }
 .tabs button:disabled {
-  color: var(--afakt-edge);
+  color: var(--afakt-color-border-control);
   cursor: default;
 }
