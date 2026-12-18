@@ -15,6 +15,7 @@
     "diff2html": "3.8.16",
     "elkjs": "0.12.2",
     "radix-ui": "^1.8.4",
+    "react-aria-components": "1.23.0",
     "shiki": "^4.6.1"
   },
   "peerDependencies": {
