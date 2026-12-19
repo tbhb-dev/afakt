@@ -3,7 +3,7 @@
 
 // Markers sit on their own row over the trace so the trace stays visible.
 // The alarm spans onset to confirmed recovery and carries its priority
-// symbol and word; once recovered it takes the handled outline. A deploy is
+// symbol and word; once recovered it keeps its priority outline. A deploy is
 // a neutral tick. The event table gives each time and links each record.
 import * as P from '@observablehq/plot'
 import { Chart, Plot, Values, ink, neutral } from './Charts'
@@ -37,7 +37,7 @@ export default function QueueAgeWithMarkers() {
               P.ruleY([60], { stroke: neutral, strokeDasharray: '6 4' }),
               P.text([60], { y: (d) => d, frameAnchor: 'right', text: () => 'Limit 60 min', dx: 84, textAnchor: 'end', dy: -8 }),
               P.line(samples, { x: 'at', y: 'minutes', stroke: ink, strokeWidth: 2 }),
-              P.rect([alarm], { x1: 'onset', x2: 'recovered', y1: 84, y2: 92, fill: 'none', stroke: 'var(--afakt-color-alarm-handled-border)', clip: false }),
+              P.rect([alarm], { x1: 'onset', x2: 'recovered', y1: 84, y2: 92, fill: 'none', stroke: 'var(--afakt-color-alarm-medium-border)', clip: false }),
               P.text([alarm], { x: 'onset', y: 92, text: 'label', dy: -10, textAnchor: 'start', clip: false }),
               P.ruleX([deploy], { x: 'at', y1: 0, y2: 80, stroke: neutral }),
               P.text([deploy], { x: 'at', y: 80, text: 'label', dx: -4, dy: 6, textAnchor: 'end', lineAnchor: 'top' }),
