@@ -33,8 +33,10 @@ design_project(
         "extension/dark.json",  # keep
         "extension/light.json",  # keep
         "index.ts",
+        "luminance.d.mts",
         "space.ts",
         "tokens.json",
+        "values.d.mts",
     ],
     assets = [
         "fonts.css",
@@ -58,10 +60,8 @@ filegroup(
 npm_package(
     name = "pkg",
     srcs = [
-        "luminance.d.mts",
         "luminance.mjs",
         "package.json",
-        "values.d.mts",
         "values.json",
         "values.mjs",
         ":editor_extension",  # keep
