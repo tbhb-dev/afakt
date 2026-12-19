@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "RangeIndicator",
     srcs = [
+        "QueueAgeInRange.example.tsx",
         "RangeIndicator.tsx",
         "index.ts",
     ],

@@ -15,14 +15,23 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 workflow = Path(".github/workflows/ci.yml").read_text()
+if workflow.count("--action_env=GOPROXY=") != 1:
+    sys.exit("define the Go action environment once in the Linux job")
+
 # A warm repository cache can hide a missing tool fetch on CI.
 steps = [
-    "go mod vendor",
+    "GO_ACTION_ENV: --action_env=GOPROXY=off",
     "bash third_party/vendor.sh",
     "git diff --cached --exit-code --stat -- vendor",
-    "bazel fetch --config=ci //...",
-    "bazel build --config=ci --repo_env=GOPROXY=off --action_env=GOPROXY=off //...",
+    'bazel fetch --config=ci "$GO_ACTION_ENV" //...',
+    'bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off //...',
+    'bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go',
+    'bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check',
+    "bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}",
+    'bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short',
 ]
+if workflow.count(steps[-1]) != 2:
+    sys.exit("use the shared Go action environment for affected and full tests")
 positions = [workflow.index(step) for step in steps]
 if positions != sorted(positions):
     sys.exit("check Renovate regeneration and fetch Go tools before the offline build")

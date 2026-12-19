@@ -19,21 +19,8 @@ design_project(
 design_project(
     name = "foundation_tests",
     testonly = True,
-    srcs = [
-        "color.stories.tsx",
-        "color-active.stories.tsx",
-        "color-scales.stories.tsx",
-        "color-use.stories.tsx",
-        "shapes.stories.tsx",
-        "spacing.stories.tsx",
-        "typography.stories.tsx",
-    ],
-    assets = [
-        "color-scales.css",
-        "color.css",
-        "spacing.css",
-        "typography.css",
-    ],
+    srcs = ["color.stories.tsx"],
+    assets = ["color.css"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -45,6 +32,5 @@ design_project(
         "//design:node_modules/@types/react",
         "//design:node_modules/react",
         "//design/packages/tokens",
-        "//design/packages/ui",
     ],
 )

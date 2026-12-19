@@ -155,6 +155,14 @@ git -c core.quotePath=false diff -z --raw --no-renames --no-relative --ignore-su
 while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
   [[ ${meta:0:15} != *160000* ]] || finish all "the submodule $path changed"
   [[ ${meta:0:15} != *120000* ]] || finish all "the symlink $path changed"
+  # Validate CI and build graph changes in the queue before they reach main.
+  if [[ $EVENT == merge_group ]]; then
+    case $path in
+    .github/workflows/* | .github/actions/* | BUILD | BUILD.bazel | */BUILD | */BUILD.bazel)
+      finish all "$path changed"
+      ;;
+    esac
+  fi
   case ${path##*/} in
   MODULE.bazel* | *.MODULE.bazel | WORKSPACE* | REPO.bazel | \
     .bazelrc* | *bazelrc | .bazelversion | .bazeliskrc | .bazelignore)
