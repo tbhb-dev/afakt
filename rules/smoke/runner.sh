@@ -42,6 +42,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Bazel passes the outer action environment to tests. The nested workspace
+# needs to fetch its own Go modules, so keep any configured proxy but allow downloads.
+if [[ ${GOPROXY:-} == off ]]; then
+  unset GOPROXY
+fi
+
 # Zig builds its wrapper during repository resolution, inside the outer sandbox.
 export HERMETIC_CC_TOOLCHAIN_CACHE_PREFIX="$work/zig-cache"
 

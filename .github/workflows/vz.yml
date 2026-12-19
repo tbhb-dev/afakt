@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Boots vm-base under Virtualization.framework on a self-hosted Apple silicon
+# runner and runs the workload smoke test (images/vm-base/main.go). GitHub's
+# hosted macOS runners can't start a vz guest.
+#
+# The runner serves trusted events only: pushes to this repository's branches
+# and merge groups. This workflow has no pull_request trigger, and the runner
+# refuses any other job before its first step, a fork's copy of this file
+# included. Neither job runs until the repository variable AFAKT_VZ_RUNNER is
+# true. The boot job stays out of ci.yml's `conclusion`, so an idle runner
+# never holds a pull request or the merge queue.
+name: vz boot test
+on:
+  push:
+    # A merge group's branch would run twice: once as a push, once as the group.
+    branches: ["**", "!gh-readonly-queue/**"]
+  merge_group:
+
+permissions: {}
+
+# An explicit bash adds pipefail, so a failed boot.sh fails its tee step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: vz-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  inputs:
+    name: Prepare the guest inputs
+    if: vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Build vm-base, the workspace disk and the workload image
+        run: |
+          go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+          PATH=$(go env GOPATH)/bin:$PATH
+          bazel build //images/vm-base:arm64
+          bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
+          cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
+      - name: Upload the guest inputs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: vz-inputs
+          path: ${{ runner.temp }}/vz-inputs
+          retention-days: 1
+          if-no-files-found: error
+
+  boot:
+    name: Boot vm-base on vz
+    needs: inputs
+    if: vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
+    runs-on: tbhb-dev-macos-arm64-vz
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the guest inputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: vz-inputs
+          path: ${{ runner.temp }}/vz-inputs
+      - name: Check vendored BUILD files with bazelisk
+        run: |
+          bash third_party/vendor.sh bazelisk
+          git add --force --all -- vendor
+          git diff --cached --exit-code --stat -- vendor
+      - name: Boot vm-base and run the workload smoke test
+        env:
+          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
+        run: |
+          bazelisk build //images/vm-base:vm-base
+          root=$(bazelisk info execution_root)
+          worker=$(bazelisk cquery --output=files //images/vm-base:vm-base)
+          bash images/vm-base/boot.sh "$root/$worker" images/vm-base/vz.plist \
+            "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift | tee "$RUNNER_TEMP/boot.log"
+      - name: Record the boot time
+        if: always()
+        run: |
+          {
+            echo '### vz boot'
+            echo
+            echo 'Socket: seconds to the guest vsock connection. Health: time to the first Health reply.'
+            echo
+            echo '| Boot | Socket (s) | Health |'
+            echo '| --- | --- | --- |'
+            awk '$1 == "Socket" && $2 != "" {s[++i] = $2} $1 == "Health" && $2 != "" {h[++j] = $2}
+              END {for (n = 1; n <= i; n++) printf "| %s | %s | %s |\n", n == 1 ? "user" : "root", s[n], h[n]}' \
+              "$RUNNER_TEMP/boot.log"
+          } >> "$GITHUB_STEP_SUMMARY"

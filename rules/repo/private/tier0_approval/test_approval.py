@@ -649,15 +649,31 @@ def test_renovate_lookalike(login: str) -> None:
 
 @pytest.mark.parametrize("env", [ENV, ENV | {"RENOVATE_LOGIN": ""}])
 def test_renovate_login_missing(env: dict[str, str]) -> None:
+    assert gate.tier(LOCK, "xxxx", ["xxxx"], env) == (1, "default")
     assert gate.tier(LOCK, "", [""], env) == (1, "default")
     assert gate.tier(LOCK, "", [], env) == (1, "default")
     assert gate.tier(["a.md"], "", [""], env) == (0, "prose")
 
 
 def test_tier2_paths_missing_matches_nothing() -> None:
+    assert gate.tier(["xxxx"], "w", ["w"], ENV) == (1, "default")
     assert gate.tier(["MODULE.bazel"], "w", ["w"], ENV) == (1, "default")
     env = ENV | {"TIER2_PATHS": ""}
     assert gate.tier(["MODULE.bazel"], "w", ["w"], env) == (1, "default")
+
+
+def test_classify_passes_empty_commits_when_lookup_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(gate, "commit_authors", Mock(side_effect=OSError))
+    tier = Mock(wraps=gate.tier)
+    monkeypatch.setattr(gate, "tier", tier)
+
+    assert gate.classify(REPO, 5, LOCK, RENOVATE, TIER_ENV) == (
+        1,
+        "commits-unavailable",
+    )
+    tier.assert_called_once_with(LOCK, RENOVATE, [], TIER_ENV)
 
 
 def test_prose_and_default() -> None:

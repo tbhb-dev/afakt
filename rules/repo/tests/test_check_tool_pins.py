@@ -113,7 +113,7 @@ def test_main_checks_call_sites_when_given_a_source_directory(
 ) -> None:
     tools, extensions = write(tmp_path, {"url": URL, "sha256": SHA})
     src, config = write_call_sites(
-        tmp_path, "[tools]\n", 'import subprocess\nsubprocess.run(["jq"])\n'
+        tmp_path, "", 'import subprocess\nsubprocess.run(["jq"])\n'
     )
     args = [str(tools), str(extensions), str(src), str(config)]
     assert checker.main(args) == 1
@@ -130,3 +130,11 @@ def test_call_sites_ignore_calls_without_a_literal_tool() -> None:
         )
         == []
     )
+
+
+def test_call_sites_skip_unrelated_calls_and_keep_scanning() -> None:
+    assert checker.call_sites(
+        'runner.run(["ignored"])\n'
+        'subprocess.list2cmdline(["ignored"])\n'
+        'subprocess.run(["ruff"])\n'
+    ) == [(3, "ruff")]

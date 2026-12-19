@@ -51,6 +51,7 @@ go_library(
     }),
 )
 
+# The linked test binary exceeds the 64 MiB upload limit on bazel-r2-cache.
 go_test(
     name = "server_test",
     srcs = [
@@ -61,6 +62,7 @@ go_test(
     ],
     data = glob(["testdata/**"]),
     embed = [":server"],
+    tags = ["no-remote-cache-upload"],
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
