@@ -28,11 +28,20 @@ set -- brotli-libs=1.1.1-r0 busybox="$busybox" busybox-binsh="$busybox" \
 ram_packages() {
   action=$1
   set -- busybox="$busybox" busybox-binsh="$busybox" \
-    kmod=34.2-r0 s6-rc=0.5.6.0-r0 s6=2.13.2.0-r0 execline=2.9.7.0-r0
+    execline=2.9.7.0-r0 execline-libs=2.9.7.0-r0 kmod=34.2-r0 \
+    libcrypto3=3.5.10-r0 musl=1.2.5-r13 s6=2.13.2.0-r0 \
+    s6-ipcserver=2.13.2.0-r0 s6-libs=2.13.2.0-r0 s6-rc=0.5.6.0-r0 \
+    s6-rc-libs=0.5.6.0-r0 skalibs-libs=2.14.4.0-r0 xz-libs=5.8.5-r0 \
+    zlib=1.4-r0 zstd-libs=1.6.0-r1
   if [ "$action" = pins ]; then
     printf '%s\n' "$@"
   else
     apk --root /ram --no-cache --initdb --no-scripts add "$@"
+    # Reject new transitive dependencies until they have explicit pins.
+    printf '%s\n' "$@" | sort >/expected
+    awk '/^P:/ {name = substr($0, 3)} /^V:/ {print name "=" substr($0, 3)}' /ram/lib/apk/db/installed >/packages
+    sort /packages >/installed
+    diff -u /expected /installed
   fi
 }
 if [ "${PRINT_PINS:-}" = 1 ]; then
