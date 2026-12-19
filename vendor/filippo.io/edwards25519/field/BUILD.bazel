@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "field",
+    srcs = [
+        "fe.go",
+        "fe_amd64.go",
+        "fe_amd64.s",
+        "fe_amd64_noasm.go",
+        "fe_extra.go",
+        "fe_generic.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/filippo.io/edwards25519/field",
+    importpath = "filippo.io/edwards25519/field",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mux",
+    srcs = [
+        "doc.go",
+        "middleware.go",
+        "mux.go",
+        "regexp.go",
+        "route.go",
+        "test_helpers.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/gorilla/mux",
+    importpath = "github.com/gorilla/mux",
+    visibility = ["//visibility:public"],
+)

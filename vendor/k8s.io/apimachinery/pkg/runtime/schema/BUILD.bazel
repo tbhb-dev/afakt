@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "schema",
+    srcs = [
+        "generated.pb.go",
+        "group_version.go",
+        "interfaces.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/runtime/schema",
+    importpath = "k8s.io/apimachinery/pkg/runtime/schema",
+    visibility = ["//visibility:public"],
+)

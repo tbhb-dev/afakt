@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "typeutils",
+    srcs = [
+        "doc.go",
+        "types.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/swag/typeutils",
+    importpath = "github.com/go-openapi/swag/typeutils",
+    visibility = ["//visibility:public"],
+)

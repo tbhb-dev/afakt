@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "xxhash",
+    srcs = [
+        "xxhash.go",
+        "xxhash_amd64.s",
+        "xxhash_arm64.s",
+        "xxhash_asm.go",
+        "xxhash_other.go",
+        "xxhash_unsafe.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cespare/xxhash/v2",
+    importpath = "github.com/cespare/xxhash/v2",
+    visibility = ["//visibility:public"],
+)

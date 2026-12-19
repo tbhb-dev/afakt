@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workflow",
+    srcs = [
+        "message.go-helpers.pb.go",
+        "message.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/api/workflow/v1",
+    importpath = "go.temporal.io/server/api/workflow/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/server/api/clock/v1:clock",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

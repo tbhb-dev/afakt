@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cast",
+    srcs = [
+        "alias.go",
+        "basic.go",
+        "cast.go",
+        "indirect.go",
+        "map.go",
+        "number.go",
+        "slice.go",
+        "time.go",
+        "zz_generated.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/spf13/cast",
+    importpath = "github.com/spf13/cast",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/spf13/cast/internal"],
+)

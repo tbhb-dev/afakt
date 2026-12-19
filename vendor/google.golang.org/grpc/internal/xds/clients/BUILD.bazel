@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "clients",
+    srcs = [
+        "config.go",
+        "transport_builder.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/clients",
+    importpath = "google.golang.org/grpc/internal/xds/clients",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+)

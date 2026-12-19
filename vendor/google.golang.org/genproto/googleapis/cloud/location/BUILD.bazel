@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "location",
+    srcs = ["locations.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/genproto/googleapis/cloud/location",
+    importpath = "google.golang.org/genproto/googleapis/cloud/location",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/genproto/googleapis/api/annotations",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

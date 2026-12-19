@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgxpool",
+    srcs = [
+        "batch_results.go",
+        "conn.go",
+        "doc.go",
+        "pool.go",
+        "rows.go",
+        "stat.go",
+        "tracer.go",
+        "tx.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5/pgxpool",
+    importpath = "github.com/jackc/pgx/v5/pgxpool",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/jackc/pgx/v5:pgx",
+        "//vendor/github.com/jackc/pgx/v5/pgconn",
+        "//vendor/github.com/jackc/pgx/v5/pgtype",
+        "//vendor/github.com/jackc/puddle/v2:puddle",
+    ],
+)

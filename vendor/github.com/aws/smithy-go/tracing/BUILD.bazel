@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tracing",
+    srcs = [
+        "context.go",
+        "nop.go",
+        "tracing.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/tracing",
+    importpath = "github.com/aws/smithy-go/tracing",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/aws/smithy-go"],
+)

@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "auth",
+    srcs = [
+        "auth.go",
+        "threelegged.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/auth",
+    importpath = "cloud.google.com/go/auth",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cloud.google.com/go/auth/internal",
+        "//vendor/cloud.google.com/go/auth/internal/jwt",
+        "//vendor/github.com/googleapis/gax-go/v2/internallog",
+    ],
+)

@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rules",
+    srcs = [
+        "check.go",
+        "doc.go",
+        "rules.go",
+        "suggest.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/naming/rules",
+    importpath = "fillmore-labs.com/errortype/internal/naming/rules",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+    deps = [
+        "//vendor/fillmore-labs.com/errortype/internal/astutil",
+        "//vendor/fillmore-labs.com/errortype/internal/errorlike",
+        "@org_golang_x_tools//go/types/typeutil:go_default_library",
+    ],
+)

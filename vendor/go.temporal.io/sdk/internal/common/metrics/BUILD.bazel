@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "metrics",
+    srcs = [
+        "capturing_handler.go",
+        "constants.go",
+        "grpc.go",
+        "handler.go",
+        "tags.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/sdk/internal/common/metrics",
+    importpath = "go.temporal.io/sdk/internal/common/metrics",
+    visibility = ["//vendor/go.temporal.io/sdk:__subpackages__"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+    ],
+)

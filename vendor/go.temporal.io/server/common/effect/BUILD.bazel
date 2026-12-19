@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "effect",
+    srcs = [
+        "buffer.go",
+        "controller.go",
+        "immediate.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/effect",
+    importpath = "go.temporal.io/server/common/effect",
+    visibility = ["//visibility:public"],
+)

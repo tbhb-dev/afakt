@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "circuitbreaker",
+    srcs = ["circuitbreaker.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/circuitbreaker",
+    importpath = "go.temporal.io/server/common/circuitbreaker",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sony/gobreaker",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+    ],
+)

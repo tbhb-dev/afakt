@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "instrumentation",
+    srcs = [
+        "doc.go",
+        "library.go",
+        "scope.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/sdk/instrumentation",
+    importpath = "go.opentelemetry.io/otel/sdk/instrumentation",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.opentelemetry.io/otel/attribute"],
+)

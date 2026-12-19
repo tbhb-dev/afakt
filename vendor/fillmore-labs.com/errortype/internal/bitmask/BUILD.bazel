@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bitmask",
+    srcs = [
+        "bitmask.go",
+        "doc.go",
+        "json.go",
+        "jsonv2.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/bitmask",
+    importpath = "fillmore-labs.com/errortype/internal/bitmask",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+)

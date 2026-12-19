@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "funcr",
+    srcs = [
+        "funcr.go",
+        "slogsink.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-logr/logr/funcr",
+    importpath = "github.com/go-logr/logr/funcr",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/go-logr/logr"],
+)

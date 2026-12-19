@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "labels",
+    srcs = [
+        "doc.go",
+        "labels.go",
+        "selector.go",
+        "zz_generated.deepcopy.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/labels",
+    importpath = "k8s.io/apimachinery/pkg/labels",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/k8s.io/apimachinery/pkg/api/validate/content",
+        "//vendor/k8s.io/apimachinery/pkg/selection",
+        "//vendor/k8s.io/apimachinery/pkg/util/sets",
+        "//vendor/k8s.io/apimachinery/pkg/util/validation",
+        "//vendor/k8s.io/apimachinery/pkg/util/validation/field",
+        "//vendor/k8s.io/klog/v2:klog",
+    ],
+)

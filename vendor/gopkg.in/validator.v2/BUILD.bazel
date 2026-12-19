@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "validator_v2",
+    srcs = [
+        "builtins.go",
+        "doc.go",
+        "validator.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/gopkg.in/validator.v2",
+    importpath = "gopkg.in/validator.v2",
+    visibility = ["//visibility:public"],
+)

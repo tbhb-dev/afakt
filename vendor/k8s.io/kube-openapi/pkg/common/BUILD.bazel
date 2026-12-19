@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "common",
+    srcs = [
+        "common.go",
+        "doc.go",
+        "interfaces.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/kube-openapi/pkg/common",
+    importpath = "k8s.io/kube-openapi/pkg/common",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/emicklei/go-restful/v3:go-restful",
+        "//vendor/k8s.io/kube-openapi/pkg/spec3",
+        "//vendor/k8s.io/kube-openapi/pkg/validation/spec",
+    ],
+)

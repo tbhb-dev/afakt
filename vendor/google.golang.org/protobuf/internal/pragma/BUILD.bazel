@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pragma",
+    srcs = ["pragma.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/protobuf/internal/pragma",
+    importpath = "google.golang.org/protobuf/internal/pragma",
+    visibility = ["//vendor/google.golang.org/protobuf:__subpackages__"],
+)

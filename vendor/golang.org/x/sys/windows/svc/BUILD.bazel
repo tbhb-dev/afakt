@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "svc",
+    srcs = [
+        "security.go",
+        "service.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/sys/windows/svc",
+    importpath = "golang.org/x/sys/windows/svc",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

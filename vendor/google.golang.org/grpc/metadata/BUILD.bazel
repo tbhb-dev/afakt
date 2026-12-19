@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "metadata",
+    srcs = ["metadata.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/metadata",
+    importpath = "google.golang.org/grpc/metadata",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/google.golang.org/grpc/internal"],
+)

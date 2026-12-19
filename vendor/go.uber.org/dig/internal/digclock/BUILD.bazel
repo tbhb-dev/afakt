@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "digclock",
+    srcs = ["clock.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/dig/internal/digclock",
+    importpath = "go.uber.org/dig/internal/digclock",
+    visibility = ["//vendor/go.uber.org/dig:__subpackages__"],
+)

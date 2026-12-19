@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "yaml",
+    srcs = ["yaml_default.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/stretchr/testify/assert/yaml",
+    importpath = "github.com/stretchr/testify/assert/yaml",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.yaml.in/yaml/v3:yaml"],
+)

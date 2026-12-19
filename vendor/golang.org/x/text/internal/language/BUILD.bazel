@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "language",
+    srcs = [
+        "common.go",
+        "compact.go",
+        "compose.go",
+        "coverage.go",
+        "language.go",
+        "lookup.go",
+        "match.go",
+        "parse.go",
+        "tables.go",
+        "tags.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/internal/language",
+    importpath = "golang.org/x/text/internal/language",
+    visibility = ["//vendor/golang.org/x/text:__subpackages__"],
+    deps = ["//vendor/golang.org/x/text/internal/tag"],
+)

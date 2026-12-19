@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "util",
+    srcs = ["util.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/ringpop-go/util",
+    importpath = "github.com/temporalio/ringpop-go/util",
+    visibility = ["//visibility:public"],
+)

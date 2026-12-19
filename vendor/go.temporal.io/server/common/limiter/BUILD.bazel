@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "limiter",
+    srcs = ["keyed_bytes_limiter.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/limiter",
+    importpath = "go.temporal.io/server/common/limiter",
+    visibility = ["//visibility:public"],
+)

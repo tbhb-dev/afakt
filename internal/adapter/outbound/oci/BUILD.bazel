@@ -15,11 +15,11 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/oci",
     visibility = ["//:__subpackages__"],
     deps = [
-        "@com_github_distribution_distribution_v3//configuration",
-        "@com_github_distribution_distribution_v3//registry/handlers",
-        "@com_github_distribution_distribution_v3//registry/storage/driver/filesystem",
-        "@com_github_distribution_distribution_v3//registry/storage/driver/s3-aws",
-        "@com_github_sirupsen_logrus//:logrus",
+        "//vendor/github.com/distribution/distribution/v3/configuration",
+        "//vendor/github.com/distribution/distribution/v3/registry/handlers",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/driver/filesystem",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/driver/s3-aws",
+        "//vendor/github.com/sirupsen/logrus",
     ],
 )
 
@@ -30,13 +30,13 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":oci",
-        "@com_github_distribution_distribution_v3//configuration",
-        "@com_github_distribution_distribution_v3//registry/storage/driver/factory",
-        "@com_github_opencontainers_image_spec//specs-go/v1:specs-go",
-        "@land_oras_oras_go_v2//:oras-go",
-        "@land_oras_oras_go_v2//content",
-        "@land_oras_oras_go_v2//content/memory",
-        "@land_oras_oras_go_v2//registry",
-        "@land_oras_oras_go_v2//registry/remote",
+        "//vendor/github.com/distribution/distribution/v3/configuration",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/driver/factory",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/oras.land/oras-go/v2:oras-go",
+        "//vendor/oras.land/oras-go/v2/content",
+        "//vendor/oras.land/oras-go/v2/content/memory",
+        "//vendor/oras.land/oras-go/v2/registry",
+        "//vendor/oras.land/oras-go/v2/registry/remote",
     ],
 )

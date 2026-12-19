@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "context",
+    srcs = ["suppress_expired.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/context",
+    importpath = "github.com/aws/smithy-go/context",
+    visibility = ["//visibility:public"],
+)

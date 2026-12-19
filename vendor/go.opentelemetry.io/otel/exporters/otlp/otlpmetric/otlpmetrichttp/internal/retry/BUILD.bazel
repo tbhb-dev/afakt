@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "retry",
+    srcs = ["retry.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp/internal/retry",
+    importpath = "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp/internal/retry",
+    visibility = ["//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp:__subpackages__"],
+    deps = ["//vendor/github.com/cenkalti/backoff/v5:backoff"],
+)

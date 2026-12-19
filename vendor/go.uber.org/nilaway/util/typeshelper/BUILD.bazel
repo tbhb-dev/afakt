@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "typeshelper",
+    srcs = ["typeshelper.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/util/typeshelper",
+    importpath = "go.uber.org/nilaway/util/typeshelper",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/util/tokenhelper",
+        "//vendor/golang.org/x/exp/typeparams",
+        "@org_golang_x_tools//go/types/typeutil:go_default_library",
+    ],
+)

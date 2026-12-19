@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "logging",
+    srcs = [
+        "default.go",
+        "facility.go",
+        "level.go",
+        "named.go",
+        "nologger.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/ringpop-go/logging",
+    importpath = "github.com/temporalio/ringpop-go/logging",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/uber-common/bark"],
+)

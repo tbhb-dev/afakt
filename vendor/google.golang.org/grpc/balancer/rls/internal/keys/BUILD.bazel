@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "keys",
+    srcs = ["builder.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/balancer/rls/internal/keys",
+    importpath = "google.golang.org/grpc/balancer/rls/internal/keys",
+    visibility = ["//vendor/google.golang.org/grpc/balancer/rls:__subpackages__"],
+    deps = [
+        "//vendor/google.golang.org/grpc/internal/proto/grpc_lookup_v1",
+        "//vendor/google.golang.org/grpc/metadata",
+    ],
+)

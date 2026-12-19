@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "maps",
+    srcs = ["maps.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/emirpasic/gods/maps",
+    importpath = "github.com/emirpasic/gods/maps",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/emirpasic/gods/containers"],
+)

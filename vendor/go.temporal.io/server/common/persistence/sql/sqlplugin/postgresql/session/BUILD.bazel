@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "session",
+    srcs = ["session.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql/session",
+    importpath = "go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql/session",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/iancoleman/strcase",
+        "//vendor/github.com/jmoiron/sqlx",
+        "//vendor/go.temporal.io/server/common/config",
+        "//vendor/go.temporal.io/server/common/persistence/sql/sqlplugin/postgresql/driver",
+        "//vendor/go.temporal.io/server/common/resolver",
+    ],
+)

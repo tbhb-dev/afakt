@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-yaml",
+    srcs = [
+        "context.go",
+        "decode.go",
+        "encode.go",
+        "error.go",
+        "option.go",
+        "path.go",
+        "stdlib_quote.go",
+        "struct.go",
+        "validate.go",
+        "yaml.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/goccy/go-yaml",
+    importpath = "github.com/goccy/go-yaml",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/goccy/go-yaml/ast",
+        "//vendor/github.com/goccy/go-yaml/internal/errors",
+        "//vendor/github.com/goccy/go-yaml/internal/format",
+        "//vendor/github.com/goccy/go-yaml/parser",
+        "//vendor/github.com/goccy/go-yaml/printer",
+        "//vendor/github.com/goccy/go-yaml/token",
+    ],
+)

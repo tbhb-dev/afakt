@@ -48,11 +48,11 @@ go_library(
         "@rules_go//go/platform:darwin": [
             "//internal/domain/port",
             "//internal/guest/rpc",
-            "@org_golang_x_sys//unix",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],
     }) + select({
-        ":darwin_cgo": ["@com_github_code_hex_vz_v3//:vz"],
+        ":darwin_cgo": ["//vendor/github.com/Code-Hex/vz/v3:vz"],
         "//conditions:default": [],
     }),
 )

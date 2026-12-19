@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "genstack",
+    srcs = [
+        "gen_stack.go",
+        "stack.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/puddle/v2/internal/genstack",
+    importpath = "github.com/jackc/puddle/v2/internal/genstack",
+    visibility = ["//vendor/github.com/jackc/puddle/v2:__subpackages__"],
+)

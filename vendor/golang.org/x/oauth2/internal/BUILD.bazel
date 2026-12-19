@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "doc.go",
+        "oauth2.go",
+        "token.go",
+        "transport.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/oauth2/internal",
+    importpath = "golang.org/x/oauth2/internal",
+    visibility = ["//vendor/golang.org/x/oauth2:__subpackages__"],
+)

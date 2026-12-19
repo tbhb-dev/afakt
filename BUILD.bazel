@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# gazelle:exclude vendor
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
@@ -153,10 +152,14 @@ go_fix_test(
         "//internal/adapter/outbound/store/sqlite:migrations/001_events.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/002_agent.sql",
         "//internal/adapter/outbound/vmprovider:images.sh",
+        "//vendor:modules.txt",
+        "//vendor/go.temporal.io/server/common/config:embed_files",
+        "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
+        "//vendor/golang.org/x/net/publicsuffix:embed_files",
+        "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",
-    proxy = "@go_mod_proxy//:proxy",
 )
 
 pytest_test(
@@ -382,9 +385,9 @@ nogo(
     vet = True,
     visibility = ["//visibility:public"],
     deps = [
-        "@com_fillmore_labs_errortype//analyzer",
-        "@io_temporal_go_sdk_contrib_tools_workflowcheck//analyzer",
-        "@org_uber_go_nilaway//:nilaway",
+        "//vendor/fillmore-labs.com/errortype/analyzer",
+        "//vendor/go.temporal.io/sdk/contrib/tools/workflowcheck/analyzer",
+        "//vendor/go.uber.org/nilaway",
     ],
 )
 
@@ -400,6 +403,8 @@ golangci_lint_test(
     # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
     srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"],
     expect_linted = [":repo_files"],
+    # The tools build tag records dependencies for go mod vendor only.
+    expect_linted_exclude = ["third_party/analyzers.go"],
 )
 
 VALE_PACKAGES = {
@@ -447,11 +452,18 @@ reuse_test(
 
 aspect_gazelle(
     name = "gazelle",
+    extra_args = ["-exclude=vendor"],
     languages = ["js"],
     with_check = True,
 )
 
-gazelle(name = "gazelle_go")
+gazelle(
+    name = "gazelle_go",
+    extra_args = [
+        "-external=vendored",
+        "-exclude=vendor",
+    ],
+)
 
 sh_test(
     name = "go_fetch_test",

@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "direct",
+    srcs = ["direct.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/runtime/serializer/cbor/direct",
+    importpath = "k8s.io/apimachinery/pkg/runtime/serializer/cbor/direct",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/k8s.io/apimachinery/pkg/runtime/serializer/cbor/internal/modes"],
+)

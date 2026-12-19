@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "httptransport",
+    srcs = [
+        "httptransport.go",
+        "transport.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/auth/httptransport",
+    importpath = "cloud.google.com/go/auth/httptransport",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cloud.google.com/go/auth",
+        "//vendor/cloud.google.com/go/auth/credentials",
+        "//vendor/cloud.google.com/go/auth/internal",
+        "//vendor/cloud.google.com/go/auth/internal/transport",
+        "//vendor/cloud.google.com/go/auth/internal/transport/cert",
+        "//vendor/cloud.google.com/go/auth/internal/transport/headers",
+        "//vendor/github.com/googleapis/gax-go/v2:gax-go",
+        "//vendor/github.com/googleapis/gax-go/v2/callctx",
+        "//vendor/github.com/googleapis/gax-go/v2/internallog",
+        "//vendor/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/trace",
+        "//vendor/golang.org/x/net/http2",
+        "//vendor/google.golang.org/api/googleapi",
+    ],
+)

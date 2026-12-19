@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "retry",
+    srcs = ["retry.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/auth/internal/retry",
+    importpath = "cloud.google.com/go/auth/internal/retry",
+    visibility = ["//vendor/cloud.google.com/go/auth:__subpackages__"],
+)

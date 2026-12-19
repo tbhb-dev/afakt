@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pool",
+    srcs = ["pool.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/zap/internal/pool",
+    importpath = "go.uber.org/zap/internal/pool",
+    visibility = ["//vendor/go.uber.org/zap:__subpackages__"],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "builtin",
+    srcs = [
+        "default_enc.go",
+        "gob_enc.go",
+        "json_enc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats.go/encoders/builtin",
+    importpath = "github.com/nats-io/nats.go/encoders/builtin",
+    visibility = ["//visibility:public"],
+)

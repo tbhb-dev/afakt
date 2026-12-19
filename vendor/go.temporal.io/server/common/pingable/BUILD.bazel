@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pingable",
+    srcs = ["pingable.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/pingable",
+    importpath = "go.temporal.io/server/common/pingable",
+    visibility = ["//visibility:public"],
+)

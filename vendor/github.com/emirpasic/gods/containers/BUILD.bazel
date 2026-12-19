@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "containers",
+    srcs = [
+        "containers.go",
+        "enumerable.go",
+        "iterator.go",
+        "serialization.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/emirpasic/gods/containers",
+    importpath = "github.com/emirpasic/gods/containers",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/emirpasic/gods/utils"],
+)

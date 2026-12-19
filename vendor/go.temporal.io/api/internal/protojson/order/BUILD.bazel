@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "order",
+    srcs = [
+        "order.go",
+        "range.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/internal/protojson/order",
+    importpath = "go.temporal.io/api/internal/protojson/order",
+    visibility = ["//vendor/go.temporal.io/api:__subpackages__"],
+    deps = ["//vendor/google.golang.org/protobuf/reflect/protoreflect"],
+)

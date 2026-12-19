@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "functioncontracts",
+    srcs = [
+        "analyzer.go",
+        "contract.go",
+        "infer.go",
+        "parse.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/assertion/function/functioncontracts",
+    importpath = "go.uber.org/nilaway/assertion/function/functioncontracts",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/config",
+        "//vendor/go.uber.org/nilaway/util/analysishelper",
+        "//vendor/go.uber.org/nilaway/util/typeshelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+        "@org_golang_x_tools//go/analysis/passes/buildssa:go_default_library",
+        "@org_golang_x_tools//go/ssa:go_default_library",
+    ],
+)

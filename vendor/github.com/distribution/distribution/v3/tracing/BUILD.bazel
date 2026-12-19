@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tracing",
+    srcs = [
+        "exporter.go",
+        "loggerwriter.go",
+        "tracing.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/tracing",
+    importpath = "github.com/distribution/distribution/v3/tracing",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3/internal/dcontext",
+        "//vendor/github.com/distribution/distribution/v3/version",
+        "//vendor/go.opentelemetry.io/contrib/exporters/autoexport",
+        "//vendor/go.opentelemetry.io/otel",
+        "//vendor/go.opentelemetry.io/otel/exporters/stdout/stdouttrace",
+        "//vendor/go.opentelemetry.io/otel/propagation",
+        "//vendor/go.opentelemetry.io/otel/sdk/resource",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace",
+        "//vendor/go.opentelemetry.io/otel/semconv/v1.4.0:v1_4_0",
+    ],
+)

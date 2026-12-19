@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "logging",
+    srcs = ["logger.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/logging",
+    importpath = "github.com/aws/smithy-go/logging",
+    visibility = ["//visibility:public"],
+)

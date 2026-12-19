@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "enums",
+    srcs = ["defaults.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/enums",
+    importpath = "go.temporal.io/server/common/enums",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.temporal.io/api/enums/v1:enums"],
+)

@@ -14,5 +14,5 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver",
     visibility = ["//:__subpackages__"],
-    deps = ["@io_temporal_go_server//temporaltest"],
+    deps = ["//vendor/go.temporal.io/server/temporaltest"],
 )

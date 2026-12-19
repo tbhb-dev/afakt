@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "build",
+    srcs = ["build.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/build",
+    importpath = "go.temporal.io/server/common/build",
+    visibility = ["//visibility:public"],
+)

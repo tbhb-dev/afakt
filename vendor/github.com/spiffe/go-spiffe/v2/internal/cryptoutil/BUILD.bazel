@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cryptoutil",
+    srcs = ["keys.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/spiffe/go-spiffe/v2/internal/cryptoutil",
+    importpath = "github.com/spiffe/go-spiffe/v2/internal/cryptoutil",
+    visibility = ["//vendor/github.com/spiffe/go-spiffe/v2:__subpackages__"],
+)

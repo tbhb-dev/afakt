@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "querypb",
+    srcs = ["query.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/sqlparser/dependency/querypb",
+    importpath = "github.com/temporalio/sqlparser/dependency/querypb",
+    visibility = ["//visibility:public"],
+)

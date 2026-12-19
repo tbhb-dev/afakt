@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "decimal",
+    srcs = [
+        "const.go",
+        "decimal.go",
+        "decimal-go.go",
+        "rounding.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/shopspring/decimal",
+    importpath = "github.com/shopspring/decimal",
+    visibility = ["//visibility:public"],
+)

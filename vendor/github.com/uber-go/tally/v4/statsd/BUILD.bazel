@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "statsd",
+    srcs = ["reporter.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/uber-go/tally/v4/statsd",
+    importpath = "github.com/uber-go/tally/v4/statsd",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cactus/go-statsd-client/v5/statsd",
+        "//vendor/github.com/uber-go/tally/v4:tally",
+    ],
+)

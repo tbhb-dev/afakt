@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "backoff",
+    srcs = [
+        "cron.go",
+        "jitter.go",
+        "retry.go",
+        "retrypolicy.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/backoff",
+    importpath = "go.temporal.io/server/common/backoff",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/robfig/cron/v3:cron",
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/clock",
+        "//vendor/go.temporal.io/server/common/convert",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+    ],
+)

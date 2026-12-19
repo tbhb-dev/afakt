@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "stree",
+    srcs = [
+        "dump.go",
+        "leaf.go",
+        "node.go",
+        "node10.go",
+        "node16.go",
+        "node256.go",
+        "node4.go",
+        "node48.go",
+        "parts.go",
+        "stree.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats-server/v2/server/stree",
+    importpath = "github.com/nats-io/nats-server/v2/server/stree",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/nats-io/nats-server/v2/server/gsl"],
+)

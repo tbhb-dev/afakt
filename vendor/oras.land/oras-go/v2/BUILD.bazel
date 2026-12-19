@@ -1,0 +1,37 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "oras-go",
+    srcs = [
+        "content.go",
+        "copy.go",
+        "copyerror.go",
+        "extendedcopy.go",
+        "pack.go",
+        "target.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/oras.land/oras-go/v2",
+    importpath = "oras.land/oras-go/v2",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/opencontainers/image-spec/specs-go",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/golang.org/x/sync/semaphore",
+        "//vendor/oras.land/oras-go/v2/content",
+        "//vendor/oras.land/oras-go/v2/errdef",
+        "//vendor/oras.land/oras-go/v2/internal/cas",
+        "//vendor/oras.land/oras-go/v2/internal/container/set",
+        "//vendor/oras.land/oras-go/v2/internal/copyutil",
+        "//vendor/oras.land/oras-go/v2/internal/descriptor",
+        "//vendor/oras.land/oras-go/v2/internal/docker",
+        "//vendor/oras.land/oras-go/v2/internal/interfaces",
+        "//vendor/oras.land/oras-go/v2/internal/platform",
+        "//vendor/oras.land/oras-go/v2/internal/registryutil",
+        "//vendor/oras.land/oras-go/v2/internal/spec",
+        "//vendor/oras.land/oras-go/v2/internal/status",
+        "//vendor/oras.land/oras-go/v2/internal/syncutil",
+        "//vendor/oras.land/oras-go/v2/registry",
+        "//vendor/oras.land/oras-go/v2/registry/remote/auth",
+        "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
+    ],
+)

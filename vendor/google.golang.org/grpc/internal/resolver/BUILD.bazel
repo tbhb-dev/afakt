@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "resolver",
+    srcs = ["config_selector.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/resolver",
+    importpath = "google.golang.org/grpc/internal/resolver",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/google.golang.org/grpc/internal/serviceconfig",
+        "//vendor/google.golang.org/grpc/resolver",
+    ],
+)

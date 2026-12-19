@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "analysishelper",
+    srcs = [
+        "analyzer.go",
+        "pass.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/util/analysishelper",
+    importpath = "go.uber.org/nilaway/util/analysishelper",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/config",
+        "//vendor/go.uber.org/nilaway/util/asthelper",
+        "//vendor/go.uber.org/nilaway/util/tokenhelper",
+        "//vendor/go.uber.org/nilaway/util/typeshelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

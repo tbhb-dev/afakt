@@ -1,0 +1,8 @@
+---
+pointer:
+  - my/pkg.PointerErr
+value:
+  - my/pkg.ValueErr
+wrappers:
+  is:
+    - my/pkg.Is

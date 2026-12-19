@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "typeutil",
+    srcs = [
+        "callee.go",
+        "imports.go",
+        "map.go",
+        "methodsetcache.go",
+        "ui.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/tools/go/types/typeutil",
+    importpath = "golang.org/x/tools/go/types/typeutil",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/tools/internal/typeparams",
+        "//vendor/golang.org/x/tools/internal/typesinternal",
+    ],
+)

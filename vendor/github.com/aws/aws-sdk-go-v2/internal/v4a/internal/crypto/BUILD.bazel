@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "crypto",
+    srcs = [
+        "compare.go",
+        "ecc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go-v2/internal/v4a/internal/crypto",
+    importpath = "github.com/aws/aws-sdk-go-v2/internal/v4a/internal/crypto",
+    visibility = ["//vendor/github.com/aws/aws-sdk-go-v2/internal/v4a:__subpackages__"],
+)

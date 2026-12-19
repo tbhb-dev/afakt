@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "fastrand",
+    srcs = ["fastrand.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/fastrand",
+    importpath = "go.temporal.io/server/common/fastrand",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/caio/go-tdigest/v5:go-tdigest"],
+)

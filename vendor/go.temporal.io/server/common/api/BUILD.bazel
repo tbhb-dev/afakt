@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "api",
+    srcs = ["metadata.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/api",
+    importpath = "go.temporal.io/server/common/api",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "reflectx",
+    srcs = ["reflect.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jmoiron/sqlx/reflectx",
+    importpath = "github.com/jmoiron/sqlx/reflectx",
+    visibility = ["//visibility:public"],
+)

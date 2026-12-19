@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "certidp",
+    srcs = [
+        "certidp.go",
+        "messages.go",
+        "ocsp_responder.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats-server/v2/server/certidp",
+    importpath = "github.com/nats-io/nats-server/v2/server/certidp",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/crypto/ocsp"],
+)

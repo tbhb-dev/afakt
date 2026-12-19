@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "le",
+    srcs = [
+        "le.go",
+        "unsafe_disabled.go",
+        "unsafe_enabled.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/klauspost/compress/internal/le",
+    importpath = "github.com/klauspost/compress/internal/le",
+    visibility = ["//vendor/github.com/klauspost/compress:__subpackages__"],
+)

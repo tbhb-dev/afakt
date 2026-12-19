@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "netutils",
+    srcs = [
+        "doc.go",
+        "net.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/swag/netutils",
+    importpath = "github.com/go-openapi/swag/netutils",
+    visibility = ["//visibility:public"],
+)

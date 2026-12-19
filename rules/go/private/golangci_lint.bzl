@@ -222,9 +222,9 @@ def _in_module(target, ctx):
     if not hasattr(ctx.attr, "_go_mod"):
         return True
     mod_pkg = ctx.attr._go_mod.label.package
-    if not mod_pkg:
-        return True
     pkg = target.label.package
+    if not mod_pkg:
+        return not pkg.startswith("vendor/")
     return pkg == mod_pkg or pkg.startswith(mod_pkg + "/")
 
 def _golangci_lint_aspect_impl(target, ctx):

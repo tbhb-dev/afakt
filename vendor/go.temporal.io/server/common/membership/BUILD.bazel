@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "membership",
+    srcs = [
+        "grpc_resolver.go",
+        "hostinfo.go",
+        "hostinfo_provider.go",
+        "interfaces.go",
+        "interfaces_mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/membership",
+    importpath = "go.temporal.io/server/common/membership",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/primitives",
+        "//vendor/go.uber.org/fx",
+        "//vendor/go.uber.org/mock/gomock",
+        "//vendor/google.golang.org/grpc/resolver",
+    ],
+)

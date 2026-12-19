@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "httpsnoop",
+    srcs = [
+        "capture_metrics.go",
+        "docs.go",
+        "wrap_generated.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/felixge/httpsnoop",
+    importpath = "github.com/felixge/httpsnoop",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "netdb",
+    srcs = ["netdb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/modernc.org/libc/honnef.co/go/netdb",
+    importpath = "modernc.org/libc/honnef.co/go/netdb",
+    visibility = ["//visibility:public"],
+)

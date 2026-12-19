@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sortkeys",
+    srcs = ["sortkeys.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/gogo/protobuf/sortkeys",
+    importpath = "github.com/gogo/protobuf/sortkeys",
+    visibility = ["//visibility:public"],
+)

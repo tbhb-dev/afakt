@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "spew",
+    srcs = [
+        "bypass.go",
+        "bypasssafe.go",
+        "common.go",
+        "config.go",
+        "doc.go",
+        "dump.go",
+        "format.go",
+        "spew.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/stretchr/testify/internal/spew",
+    importpath = "github.com/stretchr/testify/internal/spew",
+    visibility = ["//vendor/github.com/stretchr/testify:__subpackages__"],
+)

@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "protocol",
+    srcs = ["naming.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/protocol",
+    importpath = "go.temporal.io/server/common/protocol",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.temporal.io/api/protocol/v1:protocol"],
+)

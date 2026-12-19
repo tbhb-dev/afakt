@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "protometa",
+    srcs = [
+        "annotations.go-helpers.pb.go",
+        "annotations.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/protometa/v1",
+    importpath = "go.temporal.io/api/protometa/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/descriptorpb",
+    ],
+)

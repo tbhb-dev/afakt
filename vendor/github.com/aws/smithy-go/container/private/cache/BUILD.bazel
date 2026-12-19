@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cache",
+    srcs = ["cache.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/container/private/cache",
+    importpath = "github.com/aws/smithy-go/container/private/cache",
+    visibility = ["//visibility:public"],
+)

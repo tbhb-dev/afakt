@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "checks",
+    srcs = ["checks.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/health/checks",
+    importpath = "github.com/distribution/distribution/v3/health/checks",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/distribution/distribution/v3/health"],
+)

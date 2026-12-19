@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "v1beta1",
+    srcs = [
+        "storageversionmigration.go",
+        "storageversionmigrationspec.go",
+        "storageversionmigrationstatus.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/client-go/applyconfigurations/storagemigration/v1beta1",
+    importpath = "k8s.io/client-go/applyconfigurations/storagemigration/v1beta1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/k8s.io/api/storagemigration/v1beta1",
+        "//vendor/k8s.io/apimachinery/pkg/apis/meta/v1:meta",
+        "//vendor/k8s.io/apimachinery/pkg/types",
+        "//vendor/k8s.io/apimachinery/pkg/util/managedfields",
+        "//vendor/k8s.io/client-go/applyconfigurations/internal",
+        "//vendor/k8s.io/client-go/applyconfigurations/meta/v1:meta",
+    ],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "status",
+    srcs = ["tracker.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/oras.land/oras-go/v2/internal/status",
+    importpath = "oras.land/oras-go/v2/internal/status",
+    visibility = ["//vendor/oras.land/oras-go/v2:__subpackages__"],
+    deps = [
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/oras.land/oras-go/v2/internal/descriptor",
+    ],
+)

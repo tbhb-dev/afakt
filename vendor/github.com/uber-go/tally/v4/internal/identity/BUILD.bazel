@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "identity",
+    srcs = ["accumulator.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/uber-go/tally/v4/internal/identity",
+    importpath = "github.com/uber-go/tally/v4/internal/identity",
+    visibility = ["//vendor/github.com/uber-go/tally/v4:__subpackages__"],
+    deps = ["//vendor/github.com/twmb/murmur3"],
+)

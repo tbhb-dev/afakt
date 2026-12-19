@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "attributes",
+    srcs = ["attributes.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/attributes",
+    importpath = "google.golang.org/grpc/attributes",
+    visibility = ["//visibility:public"],
+)

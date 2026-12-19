@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pauseactivity",
+    srcs = ["api.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/api/pauseactivity",
+    importpath = "go.temporal.io/server/service/history/api/pauseactivity",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/common/definition",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/service/history/api",
+        "//vendor/go.temporal.io/server/service/history/consts",
+        "//vendor/go.temporal.io/server/service/history/interfaces",
+        "//vendor/go.temporal.io/server/service/history/workflow",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

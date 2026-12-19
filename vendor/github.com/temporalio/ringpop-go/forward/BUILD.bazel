@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "forward",
+    srcs = [
+        "events.go",
+        "forwarder.go",
+        "request_sender.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/ringpop-go/forward",
+    importpath = "github.com/temporalio/ringpop-go/forward",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/temporalio/ringpop-go/events",
+        "//vendor/github.com/temporalio/ringpop-go/logging",
+        "//vendor/github.com/temporalio/ringpop-go/shared",
+        "//vendor/github.com/temporalio/ringpop-go/util",
+        "//vendor/github.com/temporalio/tchannel-go",
+        "//vendor/github.com/temporalio/tchannel-go/raw",
+        "//vendor/github.com/temporalio/tchannel-go/thrift",
+        "//vendor/github.com/uber-common/bark",
+        "//vendor/golang.org/x/net/context",
+    ],
+)

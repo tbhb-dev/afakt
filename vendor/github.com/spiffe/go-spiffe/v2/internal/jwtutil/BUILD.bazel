@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "jwtutil",
+    srcs = ["util.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/spiffe/go-spiffe/v2/internal/jwtutil",
+    importpath = "github.com/spiffe/go-spiffe/v2/internal/jwtutil",
+    visibility = ["//vendor/github.com/spiffe/go-spiffe/v2:__subpackages__"],
+    deps = ["//vendor/github.com/spiffe/go-spiffe/v2/internal/cryptoutil"],
+)

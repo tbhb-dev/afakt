@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "metrics",
+    srcs = ["prometheus.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/metrics",
+    importpath = "github.com/distribution/distribution/v3/metrics",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/docker/go-metrics"],
+)

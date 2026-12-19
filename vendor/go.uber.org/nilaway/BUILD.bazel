@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+# gazelle:resolve_regexp go ^golang[.]org/x/tools/(.*)$ @org_golang_x_tools//$1:go_default_library
+
+vendored_library(
+    name = "nilaway",
+    srcs = ["nilaway.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway",
+    importpath = "go.uber.org/nilaway",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/accumulation",
+        "//vendor/go.uber.org/nilaway/config",
+        "//vendor/go.uber.org/nilaway/util/analysishelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

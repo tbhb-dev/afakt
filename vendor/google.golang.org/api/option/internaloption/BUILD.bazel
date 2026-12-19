@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internaloption",
+    srcs = [
+        "internaloption.go",
+        "unsaferesolver.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/api/option/internaloption",
+    importpath = "google.golang.org/api/option/internaloption",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cloud.google.com/go/auth",
+        "//vendor/github.com/googleapis/gax-go/v2/internallog",
+        "//vendor/golang.org/x/oauth2/google",
+        "//vendor/google.golang.org/api/internal",
+        "//vendor/google.golang.org/api/option",
+    ],
+)

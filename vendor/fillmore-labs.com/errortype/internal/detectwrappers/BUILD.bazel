@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "detectwrappers",
+    srcs = [
+        "analyzer.go",
+        "debug.go",
+        "doc.go",
+        "pass.go",
+        "result.go",
+        "run.go",
+        "wrappers.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/detectwrappers",
+    importpath = "fillmore-labs.com/errortype/internal/detectwrappers",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+    deps = [
+        "//vendor/fillmore-labs.com/errortype/internal/detectwrappers/result",
+        "//vendor/fillmore-labs.com/errortype/internal/detectwrappers/wrappers",
+        "//vendor/fillmore-labs.com/errortype/internal/qualname",
+        "//vendor/fillmore-labs.com/errortype/internal/settings/errorwrapper",
+        "//vendor/fillmore-labs.com/errortype/internal/typeutil",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

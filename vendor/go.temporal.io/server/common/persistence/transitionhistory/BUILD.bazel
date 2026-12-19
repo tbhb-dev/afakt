@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transitionhistory",
+    srcs = ["transition_history.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/persistence/transitionhistory",
+    importpath = "go.temporal.io/server/common/persistence/transitionhistory",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/service/history/consts",
+    ],
+)

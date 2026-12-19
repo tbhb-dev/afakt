@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "unix",
+    srcs = ["unix.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/resolver/unix",
+    importpath = "google.golang.org/grpc/internal/resolver/unix",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/google.golang.org/grpc/internal/transport/networktype",
+        "//vendor/google.golang.org/grpc/resolver",
+    ],
+)

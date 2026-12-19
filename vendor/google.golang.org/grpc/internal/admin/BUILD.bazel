@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "admin",
+    srcs = ["admin.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/admin",
+    importpath = "google.golang.org/grpc/internal/admin",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = ["//vendor/google.golang.org/grpc"],
+)

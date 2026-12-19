@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "protopath",
+    srcs = [
+        "path.go",
+        "step.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/protobuf/reflect/protopath",
+    importpath = "google.golang.org/protobuf/reflect/protopath",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/internal/encoding/text",
+        "//vendor/google.golang.org/protobuf/internal/msgfmt",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+    ],
+)

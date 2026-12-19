@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["internal.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/googleapis/gax-go/v2/internallog/internal",
+    importpath = "github.com/googleapis/gax-go/v2/internallog/internal",
+    visibility = ["//vendor/github.com/googleapis/gax-go/v2/internallog:__subpackages__"],
+)

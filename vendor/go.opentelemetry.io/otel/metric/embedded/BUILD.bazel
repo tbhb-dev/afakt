@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "embedded",
+    srcs = ["embedded.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/metric/embedded",
+    importpath = "go.opentelemetry.io/otel/metric/embedded",
+    visibility = ["//visibility:public"],
+)

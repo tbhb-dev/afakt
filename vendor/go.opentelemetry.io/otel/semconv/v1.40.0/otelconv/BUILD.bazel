@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "otelconv",
+    srcs = ["metric.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/semconv/v1.40.0/otelconv",
+    importpath = "go.opentelemetry.io/otel/semconv/v1.40.0/otelconv",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/metric",
+        "//vendor/go.opentelemetry.io/otel/metric/noop",
+    ],
+)

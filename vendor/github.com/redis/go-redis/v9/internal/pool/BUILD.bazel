@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pool",
+    srcs = [
+        "conn.go",
+        "conn_check.go",
+        "conn_check_dummy.go",
+        "pool.go",
+        "pool_single.go",
+        "pool_sticky.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/pool",
+    importpath = "github.com/redis/go-redis/v9/internal/pool",
+    visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+    deps = [
+        "//vendor/github.com/redis/go-redis/v9/internal",
+        "//vendor/github.com/redis/go-redis/v9/internal/proto",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "common",
+    srcs = ["namespace.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/queues/common",
+    importpath = "go.temporal.io/server/service/history/queues/common",
+    visibility = ["//visibility:public"],
+)

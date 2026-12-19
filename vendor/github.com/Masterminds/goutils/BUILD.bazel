@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "goutils",
+    srcs = [
+        "cryptorandomstringutils.go",
+        "randomstringutils.go",
+        "stringutils.go",
+        "wordutils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Masterminds/goutils",
+    importpath = "github.com/Masterminds/goutils",
+    visibility = ["//visibility:public"],
+)

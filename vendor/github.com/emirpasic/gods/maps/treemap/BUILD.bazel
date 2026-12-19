@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "treemap",
+    srcs = [
+        "enumerable.go",
+        "iterator.go",
+        "serialization.go",
+        "treemap.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/emirpasic/gods/maps/treemap",
+    importpath = "github.com/emirpasic/gods/maps/treemap",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/emirpasic/gods/containers",
+        "//vendor/github.com/emirpasic/gods/maps",
+        "//vendor/github.com/emirpasic/gods/trees/redblacktree",
+        "//vendor/github.com/emirpasic/gods/utils",
+    ],
+)

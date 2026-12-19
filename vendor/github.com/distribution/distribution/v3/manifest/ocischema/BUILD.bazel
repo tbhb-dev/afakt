@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ocischema",
+    srcs = [
+        "builder.go",
+        "index.go",
+        "manifest.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/manifest/ocischema",
+    importpath = "github.com/distribution/distribution/v3/manifest/ocischema",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3:distribution",
+        "//vendor/github.com/distribution/distribution/v3/manifest",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

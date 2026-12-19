@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "document",
+    srcs = ["document.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go-v2/service/bedrockagentcore/internal/document",
+    importpath = "github.com/aws/aws-sdk-go-v2/service/bedrockagentcore/internal/document",
+    visibility = ["//vendor/github.com/aws/aws-sdk-go-v2/service/bedrockagentcore:__subpackages__"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go/document",
+        "//vendor/github.com/aws/smithy-go/document/json",
+    ],
+)

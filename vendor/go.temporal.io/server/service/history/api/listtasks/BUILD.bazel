@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "listtasks",
+    srcs = ["api.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/api/listtasks",
+    importpath = "go.temporal.io/server/service/history/api/listtasks",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/adminservice/v1:adminservice",
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/primitives/timestamp",
+        "//vendor/go.temporal.io/server/service/history/tasks",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

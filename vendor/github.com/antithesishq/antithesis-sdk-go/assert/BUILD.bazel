@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "assert",
+    srcs = [
+        "assert_noop.go",
+        "assert_types.go",
+        "rich_assert_nop.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/antithesishq/antithesis-sdk-go/assert",
+    importpath = "github.com/antithesishq/antithesis-sdk-go/assert",
+    visibility = ["//visibility:public"],
+)

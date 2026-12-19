@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "notification",
+    srcs = [
+        "notifier.go",
+        "timeskipping_notifier.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/notification",
+    importpath = "go.temporal.io/server/service/history/notification",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/dgryski/go-farm",
+        "//vendor/github.com/google/uuid",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/common/collection",
+    ],
+)

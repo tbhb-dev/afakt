@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "metrics",
+    srcs = ["metric_defs.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/auto-scaled-workers/wci/metrics",
+    importpath = "go.temporal.io/auto-scaled-workers/wci/metrics",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.temporal.io/server/common/metrics"],
+)

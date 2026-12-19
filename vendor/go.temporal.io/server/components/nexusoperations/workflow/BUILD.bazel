@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workflow",
+    srcs = ["commands.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/components/nexusoperations/workflow",
+    importpath = "go.temporal.io/server/components/nexusoperations/workflow",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+        "//vendor/github.com/nexus-rpc/sdk-go/nexus",
+        "//vendor/go.temporal.io/api/command/v1:command",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/history/v1:history",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/chasm/lib/workflow",
+        "//vendor/go.temporal.io/server/common/nexus",
+        "//vendor/go.temporal.io/server/common/primitives/timestamp",
+        "//vendor/go.temporal.io/server/components/nexusoperations",
+        "//vendor/go.temporal.io/server/service/history/hsm",
+        "//vendor/go.temporal.io/server/service/history/interfaces",
+        "//vendor/go.temporal.io/server/service/history/workflow",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+    ],
+)

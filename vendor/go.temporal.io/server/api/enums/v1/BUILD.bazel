@@ -1,0 +1,34 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "enums",
+    srcs = [
+        "cluster.go-helpers.pb.go",
+        "cluster.pb.go",
+        "common.go-helpers.pb.go",
+        "common.pb.go",
+        "dlq.go-helpers.pb.go",
+        "dlq.pb.go",
+        "fairness_state.go-helpers.pb.go",
+        "fairness_state.pb.go",
+        "nexus.go-helpers.pb.go",
+        "nexus.pb.go",
+        "predicate.go-helpers.pb.go",
+        "predicate.pb.go",
+        "replication.go-helpers.pb.go",
+        "replication.pb.go",
+        "task.go-helpers.pb.go",
+        "task.pb.go",
+        "workflow.go-helpers.pb.go",
+        "workflow.pb.go",
+        "workflow_task_type.go-helpers.pb.go",
+        "workflow_task_type.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/api/enums/v1",
+    importpath = "go.temporal.io/server/api/enums/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

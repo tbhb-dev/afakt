@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mergo",
+    srcs = [
+        "doc.go",
+        "map.go",
+        "merge.go",
+        "mergo.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/dario.cat/mergo",
+    importpath = "dario.cat/mergo",
+    visibility = ["//visibility:public"],
+)

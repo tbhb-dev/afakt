@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workflowpb",
+    srcs = [
+        "state.go-helpers.pb.go",
+        "state.pb.go",
+        "update_state.go-helpers.pb.go",
+        "update_state.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/chasm/lib/workflow/gen/workflowpb/v1",
+    importpath = "go.temporal.io/server/chasm/lib/workflow/gen/workflowpb/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/failure/v1:failure",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

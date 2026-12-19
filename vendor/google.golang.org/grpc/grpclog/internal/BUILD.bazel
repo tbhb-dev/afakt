@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "grpclog.go",
+        "logger.go",
+        "loggerv2.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/grpclog/internal",
+    importpath = "google.golang.org/grpc/grpclog/internal",
+    visibility = ["//vendor/google.golang.org/grpc/grpclog:__subpackages__"],
+)

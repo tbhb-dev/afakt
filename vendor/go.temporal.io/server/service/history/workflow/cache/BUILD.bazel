@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cache",
+    srcs = [
+        "cache.go",
+        "cache_mock.go",
+        "export_testing.go",
+        "fx.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/workflow/cache",
+    importpath = "go.temporal.io/server/service/history/workflow/cache",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/common/cache",
+        "//vendor/go.temporal.io/server/common/definition",
+        "//vendor/go.temporal.io/server/common/finalizer",
+        "//vendor/go.temporal.io/server/common/headers",
+        "//vendor/go.temporal.io/server/common/limiter",
+        "//vendor/go.temporal.io/server/common/locks",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/softassert",
+        "//vendor/go.temporal.io/server/service/history/configs",
+        "//vendor/go.temporal.io/server/service/history/consts",
+        "//vendor/go.temporal.io/server/service/history/interfaces",
+        "//vendor/go.temporal.io/server/service/history/workflow",
+        "//vendor/go.uber.org/fx",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

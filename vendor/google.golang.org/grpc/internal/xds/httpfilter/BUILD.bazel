@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "httpfilter",
+    srcs = [
+        "extconfig.go",
+        "httpfilter.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/httpfilter",
+    importpath = "google.golang.org/grpc/internal/xds/httpfilter",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/config/common/mutation_rules/v3:mutation_rules",
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/type/matcher/v3:matcher",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/internal/resolver",
+        "//vendor/google.golang.org/grpc/internal/xds/matcher",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

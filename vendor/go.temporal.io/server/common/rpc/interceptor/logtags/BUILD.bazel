@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "logtags",
+    srcs = [
+        "admin_service_server_gen.go",
+        "history_service_server_gen.go",
+        "matching_service_server_gen.go",
+        "workflow_service_server_gen.go",
+        "workflow_tags.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/rpc/interceptor/logtags",
+    importpath = "go.temporal.io/server/common/rpc/interceptor/logtags",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
+        "//vendor/go.temporal.io/server/api/adminservice/v1:adminservice",
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/api/matchingservice/v1:matchingservice",
+        "//vendor/go.temporal.io/server/common/api",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/tasktoken",
+    ],
+)

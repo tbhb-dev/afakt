@@ -1,0 +1,35 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dig",
+    srcs = [
+        "before_callback.go",
+        "callback.go",
+        "constructor.go",
+        "container.go",
+        "cycle_error.go",
+        "decorate.go",
+        "doc.go",
+        "error.go",
+        "graph.go",
+        "group.go",
+        "inout.go",
+        "invoke.go",
+        "param.go",
+        "provide.go",
+        "result.go",
+        "scope.go",
+        "version.go",
+        "visualize.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/dig",
+    importpath = "go.uber.org/dig",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/dig/internal/digclock",
+        "//vendor/go.uber.org/dig/internal/digerror",
+        "//vendor/go.uber.org/dig/internal/digreflect",
+        "//vendor/go.uber.org/dig/internal/dot",
+        "//vendor/go.uber.org/dig/internal/graph",
+    ],
+)

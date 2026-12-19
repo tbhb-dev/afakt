@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "stats",
+    srcs = ["windowed_tdigest.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/stats",
+    importpath = "go.temporal.io/server/common/stats",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/caio/go-tdigest/v5:go-tdigest",
+        "//vendor/go.temporal.io/server/common/fastrand",
+    ],
+)

@@ -16,7 +16,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/config",
     visibility = ["//:__subpackages__"],
-    deps = ["@com_github_pelletier_go_toml_v2//:go-toml"],
+    deps = ["//vendor/github.com/pelletier/go-toml/v2:go-toml"],
 )
 
 go_test(

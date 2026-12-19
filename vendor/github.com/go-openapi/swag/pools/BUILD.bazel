@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pools",
+    srcs = [
+        "debug.go",
+        "debug_off.go",
+        "doc.go",
+        "pools.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/swag/pools",
+    importpath = "github.com/go-openapi/swag/pools",
+    visibility = ["//visibility:public"],
+)

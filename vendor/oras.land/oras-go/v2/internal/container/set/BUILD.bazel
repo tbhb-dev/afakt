@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "set",
+    srcs = ["set.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/oras.land/oras-go/v2/internal/container/set",
+    importpath = "oras.land/oras-go/v2/internal/container/set",
+    visibility = ["//vendor/oras.land/oras-go/v2:__subpackages__"],
+)

@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "producer",
+    srcs = [
+        "deep_parsed_producer.go",
+        "parsed_producer.go",
+        "shallow_parsed_producer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/assertion/function/producer",
+    importpath = "go.uber.org/nilaway/assertion/function/producer",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.uber.org/nilaway/annotation"],
+)

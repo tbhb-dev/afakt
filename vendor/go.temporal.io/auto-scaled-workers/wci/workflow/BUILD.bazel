@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workflow",
+    srcs = [
+        "activities.go",
+        "metrics_recorders.go",
+        "register_task_queues.go",
+        "scaling_metrics_snapshot.go",
+        "validate_workflow.go",
+        "workflow.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/auto-scaled-workers/wci/workflow",
+    importpath = "go.temporal.io/auto-scaled-workers/wci/workflow",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/pkg/errors",
+        "//vendor/go.temporal.io/api/deployment/v1:deployment",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/client",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/metrics",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/workflow/compute_provider",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/workflow/iface",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/workflow/scaling_algorithm",
+        "//vendor/go.temporal.io/sdk/activity",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/log",
+        "//vendor/go.temporal.io/sdk/temporal",
+        "//vendor/go.temporal.io/sdk/workflow",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/sdk",
+        "//vendor/go.temporal.io/server/common/worker_versioning",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

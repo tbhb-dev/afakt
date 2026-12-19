@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "health",
+    srcs = [
+        "doc.go",
+        "health.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/health",
+    importpath = "github.com/distribution/distribution/v3/health",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3/internal/dcontext",
+        "//vendor/github.com/distribution/distribution/v3/registry/api/errcode",
+    ],
+)

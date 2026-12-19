@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "parser",
+    srcs = [
+        "color.go",
+        "context.go",
+        "node.go",
+        "option.go",
+        "parser.go",
+        "token.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/goccy/go-yaml/parser",
+    importpath = "github.com/goccy/go-yaml/parser",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/goccy/go-yaml/ast",
+        "//vendor/github.com/goccy/go-yaml/internal/errors",
+        "//vendor/github.com/goccy/go-yaml/lexer",
+        "//vendor/github.com/goccy/go-yaml/token",
+    ],
+)

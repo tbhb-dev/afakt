@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "idna",
+    srcs = [
+        "idna.go",
+        "punycode.go",
+        "tables15.0.0.go",
+        "tables17.0.0.go",
+        "trie.go",
+        "trieval.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/net/idna",
+    importpath = "golang.org/x/net/idna",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/text/secure/bidirule",
+        "//vendor/golang.org/x/text/unicode/bidi",
+        "//vendor/golang.org/x/text/unicode/norm",
+    ],
+)

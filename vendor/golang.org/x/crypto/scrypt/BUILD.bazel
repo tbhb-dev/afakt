@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "scrypt",
+    srcs = ["scrypt.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/scrypt",
+    importpath = "golang.org/x/crypto/scrypt",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/crypto/pbkdf2"],
+)

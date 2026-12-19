@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "autoexport",
+    srcs = [
+        "doc.go",
+        "logs.go",
+        "metrics.go",
+        "noop.go",
+        "registry.go",
+        "signal.go",
+        "spans.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/contrib/exporters/autoexport",
+    importpath = "go.opentelemetry.io/contrib/exporters/autoexport",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/prometheus/client_golang/prometheus",
+        "//vendor/github.com/prometheus/client_golang/prometheus/promhttp",
+        "//vendor/go.opentelemetry.io/contrib/bridges/prometheus",
+        "//vendor/go.opentelemetry.io/otel",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp",
+        "//vendor/go.opentelemetry.io/otel/exporters/prometheus",
+        "//vendor/go.opentelemetry.io/otel/exporters/stdout/stdoutlog",
+        "//vendor/go.opentelemetry.io/otel/exporters/stdout/stdoutmetric",
+        "//vendor/go.opentelemetry.io/otel/exporters/stdout/stdouttrace",
+        "//vendor/go.opentelemetry.io/otel/sdk/log",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
+        "//vendor/go.opentelemetry.io/otel/sdk/trace",
+    ],
+)

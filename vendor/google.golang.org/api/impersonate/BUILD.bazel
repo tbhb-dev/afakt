@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "impersonate",
+    srcs = [
+        "doc.go",
+        "idtoken.go",
+        "impersonate.go",
+        "user.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/api/impersonate",
+    importpath = "google.golang.org/api/impersonate",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/oauth2",
+        "//vendor/google.golang.org/api/internal",
+        "//vendor/google.golang.org/api/option",
+        "//vendor/google.golang.org/api/option/internaloption",
+        "//vendor/google.golang.org/api/transport/http",
+    ],
+)

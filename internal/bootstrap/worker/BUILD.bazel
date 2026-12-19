@@ -21,9 +21,9 @@ go_library(
         "//internal/config",
         "//internal/support/muxconn",
         "//internal/workflow/activities",
-        "@io_temporal_go_sdk//client",
-        "@io_temporal_go_sdk//log",
-        "@io_temporal_go_sdk//worker",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/log",
+        "//vendor/go.temporal.io/sdk/worker",
     ],
 )
 

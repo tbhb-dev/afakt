@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "semver",
+    srcs = [
+        "json.go",
+        "range.go",
+        "semver.go",
+        "sort.go",
+        "sql.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/blang/semver/v4",
+    importpath = "github.com/blang/semver/v4",
+    visibility = ["//visibility:public"],
+)

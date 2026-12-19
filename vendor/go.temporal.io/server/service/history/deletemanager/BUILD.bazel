@@ -1,0 +1,27 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "deletemanager",
+    srcs = [
+        "delete_manager.go",
+        "delete_manager_mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/deletemanager",
+    importpath = "go.temporal.io/server/service/history/deletemanager",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/server/common/clock",
+        "//vendor/go.temporal.io/server/common/definition",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/persistence/visibility/manager",
+        "//vendor/go.temporal.io/server/service/history/configs",
+        "//vendor/go.temporal.io/server/service/history/interfaces",
+        "//vendor/go.temporal.io/server/service/history/tasks",
+        "//vendor/go.temporal.io/server/service/history/workflow",
+        "//vendor/go.temporal.io/server/service/history/workflow/cache",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

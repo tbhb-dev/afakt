@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "weightedaggregator",
+    srcs = ["aggregator.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/balancer/weightedtarget/weightedaggregator",
+    importpath = "google.golang.org/grpc/balancer/weightedtarget/weightedaggregator",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc/balancer",
+        "//vendor/google.golang.org/grpc/balancer/base",
+        "//vendor/google.golang.org/grpc/connectivity",
+        "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/wrr",
+    ],
+)

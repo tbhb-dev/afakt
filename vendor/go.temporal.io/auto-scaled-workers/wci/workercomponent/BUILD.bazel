@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workercomponent",
+    srcs = [
+        "component.go",
+        "fx.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/auto-scaled-workers/wci/workercomponent",
+    importpath = "go.temporal.io/auto-scaled-workers/wci/workercomponent",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/client",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/workflow",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/workflow/iface",
+        "//vendor/go.temporal.io/sdk/client",
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/go.temporal.io/sdk/workflow",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/sdk",
+        "//vendor/go.temporal.io/server/service/worker/common",
+        "//vendor/go.uber.org/fx",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgpassfile",
+    srcs = ["pgpass.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgpassfile",
+    importpath = "github.com/jackc/pgpassfile",
+    visibility = ["//visibility:public"],
+)

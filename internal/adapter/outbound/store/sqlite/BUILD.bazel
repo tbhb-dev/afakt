@@ -29,7 +29,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
-        "@org_modernc_sqlite//:sqlite",
+        "//vendor/modernc.org/sqlite",
     ],
 )
 

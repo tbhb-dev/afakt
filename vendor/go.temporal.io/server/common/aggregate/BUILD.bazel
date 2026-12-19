@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "aggregate",
+    srcs = [
+        "moving_window_average.go",
+        "noop_moving_window_average.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/aggregate",
+    importpath = "go.temporal.io/server/common/aggregate",
+    visibility = ["//visibility:public"],
+)

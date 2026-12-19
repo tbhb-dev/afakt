@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "concurrent",
+    srcs = [
+        "executor.go",
+        "go_above_19.go",
+        "go_below_19.go",
+        "log.go",
+        "unbounded_executor.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/modern-go/concurrent",
+    importpath = "github.com/modern-go/concurrent",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "memory",
+    srcs = ["memory.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/registry/storage/cache/memory",
+    importpath = "github.com/distribution/distribution/v3/registry/storage/cache/memory",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3:distribution",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/cache",
+        "//vendor/github.com/distribution/reference",
+        "//vendor/github.com/hashicorp/golang-lru/arc/v2:arc",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

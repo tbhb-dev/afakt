@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "overrides",
+    srcs = [
+        "doc.go",
+        "readtypes.go",
+        "readwrappers.go",
+        "write.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/overrides",
+    importpath = "fillmore-labs.com/errortype/internal/overrides",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+    deps = [
+        "//vendor/fillmore-labs.com/errortype/internal/detecttypes/result",
+        "//vendor/fillmore-labs.com/errortype/internal/detectwrappers/result",
+        "//vendor/fillmore-labs.com/errortype/internal/qualname",
+        "//vendor/github.com/goccy/go-yaml",
+    ],
+)

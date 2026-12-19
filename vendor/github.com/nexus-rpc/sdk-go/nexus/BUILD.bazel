@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "nexus",
+    srcs = [
+        "api.go",
+        "errors.go",
+        "handler.go",
+        "operation.go",
+        "options.go",
+        "serializer.go",
+        "timestamp.go",
+        "unimplemented_handler.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nexus-rpc/sdk-go/nexus",
+    importpath = "github.com/nexus-rpc/sdk-go/nexus",
+    visibility = ["//visibility:public"],
+)

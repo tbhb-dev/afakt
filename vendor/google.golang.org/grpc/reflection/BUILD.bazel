@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "reflection",
+    srcs = [
+        "adapt.go",
+        "serverreflection.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/reflection",
+    importpath = "google.golang.org/grpc/reflection",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/reflection/grpc_reflection_v1",
+        "//vendor/google.golang.org/grpc/reflection/grpc_reflection_v1alpha",
+        "//vendor/google.golang.org/grpc/reflection/internal",
+        "//vendor/google.golang.org/protobuf/reflect/protodesc",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/reflect/protoregistry",
+    ],
+)

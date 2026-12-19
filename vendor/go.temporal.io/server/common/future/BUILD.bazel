@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "future",
+    srcs = [
+        "future.go",
+        "future_impl.go",
+        "ready_future_impl.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/future",
+    importpath = "go.temporal.io/server/common/future",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "credsfile",
+    srcs = [
+        "credsfile.go",
+        "filetype.go",
+        "parse.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/auth/internal/credsfile",
+    importpath = "cloud.google.com/go/auth/internal/credsfile",
+    visibility = ["//vendor/cloud.google.com/go/auth:__subpackages__"],
+)

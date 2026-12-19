@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "validation",
+    srcs = [
+        "ip.go",
+        "validation.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/util/validation",
+    importpath = "k8s.io/apimachinery/pkg/util/validation",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/k8s.io/apimachinery/pkg/api/validate/content",
+        "//vendor/k8s.io/apimachinery/pkg/util/validation/field",
+        "//vendor/k8s.io/klog/v2:klog",
+        "//vendor/k8s.io/utils/net",
+    ],
+)

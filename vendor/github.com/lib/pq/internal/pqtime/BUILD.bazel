@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pqtime",
+    srcs = [
+        "loc.go",
+        "pqtime.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/lib/pq/internal/pqtime",
+    importpath = "github.com/lib/pq/internal/pqtime",
+    visibility = ["//vendor/github.com/lib/pq:__subpackages__"],
+)

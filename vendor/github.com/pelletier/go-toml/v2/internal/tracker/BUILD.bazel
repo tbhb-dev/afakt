@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tracker",
+    srcs = [
+        "key.go",
+        "seen.go",
+        "tracker.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pelletier/go-toml/v2/internal/tracker",
+    importpath = "github.com/pelletier/go-toml/v2/internal/tracker",
+    visibility = ["//vendor/github.com/pelletier/go-toml/v2:__subpackages__"],
+    deps = ["//vendor/github.com/pelletier/go-toml/v2/unstable"],
+)

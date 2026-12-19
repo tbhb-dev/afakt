@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "semaphore",
+    srcs = ["semaphore.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/sync/semaphore",
+    importpath = "golang.org/x/sync/semaphore",
+    visibility = ["//visibility:public"],
+)
