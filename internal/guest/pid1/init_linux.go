@@ -36,6 +36,8 @@ const (
 	maxArchive     = 64 << 20
 )
 
+var _ error = unix.Errno(0)
+
 var (
 	errRelay      = errors.New("relay requires loopback")
 	errModuleLock = errors.New("kernel did not deny late module insertion with EPERM")
