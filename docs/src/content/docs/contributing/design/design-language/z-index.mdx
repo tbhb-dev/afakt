@@ -19,7 +19,7 @@ Use the same order on every screen. Each layer can cover only earlier layers wit
 | `layer.banner` | 2 | Reserve this value for ordering only. Keep the scoped notification banner{/* link: patterns-notifications "notification banner" */} in the page flow before content without overlap. Keep the strip clear. Leave focus in place. Let Tab reach banner actions. |
 | `layer.panel` | 3 | Keep the side panel{/* link: components-side-panel "side panel" */} beside or inline with its selection. A preview leaves focus on the selector. Open moves focus to the heading. Back restores the selector. On phones, detail sheets can cover content below the strip. |
 | `layer.scrim` | 4 | Dim the page behind the active dialog. |
-| `layer.dialog` | 5 | Open one modal dialog{/* link: patterns-dialogs "modal dialog" */} or modal sheet on request. Make the background inert, focus the heading or a safe first control, and contain focus inside the modal. |
+| `layer.dialog` | 5 | Open one [modal dialog](/contributing/design/patterns/dialogs/) or modal sheet on request. Make the background inert, focus the heading or a safe first control, and contain focus inside the modal. |
 | `layer.popover` | 6 | Anchor popovers and term help{/* link: components-tooltip-and-term-help "term help" */} to their triggers. Leave focus in place for help, sidebar tooltips{/* link: components-sidebar "sidebar tooltips" */}, and unpinned [chart tooltips](/contributing/design/data-visualization/interactivity/). Move focus to the first control for an interactive popover. When someone pins a chart tooltip, focus Close. |
 | `layer.menu` | 7 | Open the More action list{/* link: patterns-overflow-content "More action list" */} over its record. Focus the first enabled button. Tab reaches the other actions. |
 | `layer.tooltip` | 8 | Keep the tooltip beside its trigger. |
@@ -33,8 +33,8 @@ A sheet changes the layout on a phone. Its task determines whether people can in
 
 - Use the panel layer for Linked, run details, ancestors, [Active alarms](/contributing/design/patterns/alarms/), and capacity comparisons. Focus the heading and allow movement back to the page. Open a separate dialog for confirmation.
 - Keep More on the menu layer even in a sheet. Leave the page active. Escape closes the list and restores focus to More.
-- Use the dialog layer for Filters{/* link: patterns-filtering "Filters" */} with Apply and Cancel. Focus the first filter.
-- Open the command palette{/* link: patterns-command-palette "command palette" */} as a modal on desktop and a modal sheet on phones. Focus the combobox and keep focus there while arrow keys change the active result. Close the palette before opening a command review. Return focus to the original trigger on cancellation.
+- Use the dialog layer for [Filters](/contributing/design/patterns/filtering/) with Apply and Cancel. Focus the first filter.
+- Open the [command palette](/contributing/design/patterns/command-palette/) as a modal on desktop and a modal sheet on phones. Focus the combobox and keep focus there while arrow keys change the active result. Close the palette before opening a command review. Return focus to the original trigger on cancellation.
 
 For an irreversible action, focus the safe choice first. Keep the background inert until the modal closes.
 
