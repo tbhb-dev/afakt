@@ -8,9 +8,9 @@
   --sl-color-white: var(--afakt-docs-text-default);
   --sl-color-gray-1: var(--afakt-docs-text-default);
   --sl-color-gray-2: var(--afakt-docs-text-muted);
-  --sl-color-gray-3: var(--afakt-docs-hairline-strong);
+  --sl-color-gray-3: var(--afakt-docs-text-muted);
   --sl-color-gray-4: var(--afakt-docs-hairline);
-  --sl-color-gray-5: var(--afakt-docs-code-inline-bg);
+  --sl-color-gray-5: var(--afakt-docs-hairline);
   --sl-color-gray-6: var(--afakt-docs-nav-bg);
   --sl-color-gray-7: var(--afakt-docs-page-bg);
   --sl-color-black: var(--afakt-docs-page-bg);
@@ -269,7 +269,123 @@ starlight-theme-select select {
   }
 }
 
+/* Starlight's own type, set from the docs type roles. */
+.site-title {
+  font: var(--afakt-docs-text-h4);
+}
+
+.sidebar-content :is(a, summary) {
+  font: var(--afakt-docs-text-body-small);
+}
+
+.sidebar-content .large,
+.right-sidebar-panel h2,
+.starlight-aside__title,
+.sl-markdown-content :is(th, dt, summary):not(:where(.not-content *)) {
+  font: var(--afakt-docs-text-h5);
+}
+
+.right-sidebar-panel a {
+  font: var(--afakt-docs-text-body-small);
+}
+
+.sidebar-content [aria-current="page"],
+.sl-markdown-content :is(strong, b):not(:where(.not-content *)) {
+  font-weight: var(--afakt-docs-weight-strong);
+}
+
+/* Starlight's own shapes, strokes and motion, set from the docs tokens. */
+:root {
+  --sl-outline-offset-inside: calc(-1 * var(--afakt-docs-stroke-focus) - var(--afakt-docs-stroke-focus-offset));
+}
+
+.sl-badge,
+.card .icon,
+starlight-file-tree .highlight,
+.sidebar-content a,
+.right-sidebar-panel a,
+button[data-open-modal] > kbd {
+  border-radius: var(--afakt-docs-shape-control);
+}
+
+.sl-link-card,
+.sl-markdown-content pre:not(:where(.not-content *)),
+.expressive-code .frame,
+starlight-file-tree,
+.card,
+button[data-open-modal],
+dialog,
+mobile-starlight-toc .toggle {
+  border-radius: var(--afakt-docs-shape-panel);
+}
+
+#starlight__search {
+  --sl-search-corners: var(--afakt-docs-shape-panel);
+}
+
+.sl-link-button,
+.sl-steps > li::before,
+.sl-menu-button {
+  border-radius: var(--afakt-docs-shape-pill);
+}
+
+.sl-badge,
+.card,
+.card .icon,
+.sl-link-card,
+starlight-file-tree,
+button[data-open-modal],
+dialog,
+mobile-starlight-toc .toggle {
+  border-width: var(--afakt-docs-stroke-rule);
+}
+
+#starlight__search {
+  --pagefind-ui-border-width: var(--afakt-docs-stroke-rule);
+}
+
+.sl-markdown-content :is(pre, th, td, hr):not(:where(.not-content *)),
+.sl-markdown-content blockquote:not(:where(.not-content *)),
+starlight-file-tree ul,
+.sidebar-content ul ul li,
+.header,
+.sidebar-pane {
+  border-width: var(--afakt-docs-stroke-rule);
+}
+
+.starlight-aside,
+.sl-markdown-content details:not(:where(.not-content *)) {
+  border-inline-start-width: var(--afakt-docs-stroke-emphasis);
+}
+
+starlight-tabs [role="tablist"] {
+  border-bottom-width: var(--afakt-docs-stroke-selection);
+}
+
+starlight-tabs .tab > [role="tab"] {
+  box-shadow: 0 var(--afakt-docs-stroke-selection) 0 var(--sl-tab-color-border);
+}
+
+.sl-steps > li::before {
+  box-shadow: inset 0 0 0 var(--afakt-docs-stroke-rule) var(--sl-color-gray-5);
+}
+
+.sl-link-button {
+  outline-offset: var(--afakt-docs-stroke-focus-offset);
+}
+
+.sidebar-content .caret,
+.sl-markdown-content summary:not(:where(.not-content *))::before {
+  transition: transform var(--afakt-docs-motion-disclosure) var(--afakt-docs-motion-easing);
+}
+
 /* Running text keeps to the prose measure; tables, code and figures use the full content width. */
 .sl-markdown-content > :is(p, ul, ol, dl, blockquote, h2, h3, h4, h5, h6, .sl-heading-wrapper, .starlight-aside, details) {
   max-width: var(--afakt-docs-content-prose);
+}
+
+/* Starlight fills the open light-mode menu button with gray-5, now the
+   hairline, which leaves its close icon under 3:1. An open menu is selected. */
+:root[data-theme="light"] .sl-menu-button:has(~ :popover-open) {
+  background-color: var(--afakt-docs-nav-item-current-bg);
 }
