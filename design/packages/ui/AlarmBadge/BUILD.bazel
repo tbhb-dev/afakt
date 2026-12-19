@@ -9,6 +9,7 @@ design_project(
     name = "AlarmBadge",
     srcs = [
         "AlarmBadge.tsx",
+        "AlarmBadgePriorities.example.tsx",
         "index.ts",
     ],
     declaration = True,
