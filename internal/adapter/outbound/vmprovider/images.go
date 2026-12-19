@@ -85,6 +85,8 @@ func (plan *boot) fetchImages(parent context.Context, dir, script string) error 
 	cmd.SysProcAttr = new(syscall.SysProcAttr)
 	cmd.SysProcAttr.Setpgid = true
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	// Bound stdout draining if the shell exits before a child closes its pipe.
+	cmd.WaitDelay = time.Second
 	cmd.Dir = dir
 	cmd.Stderr = os.Stderr
 
