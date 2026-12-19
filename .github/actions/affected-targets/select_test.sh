@@ -23,6 +23,8 @@ MOCK
 cat >"$TD" <<'MOCK'
 #!/usr/bin/env bash
 [[ $* == *//pkg:test* && $* == *//consumer:test* ]] || exit 1
+# The last argument is the base passed to target-determinator.
+git diff --quiet "${!#}" HEAD -- source.go && exit 0
 printf '%s\n' '//pkg:test Changes: source' '//consumer:test Changes: dependency'
 MOCK
 chmod +x "$TD" "$scratch/bazel"
@@ -45,10 +47,19 @@ check() {
   bash "$script"
   local targets
   targets=$(sed -n 's/^file=//p' "$GITHUB_OUTPUT")
-  diff -u <(printf '%s\n' "$@") "$targets"
+  diff -u <(if (($#)); then printf '%s\n' "$@"; fi) "$targets"
 }
 
+touch README.md
+EVENT=merge_group check
+touch notes.md
+EVENT=push check //...
+
+BASE_SHA=$(git rev-parse HEAD)
 touch source.go
 check //consumer:test //pkg:test
+# A second queued change touches only docs. The first still affects tests.
+echo docs >>README.md
+EVENT=merge_group check //consumer:test //pkg:test
 echo '# changed' >>MODULE.bazel
 check //...

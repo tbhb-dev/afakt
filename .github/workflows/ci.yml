@@ -66,13 +66,13 @@ jobs:
       - name: Test workload image pruning
         run: python3 -B .github/release/test_prune_bases.py
       - name: Select affected tests
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         id: affected
         uses: ./.github/actions/affected-targets
         with:
           bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}
       - name: Run affected tests
-        if: github.event_name == 'pull_request' && steps.affected.outputs.count != '0'
+        if: github.event_name != 'push' && steps.affected.outputs.count != '0'
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: >-
@@ -80,7 +80,7 @@ jobs:
           --build_event_json_file="$RUNNER_TEMP/tests.json"
           --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS"
       - name: Run all tests
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push'
         run: >-
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
           --build_event_json_file="$RUNNER_TEMP/tests.json" //...
@@ -122,12 +122,12 @@ jobs:
               sort -nr | sed -n '1,20p'
           } >>"$GITHUB_STEP_SUMMARY"
 
-  # A pull request builds the binaries only when its change can reach them.
-  # Push and merge group runs skip this job and build them every time.
+  # Pull requests and merge groups check whether their changes reach the binaries.
   affected-targets:
     name: Select affected targets
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'push'
     runs-on: ubuntu-26.04
+    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
     timeout-minutes: 25
     outputs:
       binary: ${{ steps.binary.outputs.binary }}
@@ -142,6 +142,7 @@ jobs:
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Select affected tests
         id: affected
@@ -150,7 +151,7 @@ jobs:
         id: binary
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           # The fallback selects //..., which covers //cmd/. The selection
           # analyzes Linux only, has no test for //cmd/afakt-workload and never
@@ -175,9 +176,9 @@ jobs:
   binary:
     name: afakt (${{ matrix.os }})
     needs: affected-targets
-    # A push or a merge group always builds, so the queue sees what main will.
+    # Pushes to main always build every binary.
     if: >-
-      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      ${{ !cancelled() && (github.event_name == 'push' ||
       needs.affected-targets.outputs.binary == 'true') }}
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     env:
@@ -302,7 +303,7 @@ jobs:
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
-          # Only a pull request runs affected-targets, and it may skip binary.
+          # Pushes skip selection. Other runs may skip binary only after selection.
           skippable: >-
-            ${{ github.event_name != 'pull_request' && 'affected-targets' ||
+            ${{ github.event_name == 'push' && 'affected-targets' ||
             needs.affected-targets.outputs.binary == 'false' && 'binary' || '' }}
