@@ -1,0 +1,54 @@
+---
+type: Reference
+title: Voice and tone
+description: Write as a calm colleague.
+tags: [design-system, content-engineering]
+status: draft
+---
+
+import DoDont from "../../../../../components/DoDont.astro"
+import { AlarmBadge, Button } from "@afakt/ui"
+
+Write as a calm colleague. Lead with the outcome or risk. State the actor when responsibility matters and use “you” for a choice the reader controls.
+
+## How urgent is it?
+
+Keep routine updates brief, as in “Build 2 started”. When work stalls, identify the responsible person or service and give the next check.
+
+{/* vale project.Acronyms = NO */}
+> The issue workflow checks the issue again on Nov 1, 2026, at 14:05 UTC−05:00.
+{/* vale project.Acronyms = YES */}
+
+When danger threatens, start with the harm. Give the time left. Match the [message](/contributing/design/content-engineering/messages/) to the evidence. Never imply urgency to get attention. Skip jokes, congratulations, and filler such as “Oops” and `Please be advised`.
+
+<DoDont rule="Lead with the harm and give the time left">
+  <Fragment slot="do">
+    <AlarmBadge priority={1} count="1 alarm" cause="Release uploads stop" />
+    Nov 3, 2026, 09:40 UTC−05:00 (25 min left). The artifact store is 96% full. Remove expired preview artifacts.
+    <Button>View storage usage</Button>
+  </Fragment>
+  <Fragment slot="dont">
+    <AlarmBadge priority={1} count="1 alarm" cause="Heads up! Storage is almost full." />
+  </Fragment>
+</DoDont>
+
+<DoDont rule="Keep routine updates brief">
+  <Fragment slot="do">Review run 4 started</Fragment>
+  <Fragment slot="dont">We’re happy to let you know that review run 4 started!</Fragment>
+</DoDont>
+
+<DoDont rule="Explain why the filtered list is empty">
+  <Fragment slot="do">
+    No hosts match the Offline filter
+    <Button>Clear filter</Button>
+  </Fragment>
+  <Fragment slot="dont">Nothing here</Fragment>
+</DoDont>
+
+<DoDont rule="State what remains unknown and how to check">
+  <Fragment slot="do">
+    The merge of PR #31 is unconfirmed. The request timed out. Check the merge queue before merging again.
+    <Button>View merge queue</Button>
+  </Fragment>
+  <Fragment slot="dont">Something went wrong.</Fragment>
+</DoDont>
