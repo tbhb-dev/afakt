@@ -259,6 +259,25 @@ starlight-theme-select select {
   color: var(--afakt-docs-nav-item-current-fg);
 }
 
+/* The header search box from Starlight's 50rem breakpoint up, sized like a
+   standard input. The shortcut chip stretches to the block padding, so it sits
+   the same distance from the top, bottom, and end of the border. */
+/* token-check: allow Matches Starlight's 50rem breakpoint for showing the search label. */
+@media (width >= 50rem) {
+  button[data-open-modal] {
+    box-sizing: border-box;
+    height: var(--afakt-docs-nav-search-height);
+    gap: var(--afakt-docs-nav-search-gap);
+    padding-block: var(--afakt-docs-nav-search-pad-block);
+    padding-inline: var(--afakt-docs-nav-search-pad-start) var(--afakt-docs-nav-search-pad-end);
+  }
+
+  button[data-open-modal] > kbd {
+    align-self: stretch;
+    align-items: center;
+  }
+}
+
 /* token-check: allow Matches Starlight's 50rem breakpoint for showing the search label. */
 @media (width < 50rem) {
   .search-sr-only {
