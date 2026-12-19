@@ -6,7 +6,7 @@ import React from 'react'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SbC01VizLibsBusy as busy } from '@afakt/fixtures'
 import { LineOverview } from './line-overview'
-export default { tags: ['draft'], title: 'Components/Line overview', component: LineOverview }
+export default { tags: ['experimental'], title: 'Components/Line overview', component: LineOverview }
 export const IssueWorkflow = () => <LineOverview workflow="issue" snapshot={workflowSnapshots.issue} />
 export const PRWorkflow = () => <LineOverview workflow="pr" snapshot={workflowSnapshots.pr} />
 export const BuildWorkflow = () => <LineOverview workflow="build" snapshot={workflowSnapshots.build} />

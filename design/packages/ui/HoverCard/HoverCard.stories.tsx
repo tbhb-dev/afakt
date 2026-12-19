@@ -3,7 +3,7 @@ import { HoverCard } from './HoverCard'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Hover card',
   component: HoverCard,
   parameters: {

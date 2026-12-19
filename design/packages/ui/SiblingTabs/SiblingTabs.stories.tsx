@@ -6,7 +6,7 @@ import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SiblingTabs } from './SiblingTabs'
 
-export default { tags: ['draft'], title: 'Components/Sibling tabs', component: SiblingTabs }
+export default { tags: ['experimental'], title: 'Components/Sibling tabs', component: SiblingTabs }
 export const Default = () => (
   <div className="designed">
     <SiblingTabs

@@ -1,7 +1,7 @@
 import React from 'react'
 import { WithheldAlarms } from './WithheldAlarms'
 
-export default { tags: ['draft'], title: 'Components/Withheld alarms', component: WithheldAlarms }
+export default { tags: ['experimental'], title: 'Components/Withheld alarms', component: WithheldAlarms }
 
 export function ByHandling() {
   const [start] = React.useState(Date.now)

@@ -1,7 +1,7 @@
 import React from 'react'
 import { AlarmJournal } from './AlarmJournal'
 
-export default { tags: ['draft'], title: 'Components/Alarm journal', component: AlarmJournal }
+export default { tags: ['experimental'], title: 'Components/Alarm journal', component: AlarmJournal }
 
 export const Recovery = () => (
   <AlarmJournal events={[

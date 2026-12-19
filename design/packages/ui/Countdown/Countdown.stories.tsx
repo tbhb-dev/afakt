@@ -1,7 +1,7 @@
 import React from 'react'
 import { Countdown } from './Countdown'
 
-export default { tags: ['draft'], title: 'Components/Countdown', component: Countdown }
+export default { tags: ['experimental'], title: 'Components/Countdown', component: Countdown }
 
 export function Release() {
   const [remaining, setRemaining] = React.useState(120)

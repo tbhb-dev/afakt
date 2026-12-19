@@ -1,7 +1,7 @@
 import React from 'react'
 import { AlarmSummary } from './AlarmSummary'
 
-export default { tags: ['draft'], title: 'Patterns/Alarm summary', component: AlarmSummary }
+export default { tags: ['experimental'], title: 'Patterns/Alarm summary', component: AlarmSummary }
 
 export const AlarmList = () => (
   <AlarmSummary alarms={[

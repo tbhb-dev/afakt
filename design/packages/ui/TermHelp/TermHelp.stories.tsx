@@ -5,7 +5,7 @@ import { userEvent } from 'storybook/test'
 import React from 'react'
 import { TermHelp } from './TermHelp'
 
-export default { tags: ['draft'], title: 'Components/Tooltip and term help', component: TermHelp }
+export default { tags: ['experimental'], title: 'Components/Tooltip and term help', component: TermHelp }
 export const Default = () => (
   <div className="designed">
     <p>

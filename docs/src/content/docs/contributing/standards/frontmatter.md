@@ -71,7 +71,7 @@ Choose a value for the required `status` field from the document's type:
 | Incident Report | `open`, `mitigated`, `resolved` |
 | Spike | `not-started`, `started`, `blocked`, `partial`, `complete`, `invalid` |
 | Standard | `draft`, `active`, `deprecated` |
-| Component Reference | `draft`, `review`, `available`, `deprecated` |
+| Component Reference | `draft`, `experimental`, `preview`, `stable`, `deprecated` |
 | Every other type | `draft`, `stable`, `deprecated` |
 
 ### Contributor entries

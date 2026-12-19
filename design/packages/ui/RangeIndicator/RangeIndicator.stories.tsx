@@ -5,7 +5,7 @@ import React from 'react'
 import { RangeIndicator } from './RangeIndicator'
 
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Range indicator',
   component: RangeIndicator,
 }
