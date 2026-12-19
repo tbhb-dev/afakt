@@ -9,6 +9,7 @@ design_project(
     name = "EvidenceCard",
     srcs = [
         "EvidenceCard.tsx",
+        "EvidenceCardMismatch.example.tsx",
         "index.ts",
     ],
     declaration = True,
