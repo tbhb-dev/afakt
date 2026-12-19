@@ -16,8 +16,12 @@ if [[ ! -f $cache ]]; then
   oras pull "$vm@$digest" >&2
   archive=$arch.tar
 fi
+# Recompute the complete manifest in the order used by build.sh. Checking
+# only the entries supplied by the archive would allow missing checksums.
 if ! tar -xf "$archive" architecture base kernel initrd SHA256SUMS ||
-  ! shasum -a 256 -c SHA256SUMS >&2 || [[ $(<architecture) != "$arch" ]]; then
+  ! shasum -a 256 architecture base kernel initrd | cmp -s - SHA256SUMS ||
+  [[ $(<architecture) != "$arch" ]]; then
+  echo "VM archive failed verification for $arch" >&2
   rm -f "$archive"
   exit 1
 fi

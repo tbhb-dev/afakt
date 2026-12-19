@@ -11,7 +11,7 @@ git init -q -b main
 git config user.name test
 git config user.email test@example.org
 git config commit.gpgsign false
-mkdir -p .github/release images/{vm-base,base-alpine} internal/guest
+mkdir -p .github/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-guest-init
 cp "$root/.github/release/version.sh" .github/release/
 git add .
 git commit -qm initial
@@ -28,7 +28,7 @@ if [[ -z $PUBLISHED ]]; then
   exit 1
 fi
 echo '[[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}}],
-        [{"metadata":{"container":{"tags":["latest","v0.1.0-dev.1_'"$PUBLISHED"'"]}}}]]'
+        [{"metadata":{"container":{"tags":["v0.1.0-dev.9_abcdef0","latest","v0.1.0-dev.10_'"$PUBLISHED"'"]}}}]]'
 STUB
 chmod +x bin/gh
 select_image() {
@@ -57,6 +57,9 @@ check_change README none
 check_change internal/guest/main_test.go none
 check_change images/vm-base/init vm-base
 check_change internal/guest/main.go vm-base
+check_change cmd/afakt-guest-init/main_linux.go vm-base
+check_change internal/domain/workload/spec.go vm-base
+check_change .bazelrc vm-base
 check_change go.mod vm-base
 # A failed or superseded run leaves latest at the pre-change commit.
 echo unrelated >>README
@@ -111,6 +114,22 @@ for BASE in alpine ubuntu; do
 done
 pulls=$(wc -l <"$LOG")
 [[ $pulls -eq 1 ]]
+
+# A truncated checksum list can still pass shasum -c. Reject and evict the
+# damaged cache entry before resolving the workspace image.
+mkdir incomplete
+cd "$dir/incomplete"
+cache="$dir/assets/arm64-${VM_DIGEST#sha256:}.tar"
+tar -xf "$cache"
+shasum -a 256 architecture >SHA256SUMS
+tar -cf "$cache" architecture base kernel initrd SHA256SUMS
+mkdir boot
+cd boot
+if bash "$script" "$dir/assets" arm64 ubuntu; then
+  exit 1
+fi
+[[ -f kernel && ! -e oci && ! -e $cache ]]
+cd "$dir"
 
 for failure in checksum architecture; do
   mkdir "$failure"
