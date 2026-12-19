@@ -61,19 +61,56 @@ runs:
         dir="${RUNNER_TEMP}/bazel-cache"
         mkdir -p "${dir}"
         chmod 700 "${dir}"
-        (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
-        cat > "${dir}/credential-helper" <<'HELPER'
+        if [[ "${RUNNER_OS}" == "Windows" ]]; then
+          # Bazel on Windows starts a credential helper as an executable, so
+          # neither a shell script nor a batch file works. A small Go program
+          # prints the stored reply that sits next to it.
+          if ! command -v go >/dev/null; then
+            echo "::warning::no Go on this runner to build the credential helper; building without the remote cache"
+            exit 0
+          fi
+          (umask 077 && printf '{"headers":{"Authorization":["Bearer %s"]}}\n' "${TOKEN}" > "${dir}/reply.json")
+          cat > "${dir}/helper.go" <<'HELPER'
+        package main
+
+        import (
+            "io"
+            "os"
+            "path/filepath"
+        )
+
+        func main() {
+            _, _ = io.Copy(io.Discard, os.Stdin)
+            exe, err := os.Executable()
+            if err != nil {
+                os.Exit(1)
+            }
+            reply, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "reply.json"))
+            if err != nil {
+                os.Exit(1)
+            }
+            _, _ = os.Stdout.Write(reply)
+        }
+        HELPER
+          (cd "${dir}" && GOTOOLCHAIN=local GOFLAGS= go build -o credential-helper.exe helper.go)
+          # A .bazelrc line reads a backslash as an escape, so use forward slashes.
+          helper="$(cygpath -m "${dir}")/credential-helper.exe"
+        else
+          (umask 077 && printf '%s' "${TOKEN}" > "${dir}/token")
+          cat > "${dir}/credential-helper" <<'HELPER'
         #!/bin/sh
         cat >/dev/null
         printf '{"headers":{"Authorization":["Bearer %s"]}}\n' "$(cat "$(dirname "$0")/token")"
         HELPER
-        chmod 700 "${dir}/credential-helper"
+          chmod 700 "${dir}/credential-helper"
+          helper="${dir}/credential-helper"
+        fi
         {
           # An existing ~/.bazelrc may end without a newline; start a new line
           # so the first flag does not fuse onto its last one.
           echo
           echo "common --remote_cache=https://bazel-cache.tbhb.dev"
-          echo "common --credential_helper=bazel-cache.tbhb.dev=${dir}/credential-helper"
+          echo "common --credential_helper=bazel-cache.tbhb.dev=${helper}"
           if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
             echo "common --remote_header=Bazel-Cache-Pull-Request=${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}"
           fi

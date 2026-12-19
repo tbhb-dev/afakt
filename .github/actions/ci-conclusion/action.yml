@@ -7,8 +7,9 @@
 # `conclusion` in the ruleset does not depend on this action.
 name: CI conclusion
 description: >-
-  Fail unless every needed job's result is exactly "success", so a job that
-  was skipped, cancelled or never finished cannot pass.
+  Fail unless every needed job's result is exactly "success", or "skipped"
+  for a job the caller lists as skippable, so a job that was skipped
+  unexpectedly, cancelled or never finished cannot pass.
 
 inputs:
   needs:
@@ -16,6 +17,12 @@ inputs:
       The `needs` context as JSON, from toJSON(needs) in a job that runs
       with `if: always()` (see the README).
     required: true
+  skippable:
+    description: >-
+      Space-separated ids of needed jobs that may report "skipped" in this
+      run. The caller decides when a skip is expected. Empty by default.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -33,9 +40,12 @@ runs:
       shell: bash
       env:
         NEEDS: ${{ inputs.needs }}
+        SKIPPABLE: ${{ inputs.skippable }}
       run: |
         echo "$NEEDS"
-        if ! jq -e 'all(.[]; .result == "success")' <<<"$NEEDS" >/dev/null; then
+        if ! jq -e --arg skippable "$SKIPPABLE" '($skippable | split(" ")) as $skip |
+          all(to_entries[]; .value.result == "success" or
+            (.value.result == "skipped" and (.key | IN($skip[]))))' <<<"$NEEDS" >/dev/null; then
           echo "A required job did not succeed." >&2
           exit 1
         fi
