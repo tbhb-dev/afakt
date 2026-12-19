@@ -7,7 +7,7 @@ import { ApprovalRequest } from './ApprovalRequest'
 export default function RetryRequest() {
   return (
     <div className="designed">
-      <ApprovalRequest scope="Release feed" />
+      <ApprovalRequest />
     </div>
   )
 }
