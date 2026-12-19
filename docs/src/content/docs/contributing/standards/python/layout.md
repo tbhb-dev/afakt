@@ -19,7 +19,7 @@ Stable rule IDs (`python-layout-NNN`) let reviews and build briefs cite the same
 ## Scope
 
 This standard covers the folders, packaging, and Bazel targets of an afakt Python project in this repository.
-The [Python standard](python.md) sets the language version, typing, and lint rules that these rules build on.
+The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 
@@ -46,7 +46,7 @@ This standard has no exceptions.
 
 ## Related
 
-- [Python standard](python.md)
-- [Bazel standard](bazel.md)
-- [Dependencies standard](dependencies.md)
-- [Go layout standard](go-layout.md)
+- [Python standard](index.md)
+- [Bazel standard](../bazel.md)
+- [Dependencies standard](../dependencies.md)
+- [Go layout standard](../go/layout.md)

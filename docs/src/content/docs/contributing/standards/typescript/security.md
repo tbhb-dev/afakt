@@ -20,8 +20,8 @@ Stable rule IDs (`typescript-security-NNN`) let reviews and checks cite the same
 ## Scope
 
 This standard applies to any TypeScript or web project in this repository. That includes Workers, browser code, and Node build tooling.
-It states TypeScript rules only. The language-neutral [security standard](security.md) owns credential sources, redaction policy, and security debt.
-Browser rules, such as the content security policy and markup sanitizing, belong to the [web standard](web.md). The [TypeScript layout and build standard](typescript-layout.md) states the lifecycle hook and lock audit rules.
+It states TypeScript rules only. The language-neutral [security standard](../security.md) owns credential sources, redaction policy, and security debt.
+Browser rules, such as the content security policy and markup sanitizing, belong to the [web standard](../web.md). The [TypeScript layout and build standard](layout.md) states the lifecycle hook and lock audit rules.
 
 ## Rules
 
@@ -53,10 +53,10 @@ Otherwise this standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [TypeScript standard](typescript.md)
-- [TypeScript service standard](typescript-service.md)
-- [TypeScript layout and build standard](typescript-layout.md)
-- [Web standard](web.md)
-- [Security standard](security.md)
-- [Go security standard](go-security.md)
+- [Standard for writing standards](../standards.md)
+- [TypeScript standard](index.md)
+- [TypeScript service standard](service.md)
+- [TypeScript layout and build standard](layout.md)
+- [Web standard](../web.md)
+- [Security standard](../security.md)
+- [Go security standard](../go/security.md)

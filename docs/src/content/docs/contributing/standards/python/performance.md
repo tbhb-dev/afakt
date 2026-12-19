@@ -19,7 +19,7 @@ Stable rule IDs (`python-performance-NNN`) let reviews and build briefs cite the
 ## Scope
 
 This standard covers start-up time, speed changes, and test cost in an afakt Python project.
-The [Python standard](python.md) sets the language version, typing, and lint rules that these rules build on.
+The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 
@@ -29,7 +29,7 @@ The [Python standard](python.md) sets the language version, typing, and lint rul
 | `python-performance-002` | `must` | Keep a command's start-up path free of file, network, process, and environment work that its first output doesn't need. | Help and version answer at once. | Pull request review |
 | `python-performance-003` | `must` | State the measurement, such as a timing or a profile, in the pull request of a change made for speed. | A reader can tell whether the change helped. | Pull request review |
 | `python-performance-004` | `must` | Don't add a cache or a process pool without a measured gain and an owner for its invalidation or shutdown. | Each adds a failure mode. | Pull request review |
-| `python-performance-005` | `must` | Follow the [efficiency standard](efficiency.md) for loops and repeated reads. | One standard sets the efficiency rules for the Go and Python code. | Pull request review |
+| `python-performance-005` | `must` | Follow the [efficiency standard](../efficiency.md) for loops and repeated reads. | One standard sets the efficiency rules for the Go and Python code. | Pull request review |
 | `python-performance-006` | `must` | Keep the count of test files that depend on a module at or below its recorded ceiling. | A small change reruns a small share of the tests. | Pull request review |
 | `python-performance-007` | `must` | Don't sleep in a test. Inject the clock and the wait. | A sleeping test is slow and flaky. | Pull request review |
 | `python-performance-008` | `should` | Run the tests that a change affects first, and the rest in CI. | Feedback comes in minutes. | Pull request review |
@@ -44,6 +44,6 @@ This standard has no exceptions.
 
 ## Related
 
-- [Python standard](python.md)
-- [Efficiency standard](efficiency.md)
-- [Go performance standard](go-performance.md)
+- [Python standard](index.md)
+- [Efficiency standard](../efficiency.md)
+- [Go performance standard](../go/performance.md)

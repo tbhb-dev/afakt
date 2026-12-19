@@ -9,12 +9,12 @@ repo_files()
 
 standards_docs(
     name = "standards_docs_test",
-    srcs = glob(["*.md"]),
+    srcs = glob(["**/*.md"]),
     strip_prefix = "docs/src/content/docs/contributing/standards",
 )
 
 copy_to_bin(
     name = "pages",
-    srcs = glob(["*.md"]),
+    srcs = glob(["**/*.md"]),
     visibility = ["//docs:__pkg__"],
 )

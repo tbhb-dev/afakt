@@ -9,6 +9,7 @@ package docs
 	id:          string & =~"^[a-z0-9]+(-[a-z0-9]+)*$"
 	practice:    string & =~"\\S"
 	title:       string & =~"\\S"
+	sidebar?:    {label: string & =~"\\S"}
 	description: string & =~"\\S"
 	status:      "draft" | "active" | "deprecated"
 	owner:       string & =~"\\S"
