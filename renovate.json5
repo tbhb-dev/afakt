@@ -108,8 +108,8 @@
     },
     {
       customType: "regex",
-      description: "Renovate validator image",
-      managerFilePatterns: ["/^renovate_validator_test\\.sh$/"],
+      description: "Renovate image in the validator test and the Renovate workflow",
+      managerFilePatterns: ["/^renovate_validator_test\\.sh$/", "/^\\.github/workflows/renovate\\.yml$/"],
       matchStrings: ["(?<depName>ghcr.io/renovatebot/renovate):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
       datasourceTemplate: "docker",
     },
