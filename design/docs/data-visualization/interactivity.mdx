@@ -5,7 +5,7 @@ import * as DashboardsStories from '../../packages/ui/Dashboards/Dashboards.stor
 
 # Interactivity
 
-Provide named controls and a [table view](./?path=/docs/data-visualization-chart-anatomy--docs) for each operation. Test with keyboard alone, a touchscreen alone, and a screen reader. Follow the [focus and target sizes](./?path=/docs/foundation-accessibility--docs#interaction-checks).
+Provide named controls and a [table view](./?path=/docs/data-visualization-chart-anatomy--docs) for each operation. Test with keyboard alone, a touchscreen alone, and a screen reader. Follow the [focus and target sizes](/contributing/design/design-language/accessibility/#interaction-checks).
 
 <Canvas of={DashboardsStories.Default} meta={DashboardsStories} />
 
@@ -29,6 +29,6 @@ Use the same named link from a selected mark and its row. Open the underlying re
 
 While someone inspects a point or reads a row, hold the window, scale, and row order. Buffer new samples and show a count without moving focus. Never scroll to the latest point as it arrives.
 
-Offer Pause live updates and Resume live updates in both views. On pause freeze the plot and table together and display the snapshot time. Continue [freshness checks](./?path=/docs/patterns-data-quality-and-freshness--docs) and live [alarm reporting](./?path=/docs/foundation-color--docs#who-needs-to-act) for conditions that require operator action.
+Offer Pause live updates and Resume live updates in both views. On pause freeze the plot and table together and display the snapshot time. Continue [freshness checks](./?path=/docs/patterns-data-quality-and-freshness--docs) and live [alarm reporting](/contributing/design/design-language/color/#who-needs-to-act) for conditions that require operator action.
 
 On resume apply buffered samples together. Preserve the selected time and focus. Offer Jump to latest to follow the moving window again. Announce the new mode once. Avoid animation and repeated sample announcements.
