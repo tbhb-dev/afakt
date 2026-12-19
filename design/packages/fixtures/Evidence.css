@@ -45,13 +45,9 @@
 .evidence .narrow {
   max-width: var(--afakt-layout-width-lane);
 }
-.evidence .paper {
-  --afakt-color-surface-level-1: var(--afakt-evidence-paper);
-  --afakt-color-surface-canvas: var(--afakt-evidence-paper);
-  --afakt-color-fg-default: var(--afakt-evidence-ink);
-  --afakt-color-fg-muted: var(--afakt-color-border-default);
+.evidence .mode-panel {
   color: var(--afakt-color-fg-default);
-  background: var(--afakt-color-surface-level-1);
+  background: var(--afakt-color-surface-canvas);
   padding: var(--afakt-space-12);
 }
 .evidence .range path[stroke] {

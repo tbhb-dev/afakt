@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""Keep ten development indexes per workload base, ordered by main commit count."""
+
+import argparse
+import json
+import re
+from typing import Any
+
+from prune import output
+
+
+def expired(versions: list[dict[str, Any]]) -> list[int]:
+    pattern = re.compile(r"v\d+\.\d+\.0-dev\.(\d+)_[0-9a-f]{7,40}")
+    builds = {}
+    for version in versions:
+        tags = version["metadata"]["container"]["tags"]
+        for tag in tags:
+            if match := pattern.fullmatch(tag):
+                builds[tag] = int(match[1])
+    old = set(sorted(builds, key=builds.get, reverse=True)[10:])
+    stale = []
+    for version in versions:
+        tags = set(version["metadata"]["container"]["tags"])
+        # Untagged platform manifests and indexes with other tags may still be in use.
+        if tags and tags <= old:
+            stale.append(version["id"])
+    return stale
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", choices=("base-alpine", "base-ubuntu"))
+    image = parser.parse_args().image
+    path = f"/orgs/tbhb-dev/packages/container/afakt-{image}/versions"
+    pages = json.loads(output("gh", "api", "--paginate", "--slurp", path))
+    for identifier in expired([version for page in pages for version in page]):
+        output("gh", "api", "-X", "DELETE", f"{path}/{identifier}")
+
+
+if __name__ == "__main__":
+    main()

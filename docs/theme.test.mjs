@@ -17,8 +17,15 @@ const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ colorScheme: "light" })
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
   const base = server.resolvedUrls.local[0]
   await page.goto(new URL("contributing/architecture/01-introduction-and-goals/", base).href)
+  // Sidebar groups start collapsed, except the ones that hold the current page.
+  const groups = await page.locator("#starlight__sidebar details").evaluateAll(all =>
+    all.map(d => ({ open: d.open, current: !!d.querySelector('[aria-current="page"]') })))
+  assert.ok(groups.length > 2, "Sidebar has groups")
+  assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 720 })
     // Search sits at the top of the sidebar, which narrow layouts show in the menu.
@@ -28,6 +35,18 @@ try {
     const search = page.locator(".sidebar-search site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
     assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
     if (narrow) await menu.click()
+
+    const dialog = page.locator(".sidebar-search dialog")
+    for (const shortcut of ["Control+k", "Meta+k"]) {
+      await page.keyboard.press(shortcut)
+      assert.ok(await dialog.evaluate(node => node.open), `${shortcut} opens search at ${width}px`)
+      assert.ok(await dialog.isVisible(), `Search is visible at ${width}px`)
+      assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)), `Search holds focus at ${width}px`)
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "hidden" })
+      assert.ok(await dialog.evaluate(node => !node.open), `Escape closes search at ${width}px`)
+      await page.locator(".main-frame:not([inert])").waitFor()
+    }
   }
   const select = page.locator("starlight-theme-select select").first()
   const start = await page.evaluate(() => performance.timeOrigin)
@@ -38,6 +57,32 @@ try {
     assert.equal(await page.evaluate(() => performance.timeOrigin), start)
     const tokens = values[mode]
     assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), tokens["docs.page.bg"])
+
+    // The open menu button's icon keeps 3:1 against its fill (WCAG 1.4.11).
+    await page.setViewportSize({ width: 390, height: 720 })
+    const toggle = page.locator("button.sl-menu-button")
+    await toggle.click()
+    const contrast = await toggle.evaluate(button => {
+      const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
+      const rgb = color => {
+        canvas.clearRect(0, 0, 1, 1)
+        canvas.fillStyle = color
+        canvas.fillRect(0, 0, 1, 1)
+        return [...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+      }
+      const luminance = color => {
+        const [r, g, b] = rgb(color).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const style = getComputedStyle(button)
+      const [a, b] = [luminance(style.color), luminance(style.backgroundColor)].sort((x, y) => y - x)
+      return (a + 0.05) / (b + 0.05)
+    })
+    assert.ok(contrast >= 3, `Open menu button icon contrast ${contrast.toFixed(2)} in ${mode}`)
+    await page.keyboard.press("Escape")
+    await page.locator("#starlight__sidebar:not(:popover-open)").waitFor({ state: "attached" })
+    await page.locator(".main-frame:not([inert])").waitFor()
+    await page.setViewportSize({ width: 1280, height: 720 })
     const violations = await page.evaluate(async () => (await window.axe.run()).violations)
     assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes.map(n => n.target)]), [])
 
@@ -89,6 +134,7 @@ try {
       assert.ok(svg.includes(`.${property}-${slot}{${property}:${color}}`), mode + " " + property)
     }
   }
+  assert.deepEqual(errors, [], "Pages load without script errors")
 } finally {
   await browser.close()
   await server.close()

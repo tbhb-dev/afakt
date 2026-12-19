@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+#Requires -RunAsAdministrator
+
+param(
+    [Parameter(Mandatory)][pscredential]$Credential,
+    [switch]$PrepareOnly
+)
+
+$ErrorActionPreference = 'Stop'
+$name = 'afakt-worker'
+$root = Join-Path $env:ProgramData 'afakt'
+$wrapper = Join-Path $root "$name.exe"
+$log = Join-Path $root 'logs'
+$operator = $Credential.UserName
+New-Item -ItemType Directory -Force -Path $root | Out-Null
+# Use well-known SIDs for SYSTEM and Administrators on localized installations.
+icacls.exe $root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${operator}:(OI)(CI)RX"
+if ($LASTEXITCODE) { throw 'Cannot protect the service directory' }
+New-Item -ItemType Directory -Force -Path $log | Out-Null
+icacls.exe $log /grant:r "${operator}:(OI)(CI)M"
+if ($LASTEXITCODE) { throw 'Cannot grant log access' }
+if ($PrepareOnly) { return }
+
+# https://github.com/winsw/winsw/releases/tag/v2.15.0 (WinSW-x64.exe)
+$expected = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'
+if ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ne $expected) {
+    throw 'Expected WinSW-x64.exe v2.15.0. Check the download before installing.'
+}
+
+# WinSW reads the matching XML beside its executable.
+[xml]$config = @'
+<service>
+  <id>afakt-worker</id>
+  <name>Afakt worker</name>
+  <!-- WinSW reports exit 0 as a service stop. Signal failure on any worker exit. -->
+  <workingdirectory>%BASE%</workingdirectory>
+  <executable>%SystemRoot%\System32\cmd.exe</executable>
+  <arguments>/d /c .\afakt.exe worker &amp; exit /b 1</arguments>
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>
+'@
+foreach ($line in Get-Content -LiteralPath "$root\worker.env" -Encoding UTF8) {
+    if ($line -cmatch '^(AFAKT_[A-Z0-9_]+)=(.*)$') {
+        $entry = $config.CreateElement('env')
+        $entry.SetAttribute('name', $Matches[1])
+        $entry.SetAttribute('value', $Matches[2])
+        [void]$config.service.AppendChild($entry)
+    }
+}
+$config.Save("$root\$name.xml")
+if (-not (Get-Service -Name $name -ErrorAction SilentlyContinue)) {
+    New-Service -Name $name -DisplayName 'Afakt worker' -BinaryPathName ('"{0}"' -f $wrapper) -Credential $Credential -StartupType Automatic
+}
+sc.exe failure $name reset= 86400 actions= restart/10000
+if ($LASTEXITCODE) { throw 'Cannot configure recovery' }
+sc.exe failureflag $name 1
+if ($LASTEXITCODE) { throw 'Cannot enable recovery for nonzero exits' }

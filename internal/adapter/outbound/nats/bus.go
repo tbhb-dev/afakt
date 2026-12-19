@@ -4,6 +4,7 @@
 package nats
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -105,3 +106,6 @@ func Connect(address, credsFile string) (Bus, error) {
 }
 
 var errConnect = errors.New("cannot connect to NATS, check URL and AFAKT_NATS_CREDS_FILE")
+
+// Connected requires a broker round trip.
+func (b Bus) Connected(ctx context.Context) bool { return b.conn.FlushWithContext(ctx) == nil }

@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -28,12 +29,19 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 		return fmt.Errorf("listen on port %d: %w", port, err)
 	}
 
-	return ServeListener(ctx, log, listener, http.NewServeMux())
+	return ServeListener(ctx, log, listener, http.NewServeMux(), nil)
 }
 
 // RegisterAPI exposes the control room API alongside the service probes.
-func RegisterAPI(mux *http.ServeMux) {
+func RegisterAPI(ctx context.Context, mux *http.ServeMux, checks Checks) {
 	mux.HandleFunc("GET /api/v1/version", jsonResponse(`{"version":"v1"}`))
+
+	if len(checks) > 0 {
+		mux.HandleFunc("GET /api/v1/health", checks.Health(ctx))
+
+		return
+	}
+
 	mux.HandleFunc("GET /api/v1/health", jsonResponse(`{"status":"ok"}`))
 }
 
@@ -50,22 +58,12 @@ func ServeListener(
 	log *slog.Logger,
 	listener net.Listener,
 	handler http.Handler,
+	checks Checks,
 ) error {
 	mux := http.NewServeMux()
 	mux.Handle("/", handler)
-	mux.HandleFunc(
-		"GET /healthz",
-		func(writer http.ResponseWriter, _ *http.Request) { writer.WriteHeader(http.StatusOK) },
-	)
-	mux.HandleFunc("GET /readyz", func(writer http.ResponseWriter, _ *http.Request) {
-		if ctx.Err() != nil {
-			writer.WriteHeader(http.StatusServiceUnavailable)
-
-			return
-		}
-
-		writer.WriteHeader(http.StatusOK)
-	})
+	mux.HandleFunc("GET /healthz", checks.Health(ctx))
+	mux.HandleFunc("GET /readyz", checks.Health(ctx))
 	srv := &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
 		Handler:           http.MaxBytesHandler(mux, maxBody),
 		ReadHeaderTimeout: timeout,
@@ -100,4 +98,35 @@ func ServeListener(
 	}
 
 	return nil
+}
+
+// Checks probes only configured external clients.
+type Checks map[string]func(context.Context) bool
+
+// Health keeps liveness independent of readiness.
+func (checks Checks) Health(service context.Context) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		states := map[string]bool{}
+		ready := service.Err() == nil
+
+		for name, check := range checks {
+			ctx, cancel := context.WithTimeout(request.Context(), time.Second)
+			states[name] = check(ctx) //nolint:contextcheck // Inherit the request deadline.
+
+			cancel()
+
+			ready = ready && states[name]
+		}
+
+		writer.Header().Set("Content-Type", "application/json")
+
+		if !ready && request.URL.Path == "/readyz" {
+			writer.WriteHeader(http.StatusServiceUnavailable)
+		}
+
+		if len(states) > 0 {
+			body, _ := json.Marshal(states) //nolint:errchkjson // Only string keys and booleans.
+			_, _ = writer.Write(body)
+		}
+	}
 }

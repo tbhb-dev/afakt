@@ -13,17 +13,7 @@ export function Surface({
 }: React.PropsWithChildren<{ page?: string }>) {
   return (
     <AppShell defaultCollapsed defaultCurrent={page} showHeading={false}>
-      <div
-        className="evidence"
-        style={
-          {
-            '--afakt-evidence-paper': ink,
-            '--afakt-evidence-ink': 'var(--afakt-color-surface-canvas)',
-          } as React.CSSProperties
-        }
-      >
-        {children}
-      </div>
+      <div className="evidence">{children}</div>
     </AppShell>
   )
 }

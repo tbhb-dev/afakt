@@ -387,3 +387,9 @@ starlight-tabs .tab > [role="tab"] {
 .sl-markdown-content > :is(p, ul, ol, dl, blockquote, h2, h3, h4, h5, h6, .sl-heading-wrapper, .starlight-aside, details) {
   max-width: var(--afakt-docs-content-prose);
 }
+
+/* Starlight fills the open light-mode menu button with gray-5, now the
+   hairline, which leaves its close icon under 3:1. An open menu is selected. */
+:root[data-theme="light"] .sl-menu-button:has(~ :popover-open) {
+  background-color: var(--afakt-docs-nav-item-current-bg);
+}

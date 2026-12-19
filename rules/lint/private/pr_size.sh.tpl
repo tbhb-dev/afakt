@@ -35,7 +35,7 @@ if [[ -n $head_branch ]]; then
   done < <("$git" show "$policy_base:.github/pr-size-exempt-branches.txt" 2>/dev/null || true)
 fi
 if [[ $branch_exempt == false && ${PR_AUTHOR:-} == 'tbhb-dev-renovate[bot]' ]]; then
-  echo '{"code_lines": 0, "code_limit": 400, "raw_lines": 0, "raw_limit": 1500, "imported_lines": null, "failed": null, "branch_exempt": false}'
+  echo '{"code_lines": 0, "code_limit": 400, "raw_lines": 0, "raw_limit": 1500, "imported_lines": null, "failed": null, "branch_exempt": false, "vendor_lines": 0}'
   exit 0
 fi
 # A repository's baseline PR is exempt while main's live tip is its single root
@@ -53,7 +53,7 @@ if [[ -n $base_commit ]]; then
 fi
 if [[ $branch_exempt == false && -n $base_commit && $shallow == false && $root_count == 1 &&
   ${MAIN_TIP:-} == "$base_commit" ]]; then
-  echo '{"code_lines": 0, "code_limit": 400, "raw_lines": 0, "raw_limit": 1500, "imported_lines": null, "failed": null, "branch_exempt": false}'
+  echo '{"code_lines": 0, "code_limit": 400, "raw_lines": 0, "raw_limit": 1500, "imported_lines": null, "failed": null, "branch_exempt": false, "vendor_lines": 0}'
   exit 0
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/pr-size.XXXXXX")
@@ -88,8 +88,12 @@ scan() {
 code=0 raw=0 imported_lines=null
 # Rename detection: a moved file counts only its edits. The per-file diffs
 # below take both paths of a rename, or git would show the new path in full.
+# Keep rename detection inside each boundary. A move out of vendor
+# introduces first-party lines. Count all vendor additions in one Git call.
+vendor_lines=$("$git" diff --no-ext-diff --no-textconv -M --numstat "$base...$head" -- vendor/ |
+  awk '{n += $1} END {print n+0}')
 renamed_from=() index=0
-"$git" diff -M --diff-filter=AMTR --name-status -z "$base...$head" >"$work/status"
+"$git" diff -M --diff-filter=AMTR --name-status -z "$base...$head" -- ':(exclude)vendor/' >"$work/status"
 : >"$work/files"
 while IFS= read -r -d '' status; do
   IFS= read -r -d '' path
@@ -102,7 +106,7 @@ while IFS= read -r -d '' status; do
   printf '%s\0' "$path" >>"$work/files"
 done <"$work/status"
 "$git" diff --no-renames --diff-filter=AMT --name-only -z "$base...$head" \
-  -- ':(glob)**/IMPORT-MAP.toml' >"$work/maps"
+  -- ':(glob)**/IMPORT-MAP.toml' ':(exclude)vendor/' >"$work/maps"
 if [[ -s $work/maps ]]; then
   imported_lines=0
   "$python" -I "$helper" "$git" "$head" "$work/files" <"$work/maps" >"$work/imports"
@@ -165,4 +169,4 @@ if [[ $branch_exempt == false ]]; then
     failed='"raw"'
   fi
 fi
-printf '{"code_lines": %d, "code_limit": 400, "raw_lines": %d, "raw_limit": 1500, "imported_lines": %s, "failed": %s, "branch_exempt": %s}\n' "$code" "$raw" "$imported_lines" "$failed" "$branch_exempt"
+printf '{"code_lines": %d, "code_limit": 400, "raw_lines": %d, "raw_limit": 1500, "imported_lines": %s, "failed": %s, "branch_exempt": %s, "vendor_lines": %d}\n' "$code" "$raw" "$imported_lines" "$failed" "$branch_exempt" "$vendor_lines"

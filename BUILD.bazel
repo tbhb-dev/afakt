@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+# gazelle:exclude vendor
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
@@ -39,8 +40,13 @@ repo_files(
         ".vale/ai-tells-experimental/**",
         ".vale/proselint/**",
         ".vale/write-good/**",
+        "vendor/**",
     ],
-    exclude_subpackages = ["rules"],
+    exclude_subpackages = [
+        "rules",
+        "vendor",
+        "vendor/**",
+    ],
 )
 
 filegroup(
@@ -61,6 +67,7 @@ repo_layout_test(
         ".vale",
         "LICENSES",
         "cmd",
+        "deploy",
         "design",
         "docs",
         "images",
@@ -444,6 +451,20 @@ aspect_gazelle(
 )
 
 gazelle(name = "gazelle_go")
+
+sh_test(
+    name = "go_fetch_test",
+    size = "small",
+    srcs = [".github/go_fetch_test.sh"],
+    args = ["$(rootpath @rules_go//go)"],
+    data = [
+        ".github/workflows/ci.yml",
+        "go.mod",
+        "go.sum",
+        "@rules_go//go",
+    ],
+    tags = ["requires-network"],
+)
 
 # Signing requires a fresh OIDC token and the runner's native trust store.
 sh_test(

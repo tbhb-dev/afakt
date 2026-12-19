@@ -13,7 +13,6 @@ path = [
   "go.sum",
   "mise.lock",
   ".rylignore",
-  "docs/constitution.md",
   "docs/src/content/docs/**/*.md",
   "docs/src/content/docs/**/structurizr-*.svg",
   "docs/src/content/docs/**/structurizr-*.png",

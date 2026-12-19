@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+loki.source.journal "worker" {
+	matches    = "_SYSTEMD_USER_UNIT=afakt-worker.service SYSLOG_IDENTIFIER=afakt-worker"
+	forward_to = [loki.process.worker.receiver]
+}
+
+loki.process "worker" {
+	stage.static_labels {
+		values = {
+			environment = sys.env("AFAKT_ENVIRONMENT"),
+			host        = constants.hostname,
+		}
+	}
+	forward_to = [loki.write.default.receiver]
+}

@@ -79,12 +79,14 @@ export const Narrow = () => (
 )
 export const Dark = () => (
   <Surface>
-    <History title="Oldest review wait" limit={60} data={s.queue} />
+    <div className="mode-panel" data-mode="dark">
+      <History title="Oldest review wait" limit={60} data={s.queue} />
+    </div>
   </Surface>
 )
 export const Light = () => (
   <Surface>
-    <div className="paper">
+    <div className="mode-panel" data-mode="light">
       <History title="Oldest review wait" limit={60} data={s.queue} />
     </div>
   </Surface>

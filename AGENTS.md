@@ -52,7 +52,7 @@ This is the tbhb-dev constitution, short version, adopted by @tbhb. It binds eve
 
 <!-- vale on -->
 
-See the [full draft](docs/constitution.md) for context. The short version governs.
+See the [full draft](docs/src/content/docs/reference/policies/factory-constitution.md) for context. The short version governs.
 
 Keep credentials and private infrastructure details out of this public repository.
 Run the root checks and the tests for each rules module you change before pushing.

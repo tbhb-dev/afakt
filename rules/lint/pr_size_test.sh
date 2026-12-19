@@ -30,7 +30,7 @@ check() {
   output=$(cd "$runfiles" && PR_SIZE_HEAD_BRANCH="$head_branch" PR_SIZE_POLICY_BASE="$policy_base" \
     BUILD_WORKSPACE_DIRECTORY="$repo" "$checker" "$base" HEAD 2>&1) || status=$?
   echo "$output"
-  [[ $status == "$expected" && $output == *"code=$code/400 raw=$raw/1500 imported=$imported"* ]] || exit 1
+  [[ $status == "$expected" && $output == *"code=$code/400 raw=$raw/1500 imported=$imported vendor=${7:-0}"* ]] || exit 1
   if ((expected)); then
     [[ $output == *'split into stacked PRs'* && $output != *'is exempt'* ]]
     if ((code > 400)); then [[ $output == *'400 added Code lines'* ]]; fi
@@ -44,8 +44,17 @@ count_json() {
   local repo=$PWD
   output=$(cd "$runfiles" && BUILD_WORKSPACE_DIRECTORY="$repo" "$counter" "$base" HEAD)
   echo "$output"
-  [[ $output == "{\"code_lines\": $code, \"code_limit\": 400, \"raw_lines\": $raw, \"raw_limit\": 1500, \"imported_lines\": null, \"failed\": $failed, \"branch_exempt\": false}" ]]
+  [[ $output == "{\"code_lines\": $code, \"code_limit\": 400, \"raw_lines\": $raw, \"raw_limit\": 1500, \"imported_lines\": null, \"failed\": $failed, \"branch_exempt\": false, \"vendor_lines\": 0}" ]]
 }
+new_repo vendored
+mkdir -p vendor/example.org/lib
+lines 1600 'var x = 1' >vendor/example.org/lib/source.go
+commit
+check 0 0 0 0 '' '' 1600
+mkdir internal
+cp vendor/example.org/lib/source.go internal/
+commit
+check 1 1600 1600 0 '' '' 1600
 new_repo code_limit
 lines 400 'x = 1' >source.py
 commit
@@ -174,7 +183,7 @@ done
 lines 1600 'x = 1' >>generated.py
 printf '\0binary\n' >binary.py
 commit
-check 0 0 0
+check 0 0 0 0 '' '' 1600
 for path in BUILD BUILD.bazel MODULE.bazel tool.bzl; do
   new_repo "$path"
   lines 401 'x = 1' >"$path"

@@ -63,10 +63,13 @@ const sync = `(() => {
     const mode = root.dataset.theme
     if (!mode) return
     root.dataset.mode = mode
-    document.querySelector('meta[name="theme-color"]').content = colors[mode]
+    // Starlight puts head scripts before head meta tags, so the tag may not be parsed yet.
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.content = colors[mode]
   }
   new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ["data-theme"] })
   apply()
+  document.addEventListener("DOMContentLoaded", apply)
 })()`
 
 export default {
