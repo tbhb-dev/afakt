@@ -181,7 +181,7 @@ try {
   assert.deepEqual(await page.evaluate(() => {
     const example = getComputedStyle(document.querySelector(".afakt-example"))
     const frame = document.querySelector(".expressive-code .frame")
-    return [getComputedStyle(frame).borderTopLeftRadius, getComputedStyle(frame).boxShadow, example.borderTopLeftRadius]
+    return [getComputedStyle(frame.querySelector("pre")).borderTopLeftRadius, getComputedStyle(frame).boxShadow, example.borderTopLeftRadius]
   }).then(([code, shadow, example]) => [code === example, shadow]), [true, "none"], "Code blocks share the example corner and have no shadow")
   await page.addScriptTag({ content: axe.source })
   for (const width of [390, 1280]) {
