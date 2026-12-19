@@ -115,9 +115,10 @@ jobs:
           RENOVATE_BINARY_SOURCE: install
           RENOVATE_USERNAME: tbhb-dev-renovate[bot]
           RENOVATE_GIT_AUTHOR: "tbhb-dev-renovate[bot] <289255489+tbhb-dev-renovate[bot]@users.noreply.github.com>"
-          RENOVATE_PR_CONCURRENT_LIMIT: "0"
-          RENOVATE_PR_HOURLY_LIMIT: "0"
+          RENOVATE_PR_CONCURRENT_LIMIT: "10"
+          RENOVATE_PR_HOURLY_LIMIT: "2"
           RENOVATE_REPOSITORY_CACHE: ${{ env.REPO_CACHE == 'disabled' && 'disabled' || 'enabled' }}
+          RENOVATE_ALLOWED_UNSAFE_EXECUTIONS: bazelModDeps
           RENOVATE_ALLOWED_COMMANDS: >-
             ["^bash third_party/vendor\\.sh bazelisk$",
             "^cd rules && bazelisk build //:preset && cp bazel-bin/_preset\\.bazelrc preset\\.bazelrc$"]
@@ -150,7 +151,8 @@ jobs:
             [
               "Error updating branch",
               "artifactErrors",
-              "Failed to update MODULE.bazel.lock"
+              "Failed to update MODULE.bazel.lock",
+              "Bazel command was requested to run, but `bazelModDeps` is not permitted in the allowedUnsafeExecutions"
             ] as $failures
             | if length == 0 or any(.[];
                 type != "object" or
