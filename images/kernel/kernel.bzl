@@ -30,7 +30,7 @@ def guest_kernel(name):
     native.genrule(
         name = name,
         srcs = configs + modules + ["build.sh", "config_test.sh", "non-production-test.pem", ":verified_source"],
-        outs = [name + "/kernel"] + [name + "/" + p.split("-")[0] + ".cpio.gz" for p in packs],
+        outs = [name + "/kernel", name + "/SHA256SUMS"] + [name + "/" + p.split("-")[0] + ".cpio.gz" for p in packs],
         cmd = "bash $(location build.sh) $(RULEDIR)/%s $(location :verified_source) $(location non-production-test.pem) $(location config_test.sh) %s" % (name, " ".join(args)),
         tags = ["manual"],
         visibility = ["//images/vm-base:__pkg__"],

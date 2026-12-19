@@ -60,7 +60,8 @@ ram_packages install
 sh /input/services.sh ram/services
 chroot /ram /usr/bin/s6-rc-compile /compiled /services
 cp /input/*.cpio.gz ram/packs/
-(cd ram && sha256sum packs/*.cpio.gz >SHA256SUMS)
+cp /input/SHA256SUMS ram/
+(cd ram && sha256sum -c SHA256SUMS)
 cp /input/load-modules.sh ram/
 cp /input/init ram/init
 cp /input/guest ram/guest
