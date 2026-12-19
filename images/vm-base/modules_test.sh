@@ -42,6 +42,13 @@ pack kvm kvm kvm_intel kvm_amd
 sha256sum packs/* >SHA256SUMS
 echo vmx >proc/cpuinfo
 
+cp SHA256SUMS manifest
+: >SHA256SUMS
+if sh "$src/load-modules.sh"; then exit 1; fi
+test ! -e loaded
+grep -qx 0 "$lock"
+mv manifest SHA256SUMS
+
 # A bad last pack must prevent even the first insertion.
 cp packs/kvm.cpio.gz original
 cp packs/fuse.cpio.gz packs/kvm.cpio.gz
@@ -62,7 +69,6 @@ for pair in vmx:intel svm:amd; do
   printf '%s\n' bridge veth fuse kvm "kvm_${pair#*:}" >expected
   cmp expected loaded
   grep -qx 1 "$lock"
-  if sbin/modprobe -d "$PWD/run/fuse/root" late; then exit 1; fi
 done
 
 mv run run-vz

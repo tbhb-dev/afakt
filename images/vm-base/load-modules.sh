@@ -4,9 +4,9 @@
 set -eu
 
 # Run from the initramfs root. Verify the whole set before inserting anything.
+test -s SHA256SUMS
 sha256sum -c SHA256SUMS
 release=$(uname -r)
-test -s SHA256SUMS
 while read -r _ archive; do
   name=${archive##*/}
   pack=${name%.cpio.gz}

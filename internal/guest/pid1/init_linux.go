@@ -37,8 +37,9 @@ const (
 )
 
 var (
-	errRelay   = errors.New("relay requires loopback")
-	errScratch = errors.New("scratch is not blank")
+	errRelay      = errors.New("relay requires loopback")
+	errModuleLock = errors.New("kernel did not deny late module insertion with EPERM")
+	errScratch    = errors.New("scratch is not blank")
 )
 
 type guest struct {
@@ -308,6 +309,12 @@ func Main() {
 	var err error
 
 	switch {
+	case len(os.Args) == 2 && os.Args[1] == "check-module-lock":
+		// Linux checks modules_disabled before checking for duplicate modules.
+		// An unlocked kernel would return EEXIST for the loaded FUSE driver.
+		if !errors.Is(unix.FinitModule(unix.Stdin, "", 0), unix.EPERM) {
+			err = errModuleLock
+		}
 	case os.Getpid() == 1:
 		err = boot()
 	case os.Getenv("interface") != "":
