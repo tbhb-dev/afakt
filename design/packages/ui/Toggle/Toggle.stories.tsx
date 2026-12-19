@@ -3,6 +3,7 @@ import { Toggle } from './Toggle'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Toggle',
   component: Toggle,
   parameters: {

@@ -4,6 +4,7 @@ import { contrast } from './contrast'
 import './color.css'
 
 export default {
+  tags: ['draft'],
   title: 'Foundation/Color/2 Semantic roles',
   id: 'foundation-color',
 }

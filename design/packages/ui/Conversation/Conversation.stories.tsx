@@ -2,6 +2,7 @@ import React from 'react'
 import { Chat } from '@afakt/fixtures'
 
 export default {
+  tags: ['draft'],
   title: 'Components/Conversation',
   parameters: { layout: 'fullscreen' },
 }

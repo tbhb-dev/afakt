@@ -1,7 +1,7 @@
 import React from 'react'
 import { CommandReceipt } from './CommandReceipt'
 
-export default { title: 'Components/Command receipt', component: CommandReceipt }
+export default { tags: ['draft'], title: 'Components/Command receipt', component: CommandReceipt }
 
 export const Default = () => {
   const [found, setFound] = React.useState(false)

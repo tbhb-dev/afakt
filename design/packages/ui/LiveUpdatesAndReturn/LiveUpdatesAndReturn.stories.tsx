@@ -8,6 +8,7 @@ import { Button } from '../Button/Button'
 import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
 import { Composer } from '../Conversation/Conversation'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Live updates and return',
   parameters: { layout: 'fullscreen' },
 }

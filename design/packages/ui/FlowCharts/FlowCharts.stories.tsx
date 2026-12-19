@@ -4,7 +4,7 @@ import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { Chart, Values } from '../Charts/Charts'
 import { LineOverview } from '../line-overview/line-overview'
-export default { title: 'Data visualization/Flow charts' }
+export default { tags: ['draft'], title: 'Data visualization/Flow charts' }
 export const Default = () => (
   <Chart
     title="Cycle 18 · Closure blocked"

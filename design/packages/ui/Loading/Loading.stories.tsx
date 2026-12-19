@@ -6,6 +6,7 @@ import { Button } from '../Button/Button'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SbC09PatternsRun as run, SbC09PatternsJobs as jobs } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Loading',
   parameters: { layout: 'fullscreen' },
 }

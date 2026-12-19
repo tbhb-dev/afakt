@@ -1,7 +1,7 @@
 import React from 'react'
 import { QualityMark } from './QualityMark'
 
-export default { title: 'Components/Quality mark', component: QualityMark }
+export default { tags: ['draft'], title: 'Components/Quality mark', component: QualityMark }
 
 export const Default = () => (
   <ul>

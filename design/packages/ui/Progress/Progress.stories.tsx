@@ -4,6 +4,7 @@ import { Progress } from './Progress'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 
 export default {
+  tags: ['draft'],
   title: 'Components/Progress',
   component: Progress,
   parameters: {

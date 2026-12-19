@@ -1,6 +1,7 @@
 import React from 'react'
 import { Workspace } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/App shell and navigation',
   parameters: { layout: 'fullscreen' },
 }

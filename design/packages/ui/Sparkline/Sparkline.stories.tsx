@@ -4,7 +4,7 @@ import { Example } from '@afakt/fixtures'
 import React from 'react'
 import { Sparkline } from './Sparkline'
 
-export default { title: 'Components/Sparkline', component: Sparkline }
+export default { tags: ['draft'], title: 'Components/Sparkline', component: Sparkline }
 export const Default = () => (
   <div className="designed">
     <Sparkline

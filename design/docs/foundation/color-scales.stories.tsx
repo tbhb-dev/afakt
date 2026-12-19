@@ -2,7 +2,7 @@ import React from 'react'
 import { hues, scales } from '@afakt/ui'
 import './color-scales.css'
 
-export default { title: 'Foundation/Color/1 Scales' }
+export default { tags: ['draft'], title: 'Foundation/Color/1 Scales' }
 
 const neutrals = ['gray', 'mauve', 'slate', 'sage', 'olive', 'sand']
 const status = [

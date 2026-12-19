@@ -1,7 +1,7 @@
 import React from 'react'
 import './color.css'
 
-export default { title: 'Foundation/Color/3 In use' }
+export default { tags: ['draft'], title: 'Foundation/Color/3 In use' }
 
 const states = [
   ['→', 'Routine', 'var(--afakt-color-state-routine-fg)'],

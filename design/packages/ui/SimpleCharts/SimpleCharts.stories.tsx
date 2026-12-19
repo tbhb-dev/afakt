@@ -5,7 +5,7 @@ import React from 'react'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { Chart, Plot, ink } from '../Charts/Charts'
-export default { title: 'Data visualization/Simple charts' }
+export default { tags: ['draft'], title: 'Data visualization/Simple charts' }
 export const Default = () => (
   <Chart
     title="Overdue issues by step"

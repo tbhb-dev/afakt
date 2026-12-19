@@ -23,6 +23,7 @@ export const Confirmations = () => (
 )
 
 export default {
+  tags: ['draft'],
   title: 'Content/Labels and actions',
   parameters: { layout: 'fullscreen' },
 }

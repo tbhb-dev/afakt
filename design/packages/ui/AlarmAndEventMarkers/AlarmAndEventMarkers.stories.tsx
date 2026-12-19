@@ -1,6 +1,6 @@
 import React from 'react'
 import { QueueTrend } from '@afakt/fixtures'
-export default { title: 'Data visualization/Alarm and event markers' }
+export default { tags: ['draft'], title: 'Data visualization/Alarm and event markers' }
 export const Default = () => <QueueTrend mode="events" />
 
 import { Surface } from '@afakt/fixtures'

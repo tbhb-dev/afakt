@@ -2,7 +2,7 @@ import React from 'react'
 import { scales } from '@afakt/ui'
 import './color.css'
 
-export default { title: 'Foundation/Color/1 Scales' }
+export default { tags: ['draft'], title: 'Foundation/Color/1 Scales' }
 
 const groups = ['Page', 'Pane', 'Rest', 'Hover', 'Press', 'Divider', 'Border', 'Strong', 'Solid', 'Hover', 'Label', 'Body']
 

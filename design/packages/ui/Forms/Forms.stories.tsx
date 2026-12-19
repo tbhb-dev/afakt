@@ -7,7 +7,7 @@ import { Button } from '../Button/Button'
 import { StateChip } from '../StateChip/StateChip'
 import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
-export default { title: 'Patterns/Forms', parameters: { layout: 'fullscreen' } }
+export default { tags: ['draft'], title: 'Patterns/Forms', parameters: { layout: 'fullscreen' } }
 
 function Proposal({
   phase = 'Draft',

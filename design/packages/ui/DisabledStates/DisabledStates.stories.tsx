@@ -5,6 +5,7 @@ import { Screen, Work } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
 import { SbC09PatternsRun as run } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Disabled states',
   parameters: { layout: 'fullscreen' },
 }

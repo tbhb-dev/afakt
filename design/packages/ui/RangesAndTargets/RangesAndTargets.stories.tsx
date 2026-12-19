@@ -6,7 +6,7 @@ import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { Chart, Plot, ink, referenceInk } from '../Charts/Charts'
 
-export default { title: 'Data visualization/Ranges and targets' }
+export default { tags: ['draft'], title: 'Data visualization/Ranges and targets' }
 export const Default = () => (
   <Chart
     title="Queue age · Factory"

@@ -2,7 +2,7 @@ import React from 'react'
 import { tokens } from '@afakt/tokens'
 import './spacing.css'
 
-export default { title: 'Foundation/Spacing' }
+export default { tags: ['draft'], title: 'Foundation/Spacing' }
 
 const { space } = tokens.base
 const { density } = tokens.semantic

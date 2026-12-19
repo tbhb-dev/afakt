@@ -6,7 +6,7 @@ import { Example } from '@afakt/fixtures'
 import React from 'react'
 import { EvidenceCard } from './EvidenceCard'
 
-export default { title: 'Components/Evidence card', component: EvidenceCard }
+export default { tags: ['draft'], title: 'Components/Evidence card', component: EvidenceCard }
 export const Default = () => (
   <div className="designed">
     {['Pass', 'Mismatch', 'Pending', 'Missing', 'Superseded'].map(

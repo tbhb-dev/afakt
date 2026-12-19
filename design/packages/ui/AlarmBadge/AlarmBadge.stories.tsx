@@ -6,7 +6,7 @@ import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { AlarmBadge } from './AlarmBadge'
 
-export default { title: 'Components/Alarm badge', component: AlarmBadge }
+export default { tags: ['draft'], title: 'Components/Alarm badge', component: AlarmBadge }
 const ruleDetails = 'Ada Chen · Scheduled host maintenance'
 export const Default = () => (
   <div className="designed">

@@ -5,6 +5,7 @@ import { Button } from '../Button/Button'
 import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
 import { Review } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Dialogs',
   parameters: { layout: 'fullscreen' },
 }

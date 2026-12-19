@@ -3,7 +3,7 @@ import React from 'react'
 import { Time, formatTime, useTimeZone } from '../Time/Time'
 import { TimesSample as sample, TimesRunnerTime as runnerTime } from '@afakt/fixtures'
 import { Chart, Plot, Values, ink } from '../Charts/Charts'
-export default { title: 'Data visualization/Timeline charts' }
+export default { tags: ['draft'], title: 'Data visualization/Timeline charts' }
 const spans: [string, string, string, number, number][] = [
   ['Factory', 'Build 176', 'Complete', 0, 50],
   ['Build 176', 'Run 21', 'Complete', 2, 48],

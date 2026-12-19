@@ -66,6 +66,32 @@ test('component and pattern sections follow their layouts', () => {
   }
 })
 
+const statuses = ['draft', 'review', 'available', 'deprecated']
+const metaTags = source => (source.match(/^(?:export default|const meta\b[^=]*=) \{[\s\S]*?\btags: \[([^\]]*)\]/m)?.[1] ?? '')
+  .split(',').map(tag => tag.trim().replace(/^'|'$/g, '')).filter(Boolean)
+
+test('each story file has one status, and only review and available join the manifest', () => {
+  const files = readdirSync('.', { recursive: true }).filter(file => /^(packages|docs)\/.*\.stories\.tsx$/.test(file))
+  assert.ok(files.length)
+  for (const file of files) {
+    const tags = metaTags(read(file))
+    const status = tags.filter(tag => statuses.includes(tag))
+    assert.equal(status.length, 1, `${file} needs one status tag of ${statuses.join(', ')}`)
+    assert.equal(tags.includes('manifest'), ['review', 'available'].includes(status[0]), `${file}: manifest goes with review and available`)
+  }
+})
+
+test('a docs-site component page has its component status', () => {
+  for (const file of readdirSync(site, { recursive: true }).filter(file => file.endsWith('/index.mdx'))) {
+    const folder = `${site}/${dirname(file)}`
+    const status = read(`${folder}/index.mdx`).match(/^status: (\S+)$/m)?.[1]
+    const components = new Set(readdirSync(folder).filter(page => page.endsWith('.mdx'))
+      .flatMap(page => [...read(`${folder}/${page}`).matchAll(/"@afakt\/ui\/(\w+)\//g)].map(match => match[1])))
+    assert.ok(components.size, `${folder} imports no component`)
+    for (const name of components) assert.deepEqual([status], metaTags(read(`packages/ui/${name}/${name}.stories.tsx`)).filter(tag => statuses.includes(tag)), `${folder} status matches ${name}`)
+  }
+})
+
 test('standard components have source, stories and a page in their section', () => {
   const sections = {
     'Actions': ['Link'],

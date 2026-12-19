@@ -2,7 +2,7 @@ import React from 'react'
 import { tokens } from '@afakt/tokens'
 import './typography.css'
 
-export default { title: 'Foundation/Typography/1 Specimen' }
+export default { tags: ['draft'], title: 'Foundation/Typography/1 Specimen' }
 
 function Faces({ title, children }: React.PropsWithChildren<{ title: string }>) {
   const faces = ['IBM Plex Sans', 'IBM Plex Mono']

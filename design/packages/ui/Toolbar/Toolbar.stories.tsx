@@ -3,6 +3,7 @@ import { Toolbar } from './Toolbar'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Toolbar',
   component: Toolbar,
   parameters: {

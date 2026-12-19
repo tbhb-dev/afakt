@@ -1,6 +1,6 @@
 import React from 'react'
 
-export default { title: 'Foundation/Shapes' }
+export default { tags: ['draft'], title: 'Foundation/Shapes' }
 
 export function FramesAndReticles() {
   const [selected, setSelected] = React.useState(true)

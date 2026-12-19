@@ -16,6 +16,7 @@ export const AltText = () => (
 )
 
 export default {
+  tags: ['draft'],
   title: 'Content/Writing for accessibility',
   parameters: { layout: 'fullscreen' },
 }
