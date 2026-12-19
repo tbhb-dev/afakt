@@ -20,6 +20,10 @@ if ($LASTEXITCODE) { throw 'Cannot protect the service directory' }
 New-Item -ItemType Directory -Force -Path $log | Out-Null
 icacls.exe $log /grant:r "${operator}:(OI)(CI)M"
 if ($LASTEXITCODE) { throw 'Cannot grant log access' }
+$bin = Join-Path $root 'bin'
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+icacls.exe $bin /grant:r "${operator}:(OI)(CI)M"
+if ($LASTEXITCODE) { throw 'Cannot grant update access' }
 if ($PrepareOnly) { return }
 
 # https://github.com/winsw/winsw/releases/tag/v2.15.0 (WinSW-x64.exe)
@@ -36,7 +40,7 @@ if ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ne $expected) {
   <!-- WinSW reports exit 0 as a service stop. Signal failure on any worker exit. -->
   <workingdirectory>%BASE%</workingdirectory>
   <executable>%SystemRoot%\System32\cmd.exe</executable>
-  <arguments>/d /c .\afakt.exe worker &amp; exit /b 1</arguments>
+  <arguments>/d /c .\bin\afakt.exe worker &amp; exit /b 1</arguments>
   <logpath>%BASE%\logs</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>10240</sizeThreshold>
@@ -60,3 +64,20 @@ sc.exe failure $name reset= 86400 actions= restart/10000
 if ($LASTEXITCODE) { throw 'Cannot configure recovery' }
 sc.exe failureflag $name 1
 if ($LASTEXITCODE) { throw 'Cannot enable recovery for nonzero exits' }
+
+# Grant status, dependent checks, start and stop on this service only. Preserve the audit ACL.
+$sid = ([System.Security.Principal.NTAccount]$operator).Translate([System.Security.Principal.SecurityIdentifier])
+$ace = "(A;;LCSWRPWP;;;$sid)"
+$sddl = (sc.exe sdshow $name | Where-Object { $_ -match '^D:' })
+if ($LASTEXITCODE -or !$sddl) { throw 'Cannot read service permissions' }
+if (!$sddl.Contains($ace)) {
+    $parts = $sddl -split '(?=S:)', 2
+    sc.exe sdset $name ($parts[0] + $ace + $parts[1])
+    if ($LASTEXITCODE) { throw 'Cannot grant worker restart access' }
+}
+Copy-Item "$PSScriptRoot\worker_update.py", "$PSScriptRoot\..\compose\server\update.py" -Destination $root
+$python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
+$action = New-ScheduledTaskAction -Execute $python -Argument ('"{0}\worker_update.py"' -f $root)
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 2)
+Register-ScheduledTask -TaskName "$name-update" -Action $action -Trigger $trigger -Force `
+    -User $operator -Password ($Credential.GetNetworkCredential().Password)

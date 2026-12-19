@@ -15,3 +15,8 @@ loki.process "worker" {
 	}
 	forward_to = [loki.write.default.receiver]
 }
+
+loki.source.journal "worker_update" {
+	matches    = "_SYSTEMD_USER_UNIT=afakt-worker-update.service"
+	forward_to = [loki.process.worker.receiver]
+}

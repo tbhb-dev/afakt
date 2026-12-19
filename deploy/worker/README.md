@@ -5,7 +5,28 @@
 
 Run these commands from `deploy/worker`. Install the release binary as
 `~/.local/bin/afakt` for the agent on Linux and macOS. Windows uses the
-operator account and the paths below. Updates and pinning belong to tbhb-dev/afakt#169.
+operator account and the paths below.
+
+## Automatic updates
+
+Install Python 3.10 or newer, Git, ORAS 1.3 and Cosign 3 on the scheduler's
+`PATH`. Give the worker account unattended read access to the Git repository
+and the `ghcr.io/tbhb-dev/afakt` package. On Linux use `/usr/bin/python3`.
+On Windows install Python for all users.
+
+Every two minutes the updater selects the highest numeric dev tag. To pin
+a version, write its full Git tag including the plus sign to
+`~/.config/afakt/pin` or `$env:ProgramData\afakt\bin\pin` on Windows.
+Use UTF-8 without a byte order mark. An invalid pin stops updates.
+Remove the file to resume. Switching versions requires a retained release
+with a Cosign bundle. Older releases lack these bundles.
+
+The updater verifies the release workflow signature and checks the embedded
+version before replacing the binary. Expect a brief restart. If the process
+exits or changes during the first 15 seconds, the updater restores the old
+binary and restarts it. After rollback it skips that release until a newer
+one arrives or the pin changes. Remove `failed-tag` beside the pin to retry.
+If recovery fails, inspect the logs and check `afakt.previous` beside the binary.
 
 ## Prepare macOS VM launches
 
@@ -61,10 +82,11 @@ An administrator may need to enable it.
 
 ```sh
 loginctl enable-linger "$USER"
-install -Dm644 afakt-worker.service ~/.config/systemd/user/afakt-worker.service
+install -m644 ../compose/server/update.py worker_update.py ~/.config/afakt/
+install -Dm644 -t ~/.config/systemd/user afakt-worker.service afakt-worker-update.service afakt-worker-update.timer
 systemctl --user daemon-reload
-systemctl --user enable --now afakt-worker.service
-journalctl --user -u afakt-worker.service -f
+systemctl --user enable --now afakt-worker.service afakt-worker-update.timer
+journalctl --user -u afakt-worker.service -u afakt-worker-update.service -f
 ```
 
 Stop with `systemctl --user stop afakt-worker` and start with
@@ -90,6 +112,9 @@ launchctl bootstrap "gui/$(id -u)" "$plist"
 printf '%s 600 5 10240 * BGN\n' "$HOME/Library/Logs/afakt/worker.*.log" > "$HOME/.config/afakt/newsyslog.conf"
 cp dev.afakt.rotate.plist ~/Library/LaunchAgents/
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.afakt.rotate.plist"
+install -m644 ../compose/server/update.py worker_update.py ~/.config/afakt/
+cp dev.afakt.update.plist ~/Library/LaunchAgents/
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.afakt.update.plist"
 tail -F ~/Library/Logs/afakt/worker.*.log
 ```
 
@@ -102,17 +127,22 @@ Repeat the bootstrap command to start.
 
 ## Windows
 
-Use an elevated PowerShell session. Grant the operator **Log on as a service**.
+Use an elevated PowerShell session. Grant the operator **Log on as a service**
+and **Log on as a batch job**.
 Start with a new directory. The installer grants SYSTEM and administrators
 full control. The operator gets read and execute access to the service
-directory and Modify access to its `logs` subdirectory.
+directory and Modify access to `logs` and `bin`. The installer grants the
+operator permission to check dependencies, query, start and stop this service. It registers
+the update task under that account.
 
 ```powershell
 $credential = Get-Credential
 ./install-worker.ps1 -Credential $credential -PrepareOnly
 ```
 
-Copy `afakt.exe` and `worker.env` into `$env:ProgramData\afakt`.
+Copy `worker.env` into `$env:ProgramData\afakt` and `afakt.exe` into its
+`bin` subdirectory. For an existing installation, stop the service and
+run the preparation step before copying the current binary into `bin`.
 Download [WinSW-x64.exe from v2.15.0](https://github.com/winsw/winsw/releases/tag/v2.15.0)
 and copy it there as `afakt-worker.exe`. The installer checks its SHA-256
 before registering the service. WinSW keeps five archives per stream
@@ -135,7 +165,7 @@ Use [worker.alloy](worker.alloy) with your existing `loki.write.default`
 destination. Set `AFAKT_ENVIRONMENT` in Alloy's environment from the
 deployment inventory. Alloy takes the `host` label from the local machine.
 Give Alloy journal access on Linux. On macOS and Windows, replace the
-journal source with a file source like this one. Grant Alloy read access
+two journal sources with a file source like this one. Grant Alloy read access
 and set `AFAKT_LOG_GLOB` to the absolute log pattern shown above.
 
 ```alloy
@@ -149,5 +179,8 @@ loki.source.file "worker" {
 }
 ```
 
+The file patterns include `worker.update.log` and `afakt-worker.update.log`
+respectively. The updater rotates each at 1 MiB and keeps three archives.
+Test with an empty pin and confirm that Loki shows the failure.
 Check the `environment` and `host` labels in Loki and confirm the worker
 appears on the intended server.
