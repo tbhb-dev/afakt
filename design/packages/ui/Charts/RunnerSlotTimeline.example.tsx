@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A timeline puts concurrent attempts on separate rows with time across the
-// top. Work is a solid span, a wait is a labeled outline, and the retry gap
-// between them stays visible. The open attempt ends at the observation time.
+// A timeline answers "What else was happening while this build waited?"
+// Each build gets its own row with time across the top. Work is a solid span
+// and a wait is a labeled outline. The running build ends at the observation
+// time.
 import * as P from '@observablehq/plot'
 import { Chart, Plot, ink, neutral } from './Charts'
 
@@ -13,18 +14,17 @@ const at = (hm: string) => new Date(`2026-12-19T${hm}:00Z`)
 const observed = at('14:00')
 
 const spans: Span[] = [
-  { row: 'Attempt 1', kind: 'Wait', from: at('13:00'), to: at('13:12'), label: 'Wait 12 min' },
-  { row: 'Attempt 1', kind: 'Work', from: at('13:12'), to: at('13:31'), label: 'Failed' },
-  { row: 'Attempt 2', kind: 'Wait', from: at('13:38'), to: at('13:44'), label: 'Wait 6 min' },
-  { row: 'Attempt 2', kind: 'Work', from: at('13:44'), to: observed, label: 'Running · 16 min' },
+  { row: 'Build r57', kind: 'Work', from: at('13:02'), to: at('13:34'), label: 'Passed' },
+  { row: 'Build r58', kind: 'Wait', from: at('13:10'), to: at('13:34'), label: 'Wait 24 min' },
+  { row: 'Build r58', kind: 'Work', from: at('13:34'), to: observed, label: 'Running · 26 min' },
 ]
 
-export default function BuildAttemptsTimeline() {
+export default function RunnerSlotTimeline() {
   return (
     <div className="designed">
       <Chart
-        title="Build r58 · attempts"
-        finding="Attempt 1 failed at 13:31 UTC. Attempt 2 waited 6 minutes for a slot and has run for 16 minutes as of 14:00 UTC."
+        title="Runner slot 1 · builds"
+        finding="Build r58 waited 24 minutes while build r57 held the only slot. It started at 13:34 UTC and has run for 26 minutes as of 14:00 UTC."
       >
         <Plot
           options={() => ({
@@ -33,7 +33,7 @@ export default function BuildAttemptsTimeline() {
             marginRight: 150,
             marginTop: 48,
             x: { type: 'utc', axis: 'top', domain: [at('13:00'), observed], ticks: 4, tickFormat: '%H:%M', label: 'Time (UTC)', labelAnchor: 'center', labelArrow: 'none' },
-            y: { domain: ['Attempt 1', 'Attempt 2'], label: null },
+            y: { domain: ['Build r57', 'Build r58'], label: null },
             marks: [
               P.barX(spans.filter((s) => s.kind === 'Wait'), { y: 'row', x1: 'from', x2: 'to', fill: 'none', stroke: neutral, strokeDasharray: '4 3', insetTop: 8, insetBottom: 8 }),
               P.barX(spans.filter((s) => s.kind === 'Work'), { y: 'row', x1: 'from', x2: 'to', fill: ink, insetTop: 8, insetBottom: 8 }),
