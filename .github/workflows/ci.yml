@@ -110,7 +110,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
@@ -143,6 +143,8 @@ jobs:
           # Keep the trailing slash so Go does not reuse a cached metadata error.
           bazelrc: |
             build:macos --xcode_version=26.6
+            # Only the Linux OCI image labels read status.sh. It hangs bazel test on Windows.
+            build:windows --workspace_status_command=
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
       - name: Configure the macOS remote cache
         if: runner.os == 'macOS'
