@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "experimental",
+    srcs = ["experimental.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/storage/experimental",
+    importpath = "cloud.google.com/go/storage/experimental",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cloud.google.com/go/storage/internal",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric",
+        "//vendor/google.golang.org/api/option",
+    ],
+)

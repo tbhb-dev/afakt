@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "testhooks",
+    srcs = [
+        "hooks.go",
+        "noop_impl.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/testing/testhooks",
+    importpath = "go.temporal.io/server/common/testing/testhooks",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/api/replication/v1:replication",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/service/history/tasks",
+        "//vendor/go.uber.org/fx",
+    ],
+)

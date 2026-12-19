@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-hostpool",
+    srcs = [
+        "epsilon_greedy.go",
+        "epsilon_value_calculators.go",
+        "host_entry.go",
+        "hostpool.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/hailocab/go-hostpool",
+    importpath = "github.com/hailocab/go-hostpool",
+    visibility = ["//visibility:public"],
+)

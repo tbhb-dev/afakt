@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "longrunning",
+    srcs = ["longrunning.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/longrunning",
+    importpath = "cloud.google.com/go/longrunning",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cloud.google.com/go/longrunning/autogen",
+        "//vendor/cloud.google.com/go/longrunning/autogen/longrunningpb",
+        "//vendor/github.com/googleapis/gax-go/v2:gax-go",
+        "//vendor/github.com/googleapis/gax-go/v2/apierror",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/protoadapt",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

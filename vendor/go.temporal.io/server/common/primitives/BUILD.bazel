@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "primitives",
+    srcs = [
+        "constants.go",
+        "namespaces.go",
+        "role.go",
+        "task_queues.go",
+        "uuid.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/primitives",
+    importpath = "go.temporal.io/server/common/primitives",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/debug",
+    ],
+)

@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "provider",
+    srcs = [
+        "provider.go",
+        "provider_mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/archiver/provider",
+    importpath = "go.temporal.io/server/common/archiver/provider",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/common/archiver",
+        "//vendor/go.temporal.io/server/common/archiver/filestore",
+        "//vendor/go.temporal.io/server/common/archiver/gcloud",
+        "//vendor/go.temporal.io/server/common/archiver/s3store",
+        "//vendor/go.temporal.io/server/common/config",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

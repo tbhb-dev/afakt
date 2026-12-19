@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plan",
+    srcs = [
+        "doc.go",
+        "plan.go",
+        "uses.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/naming/plan",
+    importpath = "fillmore-labs.com/errortype/internal/naming/plan",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+    deps = [
+        "//vendor/fillmore-labs.com/errortype/internal/astutil",
+        "//vendor/fillmore-labs.com/errortype/internal/naming/resolve",
+        "//vendor/fillmore-labs.com/errortype/internal/naming/rules",
+    ],
+)

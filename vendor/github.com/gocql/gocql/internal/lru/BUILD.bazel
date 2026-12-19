@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "lru",
+    srcs = ["lru.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/gocql/gocql/internal/lru",
+    importpath = "github.com/gocql/gocql/internal/lru",
+    visibility = ["//vendor/github.com/gocql/gocql:__subpackages__"],
+)

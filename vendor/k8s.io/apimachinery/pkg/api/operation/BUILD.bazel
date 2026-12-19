@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "operation",
+    srcs = ["operation.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/api/operation",
+    importpath = "k8s.io/apimachinery/pkg/api/operation",
+    visibility = ["//visibility:public"],
+)

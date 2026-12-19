@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "fxlog",
+    srcs = [
+        "default.go",
+        "spy.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/fx/internal/fxlog",
+    importpath = "go.uber.org/fx/internal/fxlog",
+    visibility = ["//vendor/go.uber.org/fx:__subpackages__"],
+    deps = ["//vendor/go.uber.org/fx/fxevent"],
+)

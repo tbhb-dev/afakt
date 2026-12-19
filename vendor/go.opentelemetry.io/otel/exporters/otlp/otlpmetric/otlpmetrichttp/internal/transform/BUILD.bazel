@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transform",
+    srcs = [
+        "attribute.go",
+        "error.go",
+        "metricdata.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp/internal/transform",
+    importpath = "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp/internal/transform",
+    visibility = ["//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp:__subpackages__"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
+        "//vendor/go.opentelemetry.io/proto/otlp/common/v1:common",
+        "//vendor/go.opentelemetry.io/proto/otlp/metrics/v1:metrics",
+        "//vendor/go.opentelemetry.io/proto/otlp/resource/v1:resource",
+    ],
+)

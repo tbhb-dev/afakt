@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pqsql",
+    srcs = ["copy.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/lib/pq/internal/pqsql",
+    importpath = "github.com/lib/pq/internal/pqsql",
+    visibility = ["//vendor/github.com/lib/pq:__subpackages__"],
+)

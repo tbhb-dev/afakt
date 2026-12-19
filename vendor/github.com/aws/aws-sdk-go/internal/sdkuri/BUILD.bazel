@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sdkuri",
+    srcs = ["path.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go/internal/sdkuri",
+    importpath = "github.com/aws/aws-sdk-go/internal/sdkuri",
+    visibility = ["//vendor/github.com/aws/aws-sdk-go:__subpackages__"],
+)

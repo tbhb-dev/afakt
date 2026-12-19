@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "priorities",
+    srcs = ["priority_util.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/priorities",
+    importpath = "go.temporal.io/server/common/priorities",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/serviceerror",
+    ],
+)

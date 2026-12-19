@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "matcher",
+    srcs = [
+        "activity_evaluator.go",
+        "activity_matcher.go",
+        "errors.go",
+        "evaluator.go",
+        "mutable_state_evaluator.go",
+        "mutable_state_matcher.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/workflow/matcher",
+    importpath = "go.temporal.io/server/service/history/workflow/matcher",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/temporalio/sqlparser",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/searchattribute/sadefs",
+        "//vendor/go.temporal.io/server/common/sqlquery",
+    ],
+)

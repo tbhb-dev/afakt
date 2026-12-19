@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "autoscaling",
+    srcs = [
+        "crossversionobjectreference.go",
+        "horizontalpodautoscaler.go",
+        "horizontalpodautoscalerspec.go",
+        "horizontalpodautoscalerstatus.go",
+        "scale.go",
+        "scalespec.go",
+        "scalestatus.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/client-go/applyconfigurations/autoscaling/v1",
+    importpath = "k8s.io/client-go/applyconfigurations/autoscaling/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/k8s.io/api/autoscaling/v1:autoscaling",
+        "//vendor/k8s.io/apimachinery/pkg/apis/meta/v1:meta",
+        "//vendor/k8s.io/apimachinery/pkg/types",
+        "//vendor/k8s.io/apimachinery/pkg/util/managedfields",
+        "//vendor/k8s.io/client-go/applyconfigurations/internal",
+        "//vendor/k8s.io/client-go/applyconfigurations/meta/v1:meta",
+    ],
+)

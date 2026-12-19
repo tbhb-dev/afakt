@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bgreader",
+    srcs = ["bgreader.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5/pgconn/internal/bgreader",
+    importpath = "github.com/jackc/pgx/v5/pgconn/internal/bgreader",
+    visibility = ["//vendor/github.com/jackc/pgx/v5/pgconn:__subpackages__"],
+    deps = ["//vendor/github.com/jackc/pgx/v5/internal/iobufpool"],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sqlquery",
+    srcs = ["query.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/sqlquery",
+    importpath = "go.temporal.io/server/common/sqlquery",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/primitives/timestamp",
+    ],
+)

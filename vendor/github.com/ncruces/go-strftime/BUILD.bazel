@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-strftime",
+    srcs = [
+        "parser.go",
+        "pkg.go",
+        "specifiers.go",
+        "strftime.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ncruces/go-strftime",
+    importpath = "github.com/ncruces/go-strftime",
+    visibility = ["//visibility:public"],
+)

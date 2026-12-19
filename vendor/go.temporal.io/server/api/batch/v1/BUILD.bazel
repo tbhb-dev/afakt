@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "batch",
+    srcs = [
+        "request_response.go-helpers.pb.go",
+        "request_response.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/api/batch/v1",
+    importpath = "go.temporal.io/server/api/batch/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
+        "//vendor/go.temporal.io/server/api/adminservice/v1:adminservice",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+    ],
+)

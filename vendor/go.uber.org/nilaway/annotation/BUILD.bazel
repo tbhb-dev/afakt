@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "annotation",
+    srcs = [
+        "affiliation.go",
+        "analyzer.go",
+        "consume_trigger.go",
+        "doc.go",
+        "fieldpath.go",
+        "full_trigger.go",
+        "key.go",
+        "map.go",
+        "produce_trigger.go",
+        "structinitv2.go",
+        "trigger.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/annotation",
+    importpath = "go.uber.org/nilaway/annotation",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/config",
+        "//vendor/go.uber.org/nilaway/guard",
+        "//vendor/go.uber.org/nilaway/util/analysishelper",
+        "//vendor/go.uber.org/nilaway/util/asthelper",
+        "//vendor/go.uber.org/nilaway/util/typeshelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

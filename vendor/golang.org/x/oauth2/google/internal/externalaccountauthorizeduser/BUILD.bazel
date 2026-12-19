@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "externalaccountauthorizeduser",
+    srcs = ["externalaccountauthorizeduser.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/oauth2/google/internal/externalaccountauthorizeduser",
+    importpath = "golang.org/x/oauth2/google/internal/externalaccountauthorizeduser",
+    visibility = ["//vendor/golang.org/x/oauth2/google:__subpackages__"],
+    deps = [
+        "//vendor/golang.org/x/oauth2",
+        "//vendor/golang.org/x/oauth2/google/internal/stsexchange",
+    ],
+)

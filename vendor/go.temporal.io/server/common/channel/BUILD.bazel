@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "channel",
+    srcs = ["shutdown_once.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/channel",
+    importpath = "go.temporal.io/server/common/channel",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pollupdate",
+    srcs = ["api.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/api/pollupdate",
+    importpath = "go.temporal.io/server/service/history/api/pollupdate",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/api/update/v1:update",
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/common/definition",
+        "//vendor/go.temporal.io/server/common/locks",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/service/history/api",
+        "//vendor/go.temporal.io/server/service/history/interfaces",
+        "//vendor/go.temporal.io/server/service/history/workflow/update",
+    ],
+)

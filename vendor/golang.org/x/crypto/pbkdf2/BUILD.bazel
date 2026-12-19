@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pbkdf2",
+    srcs = ["pbkdf2.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/pbkdf2",
+    importpath = "golang.org/x/crypto/pbkdf2",
+    visibility = ["//visibility:public"],
+)

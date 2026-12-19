@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tests",
+    srcs = [
+        "fx_noop.go",
+        "handler.go",
+        "library.go",
+        "nexus_service.go",
+        "payload.go",
+        "tasks.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/chasm/lib/tests",
+    importpath = "go.temporal.io/server/chasm/lib/tests",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/nexus-rpc/sdk-go/nexus",
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/chasm/lib/tests/gen/testspb/v1:testspb",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/softassert",
+        "//vendor/go.uber.org/fx",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

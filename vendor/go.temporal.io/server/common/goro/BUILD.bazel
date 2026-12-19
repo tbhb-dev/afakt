@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "goro",
+    srcs = [
+        "adaptive_pool.go",
+        "goro.go",
+        "group.go",
+        "keyed_set.go",
+        "package.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/goro",
+    importpath = "go.temporal.io/server/common/goro",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/go.temporal.io/server/common/clock"],
+)

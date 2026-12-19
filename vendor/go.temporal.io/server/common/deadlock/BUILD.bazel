@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "deadlock",
+    srcs = [
+        "deadlock.go",
+        "fx.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/deadlock",
+    importpath = "go.temporal.io/server/common/deadlock",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/common/clock",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/goro",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/pingable",
+        "//vendor/go.uber.org/fx",
+        "//vendor/google.golang.org/grpc/health",
+    ],
+)

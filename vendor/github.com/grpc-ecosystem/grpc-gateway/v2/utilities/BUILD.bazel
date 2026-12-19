@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "utilities",
+    srcs = [
+        "doc.go",
+        "pattern.go",
+        "readerfactory.go",
+        "string_array_flag.go",
+        "trie.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/grpc-ecosystem/grpc-gateway/v2/utilities",
+    importpath = "github.com/grpc-ecosystem/grpc-gateway/v2/utilities",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "timeofday",
+    srcs = ["timeofday.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/genproto/googleapis/type/timeofday",
+    importpath = "google.golang.org/genproto/googleapis/type/timeofday",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

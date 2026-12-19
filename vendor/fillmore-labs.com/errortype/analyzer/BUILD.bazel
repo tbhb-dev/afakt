@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "analyzer",
+    srcs = [
+        "analyzer.go",
+        "doc.go",
+        "options.go",
+        "optionstype.go",
+        "optionswrapper.go",
+    ],
+    embedsrcs = ["doc.txt"],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/analyzer",
+    importpath = "fillmore-labs.com/errortype/analyzer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/fillmore-labs.com/errortype/internal/detecttypes",
+        "//vendor/fillmore-labs.com/errortype/internal/detecttypes/result",
+        "//vendor/fillmore-labs.com/errortype/internal/detectwrappers",
+        "//vendor/fillmore-labs.com/errortype/internal/detectwrappers/result",
+        "//vendor/fillmore-labs.com/errortype/internal/options",
+        "//vendor/fillmore-labs.com/errortype/internal/qualname",
+        "//vendor/fillmore-labs.com/errortype/internal/run",
+        "//vendor/fillmore-labs.com/errortype/internal/settings",
+        "//vendor/fillmore-labs.com/errortype/internal/settings/errortype",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

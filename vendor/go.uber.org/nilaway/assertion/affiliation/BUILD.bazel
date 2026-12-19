@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "affiliation",
+    srcs = [
+        "affiliation.go",
+        "analyzer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/assertion/affiliation",
+    importpath = "go.uber.org/nilaway/assertion/affiliation",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/annotation",
+        "//vendor/go.uber.org/nilaway/config",
+        "//vendor/go.uber.org/nilaway/util/analysishelper",
+        "//vendor/go.uber.org/nilaway/util/asthelper",
+        "//vendor/go.uber.org/nilaway/util/orderedmap",
+        "//vendor/go.uber.org/nilaway/util/typeshelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

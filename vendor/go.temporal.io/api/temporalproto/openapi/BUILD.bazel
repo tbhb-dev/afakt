@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "openapi",
+    srcs = [
+        "openapiv2.go",
+        "openapiv3.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/temporalproto/openapi",
+    importpath = "go.temporal.io/api/temporalproto/openapi",
+    visibility = ["//visibility:public"],
+)

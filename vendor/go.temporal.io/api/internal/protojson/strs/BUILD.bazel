@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "strs",
+    srcs = [
+        "strings.go",
+        "strings_pure.go",
+        "strings_unsafe.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/internal/protojson/strs",
+    importpath = "go.temporal.io/api/internal/protojson/strs",
+    visibility = ["//vendor/go.temporal.io/api:__subpackages__"],
+    deps = ["//vendor/google.golang.org/protobuf/reflect/protoreflect"],
+)

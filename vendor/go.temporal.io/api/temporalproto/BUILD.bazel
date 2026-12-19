@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "temporalproto",
+    srcs = [
+        "deep_equal.go",
+        "json_marshal.go",
+        "json_unmarshal.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/temporalproto",
+    importpath = "go.temporal.io/api/temporalproto",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/internal/protojson",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

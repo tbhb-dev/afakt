@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "curve25519",
+    srcs = ["curve25519.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/curve25519",
+    importpath = "golang.org/x/crypto/curve25519",
+    visibility = ["//visibility:public"],
+)

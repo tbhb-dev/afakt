@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go",
+    srcs = ["doc.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go",
+    importpath = "cloud.google.com/go",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sdk",
+    srcs = [
+        "enhanced_stack_trace.go-helpers.pb.go",
+        "enhanced_stack_trace.pb.go",
+        "event_group_marker.go-helpers.pb.go",
+        "event_group_marker.pb.go",
+        "external_storage.go-helpers.pb.go",
+        "external_storage.pb.go",
+        "task_complete_metadata.go-helpers.pb.go",
+        "task_complete_metadata.pb.go",
+        "user_metadata.go-helpers.pb.go",
+        "user_metadata.pb.go",
+        "worker_config.go-helpers.pb.go",
+        "worker_config.pb.go",
+        "workflow_metadata.go-helpers.pb.go",
+        "workflow_metadata.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/sdk/v1",
+    importpath = "go.temporal.io/api/sdk/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sadefs",
+    srcs = [
+        "constants.go",
+        "encode_value.go",
+        "errors.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/searchattribute/sadefs",
+    importpath = "go.temporal.io/server/common/searchattribute/sadefs",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/sdk/converter",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/common/payload",
+    ],
+)

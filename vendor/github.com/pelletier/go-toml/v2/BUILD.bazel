@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-toml",
+    srcs = [
+        "decode.go",
+        "decode_fused.go",
+        "doc.go",
+        "errors.go",
+        "localtime.go",
+        "marshaler.go",
+        "strict.go",
+        "types.go",
+        "unmarshaler.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pelletier/go-toml/v2",
+    importpath = "github.com/pelletier/go-toml/v2",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/pelletier/go-toml/v2/internal/parserbridge",
+        "//vendor/github.com/pelletier/go-toml/v2/internal/tracker",
+        "//vendor/github.com/pelletier/go-toml/v2/unstable",
+    ],
+)

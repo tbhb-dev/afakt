@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "collection",
+    srcs = [
+        "concurrent_tx_map.go",
+        "indexedtakelist.go",
+        "interface.go",
+        "iterator.go",
+        "oncemap.go",
+        "paging_iterator.go",
+        "priority_queue.go",
+        "sorted_set_manager.go",
+        "sync_map.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/collection",
+    importpath = "go.temporal.io/server/common/collection",
+    visibility = ["//visibility:public"],
+)

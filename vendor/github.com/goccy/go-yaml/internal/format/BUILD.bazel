@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "format",
+    srcs = ["format.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/goccy/go-yaml/internal/format",
+    importpath = "github.com/goccy/go-yaml/internal/format",
+    visibility = ["//vendor/github.com/goccy/go-yaml:__subpackages__"],
+    deps = [
+        "//vendor/github.com/goccy/go-yaml/ast",
+        "//vendor/github.com/goccy/go-yaml/token",
+    ],
+)

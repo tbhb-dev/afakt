@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transform",
+    srcs = ["transform.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/transform",
+    importpath = "golang.org/x/text/transform",
+    visibility = ["//visibility:public"],
+)

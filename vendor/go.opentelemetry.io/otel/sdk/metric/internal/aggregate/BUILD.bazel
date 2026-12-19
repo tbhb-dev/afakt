@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "aggregate",
+    srcs = [
+        "aggregate.go",
+        "atomic.go",
+        "doc.go",
+        "drop.go",
+        "exemplar.go",
+        "exponential_histogram.go",
+        "filtered_reservoir.go",
+        "finish_sum.go",
+        "histogram.go",
+        "lastvalue.go",
+        "lazy_attributes.go",
+        "limit.go",
+        "sum.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/sdk/metric/internal/aggregate",
+    importpath = "go.opentelemetry.io/otel/sdk/metric/internal/aggregate",
+    visibility = ["//vendor/go.opentelemetry.io/otel/sdk/metric:__subpackages__"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/sdk/internal/x",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/exemplar",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/internal/finish",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/internal/reservoir",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
+    ],
+)

@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "statsd",
+    srcs = [
+        "buffer_pool.go",
+        "client.go",
+        "client_config.go",
+        "client_legacy.go",
+        "doc.go",
+        "sender.go",
+        "sender_buffered.go",
+        "sender_resolving.go",
+        "tags.go",
+        "validator.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cactus/go-statsd-client/v5/statsd",
+    importpath = "github.com/cactus/go-statsd-client/v5/statsd",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "raw",
+    srcs = [
+        "call.go",
+        "handler.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/tchannel-go/raw",
+    importpath = "github.com/temporalio/tchannel-go/raw",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/temporalio/tchannel-go",
+        "//vendor/golang.org/x/net/context",
+    ],
+)

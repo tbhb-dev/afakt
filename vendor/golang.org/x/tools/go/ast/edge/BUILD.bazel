@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "edge",
+    srcs = ["edge.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/tools/go/ast/edge",
+    importpath = "golang.org/x/tools/go/ast/edge",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sqltypes",
+    srcs = [
+        "bind_variables.go",
+        "plan_value.go",
+        "testing.go",
+        "type.go",
+        "value.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/sqlparser/dependency/sqltypes",
+    importpath = "github.com/temporalio/sqlparser/dependency/sqltypes",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/temporalio/sqlparser/dependency/bytes2",
+        "//vendor/github.com/temporalio/sqlparser/dependency/hack",
+        "//vendor/github.com/temporalio/sqlparser/dependency/querypb",
+    ],
+)

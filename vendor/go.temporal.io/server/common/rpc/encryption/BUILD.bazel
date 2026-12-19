@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "encryption",
+    srcs = [
+        "fixedTLSConfigProvider.go",
+        "local_store_cert_provider.go",
+        "local_store_per_host_cert_provider_map.go",
+        "local_store_tls_provider.go",
+        "test_dynamic_cert_provider.go",
+        "test_dynamic_tlsconfig_provider.go",
+        "tls_factory.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/rpc/encryption",
+    importpath = "go.temporal.io/server/common/rpc/encryption",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/common/auth",
+        "//vendor/go.temporal.io/server/common/config",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+    ],
+)

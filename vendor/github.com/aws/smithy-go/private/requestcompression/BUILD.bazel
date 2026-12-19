@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "requestcompression",
+    srcs = [
+        "gzip.go",
+        "middleware_capture_request_compression.go",
+        "request_compression.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/private/requestcompression",
+    importpath = "github.com/aws/smithy-go/private/requestcompression",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go/middleware",
+        "//vendor/github.com/aws/smithy-go/transport/http",
+    ],
+)

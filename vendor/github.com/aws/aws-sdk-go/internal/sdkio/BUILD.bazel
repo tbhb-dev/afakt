@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sdkio",
+    srcs = [
+        "byte.go",
+        "io_go1.6.go",
+        "io_go1.7.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go/internal/sdkio",
+    importpath = "github.com/aws/aws-sdk-go/internal/sdkio",
+    visibility = ["//vendor/github.com/aws/aws-sdk-go:__subpackages__"],
+)

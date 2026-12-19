@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "code",
+    srcs = ["code.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/genproto/googleapis/rpc/code",
+    importpath = "google.golang.org/genproto/googleapis/rpc/code",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

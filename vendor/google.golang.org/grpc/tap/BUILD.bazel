@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tap",
+    srcs = ["tap.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/tap",
+    importpath = "google.golang.org/grpc/tap",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/google.golang.org/grpc/metadata"],
+)

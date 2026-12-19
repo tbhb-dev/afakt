@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mapstructure",
+    srcs = [
+        "decode_hooks.go",
+        "error.go",
+        "mapstructure.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/mitchellh/mapstructure",
+    importpath = "github.com/mitchellh/mapstructure",
+    visibility = ["//visibility:public"],
+)

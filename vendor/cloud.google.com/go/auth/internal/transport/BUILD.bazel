@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transport",
+    srcs = [
+        "cba.go",
+        "s2a.go",
+        "transport.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/auth/internal/transport",
+    importpath = "cloud.google.com/go/auth/internal/transport",
+    visibility = ["//vendor/cloud.google.com/go/auth:__subpackages__"],
+    deps = [
+        "//vendor/cloud.google.com/go/auth/credentials",
+        "//vendor/cloud.google.com/go/auth/internal",
+        "//vendor/cloud.google.com/go/auth/internal/transport/cert",
+        "//vendor/cloud.google.com/go/compute/metadata",
+        "//vendor/github.com/google/s2a-go",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/google.golang.org/grpc/credentials",
+    ],
+)

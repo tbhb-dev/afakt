@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "reapplyevents",
+    srcs = ["api.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/api/reapplyevents",
+    importpath = "go.temporal.io/server/service/history/api/reapplyevents",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+        "//vendor/go.temporal.io/api/history/v1:history",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/enums/v1:enums",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/definition",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence/versionhistory",
+        "//vendor/go.temporal.io/server/service/history/api",
+        "//vendor/go.temporal.io/server/service/history/interfaces",
+        "//vendor/go.temporal.io/server/service/history/ndc",
+        "//vendor/go.temporal.io/server/service/history/workflow/cache",
+    ],
+)

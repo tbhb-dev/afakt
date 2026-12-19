@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "xdslbregistry",
+    srcs = ["xdslbregistry.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/xdsclient/xdslbregistry",
+    importpath = "google.golang.org/grpc/internal/xds/xdsclient/xdslbregistry",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = ["//vendor/github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3:cluster"],
+)

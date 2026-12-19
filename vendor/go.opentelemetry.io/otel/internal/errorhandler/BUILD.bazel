@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errorhandler",
+    srcs = ["errorhandler.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/internal/errorhandler",
+    importpath = "go.opentelemetry.io/otel/internal/errorhandler",
+    visibility = ["//vendor/go.opentelemetry.io/otel:__subpackages__"],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "goautoneg",
+    srcs = ["autoneg.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/munnerz/goautoneg",
+    importpath = "github.com/munnerz/goautoneg",
+    visibility = ["//visibility:public"],
+)

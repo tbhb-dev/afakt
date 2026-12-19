@@ -1,0 +1,1 @@
+# gazelle:resolve_regexp go ^golang[.]org/x/tools/(.*)$ @org_golang_x_tools//$1:go_default_library

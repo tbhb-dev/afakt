@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "common",
+    srcs = [
+        "chasm_util.go",
+        "fx.go",
+        "interface.go",
+        "interface_mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/worker/common",
+    importpath = "go.temporal.io/server/service/worker/common",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/workflow/v1:workflow",
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/payload",
+        "//vendor/go.temporal.io/server/common/searchattribute/sadefs",
+        "//vendor/go.uber.org/fx",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

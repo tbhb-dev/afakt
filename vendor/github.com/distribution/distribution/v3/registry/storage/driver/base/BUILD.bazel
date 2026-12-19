@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "base",
+    srcs = [
+        "base.go",
+        "regulator.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/registry/storage/driver/base",
+    importpath = "github.com/distribution/distribution/v3/registry/storage/driver/base",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3/internal/dcontext",
+        "//vendor/github.com/distribution/distribution/v3/metrics",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/driver",
+        "//vendor/github.com/distribution/distribution/v3/tracing",
+        "//vendor/github.com/docker/go-metrics",
+        "//vendor/go.opentelemetry.io/otel",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/trace",
+    ],
+)

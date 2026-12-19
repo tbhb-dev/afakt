@@ -1,0 +1,37 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "config",
+    srcs = [
+        "archival.go",
+        "config.go",
+        "fx.go",
+        "loader.go",
+        "localip.go",
+        "persistence.go",
+        "validator.go",
+    ],
+    embedsrcs = ["config_template_embedded.yaml"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/config",
+    importpath = "go.temporal.io/server/common/config",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/Masterminds/sprig/v3:sprig",
+        "//vendor/github.com/gocql/gocql",
+        "//vendor/github.com/jmoiron/sqlx",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/server/common/auth",
+        "//vendor/go.temporal.io/server/common/cluster",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/masker",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/persistence/visibility/store/elasticsearch/client",
+        "//vendor/go.temporal.io/server/common/primitives",
+        "//vendor/go.temporal.io/server/common/telemetry",
+        "//vendor/go.uber.org/fx",
+        "//vendor/google.golang.org/grpc/keepalive",
+        "//vendor/gopkg.in/validator.v2:validator_v2",
+        "//vendor/gopkg.in/yaml.v3:yaml_v3",
+    ],
+)

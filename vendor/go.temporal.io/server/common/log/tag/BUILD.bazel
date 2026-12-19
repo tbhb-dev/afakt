@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tag",
+    srcs = [
+        "interface.go",
+        "tags.go",
+        "values.go",
+        "zap_tag.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/log/tag",
+    importpath = "go.temporal.io/server/common/log/tag",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/server/api/enums/v1:enums",
+        "//vendor/go.temporal.io/server/common/primitives",
+        "//vendor/go.temporal.io/server/common/util",
+        "//vendor/go.uber.org/zap",
+        "//vendor/go.uber.org/zap/zapcore",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

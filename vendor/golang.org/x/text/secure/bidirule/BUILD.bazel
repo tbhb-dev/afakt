@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bidirule",
+    srcs = ["bidirule.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/secure/bidirule",
+    importpath = "golang.org/x/text/secure/bidirule",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/text/transform",
+        "//vendor/golang.org/x/text/unicode/bidi",
+    ],
+)

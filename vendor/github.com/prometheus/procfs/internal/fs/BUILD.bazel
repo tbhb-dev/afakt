@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "fs",
+    srcs = ["fs.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/prometheus/procfs/internal/fs",
+    importpath = "github.com/prometheus/procfs/internal/fs",
+    visibility = ["//vendor/github.com/prometheus/procfs:__subpackages__"],
+)

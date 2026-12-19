@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "multierr",
+    srcs = [
+        "error.go",
+        "error_post_go120.go",
+        "error_pre_go120.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/multierr",
+    importpath = "go.uber.org/multierr",
+    visibility = ["//visibility:public"],
+)

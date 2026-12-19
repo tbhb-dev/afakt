@@ -36,6 +36,7 @@ def matches(rule: dict, update: dict) -> bool:
         field = {
             "matchDepTypes": "depType",
             "matchManagers": "manager",
+            "matchFileNames": "packageFile",
             "matchUpdateTypes": "updateType",
             "matchPackageNames": "packageName",
             "matchDepNames": "depName",
@@ -91,7 +92,7 @@ def test_allowlist() -> None:
     assert CONFIG["extends"] == ["config:best-practices", ":gitSignOff"]
     assert "rules/go/e2e/smoke/govulncheck/**" in CONFIG["ignorePaths"]
     tasks = [rule["postUpgradeTasks"] for rule in RULES if "postUpgradeTasks" in rule]
-    assert len(tasks) == 1
+    assert len(tasks) == 2
     command = (
         "cd rules && bazelisk build //:preset && "
         "cp bazel-bin/_preset.bazelrc preset.bazelrc"
@@ -99,6 +100,13 @@ def test_allowlist() -> None:
     assert check_allowlist(tasks[0]["commands"], [re.escape(command)]) == []
     assert tasks[0]["fileFilters"] == ["rules/preset.bazelrc"]
     assert tasks[0]["executionMode"] == "branch"
+    root = resolve({"manager": "gomod", "packageFile": "go.mod"})
+    assert root["postUpgradeTasks"] == tasks[1]
+    assert tasks[1]["commands"] == ["bash third_party/vendor.sh bazelisk"]
+    assert tasks[1]["fileFilters"] == ["vendor/**"]
+    assert tasks[1]["executionMode"] == "branch"
+    nested = resolve({"manager": "gomod", "packageFile": "rules/go/go.mod"})
+    assert "postUpgradeTasks" not in nested
 
 
 def test_negative_fixtures() -> None:

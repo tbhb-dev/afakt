@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "getworkflowexecutionhistoryreverse",
+    srcs = ["api.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/api/getworkflowexecutionhistoryreverse",
+    importpath = "go.temporal.io/server/service/history/api/getworkflowexecutionhistoryreverse",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/history/v1:history",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/api/workflowservice/v1:workflowservice",
+        "//vendor/go.temporal.io/server/api/history/v1:history",
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/api/token/v1:token",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence/versionhistory",
+        "//vendor/go.temporal.io/server/common/persistence/visibility/manager",
+        "//vendor/go.temporal.io/server/service/history/api",
+        "//vendor/go.temporal.io/server/service/history/consts",
+        "//vendor/go.temporal.io/server/service/history/events",
+        "//vendor/go.temporal.io/server/service/history/interfaces",
+    ],
+)

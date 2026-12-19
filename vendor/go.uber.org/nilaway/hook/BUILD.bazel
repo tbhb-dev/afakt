@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hook",
+    srcs = [
+        "assume_global_var.go",
+        "assume_return.go",
+        "error_return.go",
+        "hook.go",
+        "no_return_call.go",
+        "replace_conditional.go",
+        "split_blocks_on.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/hook",
+    importpath = "go.uber.org/nilaway/hook",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/annotation",
+        "//vendor/go.uber.org/nilaway/util/analysishelper",
+        "//vendor/go.uber.org/nilaway/util/asthelper",
+        "//vendor/go.uber.org/nilaway/util/typeshelper",
+    ],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "arn",
+    srcs = ["arn_parser.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go-v2/service/s3/internal/arn",
+    importpath = "github.com/aws/aws-sdk-go-v2/service/s3/internal/arn",
+    visibility = ["//vendor/github.com/aws/aws-sdk-go-v2/service/s3:__subpackages__"],
+    deps = [
+        "//vendor/github.com/aws/aws-sdk-go-v2/aws/arn",
+        "//vendor/github.com/aws/aws-sdk-go-v2/service/internal/s3shared/arn",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hack",
+    srcs = ["hack.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/sqlparser/dependency/hack",
+    importpath = "github.com/temporalio/sqlparser/dependency/hack",
+    visibility = ["//visibility:public"],
+)

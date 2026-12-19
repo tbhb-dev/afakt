@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sync",
+    srcs = ["error.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/sync",
+    importpath = "github.com/aws/smithy-go/sync",
+    visibility = ["//visibility:public"],
+)

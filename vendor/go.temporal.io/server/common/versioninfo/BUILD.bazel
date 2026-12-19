@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "versioninfo",
+    srcs = [
+        "caller.go",
+        "request.go",
+        "response.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/versioninfo",
+    importpath = "go.temporal.io/server/common/versioninfo",
+    visibility = ["//visibility:public"],
+)

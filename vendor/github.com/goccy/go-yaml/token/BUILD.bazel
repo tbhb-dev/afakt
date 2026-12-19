@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "token",
+    srcs = ["token.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/goccy/go-yaml/token",
+    importpath = "github.com/goccy/go-yaml/token",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "auth",
+    srcs = [
+        "tls.go",
+        "tls_config_helper.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/auth",
+    importpath = "go.temporal.io/server/common/auth",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+    ],
+)

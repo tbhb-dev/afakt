@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dummy",
+    srcs = [
+        "fx.go",
+        "workflow.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/worker/dummy",
+    importpath = "go.temporal.io/server/service/worker/dummy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/sdk/worker",
+        "//vendor/go.temporal.io/sdk/workflow",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/service/worker/common",
+        "//vendor/go.uber.org/fx",
+    ],
+)

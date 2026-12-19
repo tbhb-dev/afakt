@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "activity",
+    srcs = [
+        "activity.go",
+        "doc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/sdk/activity",
+    importpath = "go.temporal.io/sdk/activity",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/sdk/internal",
+        "//vendor/go.temporal.io/sdk/internal/common/metrics",
+        "//vendor/go.temporal.io/sdk/log",
+    ],
+)

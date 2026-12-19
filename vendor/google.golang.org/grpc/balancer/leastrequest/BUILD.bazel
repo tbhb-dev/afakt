@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "leastrequest",
+    srcs = ["leastrequest.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/balancer/leastrequest",
+    importpath = "google.golang.org/grpc/balancer/leastrequest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/grpc/balancer",
+        "//vendor/google.golang.org/grpc/balancer/endpointsharding",
+        "//vendor/google.golang.org/grpc/balancer/pickfirst",
+        "//vendor/google.golang.org/grpc/connectivity",
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/resolver",
+        "//vendor/google.golang.org/grpc/serviceconfig",
+    ],
+)

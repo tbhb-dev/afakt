@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "reflectwalk",
+    srcs = [
+        "location.go",
+        "location_string.go",
+        "reflectwalk.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/mitchellh/reflectwalk",
+    importpath = "github.com/mitchellh/reflectwalk",
+    visibility = ["//visibility:public"],
+)

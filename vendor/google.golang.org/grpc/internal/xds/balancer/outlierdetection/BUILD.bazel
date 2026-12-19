@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "outlierdetection",
+    srcs = [
+        "balancer.go",
+        "callcounter.go",
+        "config.go",
+        "logging.go",
+        "subconn_wrapper.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/balancer/outlierdetection",
+    importpath = "google.golang.org/grpc/internal/xds/balancer/outlierdetection",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/google.golang.org/grpc/balancer",
+        "//vendor/google.golang.org/grpc/connectivity",
+        "//vendor/google.golang.org/grpc/experimental/stats",
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal/balancer/gracefulswitch",
+        "//vendor/google.golang.org/grpc/internal/buffer",
+        "//vendor/google.golang.org/grpc/internal/channelz",
+        "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpcsync",
+        "//vendor/google.golang.org/grpc/internal/serviceconfig",
+        "//vendor/google.golang.org/grpc/resolver",
+        "//vendor/google.golang.org/grpc/serviceconfig",
+    ],
+)

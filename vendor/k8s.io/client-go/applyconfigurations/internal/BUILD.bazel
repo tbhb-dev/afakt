@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["internal.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/client-go/applyconfigurations/internal",
+    importpath = "k8s.io/client-go/applyconfigurations/internal",
+    visibility = ["//vendor/k8s.io/client-go/applyconfigurations:__subpackages__"],
+    deps = ["//vendor/sigs.k8s.io/structured-merge-diff/v6/typed"],
+)

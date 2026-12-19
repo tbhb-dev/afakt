@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "apiv2",
+    srcs = [
+        "auxiliary.go",
+        "auxiliary_go123.go",
+        "doc.go",
+        "helpers.go",
+        "storage_client.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/storage/internal/apiv2",
+    importpath = "cloud.google.com/go/storage/internal/apiv2",
+    visibility = ["//vendor/cloud.google.com/go/storage:__subpackages__"],
+    deps = [
+        "//vendor/cloud.google.com/go/iam/apiv1/iampb",
+        "//vendor/cloud.google.com/go/storage/internal",
+        "//vendor/cloud.google.com/go/storage/internal/apiv2/storagepb",
+        "//vendor/github.com/googleapis/gax-go/v2:gax-go",
+        "//vendor/github.com/googleapis/gax-go/v2/internallog/grpclog",
+        "//vendor/github.com/googleapis/gax-go/v2/iterator",
+        "//vendor/google.golang.org/api/iterator",
+        "//vendor/google.golang.org/api/option",
+        "//vendor/google.golang.org/api/option/internaloption",
+        "//vendor/google.golang.org/api/transport/grpc",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+    ],
+)

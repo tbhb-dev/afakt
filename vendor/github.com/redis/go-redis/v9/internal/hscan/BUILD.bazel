@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hscan",
+    srcs = [
+        "hscan.go",
+        "structmap.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/hscan",
+    importpath = "github.com/redis/go-redis/v9/internal/hscan",
+    visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+    deps = ["//vendor/github.com/redis/go-redis/v9/internal/util"],
+)

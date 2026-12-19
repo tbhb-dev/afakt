@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proto",
+    srcs = [
+        "proto.go",
+        "sz_32.go",
+        "sz_64.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/lib/pq/internal/proto",
+    importpath = "github.com/lib/pq/internal/proto",
+    visibility = ["//vendor/github.com/lib/pq:__subpackages__"],
+)

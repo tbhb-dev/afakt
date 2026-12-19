@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ringhash",
+    srcs = ["ringhash.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/ringhash",
+    importpath = "google.golang.org/grpc/internal/ringhash",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = ["//vendor/google.golang.org/grpc/serviceconfig"],
+)

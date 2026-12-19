@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "audit",
+    srcs = ["audit_logger.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/authz/audit",
+    importpath = "google.golang.org/grpc/authz/audit",
+    visibility = ["//visibility:public"],
+)

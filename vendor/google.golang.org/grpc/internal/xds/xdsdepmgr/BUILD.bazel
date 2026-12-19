@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "xdsdepmgr",
+    srcs = ["xds_dependency_manager.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/xdsdepmgr",
+    importpath = "google.golang.org/grpc/internal/xds/xdsdepmgr",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpcsync",
+        "//vendor/google.golang.org/grpc/internal/xds/xdsclient",
+        "//vendor/google.golang.org/grpc/internal/xds/xdsclient/xdsresource",
+        "//vendor/google.golang.org/grpc/resolver",
+        "//vendor/google.golang.org/grpc/serviceconfig",
+    ],
+)

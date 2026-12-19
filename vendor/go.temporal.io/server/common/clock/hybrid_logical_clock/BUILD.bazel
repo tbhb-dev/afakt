@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hybrid_logical_clock",
+    srcs = ["hybrid_logical_clock.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/clock/hybrid_logical_clock",
+    importpath = "go.temporal.io/server/common/clock/hybrid_logical_clock",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/api/clock/v1:clock",
+        "//vendor/go.temporal.io/server/common/clock",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

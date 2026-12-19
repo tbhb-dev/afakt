@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "auth",
+    srcs = ["clientauth.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/client-go/tools/auth",
+    importpath = "k8s.io/client-go/tools/auth",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/k8s.io/client-go/rest"],
+)

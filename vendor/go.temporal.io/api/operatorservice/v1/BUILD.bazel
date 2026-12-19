@@ -1,0 +1,31 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "operatorservice",
+    srcs = [
+        "request_response.go-helpers.pb.go",
+        "request_response.pb.go",
+        "service.pb.go",
+        "service.pb.gw.go",
+        "service_grpc.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/operatorservice/v1",
+    importpath = "go.temporal.io/api/operatorservice/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/grpc-ecosystem/grpc-gateway/v2/runtime",
+        "//vendor/github.com/grpc-ecosystem/grpc-gateway/v2/utilities",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/nexus/v1:nexus",
+        "//vendor/google.golang.org/genproto/googleapis/api/annotations",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/metadata",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+    ],
+)

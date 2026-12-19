@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "uritemplates",
+    srcs = [
+        "uritemplates.go",
+        "utils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/olivere/elastic/v7/uritemplates",
+    importpath = "github.com/olivere/elastic/v7/uritemplates",
+    visibility = ["//visibility:public"],
+)

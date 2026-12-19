@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "snappy",
+    srcs = [
+        "decode.go",
+        "decode_amd64.s",
+        "decode_arm64.s",
+        "decode_asm.go",
+        "decode_other.go",
+        "encode.go",
+        "encode_amd64.s",
+        "encode_arm64.s",
+        "encode_asm.go",
+        "encode_other.go",
+        "snappy.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/golang/snappy",
+    importpath = "github.com/golang/snappy",
+    visibility = ["//visibility:public"],
+)

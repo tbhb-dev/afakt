@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "xds",
+    srcs = [
+        "server.go",
+        "server_options.go",
+        "xds.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/xds",
+    importpath = "google.golang.org/grpc/xds",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/service/status/v3:status",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/connectivity",
+        "//vendor/google.golang.org/grpc/credentials/tls/certprovider/pemfile",
+        "//vendor/google.golang.org/grpc/experimental/stats",
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal",
+        "//vendor/google.golang.org/grpc/internal/admin",
+        "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/grpcsync",
+        "//vendor/google.golang.org/grpc/internal/stats",
+        "//vendor/google.golang.org/grpc/internal/xds/balancer",
+        "//vendor/google.golang.org/grpc/internal/xds/bootstrap",
+        "//vendor/google.golang.org/grpc/internal/xds/clusterspecifier/rls",
+        "//vendor/google.golang.org/grpc/internal/xds/httpfilter/fault",
+        "//vendor/google.golang.org/grpc/internal/xds/httpfilter/rbac",
+        "//vendor/google.golang.org/grpc/internal/xds/httpfilter/router",
+        "//vendor/google.golang.org/grpc/internal/xds/resolver",
+        "//vendor/google.golang.org/grpc/internal/xds/server",
+        "//vendor/google.golang.org/grpc/internal/xds/xdsclient",
+        "//vendor/google.golang.org/grpc/internal/xds/xdsclient/xdslbregistry/converter",
+        "//vendor/google.golang.org/grpc/resolver",
+        "//vendor/google.golang.org/grpc/xds/csds",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "optional",
+    srcs = ["optional.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/internal/optional",
+    importpath = "cloud.google.com/go/internal/optional",
+    visibility = ["//vendor/cloud.google.com/go:__subpackages__"],
+)

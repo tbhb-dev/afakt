@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "prometheus",
+    srcs = [
+        "config.go",
+        "doc.go",
+        "errors.go",
+        "exporter.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/prometheus",
+    importpath = "go.opentelemetry.io/otel/exporters/prometheus",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/prometheus/client_golang/prometheus",
+        "//vendor/github.com/prometheus/client_model/go",
+        "//vendor/github.com/prometheus/otlptranslator",
+        "//vendor/go.opentelemetry.io/otel",
+        "//vendor/go.opentelemetry.io/otel/attribute",
+        "//vendor/go.opentelemetry.io/otel/exporters/prometheus/internal/counter",
+        "//vendor/go.opentelemetry.io/otel/exporters/prometheus/internal/observ",
+        "//vendor/go.opentelemetry.io/otel/internal/global",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric/metricdata",
+        "//vendor/go.opentelemetry.io/otel/sdk/resource",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

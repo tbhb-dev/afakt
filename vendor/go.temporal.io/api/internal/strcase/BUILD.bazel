@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "strcase",
+    srcs = ["strcase.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/internal/strcase",
+    importpath = "go.temporal.io/api/internal/strcase",
+    visibility = ["//vendor/go.temporal.io/api:__subpackages__"],
+)

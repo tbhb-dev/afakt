@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "config",
+    srcs = [
+        "config.go",
+        "const.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/config",
+    importpath = "go.uber.org/nilaway/config",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.uber.org/nilaway/util/asthelper",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

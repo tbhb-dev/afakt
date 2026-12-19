@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "grpctransport",
+    srcs = ["grpc_transport.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/clients/grpctransport",
+    importpath = "google.golang.org/grpc/internal/xds/clients/grpctransport",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/credentials",
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal/xds/clients",
+        "//vendor/google.golang.org/grpc/keepalive",
+    ],
+)

@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "nsregistry",
+    srcs = [
+        "fx.go",
+        "registry.go",
+        "registry_mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/namespace/nsregistry",
+    importpath = "go.temporal.io/server/common/namespace/nsregistry",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/backoff",
+        "//vendor/go.temporal.io/server/common/cache",
+        "//vendor/go.temporal.io/server/common/channel",
+        "//vendor/go.temporal.io/server/common/clock",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/goro",
+        "//vendor/go.temporal.io/server/common/headers",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/pingable",
+        "//vendor/go.uber.org/fx",
+        "//vendor/go.uber.org/mock/gomock",
+        "//vendor/golang.org/x/exp/maps",
+    ],
+)

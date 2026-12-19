@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workers",
+    srcs = [
+        "registry.go",
+        "registry_impl.go",
+        "worker_metrics_emitter.go",
+        "worker_query_engine.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/matching/workers",
+    importpath = "go.temporal.io/server/service/matching/workers",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/temporalio/sqlparser",
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/api/worker/v1:worker",
+        "//vendor/go.temporal.io/server/common/authorization",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/primitives",
+        "//vendor/go.temporal.io/server/common/sqlquery",
+        "//vendor/go.temporal.io/server/common/tqid",
+        "//vendor/go.uber.org/fx",
+    ],
+)

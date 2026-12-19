@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sdk",
+    srcs = ["version.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/sdk",
+    importpath = "go.opentelemetry.io/otel/sdk",
+    visibility = ["//visibility:public"],
+)

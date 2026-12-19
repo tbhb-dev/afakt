@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "tests",
+    srcs = ["vars.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/tests",
+    importpath = "go.temporal.io/server/service/history/tests",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/namespace/v1:namespace",
+        "//vendor/go.temporal.io/server/api/persistence/v1:persistence",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/common/cluster",
+        "//vendor/go.temporal.io/server/common/definition",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/primitives/timestamp",
+        "//vendor/go.temporal.io/server/service/history/configs",
+    ],
+)

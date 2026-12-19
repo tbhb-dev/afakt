@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rate",
+    srcs = [
+        "rate.go",
+        "sometimes.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/time/rate",
+    importpath = "golang.org/x/time/rate",
+    visibility = ["//visibility:public"],
+)

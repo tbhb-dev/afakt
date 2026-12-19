@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "counter",
+    srcs = [
+        "cmsketch.go",
+        "counter.go",
+        "hybrid.go",
+        "map.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/matching/counter",
+    importpath = "go.temporal.io/server/service/matching/counter",
+    visibility = ["//visibility:public"],
+)

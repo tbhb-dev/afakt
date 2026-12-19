@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "freeport",
+    srcs = ["freeport.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/testing/freeport",
+    importpath = "go.temporal.io/server/common/testing/freeport",
+    visibility = ["//visibility:public"],
+)

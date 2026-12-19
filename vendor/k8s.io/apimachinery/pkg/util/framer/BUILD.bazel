@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "framer",
+    srcs = ["framer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/util/framer",
+    importpath = "k8s.io/apimachinery/pkg/util/framer",
+    visibility = ["//visibility:public"],
+)

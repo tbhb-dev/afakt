@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mergepatch",
+    srcs = [
+        "errors.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/util/mergepatch",
+    importpath = "k8s.io/apimachinery/pkg/util/mergepatch",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/k8s.io/apimachinery/pkg/util/dump",
+        "//vendor/sigs.k8s.io/yaml",
+    ],
+)

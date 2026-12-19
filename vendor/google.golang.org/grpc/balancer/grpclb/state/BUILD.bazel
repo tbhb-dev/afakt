@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "state",
+    srcs = ["state.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/balancer/grpclb/state",
+    importpath = "google.golang.org/grpc/balancer/grpclb/state",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/google.golang.org/grpc/resolver"],
+)

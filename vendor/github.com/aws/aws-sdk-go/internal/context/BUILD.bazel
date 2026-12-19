@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "context",
+    srcs = ["background_go1.5.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/aws-sdk-go/internal/context",
+    importpath = "github.com/aws/aws-sdk-go/internal/context",
+    visibility = ["//vendor/github.com/aws/aws-sdk-go:__subpackages__"],
+)

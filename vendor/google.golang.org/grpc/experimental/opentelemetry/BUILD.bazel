@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "opentelemetry",
+    srcs = ["trace_options.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/experimental/opentelemetry",
+    importpath = "google.golang.org/grpc/experimental/opentelemetry",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/propagation",
+        "//vendor/go.opentelemetry.io/otel/trace",
+    ],
+)

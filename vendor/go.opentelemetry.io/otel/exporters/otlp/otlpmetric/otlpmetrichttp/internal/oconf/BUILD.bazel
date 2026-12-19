@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "oconf",
+    srcs = [
+        "envconfig.go",
+        "options.go",
+        "optiontypes.go",
+        "tls.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp/internal/oconf",
+    importpath = "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp/internal/oconf",
+    visibility = ["//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp:__subpackages__"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp/internal/envconfig",
+        "//vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp/internal/retry",
+        "//vendor/go.opentelemetry.io/otel/internal/global",
+        "//vendor/go.opentelemetry.io/otel/sdk/metric",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/backoff",
+        "//vendor/google.golang.org/grpc/credentials",
+        "//vendor/google.golang.org/grpc/credentials/insecure",
+        "//vendor/google.golang.org/grpc/encoding/gzip",
+    ],
+)

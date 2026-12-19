@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cache",
+    srcs = [
+        "cache.go",
+        "lru.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/sdk/internal/common/cache",
+    importpath = "go.temporal.io/sdk/internal/common/cache",
+    visibility = ["//vendor/go.temporal.io/sdk:__subpackages__"],
+)

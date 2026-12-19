@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "gobreaker",
+    srcs = ["gobreaker.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sony/gobreaker",
+    importpath = "github.com/sony/gobreaker",
+    visibility = ["//visibility:public"],
+)

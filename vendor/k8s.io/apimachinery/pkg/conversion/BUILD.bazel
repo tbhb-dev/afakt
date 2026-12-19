@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "conversion",
+    srcs = [
+        "converter.go",
+        "deep_equal.go",
+        "doc.go",
+        "helper.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/conversion",
+    importpath = "k8s.io/apimachinery/pkg/conversion",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/k8s.io/apimachinery/third_party/forked/golang/reflect"],
+)

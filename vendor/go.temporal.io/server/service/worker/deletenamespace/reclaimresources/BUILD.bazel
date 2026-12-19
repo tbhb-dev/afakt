@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "reclaimresources",
+    srcs = [
+        "activities.go",
+        "workflow.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/worker/deletenamespace/reclaimresources",
+    importpath = "go.temporal.io/server/service/worker/deletenamespace/reclaimresources",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/sdk/activity",
+        "//vendor/go.temporal.io/sdk/log",
+        "//vendor/go.temporal.io/sdk/temporal",
+        "//vendor/go.temporal.io/sdk/workflow",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/headers",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence",
+        "//vendor/go.temporal.io/server/common/persistence/visibility/manager",
+        "//vendor/go.temporal.io/server/common/primitives",
+        "//vendor/go.temporal.io/server/common/searchattribute/sadefs",
+        "//vendor/go.temporal.io/server/service/worker/deletenamespace/deleteexecutions",
+        "//vendor/go.temporal.io/server/service/worker/deletenamespace/errors",
+    ],
+)

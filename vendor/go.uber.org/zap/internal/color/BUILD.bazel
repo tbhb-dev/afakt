@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "color",
+    srcs = ["color.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/zap/internal/color",
+    importpath = "go.uber.org/zap/internal/color",
+    visibility = ["//vendor/go.uber.org/zap:__subpackages__"],
+)

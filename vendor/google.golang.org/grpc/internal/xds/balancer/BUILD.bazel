@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "balancer",
+    srcs = ["balancer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/balancer",
+    importpath = "google.golang.org/grpc/internal/xds/balancer",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/google.golang.org/grpc/balancer/leastrequest",
+        "//vendor/google.golang.org/grpc/balancer/weightedtarget",
+        "//vendor/google.golang.org/grpc/internal/xds/balancer/cdsbalancer",
+        "//vendor/google.golang.org/grpc/internal/xds/balancer/clusterimpl",
+        "//vendor/google.golang.org/grpc/internal/xds/balancer/clustermanager",
+        "//vendor/google.golang.org/grpc/internal/xds/balancer/outlierdetection",
+        "//vendor/google.golang.org/grpc/internal/xds/balancer/priority",
+    ],
+)

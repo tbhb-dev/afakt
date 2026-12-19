@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgx",
+    srcs = [
+        "batch.go",
+        "conn.go",
+        "copy_from.go",
+        "derived_types.go",
+        "doc.go",
+        "extended_query_builder.go",
+        "large_objects.go",
+        "named_args.go",
+        "rows.go",
+        "tracer.go",
+        "tx.go",
+        "values.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5",
+    importpath = "github.com/jackc/pgx/v5",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/jackc/pgx/v5/internal/pgio",
+        "//vendor/github.com/jackc/pgx/v5/internal/sanitize",
+        "//vendor/github.com/jackc/pgx/v5/internal/stmtcache",
+        "//vendor/github.com/jackc/pgx/v5/pgconn",
+        "//vendor/github.com/jackc/pgx/v5/pgtype",
+    ],
+)

@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "retry",
+    srcs = [
+        "backoff.go",
+        "doc.go",
+        "options.go",
+        "retry.go",
+        "trace_withtrace.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/retry",
+    importpath = "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/retry",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/metadata",
+        "//vendor/golang.org/x/net/trace",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/metadata",
+        "//vendor/google.golang.org/grpc/status",
+    ],
+)

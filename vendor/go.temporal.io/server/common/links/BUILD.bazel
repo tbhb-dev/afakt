@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "links",
+    srcs = ["validator.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/links",
+    importpath = "go.temporal.io/server/common/links",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "set",
+    srcs = ["ints.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/internal/protojson/set",
+    importpath = "go.temporal.io/api/internal/protojson/set",
+    visibility = ["//vendor/go.temporal.io/api:__subpackages__"],
+)

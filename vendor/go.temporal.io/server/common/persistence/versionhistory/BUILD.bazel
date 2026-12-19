@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "versionhistory",
+    srcs = [
+        "version_histories.go",
+        "version_history.go",
+        "version_history_item.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/persistence/versionhistory",
+    importpath = "go.temporal.io/server/common/persistence/versionhistory",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/api/history/v1:history",
+        "//vendor/go.temporal.io/server/common",
+    ],
+)

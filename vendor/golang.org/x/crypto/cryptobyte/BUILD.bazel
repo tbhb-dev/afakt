@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cryptobyte",
+    srcs = [
+        "asn1.go",
+        "builder.go",
+        "string.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/cryptobyte",
+    importpath = "golang.org/x/crypto/cryptobyte",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/crypto/cryptobyte/asn1"],
+)

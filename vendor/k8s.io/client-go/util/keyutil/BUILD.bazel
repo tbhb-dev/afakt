@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "keyutil",
+    srcs = ["key.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/client-go/util/keyutil",
+    importpath = "k8s.io/client-go/util/keyutil",
+    visibility = ["//visibility:public"],
+)

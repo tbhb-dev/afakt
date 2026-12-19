@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "adminservicemock",
+    srcs = [
+        "service.pb.mock.go",
+        "service_grpc.pb.mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/api/adminservicemock/v1",
+    importpath = "go.temporal.io/server/api/adminservicemock/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/api/adminservice/v1:adminservice",
+        "//vendor/go.uber.org/mock/gomock",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/metadata",
+    ],
+)

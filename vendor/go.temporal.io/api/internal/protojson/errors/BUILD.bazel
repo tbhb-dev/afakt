@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errors",
+    srcs = ["errors.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/internal/protojson/errors",
+    importpath = "go.temporal.io/api/internal/protojson/errors",
+    visibility = ["//vendor/go.temporal.io/api:__subpackages__"],
+)

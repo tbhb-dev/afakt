@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "resolve",
+    srcs = [
+        "conflict.go",
+        "resolve.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/naming/resolve",
+    importpath = "fillmore-labs.com/errortype/internal/naming/resolve",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+    deps = ["//vendor/fillmore-labs.com/errortype/internal/naming/rules"],
+)

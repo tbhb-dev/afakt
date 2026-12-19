@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "eventstream",
+    srcs = [
+        "const.go",
+        "debug.go",
+        "decode.go",
+        "deserializer.go",
+        "encode.go",
+        "error.go",
+        "header.go",
+        "header_value.go",
+        "message.go",
+        "serializer.go",
+        "signer.go",
+        "types.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/aws/smithy-go/eventstream",
+    importpath = "github.com/aws/smithy-go/eventstream",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/aws/smithy-go",
+        "//vendor/github.com/aws/smithy-go/document",
+        "//vendor/github.com/aws/smithy-go/logging",
+        "//vendor/github.com/aws/smithy-go/traits",
+    ],
+)

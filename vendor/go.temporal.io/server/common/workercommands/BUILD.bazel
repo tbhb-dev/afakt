@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "workercommands",
+    srcs = ["dispatcher.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/workercommands",
+    importpath = "go.temporal.io/server/common/workercommands",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/nexus-rpc/sdk-go/nexus",
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/nexus/v1:nexus",
+        "//vendor/go.temporal.io/api/nexusservices/workerservice/v1:workerservice",
+        "//vendor/go.temporal.io/api/taskqueue/v1:taskqueue",
+        "//vendor/go.temporal.io/api/worker/v1:worker",
+        "//vendor/go.temporal.io/server/api/matchingservice/v1:matchingservice",
+        "//vendor/go.temporal.io/server/common/debug",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/nexus",
+        "//vendor/go.temporal.io/server/common/resource",
+        "//vendor/go.temporal.io/server/service/history/configs",
+        "//vendor/go.temporal.io/server/service/history/tasks",
+        "//vendor/google.golang.org/protobuf/proto",
+    ],
+)

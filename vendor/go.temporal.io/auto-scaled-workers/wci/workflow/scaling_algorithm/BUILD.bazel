@@ -1,0 +1,22 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "scaling_algorithm",
+    srcs = [
+        "no_sync_match.go",
+        "rate_based.go",
+        "registry.go",
+        "safe_activity_logger.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/auto-scaled-workers/wci/workflow/scaling_algorithm",
+    importpath = "go.temporal.io/auto-scaled-workers/wci/workflow/scaling_algorithm",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/client",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/workflow/compute_provider",
+        "//vendor/go.temporal.io/auto-scaled-workers/wci/workflow/iface",
+        "//vendor/go.temporal.io/sdk/activity",
+        "//vendor/go.temporal.io/sdk/log",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+    ],
+)

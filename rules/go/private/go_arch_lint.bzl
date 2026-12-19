@@ -28,6 +28,8 @@ def _go_arch_lint_test_impl(ctx):
     files = [ctx.file.go_mod, ctx.file.config]
     siblings = sibling_dirs(prefix, ctx.files.siblings)
     for f in srcs.to_list():
+        if f.short_path.startswith(prefix + "vendor/"):
+            continue
         if f.short_path.startswith(prefix):
             files.append(f)
         elif not [s for s in siblings if f.short_path.startswith(s)]:

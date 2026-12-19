@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proxy",
+    srcs = [
+        "proxyauth.go",
+        "proxyauth_exec.go",
+        "proxyblobstore.go",
+        "proxymanifeststore.go",
+        "proxymetrics.go",
+        "proxyregistry.go",
+        "proxytagservice.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/registry/proxy",
+    importpath = "github.com/distribution/distribution/v3/registry/proxy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/distribution/distribution/v3:distribution",
+        "//vendor/github.com/distribution/distribution/v3/configuration",
+        "//vendor/github.com/distribution/distribution/v3/internal/client",
+        "//vendor/github.com/distribution/distribution/v3/internal/client/auth",
+        "//vendor/github.com/distribution/distribution/v3/internal/client/auth/challenge",
+        "//vendor/github.com/distribution/distribution/v3/internal/client/transport",
+        "//vendor/github.com/distribution/distribution/v3/internal/dcontext",
+        "//vendor/github.com/distribution/distribution/v3/metrics",
+        "//vendor/github.com/distribution/distribution/v3/registry/proxy/scheduler",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage",
+        "//vendor/github.com/distribution/distribution/v3/registry/storage/driver",
+        "//vendor/github.com/distribution/reference",
+        "//vendor/github.com/docker/docker-credential-helpers/client",
+        "//vendor/github.com/docker/docker-credential-helpers/credentials",
+        "//vendor/github.com/docker/go-metrics",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/github.com/sirupsen/logrus",
+        "//vendor/golang.org/x/net/publicsuffix",
+    ],
+)

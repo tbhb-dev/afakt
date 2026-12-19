@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "scram",
+    srcs = ["scram.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/lib/pq/scram",
+    importpath = "github.com/lib/pq/scram",
+    visibility = ["//visibility:public"],
+)

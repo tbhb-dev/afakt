@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "connector",
+    srcs = [
+        "client.go",
+        "client_delegate.go",
+        "client_delegate_mock.go",
+        "client_mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/archiver/gcloud/connector",
+    importpath = "go.temporal.io/server/common/archiver/gcloud/connector",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/cloud.google.com/go/storage",
+        "//vendor/go.temporal.io/server/common/archiver",
+        "//vendor/go.temporal.io/server/common/config",
+        "//vendor/go.uber.org/mock/gomock",
+        "//vendor/go.uber.org/multierr",
+        "//vendor/golang.org/x/oauth2/google",
+        "//vendor/google.golang.org/api/iterator",
+        "//vendor/google.golang.org/api/option",
+    ],
+)

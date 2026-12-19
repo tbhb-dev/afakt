@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "adaptive",
+    srcs = [
+        "adaptive.go",
+        "lookback.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/balancer/rls/internal/adaptive",
+    importpath = "google.golang.org/grpc/balancer/rls/internal/adaptive",
+    visibility = ["//vendor/google.golang.org/grpc/balancer/rls:__subpackages__"],
+)

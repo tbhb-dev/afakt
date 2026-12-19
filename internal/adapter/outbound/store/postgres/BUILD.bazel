@@ -29,7 +29,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
-        "@com_github_jackc_pgx_v5//stdlib",
+        "//vendor/github.com/jackc/pgx/v5/stdlib",
     ],
 )
 

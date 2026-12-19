@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "puddle",
+    srcs = [
+        "context.go",
+        "doc.go",
+        "nanotime.go",
+        "pool.go",
+        "resource_list.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/puddle/v2",
+    importpath = "github.com/jackc/puddle/v2",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/jackc/puddle/v2/internal/genstack",
+        "//vendor/golang.org/x/sync/semaphore",
+    ],
+)

@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "randfill",
+    srcs = ["randfill.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/sigs.k8s.io/randfill",
+    importpath = "sigs.k8s.io/randfill",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/sigs.k8s.io/randfill/bytesource"],
+)

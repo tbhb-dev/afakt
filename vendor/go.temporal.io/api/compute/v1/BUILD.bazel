@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "compute",
+    srcs = [
+        "config.go-helpers.pb.go",
+        "config.pb.go",
+        "provider.go-helpers.pb.go",
+        "provider.pb.go",
+        "scaler.go-helpers.pb.go",
+        "scaler.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/compute/v1",
+    importpath = "go.temporal.io/api/compute/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/fieldmaskpb",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "homedir",
+    srcs = ["homedir.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/client-go/util/homedir",
+    importpath = "k8s.io/client-go/util/homedir",
+    visibility = ["//visibility:public"],
+)

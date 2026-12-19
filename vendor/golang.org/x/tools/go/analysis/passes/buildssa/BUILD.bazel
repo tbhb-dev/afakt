@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "buildssa",
+    srcs = ["buildssa.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/tools/go/analysis/passes/buildssa",
+    importpath = "golang.org/x/tools/go/analysis/passes/buildssa",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/tools/go/analysis",
+        "//vendor/golang.org/x/tools/go/analysis/passes/ctrlflow",
+        "//vendor/golang.org/x/tools/go/ssa",
+    ],
+)

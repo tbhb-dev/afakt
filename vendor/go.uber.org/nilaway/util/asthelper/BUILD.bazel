@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "asthelper",
+    srcs = ["asthelper.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.uber.org/nilaway/util/asthelper",
+    importpath = "go.uber.org/nilaway/util/asthelper",
+    visibility = ["//visibility:public"],
+)

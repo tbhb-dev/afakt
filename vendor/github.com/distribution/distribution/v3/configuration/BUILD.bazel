@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "configuration",
+    srcs = [
+        "configuration.go",
+        "parser.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/distribution/distribution/v3/configuration",
+    importpath = "github.com/distribution/distribution/v3/configuration",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/sirupsen/logrus",
+        "//vendor/go.yaml.in/yaml/v2:yaml",
+    ],
+)

@@ -1,0 +1,35 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "query",
+    srcs = [
+        "converter.go",
+        "converter_legacy.go",
+        "converter_mock.go",
+        "errors.go",
+        "interceptors.go",
+        "interceptors_legacy.go",
+        "nil_converter.go",
+        "resolve.go",
+        "util.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/persistence/visibility/store/query",
+    importpath = "go.temporal.io/server/common/persistence/visibility/store/query",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/olivere/elastic/v7:elastic",
+        "//vendor/github.com/temporalio/sqlparser",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/chasm",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/persistence/visibility/store",
+        "//vendor/go.temporal.io/server/common/primitives/timestamp",
+        "//vendor/go.temporal.io/server/common/searchattribute",
+        "//vendor/go.temporal.io/server/common/searchattribute/sadefs",
+        "//vendor/go.temporal.io/server/common/sqlquery",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rbac",
+    srcs = ["rbac.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/httpfilter/rbac",
+    importpath = "google.golang.org/grpc/internal/xds/httpfilter/rbac",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = [
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/config/rbac/v3:rbac",
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/config/route/v3:route",
+        "//vendor/github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/rbac/v3:rbac",
+        "//vendor/google.golang.org/grpc/internal/resolver",
+        "//vendor/google.golang.org/grpc/internal/xds/httpfilter",
+        "//vendor/google.golang.org/grpc/internal/xds/rbac",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+    ],
+)

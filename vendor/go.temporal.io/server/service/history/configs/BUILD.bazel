@@ -1,0 +1,27 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "configs",
+    srcs = [
+        "config.go",
+        "quotas.go",
+        "task.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/configs",
+    importpath = "go.temporal.io/server/service/history/configs",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/chasm/lib/callback",
+        "//vendor/go.temporal.io/server/chasm/lib/nexusoperation",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/headers",
+        "//vendor/go.temporal.io/server/common/health",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/log/tag",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/quotas",
+        "//vendor/go.temporal.io/server/common/retrypolicy",
+        "//vendor/go.temporal.io/server/common/tasks",
+    ],
+)

@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cache",
+    srcs = [
+        "cache.go",
+        "lru.go",
+        "simple.go",
+        "size_getter.go",
+        "size_getter_mock.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/cache",
+    importpath = "go.temporal.io/server/common/cache",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/serviceerror",
+        "//vendor/go.temporal.io/server/common/clock",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/goro",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.uber.org/mock/gomock",
+    ],
+)

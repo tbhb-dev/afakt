@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ocsp",
+    srcs = ["ocsp.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/ocsp",
+    importpath = "golang.org/x/crypto/ocsp",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "naming",
+    srcs = [
+        "analyzer.go",
+        "doc.go",
+        "options.go",
+        "run.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/fillmore-labs.com/errortype/internal/naming",
+    importpath = "fillmore-labs.com/errortype/internal/naming",
+    visibility = ["//vendor/fillmore-labs.com/errortype:__subpackages__"],
+    deps = [
+        "//vendor/fillmore-labs.com/errortype/internal/astutil",
+        "//vendor/fillmore-labs.com/errortype/internal/naming/diagnostic",
+        "//vendor/fillmore-labs.com/errortype/internal/naming/plan",
+        "//vendor/fillmore-labs.com/errortype/internal/naming/rules",
+        "@org_golang_x_tools//go/analysis:go_default_library",
+    ],
+)

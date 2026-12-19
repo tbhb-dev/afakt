@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "emptypb",
+    srcs = ["empty_vtproto.pb.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/planetscale/vtprotobuf/types/known/emptypb",
+    importpath = "github.com/planetscale/vtprotobuf/types/known/emptypb",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/planetscale/vtprotobuf/protohelpers",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+    ],
+)

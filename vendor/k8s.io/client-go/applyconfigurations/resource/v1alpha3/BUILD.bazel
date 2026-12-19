@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "v1alpha3",
+    srcs = [
+        "devicetaint.go",
+        "devicetaintrule.go",
+        "devicetaintrulespec.go",
+        "devicetaintrulestatus.go",
+        "devicetaintselector.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/client-go/applyconfigurations/resource/v1alpha3",
+    importpath = "k8s.io/client-go/applyconfigurations/resource/v1alpha3",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/k8s.io/api/resource/v1alpha3",
+        "//vendor/k8s.io/apimachinery/pkg/apis/meta/v1:meta",
+        "//vendor/k8s.io/apimachinery/pkg/types",
+        "//vendor/k8s.io/apimachinery/pkg/util/managedfields",
+        "//vendor/k8s.io/client-go/applyconfigurations/internal",
+        "//vendor/k8s.io/client-go/applyconfigurations/meta/v1:meta",
+    ],
+)

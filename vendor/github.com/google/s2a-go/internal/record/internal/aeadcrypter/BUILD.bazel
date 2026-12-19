@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "aeadcrypter",
+    srcs = [
+        "aeadcrypter.go",
+        "aesgcm.go",
+        "chachapoly.go",
+        "common.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/google/s2a-go/internal/record/internal/aeadcrypter",
+    importpath = "github.com/google/s2a-go/internal/record/internal/aeadcrypter",
+    visibility = ["//vendor/github.com/google/s2a-go/internal/record:__subpackages__"],
+    deps = ["//vendor/golang.org/x/crypto/chacha20poly1305"],
+)

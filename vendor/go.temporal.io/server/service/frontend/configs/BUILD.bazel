@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "configs",
+    srcs = ["quotas.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/frontend/configs",
+    importpath = "go.temporal.io/server/service/frontend/configs",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/headers",
+        "//vendor/go.temporal.io/server/common/log",
+        "//vendor/go.temporal.io/server/common/quotas",
+        "//vendor/go.temporal.io/server/common/quotas/calculator",
+    ],
+)

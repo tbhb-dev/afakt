@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgio",
+    srcs = [
+        "doc.go",
+        "read.go",
+        "write.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jackc/pgx/v5/internal/pgio",
+    importpath = "github.com/jackc/pgx/v5/internal/pgio",
+    visibility = ["//vendor/github.com/jackc/pgx/v5:__subpackages__"],
+)

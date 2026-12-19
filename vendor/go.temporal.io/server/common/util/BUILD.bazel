@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "util",
+    srcs = [
+        "error_type.go",
+        "proto.go",
+        "strings.go",
+        "util.go",
+        "wildcard.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/util",
+    importpath = "go.temporal.io/server/common/util",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/text/cases",
+        "//vendor/golang.org/x/text/language",
+        "//vendor/google.golang.org/protobuf/types/known/fieldmaskpb",
+    ],
+)

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = [
+        "time.go",
+        "timeformattype_string.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/spf13/cast/internal",
+    importpath = "github.com/spf13/cast/internal",
+    visibility = ["//vendor/github.com/spf13/cast:__subpackages__"],
+)

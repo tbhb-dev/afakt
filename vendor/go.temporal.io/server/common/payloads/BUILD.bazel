@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "payloads",
+    srcs = ["payloads.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/payloads",
+    importpath = "go.temporal.io/server/common/payloads",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/sdk/converter",
+    ],
+)

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pqerror",
+    srcs = [
+        "codes.go",
+        "pqerror.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/lib/pq/pqerror",
+    importpath = "github.com/lib/pq/pqerror",
+    visibility = ["//visibility:public"],
+)

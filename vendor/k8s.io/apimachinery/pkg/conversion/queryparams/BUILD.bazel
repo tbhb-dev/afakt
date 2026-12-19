@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "queryparams",
+    srcs = [
+        "convert.go",
+        "doc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/pkg/conversion/queryparams",
+    importpath = "k8s.io/apimachinery/pkg/conversion/queryparams",
+    visibility = ["//visibility:public"],
+)

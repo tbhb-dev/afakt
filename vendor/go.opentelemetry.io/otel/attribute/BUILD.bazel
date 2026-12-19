@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "attribute",
+    srcs = [
+        "doc.go",
+        "encoder.go",
+        "filter.go",
+        "hash.go",
+        "iterator.go",
+        "key.go",
+        "kv.go",
+        "rawhelpers.go",
+        "set.go",
+        "type_string.go",
+        "value.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.opentelemetry.io/otel/attribute",
+    importpath = "go.opentelemetry.io/otel/attribute",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.opentelemetry.io/otel/attribute/internal",
+        "//vendor/go.opentelemetry.io/otel/attribute/internal/xxhash",
+    ],
+)

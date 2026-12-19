@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "statichosts",
+    srcs = ["lib.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/ringpop-go/discovery/statichosts",
+    importpath = "github.com/temporalio/ringpop-go/discovery/statichosts",
+    visibility = ["//visibility:public"],
+)

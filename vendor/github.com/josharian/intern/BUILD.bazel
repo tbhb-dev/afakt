@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "intern",
+    srcs = ["intern.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/josharian/intern",
+    importpath = "github.com/josharian/intern",
+    visibility = ["//visibility:public"],
+)

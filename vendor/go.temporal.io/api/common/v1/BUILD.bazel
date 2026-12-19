@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "common",
+    srcs = [
+        "message.go-helpers.pb.go",
+        "message.pb.go",
+        "payload_json.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/common/v1",
+    importpath = "go.temporal.io/api/common/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/internal/protojson",
+        "//vendor/go.temporal.io/api/internal/protojson/json",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "trand",
+    srcs = ["rand.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/tchannel-go/trand",
+    importpath = "github.com/temporalio/tchannel-go/trand",
+    visibility = ["//visibility:public"],
+)

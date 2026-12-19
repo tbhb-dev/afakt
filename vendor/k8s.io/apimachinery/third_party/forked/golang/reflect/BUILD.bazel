@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "reflect",
+    srcs = ["deep_equal.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/k8s.io/apimachinery/third_party/forked/golang/reflect",
+    importpath = "k8s.io/apimachinery/third_party/forked/golang/reflect",
+    visibility = ["//visibility:public"],
+)

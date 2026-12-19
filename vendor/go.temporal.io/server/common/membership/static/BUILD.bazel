@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "static",
+    srcs = [
+        "fx.go",
+        "monitor.go",
+        "service_resolver.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/membership/static",
+    importpath = "go.temporal.io/server/common/membership/static",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/dgryski/go-farm",
+        "//vendor/go.temporal.io/server/common/membership",
+        "//vendor/go.temporal.io/server/common/primitives",
+        "//vendor/go.uber.org/fx",
+    ],
+)

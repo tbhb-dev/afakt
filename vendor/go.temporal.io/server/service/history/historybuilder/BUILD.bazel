@@ -1,0 +1,37 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "historybuilder",
+    srcs = [
+        "event_factory.go",
+        "event_store.go",
+        "history_builder.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/service/history/historybuilder",
+    importpath = "go.temporal.io/server/service/history/historybuilder",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/command/v1:command",
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/deployment/v1:deployment",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/go.temporal.io/api/failure/v1:failure",
+        "//vendor/go.temporal.io/api/history/v1:history",
+        "//vendor/go.temporal.io/api/sdk/v1:sdk",
+        "//vendor/go.temporal.io/api/taskqueue/v1:taskqueue",
+        "//vendor/go.temporal.io/api/update/v1:update",
+        "//vendor/go.temporal.io/api/workflow/v1:workflow",
+        "//vendor/go.temporal.io/server/api/history/v1:history",
+        "//vendor/go.temporal.io/server/api/historyservice/v1:historyservice",
+        "//vendor/go.temporal.io/server/common",
+        "//vendor/go.temporal.io/server/common/clock",
+        "//vendor/go.temporal.io/server/common/dynamicconfig",
+        "//vendor/go.temporal.io/server/common/metrics",
+        "//vendor/go.temporal.io/server/common/namespace",
+        "//vendor/go.temporal.io/server/common/payload",
+        "//vendor/go.temporal.io/server/common/worker_versioning",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

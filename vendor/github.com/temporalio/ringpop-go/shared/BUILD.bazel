@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "shared",
+    srcs = [
+        "interfaces.go",
+        "shared.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/temporalio/ringpop-go/shared",
+    importpath = "github.com/temporalio/ringpop-go/shared",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/temporalio/tchannel-go",
+        "//vendor/golang.org/x/net/context",
+    ],
+)

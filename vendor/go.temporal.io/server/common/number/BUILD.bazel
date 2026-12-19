@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "number",
+    srcs = [
+        "compact8.go",
+        "number.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/number",
+    importpath = "go.temporal.io/server/common/number",
+    visibility = ["//visibility:public"],
+)

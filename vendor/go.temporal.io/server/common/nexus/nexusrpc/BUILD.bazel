@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "nexusrpc",
+    srcs = [
+        "api.go",
+        "client.go",
+        "completion.go",
+        "failure_converter.go",
+        "handle.go",
+        "server.go",
+        "timestamp.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/server/common/nexus/nexusrpc",
+    importpath = "go.temporal.io/server/common/nexus/nexusrpc",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/uuid",
+        "//vendor/github.com/nexus-rpc/sdk-go/nexus",
+    ],
+)

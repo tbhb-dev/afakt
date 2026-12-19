@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "protorange",
+    srcs = ["range.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/protobuf/reflect/protorange",
+    importpath = "google.golang.org/protobuf/reflect/protorange",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/internal/genid",
+        "//vendor/google.golang.org/protobuf/internal/order",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protopath",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/reflect/protoregistry",
+    ],
+)

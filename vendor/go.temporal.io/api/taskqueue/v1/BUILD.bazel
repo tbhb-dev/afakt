@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "taskqueue",
+    srcs = [
+        "message.go-helpers.pb.go",
+        "message.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/go.temporal.io/api/taskqueue/v1",
+    importpath = "go.temporal.io/api/taskqueue/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/go.temporal.io/api/common/v1:common",
+        "//vendor/go.temporal.io/api/deployment/v1:deployment",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
+        "//vendor/google.golang.org/protobuf/proto",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/durationpb",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+        "//vendor/google.golang.org/protobuf/types/known/wrapperspb",
+    ],
+)

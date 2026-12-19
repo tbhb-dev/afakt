@@ -1,0 +1,3 @@
+# gazelle:proto disable_global
+# gazelle:map_kind go_library vendored_library //:vendor.bzl
+exports_files(["modules.txt"])

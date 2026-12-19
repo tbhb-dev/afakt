@@ -16,6 +16,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/guest/rpc",
-        "@com_github_creack_pty//:pty",
+        "//vendor/github.com/creack/pty",
     ],
 )

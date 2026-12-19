@@ -1,0 +1,35 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ringhash",
+    srcs = [
+        "config.go",
+        "logging.go",
+        "picker.go",
+        "ring.go",
+        "ringhash.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/balancer/ringhash",
+    importpath = "google.golang.org/grpc/balancer/ringhash",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cespare/xxhash/v2:xxhash",
+        "//vendor/google.golang.org/grpc/balancer",
+        "//vendor/google.golang.org/grpc/balancer/base",
+        "//vendor/google.golang.org/grpc/balancer/endpointsharding",
+        "//vendor/google.golang.org/grpc/balancer/lazy",
+        "//vendor/google.golang.org/grpc/balancer/pickfirst",
+        "//vendor/google.golang.org/grpc/connectivity",
+        "//vendor/google.golang.org/grpc/experimental/balancer/weight",
+        "//vendor/google.golang.org/grpc/grpclog",
+        "//vendor/google.golang.org/grpc/internal/envconfig",
+        "//vendor/google.golang.org/grpc/internal/grpclog",
+        "//vendor/google.golang.org/grpc/internal/metadata",
+        "//vendor/google.golang.org/grpc/internal/pretty",
+        "//vendor/google.golang.org/grpc/internal/ringhash",
+        "//vendor/google.golang.org/grpc/metadata",
+        "//vendor/google.golang.org/grpc/resolver",
+        "//vendor/google.golang.org/grpc/resolver/ringhash",
+        "//vendor/google.golang.org/grpc/serviceconfig",
+    ],
+)

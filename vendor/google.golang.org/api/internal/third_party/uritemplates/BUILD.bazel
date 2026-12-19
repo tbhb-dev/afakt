@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "uritemplates",
+    srcs = [
+        "uritemplates.go",
+        "utils.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/api/internal/third_party/uritemplates",
+    importpath = "google.golang.org/api/internal/third_party/uritemplates",
+    visibility = ["//vendor/google.golang.org/api:__subpackages__"],
+)

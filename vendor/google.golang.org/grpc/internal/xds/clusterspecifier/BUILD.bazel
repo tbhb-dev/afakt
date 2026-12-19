@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "clusterspecifier",
+    srcs = ["cluster_specifier.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/xds/clusterspecifier",
+    importpath = "google.golang.org/grpc/internal/xds/clusterspecifier",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+    deps = ["//vendor/google.golang.org/protobuf/proto"],
+)
