@@ -63,7 +63,14 @@ js_test(
 
 js_test(
     name = "sidebar_test",
-    data = [
+    # Pages outside the subpackages that own them are in this package, so glob them too.
+    data = glob(
+        [
+            "src/content/docs/**/*.md",
+            "src/content/docs/**/*.mdx",
+        ],
+        allow_empty = True,
+    ) + [
         ":node_modules/yaml",
         "//docs/src/content/docs/contributing/architecture:pages",
         "//docs/src/content/docs/contributing/standards:pages",

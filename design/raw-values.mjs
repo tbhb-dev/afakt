@@ -1,5 +1,10 @@
 // Fail on a literal value where a token belongs. A declaration is exempt with a comment on its
 // line, or alone on the line above it, reading "token-check: allow <reason>".
+// Scanned: CSS files; TSX style props; style attributes and css fences in Markdown, MDX and HTML;
+// style blocks and style attributes in Astro components; and in .mjs modules, string values of
+// properties named for a CSS property (Expressive Code's styleOverrides, for one) and of
+// assignments to element.style. A number in an .mjs object is data, such as a measured layout,
+// so only strings count there, and template literals don't. HTML comments in Astro components are skipped.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -163,8 +168,10 @@ function css(file, source, firstLine, breakpoints) {
 }
 
 function styleProps(item, program) {
+  const module = item.file.path.endsWith('.mjs')
   const sourceFile = program.getSourceFile(item.path)
-  const text = (node) => {
+  // In a module, a template's substitutions are data like any number, so templates don't count.
+  const text = (node, templates = true) => {
     switch (node.kind) {
       case SyntaxKind.StringLiteral:
       case SyntaxKind.NoSubstitutionTemplateLiteral:
@@ -174,27 +181,38 @@ function styleProps(item, program) {
       case SyntaxKind.PrefixUnaryExpression:
         return node.operator === SyntaxKind.MinusToken ? text(node.operand).map((value) => -value) : []
       case SyntaxKind.ParenthesizedExpression:
-        return text(node.expression)
+        return text(node.expression, templates)
       case SyntaxKind.ConditionalExpression:
-        return [...text(node.whenTrue), ...text(node.whenFalse)]
+        return [...text(node.whenTrue, templates), ...text(node.whenFalse, templates)]
       case SyntaxKind.TemplateExpression:
+        if (!templates) return []
         // Fill each substitution with 1 so a unit after it still shows.
         return [node.head.text + node.templateSpans.map((span) => '1' + span.literal.text).join('')]
       default:
         return []
     }
   }
+  const line = (n) => item.firstLine + sourceFile.text.slice(0, n).split('\n').length - 1
+  const check = (prop, value, from, to) => {
+    const css = typeof value === 'number' ? value + (unitless.has(prop) ? '' : 'px') : value
+    const found = literals(prop, css)
+    if (found.length) report(item.file, line(from), line(to), prop + ': ' + css + ' has the literal ' + found.join(', '))
+  }
+  const kebab = (name) => name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
+  const strings = (node) => text(node, false).filter((value) => typeof value === 'string')
   const visit = (node) => {
+    if (module && node.kind === SyntaxKind.PropertyAssignment && node.name.text && flags.has(kebab(node.name.text))) {
+      for (const value of strings(node.initializer)) check(kebab(node.name.text), value, node.name.end, node.end)
+    }
+    if (module && node.kind === SyntaxKind.BinaryExpression && node.operatorToken.kind === SyntaxKind.EqualsToken &&
+      node.left.kind === SyntaxKind.PropertyAccessExpression && node.left.expression.kind === SyntaxKind.PropertyAccessExpression &&
+      node.left.expression.name.text === 'style') {
+      for (const value of strings(node.right)) check(kebab(node.left.name.text), value, node.left.end, node.end)
+    }
     if (node.kind === SyntaxKind.JsxAttribute && node.name.text === 'style' && node.initializer?.expression?.kind === SyntaxKind.ObjectLiteralExpression) {
       for (const property of node.initializer.expression.properties) {
         if (property.kind !== SyntaxKind.PropertyAssignment || !property.name.text) continue
-        const prop = property.name.text.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
-        const line = (n) => item.firstLine + sourceFile.text.slice(0, n).split('\n').length - 1
-        for (const value of text(property.initializer)) {
-          const css = typeof value === 'number' ? value + (unitless.has(prop) ? '' : 'px') : value
-          const found = literals(prop, css)
-          if (found.length) report(item.file, line(property.name.end), line(property.end), prop + ': ' + css + ' has the literal ' + found.join(', '))
-        }
+        for (const value of text(property.initializer)) check(kebab(property.name.text), value, property.name.end, property.end)
       }
     }
     visitEachChild(node, (child) => (visit(child), child), undefined)
@@ -256,6 +274,24 @@ function markup(file, source, breakpoints, jsx) {
   }
 }
 
+// An Astro component: frontmatter and scripts are code, style blocks are CSS, the rest is markup.
+function astro(file, source, breakpoints, jsx) {
+  const blank = (text) => text.replace(/[^\n]/g, ' ')
+  let rest = source.replace(/^---\n[\s\S]*?\n---(?=\n)/, blank)
+  rest = rest.replace(/<!--[\s\S]*?-->/g, blank)
+  rest = rest.replace(/<script\b[\s\S]*?<\/script>/g, blank)
+  rest = rest.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/g, (all, open, body, close, at) => {
+    const firstLine = rest.slice(0, at + open.length).split('\n').length
+    try {
+      css(file, body, firstLine, breakpoints)
+    } catch (error) {
+      file.problems.push(file.path + ':' + firstLine + ': cannot parse style block: ' + error.message)
+    }
+    return blank(all)
+  })
+  markup(file, rest, breakpoints, jsx)
+}
+
 function scan(files, breakpoints) {
   const results = new Map()
   const jsx = []
@@ -264,7 +300,8 @@ function scan(files, breakpoints) {
     results.set(path, file)
     if (allowedPaths.some((allowed) => path.startsWith(allowed)) || allowedSuffixes.some((suffix) => path.endsWith(suffix))) continue
     if (path.endsWith('.css')) css(file, source, 1, breakpoints)
-    else if (path.endsWith('.tsx')) jsx.push({ file, path, source, firstLine: 1 })
+    else if (path.endsWith('.tsx') || path.endsWith('.mjs')) jsx.push({ file, path, source, firstLine: 1 })
+    else if (path.endsWith('.astro')) astro(file, source, breakpoints, jsx)
     else if (/\.(mdx?|html)$/.test(path)) markup(file, source, breakpoints, jsx)
   }
   if (jsx.length) {
@@ -273,10 +310,10 @@ function scan(files, breakpoints) {
     const api = new API({ cwd: dir })
     try {
       jsx.forEach((item, index) => {
-        item.name = join(dir, index + '.tsx')
+        item.name = join(dir, index + (item.path.endsWith('.mjs') ? '.mjs' : '.tsx'))
         writeFileSync(item.name, item.source)
       })
-      writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { jsx: 'preserve', noLib: true, types: [] }, files: jsx.map((item) => item.name) }))
+      writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { jsx: 'preserve', allowJs: true, noLib: true, types: [] }, files: jsx.map((item) => item.name) }))
       const program = api.updateSnapshot({ openProject: join(dir, 'tsconfig.json') }).getProjects()[0].program
       for (const item of jsx) styleProps({ ...item, path: item.name }, program)
     } finally {
@@ -289,7 +326,7 @@ function scan(files, breakpoints) {
 
 function walk(dir, files) {
   for (const path of readdirSync(dir, { recursive: true })) {
-    if (/\.(css|tsx|mdx?|html|svg)$/.test(path) && !path.includes('node_modules')) files.push(['design/' + dir + '/' + path, readFileSync(dir + '/' + path, 'utf8')])
+    if (/\.(css|tsx|mjs|astro|mdx?|html|svg)$/.test(path) && !path.includes('node_modules')) files.push(['design/' + dir + '/' + path, readFileSync(dir + '/' + path, 'utf8')])
   }
 }
 
@@ -302,6 +339,7 @@ assert(breakpoints.length > 0, 'packages/tokens/tokens.css has no --afakt-layout
 
 const files = []
 for (const dir of ['docs', 'packages', 'storybook']) walk(dir, files)
+assert(files.some(([path]) => path.endsWith('.astro')), 'no .astro file was scanned; check the site_files glob')
 const results = scan(files, breakpoints)
 const problems = [...results.values()].flatMap((file) => file.problems)
 const exemptions = [...results.values()].flatMap((file) => file.exemptions)
