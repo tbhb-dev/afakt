@@ -29,24 +29,29 @@ go_binary(
 
 [
     genrule(
-        name = arch,
+        name = image,
         srcs = [
             guest,
+            kernel,
+            "load-modules.sh",
+            "services.sh",
             "init",
             "build.sh",
             "package.sh",
         ],
-        outs = [arch + ".tar"],
-        cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@",
+        outs = [image + ".tar"],
+        cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
+              "$(location load-modules.sh) $(location services.sh) $(locations " + kernel + ")",
         tags = [
             "local",
             "manual",
             "requires-network",
         ],
     )
-    for arch, guest in [
-        ("arm64", "//cmd/afakt-guest-init"),
-        ("amd64", "//cmd/afakt-guest-init:guest_amd64"),
+    for image, arch, guest, kernel in [
+        ("arm64", "arm64", "//cmd/afakt-guest-init", "//images/kernel:vz-arm64"),
+        ("amd64", "amd64", "//cmd/afakt-guest-init:guest_amd64", "//images/kernel:firecracker-amd64"),
+        ("hyperv-amd64", "amd64", "//cmd/afakt-guest-init:guest_amd64", "//images/kernel:hyperv-amd64"),
     ]
 ]
 
@@ -94,6 +99,7 @@ sh_binary(
     data = [
         ":amd64",
         ":arm64",
+        ":hyperv-amd64",
     ],
     tags = ["manual"],
 )
@@ -101,4 +107,14 @@ sh_binary(
 exports_files(
     ["vz.plist"],
     visibility = ["//cmd/afakt-workload:__pkg__"],
+)
+
+sh_test(
+    name = "modules_test",
+    srcs = ["modules_test.sh"],
+    data = [
+        "init",
+        "load-modules.sh",
+        "services.sh",
+    ],
 )

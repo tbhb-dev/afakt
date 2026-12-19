@@ -33,5 +33,6 @@ def guest_kernel(name):
         outs = [name + "/kernel"] + [name + "/" + p.split("-")[0] + ".cpio.gz" for p in packs],
         cmd = "bash $(location build.sh) $(RULEDIR)/%s $(location :verified_source) $(location non-production-test.pem) $(location config_test.sh) %s" % (name, " ".join(args)),
         tags = ["manual"],
+        visibility = ["//images/vm-base:__pkg__"],
         exec_compatible_with = ["@platforms//os:linux"],
     )
