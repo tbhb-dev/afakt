@@ -32,7 +32,6 @@ design_project(
         "sb-c10-patterns.ts",
         "sb-c18-states-sweep.ts",
         "sb-c24-component-gaps.ts",
-        "sb-c30-content-examples.ts",
         "sb-c31-pattern-states-a.ts",
         "sb-c32-pattern-states-b.ts",
         "sb-c33-dataviz-states.ts",
