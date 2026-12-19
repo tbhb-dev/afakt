@@ -21,7 +21,7 @@ export default function BuildDurations() {
     <div className="designed">
       <Chart
         title="Build duration · last 24 hours"
-        finding="Most of the 50 builds took 5 to 10 minutes. Two took 25 minutes or longer."
+        finding="The most common duration was 5 to under 10 minutes, with 22 of 50 builds. Two took 25 minutes or longer."
       >
         <Plot
           options={() => ({
@@ -31,7 +31,7 @@ export default function BuildDurations() {
             x: { domain: [0, 30], ticks: [0, 5, 10, 15, 20, 25, 30], label: 'Duration (minutes)', labelAnchor: 'center', labelArrow: 'none', labelOffset: 34 },
             y: { domain: [0, 25], label: 'Builds', labelArrow: 'none', grid: true },
             marks: [
-              P.rectY(bins, { x1: 'from', x2: 'to', y: 'builds', fill: ink, insetLeft: 0.5, insetRight: 0.5 }),
+              P.rectY(bins, { x1: 'from', x2: 'to', y: 'builds', fill: ink, stroke: 'var(--afakt-color-surface-level-1)' }),
               P.text(bins, { x: (d) => (d.from + d.to) / 2, y: 'builds', text: (d) => String(d.builds), dy: -8 }),
             ],
           })}

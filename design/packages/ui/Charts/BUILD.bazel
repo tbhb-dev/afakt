@@ -10,7 +10,7 @@ design_project(
     srcs = [
         "BuildDurations.example.tsx",
         "Charts.tsx",
-        "OverdueByStep.example.tsx",
+        "FailedChecksByJob.example.tsx",
         "QueueAgeEndLabels.example.tsx",
         "QueueAgeTrend.example.tsx",
         "QueueAgeWithMarkers.example.tsx",
