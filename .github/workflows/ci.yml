@@ -236,7 +236,25 @@ jobs:
         if: runner.os != 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload
       - name: Test afakt
+        if: runner.os != 'Windows'
         run: bazel test --config=ci //cmd/afakt:afakt_test
+      # Bazel's workspace status action sometimes never finishes on Windows.
+      # Past 12 minutes the watchdog saves a thread dump and retries once,
+      # so two hangs still fail inside the job's limit.
+      - name: Test afakt
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: >-
+          .github/hang-watchdog.ps1 -Minutes 12 -OutDir "$env:RUNNER_TEMP/bazel-hang" --
+          test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
+          //cmd/afakt:afakt_test
+      - name: Upload Bazel hang diagnostics
+        if: ${{ always() && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bazel-hang-${{ matrix.os }}
+          path: ${{ runner.temp }}/bazel-hang
+          if-no-files-found: ignore
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
