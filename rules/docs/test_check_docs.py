@@ -31,6 +31,17 @@ def _w(root: Path, rel: str, text: str) -> Path:
     return p
 
 
+def test_standard_subsection(tmp_path: Path) -> None:
+    _w(tmp_path, "index.md", "# Standards\n")
+    _w(tmp_path, "go/index.md", GOOD)
+    assert check_docs.check_tree(tmp_path, "standard") == []
+
+    _w(tmp_path, "go/index.md", "# Go\n")
+    assert check_docs.check_tree(tmp_path, "standard") == [
+        "go/index.md: missing YAML frontmatter",
+    ]
+
+
 def test_standard(tmp_path: Path) -> None:
     assert check_docs.check_tree(tmp_path, "standard") == ["no Markdown files found"]
     _w(tmp_path, "sample.md", GOOD)

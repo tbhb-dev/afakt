@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 
 // Both the loader and visitor use the same ID even before the target loads.
 export function generateId({ entry, data }) {
-  return data.slug ?? entry.replace(/\.md$/, "").replace(/(^|\/)index$/, "")
+  return data.slug ?? entry.replace(/\.mdx?$/, "").replace(/(^|\/)index$/, "")
 }
 
 export default function links(parse) {

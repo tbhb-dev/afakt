@@ -72,8 +72,6 @@ export default {
         expressiveCode,
         components: {
           ...config.components,
-          Search: "@afakt/starlight-theme/Search.astro",
-          Sidebar: "@afakt/starlight-theme/Sidebar.astro",
           PageTitle: "@afakt/starlight-theme/PageTitle.astro",
           TwoColumnContent: "@afakt/starlight-theme/TwoColumnContent.astro",
         },

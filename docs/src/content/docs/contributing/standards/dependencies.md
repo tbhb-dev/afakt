@@ -27,7 +27,7 @@ Stable rule IDs (`dependencies-NNN`) let reviews, build briefs, and checks cite 
 ## Scope
 
 This standard applies to every package manager, toolchain pin, GitHub Actions reference, and container image in this repository.
-Language standards add rules for their own ecosystem, such as the [Go standard](go.md) for `go.mod` and `go.sum`.
+Language standards add rules for their own ecosystem, such as the [Go standard](go/index.md) for `go.mod` and `go.sum`.
 
 ## Rules
 
@@ -57,5 +57,5 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Go standard](go.md)
+- [Go standard](go/index.md)
 - [Repository instructions](../../../../../../AGENTS.md)

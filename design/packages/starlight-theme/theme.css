@@ -221,10 +221,6 @@ h1#_top {
   text-box: trim-both cap alphabetic;
 }
 
-.sidebar-search {
-  margin-block-end: var(--afakt-docs-sidebar-gap-y);
-}
-
 /* Starlight's own spacing, moved onto the space scale. */
 .sidebar-content ul {
   --sl-sidebar-item-padding-inline: var(--afakt-docs-sidebar-item-pad-x);

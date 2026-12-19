@@ -14,6 +14,7 @@ path = [
   "mise.lock",
   ".rylignore",
   "docs/src/content/docs/**/*.md",
+  "docs/src/content/docs/**/*.mdx",
   "docs/src/content/docs/**/structurizr-*.svg",
   "docs/src/content/docs/**/structurizr-*.png",
   "docs/src/content/docs/**/workspace.dsl",
