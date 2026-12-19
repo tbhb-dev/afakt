@@ -152,6 +152,7 @@ go_fix_test(
         "//internal/adapter/outbound/store/postgres:migrations/002_agent.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/001_events.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/002_agent.sql",
+        "//internal/adapter/outbound/vmprovider:images.sh",
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",

@@ -63,3 +63,8 @@ go_test(
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
 )
+
+exports_files(
+    ["images.sh"],
+    visibility = ["//:__pkg__"],
+)
