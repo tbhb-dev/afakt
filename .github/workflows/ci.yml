@@ -247,25 +247,21 @@ jobs:
         if: runner.os != 'Windows'
         run: bazel test --config=ci //cmd/afakt:afakt_test
       # Bazel's workspace status action sometimes never finishes on Windows.
-      # Past 12 minutes the watchdog saves a thread dump and retries once,
-      # so two hangs still fail inside the job's limit.
+      # Budget two 10-minute test attempts and one 8-minute signing attempt.
+      # Step limits also bound dump collection, leaving 8 of 40 minutes
+      # for setup, the supervisor build and the diagnostic upload.
       - name: Test afakt
         if: runner.os == 'Windows'
+        timeout-minutes: 22
         shell: pwsh
         run: >-
-          .github/hang-watchdog.ps1 -Minutes 12 -OutDir "$env:RUNNER_TEMP/bazel-hang" --
+          .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           //cmd/afakt:afakt_test
-      - name: Upload Bazel hang diagnostics
-        if: ${{ always() && runner.os == 'Windows' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
-        with:
-          name: bazel-hang-${{ matrix.os }}
-          path: ${{ runner.temp }}/bazel-hang
-          if-no-files-found: ignore
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
+        if: runner.os != 'Windows'
         env:
           APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
@@ -279,6 +275,26 @@ jobs:
           --test_env=APPLE_CERTIFICATE --test_env=APPLE_CERTIFICATE_PASSWORD
           --test_env=APPLE_ID --test_env=APPLE_PASSWORD --test_env=APPLE_TEAM_ID
           //:signature_test
+      # Signing may have already published to the transparency log and
+      # created RUNNER_TEMP/verified when Bazel hangs. Don't sign twice.
+      - name: Build, sign and verify afakt
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
+        run: >-
+          .github/hang-watchdog.ps1 -NoRetry -Minutes 8 -OutDir "$env:RUNNER_TEMP/bazel-hang/sign" --
+          test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
+          --nozip_undeclared_test_outputs
+          --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
+          --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
+          //:signature_test
+      - name: Upload Bazel hang diagnostics
+        if: ${{ always() && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bazel-hang-${{ matrix.os }}
+          path: ${{ runner.temp }}/bazel-hang
+          if-no-files-found: ignore
       - name: Upload verified artifacts
         if: env.FORK_PR != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

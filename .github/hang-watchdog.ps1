@@ -5,14 +5,15 @@
 # Bazel's own workspace status action sometimes never finishes on
 # windows-latest, even after the test passed (main run 50440387715).
 # Past the limit this saves a thread dump of the Bazel server and the
-# server log under OutDir, kills Bazel, and tries once more. A second
-# hang fails. A command that ends by itself, pass or fail, returns its
+# server log under OutDir, kills Bazel, and retries once unless
+# -NoRetry is set. A hang on the last attempt fails. A command that ends by itself, pass or fail, returns its
 # own exit code with no retry.
 #
 #   hang-watchdog.ps1 -Minutes 12 -OutDir DIR -- test --config=ci //pkg:target
 param(
   [Parameter(Mandatory = $true)][int]$Minutes,
   [Parameter(Mandatory = $true)][string]$OutDir,
+  [switch]$NoRetry,
   [Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)][string[]]$BazelArgs
 )
 $ErrorActionPreference = 'Stop'
@@ -23,7 +24,8 @@ if (-not (Test-Path $jcmd)) { $jcmd = (Get-Command jcmd -CommandType Application
 # Read this now: once a command hangs, bazel info waits behind it.
 $outputBase = (& $bazel info output_base).Trim()
 
-for ($attempt = 1; $attempt -le 2; $attempt++) {
+$attempts = if ($NoRetry) { 1 } else { 2 }
+for ($attempt = 1; $attempt -le $attempts; $attempt++) {
   $client = Start-Process -FilePath $bazel -ArgumentList $BazelArgs -NoNewWindow -PassThru
   # Windows PowerShell keeps ExitCode only if the handle is opened at once.
   $null = $client.Handle
@@ -46,5 +48,5 @@ for ($attempt = 1; $attempt -le 2; $attempt++) {
   }
   $client.WaitForExit()
 }
-Write-Output "::error::bazel hung twice; the bazel-hang artifact has both thread dumps"
+Write-Output "::error::bazel timed out after $attempts attempt(s)"
 exit 1
