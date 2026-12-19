@@ -90,6 +90,32 @@ try {
     assert.equal(await page.evaluate(() => performance.timeOrigin), start)
     const tokens = values[mode]
     assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), tokens["docs.page.bg"])
+
+    // The open menu button's icon keeps 3:1 against its fill (WCAG 1.4.11).
+    await page.setViewportSize({ width: 390, height: 720 })
+    const toggle = page.locator("button.sl-menu-button")
+    await toggle.click()
+    const contrast = await toggle.evaluate(button => {
+      const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })
+      const rgb = color => {
+        canvas.clearRect(0, 0, 1, 1)
+        canvas.fillStyle = color
+        canvas.fillRect(0, 0, 1, 1)
+        return [...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+      }
+      const luminance = color => {
+        const [r, g, b] = rgb(color).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const style = getComputedStyle(button)
+      const [a, b] = [luminance(style.color), luminance(style.backgroundColor)].sort((x, y) => y - x)
+      return (a + 0.05) / (b + 0.05)
+    })
+    assert.ok(contrast >= 3, `Open menu button icon contrast ${contrast.toFixed(2)} in ${mode}`)
+    await page.keyboard.press("Escape")
+    await page.locator("#starlight__sidebar:not(:popover-open)").waitFor({ state: "attached" })
+    await page.locator(".main-frame:not([inert])").waitFor()
+    await page.setViewportSize({ width: 1280, height: 720 })
     await checkAccessibility()
 
     const failures = await page.evaluate(tokens => {

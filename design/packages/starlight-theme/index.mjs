@@ -26,6 +26,14 @@ function typography(values) {
     --sl-text-code: ${text("code").fontSize};
     --sl-text-code-sm: ${text("code-small").fontSize};
     --sl-line-height: ${text("body").lineHeight};
+    --sl-text-lg: ${text("h5").fontSize};
+    --sl-text-xl: ${text("h4").fontSize};
+    --sl-text-2xl: ${text("h3").fontSize};
+    --sl-text-3xl: ${text("h2").fontSize};
+    --sl-text-4xl: ${text("h1").fontSize};
+    --sl-text-5xl: ${text("h1-wide").fontSize};
+    --sl-text-6xl: ${text("h1-wide").fontSize};
+    --sl-text-h6: ${text("h5").fontSize};
     ${sizes("")}
   }
   ${fonts("")}
