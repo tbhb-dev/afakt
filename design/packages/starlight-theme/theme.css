@@ -180,6 +180,37 @@
   color: inherit;
 }
 
+.page-sections {
+  margin-block-start: var(--afakt-docs-content-gap-y);
+  overflow-x: auto;
+}
+
+.page-sections ul {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.page-sections a {
+  display: block;
+  white-space: nowrap;
+  padding: var(--afakt-docs-tabs-pad-y) var(--afakt-docs-tabs-pad-x);
+  font: var(--afakt-docs-text-body);
+  color: var(--afakt-docs-text-default);
+  text-decoration: none;
+  outline-offset: calc(-1 * var(--afakt-docs-stroke-focus));
+}
+
+.page-sections a:hover {
+  text-decoration: underline;
+}
+
+.page-sections a[aria-current="page"] {
+  color: var(--afakt-docs-text-accent);
+  border-block-end: var(--afakt-docs-stroke-selection) solid;
+}
+
 /* Starlight's own title panel in the main column is empty now. */
 main > .content-panel:has(> .sl-container:empty) {
   display: none;

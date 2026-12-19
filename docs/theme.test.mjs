@@ -27,6 +27,8 @@ try {
   assert.ok(groups.length > 2, "Sidebar has groups")
   assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
+  const sections = page.getByRole("navigation", { name: "Page sections" })
+  assert.equal(await sections.count(), 0)
   const items = nav.locator("ol > li")
   const labels = ["Contributing", "Architecture", "Introduction and goals"]
   // Contributing has no index. Its first page is the Architecture overview.
@@ -155,6 +157,39 @@ try {
   }
   await select.selectOption("auto")
   await page.locator('html[data-mode="light"]').waitFor()
+
+  const button = "/contributing/design/components/actions/button/"
+  await page.goto(new URL(button + "code/", base).href)
+  assert.equal(await items.last().textContent(), "›Button")
+  const tabs = sections.locator("ul > li > a")
+  assert.deepEqual(await tabs.evaluateAll(nodes => nodes.map(link =>
+    [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")])), [
+    ["Guidelines", button, null],
+    ["Code", button + "code/", "page"],
+    ["Accessibility", button + "accessibility/", null],
+  ])
+  await page.addScriptTag({ content: axe.source })
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 720 })
+    assert.ok(await sections.isVisible())
+    assert.ok(await sections.evaluate(node => {
+      const band = node.closest(".page-title-band")
+      const bounds = band.getBoundingClientRect()
+      const strip = node.getBoundingClientRect()
+      return strip.top >= band.querySelector("h1").getBoundingClientRect().bottom &&
+        strip.left >= bounds.left && strip.right <= bounds.right && strip.bottom <= bounds.bottom &&
+        bounds.right <= window.innerWidth
+    }), `Page sections fit below the title at ${width}px`)
+    assert.ok(await tabs.evaluateAll(links => links.every(link => link.offsetTop === links[0].offsetTop)))
+    assert.ok(await tabs.nth(1).evaluate(link => parseFloat(getComputedStyle(link).borderBottomWidth) > 0))
+    if (width === 390) {
+      assert.ok(await sections.evaluate(node => {
+        node.scrollLeft = node.scrollWidth
+        return node.scrollLeft > 0
+      }), "Page sections scroll horizontally")
+    }
+    await checkAccessibility()
+  }
 
   await page.goto(new URL("contributing/architecture/06-runtime-view/", base).href)
   for (const mode of ["light", "dark"]) {

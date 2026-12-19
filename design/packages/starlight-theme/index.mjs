@@ -47,15 +47,15 @@ function typography(values) {
 // run at the microtask checkpoint before the browser paints.
 const sync = `(() => {
   document.addEventListener("DOMContentLoaded", () => {
-    // Starlight lets wide tables scroll. Keyboard users need to reach them at narrow widths.
-    const tables = new ResizeObserver(entries => {
+    // Keyboard users need to reach tables and code blocks when they scroll horizontally.
+    const scrollers = new ResizeObserver(entries => {
       for (const { target } of entries) {
         if (target.scrollWidth > target.clientWidth) target.tabIndex = 0
         else target.removeAttribute("tabindex")
       }
     })
-    for (const table of document.querySelectorAll(".sl-markdown-content table:not([tabindex])")) {
-      tables.observe(table)
+    for (const element of document.querySelectorAll(".sl-markdown-content :is(table, .expressive-code pre):not([tabindex])")) {
+      scrollers.observe(element)
     }
     // Include Starlight’s platform-specific shortcut in the visible label’s accessible name.
     const button = document.querySelector("site-search button[data-open-modal]")
