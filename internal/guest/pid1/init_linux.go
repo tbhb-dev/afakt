@@ -298,25 +298,13 @@ func (supervisor *guest) connect() error {
 
 // Main runs the initramfs check, PID 1 or a transport helper.
 func Main() {
-	if len(os.Args) == 3 && os.Args[1] == "blank" {
-		err := blank(os.Args[2])
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-
-		return
-	}
-
 	var err error
 
 	switch {
+	case len(os.Args) == 3 && os.Args[1] == "blank":
+		err = blank(os.Args[2])
 	case len(os.Args) == 2 && os.Args[1] == "check-module-lock":
-		// Linux checks modules_disabled before checking for duplicate modules.
-		// An unlocked kernel would return EEXIST for the loaded FUSE driver.
-		if !errors.Is(unix.FinitModule(unix.Stdin, "", 0), unix.EPERM) {
-			err = errModuleLock
-		}
+		err = checkModuleLock()
 	case os.Getpid() == 1:
 		err = boot()
 	case os.Getenv("interface") != "":
@@ -336,6 +324,16 @@ func Main() {
 
 		os.Exit(1)
 	}
+}
+
+func checkModuleLock() error {
+	// Linux checks modules_disabled before checking for duplicate modules.
+	// An unlocked kernel would return EEXIST for the loaded FUSE driver.
+	if !errors.Is(unix.FinitModule(unix.Stdin, "", 0), unix.EPERM) {
+		return errModuleLock
+	}
+
+	return nil
 }
 
 func blank(path string) error {
