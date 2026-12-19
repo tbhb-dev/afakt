@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load(":kernel.bzl", "guest_kernel")
+
+repo_files()
+
+genrule(
+    name = "verified_source",
+    srcs = [
+        "gregkh.gpg",
+        "verify.sh",
+    ],
+    outs = ["linux.tar"],
+    cmd = "bash $(location verify.sh) $(location gregkh.gpg) $@",
+    exec_compatible_with = ["@platforms//os:linux"],
+    tags = [
+        "manual",
+        "requires-network",
+    ],
+)
+
+guest_kernel("firecracker-amd64")
+
+guest_kernel("hyperv-amd64")
+
+guest_kernel("vz-arm64")
