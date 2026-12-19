@@ -132,11 +132,21 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           # The fallback selects //..., which covers //cmd/. The selection
-          # analyzes Linux only and never selects the manual //:signature_test,
-          # so changes to CI, the root BUILD file or the Bazel setup count too.
+          # analyzes Linux only, has no test for //cmd/afakt-workload and never
+          # selects the manual //:signature_test. So the files the binaries
+          # build from, and CI and the Bazel and Go setup, count too.
           binary=false
+          git diff --name-only "$BASE_SHA" HEAD >"$RUNNER_TEMP/changed"
+          # A failed query can't rule the binaries out.
+          # shellcheck disable=SC2016 # $d is a Bazel query variable.
+          bazel query --config=ci --output=label \
+            'let d = deps(//cmd/afakt + //cmd/afakt-workload:signed) in
+              kind("source file", $d) + buildfiles($d)' >"$RUNNER_TEMP/sources" || binary=true
+          sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
           if grep -Eq '^(@@)?//(\.\.\.|cmd/)' "$TARGETS" ||
-            ! git diff --quiet "$BASE_SHA" HEAD -- .github BUILD.bazel .bazelrc .bazelversion; then
+            grep -Fxqf "$RUNNER_TEMP/paths" "$RUNNER_TEMP/changed" ||
+            ! git diff --quiet "$BASE_SHA" HEAD -- .github cmd BUILD.bazel MODULE.bazel \
+              .bazelrc .bazelversion go.mod go.sum; then
             binary=true
           fi
           echo "binary=$binary" | tee -a "$GITHUB_OUTPUT"
