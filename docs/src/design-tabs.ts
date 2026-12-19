@@ -10,13 +10,16 @@ type Entry = StarlightRouteData["sidebar"][number]
 type Link = Extract<Entry, { type: "link" }>
 export type Tab = { label: string; href: string; current: boolean }
 
-const TABS = [
+/** Component tab slugs and labels in display order. */
+export const TABS = [
   ["", "Guidelines"],
   ["specifications", "Specifications"],
   ["code", "Code"],
   ["accessibility", "Accessibility"],
 ] as const
-const SECTION = "/contributing/design/"
+
+/** Route prefix for design pages. */
+export const SECTION = "/contributing/design/"
 
 const trim = (href: string) => href.replace(/\/$/, "")
 
