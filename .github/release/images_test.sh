@@ -18,7 +18,7 @@ git commit -qm initial
 
 mkdir assets bin
 export PATH="$dir/bin:$PATH"
-export PUBLISHED
+export PUBLISHED=""
 cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
 set -eu
@@ -34,7 +34,6 @@ chmod +x bin/gh
 select_image() {
   IMAGE=$1 "$root/.github/release/select-image.sh"
 }
-PUBLISHED=
 first=$(select_image vm-base-arm64)
 [[ $first == *image=v0.1.0-dev.* ]]
 

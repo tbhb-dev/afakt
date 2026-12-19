@@ -78,7 +78,8 @@ func (plan *boot) fetchImages(parent context.Context, dir, script string) error 
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", script,
 		"images", plan.Assets, runtime.GOARCH, plan.Spec.ImageRef)
 	// Kill registry clients too, including children holding the output pipe.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = new(syscall.SysProcAttr)
+	cmd.SysProcAttr.Setpgid = true
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	// Bound stdout draining if the shell exits before a child closes its pipe.
 	cmd.WaitDelay = time.Second
