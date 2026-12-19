@@ -315,18 +315,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 			return err
 		}
 
-		go func(lock *os.File) {
-			if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil {
-				_ = os.RemoveAll(filepath.Join(dir, bootDir))
-				if handle.owner.Generation == 0 {
-					_ = os.RemoveAll(dir)
-				}
-			}
-
-			close(handle.done)
-
-			_ = lock.Close()
-		}(lock)
+		go handle.monitor(dir, lock)
 		// Keep the monitor descriptor alive after Launch.
 		lock = nil
 	case err != nil:
@@ -341,6 +330,35 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	}
 
 	return nil
+}
+
+// monitor waits for the adopted supervisor to drop its owner lock.
+func (handle *guest) monitor(dir string, lock *os.File) {
+	if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil {
+		_ = os.RemoveAll(filepath.Join(dir, bootDir))
+		if handle.owner.Generation == 0 {
+			_ = os.RemoveAll(dir)
+		}
+	}
+
+	close(handle.done)
+
+	_ = lock.Close()
+}
+
+// reap waits for the spawned supervisor and removes its boot assets.
+func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
+	_ = cmd.Wait()
+
+	if handle.owner.Generation == 0 {
+		_ = os.RemoveAll(dir)
+	} else {
+		_ = os.RemoveAll(filepath.Join(dir, bootDir))
+	}
+
+	_ = lock.Close()
+
+	close(handle.done)
 }
 
 func (handle *guest) adopt(dir string, spec []byte) error {
@@ -426,18 +444,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 	}
 
 	handle.child = cmd.Process
-	go func() {
-		_ = cmd.Wait()
-
-		if handle.owner.Generation == 0 {
-			_ = os.RemoveAll(dir)
-		} else {
-			_ = os.RemoveAll(filepath.Join(dir, bootDir))
-		}
-
-		_ = lock.Close()
-		close(handle.done)
-	}()
+	go handle.reap(cmd, dir, lock)
 
 	return nil
 }
