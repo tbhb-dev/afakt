@@ -1,0 +1,39 @@
+---
+type: Component Reference
+title: Button
+description: Import Button from @afakt/ui and render one named action.
+tags: [design-system, components, actions]
+status: draft
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ButtonPrimary from "@afakt/ui/Button/ButtonPrimary.example.tsx"
+import primary from "@afakt/ui/Button/ButtonPrimary.example.tsx?raw"
+import ButtonLink from "@afakt/ui/Button/ButtonLink.example.tsx"
+import link from "@afakt/ui/Button/ButtonLink.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import buttonSource from "@afakt/ui/Button/Button.tsx?raw"
+
+## Primary
+
+<Example source={primary}>
+  <ButtonPrimary client:visible />
+</Example>
+
+## Link
+
+<Example source={link}>
+  <ButtonLink client:visible />
+</Example>
+
+## Props
+
+### Button
+
+Button also accepts every prop of the HTML `button` element.
+
+<PropsTable source={buttonSource} of="Button" />
+
+### CopyIdButton
+
+<PropsTable source={buttonSource} of="CopyIdButton" />
