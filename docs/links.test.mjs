@@ -20,6 +20,8 @@ function visit(node, page, ids) {
 
 for (const file of readdirSync(root, { recursive: true })) {
   if (!file.endsWith(".html")) continue
+  // A page path keeps no source extension, from .md or .mdx alike.
+  if (/\.mdx?\//.test(file)) throw new Error(file + ": page path keeps its source extension")
   const page = "/" + file
   const ids = new Set()
   visit(parse(readFileSync(root + page, "utf8")), page, ids)

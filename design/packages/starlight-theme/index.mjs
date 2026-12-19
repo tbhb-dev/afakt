@@ -26,6 +26,14 @@ function typography(values) {
     --sl-text-code: ${text("code").fontSize};
     --sl-text-code-sm: ${text("code-small").fontSize};
     --sl-line-height: ${text("body").lineHeight};
+    --sl-text-lg: ${text("h5").fontSize};
+    --sl-text-xl: ${text("h4").fontSize};
+    --sl-text-2xl: ${text("h3").fontSize};
+    --sl-text-3xl: ${text("h2").fontSize};
+    --sl-text-4xl: ${text("h1").fontSize};
+    --sl-text-5xl: ${text("h1-wide").fontSize};
+    --sl-text-6xl: ${text("h1-wide").fontSize};
+    --sl-text-h6: ${text("h5").fontSize};
     ${sizes("")}
   }
   ${fonts("")}
@@ -55,10 +63,13 @@ const sync = `(() => {
     const mode = root.dataset.theme
     if (!mode) return
     root.dataset.mode = mode
-    document.querySelector('meta[name="theme-color"]').content = colors[mode]
+    // Starlight puts head scripts before head meta tags, so the tag may not be parsed yet.
+    const meta = document.querySelector('meta[name="theme-color"]')
+    if (meta) meta.content = colors[mode]
   }
   new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ["data-theme"] })
   apply()
+  document.addEventListener("DOMContentLoaded", apply)
 })()`
 
 export default {
@@ -69,8 +80,6 @@ export default {
         expressiveCode,
         components: {
           ...config.components,
-          Search: "@afakt/starlight-theme/Search.astro",
-          Sidebar: "@afakt/starlight-theme/Sidebar.astro",
           PageTitle: "@afakt/starlight-theme/PageTitle.astro",
           TwoColumnContent: "@afakt/starlight-theme/TwoColumnContent.astro",
         },

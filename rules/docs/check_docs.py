@@ -24,7 +24,6 @@ INLINE_RE = re.compile(r"(`+)(?!`)(.*?)(?<!`)\1(?!`)", re.DOTALL)
 SEC_RE = re.compile(r"^(0[1-9]|1[0-2])-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 STD_H2 = ["Purpose", "Scope", "Rules", "How it's checked", "Exceptions", "Related"]
 COLS = ["id", "level", "rule", "reason", "enforced_by"]
-INDEXES = {"README.md", "index.md"}
 ID_RE = r"[a-z0-9]+(?:-[a-z0-9]+)*-[0-9]{3}"
 RETIRED_MARK = "Retired IDs (never reused)"
 EXCEPTION_RE = re.compile(r"ast-grep-ignore:?(.*)")
@@ -236,7 +235,9 @@ def _check_arc42(root: Path, page: Path, text: str, *, req_cue: bool) -> list[st
 
 def _check_page(root: Path, page: Path, kind: str, run: _Run) -> list[str]:
     text = page.read_text(encoding="utf-8")
-    if page.name in INDEXES:
+    if page.name == "README.md" or (
+        page.name == "index.md" and (kind != "standard" or page.parent == root)
+    ):
         return []
     if kind == "standard":
         return _check_std(root, page, text, run)

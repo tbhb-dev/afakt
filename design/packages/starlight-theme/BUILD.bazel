@@ -17,8 +17,6 @@ npm_package(
     name = "pkg",
     srcs = [
         "PageTitle.astro",
-        "Search.astro",
-        "Sidebar.astro",
         "TwoColumnContent.astro",
         "code.mjs",
         "index.mjs",

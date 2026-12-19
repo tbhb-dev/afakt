@@ -28,13 +28,13 @@ Configuration and data files use the format their tool reads, such as YAML for A
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
 | `language-choice-001` | `must` | Write Bazel rules, macros, and repository rules in `.bzl` files. | Bazel loads build logic only from its own configuration language. See the [Bazel standard](bazel.md). | Pull request review |
-| `language-choice-003` | `must` | Write code that runs in a browser or a Cloudflare Worker in TypeScript, along with the Node build tooling of a web project. | These runtimes execute JavaScript, and the [TypeScript standard](typescript.md) checks it with strict types. | Design review |
-| `language-choice-005` | `must` | Write a backend service or shared Go library in Go. | Services and their shared packages share a toolchain, gates, and a module graph when they use the same language. See the [Go service standard](go-service.md). | Design review |
-| `language-choice-006` | `must` | Add afakt commands to the [Go command-line tool](go-cli.md). | One binary provides consistent flags and exit codes. | Pull request review |
-| `language-choice-007` | `should` | Write data analysis, model evaluation, or a tool whose core need is a Python-only library in Python. | Go has nothing as deep as Python's data and science libraries. See the [Python standard](python.md). | Design review |
+| `language-choice-003` | `must` | Write code that runs in a browser or a Cloudflare Worker in TypeScript, along with the Node build tooling of a web project. | These runtimes execute JavaScript, and the [TypeScript standard](typescript/index.md) checks it with strict types. | Design review |
+| `language-choice-005` | `must` | Write a backend service or shared Go library in Go. | Services and their shared packages share a toolchain, gates, and a module graph when they use the same language. See the [Go service standard](go/service.md). | Design review |
+| `language-choice-006` | `must` | Add afakt commands to the [Go command-line tool](go/cli.md). | One binary provides consistent flags and exit codes. | Pull request review |
+| `language-choice-007` | `should` | Write data analysis, model evaluation, or a tool whose core need is a Python-only library in Python. | Go has nothing as deep as Python's data and science libraries. See the [Python standard](python/index.md). | Design review |
 | `language-choice-008` | `must` | State the Python-only library that justifies Python in the README of a tool chosen under `language-choice-007`. | A later owner can tell whether the reason still holds. | Pull request review |
 | `language-choice-009` | `should` | Write a script that only starts a program and sets up its environment in shell, within the limits of `shell-001`. | Shell has no types, tests, or structured errors. See the [shell standard](shell.md). | Pull request review |
-| `language-choice-010` | `must` | Write any other new program in Go. | Go is the repository's main language, and its gates already run in every pull request. See the [Go standard](go.md). | Design review |
+| `language-choice-010` | `must` | Write any other new program in Go. | Go is the repository's main language, and its gates already run in every pull request. See the [Go standard](go/index.md). | Design review |
 | `language-choice-011` | `must` | Record a design and an approved decision before writing new code in a language other than the one the first matching rule picks. | Each departure adds a toolchain, gates, and review skills to maintain. | Design review |
 
 ## How it's checked
@@ -50,10 +50,10 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Go standard](go.md)
-- [Go command-line tool standard](go-cli.md)
-- [Go service standard](go-service.md)
-- [Python standard](python.md)
-- [TypeScript standard](typescript.md)
+- [Go standard](go/index.md)
+- [Go command-line tool standard](go/cli.md)
+- [Go service standard](go/service.md)
+- [Python standard](python/index.md)
+- [TypeScript standard](typescript/index.md)
 - [Shell standard](shell.md)
 - [Bazel standard](bazel.md)

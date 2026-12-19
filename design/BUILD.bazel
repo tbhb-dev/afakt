@@ -66,7 +66,10 @@ js_run_binary(
 js_test(
     name = "docs_test",
     chdir = "design",
-    data = [":site_files"],
+    data = [
+        ":site_files",
+        "//docs/src/content/docs/contributing/design:pages",
+    ],
     entry_point = "docs.test.mjs",
 )
 
