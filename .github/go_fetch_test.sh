@@ -21,7 +21,6 @@ if workflow.count("--action_env=GOPROXY=") != 1:
 # A warm repository cache can hide a missing tool fetch on CI.
 steps = [
     "GO_ACTION_ENV: --action_env=GOPROXY=off",
-    "go mod vendor",
     "bash third_party/vendor.sh",
     "git diff --cached --exit-code --stat -- vendor",
     'bazel fetch --config=ci "$GO_ACTION_ENV" //...',

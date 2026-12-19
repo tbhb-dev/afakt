@@ -109,6 +109,18 @@ def test_allowlist() -> None:
     assert "postUpgradeTasks" not in nested
 
 
+def test_vendor_generation() -> None:
+    """Keep Renovate's automatic vendor artifacts out of the script's output."""
+    assert CONFIG["postUpdateOptions"] == ["gomodTidy", "gomodSkipVendor"]
+    root = resolve({"manager": "gomod", "packageFile": "go.mod"})
+    assert "postUpdateOptions" not in root
+    (command,) = root["postUpgradeTasks"]["commands"]
+    ci = Path(".github/workflows/ci.yml").read_text()
+    assert "go mod vendor" not in ci
+    commands = {line.strip() for line in ci.splitlines()}
+    assert command.removesuffix(" bazelisk") in commands
+
+
 def test_negative_fixtures() -> None:
     for commands, patterns, detail in (
         (["unsafe"], ["^allowed$"], "Command 'unsafe' matches 0"),
