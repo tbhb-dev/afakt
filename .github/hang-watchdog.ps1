@@ -4,10 +4,9 @@
 # Runs one Bazel command with a time limit, for the Windows binary job.
 # Bazel's own workspace status action sometimes never finishes on
 # windows-latest, even after the test passed (main run 50440387715).
-# Past the limit this saves a thread dump of the Bazel server and the
-# server log under OutDir, kills Bazel, and retries once unless
-# -NoRetry is set. A hang on the last attempt fails. A command that ends by itself, pass or fail, returns its
-# own exit code with no retry.
+# Past the limit this saves server thread dumps under OutDir, kills Bazel,
+# and retries once unless -NoRetry is set. A hang on the last attempt fails.
+# A command that ends by itself returns its own exit code with no retry.
 #
 #   hang-watchdog.ps1 -Minutes 12 -OutDir DIR -- test --config=ci //pkg:target
 param(
@@ -38,10 +37,11 @@ for ($attempt = 1; $attempt -le $attempts; $attempt++) {
   # A failed copy or kill must not stop the retry.
   & {
     $ErrorActionPreference = 'Continue'
-    & $jcmd $serverPid Thread.print -l *> "$dir\jcmd-threads.txt"
-    Copy-Item "$outputBase\java.log*" $dir
-    # Dumps that --experimental_enable_thread_dump wrote, in case jcmd failed.
-    Copy-Item -Recurse "$outputBase\server\thread_dumps" $dir -ErrorAction SilentlyContinue
+    # java.log contains client environment values. Save only Bazel's periodic
+    # thread dumps before attaching, since jcmd itself can hang.
+    Copy-Item "$outputBase\server\thread_dumps\thread_dump.*.txt" $dir -ErrorAction SilentlyContinue
+    # The Java launcher can echo JAVA_TOOL_OPTIONS on stderr.
+    & $jcmd $serverPid Thread.print -l > "$dir\jcmd-threads.txt" 2>$null
     # The bazel client waits behind the stuck command, so kill both process
     # trees: the server's holds the stuck action.
     cmd /c "taskkill /T /F /PID $serverPid >nul 2>&1 & taskkill /T /F /PID $($client.Id) >nul 2>&1"
