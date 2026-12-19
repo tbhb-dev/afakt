@@ -12,6 +12,7 @@ target=$5
 shift 5
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+umask 022
 export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=0
 export KBUILD_BUILD_TIMESTAMP="1970-01-01 00:00:00 UTC" KBUILD_BUILD_VERSION=1
 export KBUILD_BUILD_USER=afakt KBUILD_BUILD_HOST=afakt LLVM=1
