@@ -325,6 +325,7 @@ test_suite(
         "@afakt_rules//quality/tests:package_tests",
         "@afakt_rules//repo/tests:package_tests",
         "@afakt_rules//runtime/private:package_tests",
+        "@afakt_rules//smoke:package_tests",
         "@afakt_rules//testing/tests:package_tests",
         "@afakt_rules//tools:package_tests",
         "@afakt_rules_astro//:package_tests",
