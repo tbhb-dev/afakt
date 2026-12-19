@@ -1,0 +1,59 @@
+---
+type: Reference
+title: App shell and navigation
+description: Use the App shell to keep the Sidebar and Account control in stable positions.
+tags: [design-system, patterns]
+status: draft
+---
+
+## Problem
+
+Use the App shell{/* link: components-app-shell "App shell" */} to keep the Sidebar{/* link: components-sidebar "Sidebar" */} and Account control{/* link: components-account-control "Account control" */} in stable positions.
+
+## Rules
+
+Pin the layer home and current scope. Keep Products, Intent, Planning, Factory, Platform administration, Insights, and Knowledge in navigation. Pair live values with reference and observation time. Preserve article headings, conversation drafts, board selection, and dashboard periods. In Factory, pin Factory and Active alarms with the total ahead of the [factory strip](/contributing/design/patterns/entry-and-return/). Keep account, sign-out, and build information reachable. Put local actions with the item.
+
+Use the [two-level menu](/contributing/design/patterns/app-shell-and-navigation/#audience-routes). Start wide with areas open. Collapse labels independently of area disclosures. Mark the current destination through detail routes. Use tabs for sibling instances.
+
+On area changes update scoped lists, trends, and alarm summaries together. In Factory, preserve factory totals. Show Unknown and the last good time if coverage fails. Mark affected navigation with the highest active priority until confirmed recovery, even after the operator acknowledges it.
+
+### Width and focus
+
+Collapsing navigation leaves the session panel untouched. In Factory, a new alarm updates the strip without replacing the conversation.
+
+**Keyboard and speech.** Offer Skip to content first. Tab through pinned links, the sidebar, and main content. In Factory, visit strip links before the sidebar. Name navigation landmarks and speak the destination heading on entry. Keep focus clear of the strip.
+
+**Phone.** Switch to stacked navigation before columns overflow. Wrap strip comparisons in Factory. Open its alarms in a sheet. Preserve desktop width preferences.
+
+### Audience routes
+
+Use the sidebar{/* link: components-sidebar "sidebar" */} for two levels of navigation. Open a layer, then choose a destination. Task and System label groups without adding a level. Keep individual records in the workspace.
+
+See [tasks and destinations by layer](/contributing/design/design-language/layout/#spend-extra-width-by-task).
+
+#### Across layers
+
+Keep the [shared destinations](/contributing/design/patterns/entry-and-return/#across-layers) available from every layer.
+
+Preserve the source when crossing layers. Open linked work inside a conversation until the reader chooses Open full page. Back restores the message and draft, board card, dashboard period, form selection, or article heading.
+
+#### Desktop navigation
+
+Use the Sidebar{/* link: components-sidebar "Sidebar" */} for area disclosure, current links, keyboard traversal and collapsed labels. Keep instances in the workspace and use sibling tabs{/* link: components-tabs#sibling-tabs "sibling tabs" */} for sibling hosts or runs.
+
+Place the Factory strip links between the shortcuts and the navigation toggle. On phones, open Active alarms in a sheet and preserve the desktop width choice for the next wide view.
+
+#### Workspace layout
+
+Give articles a reading column and boards room for named groups. Keep a dashboard’s period beside its filters and the scope of an access form beside its controls. In Factory, fit flow, bottlenecks, capacity and exceptions on one screen before supporting lists.
+
+In detail views the left column holds compact selectable previews with ID, state, and key comparison. The side panel{/* link: components-side-panel "side panel" */} in the center shows full selected detail and action. The right column shows dated history for that selection. At two columns put history below detail and give detail the wider share. At phone width Open takes a preview to detail followed by history. Back restores the list. Keep the selected record visible. In Factory, keep the strip visible too.
+
+#### Audiences
+
+Give operators live exceptions and the next action first. Show business readers results against goals for the selected period. In Factory, compare throughput with the target for each stage. Explain each layer’s purpose and terms to visitors in plain language. Keep measures and permission checks consistent across audiences.
+
+## Components used
+
+Sidebar{/* link: components-sidebar "Sidebar" */} · Range indicator{/* link: components-range-indicator "Range indicator" */} · Alarm badge{/* link: components-alarm-badge "Alarm badge" */} · Sibling tabs{/* link: components-tabs#sibling-tabs "Sibling tabs" */} · common accessibility contract{/* link: components-overview#common-contract "common accessibility contract" */}
