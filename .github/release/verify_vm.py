@@ -25,6 +25,16 @@ def verify_module(module: Path, cert: Path, work: Path) -> None:
     size = int.from_bytes(body[-4:], "big")
     if body == raw or body[-12:-4] != HEADER or not 0 < size < len(body) - 12:
         sys.exit(f"Missing or invalid module signature on {module.name}")
+    signature = body[-12 - size : -12]
+    # Linux rejects authenticated attributes even when OpenSSL verifies them.
+    cms = run("openssl", "cms", "-cmsout", "-print", "-inform", "DER", data=signature)
+    fields = [line.strip() for line in cms.splitlines()]
+    if (
+        fields.count(b"signedAttrs:") != 1
+        or fields[fields.index(b"signedAttrs:") + 1] != b"<ABSENT>"
+        or b"eContent: <ABSENT>" not in fields
+    ):
+        sys.exit(f"Expected detached CMS without signed attributes on {module.name}")
     content = work / "content"
     content.write_bytes(body[: -12 - size])
     # Pin the signer directly. Ignore certificates carried inside the CMS.
@@ -43,7 +53,7 @@ def verify_module(module: Path, cert: Path, work: Path) -> None:
         content,
         "-out",
         "/dev/null",
-        data=body[-12 - size : -12],
+        data=signature,
     )
 
 

@@ -184,13 +184,22 @@ fixture
 grep -q '^::notice::.*signature' notice
 test ! -s "$GITHUB_OUTPUT"
 
-openssl cms -sign -binary -noattr -nocerts -in driver.ko -signer "$cert" -inkey key -outform DER -out signature
-python3 - <<'PY'
+sign_module() {
+  printf module >driver.ko
+  openssl cms -sign -binary "$@" -nocerts -in driver.ko -signer "$cert" -inkey key -outform DER -out signature
+  python3 - <<'PY'
 from pathlib import Path
 sig = Path("signature").read_bytes()
 with Path("driver.ko").open("ab") as module:
     module.write(sig + b"\x00\x00\x02" + bytes(5) + len(sig).to_bytes(4, "big") + b"~Module signature appended~\n")
 PY
+}
+# The kernel rejects CMS signed attributes even for a trusted signer.
+sign_module
+fixture
+grep -q '^::notice::.*signature' notice
+test ! -s "$GITHUB_OUTPUT"
+sign_module -noattr
 fixture
 grep -qx publish=true "$GITHUB_OUTPUT"
 # A valid signature under a different certificate must also be rejected.
