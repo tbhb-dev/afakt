@@ -5,6 +5,7 @@ import { Button } from '../Button/Button'
 import { Tooltip } from './Tooltip'
 
 export default {
+  tags: ['draft'],
   title: 'Components/Tooltip',
   component: Tooltip,
   parameters: {

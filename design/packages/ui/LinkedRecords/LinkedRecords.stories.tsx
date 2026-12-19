@@ -2,7 +2,7 @@ import React from 'react'
 import { SbC10PatternsRecords as records } from '@afakt/fixtures'
 import { LinkedRecords } from './LinkedRecords'
 
-export default { title: 'Components/Linked records', component: LinkedRecords }
+export default { tags: ['draft'], title: 'Components/Linked records', component: LinkedRecords }
 
 function Example({ stale = false }) {
   const [selected, select] = React.useState<number>()

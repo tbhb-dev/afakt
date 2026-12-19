@@ -4,6 +4,7 @@ import { OneTimePasswordField } from './OneTimePasswordField'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/One-time password field',
   component: OneTimePasswordField,
   parameters: {

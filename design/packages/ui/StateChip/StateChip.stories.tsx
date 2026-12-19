@@ -7,6 +7,7 @@ import React from 'react'
 import { StateChip } from './StateChip'
 
 export default {
+  tags: ['draft'],
   title: 'Components/State chip',
   component: StateChip,
   parameters: {

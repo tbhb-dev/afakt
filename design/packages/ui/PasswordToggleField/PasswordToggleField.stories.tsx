@@ -4,6 +4,7 @@ import { PasswordToggleField } from './PasswordToggleField'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Password toggle field',
   component: PasswordToggleField,
   parameters: {

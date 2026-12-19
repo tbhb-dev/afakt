@@ -3,6 +3,7 @@ import { ToggleGroup } from './ToggleGroup'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Toggle group',
   component: ToggleGroup,
   parameters: {

@@ -5,7 +5,7 @@ import { Example, activate } from '@afakt/fixtures'
 import React from 'react'
 import { SidePanel } from './SidePanel'
 
-export default { title: 'Components/Side panel', component: SidePanel }
+export default { tags: ['draft'], title: 'Components/Side panel', component: SidePanel }
 export const Default = () => (
   <div className="designed">
     <SidePanel records={queueIssues} />

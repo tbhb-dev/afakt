@@ -10,6 +10,7 @@ import { SbC10PatternsRecords as records, SbC10PatternsObserved as observed, SbC
 import '../Disabled/Disabled.css'
 
 export default {
+  tags: ['draft'],
   title: 'Patterns/Notifications',
   parameters: { layout: 'fullscreen' },
 }

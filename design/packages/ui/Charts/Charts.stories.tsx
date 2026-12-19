@@ -2,7 +2,7 @@ import React from 'react'
 import { barX } from '@observablehq/plot'
 import { Chart, Plot, Values } from './Charts'
 
-export default { title: 'Components/Charts', component: Chart }
+export default { tags: ['draft'], title: 'Components/Charts', component: Chart }
 
 const queues = [{ host: 'East', jobs: 3 }, { host: 'West', jobs: 6 }]
 

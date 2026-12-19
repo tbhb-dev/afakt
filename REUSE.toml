@@ -6,6 +6,8 @@ version = 1
 [[annotations]]
 path = [
   "go.mod",
+  "images/kernel/gregkh.gpg",
+  "images/kernel/non-production-test.pem",
   "design/**",
   "package.json",
   "pnpm-lock.yaml",

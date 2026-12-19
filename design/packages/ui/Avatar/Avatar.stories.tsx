@@ -3,6 +3,7 @@ import { Avatar } from './Avatar'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 
 export default {
+  tags: ['draft'],
   title: 'Components/Avatar',
   component: Avatar,
   parameters: {

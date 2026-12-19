@@ -5,7 +5,7 @@ import React from 'react'
 import { TimesExamples as examples } from '@afakt/fixtures'
 import { Time, TimeZoneProvider } from './Time'
 
-export default { title: 'Components/Time', component: Time }
+export default { tags: ['draft'], title: 'Components/Time', component: Time }
 
 export const LocalAndUTC = () => (
   <table className="spec">

@@ -5,6 +5,7 @@ import { SbC08PatternsIssue as issue } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
 import { Incidents } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Inbox and triage',
   parameters: { layout: 'fullscreen' },
 }
