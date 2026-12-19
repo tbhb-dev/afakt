@@ -37,6 +37,7 @@ export default {
             collapsed: true,
             items: [
               { label: "Design language", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/design-language" } }] },
+              { label: "Content engineering", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/content-engineering", collapsed: true } }] },
               { label: "Components", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/components", collapsed: true } }] },
             ],
           },
