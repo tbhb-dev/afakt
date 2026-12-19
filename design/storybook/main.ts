@@ -6,11 +6,8 @@ export default {
     {
       order: [
         'Introduction',
-        'Foundation',
-        ['Color', ['1 Scales', '2 Semantic roles']],
         'Components',
         'Patterns',
-        'Data visualization',
         '*',
       ],
     },
