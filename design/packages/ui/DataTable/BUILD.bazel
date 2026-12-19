@@ -9,6 +9,7 @@ design_project(
     name = "DataTable",
     srcs = [
         "DataTable.tsx",
+        "StaleRuns.example.tsx",
         "index.ts",
     ],
     assets = ["DataTable.css"],

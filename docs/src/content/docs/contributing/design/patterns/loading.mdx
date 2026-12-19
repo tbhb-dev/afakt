@@ -1,0 +1,43 @@
+---
+type: Reference
+title: Loading
+description: Show that a read or command remains in progress until its result arrives.
+tags: [design-system, patterns]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import StaleRuns from "@afakt/ui/DataTable/StaleRuns.example.tsx"
+import StaleRunsSource from "@afakt/ui/DataTable/StaleRuns.example.tsx?raw"
+
+## Problem
+
+Show that a read or command remains in progress until its result arrives.
+
+## Rules
+
+On first load reserve space for headings and rows with quiet placeholders. Hide decorative placeholders from speech. Use a local busy label for one action. Reserve a blocking screen for a prerequisite such as identity.
+
+During refresh show the last observation with its time. Mark partial coverage and block dependent commands. Give a completed count only when the total has a reliable source. Otherwise name the current step.
+
+On failure show Retry beside the failed read. Resolve uncertain writes through their receipts. Restore the selected row on success.
+
+### Across views
+
+Refresh a session card and factory detail from the same revision. Leave chat usable while evidence loads.
+
+**Keyboard and speech.** Set `aria-busy` on the changing region. Preserve Tab order and speak the result once outside that region. Avoid moving focus when rows arrive.
+
+**Phone.** Reserve the strip and composer space. Use Load more after the last row and preserve the reading position.
+
+## Examples
+
+During a refresh, show the last observation with its time.
+
+<Example source={StaleRunsSource}>
+  <StaleRuns client:visible />
+</Example>
+
+## Components used
+
+State chip{/* link: components-state-chip "State chip" */} · Data table{/* link: components-data-table "Data table" */} · Web Content Accessibility Guidelines (WCAG) 2.2 AA{/* link: components-overview#common-contract "Web Content Accessibility Guidelines (WCAG) 2.2 AA" */}
