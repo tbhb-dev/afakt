@@ -1,0 +1,34 @@
+---
+type: Reference
+title: Ranges and targets
+description: Use position for quick comparison and digits for precision.
+tags: [design-system, data-visualization]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import QueueAgeInRange from "@afakt/ui/RangeIndicator/QueueAgeInRange.example.tsx"
+import QueueAgeInRangeSource from "@afakt/ui/RangeIndicator/QueueAgeInRange.example.tsx?raw"
+
+Use position for quick comparison and digits for precision. Put the measure name just before the scale and the actual value and unit in the same place on every row. Use the range indicator{/* link: components-range-indicator "range indicator" */} for one reading.
+
+<Example source={QueueAgeInRangeSource}>
+  <QueueAgeInRange client:visible />
+</Example>
+
+| Reference | Meaning | Plot |
+|---|---|---|
+| Target | Desired value | Specify the goal beside a tick. Draw the setpoint as a dashed gray line. |
+| Normal range | Acceptable interval | Label both ends of a bracket. |
+| Limit | Boundary that changes the response | State the comparison, including whether equality counts. |
+| Historical range | Observed spread | Specify the past window and keep it separate from policy. |
+
+If no target exists, show “Target unset” and omit the target tick. Keep the exact comparison on phones.
+
+Apply the reference in force at each observation. Show a step and effective time when policy changes. Never infer a goal from recent history.
+
+## Compare a fleet
+
+Align rows with the same limits. When limits differ, compare shares of each positive limit on a common scale and show both raw numbers. Plot 30 minutes against a 60-minute limit and 45 minutes against a 90-minute limit at the same 50% position. For a zero target, give the absolute difference.
+
+Keep the reference in the text alternative. Mark an out-of-band reading as ! Watch with the exact comparison unless policy assigns an alarm{/* link: data-visualization-alarm-and-event-markers "alarm" */}.
