@@ -9,6 +9,7 @@ design_project(
     name = "AlarmJournal",
     srcs = [
         "AlarmJournal.tsx",
+        "MergeQueueRecovery.example.tsx",
         "index.ts",
     ],
     declaration = True,

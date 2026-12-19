@@ -27,7 +27,7 @@ At level 1 show service health and capacity by environment. At level 2 filter a 
 | Overview | Scan normal flow from left to right. Put the most consequential exception first. |
 | Detail | Locate a constraint in one area or inspect the current step and possible transitions for one item. |
 | Trend | Open a small plot to compare values with limits over time. Keep the scope, units, gaps, and selected time visible. |
-| Alarm summary | List active alarms{/* link: patterns-alarms "alarms" */}. Show priority, cause, age, owner, and response. Open the source from each row. |
+| Alarm summary | List active [alarms](/contributing/design/patterns/alarms/). Show priority, cause, age, owner, and response. Open the source from each row. |
 | Faceplate | Open the same compact item panel from a list or diagram. Keep identity, state, and controls together. |
 
 Start a faceplate on Overview with the actions. Follow with Evidence or Logs, Trends, and Configuration where applicable. Put Alarms last and mark its highest active priority. Give each command a stable position. Keep configuration switches separate from commands.
@@ -50,7 +50,7 @@ Readers can move from context to detail in each experience layer. Match the [lay
 
 ## Where to start in Factory
 
-Open the factory overview at level 1 (L1) on desktop. On phones, show active alarms first, then decisions, then factory status immediately below. Follow Alarms{/* link: patterns-alarms "Alarms" */} for escalation. Open a notification directly on its item.
+Open the factory overview at level 1 (L1) on desktop. On phones, show active alarms first, then decisions, then factory status immediately below. Follow [Alarms](/contributing/design/patterns/alarms/) for escalation. Open a notification directly on its item.
 
 Keep the factory alarm count, current scope, and data freshness visible at every level. Back restores filters, the selected row, keyboard focus, and scroll position. Keep the row under the pointer still during live updates. Offer **Show new items** if sorting would move it.
 

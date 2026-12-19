@@ -31,7 +31,7 @@ When Skip to content{/* link: patterns-app-shell-and-navigation "Skip to content
 
 A sheet changes the layout on a phone. Its task determines whether people can interact with the page.
 
-- Use the panel layer for Linked, run details, ancestors, Active alarms{/* link: patterns-alarms "Active alarms" */}, and capacity comparisons. Focus the heading and allow movement back to the page. Open a separate dialog for confirmation.
+- Use the panel layer for Linked, run details, ancestors, [Active alarms](/contributing/design/patterns/alarms/), and capacity comparisons. Focus the heading and allow movement back to the page. Open a separate dialog for confirmation.
 - Keep More on the menu layer even in a sheet. Leave the page active. Escape closes the list and restores focus to More.
 - Use the dialog layer for Filters{/* link: patterns-filtering "Filters" */} with Apply and Cancel. Focus the first filter.
 - Open the command palette{/* link: patterns-command-palette "command palette" */} as a modal on desktop and a modal sheet on phones. Focus the combobox and keep focus there while arrow keys change the active result. Close the palette before opening a command review. Return focus to the original trigger on cancellation.
@@ -43,7 +43,7 @@ For an irreversible action, focus the safe choice first. Keep the background ine
 - Keep the focused control, the decision, and its evidence visible. Move a popover or show a confirmation inline if it would obscure them.
 - Keep menus and popovers inside the layer that opened them. A menu inside a dialog can cover dialog content. A page menu can never cover the dialog. Show confirmations for dialog actions inside the dialog. Defer page toasts until it closes.
 - On dismissal, return focus to the trigger if focus was inside the closing layer. If the trigger no longer exists, focus the receipt or the next logical control.
-- Follow Alarms{/* link: patterns-alarms "Alarms" */} for escalation. For priority 1{/* link: patterns-alarms "priority 1" */} (P1), announce the alarm once and pin it in the sticky strip. An arriving alarm never covers a decision{/* link: components-approval-request "decision" */} or takes focus. Update the priority label and alarm badge{/* link: components-alarm-badge "alarm badge" */} in place. Never raise a card when its priority changes.
+- Follow [Alarms](/contributing/design/patterns/alarms/) for escalation. For [priority 1](/contributing/design/patterns/alarms/) (P1), announce the alarm once and pin it in the sticky strip. An arriving alarm never covers a decision{/* link: components-approval-request "decision" */} or takes focus. Update the priority label and alarm badge{/* link: components-alarm-badge "alarm badge" */} in place. Never raise a card when its priority changes.
 
 ## Distinguish overlapping surfaces
 

@@ -1,0 +1,31 @@
+---
+type: Reference
+title: Alarm summary
+description: List P1 High, P2 Medium and P3 Low alarms in that order.
+tags: [design-system, patterns]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import AlarmsByPriority from "@afakt/ui/AlarmSummary/AlarmsByPriority.example.tsx"
+import AlarmsByPrioritySource from "@afakt/ui/AlarmSummary/AlarmsByPriority.example.tsx?raw"
+
+## Problem
+
+List P1 High, P2 Medium and P3 Low alarms in that order.
+
+## Rules
+
+Within each priority, put the oldest first. Show the condition, the next action, and the priority in each row. Read the priority, condition, next action, age, and acknowledgment state in list order. Follow [Alarms](/contributing/design/patterns/alarms/) for acknowledgement, handling and flood grouping.
+
+## Examples
+
+Sort by priority, then by time active within each priority.
+
+<Example source={AlarmsByPrioritySource}>
+  <AlarmsByPriority client:visible />
+</Example>
+
+## Components used
+
+Alarm badge{/* link: components-alarm-badge "Alarm badge" */} · Alarm summary{/* link: components-alarm-summary "Alarm summary" */} · Alarm counts{/* link: components-alarm-counts "Alarm counts" */}
