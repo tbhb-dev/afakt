@@ -32,6 +32,13 @@ firecracker-amd64 | hyperv-amd64)
 esac
 
 tar -xf "$tarball" -C "$work" --strip-components=1
+# Yama has no Kconfig knob for ptrace_scope. Check the pinned kernel boots in restricted mode.
+yama=$work/security/yama/yama_lsm.c
+if ! grep -Eq '^#define[[:space:]]+YAMA_SCOPE_RELATIONAL[[:space:]]+1$' "$yama" ||
+  ! grep -Fxq 'static int ptrace_scope = YAMA_SCOPE_RELATIONAL;' "$yama"; then
+  echo "Expected Yama to default to ptrace_scope=1" >&2
+  exit 1
+fi
 cp "$cert" "$work/non-production-test.pem"
 cat "$@" >"$work/spec"
 make -s -C "$work" KCONFIG_ALLCONFIG=spec allnoconfig
