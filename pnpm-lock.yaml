@@ -132,6 +132,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
 
+  design/packages/starlight-breadcrumbs: {}
+
   design/packages/starlight-d2:
     dependencies:
       '@afakt/tokens':
@@ -231,6 +233,9 @@ importers:
 
   docs:
     dependencies:
+      '@afakt/starlight-breadcrumbs':
+        specifier: workspace:*
+        version: link:../design/packages/starlight-breadcrumbs
       '@afakt/starlight-d2':
         specifier: workspace:*
         version: link:../design/packages/starlight-d2

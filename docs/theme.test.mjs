@@ -26,8 +26,44 @@ try {
     all.map(d => ({ open: d.open, current: !!d.querySelector('[aria-current="page"]') })))
   assert.ok(groups.length > 2, "Sidebar has groups")
   assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
+  const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
+  const items = nav.locator("ol > li")
+  const labels = ["Contributing", "Architecture", "Introduction and goals"]
+  // Contributing has no index. Its first page is the Architecture overview.
+  const overview = "/contributing/architecture/"
+  assert.deepEqual(await items.allTextContents(), [labels[0], "›" + labels[1], "›" + labels[2]])
+  assert.equal(await nav.locator('span[aria-hidden="true"]').count(), 2)
+  const links = await nav.getByRole("link").evaluateAll(nodes =>
+    nodes.map(link => [link.textContent, link.getAttribute("href")]))
+  assert.deepEqual(links, [[labels[0], overview], [labels[1], overview]])
+  assert.equal(await nav.locator("[aria-current]").count(), 1)
+  assert.equal(await items.last().getAttribute("aria-current"), "page")
+  assert.equal(await items.last().locator("a").count(), 0)
+  const schema = JSON.parse(await nav.locator('script[type="application/ld+json"]').textContent())
+  assert.deepEqual(schema, {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: labels.map((name, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name,
+      item: index === 2 ? new URL(page.url()).pathname : overview,
+    })),
+  })
+  await page.addScriptTag({ content: axe.source })
+  async function checkAccessibility() {
+    const violations = await page.evaluate(async () => (await window.axe.run()).violations)
+    assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes.map(n => n.target)]), [])
+  }
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 720 })
+    assert.ok(await nav.isVisible())
+    assert.ok(await nav.evaluate(node => {
+      const band = node.closest(".page-title-band")
+      return node.scrollWidth <= node.clientWidth &&
+        node.getBoundingClientRect().bottom <= band.querySelector("h1").getBoundingClientRect().top
+    }), `Breadcrumbs fit above the title at ${width}px`)
+    await checkAccessibility()
     // Site search sits in the header at every width.
     const search = page.locator("header site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
     assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
@@ -48,7 +84,6 @@ try {
   }
   const select = page.locator("starlight-theme-select select").first()
   const start = await page.evaluate(() => performance.timeOrigin)
-  await page.addScriptTag({ content: axe.source })
   for (const mode of ["light", "dark"]) {
     await select.selectOption(mode)
     await page.locator(`html[data-mode="${mode}"]`).waitFor()
@@ -81,8 +116,7 @@ try {
     await page.locator("#starlight__sidebar:not(:popover-open)").waitFor({ state: "attached" })
     await page.locator(".main-frame:not([inert])").waitFor()
     await page.setViewportSize({ width: 1280, height: 720 })
-    const violations = await page.evaluate(async () => (await window.axe.run()).violations)
-    assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes.map(n => n.target)]), [])
+    await checkAccessibility()
 
     const failures = await page.evaluate(tokens => {
       const failures = []

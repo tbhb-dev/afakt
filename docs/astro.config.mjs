@@ -3,6 +3,7 @@
 
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
+import breadcrumbs from "@afakt/starlight-breadcrumbs"
 import frontmatter from "@afakt/starlight-frontmatter"
 import diagrams from "@afakt/starlight-d2"
 import lightbox from "@afakt/starlight-lightbox"
@@ -41,6 +42,6 @@ export default {
       },
     ],
     routeMiddleware: "./src/design-tabs.ts",
-    plugins: [frontmatter, links(parse), diagrams, theme, lightbox],
+    plugins: [frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs],
   })],
 }
