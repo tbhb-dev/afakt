@@ -44,8 +44,6 @@ jobs:
           --test_env=BASE_SHA //:hooks_test
       - name: Check vendored Go sources and BUILD files
         run: |
-          # Reproduce Renovate's removal of the generated BUILD files.
-          go mod vendor
           bash third_party/vendor.sh
           git add --force --all -- vendor
           git diff --cached --exit-code --stat -- vendor

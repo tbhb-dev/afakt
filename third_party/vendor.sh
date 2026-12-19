@@ -30,7 +30,7 @@ for dir in vendor/fillmore-labs.com/errortype vendor/go.temporal.io/sdk/contrib/
   echo "# gazelle:resolve_regexp go ^golang[.]org/x/tools/(.*)$ @org_golang_x_tools//\$1:go_default_library" >"$dir/BUILD.bazel"
 done
 
-# Renovate removes the BUILD files needed to analyze the root //:nogo.
+# go mod vendor removes the BUILD files needed to analyze the root //:nogo.
 # Build Gazelle in the independent Go rules workspace and target the root.
 root=$PWD
 cd rules/go
