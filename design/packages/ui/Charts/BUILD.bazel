@@ -8,11 +8,13 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "Charts",
     srcs = [
+        "BuildAttemptsTimeline.example.tsx",
         "BuildDurations.example.tsx",
         "Charts.tsx",
         "OverdueByStep.example.tsx",
         "QueueAgeEndLabels.example.tsx",
         "QueueAgeTrend.example.tsx",
+        "QueueAgeWithMarkers.example.tsx",
         "index.ts",
     ],
     assets = ["Charts.css"],

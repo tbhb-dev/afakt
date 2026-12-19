@@ -1,0 +1,32 @@
+---
+type: Reference
+title: Timeline charts
+description: Use a Gantt chart when the question is “What else was happening while this build waited?” For a sequence of receipts with no duration, use a dated list.
+tags: [design-system, data-visualization]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import BuildAttemptsTimeline from "@afakt/ui/Charts/BuildAttemptsTimeline.example.tsx"
+import BuildAttemptsTimelineSource from "@afakt/ui/Charts/BuildAttemptsTimeline.example.tsx?raw"
+
+Use a Gantt chart when the question is “What else was happening while this build waited?” For a sequence of receipts with no duration, use a dated list.
+
+<Example source={BuildAttemptsTimelineSource}>
+  <BuildAttemptsTimeline client:visible />
+</Example>
+
+## Lay out the rows
+
+Put time across the top. Group runs under their build and attempts under their run when the records establish that relationship. Give concurrent attempts separate rows. Align an incident row with the same clock and show [event markers](/contributing/design/data-visualization/alarm-and-event-markers/) on a separate row at their exact times.
+
+Draw each interval from its recorded start to its end. Use solid spans for work and a labeled outline for waits. Keep retry gaps visible. Count overlapping child waits once in the parent total. A parent span measures elapsed time, so never add its children to it.
+
+## Read the ends
+
+- At a window edge, show a continuation arrow and show the true timestamp in detail.
+- For work known to continue, draw an open end at the observation time. Label it “Running” with elapsed time. If contact lapses, stop at the last confirmed time and mark the rest unknown.
+- Mark a failed spawn as a point. Keep slot claim and release separate from attempt start and terminal time.
+- For an incident, span onset to confirmed recovery. Acknowledge means the operator recorded awareness. That event leaves the incident open.
+
+Provide a table with parent, item, state, start, end, elapsed time, gaps, and evidence link. Keep the same order and time zone when the operator opens a row.
