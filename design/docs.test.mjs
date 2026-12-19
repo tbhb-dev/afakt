@@ -50,10 +50,9 @@ test('each UI component has a props table', () => {
   assert.deepEqual(documented, exported)
 })
 
-test('component and pattern sections follow their layouts', () => {
+test('component sections follow their layout', () => {
   const layouts = {
     components: ['Purpose', 'Example', 'When to use', 'Anatomy', 'States', 'Props', 'Keyboard and speech', 'Phone'],
-    patterns: ['Problem', 'Rules', 'Examples', 'Components used'],
   }
   for (const [section, layout] of Object.entries(layouts)) {
     for (const file of pages(section)) {

@@ -61,7 +61,6 @@ export default {
           '': ['Introduction', 'Foundation', 'Components', 'Patterns', 'Data visualization', 'Content', 'Design system'],
           'Foundation': ['Overview'],
           'Components': ['Overview'],
-          'Patterns': ['Overview'],
           'Patterns/Alarms': ['Return Before Recognition', 'Latched', 'Alarm Flood'],
           'Patterns/Dialogs': ['Rejection', 'Revised Evidence', 'Confirmation'],
           'Data visualization': ['Overview'],
