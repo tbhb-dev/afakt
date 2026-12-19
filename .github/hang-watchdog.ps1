@@ -18,7 +18,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $bazel = (Get-Command bazel -CommandType Application | Select-Object -First 1).Source
 # Bazel's embedded JDK has no jcmd, so use the runner's.
-$jcmd = Join-Path "$env:JAVA_HOME" 'bin\jcmd.exe'
+$jcmd = "$env:JAVA_HOME\bin\jcmd.exe"
 if (-not (Test-Path $jcmd)) { $jcmd = (Get-Command jcmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
 # Read this now: once a command hangs, bazel info waits behind it.
 $outputBase = (& $bazel info output_base).Trim()

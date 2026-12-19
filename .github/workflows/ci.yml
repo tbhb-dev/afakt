@@ -239,8 +239,8 @@ jobs:
         if: runner.os != 'Windows'
         run: bazel test --config=ci //cmd/afakt:afakt_test
       # Bazel's workspace status action sometimes never finishes on Windows.
-      # Past 12 minutes, far longer than a pass, the watchdog saves a thread
-      # dump and retries once, so two hangs still fail inside the job's limit.
+      # Past 12 minutes the watchdog saves a thread dump and retries once,
+      # so two hangs still fail inside the job's limit.
       - name: Test afakt
         if: runner.os == 'Windows'
         shell: pwsh
