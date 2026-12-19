@@ -188,9 +188,9 @@ jobs:
       matrix:
         os: [ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # Well under the merge queue's 60-minute check timeout, so a hung leg
-    # fails its group instead of holding the queue.
-    timeout-minutes: 40
+    # Selection can take 25 minutes. Leave five minutes for the conclusion
+    # before the merge queue's 60-minute check timeout.
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write

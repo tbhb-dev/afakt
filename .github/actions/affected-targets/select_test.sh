@@ -63,3 +63,15 @@ echo docs >>README.md
 EVENT=merge_group check //consumer:test //pkg:test
 echo '# changed' >>MODULE.bazel
 check //...
+
+# Each path alone must select //..., which also enables the binary matrix.
+for path in .github/workflows/ci.yml .github/workflows/other.yml \
+  .github/actions/affected-targets/{select.sh,action.yml} .github/actions/other/action.yml \
+  .bazelrc rules/.bazelrc rules/preset.bazelrc MODULE.bazel MODULE.bazel.lock rules/MODULE.bazel \
+  BUILD BUILD.bazel pkg/BUILD pkg/BUILD.bazel; do
+  BASE_SHA=$(git rev-parse HEAD)
+  if [[ $path == */* ]]; then mkdir -p "${path%/*}"; fi
+  echo '# changed' >>"$path"
+  EVENT=merge_group check //...
+  grep -Fxq 'all=true' "$GITHUB_OUTPUT"
+done
