@@ -7,13 +7,13 @@ status: draft
 ---
 
 import Example from "../../../../../components/Example.astro"
-import OverdueByStep from "@afakt/ui/Charts/OverdueByStep.example.tsx"
-import OverdueByStepSource from "@afakt/ui/Charts/OverdueByStep.example.tsx?raw"
+import FailedChecksByJob from "@afakt/ui/Charts/FailedChecksByJob.example.tsx"
+import FailedChecksByJobSource from "@afakt/ui/Charts/FailedChecksByJob.example.tsx?raw"
 
 Give each chart a visible title with the measure and scope. Use the same title as its accessible name. Put the human name before a technical identifier.
 
-<Example source={OverdueByStepSource}>
-  <OverdueByStep client:visible />
+<Example source={FailedChecksByJobSource}>
+  <FailedChecksByJob client:visible />
 </Example>
 
 ## Reading order
