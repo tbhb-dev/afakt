@@ -112,8 +112,64 @@ jobs:
               sort -nr | sed -n '1,20p'
           } >>"$GITHUB_STEP_SUMMARY"
 
+  # A pull request builds the binaries only when its change can reach them.
+  # Push and merge group runs skip this job and build them every time.
+  affected-targets:
+    name: Select affected targets
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    outputs:
+      binary: ${{ steps.binary.outputs.binary }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      - name: Select affected tests
+        id: affected
+        uses: ./.github/actions/affected-targets
+      - name: Decide whether the change reaches the binaries
+        id: binary
+        env:
+          TARGETS: ${{ steps.affected.outputs.file }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # The fallback selects //..., which covers //cmd/. The selection
+          # analyzes Linux only, has no test for //cmd/afakt-workload and never
+          # selects the manual //:signature_test. So the files the binaries
+          # build from, and CI and the Bazel and Go setup, count too.
+          binary=false
+          git diff --name-only "$BASE_SHA" HEAD >"$RUNNER_TEMP/changed"
+          # A failed query can't rule the binaries out.
+          # shellcheck disable=SC2016 # $d is a Bazel query variable.
+          bazel query --config=ci --output=label \
+            'let d = deps(//cmd/afakt + //cmd/afakt-workload:signed) in
+              kind("source file", $d) + buildfiles($d)' >"$RUNNER_TEMP/sources" || binary=true
+          sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
+          if grep -Eq '^(@@)?//(\.\.\.|cmd/)' "$TARGETS" ||
+            grep -Fxqf "$RUNNER_TEMP/paths" "$RUNNER_TEMP/changed" ||
+            ! git diff --quiet "$BASE_SHA" HEAD -- .github cmd BUILD.bazel MODULE.bazel \
+              .bazelrc .bazelversion go.mod go.sum; then
+            binary=true
+          fi
+          echo "binary=$binary" | tee -a "$GITHUB_OUTPUT"
+
   binary:
     name: afakt (${{ matrix.os }})
+    needs: affected-targets
+    # A push or a merge group always builds, so the queue sees what main will.
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' ||
+      needs.affected-targets.outputs.binary == 'true') }}
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     env:
       FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
     strategy:
@@ -121,7 +177,9 @@ jobs:
       matrix:
         os: [ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Well under the merge queue's 60-minute check timeout, so a hung leg
+    # fails its group instead of holding the queue.
+    timeout-minutes: 40
     permissions:
       contents: read
       id-token: write
@@ -157,8 +215,7 @@ jobs:
             # Only the Linux OCI image labels read status.sh. It hangs bazel test on Windows.
             build:windows --workspace_status_command=
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
-      - name: Configure the macOS remote cache
-        if: runner.os == 'macOS'
+      - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
@@ -205,7 +262,7 @@ jobs:
   conclusion:
     name: conclusion
     if: always()
-    needs: [checks, binary]
+    needs: [affected-targets, checks, binary]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -217,3 +274,7 @@ jobs:
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
+          # Only a pull request runs affected-targets, and it may skip binary.
+          skippable: >-
+            ${{ github.event_name != 'pull_request' && 'affected-targets' ||
+            needs.affected-targets.outputs.binary == 'false' && 'binary' || '' }}
