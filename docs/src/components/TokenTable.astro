@@ -47,7 +47,7 @@ const modes = [
         {modes.map(([, values]) => (
           <td>
             {preview === "color" && <span class="swatch" style={`background: ${text(values[name])}`} />}
-            {preview === "length" && <span class="bar" style={`inline-size: ${text(values[name])}`} />}
+            {preview === "length" && !text(values[name]).startsWith("-") && <span class="bar" style={`inline-size: ${text(values[name])}`} />}
             {preview === "corner" && <span class="corner" style={`border-start-start-radius: ${text(values[name])}`} />}
             <code>{text(values[name])}</code>
           </td>
