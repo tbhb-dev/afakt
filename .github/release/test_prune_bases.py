@@ -3,6 +3,10 @@
 
 """Exercise workload image retention without registry access."""
 
+import json
+import sys
+
+import prune_bases
 from prune_bases import expired
 
 
@@ -21,5 +25,33 @@ def test_only_old_unshared_indexes_expire() -> None:
     assert not expired(versions[3:])
 
 
+def test_main_lists_pages_and_deletes_expired() -> None:
+    path = "/orgs/tbhb-dev/packages/container/afakt-base-alpine/versions"
+    versions = [
+        {
+            "id": count,
+            "metadata": {"container": {"tags": [f"v0.1.0-dev.{count}_abcdef0"]}},
+        }
+        for count in range(1, 14)
+    ]
+    calls = []
+
+    def registry(*args: str) -> str:
+        calls.append(args)
+        return json.dumps([versions[:6], versions[6:]])
+
+    real_output, real_argv = prune_bases.output, sys.argv
+    prune_bases.output, sys.argv = registry, ["prune_bases.py", "base-alpine"]
+    try:
+        prune_bases.main()
+    finally:
+        prune_bases.output, sys.argv = real_output, real_argv
+    assert calls == [
+        ("gh", "api", "--paginate", "--slurp", path),
+        *(("gh", "api", "-X", "DELETE", f"{path}/{i}") for i in (1, 2, 3)),
+    ]
+
+
 if __name__ == "__main__":
     test_only_old_unshared_indexes_expire()
+    test_main_lists_pages_and_deletes_expired()

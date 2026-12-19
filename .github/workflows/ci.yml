@@ -59,6 +59,8 @@ jobs:
         run: bash .github/actions/affected-targets/select_test.sh
       - name: Test workload image selection and verification
         run: bash .github/release/images_test.sh
+      - name: Test workload image pruning
+        run: python3 -B .github/release/test_prune_bases.py
       - name: Select affected tests
         if: github.event_name == 'pull_request'
         id: affected
