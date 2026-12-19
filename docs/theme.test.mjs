@@ -17,6 +17,8 @@ const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ colorScheme: "light" })
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
   const base = server.resolvedUrls.local[0]
   await page.goto(new URL("contributing/architecture/01-introduction-and-goals/", base).href)
   // Sidebar groups start collapsed, except the ones that hold the current page.
@@ -106,6 +108,7 @@ try {
       assert.ok(svg.includes(`.${property}-${slot}{${property}:${color}}`), mode + " " + property)
     }
   }
+  assert.deepEqual(errors, [], "Pages load without script errors")
 } finally {
   await browser.close()
   await server.close()
