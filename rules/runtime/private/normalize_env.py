@@ -15,6 +15,9 @@ from fnmatch import fnmatchcase
 from io import StringIO
 from pathlib import Path
 
+# Codec names are case insensitive.
+UTF8 = "utf-8"  # pragma: no mutate
+
 # Match the bin exclusions in the generated BUILD.
 BIN_EXCLUDES = ("activate*", "deactivate*", "python*", "*.ps1")
 
@@ -45,9 +48,7 @@ def normalize_scripts(bin_dir: Path) -> dict[str, tuple[str, str]]:
             path.write_bytes(data)
             digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode()
             records[f"../../../bin/{path.name}"] = (
-                # SHA-256 leaves four data bits in the final base64 digit,
-                # so it cannot be X. Stripping X as well is equivalent.
-                f"sha256={digest.rstrip('=')}",  # pragma: no mutate
+                f"sha256={digest.removesuffix('=')}",
                 str(len(data)),
             )
     return records
@@ -57,25 +58,15 @@ def update_records(site_packages: Path, scripts: dict[str, tuple[str, str]]) -> 
     # uv records the hash and length of each generated launcher in its wheel
     # metadata. The old hashes also differ between output bases.
     for path in site_packages.glob("*.dist-info/RECORD"):
-        # Codec names are case insensitive on both read and write.
-        with path.open(
-            encoding="utf-8",  # pragma: no mutate
-            newline="",
-        ) as record:
+        with path.open(encoding=UTF8, newline="") as record:
             rows = list(csv.reader(record))
-        # Only truthiness matters here, so None behaves like False.
-        changed = False  # pragma: no mutate
-        for row in rows:
-            if row[0] in scripts:
+        matched = [row for row in rows if row[0] in scripts]
+        if matched:
+            for row in matched:
                 row[1:] = scripts[row[0]]
-                changed = True
-        if changed:
             output = StringIO()
             csv.writer(output, lineterminator="\n").writerows(rows)
-            path.write_text(
-                output.getvalue(),
-                encoding="utf-8",  # pragma: no mutate
-            )
+            path.write_text(output.getvalue(), encoding=UTF8)
 
 
 def normalize_dylib(path: Path) -> None:

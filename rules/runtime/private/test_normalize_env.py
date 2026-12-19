@@ -180,3 +180,30 @@ def test_record_uses_explicit_utf8(tmp_path: Path, mocker: MockerFixture) -> Non
 
     assert opened.call_args_list[0].kwargs["encoding"].lower() == "utf-8"
     assert written.call_args_list[0].kwargs["encoding"].lower() == "utf-8"
+
+
+def test_record_updates_all_matching_rows_in_order(tmp_path: Path) -> None:
+    record = tmp_path / "example.dist-info/RECORD"
+    record.parent.mkdir()
+    record.write_bytes(b"first,old,1\nother,keep,2\nlast,,\n")
+
+    normalize_env.update_records(
+        tmp_path, {"last": ("sha256=xyz", "4"), "first": ("sha256=abc", "3")}
+    )
+
+    assert (
+        record.read_bytes() == b"first,sha256=abc,3\nother,keep,2\nlast,sha256=xyz,4\n"
+    )
+
+
+def test_unmatched_record_is_never_written(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    record = tmp_path / "example.dist-info/RECORD"
+    record.parent.mkdir()
+    record.write_bytes(b"other,keep,2\n")
+    written = mocker.spy(type(record), "write_text")
+
+    normalize_env.update_records(tmp_path, {"launcher": ("sha256=abc", "3")})
+
+    written.assert_not_called()
