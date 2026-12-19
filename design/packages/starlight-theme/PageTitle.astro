@@ -7,8 +7,13 @@ import Title from "@astrojs/starlight/components/PageTitle.astro"
 // Leave Starlight's original title slot empty in the main column.
 interface Props { inBand?: boolean }
 type Crumb = { label: string; href: string }
-const route = Astro.locals.starlightRoute as typeof Astro.locals.starlightRoute & { breadcrumbs?: Crumb[] }
+type Tab = { label: string; href: string; current: boolean }
+const route = Astro.locals.starlightRoute as typeof Astro.locals.starlightRoute & {
+  breadcrumbs?: Crumb[]
+  tabs?: Tab[]
+}
 const crumbs = Astro.props.inBand && route.breadcrumbs
+const tabs = Astro.props.inBand && route.tabs
 const schema = crumbs && {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -35,3 +40,12 @@ const schema = crumbs && {
   </nav>
 )}
 {Astro.props.inBand && <Title />}
+{tabs && (
+  <nav class="page-sections" aria-label="Page sections">
+    <ul>
+      {tabs.map(({ label, href, current }) => (
+        <li><a href={href} aria-current={current ? "page" : undefined}>{label}</a></li>
+      ))}
+    </ul>
+  </nav>
+)}
