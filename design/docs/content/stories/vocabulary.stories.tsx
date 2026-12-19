@@ -9,6 +9,7 @@ export const GlossaryHelp = () => (
 )
 
 export default {
+  tags: ['draft'],
   title: 'Content/Vocabulary',
   parameters: { layout: 'fullscreen' },
 }

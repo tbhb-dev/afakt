@@ -23,6 +23,7 @@ export const TimeoutField = () => (
 )
 
 export default {
+  tags: ['draft'],
   title: 'Content/Forms',
   parameters: { layout: 'fullscreen' },
 }

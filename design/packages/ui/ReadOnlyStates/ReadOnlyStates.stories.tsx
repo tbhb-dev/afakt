@@ -12,6 +12,7 @@ import {
 import '../Disabled/Disabled.css'
 
 export default {
+  tags: ['draft'],
   title: 'Patterns/Read-only states',
   parameters: { layout: 'fullscreen' },
 }

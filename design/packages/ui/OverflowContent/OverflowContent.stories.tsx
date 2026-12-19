@@ -6,6 +6,7 @@ import { SbC10PatternsRecords as records, SbC10PatternsAt as at, SbC10PatternsPa
 import '../Disabled/Disabled.css'
 
 export default {
+  tags: ['draft'],
   title: 'Patterns/Overflow content',
   parameters: { layout: 'fullscreen' },
 }

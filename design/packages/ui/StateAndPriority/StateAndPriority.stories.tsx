@@ -10,6 +10,7 @@ import { SbC10PatternsRecords as records } from '@afakt/fixtures'
 import '../Disabled/Disabled.css'
 
 export default {
+  tags: ['draft'],
   title: 'Patterns/State and priority',
   parameters: { layout: 'fullscreen' },
 }

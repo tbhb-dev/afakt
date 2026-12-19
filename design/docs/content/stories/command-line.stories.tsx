@@ -13,6 +13,7 @@ export const FailureAndRecovery = () => (
 )
 
 export default {
+  tags: ['draft'],
   title: 'Content/Command-line messages',
   parameters: { layout: 'fullscreen' },
 }

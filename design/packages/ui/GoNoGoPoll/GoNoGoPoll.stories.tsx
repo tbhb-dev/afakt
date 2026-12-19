@@ -1,7 +1,7 @@
 import React from 'react'
 import '../Instruments/LinkedRecords.css'
 
-export default { title: 'Patterns/Go or no-go poll' }
+export default { tags: ['draft'], title: 'Patterns/Go or no-go poll' }
 
 export const GoNoGoPoll = () => (
   <section className="ground">

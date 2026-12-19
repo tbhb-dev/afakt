@@ -9,6 +9,7 @@ export const BeforeAndAfter = () => (
 )
 
 export default {
+  tags: ['draft'],
   title: 'Content/Inclusive language',
   parameters: { layout: 'fullscreen' },
 }

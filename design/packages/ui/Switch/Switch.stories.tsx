@@ -3,6 +3,7 @@ import { Switch } from './Switch'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Switch',
   component: Switch,
   parameters: {

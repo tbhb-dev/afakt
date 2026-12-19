@@ -3,6 +3,7 @@ import { Popover } from './Popover'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Popover',
   component: Popover,
   parameters: {

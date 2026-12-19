@@ -38,6 +38,7 @@ export const DurationsAndRanges = () => (
 )
 
 export default {
+  tags: ['draft'],
   title: 'Content/Numbers, dates, and times',
   parameters: { layout: 'fullscreen' },
 }

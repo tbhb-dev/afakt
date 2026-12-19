@@ -1,7 +1,7 @@
 import React from 'react'
 import { CountBadge } from './CountBadge'
 
-export default { title: 'Components/Count badge', component: CountBadge }
+export default { tags: ['draft'], title: 'Components/Count badge', component: CountBadge }
 
 export const Default = () => (
   <div className="rx-row">

@@ -7,6 +7,7 @@ import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SbC09PatternsRun as run, SbC09PatternsRequests as requests } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Empty states',
   parameters: { layout: 'fullscreen' },
 }

@@ -10,7 +10,7 @@ import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
 import { Screen } from '@afakt/fixtures'
 import '../Disabled/Disabled.css'
 
-export default { title: 'Foundation/Shapes', parameters: { layout: 'fullscreen' } }
+export default { tags: ['draft'], title: 'Foundation/Shapes', parameters: { layout: 'fullscreen' } }
 
 function Report({ selected = false, focus = false, disabled = false }) {
   const [chosen, choose] = React.useState(selected)

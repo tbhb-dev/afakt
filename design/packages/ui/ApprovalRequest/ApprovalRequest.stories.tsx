@@ -4,7 +4,7 @@ import { Example } from '@afakt/fixtures'
 import React from 'react'
 import { ApprovalRequest } from './ApprovalRequest'
 
-export default { title: 'Components/Approval request', component: ApprovalRequest }
+export default { tags: ['draft'], title: 'Components/Approval request', component: ApprovalRequest }
 export const Default = () => (
   <div className="designed">
     <ApprovalRequest />

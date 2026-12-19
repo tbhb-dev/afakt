@@ -9,6 +9,7 @@ import { Time } from '../Time/Time'
 import { TimesSample as sample } from '@afakt/fixtures'
 import { SbC09PatternsRun as run } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Disclosure',
   parameters: { layout: 'fullscreen' },
 }

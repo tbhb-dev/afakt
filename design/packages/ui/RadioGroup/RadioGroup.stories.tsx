@@ -3,6 +3,7 @@ import { RadioGroup } from './RadioGroup'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Radio group',
   component: RadioGroup,
   parameters: {

@@ -31,6 +31,7 @@ export const ErrorMessage = () => (
 )
 
 export default {
+  tags: ['draft'],
   title: 'Content/Voice and tone',
   parameters: { layout: 'fullscreen' },
 }

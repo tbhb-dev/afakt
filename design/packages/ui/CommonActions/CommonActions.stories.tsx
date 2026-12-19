@@ -5,6 +5,7 @@ import { Screen, Work } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
 import { Review } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Common actions',
   parameters: { layout: 'fullscreen' },
 }
