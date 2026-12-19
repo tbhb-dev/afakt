@@ -27,6 +27,11 @@ jobs:
           fetch-depth: 0
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+        with:
+          # Keep analysis across fetch, build, Gazelle and tests. Repository
+          # rules can still download tools until the offline build.
+          bazelrc: |
+            common:ci --action_env=GOPROXY=off
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:
@@ -47,12 +52,10 @@ jobs:
           git add --force --all -- vendor
           git diff --cached --exit-code --stat -- vendor
       - name: Fetch external build and test tools
-        # Match the build's action environment so Bazel can reuse analysis.
-        # Repository rules still need network access to fetch tools.
-        run: bazel fetch --config=ci //... --action_env=GOPROXY=off
+        run: bazel fetch --config=ci //...
       - name: Build with Go module downloads disabled
         # Overlap remote cache lookups while Bazel limits local work by CPU and memory.
-        run: bazel build --config=ci --repo_env=GOPROXY=off --action_env=GOPROXY=off //... --jobs=32
+        run: bazel build --config=ci --repo_env=GOPROXY=off //... --jobs=32
       - name: Check Go BUILD files
         run: bazel run --config=ci //:gazelle_go -- -mode=diff
       - name: Check JS BUILD files

@@ -17,11 +17,15 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 workflow = Path(".github/workflows/ci.yml").read_text()
 # A warm repository cache can hide a missing tool fetch on CI.
 steps = [
+    "common:ci --action_env=GOPROXY=off",
     "go mod vendor",
     "bash third_party/vendor.sh",
     "git diff --cached --exit-code --stat -- vendor",
     "bazel fetch --config=ci //...",
-    "bazel build --config=ci --repo_env=GOPROXY=off --action_env=GOPROXY=off //...",
+    "bazel build --config=ci --repo_env=GOPROXY=off //...",
+    "bazel run --config=ci //:gazelle_go",
+    "bazel run --config=ci //:gazelle.check",
+    "bazel test --config=ci --test_summary=short",
 ]
 positions = [workflow.index(step) for step in steps]
 if positions != sorted(positions):
