@@ -1,0 +1,43 @@
+---
+type: Reference
+title: Overflow content
+description: Keep long names, evidence, and secondary commands accessible when space runs short.
+tags: [design-system, patterns]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import BuildLog from "@afakt/ui/Disclosure/BuildLog.example.tsx"
+import BuildLogSource from "@afakt/ui/Disclosure/BuildLog.example.tsx?raw"
+
+## Problem
+
+Keep long names, evidence, and secondary commands accessible when space runs short.
+
+## Rules
+
+Wrap titles, alarms, labels, errors, and commands. Move secondary properties below the name before shortening a reference. For a long path preserve the root and filename with a middle ellipsis. Copy always returns the full value.
+
+Offer Show full path inline. Use disclosures{/* link: components-disclosure "disclosures" */} for long logs. Limit horizontal scrolling to raw diffs. Put infrequent actions under More with the object name. Leave the next action in view.
+
+Distinguish collapsed and expanded text. Close the action list on selection or dismissal. Preserve the record when the window narrows.
+
+### Across views
+
+The compact chat card opens complete factory detail in the panel. Never shorten the revision under approval.
+
+**Keyboard and speech.** Expose full text to speech. Enter opens More. Tab reaches its buttons. Escape closes it and restores focus. Label a scrollable diff for keyboard users.
+
+**Phone.** Wrap long tokens and open secondary actions in a sheet. Offer tap access to every shortened value.
+
+## Examples
+
+Collapse a long log under a summary and keep the reason in view.
+
+<Example source={BuildLogSource}>
+  <BuildLog client:visible />
+</Example>
+
+## Components used
+
+Disclosure{/* link: components-disclosure "Disclosure" */} · Side panel{/* link: components-side-panel "Side panel" */} · Web Content Accessibility Guidelines (WCAG) 2.2 AA{/* link: components-overview#common-contract "Web Content Accessibility Guidelines (WCAG) 2.2 AA" */}
