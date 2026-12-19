@@ -332,13 +332,19 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return nil
 }
 
+// release removes the boot assets, and the whole directory for generation zero.
+func (handle *guest) release(dir string) {
+	if handle.owner.Generation != 0 {
+		dir = filepath.Join(dir, bootDir)
+	}
+
+	_ = os.RemoveAll(dir)
+}
+
 // monitor waits for the adopted supervisor to drop its owner lock.
 func (handle *guest) monitor(dir string, lock *os.File) {
 	if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil {
-		_ = os.RemoveAll(filepath.Join(dir, bootDir))
-		if handle.owner.Generation == 0 {
-			_ = os.RemoveAll(dir)
-		}
+		handle.release(dir)
 	}
 
 	close(handle.done)
@@ -350,11 +356,7 @@ func (handle *guest) monitor(dir string, lock *os.File) {
 func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
 	_ = cmd.Wait()
 
-	if handle.owner.Generation == 0 {
-		_ = os.RemoveAll(dir)
-	} else {
-		_ = os.RemoveAll(filepath.Join(dir, bootDir))
-	}
+	handle.release(dir)
 
 	_ = lock.Close()
 

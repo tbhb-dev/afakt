@@ -62,16 +62,12 @@ func (plan *boot) stageImages(ctx context.Context, script string) error {
 	}
 
 	err = plan.fetchImages(ctx, dir, script)
-	if err != nil {
+	if err != nil || !plan.Managed {
 		return err
 	}
 
 	// From here on machine setup may create the only copy of a managed disk.
-	if plan.Managed {
-		return errors.Join(os.WriteFile("managed", nil, privateFile))
-	}
-
-	return nil
+	return errors.Join(os.WriteFile("managed", nil, privateFile))
 }
 
 func (plan *boot) fetchImages(parent context.Context, dir, script string) error {
@@ -82,8 +78,7 @@ func (plan *boot) fetchImages(parent context.Context, dir, script string) error 
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", script,
 		"images", plan.Assets, runtime.GOARCH, plan.Spec.ImageRef)
 	// Kill registry clients too, including children holding the output pipe.
-	cmd.SysProcAttr = new(syscall.SysProcAttr)
-	cmd.SysProcAttr.Setpgid = true
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	// Bound stdout draining if the shell exits before a child closes its pipe.
 	cmd.WaitDelay = time.Second
