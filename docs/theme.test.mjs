@@ -28,15 +28,13 @@ try {
   assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 720 })
-    // Search sits at the top of the sidebar, which narrow layouts show in the menu.
-    const menu = page.locator("button.sl-menu-button")
-    const narrow = await menu.isVisible()
-    if (narrow) await menu.click()
-    const search = page.locator(".sidebar-search site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
+    // Site search sits in the header at every width.
+    const search = page.locator("header site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
     assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
-    if (narrow) await menu.click()
+    assert.ok(await search.isVisible(), `Search button is visible at ${width}px`)
+    assert.equal(await page.locator(".sidebar-content site-search").count(), 0, `No search in the sidebar at ${width}px`)
 
-    const dialog = page.locator(".sidebar-search dialog")
+    const dialog = page.locator("header site-search dialog")
     for (const shortcut of ["Control+k", "Meta+k"]) {
       await page.keyboard.press(shortcut)
       assert.ok(await dialog.evaluate(node => node.open), `${shortcut} opens search at ${width}px`)
