@@ -39,7 +39,7 @@ func TestManagedFetchRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = plan.stageImages(t.Context(), "echo resolved")
+	err = plan.stageImages(t.Context(), "test ! -e ../managed && echo resolved")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,12 @@ func TestFetchDeadline(t *testing.T) {
 		t.Fatalf("expected fetch timeout, got %v", err)
 	}
 
-	if time.Since(start) > 5*time.Second || fetchLimit >= time.Minute {
+	_, err = os.Stat("managed")
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("timed out fetch left marker: %v", err)
+	}
+
+	if time.Since(start) > 5*time.Second || fetchLimit+time.Second >= time.Minute {
 		t.Fatal("fetch exceeded provisioning budget")
 	}
 }
