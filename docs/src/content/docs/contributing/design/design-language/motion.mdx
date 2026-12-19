@@ -1,0 +1,25 @@
+---
+type: Reference
+title: Motion
+description: Keep live readings, keyboard focus and text insertion instant.
+tags: [design-system, design-language]
+status: draft
+---
+
+Keep live readings, keyboard focus and text insertion instant. Never animate through values that the instrument did not report.
+
+## Timing
+
+The motion roles pair Carbon durations with productive easing curves. For example, `motion.entry` refers to `duration.240`. Pair it with `motion.easing.entrance` when a panel opens.
+
+| Change | Token | Milliseconds |
+| --- | --- | --- |
+| Control state | `motion.state` | 70 |
+| Disclosure | `motion.disclosure` | 110 |
+| Fade or exit | `motion.fade` or `motion.exit` | 150 |
+| Panel or scrim | `motion.entry` or `motion.scrim` | 240 |
+| Large transition | `motion.large` | 400 |
+
+## Reduced motion
+
+Switch transitions to `motion.instant` and keep the reading position stable. Use a steady symbol and priority label when blinking stops. The [alarm rules](/contributing/design/design-language/tokens/#behavior-rules) keep text steady even when a fill blinks.

@@ -109,6 +109,18 @@ def test_allowlist() -> None:
     assert "postUpgradeTasks" not in nested
 
 
+def test_vendor_generation() -> None:
+    """Keep Renovate's automatic vendor artifacts out of the script's output."""
+    assert CONFIG["postUpdateOptions"] == ["gomodTidy", "gomodSkipVendor"]
+    root = resolve({"manager": "gomod", "packageFile": "go.mod"})
+    assert "postUpdateOptions" not in root
+    (command,) = root["postUpgradeTasks"]["commands"]
+    ci = Path(".github/workflows/ci.yml").read_text()
+    assert "go mod vendor" not in ci
+    commands = {line.strip() for line in ci.splitlines()}
+    assert command.removesuffix(" bazelisk") in commands
+
+
 def test_negative_fixtures() -> None:
     for commands, patterns, detail in (
         (["unsafe"], ["^allowed$"], "Command 'unsafe' matches 0"),
@@ -212,6 +224,42 @@ def test_validator_pin() -> None:
     pattern = manager["matchStrings"][0].replace("(?<", "(?P<")
     (image,) = re.findall(pattern, Path("renovate_validator_test.sh").read_text())
     assert re.search("^sha256:[a-f0-9]{64}$", image[2])
+
+
+WORKFLOW = Path(".github/workflows/renovate.yml").read_text()
+
+
+def test_workflow_allowlist() -> None:
+    """The workflow allows exactly the postUpgradeTasks commands, anchored."""
+    (block,) = re.findall(
+        r"RENOVATE_ALLOWED_COMMANDS: >-\n((?:\s+.*\n)+?)\s+RENOVATE_HOST_RULES",
+        WORKFLOW,
+    )
+    patterns = json.loads(" ".join(line.strip() for line in block.splitlines()))
+    commands = [
+        command
+        for rule in RULES
+        if "postUpgradeTasks" in rule
+        for command in rule["postUpgradeTasks"]["commands"]
+    ]
+    assert len(commands) == 2
+    assert check_allowlist(commands, patterns) == []
+    assert all(p.startswith("^") and p.endswith("$") for p in patterns)
+
+
+def test_workflow_image_matches_validator() -> None:
+    pattern = r"ghcr\.io/renovatebot/renovate:[0-9.]+@sha256:[a-f0-9]{64}"
+    (image,) = re.findall(pattern, WORKFLOW)
+    assert re.findall(pattern, Path("renovate_validator_test.sh").read_text()) == [
+        image
+    ]
+
+
+def test_workflow_dry_run_and_scope() -> None:
+    assert "github.event_name == 'workflow_dispatch' && inputs.dry_run" in WORKFLOW
+    assert re.search(r"dry_run:\n(?:\s+.*\n)*?\s+default: true", WORKFLOW)
+    assert "RENOVATE_REPOSITORIES: ${{ github.repository }}" in WORKFLOW
+    assert "uses: tbhb-dev/" not in WORKFLOW
 
 
 AWREL_MANAGER = next(

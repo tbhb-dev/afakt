@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -9,6 +10,18 @@ package(default_visibility = ["//visibility:public"])
 sh_binary(
     name = "runner",
     srcs = ["runner.sh"],
+)
+
+sh_test(
+    name = "runner_test",
+    size = "small",
+    srcs = ["runner_test.sh"],
+    data = [":runner"],
+    env = {"SCRIPT_RLOCATIONPATH": "$(rlocationpath :runner)"},
+)
+
+test_suite(
+    name = "package_tests",
 )
 
 filegroup(

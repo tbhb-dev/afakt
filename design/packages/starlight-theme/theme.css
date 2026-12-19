@@ -155,6 +155,62 @@
   border-block-end: var(--afakt-docs-divider-width) solid var(--sl-color-hairline);
 }
 
+.breadcrumbs {
+  margin-block-end: var(--afakt-docs-content-gap-y);
+  font: var(--afakt-docs-text-body-small);
+  color: var(--afakt-docs-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--afakt-docs-sidebar-item-pad-x);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.breadcrumbs li {
+  display: flex;
+  gap: var(--afakt-docs-sidebar-item-pad-x);
+}
+
+.breadcrumbs a {
+  color: inherit;
+}
+
+.page-sections {
+  margin-block-start: var(--afakt-docs-content-gap-y);
+  overflow-x: auto;
+}
+
+.page-sections ul {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.page-sections a {
+  display: block;
+  white-space: nowrap;
+  padding: var(--afakt-docs-tabs-pad-y) var(--afakt-docs-tabs-pad-x);
+  font: var(--afakt-docs-text-body);
+  color: var(--afakt-docs-text-default);
+  text-decoration: none;
+  outline-offset: calc(-1 * var(--afakt-docs-stroke-focus));
+}
+
+.page-sections a:hover {
+  text-decoration: underline;
+}
+
+.page-sections a[aria-current="page"] {
+  color: var(--afakt-docs-text-accent);
+  border-block-end: var(--afakt-docs-stroke-selection) solid;
+}
+
 /* Starlight's own title panel in the main column is empty now. */
 main > .content-panel:has(> .sl-container:empty) {
   display: none;
@@ -257,6 +313,25 @@ starlight-theme-select select {
 .sidebar-content a[aria-current="page"] {
   background-color: var(--afakt-docs-nav-item-current-bg);
   color: var(--afakt-docs-nav-item-current-fg);
+}
+
+/* The header search box from Starlight's 50rem breakpoint up, sized like a
+   standard input. The shortcut chip stretches to the block padding, so it sits
+   the same distance from the top, bottom, and end of the border. */
+/* token-check: allow Matches Starlight's 50rem breakpoint for showing the search label. */
+@media (width >= 50rem) {
+  button[data-open-modal] {
+    box-sizing: border-box;
+    height: var(--afakt-docs-nav-search-height);
+    gap: var(--afakt-docs-nav-search-gap);
+    padding-block: var(--afakt-docs-nav-search-pad-block);
+    padding-inline: var(--afakt-docs-nav-search-pad-start) var(--afakt-docs-nav-search-pad-end);
+  }
+
+  button[data-open-modal] > kbd {
+    align-self: stretch;
+    align-items: center;
+  }
 }
 
 /* token-check: allow Matches Starlight's 50rem breakpoint for showing the search label. */

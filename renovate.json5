@@ -108,13 +108,15 @@
     },
     {
       customType: "regex",
-      description: "Renovate validator image",
-      managerFilePatterns: ["/^renovate_validator_test\\.sh$/"],
+      description: "Renovate image in the validator test and the Renovate workflow",
+      managerFilePatterns: ["/^renovate_validator_test\\.sh$/", "/^\\.github/workflows/renovate\\.yml$/"],
       matchStrings: ["(?<depName>ghcr.io/renovatebot/renovate):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
       datasourceTemplate: "docker",
     },
   ],
-  postUpdateOptions: ["gomodTidy"],
+  // Only vendor.sh should produce vendor artifacts. Renovate can retain raw
+  // files when cleanup restores the base version or removes an untracked file.
+  postUpdateOptions: ["gomodTidy", "gomodSkipVendor"],
   packageRules: [
     {
       description: "5-day minimum release age",

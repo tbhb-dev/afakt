@@ -106,7 +106,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/store/sqlite:sqlite_test",
     "//internal/adapter/outbound/store/storetest",
     "//internal/adapter/outbound/temporalserver",
-    "//internal/adapter/outbound/vmprovider",
+    "//internal/adapter/outbound/vmprovider:vmprovider_test",
     "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
     "//internal/app",
     "//internal/app/workload",
@@ -151,6 +151,7 @@ go_fix_test(
         "//internal/adapter/outbound/store/postgres:migrations/002_agent.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/001_events.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/002_agent.sql",
+        "//internal/adapter/outbound/vmprovider:images.sh",
         "//vendor:modules.txt",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
@@ -164,6 +165,8 @@ go_fix_test(
 pytest_test(
     name = "renovate_test",
     srcs = [
+        ".github/workflows/ci.yml",
+        ".github/workflows/renovate.yml",
         "renovate.json5",
         "renovate_validator_test.sh",
         "test_renovate.py",
@@ -323,6 +326,7 @@ test_suite(
         "@afakt_rules//quality/tests:package_tests",
         "@afakt_rules//repo/tests:package_tests",
         "@afakt_rules//runtime/private:package_tests",
+        "@afakt_rules//smoke:package_tests",
         "@afakt_rules//testing/tests:package_tests",
         "@afakt_rules//tools:package_tests",
         "@afakt_rules_astro//:package_tests",

@@ -111,6 +111,13 @@ def test_check_message_orders_and_signoff() -> None:
     assert ai.check_message("") == []
 
 
+def test_merged_by_requires_explicit_merge() -> None:
+    message = f"Generated-by: LLM {GOOD}\n{MERGED}"
+    expected = [f"{MERGED}: Merged-by is valid only on merge commits"]
+    assert ai.check_message(message) == expected
+    assert ai.check_agent_message(message) == expected
+
+
 def test_agent_merge_accepts_optional_and_repeated_merged_by() -> None:
     message = f"Merge topic\n\nGenerated-by: LLM {GOOD}\nAssisted-by: LLM {GOOD}"
     for trailers in ("", f"\n{MERGED}", f"\n{MERGED}\nMerged-by: LLM {GOOD}"):
@@ -280,6 +287,11 @@ def test_agent_message(message: str, problems: list[str]) -> None:
     ("text", "status", "output"),
     [
         (f"Generated-by: LLM {GOOD}", 0, ""),
+        (
+            f"Generated-by: LLM {GOOD}\n{MERGED}",
+            1,
+            f"{MERGED}: Merged-by is valid only on merge commits\n",
+        ),
         ("subject", 1, "missing Generated-by or Assisted-by trailer\n"),
         (
             "Generated-by: nope\nAssisted-by: nope",

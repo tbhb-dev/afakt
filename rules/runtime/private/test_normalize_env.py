@@ -57,7 +57,7 @@ def test_generated_inputs_match_across_repository_paths(tmp_path: Path) -> None:
         (pycache / "cached.pyc").write_bytes(os.fsencode(root))
         untouched = site_packages / "unrelated.dist-info/RECORD"
         untouched.parent.mkdir()
-        untouched.write_bytes(b"unrelated.dist-info/RECORD,,\n")
+        untouched.write_bytes(b'"unrelated.dist-info/RECORD",,\r\n')
 
         normalize_env.normalize(root, install, site_packages)
         files = (plain, wrapped, native, sysconfig, record, untouched)
@@ -79,7 +79,7 @@ def test_generated_inputs_match_across_repository_paths(tmp_path: Path) -> None:
         + f",{len(data)}\n".encode()
         + b"example.dist-info/RECORD,,\n"
     )
-    assert outputs[0][5] == b"unrelated.dist-info/RECORD,,\n"
+    assert outputs[0][5] == b'"unrelated.dist-info/RECORD",,\r\n'
 
 
 @pytest.mark.parametrize("name", ["venv/bin/native", "python/cpython/lib/extension.so"])
@@ -137,3 +137,73 @@ def test_normalizes_only_the_patched_dylib(
             check=True,
         ),
     ]
+
+
+def test_binary_with_a_python_shebang_is_untouched(tmp_path: Path) -> None:
+    binary = tmp_path / "binary"
+    data = b"#!" + os.fsencode(tmp_path) + b"/python\n\x00"
+    binary.write_bytes(data)
+    assert normalize_env.normalize_scripts(tmp_path) == {}
+    assert binary.read_bytes() == data
+
+
+def test_checks_files_under_linked_directories(tmp_path: Path) -> None:
+    install = tmp_path / "install"
+    install.mkdir()
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    (lib / "extension.so").write_bytes(os.fsencode(tmp_path))
+    (install / "linked").symlink_to(lib, target_is_directory=True)
+    with pytest.raises(ValueError, match=r"^install/linked/extension\.so contains"):
+        normalize_env.check_paths(tmp_path, tmp_path, install)
+
+
+def test_record_preserves_embedded_line_endings(tmp_path: Path) -> None:
+    record = tmp_path / "example.dist-info/RECORD"
+    record.parent.mkdir()
+    record.write_bytes(b'"a\r\nb",,\nlauncher,,\n')
+    normalize_env.update_records(tmp_path, {"launcher": ("sha256=abc", "3")})
+    assert record.read_text(encoding="utf-8", newline="") == (
+        '"a\r\nb",,\nlauncher,sha256=abc,3\n'
+    )
+
+
+def test_record_uses_explicit_utf8(tmp_path: Path, mocker: MockerFixture) -> None:
+    # A default encoding can mask a missing argument on UTF-8 hosts.
+    record = tmp_path / "example.dist-info/RECORD"
+    record.parent.mkdir()
+    record.write_bytes(b"launcher,,\n")
+    opened = mocker.spy(type(record), "open")
+    written = mocker.spy(type(record), "write_text")
+
+    normalize_env.update_records(tmp_path, {"launcher": ("sha256=abc", "3")})
+
+    assert opened.call_args_list[0].kwargs["encoding"].lower() == "utf-8"
+    assert written.call_args_list[0].kwargs["encoding"].lower() == "utf-8"
+
+
+def test_record_updates_all_matching_rows_in_order(tmp_path: Path) -> None:
+    record = tmp_path / "example.dist-info/RECORD"
+    record.parent.mkdir()
+    record.write_bytes(b"first,old,1\nother,keep,2\nlast,,\n")
+
+    normalize_env.update_records(
+        tmp_path, {"last": ("sha256=xyz", "4"), "first": ("sha256=abc", "3")}
+    )
+
+    assert (
+        record.read_bytes() == b"first,sha256=abc,3\nother,keep,2\nlast,sha256=xyz,4\n"
+    )
+
+
+def test_unmatched_record_is_never_written(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    record = tmp_path / "example.dist-info/RECORD"
+    record.parent.mkdir()
+    record.write_bytes(b"other,keep,2\n")
+    written = mocker.spy(type(record), "write_text")
+
+    normalize_env.update_records(tmp_path, {"launcher": ("sha256=abc", "3")})
+
+    written.assert_not_called()

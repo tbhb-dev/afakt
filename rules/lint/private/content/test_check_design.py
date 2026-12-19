@@ -101,11 +101,6 @@ def test_unreadable(tmp_path: Path) -> None:
         ("updated", "20261111", "updated must use"),
         ("decisions_open", -1, "nonnegative integer"),
         ("decisions_open", True, "nonnegative integer"),
-        ("reviewers", 0, "reviewers must be a positive integer"),
-        ("reviewers", -1, "reviewers must be a positive integer"),
-        ("reviewers", True, "reviewers must be a positive integer"),
-        ("reviewers", "2", "reviewers must be a positive integer"),
-        ("reviewers", None, "reviewers must be a positive integer"),
     ],
 )
 def test_metadata(design: Path, key: str, value: object, message: str) -> None:
@@ -114,6 +109,16 @@ def test_metadata(design: Path, key: str, value: object, message: str) -> None:
     assert any(
         message in error for error in checker.metadata(design / "README.md", data)
     )
+
+
+@pytest.mark.parametrize("value", [0, -1, True, "2", None])
+def test_invalid_reviewers(design: Path, value: object) -> None:
+    path = design / "README.md"
+    _, data, _ = checker.read(path)
+    data["reviewers"] = value
+    assert checker.metadata(path, data) == [
+        checker.problem(path, 1, "reviewers must be a positive integer")
+    ]
 
 
 @pytest.mark.parametrize("status", ["draft", "decided", "superseded"])

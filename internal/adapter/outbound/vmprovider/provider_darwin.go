@@ -30,21 +30,12 @@ const (
 	workDisk    = "work"
 	baseDisk    = "base"
 	doneFrame   = "done"
-	privateFile = 0o600
-	privateDir  = 0o700
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
 )
 
 var _ error = syscall.Errno(0)
-
-type boot struct {
-	Managed bool
-	Assets  string
-	Spec    workload.WorkloadSpec
-	NAT     bool
-}
 
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
@@ -160,6 +151,12 @@ func liveSupervisor(dir string) (bool, error) {
 		return true, nil
 	}
 
+	if err != nil {
+		return false, errors.Join(err)
+	}
+
+	// The owner lock proves no running guest still uses this base.
+	err = os.RemoveAll(filepath.Join(dir, bootDir))
 	if err != nil {
 		return false, errors.Join(err)
 	}
@@ -318,24 +315,52 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 			return err
 		}
 
-		go func(lock *os.File) {
-			if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil && handle.owner.Generation == 0 {
-				_ = os.RemoveAll(dir)
-			}
-
-			close(handle.done)
-
-			_ = lock.Close()
-		}(lock)
+		go handle.monitor(dir, lock)
 		// Keep the monitor descriptor alive after Launch.
 		lock = nil
 	case err != nil:
 		return errors.Join(err)
 	default:
-		return p.spawn(ctx, handle, lock, data)
+		err = p.spawn(ctx, handle, lock, data)
+		if err != nil {
+			return err
+		}
+		// The waiter shares the inherited lock until it removes boot assets.
+		lock = nil
 	}
 
 	return nil
+}
+
+// release removes the boot assets, and the whole directory for generation zero.
+func (handle *guest) release(dir string) {
+	if handle.owner.Generation != 0 {
+		dir = filepath.Join(dir, bootDir)
+	}
+
+	_ = os.RemoveAll(dir)
+}
+
+// monitor waits for the adopted supervisor to drop its owner lock.
+func (handle *guest) monitor(dir string, lock *os.File) {
+	if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil {
+		handle.release(dir)
+	}
+
+	close(handle.done)
+
+	_ = lock.Close()
+}
+
+// reap waits for the spawned supervisor and removes its boot assets.
+func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
+	_ = cmd.Wait()
+
+	handle.release(dir)
+
+	_ = lock.Close()
+
+	close(handle.done)
 }
 
 func (handle *guest) adopt(dir string, spec []byte) error {
@@ -373,6 +398,11 @@ func (handle *guest) adopt(dir string, spec []byte) error {
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data []byte) error {
 	dir := handle.dir
 
+	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	if err != nil {
+		return errors.Join(err)
+	}
+
 	_, statErr := os.Stat(filepath.Join(dir, "managed"))
 	if !errors.Is(statErr, os.ErrNotExist) {
 		return workload.ErrStopped
@@ -382,7 +412,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 
-	err := os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
+	err = os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -416,15 +446,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 	}
 
 	handle.child = cmd.Process
-	go func() {
-		_ = cmd.Wait()
-
-		if handle.owner.Generation == 0 {
-			_ = os.RemoveAll(dir)
-		}
-
-		close(handle.done)
-	}()
+	go handle.reap(cmd, dir, lock)
 
 	return nil
 }

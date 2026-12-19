@@ -6,15 +6,12 @@ name: Publish workload bases
 on:
   push:
     branches: [main]
-    paths:
-      - images/base-alpine/**
-      - images/base-ubuntu/**
 
 permissions: {}
 
 jobs:
   publish:
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -22,7 +19,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [base-alpine, base-ubuntu]
+        include:
+          - image: base-alpine
+            runner: ubuntu-26.04
+          - image: base-ubuntu
+            runner: ubuntu-26.04
+          - image: vm-base-amd64
+            runner: ubuntu-26.04
+          - image: vm-base-arm64
+            runner: ubuntu-24.04-arm
     concurrency:
       group: publish-${{ matrix.image }}
     env:
@@ -34,21 +39,35 @@ jobs:
           persist-credentials: false
       - id: select
         env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if git diff --quiet "$BEFORE" HEAD -- "images/$IMAGE"; then
-            exit 0
-          else
-            test "$?" = 1
-          fi
-          .github/release/version.sh >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+        run: .github/release/select-image.sh >> "$GITHUB_OUTPUT"
       - if: steps.select.outputs.image
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - if: steps.select.outputs.image && startsWith(matrix.image, 'vm-base-')
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
+        with:
+          version: 1.5.0
+      - if: steps.select.outputs.image
+        run: |
+          if [[ $IMAGE == vm-base-* ]]; then
+            bazel build "//images/vm-base:${IMAGE##*-}"
+          else
+            bazel build "//images/$IMAGE:push"
+          fi
       - if: steps.select.outputs.image
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.select.outputs.image }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          bazel run "//images/$IMAGE:push" -- --tag "$VERSION" --tag latest
+          if [[ $IMAGE == vm-base-* ]]; then
+            arch=${IMAGE##*-}
+            (
+              cd .bazel-bin/images/vm-base
+              oras push "ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION,latest" \
+                "$arch.tar:application/vnd.afakt.vm.v1.tar"
+            )
+          else
+            bazel run "//images/$IMAGE:push" -- --tag "$VERSION" --tag latest
+          fi
           python3 .github/release/prune_bases.py "$IMAGE"

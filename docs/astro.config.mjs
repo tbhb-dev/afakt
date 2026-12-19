@@ -3,6 +3,7 @@
 
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
+import breadcrumbs from "@afakt/starlight-breadcrumbs"
 import frontmatter from "@afakt/starlight-frontmatter"
 import diagrams from "@afakt/starlight-d2"
 import lightbox from "@afakt/starlight-lightbox"
@@ -31,7 +32,16 @@ export default {
         items: [
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "contributing/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: [{ autogenerate: { directory: "contributing/standards", collapsed: true } }] },
-          { label: "Design", collapsed: true, items: [{ autogenerate: { directory: "contributing/design", collapsed: true } }] },
+          {
+            label: "Design",
+            collapsed: true,
+            items: [
+              { label: "Design language", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/design-language" } }] },
+              { label: "Content engineering", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/content-engineering", collapsed: true } }] },
+              { label: "Data visualization", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/data-visualization", collapsed: true } }] },
+              { label: "Components", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/components", collapsed: true } }] },
+            ],
+          },
         ],
       },
       {
@@ -41,6 +51,6 @@ export default {
       },
     ],
     routeMiddleware: "./src/design-tabs.ts",
-    plugins: [frontmatter, links(parse), diagrams, theme, lightbox],
+    plugins: [frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs],
   })],
 }
