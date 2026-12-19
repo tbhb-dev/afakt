@@ -509,6 +509,16 @@ def test_main_advisory_warns_on_problems(capsys: pytest.CaptureFixture[str]) -> 
     assert capsys.readouterr().err == ""
 
 
+def test_main_advisory_counts_multiple_problems(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tree(tmp_path, {"README.md": "[one](one.md)\n[two](two.md)\n"})
+    assert checker.main([str(tmp_path), "--advisory"]) == 0
+    assert capsys.readouterr().err == (
+        "check_markdown_links: warning: 2 problems found; advisory, not failing\n"
+    )
+
+
 def test_main_advisory_still_fails_when_the_check_cannot_run(
     tmp_path: Path,
 ) -> None:
