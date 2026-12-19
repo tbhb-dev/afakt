@@ -61,4 +61,5 @@ go_test(
     name = "vmprovider_test",
     srcs = ["images_test.go"],
     embed = [":vmprovider"],
+    visibility = ["//:__pkg__"],
 )
