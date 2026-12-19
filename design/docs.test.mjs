@@ -134,10 +134,9 @@ test('docs-site pattern pages follow the pattern layout', () => {
     const headings = [...source.matchAll(/^## (.+)$/gm)].map(match => match[1])
     const layout = ['Problem', 'Rules', 'Examples', 'Components used'].filter(name => name !== 'Examples' || headings.includes(name))
     assert.deepEqual(headings, layout, file)
-    if (headings.includes('Examples')) {
-      const examples = source.split('## Examples\n')[1].split('\n## ')[0]
-      assert.equal(examples.match(/^<Example /gm)?.length, 1, `${file} has one lead Example`)
-    }
+    const examples = source.match(/^<Example /gm)?.length ?? 0
+    assert.equal(examples, headings.includes('Examples') ? 1 : 0, `${file} has one lead Example, under Examples`)
+    if (examples) assert.match(source.split('## Examples\n')[1].split('\n## ')[0], /^<Example /m, file)
   }
 })
 
