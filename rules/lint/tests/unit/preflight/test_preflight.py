@@ -1635,3 +1635,14 @@ def test_affected_tests_retry_clones_over_the_stale_checkout(
     clones = [command for command in commands if command[:2] == ("git", "clone")]
     assert len(clones) == 2
     assert len(selects) == 2
+
+
+def test_rules_workspace_runs_both_pyrefly_checks(workspace: Path) -> None:
+    tools = workspace / "rules/tools"
+    tools.mkdir(parents=True)
+    (tools / "BUILD.bazel").touch()
+    assert preflight.fixed_command("pyrefly-cli") == (
+        *preflight.BAZEL_TEST,
+        "@afakt_rules//tools:pyrefly_test",
+        "@afakt_rules_python//private:pyrefly_test",
+    )

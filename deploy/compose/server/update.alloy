@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+loki.source.journal "afakt_update" {
+    matches    = "_SYSTEMD_UNIT=afakt-update.service"
+    labels     = { job = "afakt-update", host = constants.hostname }
+    forward_to = [loki.write.default.receiver]
+}
