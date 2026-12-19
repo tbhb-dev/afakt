@@ -4,14 +4,6 @@
 
 set -euo pipefail
 
-# Bazel analyzes nogo when building Gazelle. Prepare the runner before
-# go mod vendor removes the analyzers' BUILD files.
-# Renovate may already have run go mod vendor before this script.
-git restore --source=HEAD --worktree -- vendor
-runner=$(mktemp "${TMPDIR:-/tmp}/gazelle-vendor.XXXXXXXX")
-trap 'rm -f "$runner"' EXIT
-"${1:-bazel}" run --script_path="$runner" //:gazelle_vendor
-
 go mod vendor
 
 # The driver gets x/tools from the rules module, while Go vendors the root pin.
@@ -35,4 +27,8 @@ for dir in vendor/fillmore-labs.com/errortype vendor/go.temporal.io/sdk/contrib/
   echo "# gazelle:resolve_regexp go ^golang[.]org/x/tools/(.*)$ @org_golang_x_tools//\$1:go_default_library" >"$dir/BUILD.bazel"
 done
 
-"$runner"
+# Renovate removes the BUILD files needed to analyze the root //:nogo.
+# Build Gazelle in the independent Go rules workspace and target the root.
+root=$PWD
+cd rules/go
+"${1:-bazel}" run @gazelle//cmd/gazelle -- -repo_root="$root" -external=vendored "$root/vendor"

@@ -457,14 +457,6 @@ aspect_gazelle(
 )
 
 gazelle(
-    name = "gazelle_vendor",
-    extra_args = [
-        "-external=vendored",
-        "vendor",
-    ],
-)
-
-gazelle(
     name = "gazelle_go",
     extra_args = [
         "-external=vendored",

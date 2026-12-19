@@ -9,15 +9,17 @@ From the repository root, update the dependency with `go get` and run
 `go mod tidy`. If the update changes `golang.org/x/tools`, update it in
 `rules/go/go.mod` too and run `go mod tidy` in `rules/go`.
 
-Run `bash third_party/vendor.sh bazelisk` from the root. The script restores
-the committed `vendor/` tree so Bazel can build Gazelle even after Renovate
-has run `go mod vendor`. It then runs `go mod vendor` again and generates
-BUILD files with Gazelle. The script replaces local changes under `vendor/`.
+Run `bash third_party/vendor.sh bazelisk` from the root. The script runs
+`go mod vendor` and replaces local changes under `vendor/`. It builds Gazelle
+in the separate `rules/go` workspace so it can regenerate BUILD files even
+after Renovate removes them. The root workspace needs those files to build
+the `nogo` analyzers.
 
 The tools build tag in `analyzers.go` keeps the three `nogo` plugins in
 the root module when Go tidies and vendors it. The plugins use the same
 `x/tools` packages as the Bazel analyzer driver so Go sees identical types.
-The script checks that the vendored version matches the rules module.
+Bazel fetches that API as `@org_golang_x_tools` from the rules module.
+CI runs the script to check that its version matches `vendor/modules.txt`.
 
 Run `bazelisk run //:gazelle_go` to update first-party BUILD files.
 Review the module files and generated changes, including new files under
