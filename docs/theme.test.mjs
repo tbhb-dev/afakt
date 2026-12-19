@@ -69,6 +69,16 @@ try {
     assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
     assert.ok(await search.isVisible(), `Search button is visible at ${width}px`)
     assert.equal(await page.locator(".sidebar-content site-search").count(), 0, `No search in the sidebar at ${width}px`)
+    if (width >= 800) {
+      // The shortcut chip sits the same distance from the top, bottom, and end of the box.
+      const insets = await search.evaluate(button => {
+        const box = button.getBoundingClientRect()
+        const chip = button.querySelector("kbd").getBoundingClientRect()
+        const border = parseFloat(getComputedStyle(button).borderTopWidth)
+        return [chip.top - box.top, box.bottom - chip.bottom, box.right - chip.right].map(n => Math.round(n - border))
+      })
+      assert.deepEqual(insets, Array(3).fill(insets[0]), `Search shortcut insets at ${width}px: ${insets}`)
+    }
 
     const dialog = page.locator("header site-search dialog")
     for (const shortcut of ["Control+k", "Meta+k"]) {
