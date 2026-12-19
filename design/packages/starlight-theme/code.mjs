@@ -18,6 +18,10 @@ export default {
     codeBackground: block,
     codeFontFamily: "var(--sl-font-mono)",
     codeFontSize: "var(--sl-text-code)",
+    // Panel corners, as on the example frames, and flat surfaces without shadows.
+    // Expressive Code draws the border at this radius plus the border width.
+    borderWidth: "var(--afakt-stroke-rule-width)",
+    borderRadius: "calc(var(--afakt-shape-panel-corner) - var(--afakt-stroke-rule-width))",
     borderColor: border,
     gutterBorderColor: border,
     gutterForeground: ink,
@@ -26,7 +30,7 @@ export default {
     scrollbarThumbColor: border,
     scrollbarThumbHoverColor: ink,
     frames: {
-      shadowColor: border,
+      frameBoxShadowCssValue: "none",
       editorBackground: block,
       editorTabBarBackground: frame,
       editorTabBarBorderColor: border,
