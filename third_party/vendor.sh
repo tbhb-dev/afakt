@@ -34,4 +34,5 @@ done
 # Build Gazelle in the independent Go rules workspace and target the root.
 root=$PWD
 cd rules/go
-"${1:-bazel}" run @gazelle//cmd/gazelle -- -repo_root="$root" -external=vendored "$root/vendor"
+# CI shares an output base. A link to its execroot cycles back into the root rules/ watch.
+"${1:-bazel}" run --symlink_prefix=/ @gazelle//cmd/gazelle -- -repo_root="$root" -external=vendored "$root/vendor"
