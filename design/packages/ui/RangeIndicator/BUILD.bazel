@@ -10,6 +10,7 @@ design_project(
     srcs = [
         "QueueAgeInRange.example.tsx",
         "RangeIndicator.tsx",
+        "RunnerSlotsAgainstTarget.example.tsx",
         "index.ts",
     ],
     declaration = True,

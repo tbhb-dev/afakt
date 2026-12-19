@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "Timeline",
     srcs = [
+        "ReviewHistory.example.tsx",
         "Timeline.tsx",
         "index.ts",
     ],
