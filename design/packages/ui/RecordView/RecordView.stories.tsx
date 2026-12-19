@@ -2,7 +2,7 @@ import React from 'react'
 import { SbC09PatternsRun as run } from '@afakt/fixtures'
 import { RecordView } from './RecordView'
 
-export default { tags: ['draft'], title: 'Components/Record view', component: RecordView }
+export default { tags: ['experimental'], title: 'Components/Record view', component: RecordView }
 
 const props = { record: run, label: 'Run', fields: Object.keys(run.values) }
 

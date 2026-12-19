@@ -5,7 +5,7 @@ import { SbC01VizLibsBusy as busy } from '@afakt/fixtures'
 import { Branch, Merge, Retry, ConnectorSegment, type ConnectorState } from './primitives'
 import { Chart } from '../Charts/Charts'
 
-export default { tags: ['draft'], title: 'Components/Line overview' }
+export default { tags: ['experimental'], title: 'Components/Line overview' }
 
 export const DesignLanguage = () => (
   <Chart title="Read a workflow route" finding="Follow the heavy connector to the current stop. Select a stop to inspect its queue.">

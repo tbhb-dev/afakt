@@ -45,7 +45,7 @@ const mode: Decorator = (Story, { globals }) => {
 }
 
 export default {
-  // Agents read the component manifest, so a component joins it only at review or available (see docs.test.mjs).
+  // Agents read the component manifest, so a component joins it only at preview or stable (see docs.test.mjs).
   tags: ['!manifest'],
   globalTypes: {
     mode: { toolbar: { title: 'Mode', icon: 'paintbrush', items: ['light', 'dark'], dynamicTitle: true } },

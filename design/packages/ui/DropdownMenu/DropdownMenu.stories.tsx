@@ -4,7 +4,7 @@ import { DropdownMenu } from './DropdownMenu'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Dropdown menu',
   component: DropdownMenu,
   parameters: {

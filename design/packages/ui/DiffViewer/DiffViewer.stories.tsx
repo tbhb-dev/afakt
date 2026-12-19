@@ -6,7 +6,7 @@ import { SbC36DiffViewerComponentReconnect as reconnect, SbC36DiffViewerComponen
 import { DiffViewer } from './DiffViewer'
 
 const meta: Meta<typeof DiffViewer> = {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Diff viewer',
   component: DiffViewer,
   parameters: { layout: 'fullscreen' },

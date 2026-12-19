@@ -1819,7 +1819,7 @@
       }
     },
     {
-      "name": "component reference in review",
+      "name": "component reference in preview",
       "frontmatter": {
         "type": "Component Reference",
         "title": "T",
@@ -1827,7 +1827,7 @@
         "tags": [
           "a-b"
         ],
-        "status": "review"
+        "status": "preview"
       }
     }
   ],
@@ -8488,7 +8488,7 @@
       ]
     },
     {
-      "name": "component reference with a document status",
+      "name": "component reference with a retired status",
       "frontmatter": {
         "type": "Component Reference",
         "title": "T",
@@ -8496,10 +8496,10 @@
         "tags": [
           "a-b"
         ],
-        "status": "stable"
+        "status": "available"
       },
       "errors": [
-        "$.status: 'stable' is not one of ['draft', 'review', 'available', 'deprecated']"
+        "$.status: 'available' is not one of ['draft', 'experimental', 'preview', 'stable', 'deprecated']"
       ]
     }
   ]

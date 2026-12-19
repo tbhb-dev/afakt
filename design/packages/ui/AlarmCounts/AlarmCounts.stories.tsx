@@ -1,7 +1,7 @@
 import React from 'react'
 import { AlarmCounts } from './AlarmCounts'
 
-export default { tags: ['draft'], title: 'Components/Alarm counts', component: AlarmCounts }
+export default { tags: ['experimental'], title: 'Components/Alarm counts', component: AlarmCounts }
 
 export const ByArea = () => (
   <AlarmCounts alarms={[

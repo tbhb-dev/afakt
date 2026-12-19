@@ -4,7 +4,7 @@ import React from 'react'
 import { Tabs } from './Tabs'
 
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Tabs',
   component: Tabs,
   parameters: {

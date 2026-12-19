@@ -3,7 +3,7 @@ import { activate } from '@afakt/fixtures'
 import React from 'react'
 import { Sidebar } from './Sidebar'
 
-export default { tags: ['draft'], title: 'Components/Sidebar', component: Sidebar }
+export default { tags: ['experimental'], title: 'Components/Sidebar', component: Sidebar }
 export const Default = () => (
   <div className="designed">
     <Sidebar />

@@ -5,7 +5,7 @@ import { SbC40LogViewerAnsi as ansi, SbC40LogViewerBuild as build, SbC40LogViewe
 import { LogViewer } from './LogViewer'
 
 const meta: Meta<typeof LogViewer> = {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Log viewer',
   component: LogViewer,
   parameters: { layout: 'fullscreen' },

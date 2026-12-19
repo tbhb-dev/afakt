@@ -4,7 +4,7 @@ import React from 'react'
 import { DataTable } from './DataTable'
 import { Time } from '../Time/Time'
 
-export default { tags: ['draft'], title: 'Components/Records/Data table', id: 'components-data-table', component: DataTable }
+export default { tags: ['experimental'], title: 'Components/Records/Data table', id: 'components-data-table', component: DataTable }
 
 const deadlines = [TimesSample.firstDue, TimesSample.secondDue, TimesSample.due, TimesSample.fourthDue]
 const issues = (records: typeof FixturesIssues) => records.map((issue, index) => ({

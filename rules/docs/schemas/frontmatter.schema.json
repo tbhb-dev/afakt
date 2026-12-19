@@ -183,7 +183,7 @@
               "required": ["type"],
               "properties": { "type": { "const": "Component Reference" } }
             },
-            "then": { "properties": { "status": { "enum": ["draft", "review", "available", "deprecated"] } } },
+            "then": { "properties": { "status": { "enum": ["draft", "experimental", "preview", "stable", "deprecated"] } } },
             "else": {
               "if": { "properties": { "type": { "const": "Standard" } } },
               "else": { "properties": { "status": { "enum": ["draft", "stable", "deprecated"] } } }

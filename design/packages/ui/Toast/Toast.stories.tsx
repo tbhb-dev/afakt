@@ -3,7 +3,7 @@ import { Toast } from './Toast'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Toast',
   component: Toast,
   parameters: {

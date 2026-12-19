@@ -1,7 +1,7 @@
 import React from 'react'
 import { AccountControl } from './AccountControl'
 
-export default { tags: ['draft'], title: 'Components/Account control', component: AccountControl }
+export default { tags: ['experimental'], title: 'Components/Account control', component: AccountControl }
 
 export function SignedIn() {
   const [active, setActive] = React.useState(true)

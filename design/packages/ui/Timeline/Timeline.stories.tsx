@@ -1,7 +1,7 @@
 import React from 'react'
 import { Timeline } from './Timeline'
 
-export default { tags: ['draft'], title: 'Components/Timeline', component: Timeline }
+export default { tags: ['experimental'], title: 'Components/Timeline', component: Timeline }
 
 export const Activity = () => (
   <Timeline events={[

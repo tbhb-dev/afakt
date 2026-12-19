@@ -7,7 +7,7 @@ import ButtonLoading from './ButtonLoading.example'
 import ButtonPrimary from './ButtonPrimary.example'
 
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Button',
   component: Button,
   parameters: {

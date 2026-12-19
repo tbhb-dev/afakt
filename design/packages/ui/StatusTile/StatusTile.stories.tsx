@@ -1,7 +1,7 @@
 import React from 'react'
 import { StatusTile } from './StatusTile'
 
-export default { tags: ['draft'], title: 'Components/Status tile', component: StatusTile }
+export default { tags: ['experimental'], title: 'Components/Status tile', component: StatusTile }
 
 export const StatusWallTile = () => (
   <div>

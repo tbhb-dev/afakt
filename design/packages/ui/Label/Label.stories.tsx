@@ -3,7 +3,7 @@ import { Label } from './Label'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Label',
   component: Label,
   parameters: {

@@ -3,7 +3,7 @@ import { Collapsible } from './Collapsible'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Collapsible',
   component: Collapsible,
   parameters: {

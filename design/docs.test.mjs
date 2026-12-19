@@ -66,18 +66,21 @@ test('component and pattern sections follow their layouts', () => {
   }
 })
 
-const statuses = ['draft', 'review', 'available', 'deprecated']
+const statuses = ['draft', 'experimental', 'preview', 'stable', 'deprecated']
+const listed = ['preview', 'stable']
 const metaTags = source => (source.match(/^(?:export default|const meta\b[^=]*=) \{[\s\S]*?\btags: \[([^\]]*)\]/m)?.[1] ?? '')
   .split(',').map(tag => tag.trim().replace(/^'|'$/g, '')).filter(Boolean)
 
-test('each story file has one status, and only review and available join the manifest', () => {
+test('each story file has one status, and only preview and stable join the manifest', () => {
   const files = readdirSync('.', { recursive: true }).filter(file => /^(packages|docs)\/.*\.stories\.tsx$/.test(file))
   assert.ok(files.length)
   for (const file of files) {
     const tags = metaTags(read(file))
     const status = tags.filter(tag => statuses.includes(tag))
     assert.equal(status.length, 1, `${file} needs one status tag of ${statuses.join(', ')}`)
-    assert.equal(tags.includes('manifest'), ['review', 'available'].includes(status[0]), `${file}: manifest goes with review and available`)
+    assert.equal(tags.includes('manifest'), listed.includes(status[0]), `${file}: manifest goes with ${listed.join(' and ')}`)
+    const components = readdirSync(dirname(file)).filter(name => /(?<!\.stories|\.example|\.test)\.tsx$/.test(name))
+    if (!components.length) assert.equal(status[0], 'draft', `${file} has no component of its own, so it stays draft`)
   }
 })
 

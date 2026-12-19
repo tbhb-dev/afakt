@@ -4,7 +4,7 @@ import React from 'react'
 import { AppShell } from './AppShell'
 
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/App shell',
   component: AppShell,
   parameters: {

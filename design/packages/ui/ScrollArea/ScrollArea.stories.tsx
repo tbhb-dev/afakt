@@ -4,7 +4,7 @@ import { ScrollArea } from './ScrollArea'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
-  tags: ['draft'],
+  tags: ['experimental'],
   title: 'Components/Scroll area',
   component: ScrollArea,
   parameters: {
