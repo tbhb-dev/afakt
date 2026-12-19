@@ -22,7 +22,7 @@ Stable rule IDs (`typescript-boundaries-NNN`) let reviews, build briefs, and che
 
 This standard applies to any TypeScript or web project in this repository.
 It covers imports between modules of one project and between packages.
-The [TypeScript layout standard](typescript-layout.md) covers where files live, and the [web standard](web.md) covers browser concerns.
+The [TypeScript layout standard](layout.md) covers where files live, and the [web standard](../web.md) covers browser concerns.
 
 ## Rules
 
@@ -52,8 +52,8 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [TypeScript standard](typescript.md)
-- [TypeScript layout and build standard](typescript-layout.md)
-- [TypeScript testing standard](typescript-testing.md)
-- [Go boundaries standard](go-boundaries.md)
+- [Standard for writing standards](../standards.md)
+- [TypeScript standard](index.md)
+- [TypeScript layout and build standard](layout.md)
+- [TypeScript testing standard](testing.md)
+- [Go boundaries standard](../go/boundaries.md)

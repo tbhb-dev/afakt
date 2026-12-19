@@ -52,8 +52,8 @@ Otherwise this standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [TypeScript standard](typescript.md)
-- [Web standard](web.md)
-- [TypeScript boundaries standard](typescript-boundaries.md)
-- [TypeScript service standard](typescript-service.md)
+- [Standard for writing standards](../standards.md)
+- [TypeScript standard](index.md)
+- [Web standard](../web.md)
+- [TypeScript boundaries standard](boundaries.md)
+- [TypeScript service standard](service.md)

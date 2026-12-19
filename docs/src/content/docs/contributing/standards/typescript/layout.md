@@ -49,9 +49,9 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [TypeScript standard](typescript.md)
-- [Bazel standard](bazel.md)
-- [Dependencies standard](dependencies.md)
-- [Security standard](security.md)
-- [Naming standard](naming.md)
+- [Standard for writing standards](../standards.md)
+- [TypeScript standard](index.md)
+- [Bazel standard](../bazel.md)
+- [Dependencies standard](../dependencies.md)
+- [Security standard](../security.md)
+- [Naming standard](../naming.md)

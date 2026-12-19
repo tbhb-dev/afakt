@@ -57,5 +57,5 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Go standard](go.md)
+- [Go standard](go/index.md)
 - [Repository instructions](../../../../../../AGENTS.md)

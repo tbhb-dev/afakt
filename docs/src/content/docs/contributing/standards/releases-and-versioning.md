@@ -58,6 +58,6 @@ This standard has no exceptions.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Go standard](go.md)
-- [Go performance standard](go-performance.md)
+- [Go standard](go/index.md)
+- [Go performance standard](go/performance.md)
 - [Repository instructions](../../../../../../AGENTS.md)

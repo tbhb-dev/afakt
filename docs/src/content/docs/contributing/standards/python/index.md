@@ -3,6 +3,8 @@ type: Standard
 id: python
 practice: software-development
 title: Python standard
+sidebar:
+  label: Overview
 description: Pinned, typed, linted Python packages with mirrored tests and explicit subprocess calls.
 status: active
 owner: tools
@@ -28,7 +30,7 @@ Stable rule IDs (`python-NNN`) let reviews, build briefs, and checks cite the sa
 
 ## Scope
 
-The standards for [layout](python-layout.md), [testing](python-testing.md), [boundaries](python-boundaries.md), [command-line tools](python-cli.md), [observability](python-observability.md), [security](python-security.md), and [performance](python-performance.md) build on it. The [language choice standard](language-choice.md) decides when to use Python at all.
+The standards for [layout](layout.md), [testing](testing.md), [boundaries](boundaries.md), [command-line tools](cli.md), [observability](observability.md), [security](security.md), and [performance](performance.md) build on it. The [language choice standard](../language-choice.md) decides when to use Python at all.
 
 ## Rules
 
@@ -61,14 +63,14 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
-- [Go standard](go.md)
-- [Language choice standard](language-choice.md)
-- [Python layout standard](python-layout.md)
-- [Python testing standard](python-testing.md)
-- [Python boundaries standard](python-boundaries.md)
-- [Python command-line tool standard](python-cli.md)
-- [Python observability standard](python-observability.md)
-- [Python security standard](python-security.md)
-- [Python performance standard](python-performance.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Standard for writing standards](../standards.md)
+- [Go standard](../go/index.md)
+- [Language choice standard](../language-choice.md)
+- [Python layout standard](layout.md)
+- [Python testing standard](testing.md)
+- [Python boundaries standard](boundaries.md)
+- [Python command-line tool standard](cli.md)
+- [Python observability standard](observability.md)
+- [Python security standard](security.md)
+- [Python performance standard](performance.md)
+- [Repository instructions](../../../../../../../AGENTS.md)

@@ -22,7 +22,7 @@ type: Architecture Overview
 | Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target, so CI runs only `bazel test`. See the [Bazel standard](../standards/bazel.md). |
 | Temporal for all automation | Each stage of the factory is a Temporal workflow. Nothing runs on a timer or keeps state outside a workflow. |
 | Linux microVM guests | Agents run in Linux guests. On macOS the hypervisor is Virtualization.framework, so the guest image is built per architecture. |
-| Layered packages | `internal/domain`, `internal/app`, `internal/adapter` and `internal/bootstrap` keep their dependency direction, which `.go-arch-lint.yml` checks. See the [Go layout standard](../standards/go-layout.md). |
+| Layered packages | `internal/domain`, `internal/app`, `internal/adapter` and `internal/bootstrap` keep their dependency direction, which `.go-arch-lint.yml` checks. See the [Go layout standard](../standards/go/layout.md). |
 
 ## Organizational constraints
 

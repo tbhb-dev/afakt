@@ -16,7 +16,7 @@ generated:
 
 The standards are the rules a change to afakt follows. Each standard states its rules with a level, a reason and the check that enforces it, as the [standard for writing standards](standards.md) describes.
 
-- Languages: [Go](go.md), [Python](python.md), [TypeScript](typescript.md) and [shell](shell.md), each with standards for layout, boundaries, testing, security, performance and observability.
+- Languages: [Go](go/index.md), [Python](python/index.md), [TypeScript](typescript/index.md) and [shell](shell.md), each with standards for layout, boundaries, testing, security, performance and observability.
 - Repository: [Bazel](bazel.md), [required files](required-files.md), [dependencies](dependencies.md), [naming](naming.md), [commit identity](commit-identity.md) and [releases and versioning](releases-and-versioning.md).
 - Documents: [frontmatter](frontmatter.md), [content types](content-types.md), [Markdown links](markdown-links.md) and [decision records](decision-records.md).
 - Behavior: [configuration](configuration.md), [errors and exit codes](errors-and-exit-codes.md), [observability](observability.md), [security](security.md), [time](time.md) and the command-line experience for [people](ux-cli-human.md) and [agents](ux-cli-agent.md).
