@@ -1,0 +1,85 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Every token under a prefix, with its resolved light and dark values as text.
+// Values come from the token build, so the table can't drift from the CSS.
+import { dark, light } from "@afakt/tokens/values"
+import { luminance } from "@afakt/tokens/luminance"
+
+interface Props {
+  // Dotted token prefix, such as "color.surface" or "space".
+  prefix: string
+  // How to draw each value: a color swatch, a bar, a corner, or nothing.
+  preview?: "color" | "length" | "corner"
+  // Show each color's contrast with this background token.
+  contrast?: string
+}
+
+const { prefix, preview, contrast } = Astro.props
+const names = Object.keys(light).filter((name) => name.startsWith(prefix + "."))
+if (!names.length) throw new Error(`TokenTable: no tokens under ${prefix}`)
+
+const hex = /^#[\da-f]{6}$/i
+function ratio(fg: unknown, bg: unknown) {
+  if (typeof fg !== "string" || typeof bg !== "string" || !hex.test(fg) || !hex.test(bg)) return ""
+  const [a, b] = [luminance(fg), luminance(bg)].sort((x, y) => y - x)
+  return ((a + 0.05) / (b + 0.05)).toFixed(2) + ":1"
+}
+const text = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value))
+const modes = [
+  ["Light", light],
+  ["Dark", dark],
+] as const
+---
+<table class="afakt-token-table">
+  <thead>
+    <tr>
+      <th scope="col">Token</th>
+      {modes.map(([mode]) => <th scope="col">{mode}</th>)}
+      {contrast && modes.map(([mode]) => <th scope="col">{mode} on <code>{contrast}</code></th>)}
+    </tr>
+  </thead>
+  <tbody>
+    {names.map((name) => (
+      <tr>
+        <th scope="row"><code>{name}</code></th>
+        {modes.map(([, values]) => (
+          <td>
+            {preview === "color" && <span class="swatch" style={`background: ${text(values[name])}`} />}
+            {preview === "length" && <span class="bar" style={`inline-size: ${text(values[name])}`} />}
+            {preview === "corner" && <span class="corner" style={`border-start-start-radius: ${text(values[name])}`} />}
+            <code>{text(values[name])}</code>
+          </td>
+        ))}
+        {contrast && modes.map(([, values]) => <td>{ratio(values[name], values[contrast])}</td>)}
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+<style>
+  .swatch,
+  .bar,
+  .corner {
+    display: inline-block;
+    vertical-align: middle;
+    margin-inline-end: var(--afakt-space-8);
+    border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
+  }
+  .swatch {
+    inline-size: var(--afakt-size-24);
+    block-size: var(--afakt-size-24);
+  }
+  .bar {
+    block-size: var(--afakt-size-16);
+    background: var(--afakt-color-fg-muted);
+  }
+  .corner {
+    inline-size: var(--afakt-size-32);
+    block-size: var(--afakt-size-32);
+    border-inline-end: 0;
+    border-block-end: 0;
+    border-width: var(--afakt-stroke-emphasis-width);
+  }
+</style>

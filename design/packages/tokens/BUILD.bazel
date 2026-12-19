@@ -58,7 +58,10 @@ filegroup(
 npm_package(
     name = "pkg",
     srcs = [
+        "luminance.d.mts",
+        "luminance.mjs",
         "package.json",
+        "values.d.mts",
         "values.json",
         "values.mjs",
         ":editor_extension",  # keep

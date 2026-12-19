@@ -1,0 +1,25 @@
+---
+type: Reference
+title: Spacing
+description: Choose the density for the task.
+tags: [design-system, design-language]
+status: draft
+---
+
+import TokenTable from "../../../../../components/TokenTable.astro"
+
+Choose the density for the task. Start with compact for pointer tables, standard for forms and relaxed for touch. Keep every field available when density changes.
+
+<TokenTable prefix="density" />
+
+## Choose the progression
+
+The Carbon spacing scale uses rem values. At the default root, `space.4` separates an icon and label, `space.8` groups related controls and `space.16` separates regions. Use `space.2` for fine alignment. The larger steps extend to `space.160`.
+
+<TokenTable prefix="space" preview="length" />
+
+## Density and breakpoints
+
+Use the height, block padding, inline padding and gap from the same density. Compact, standard and relaxed heights resolve to 32, 40 and 48 pixels at the default root. For example, `button.height` uses `density.standard.height`, which refers to `size.40`.
+
+The small, medium, large, xlarge and max breakpoints start at 20, 42, 66, 82 and 99rem. Use `@media (--afakt-layout-breakpoint-medium)` with a custom media processor. The generator resolves each width because a media condition cannot read a CSS variable.

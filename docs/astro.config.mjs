@@ -31,7 +31,14 @@ export default {
         items: [
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "contributing/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: [{ autogenerate: { directory: "contributing/standards", collapsed: true } }] },
-          { label: "Design", collapsed: true, items: [{ autogenerate: { directory: "contributing/design", collapsed: true } }] },
+          {
+            label: "Design",
+            collapsed: true,
+            items: [
+              { label: "Design language", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/design-language" } }] },
+              { label: "Components", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/components", collapsed: true } }] },
+            ],
+          },
         ],
       },
       {
