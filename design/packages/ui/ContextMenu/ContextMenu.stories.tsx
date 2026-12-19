@@ -4,6 +4,7 @@ import { ContextMenu } from './ContextMenu'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Context menu',
   component: ContextMenu,
   parameters: {

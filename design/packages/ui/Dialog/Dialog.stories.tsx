@@ -5,6 +5,7 @@ import { Button } from '../Button/Button'
 import { Dialog } from './Dialog'
 
 export default {
+  tags: ['draft'],
   title: 'Components/Dialog',
   component: Dialog,
   parameters: {

@@ -7,6 +7,7 @@ import { SbC08PatternsCommands as commands } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
 import { Review } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Command palette',
   parameters: { layout: 'fullscreen' },
 }

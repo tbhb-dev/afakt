@@ -179,8 +179,15 @@
           },
           "then": { "properties": { "status": { "enum": ["not-started", "started", "blocked", "partial", "complete", "invalid"] } } },
           "else": {
-            "if": { "properties": { "type": { "const": "Standard" } } },
-            "else": { "properties": { "status": { "enum": ["draft", "stable", "deprecated"] } } }
+            "if": {
+              "required": ["type"],
+              "properties": { "type": { "const": "Component Reference" } }
+            },
+            "then": { "properties": { "status": { "enum": ["draft", "review", "available", "deprecated"] } } },
+            "else": {
+              "if": { "properties": { "type": { "const": "Standard" } } },
+              "else": { "properties": { "status": { "enum": ["draft", "stable", "deprecated"] } } }
+            }
           }
         }
       }

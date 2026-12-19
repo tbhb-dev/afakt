@@ -15,7 +15,7 @@ Use the [foundation palette](/contributing/design/design-language/color/). Keep 
 
 | Purpose | Treatment |
 |---|---|
-| Categorical | Use `color.fg.default` and `color.fg.muted` on `color.surface.level-1`. Pair solid circles and dashed squares with names. Split crowded traces into aligned panels. |
+| Categorical | Assign `color.chart.series.1` through `color.chart.series.5` in order on `color.surface.level-1`. Draw a comparison trace in `color.chart.series.context`. Give each series its own symbol or dash and its name, so color is never the only cue. Split more than five traces into aligned panels. |
 | Sequential | Order low to high by position or length. Use muted then text ink for two brightness steps with explicit values. For more steps use labeled bars. Avoid gradients. |
 | Focus and selection | Draw a solid two-pixel accent outline outside the control for focus. Draw the selection outline inside the edge. Label the selected item. Use the same symbols after selection. |
 | Attention | Keep Watch neutral and give Decision a cyan tint. Keep routine retries gray. |
@@ -31,4 +31,4 @@ Check [contrast](/contributing/design/design-language/accessibility/#contrast-ch
 
 ## Light and dark modes
 
-Use neutral values that contrast with the background, muted labels, and a labeled fault outline. Keep marks steady. Use the three alarm priorities and test each foreground against its own fill.
+Use series colors and neutral values that contrast with the background in each mode, muted labels, and a labeled fault outline. Keep marks steady. Use the three alarm priorities and test each foreground against its own fill.

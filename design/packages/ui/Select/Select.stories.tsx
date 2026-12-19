@@ -3,6 +3,7 @@ import { Select } from './Select'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Select',
   component: Select,
   parameters: {

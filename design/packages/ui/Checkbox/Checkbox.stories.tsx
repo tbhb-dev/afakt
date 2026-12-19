@@ -3,6 +3,7 @@ import { Checkbox } from './Checkbox'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Checkbox',
   component: Checkbox,
   parameters: {

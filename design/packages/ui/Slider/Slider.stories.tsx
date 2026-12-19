@@ -4,6 +4,7 @@ import { Slider } from './Slider'
 import { FixturesHistoryRun as historyRun, FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Slider',
   component: Slider,
   parameters: {

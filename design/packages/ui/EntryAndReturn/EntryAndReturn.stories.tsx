@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom'
 import { TermHelp } from '../TermHelp/TermHelp'
 import './EntryAndReturn.css'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Entry and return',
   parameters: { layout: 'fullscreen' },
 }

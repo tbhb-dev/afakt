@@ -6,6 +6,7 @@ import { Button } from '../Button/Button'
 import { StateChip } from '../StateChip/StateChip'
 import { SbC09PatternsRun as run, SbC09PatternsJobs as exampleJobs } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Patterns/Filtering',
   parameters: { layout: 'fullscreen' },
 }

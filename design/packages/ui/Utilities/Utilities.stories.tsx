@@ -5,6 +5,7 @@ import * as U from './Utilities'
 import { ToggleGroup } from '../ToggleGroup/ToggleGroup'
 import { FixturesIssues as issues, FixturesHistoryRun as historyRun, FixturesHosts as hosts } from '@afakt/fixtures'
 export default {
+  tags: ['draft'],
   title: 'Components/Utilities',
   parameters: {
     layout: 'centered',

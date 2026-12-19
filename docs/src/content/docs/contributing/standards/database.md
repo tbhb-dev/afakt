@@ -46,7 +46,7 @@ The [time standard](time.md) covers stored times in files and payloads, and the 
 | `database-015` | `must` | Store text as `text`, and enforce a length limit with a `check` constraint, not `varchar(n)` or `char(n)`. | `text` and `varchar` store data the same way, and changing a `check` constraint never rewrites the table. [Don't Do This](https://wiki.postgresql.org/wiki/Don't_Do_This) | Pull request review |
 | `database-016` | `must` | Store a document as `jsonb`, not `json`, and only when the code reads and writes it whole. | A value that a query filters or constrains needs a typed column. | Pull request review |
 | `database-017` | `must` | Add a `check` constraint that fixes each `jsonb` column's top-level JSON kind, such as `jsonb_typeof(payload) = 'object'`. | Readers of the column can rely on its top-level kind. | Pull request review |
-| `database-018` | `must` | Store an amount of money as `numeric` with an explicit scale, or as a `bigint` count of the smallest unit, and never as `money` or a floating-point type. | `money` depends on the locale setting and floating-point types round decimal amounts. [Don't Do This](https://wiki.postgresql.org/wiki/Don't_Do_This) | Pull request review |
+| `database-018` | `must` | Store money as a `bigint` count of millionths of a currency unit and end the column name with `_<currency>_micros`, as in `cost_estimate_usd_micros`. | `money` depends on the locale setting and floating-point types round decimal amounts. [Don't Do This](https://wiki.postgresql.org/wiki/Don't_Do_This) | Pull request review |
 | `database-019` | `must` | Declare each column `NOT NULL` unless null has a stated meaning, such as an `_at` column for an event that hasn't happened yet. | Code reads fewer cases, and a missing value fails at the insert instead of later. | Pull request review |
 | `database-020` | `must` | Declare a foreign key constraint on each column that holds another row's `id`. | The database refuses an orphan row, whatever code wrote it. | Pull request review |
 | `database-021` | `must` | Use `ON DELETE CASCADE` only when the child row can't exist without its parent, and otherwise leave the default `NO ACTION`. | A cascade deletes only rows that belong to the parent. The database refuses to delete a row that an independent row still references. [Constraints](https://www.postgresql.org/docs/17/ddl-constraints.html) | Pull request review |
@@ -85,7 +85,22 @@ The [time standard](time.md) covers stored times in files and payloads, and the 
 | `database-054` | `should` | Give each AGE graph a lowercase `snake_case` name. The schema and label tables that AGE creates for a graph fall outside `database-002` to `database-027`. | AGE names and shapes those tables itself, and a migration can't change them. | Pull request review |
 | `database-055` | `must` | Name each table for the resource each row represents. Match the noun in the API collection name, as in `agent_launches` for `/agent-launches`. Don't add `_records`, `_rows`, `_table`, `_data`, `_entries`, or `_items` just to say the table holds rows. | Every row is already a record. A generic suffix hides which resource the table holds. | Pull request review |
 | `database-056` | `should` | When a table belongs to another resource, prefix its name with that resource's singular name. For example, `agent_session_turns` belongs to `agent_sessions`. | The prefix tells a reader which resource owns the rows. | Pull request review |
-| `database-057` | `must` | If the rest of a numeric column's name leaves the unit unclear, end the name with the unit. Put the smallest named part last, as in `cost_estimate_usd_micros`, `size_bytes`, and `timeout_ms`. For money, see `database-018`. | A reader can tell whether a timeout counts seconds or milliseconds and which currency and scale a cost uses. | Pull request review |
+| `database-057` | `must` | If the rest of a numeric column's name leaves the unit unclear, end the name with an accepted suffix from the unit suffixes table below. Put the smallest named part last, as in `cost_estimate_usd_micros`, `size_bytes`, and `timeout_ms`. Never use a disallowed suffix from that table. For money storage, see `database-018`. | A reader can tell which unit, currency, and scale a column uses without guessing between seconds and milliseconds, bits and bytes, or ratios and percentages. | Pull request review |
+| `database-058` | `must` | Store a duration as `bigint`, never `interval`. | A Postgres `interval` can include months, which vary in length. An integer count in a fixed unit makes elapsed time unambiguous. | Pull request review |
+| `database-059` | `should` | Use `_ms` by default for duration columns, and use `_seconds` or `_days` only for coarse settings such as TTLs and retention. | A single default unit avoids unnecessary conversions between duration columns while keeping coarse settings readable. | Pull request review |
+
+### Unit suffixes
+
+Instants keep `_at` and `_until` (`database-005`).
+
+| Quantity | Accepted | Not accepted | Notes |
+| --- | --- | --- | --- |
+| Duration | `_ms`, `_seconds`, `_days` | `_s`, `_sec`, `_secs`, `_millis`, `_mins`, `_hrs` | Store as `bigint`, never `interval` (`database-058`). Use `_ms` by default for duration columns, and use `_seconds` or `_days` only for coarse settings such as TTLs and retention (`database-059`). |
+| Data size | `_bytes` | `_kb`, `_mb`, `_gb`, `_kib`, `_mib` | Bytes only. |
+| Rate | `_per_second`, as in `_bytes_per_second` | `_bps`, `_mbps` | `bps` can mean bits or bytes. |
+| Money | `_<currency>_micros`, as in `_usd_micros` | `_cents`, `_dollars`, `_microusd` | Matches `database-018`. |
+| Count | `_count`, or the noun counted (`_tokens`, `_vcpus`) | `_num`, `_qty`, `_cnt` | |
+| Fraction | `_ratio` (0 to 1) | `_pct`, `_percent` | |
 
 **Retired IDs (never reused):** none.
 

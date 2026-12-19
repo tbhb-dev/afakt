@@ -66,6 +66,64 @@ test('component and pattern sections follow their layouts', () => {
   }
 })
 
+const statuses = ['draft', 'review', 'available', 'deprecated']
+const metaTags = source => (source.match(/^(?:export default|const meta\b[^=]*=) \{[\s\S]*?\btags: \[([^\]]*)\]/m)?.[1] ?? '')
+  .split(',').map(tag => tag.trim().replace(/^'|'$/g, '')).filter(Boolean)
+
+test('each story file has one status, and only review and available join the manifest', () => {
+  const files = readdirSync('.', { recursive: true }).filter(file => /^(packages|docs)\/.*\.stories\.tsx$/.test(file))
+  assert.ok(files.length)
+  for (const file of files) {
+    const tags = metaTags(read(file))
+    const status = tags.filter(tag => statuses.includes(tag))
+    assert.equal(status.length, 1, `${file} needs one status tag of ${statuses.join(', ')}`)
+    assert.equal(tags.includes('manifest'), ['review', 'available'].includes(status[0]), `${file}: manifest goes with review and available`)
+  }
+})
+
+test('a docs-site component page has its component status', () => {
+  for (const file of readdirSync(site, { recursive: true }).filter(file => file.endsWith('/index.mdx'))) {
+    const folder = `${site}/${dirname(file)}`
+    const status = read(`${folder}/index.mdx`).match(/^status: (\S+)$/m)?.[1]
+    const components = new Set(readdirSync(folder).filter(page => page.endsWith('.mdx'))
+      .flatMap(page => [...read(`${folder}/${page}`).matchAll(/"@afakt\/ui\/(\w+)\//g)].map(match => match[1])))
+    assert.ok(components.size, `${folder} imports no component`)
+    for (const name of components) assert.deepEqual([status], metaTags(read(`packages/ui/${name}/${name}.stories.tsx`)).filter(tag => statuses.includes(tag)), `${folder} status matches ${name}`)
+  }
+})
+
+// The tabbed layout of component pages on the docs site.
+test('docs-site component pages follow the tabbed layout', () => {
+  const order = ['When to use', 'When not to use', 'Anatomy', 'States', 'Content', 'Phone', 'Related']
+  const required = ['When to use', 'Anatomy', 'States', 'Phone']
+  const h2 = source => [...source.matchAll(/^## (.+)$/gm)].map(match => match[1])
+  const sections = source => source.split(/^## /m).slice(1)
+  const folders = readdirSync(site, { recursive: true })
+    .filter(file => file.endsWith('/index.mdx'))
+    .map(file => `${site}/${dirname(file)}`)
+  assert.ok(folders.length, 'no component pages on the docs site')
+  for (const folder of folders) {
+    for (const tab of ['index', 'code', 'accessibility']) assert.ok(existsSync(`${folder}/${tab}.mdx`), `${folder} needs ${tab}.mdx`)
+
+    const guidelines = read(`${folder}/index.mdx`)
+    assert.match(guidelines, /^description: \S/m, `${folder}/index.mdx needs a description`)
+    assert.match(guidelines.split(/^## /m)[0], /^<Example /m, `${folder}/index.mdx needs an Example before its first heading`)
+    const headings = h2(guidelines)
+    assert.deepEqual(headings, order.filter(name => headings.includes(name)), `${folder}/index.mdx headings`)
+    for (const name of required) assert.ok(headings.includes(name), `${folder}/index.mdx needs ${name}`)
+
+    const code = read(`${folder}/code.mdx`)
+    const parts = sections(code)
+    assert.equal(parts.at(-1)?.split('\n')[0], 'Props', `${folder}/code.mdx ends with Props`)
+    for (const part of parts.slice(0, -1)) assert.match(part, /^<Example /m, `${folder}/code.mdx: ${part.split('\n')[0]} needs an Example`)
+    for (const [, name, body] of parts.at(-1).matchAll(/^### (\w+)\n([\s\S]*?)(?=^### |(?![\s\S]))/gm)) {
+      assert.match(body, new RegExp(`^<PropsTable source=\\{\\w+\\} of="${name}" />`, 'm'), `${folder}/code.mdx: ${name} needs its PropsTable`)
+    }
+
+    assert.ok(h2(read(`${folder}/accessibility.mdx`)).includes('Keyboard and speech'), `${folder}/accessibility.mdx needs Keyboard and speech`)
+  }
+})
+
 test('standard components have source, stories and a page in their section', () => {
   const sections = {
     'Actions': ['Link'],

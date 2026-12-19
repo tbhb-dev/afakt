@@ -4,6 +4,7 @@ import { Separator } from './Separator'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 
 export default {
+  tags: ['draft'],
   title: 'Components/Separator',
   component: Separator,
   parameters: {

@@ -1817,6 +1817,18 @@
         ],
         "status": "draft"
       }
+    },
+    {
+      "name": "component reference in review",
+      "frontmatter": {
+        "type": "Component Reference",
+        "title": "T",
+        "description": "D",
+        "tags": [
+          "a-b"
+        ],
+        "status": "review"
+      }
     }
   ],
   "invalid": [
@@ -8473,6 +8485,21 @@
       },
       "errors": [
         "$: False schema does not allow 2"
+      ]
+    },
+    {
+      "name": "component reference with a document status",
+      "frontmatter": {
+        "type": "Component Reference",
+        "title": "T",
+        "description": "D",
+        "tags": [
+          "a-b"
+        ],
+        "status": "stable"
+      },
+      "errors": [
+        "$.status: 'stable' is not one of ['draft', 'review', 'available', 'deprecated']"
       ]
     }
   ]

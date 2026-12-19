@@ -8,11 +8,13 @@ export default {
         'Introduction',
         'Components',
         'Patterns',
-        'Content',
         '*',
       ],
     },
   ],
+  // Readiness of a component, one per story file: draft, review, available or deprecated.
+  // Story roles: example renders a docs-site example; test-case is a variant for tests only.
+  tags: Object.fromEntries(['draft', 'review', 'available', 'deprecated', 'example', 'test-case'].map(tag => [tag, {}])),
   stories: [
     '../docs/**/*.mdx',
     '../{packages,docs}/**/*.stories.tsx',

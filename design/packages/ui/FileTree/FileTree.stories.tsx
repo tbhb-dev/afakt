@@ -5,7 +5,7 @@ import { SbC37FileTreeComponentChanges as changes, SbC37FileTreeComponentCompact
 import { Button } from '../Button/Button'
 import { FileTree, type FileTreeProps } from './FileTree'
 
-export default { title: 'Components/File tree', component: FileTree, parameters: { layout: 'fullscreen' } }
+export default { tags: ['draft'], title: 'Components/File tree', component: FileTree, parameters: { layout: 'fullscreen' } }
 
 function Example({ phone, sync, ...props }: FileTreeProps & { phone?: boolean, sync?: boolean }) {
   const [path, select] = useState(props.files[0]?.path)
