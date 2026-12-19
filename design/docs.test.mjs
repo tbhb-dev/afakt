@@ -127,6 +127,22 @@ test('docs-site component pages follow the tabbed layout', () => {
   }
 })
 
+// Pattern pages on the docs site keep the Storybook headings, with Examples optional.
+test('docs-site pattern pages follow the pattern layout', () => {
+  const folder = '../docs/src/content/docs/contributing/design/patterns'
+  const files = readdirSync(folder).filter(file => file.endsWith('.mdx') && file !== 'index.mdx')
+  assert.ok(files.length, 'no pattern pages on the docs site')
+  for (const file of files) {
+    const source = read(`${folder}/${file}`)
+    const headings = [...source.matchAll(/^## (.+)$/gm)].map(match => match[1])
+    const layout = ['Problem', 'Rules', 'Examples', 'Components used'].filter(name => name !== 'Examples' || headings.includes(name))
+    assert.deepEqual(headings, layout, file)
+    const examples = source.match(/^<Example /gm)?.length ?? 0
+    assert.equal(examples, headings.includes('Examples') ? 1 : 0, `${file} has one lead Example, under Examples`)
+    if (examples) assert.match(source.split('## Examples\n')[1].split('\n## ')[0], /^<Example /m, file)
+  }
+})
+
 test('standard components have source, stories and a page in their section', () => {
   const sections = {
     'Actions': ['Link'],

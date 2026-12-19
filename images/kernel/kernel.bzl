@@ -5,14 +5,21 @@
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
+# Each pack is NAME.config plus NAME.modules; its archive is named for the profile, the part before "-".
+_PACKS = {
+    "firecracker-amd64": ["docker", "kvm-amd64", "fuse"],
+    "hyperv-amd64": ["docker", "kvm-amd64", "fuse"],
+    "vz-arm64": ["docker", "fuse", "gpu-virtio"],
+}
+
 def guest_kernel(name):
     """Declare the kernel, its packs and an independent config test."""
-    configs = ["common.config", name + ".config"]
-    packs = ["docker", "fuse"]
-    if name != "hyperv-amd64":
-        configs.append("virtio.config")
-    if name == "vz-arm64":
-        packs.append("gpu-virtio")
+    packs = _PACKS[name]
+    configs = ["common.config"]
+    if name.endswith("-amd64"):
+        configs.append("amd64.config")
+    configs += [name + ".config"] + [p + ".config" for p in packs]
+    modules = [p + ".modules" for p in packs]
     args = [name] + ["$(location %s)" % f for f in configs]
     sh_test(
         name = name + "_config_test",
@@ -22,8 +29,8 @@ def guest_kernel(name):
     )
     native.genrule(
         name = name,
-        srcs = configs + ["build.sh", "config_test.sh", "non-production-test.pem", ":verified_source"],
-        outs = [name + "/kernel"] + [name + "/" + p + ".cpio.gz" for p in packs],
+        srcs = configs + modules + ["build.sh", "config_test.sh", "non-production-test.pem", ":verified_source"],
+        outs = [name + "/kernel"] + [name + "/" + p.split("-")[0] + ".cpio.gz" for p in packs],
         cmd = "bash $(location build.sh) $(RULEDIR)/%s $(location :verified_source) $(location non-production-test.pem) $(location config_test.sh) %s" % (name, " ".join(args)),
         tags = ["manual"],
         exec_compatible_with = ["@platforms//os:linux"],

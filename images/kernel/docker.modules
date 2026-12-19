@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+veth bridge br_netfilter nf_conntrack nf_nat nf_conntrack_netlink
+x_tables xt_tcpudp ipt_REJECT ip6t_REJECT
+nft_compat nft_ct nft_nat nft_chain_nat nft_masq nft_redir nft_reject_inet nft_numgen
+xt_addrtype xt_conntrack xt_comment xt_multiport xt_mark xt_statistic xt_physdev xt_ipvs xt_nat xt_MASQUERADE
+vxlan ip_vs ip_vs_rr ip_vs_wrr ip_vs_sh

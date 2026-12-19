@@ -9,6 +9,7 @@ design_project(
     name = "ApprovalRequest",
     srcs = [
         "ApprovalRequest.tsx",
+        "RetryRequest.example.tsx",
         "index.ts",
     ],
     declaration = True,
