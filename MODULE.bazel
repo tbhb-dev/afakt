@@ -171,18 +171,6 @@ use_repo(tools, "afakt_rules_cog", "afakt_rules_vale")
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
 http_file(
-    name = "linux_source",
-    sha256 = "0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae",
-    url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz",
-)
-
-http_file(
-    name = "linux_signature",
-    sha256 = "75906f82aab1d58dc393e9920891758102766c4769d1ecc68e38e1d820b0fd09",
-    url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.sign",
-)
-
-http_file(
     name = "vale_google",
     downloaded_file_path = "Google.zip",
     sha256 = "c1f61ae1c4cee3f2c2ffb2912fbbdff48a02c0e47e114dfd6435b15438171d97",

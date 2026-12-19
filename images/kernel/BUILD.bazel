@@ -6,21 +6,19 @@ load(":kernel.bzl", "guest_kernel")
 
 repo_files()
 
-# kernel.org/signature.html lists Greg Kroah-Hartman's release key
-# 647F28654894E3BD457199BE38DBBDC86092693E. The signature covers the tar.
 genrule(
     name = "verified_source",
     srcs = [
         "gregkh.gpg",
-        "@linux_signature//file",
-        "@linux_source//file",
+        "verify.sh",
     ],
     outs = ["linux.tar"],
-    cmd = """
-        xz -dc $(location @linux_source//file) > "$@"
-        gpgv --keyring "$$PWD/$(location gregkh.gpg)" $(location @linux_signature//file) "$@"
-    """,
-    tags = ["manual"],
+    cmd = "bash $(location verify.sh) $(location gregkh.gpg) $@",
+    exec_compatible_with = ["@platforms//os:linux"],
+    tags = [
+        "manual",
+        "requires-network",
+    ],
 )
 
 guest_kernel("firecracker-amd64")
