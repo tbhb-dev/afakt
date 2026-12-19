@@ -10,11 +10,14 @@ package(default_visibility = ["//:__pkg__"])
 
 repo_files()
 
+# The binary, test binary and layer blobs in the tar and index exceed
+# the bazel-r2-cache 64 MiB upload limit. Keep remote reads enabled.
 go_binary(
     name = "afakt",
     embed = [":afakt_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
     pure = "on",
+    tags = ["no-remote-cache-upload"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
@@ -27,6 +30,7 @@ go_test(
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
     pure = "on",
     rundir = ".",
+    tags = ["no-remote-cache-upload"],
     deps = [
         "//internal/bootstrap/cli",
         "//internal/bootstrap/server",
@@ -55,6 +59,7 @@ pkg_tar(
     empty_dirs = ["var/lib/afakt"],
     mode = "0700",
     owner = "65532.65532",
+    tags = ["no-remote-cache-upload"],
 )
 
 genrule(
@@ -87,4 +92,5 @@ oci_image_index(
         "@rules_go//go/toolchain:linux_amd64",
         "@rules_go//go/toolchain:linux_arm64",
     ],
+    tags = ["no-remote-cache-upload"],
 )
