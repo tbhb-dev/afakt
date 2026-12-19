@@ -1,0 +1,76 @@
+---
+type: Index
+title: Data visualization
+sidebar:
+  label: Overview
+description: Start with the value and its context.
+tags: [design-system, data-visualization]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import QueueAgeInRange from "@afakt/ui/RangeIndicator/QueueAgeInRange.example.tsx"
+import QueueAgeInRangeSource from "@afakt/ui/RangeIndicator/QueueAgeInRange.example.tsx?raw"
+
+Start with the [value and its context](#values-and-context). If the operator needs one exact answer, show a number with its reference, such as “0 active alarms · target 0”. Use a table to look up exact values across many items.
+
+Draw a chart when position, direction, duration, or a dependency changes the decision. A queue age of 42 minutes against a 60-minute limit tells how much time remains. A rising trace tells the operator to check whether work still leaves the queue.
+
+Give each chart a text or table alternative. Meet [Web Content Accessibility Guidelines (WCAG) 2.2 AA](/contributing/design/design-language/accessibility/). Keep the answer available without hover, color, or a pointing device.
+
+Choose a trend for product health or cost, a timeline for a cycle and a dependency view for linked decisions. Show the comparison in text when a chart appears in a message, article, or settings form.
+
+## Chart design
+
+| Question | Guide |
+|---|---|
+| What must the operator see? | [Chart anatomy](/contributing/design/data-visualization/chart-anatomy/) |
+| Can an operator compare the scales? | [Axes and labels](/contributing/design/data-visualization/axes-and-labels/) |
+| Which marks deserve color? | [Color palettes](/contributing/design/data-visualization/color-palettes/) |
+| Which series is which? | [Legends](/contributing/design/data-visualization/legends/) |
+| How close is the limit? | Ranges and targets{/* link: data-visualization-ranges-and-targets "Ranges and targets" */} |
+| Which way is the value moving? | Trends{/* link: data-visualization-trends "Trends" */} |
+| What happened at that time? | Alarm and event markers{/* link: data-visualization-alarm-and-event-markers "Alarm and event markers" */} |
+| How can someone inspect the evidence? | Interactivity{/* link: data-visualization-interactivity "Interactivity" */} |
+
+## Chart types
+
+Use Charts{/* link: components-charts "Charts" */} to pair the finding with a plot and a table.
+
+- Simple charts{/* link: data-visualization-simple-charts "Simple charts" */} compare values, trends, and distributions.
+- Timeline charts{/* link: data-visualization-timeline-charts "Timeline charts" */} show when work ran and where it waited.
+- Flow charts{/* link: data-visualization-flow-charts "Flow charts" */} show which handoff or dependency blocks progress. See Line overview{/* link: components-line-overview "Line overview" */} for workflow routes.
+
+## Values and context
+
+Show where a value sits against its target and how it got there. Use the [chart guide](#chart-design) to choose a display.
+
+<Example source={QueueAgeInRangeSource}>
+  <QueueAgeInRange client:visible />
+</Example>
+
+For product health, compare the same release across environments. On an Insights dashboard, pair each goal with progress and each cost with its period and account. Keep the comparison with a board card, message, or article excerpt. In administration, show usage beside the limit under edit.
+
+### Targets and ranges
+
+Pair each number with its unit and normal range, target, or limit. Say when the target is unset. Preserve the exact comparison on phones. See ranges and targets{/* link: data-visualization-ranges-and-targets "ranges and targets" */}.
+
+### Recent trend
+
+Show direction beside a changing value. Open the full trend from its miniature plot with the same time window and reference lines. Specify the window and distinguish missing history from a flat trend. See trends{/* link: data-visualization-trends "trends" */}.
+
+### Plot contrast
+
+State the comparison in words without the graphic. Check each mark against its immediate background under [plot strokes and crossings](/contributing/design/data-visualization/color-palettes/#plot-contrast).
+
+### Measure placement and coverage
+
+Show a measure when it helps someone decide where to look or what to do. Follow Data quality and freshness{/* link: patterns-data-quality-and-freshness "Data quality and freshness" */} for source time and coverage. For ratios show both counts. An empty denominator means unknown. Keep a measured zero distinct from missing evidence.
+
+See measure placements and coverage{/* link: patterns-dashboards#measure-placement-and-coverage "measure placements and coverage" */} for delivery and acceptance rules.
+
+### Application
+
+- **Tokens** Use [neutral text and surface roles](/contributing/design/design-language/tokens/) for routine readings.
+- **Accessibility · both modes · accessibility contract** Give each chart a text or table alternative with the same comparison.
+- See [chart guidance](/contributing/design/data-visualization/#chart-design) for context, position in range, recent trend, overview, and persistent numbers.

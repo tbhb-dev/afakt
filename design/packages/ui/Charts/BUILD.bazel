@@ -9,6 +9,9 @@ design_project(
     name = "Charts",
     srcs = [
         "Charts.tsx",
+        "OverdueByStep.example.tsx",
+        "QueueAgeEndLabels.example.tsx",
+        "QueueAgeTrend.example.tsx",
         "index.ts",
     ],
     assets = ["Charts.css"],

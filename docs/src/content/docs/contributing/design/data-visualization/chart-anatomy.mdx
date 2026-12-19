@@ -1,0 +1,32 @@
+---
+type: Reference
+title: Chart anatomy
+description: Give each chart a visible title with the measure and scope.
+tags: [design-system, data-visualization]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import OverdueByStep from "@afakt/ui/Charts/OverdueByStep.example.tsx"
+import OverdueByStepSource from "@afakt/ui/Charts/OverdueByStep.example.tsx?raw"
+
+Give each chart a visible title with the measure and scope. Use the same title as its accessible name. Put the human name before a technical identifier.
+
+<Example source={OverdueByStepSource}>
+  <OverdueByStep client:visible />
+</Example>
+
+## Reading order
+
+1. State the latest value, unit, comparison, and direction. Include source time and coverage{/* link: patterns-data-quality-and-freshness "source time and coverage" */}.
+2. Specify the window and time zone. Place window controls and the live or paused state beside them.
+3. Label the scale, reference marks, and current point. Keep events{/* link: data-visualization-alarm-and-event-markers "events" */} clear of the trace. Add a [legend](/contributing/design/data-visualization/legends/) only when direct labels overlap.
+4. Place the text alternative or a named table link beside the plot. Keep the evidence link with the result.
+
+## Read without the plot
+
+For one comparison, one sentence can give the full result. “Build queue at 14:00 +00:00 · 42 min, up 12 min in one hour · limit 60 min · all samples present.”
+
+For many points, give a short finding and a table with a caption, row and column headers, units, timestamps, values, references, gaps, and links. Match filters and selections. Keep the table available when the plot fails to draw. Hide duplicate graphics from screen readers while keeping controls accessible.
+
+Check the [accessibility rules](/contributing/design/design-language/accessibility/) at phone width and with enlarged text. Let labels wrap before shrinking the plot. Keep controls and the finding in view when a wide table scrolls.
