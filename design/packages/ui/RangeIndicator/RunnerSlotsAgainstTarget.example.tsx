@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A dashboard exception leads with the value against its target, plus the time it was observed.
+// A dashboard exception leads with the value against its target.
 import { RangeIndicator } from './RangeIndicator'
 
 export default function RunnerSlotsAgainstTarget() {
