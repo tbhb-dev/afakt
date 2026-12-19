@@ -58,6 +58,12 @@ def test_tier2_paths_needs_the_heading_and_rows(text: str) -> None:
         tier2_map.tier2_paths(text)
 
 
+def test_tier2_paths_stops_at_an_immediate_heading() -> None:
+    text = "## Tier 2 paths\n## Next\n| `other` | Outside the section. |"
+    with pytest.raises(ValueError, match="no rows"):
+        tier2_map.tier2_paths(text)
+
+
 def test_tier2_paths_rejects_an_empty_table() -> None:
     text = "## Tier 2 paths\n\n| Glob | Why |\n| --- | --- |\n\n## Next\n| `a` | b |\n"
     with pytest.raises(ValueError, match="no rows"):
@@ -105,4 +111,16 @@ def test_main_prints_the_map(
     mocker.patch.object(sys, "argv", [str(SCRIPT), str(agents)])
     monkeypatch.delitem(sys.modules, "repo.private.tier0_approval.tier2_map")
     runpy.run_path(str(SCRIPT), run_name="__main__")
+    assert capsys.readouterr().out == ".github/workflows/**\nrules/**\nAGENTS.md\n"
+
+
+def test_main_reads_the_requested_file_as_utf8(
+    mocker: MockerFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mocker.patch.object(sys, "argv", [str(SCRIPT), "nested/AGENTS.md"])
+    read = mocker.patch.object(Path, "read_text", autospec=True, return_value=SECTION)
+
+    tier2_map.main()
+
+    read.assert_called_once_with(Path("nested/AGENTS.md"), encoding="utf-8")
     assert capsys.readouterr().out == ".github/workflows/**\nrules/**\nAGENTS.md\n"
