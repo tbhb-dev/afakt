@@ -14,7 +14,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -109,7 +108,9 @@ func Serve() error {
 		return errors.Join(err)
 	}
 
-	err = plan.publish()
+	defer func() { _ = os.RemoveAll(bootDir) }()
+
+	err = plan.stageImages(context.Background(), imagesScript)
 	if err != nil {
 		return err
 	}
@@ -432,15 +433,4 @@ func (f *authority) apply(conn net.Conn, stop chan<- bool, opcode [1]byte, owner
 		default:
 		}
 	}
-}
-
-func (plan boot) publish() error {
-	if plan.Managed {
-		err := os.WriteFile("managed", nil, privateFile)
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
-	return errors.Join(os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile))
 }

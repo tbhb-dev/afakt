@@ -57,6 +57,8 @@ jobs:
         run: bazel run --config=ci //:gazelle.check
       - name: Test affected target selection
         run: bash .github/actions/affected-targets/select_test.sh
+      - name: Test workload image selection and verification
+        run: bash .github/release/images_test.sh
       - name: Select affected tests
         if: github.event_name == 'pull_request'
         id: affected

@@ -82,4 +82,5 @@ chmod 755 ram/init ram/guest
 (cd ram && find . >/entries && sort /entries >/sorted && cpio -o -H newc </sorted >/archive && gzip -1c /archive >/out/initrd)
 cd /out
 wc -c base kernel initrd
-sha256sum base kernel initrd >SHA256SUMS
+printf "%s\n" "$arch" >architecture
+sha256sum architecture base kernel initrd >SHA256SUMS
