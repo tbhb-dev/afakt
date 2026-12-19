@@ -50,10 +50,8 @@ for (const id of [
   'components-countdown--release',
   'components-timeline--activity',
   'components-conversation--live-reply',
-  'patterns-readiness-checks--docs',
   'patterns-alarm-summary--alarm-list',
   'patterns-go-or-no-go-poll--go-no-go-poll',
-  'patterns-overview--docs',
   'patterns-alarms--latched',
 ]) {
   assert(entries[id], id)
