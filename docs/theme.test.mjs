@@ -17,12 +17,36 @@ const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ colorScheme: "light" })
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
   const base = server.resolvedUrls.local[0]
   await page.goto(new URL("contributing/architecture/01-introduction-and-goals/", base).href)
+  // Sidebar groups start collapsed, except the ones that hold the current page.
+  const groups = await page.locator("#starlight__sidebar details").evaluateAll(all =>
+    all.map(d => ({ open: d.open, current: !!d.querySelector('[aria-current="page"]') })))
+  assert.ok(groups.length > 2, "Sidebar has groups")
+  assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 720 })
-    const search = page.locator("site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
+    // Search sits at the top of the sidebar, which narrow layouts show in the menu.
+    const menu = page.locator("button.sl-menu-button")
+    const narrow = await menu.isVisible()
+    if (narrow) await menu.click()
+    const search = page.locator(".sidebar-search site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
     assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
+    if (narrow) await menu.click()
+
+    const dialog = page.locator(".sidebar-search dialog")
+    for (const shortcut of ["Control+k", "Meta+k"]) {
+      await page.keyboard.press(shortcut)
+      assert.ok(await dialog.evaluate(node => node.open), `${shortcut} opens search at ${width}px`)
+      assert.ok(await dialog.isVisible(), `Search is visible at ${width}px`)
+      assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)), `Search holds focus at ${width}px`)
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "hidden" })
+      assert.ok(await dialog.evaluate(node => !node.open), `Escape closes search at ${width}px`)
+      await page.locator(".main-frame:not([inert])").waitFor()
+    }
   }
   const select = page.locator("starlight-theme-select select").first()
   const start = await page.evaluate(() => performance.timeOrigin)
@@ -84,6 +108,7 @@ try {
       assert.ok(svg.includes(`.${property}-${slot}{${property}:${color}}`), mode + " " + property)
     }
   }
+  assert.deepEqual(errors, [], "Pages load without script errors")
 } finally {
   await browser.close()
   await server.close()

@@ -62,12 +62,7 @@ FIXED_COMMANDS = {
         *BAZEL_TEST,
         "//factory/metrics:govulncheck_test",
     ),
-    # Keep the type checks in sync with the root pre-push hook.
-    "pyrefly-cli": (
-        *BAZEL_TEST,
-        "@afakt_rules//tools:pyrefly_test",
-        "@afakt_rules_python//private:pyrefly_test",
-    ),
+    "pyrefly-cli": (*BAZEL_TEST, "//factory/cli:pyrefly_test"),
     "agent-capacity-images": (
         *BAZEL_TEST,
         "-c",
@@ -561,8 +556,23 @@ async def check_with_base(name: str, revisions: Revisions, scratch: Path) -> Non
         await run("git", "worktree", "remove", "--force", checkout)
 
 
+def fixed_command(name: str) -> tuple[str, ...]:
+    # The rules workspace runs the same two checks as its pre-push hook.
+    if (
+        name == "pyrefly-cli"
+        and Path("rules/tools/BUILD.bazel").is_file()
+        and not Path("factory/cli").exists()
+    ):
+        return (
+            *BAZEL_TEST,
+            "@afakt_rules//tools:pyrefly_test",
+            "@afakt_rules_python//private:pyrefly_test",
+        )
+    return FIXED_COMMANDS[name]
+
+
 async def run_type_checks(paths: list[str]) -> None:
-    await run(*FIXED_COMMANDS["pyrefly-cli"])
+    await run(*fixed_command("pyrefly-cli"))
     for type_check in type_checks_for(paths):
         await run(*BAZEL_TEST, TYPE_CHECKS[type_check][1])
 
@@ -577,7 +587,7 @@ async def check(
 ) -> None:
     merge_base, head = revisions.merge_base, revisions.head
     if name in FIXED_COMMANDS:
-        await run(*FIXED_COMMANDS[name])
+        await run(*fixed_command(name))
         return
     if name in TYPE_CHECKS:
         await run(*BAZEL_TEST, TYPE_CHECKS[name][1])

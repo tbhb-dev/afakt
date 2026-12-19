@@ -58,11 +58,7 @@ def test_checks_for_changed_paths() -> None:
 def test_type_checks_follow_changed_packages() -> None:
     always = preflight.checks_for([], has_draft=False)
     assert "pyrefly-cli" in always
-    assert preflight.FIXED_COMMANDS["pyrefly-cli"] == (
-        *preflight.BAZEL_TEST,
-        "@afakt_rules//tools:pyrefly_test",
-        "@afakt_rules_python//private:pyrefly_test",
-    )
+    assert preflight.FIXED_COMMANDS["pyrefly-cli"][-1] == "//factory/cli:pyrefly_test"
     paths = ["lib/telemetry/src/x.py", "lib/ansible/y.py", "lib/other/z.py"]
     assert preflight.checks_for(paths, has_draft=False) == (
         "affected-tests",
@@ -1425,7 +1421,7 @@ def test_agent_affected_tests_runs_type_checks_and_fails_on_type_error(
     monkeypatch.setenv(RUN_ENV, "1")
     mocker.patch.object(preflight, "affected_tests", autospec=True)
     commands: list[tuple[object, ...]] = []
-    failing = {"@afakt_rules_python//private:pyrefly_test"}
+    failing = {"//factory/cli:pyrefly_test"}
 
     async def fake_run(*command: object, **_kwargs: object) -> bytes:
         commands.append(command)
@@ -1444,7 +1440,7 @@ def test_agent_affected_tests_runs_type_checks_and_fails_on_type_error(
     failing.clear()
     assert asyncio.run(preflight.main()) == 0
     assert commands == [
-        preflight.FIXED_COMMANDS["pyrefly-cli"],
+        (*preflight.BAZEL_TEST, "//factory/cli:pyrefly_test"),
         (*preflight.BAZEL_TEST, "//lib/ansible:pyrefly_test"),
         (*preflight.BAZEL_TEST, "//lib/telemetry:pyrefly_test"),
     ]
@@ -1639,3 +1635,14 @@ def test_affected_tests_retry_clones_over_the_stale_checkout(
     clones = [command for command in commands if command[:2] == ("git", "clone")]
     assert len(clones) == 2
     assert len(selects) == 2
+
+
+def test_rules_workspace_runs_both_pyrefly_checks(workspace: Path) -> None:
+    tools = workspace / "rules/tools"
+    tools.mkdir(parents=True)
+    (tools / "BUILD.bazel").touch()
+    assert preflight.fixed_command("pyrefly-cli") == (
+        *preflight.BAZEL_TEST,
+        "@afakt_rules//tools:pyrefly_test",
+        "@afakt_rules_python//private:pyrefly_test",
+    )
