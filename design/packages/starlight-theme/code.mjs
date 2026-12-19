@@ -18,6 +18,8 @@ export default {
     codeBackground: block,
     codeFontFamily: "var(--sl-font-mono)",
     codeFontSize: "var(--sl-text-code)",
+    // Panel corners, as on the example frames, and flat surfaces without shadows.
+    borderRadius: "var(--afakt-shape-panel-corner)",
     borderColor: border,
     gutterBorderColor: border,
     gutterForeground: ink,
@@ -26,7 +28,7 @@ export default {
     scrollbarThumbColor: border,
     scrollbarThumbHoverColor: ink,
     frames: {
-      shadowColor: border,
+      frameBoxShadowCssValue: "none",
       editorBackground: block,
       editorTabBarBackground: frame,
       editorTabBarBorderColor: border,
