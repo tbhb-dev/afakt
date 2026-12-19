@@ -7,12 +7,19 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
+# The Go guest init starts containerd and workloads only after this transition.
+mkfifo /run/ready
+s6-svscan -d 3 /run/service 3>/run/ready &
+scan=$!
+read -r _ </run/ready
+s6-rc-init -c /compiled /run/service
+s6-rc -u change guest-ready
+# Exercise the kernel lock on every boot, before starting workloads.
+test -d /sys/module/fuse
+/guest check-module-lock <"/run/fuse/root/lib/modules/$(uname -r)/kernel/fs/fuse/fuse.ko"
+s6-svscanctl -t /run/service
+wait "$scan"
 cmdline=$(cat /proc/cmdline)
-case " $cmdline " in
-*" afakt.hcs "*) modules="hv_storvsc sd_mod hv_sock" ;;
-*) modules="virtio_pci virtio_mmio virtio_blk virtio_net virtio_console virtio_rng vmw_vsock_virtio_transport" ;;
-esac
-for m in $modules tun ext4 overlay erofs; do /sbin/modprobe "$m"; done
 # The driver supplies byte counts and sets the corresponding device serials.
 disk() {
 	id=$1

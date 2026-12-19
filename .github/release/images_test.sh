@@ -55,6 +55,10 @@ check_change() {
 check_change README none
 check_change internal/guest/main_test.go none
 check_change images/vm-base/init vm-base
+check_change images/vm-base/load-modules.sh vm-base
+check_change images/vm-base/services.sh vm-base
+mkdir images/kernel
+check_change images/kernel/build.sh vm-base
 check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
@@ -146,3 +150,68 @@ for failure in checksum architecture; do
   [[ -f kernel && ! -e oci && ! -f $dir/assets/arm64-${VM_DIGEST#sha256:}.tar ]]
   cd "$dir"
 done
+
+# The workflow logs in, pushes both tags and prunes only with publish=true.
+mkdir -p .bazel-bin/images/vm-base packs
+cp "$root/.github/release/verify_vm.py" .github/release/
+export GITHUB_OUTPUT="$dir/output" IMAGE=vm-base-arm64
+prepare() {
+  : >"$GITHUB_OUTPUT"
+  "$root/.github/release/prepare-vm-base.sh" >notice
+}
+prepare
+grep -q '^::notice::.*certificate' notice
+test ! -s "$GITHUB_OUTPUT"
+cat >bin/bazel <<'STUB'
+#!/usr/bin/env bash
+[[ $* == 'build //images/vm-base:arm64' ]]
+STUB
+chmod +x bin/bazel
+cert=images/kernel/production.pem
+openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -keyout key -out "$cert" 2>/dev/null
+openssl x509 -in "$cert" -outform DER >kernel
+printf module >driver.ko
+fixture() {
+  for pack in docker fuse gpu; do
+    printf '%s\n' driver.ko | cpio --quiet -o -H newc | gzip >"packs/$pack.cpio.gz"
+  done
+  sha256sum packs/* >SHA256SUMS
+  printf '%s\n' ./SHA256SUMS ./packs/* | cpio --quiet -o -H newc | gzip >initrd
+  tar -cf .bazel-bin/images/vm-base/arm64.tar kernel initrd
+  prepare
+}
+fixture
+grep -q '^::notice::.*signature' notice
+test ! -s "$GITHUB_OUTPUT"
+
+sign_module() {
+  printf module >driver.ko
+  openssl cms -sign -binary "$@" -nocerts -in driver.ko -signer "$cert" -inkey key -outform DER -out signature
+  python3 - <<'PY'
+from pathlib import Path
+sig = Path("signature").read_bytes()
+with Path("driver.ko").open("ab") as module:
+    module.write(sig + b"\x00\x00\x02" + bytes(5) + len(sig).to_bytes(4, "big") + b"~Module signature appended~\n")
+PY
+}
+# The kernel rejects CMS signed attributes even for a trusted signer.
+sign_module
+fixture
+grep -q '^::notice::.*signature' notice
+test ! -s "$GITHUB_OUTPUT"
+sign_module -noattr
+fixture
+grep -qx publish=true "$GITHUB_OUTPUT"
+# A valid signature under a different certificate must also be rejected.
+cp "$cert" original.pem
+openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout other -out "$cert" 2>/dev/null
+openssl x509 -in "$cert" -outform DER >kernel
+fixture
+grep -q '^::notice::.*signature' notice
+test ! -s "$GITHUB_OUTPUT"
+mv original.pem "$cert"
+openssl x509 -in "$cert" -outform DER >kernel
+printf X | dd of=driver.ko conv=notrunc status=none
+fixture
+grep -q '^::notice::.*signature' notice
+test ! -s "$GITHUB_OUTPUT"

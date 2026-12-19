@@ -99,3 +99,5 @@ for config in "$@"; do
   (cd "$root" && find . -mindepth 1 | sort | cpio --quiet -o -H newc -R 0:0 --reproducible | gzip -9n) \
     >"$out/$pack.cpio.gz"
 done
+# Preserve the digests at the producer boundary, using initramfs paths.
+(cd "$out" && sha256sum ./*.cpio.gz | sed 's|  \./|  packs/|') >"$out/SHA256SUMS"
