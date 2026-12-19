@@ -1,0 +1,52 @@
+---
+type: Reference
+title: Numbers, dates, and times
+description: Store instants in Coordinated Universal Time (UTC).
+tags: [design-system, content-engineering]
+status: draft
+---
+
+import DoDont from "../../../../../components/DoDont.astro"
+
+Store instants in Coordinated Universal Time (UTC). Use digits for counts and measurements. Match singular and plural (“1 approval request”, “0 approval requests”). Group large quantities for the operator’s locale. Leave IDs, versions, and copyable commands unchanged. Put units beside values. Write “Timeout 5 s” and “12,000 builds” in American English.
+
+## Rates and coverage
+
+Give rates a window, source time and coverage (“9 of 10 builds passed in the past hour ending Nov 1, 2026, 14:00 UTC−05:00 · 90%”). A zero denominator means Unknown. Never round across an action threshold. At a 90% gate, keep 899 of 1,000 at 89.9%. See chart labels.
+
+## Local time and deadlines
+
+Emit UTC timestamps ending in Z in machine output. Render dates and times in the operator’s selected zone, falling back to the device zone and then visibly labeled UTC. Use the operator’s locale and clock preference. Avoid ambiguous numeric dates. Use UTC or a numeric UTC offset on deadlines, alerts, and standalone output. A shared heading can supply it for a table.
+
+`2026-11-01T05:30:00Z` and `2026-11-01T06:30:00Z` both read 01:30 in New York. Show “Nov 1, 2026, 01:30 UTC−04:00” and “Nov 1, 2026, 01:30 UTC−05:00”. Keep the exact UTC value available in details. Pair countdowns with the absolute deadline. Preserve calendar-only dates without shifting days.
+
+<DoDont rule="Give the offset when New York repeats an hour">
+  <Fragment slot="do">
+    Nov 1, 2026, 01:15 UTC−04:00 (exact: `2026-11-01T05:15:00Z`)
+
+    Nov 1, 2026, 01:15 UTC−05:00 (exact: `2026-11-01T06:15:00Z`)
+  </Fragment>
+  <Fragment slot="dont">
+    Nov 1, 2026, 01:15
+
+    Nov 1, 2026, 01:15
+  </Fragment>
+</DoDont>
+
+<DoDont rule="Match the noun to the count">
+  <Fragment slot="do">1 deployment · 0 deployments · 4,500 artifacts</Fragment>
+  <Fragment slot="dont">1 deployments · 0 deployment · 4500 artifacts</Fragment>
+</DoDont>
+
+<DoDont rule="Give durations a unit and rates a time range">
+  <Fragment slot="do">
+    Lease 30 min
+
+    47 of 50 checks passed in the past day ending Nov 4, 2026, 18:00 UTC−05:00 · 94%
+  </Fragment>
+  <Fragment slot="dont">
+    Lease 30
+
+    94%
+  </Fragment>
+</DoDont>
