@@ -13,7 +13,8 @@ Run `bash third_party/vendor.sh bazelisk` from the root. The script runs
 `go mod vendor` and replaces local changes under `vendor/`. It builds Gazelle
 in the separate `rules/go` workspace so it can regenerate BUILD files even
 after Renovate removes them. The root workspace needs those files to build
-the `nogo` analyzers.
+the `nogo` analyzers. The script removes upstream `AGENTS.md` and `CLAUDE.md`
+files so dependency updates do not introduce instructions for this workspace.
 
 The tools build tag in `analyzers.go` keeps the three `nogo` plugins in
 the root module when Go tidies and vendors it. The plugins use the same

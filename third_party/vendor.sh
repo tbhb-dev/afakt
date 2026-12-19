@@ -14,6 +14,9 @@ if [[ -z $driver || $driver != "$vendored" ]]; then
   exit 1
 fi
 
+# Upstream agent instructions apply to their source repositories.
+find vendor -type f \( -name AGENTS.md -o -name CLAUDE.md \) -delete
+
 # Upstream BUILD files can regenerate checked-in protobuf code.
 find vendor \( -name BUILD -o -name BUILD.bazel \) -delete
 for dir in vendor vendor/github.com/envoyproxy/protoc-gen-validate vendor/go.temporal.io/server; do
