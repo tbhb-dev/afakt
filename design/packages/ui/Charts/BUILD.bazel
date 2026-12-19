@@ -13,6 +13,8 @@ design_project(
         "FailedChecksByJob.example.tsx",
         "QueueAgeEndLabels.example.tsx",
         "QueueAgeTrend.example.tsx",
+        "QueueAgeWithMarkers.example.tsx",
+        "RunnerSlotTimeline.example.tsx",
         "index.ts",
     ],
     assets = ["Charts.css"],
