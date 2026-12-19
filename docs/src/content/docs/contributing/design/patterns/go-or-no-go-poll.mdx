@@ -1,0 +1,19 @@
+---
+type: Reference
+title: Go or no-go poll
+description: Show one response per check.
+tags: [design-system, patterns]
+status: draft
+---
+
+## Problem
+
+Show one response per check.
+
+## Rules
+
+Use the no-go lamp for a negative vote and give the reason. Always show the vote in words. Keep the hold while any required response is missing or negative. A complete poll still requires separate authorization for the action. Read each check with its reason and response. Say “No response” for a missing vote and use the unknown lamp. See [Readiness checks](/contributing/design/patterns/readiness-checks/) for the release sequence.
+
+## Components used
+
+Status tile{/* link: components-status-tile "Status tile" */} · Countdown{/* link: components-countdown "Countdown" */}

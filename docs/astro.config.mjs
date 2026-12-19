@@ -36,9 +36,11 @@ export default {
             label: "Design",
             collapsed: true,
             items: [
+              { label: "Overview", slug: "contributing/design" },
               { label: "Design language", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/design-language" } }] },
               { label: "Content engineering", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/content-engineering", collapsed: true } }] },
               { label: "Data visualization", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/data-visualization", collapsed: true } }] },
+              { label: "Patterns", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/patterns" } }] },
               { label: "Components", collapsed: true, items: [{ autogenerate: { directory: "contributing/design/components", collapsed: true } }] },
             ],
           },

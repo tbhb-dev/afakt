@@ -9,6 +9,7 @@ design_project(
     name = "WithheldAlarms",
     srcs = [
         "WithheldAlarms.tsx",
+        "WithheldByHandling.example.tsx",
         "index.ts",
     ],
     declaration = True,

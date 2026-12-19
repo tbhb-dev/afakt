@@ -1,0 +1,31 @@
+---
+type: Reference
+title: Withheld alarms
+description: Review alarms withheld from announcements.
+tags: [design-system, patterns]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import WithheldByHandling from "@afakt/ui/WithheldAlarms/WithheldByHandling.example.tsx"
+import WithheldByHandlingSource from "@afakt/ui/WithheldAlarms/WithheldByHandling.example.tsx?raw"
+
+## Problem
+
+Review alarms withheld from announcements.
+
+## Rules
+
+Separate shelves, suppression by design and alarms out of service. Sort shelves by earliest expiry and other lists by earliest start. Choose Priority to see P1 first. Recheck the condition when a shelf expires. Follow [Alarms](/contributing/design/patterns/alarms/) for handling.
+
+## Examples
+
+Group withheld alarms by how they were withheld.
+
+<Example source={WithheldByHandlingSource}>
+  <WithheldByHandling client:visible />
+</Example>
+
+## Components used
+
+Withheld alarms{/* link: components-withheld-alarms "Withheld alarms" */}

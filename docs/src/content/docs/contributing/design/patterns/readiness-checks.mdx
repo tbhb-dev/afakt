@@ -1,0 +1,35 @@
+---
+type: Reference
+title: Readiness checks
+description: Keep each status tile in a fixed position so the team can compare checks before a shared action.
+tags: [design-system, patterns]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import ReleaseChecks from "@afakt/ui/StatusTile/ReleaseChecks.example.tsx"
+import ReleaseChecksSource from "@afakt/ui/StatusTile/ReleaseChecks.example.tsx?raw"
+
+## Problem
+
+Keep each status tile{/* link: components-status-tile "status tile" */} in a fixed position so the team can compare checks before a shared action.
+
+## Rules
+
+Keep the [alarm summary](/contributing/design/patterns/alarm-summary/) visible throughout the check.
+
+At a hold point, pause the countdown{/* link: components-countdown "countdown" */} and collect a [go or no-go poll](/contributing/design/patterns/go-or-no-go-poll/). Show who can resume and why the team is waiting. Require separate authorization before release.
+
+Tab skips status tiles. With focus on the countdown control, press Enter or Space to hold or resume the countdown. Hide decorative lamps from screen readers and expose each check’s status as text.
+
+## Examples
+
+Keep each check in a stable location.
+
+<Example source={ReleaseChecksSource}>
+  <ReleaseChecks client:visible />
+</Example>
+
+## Components used
+
+Status tile{/* link: components-status-tile "Status tile" */} · Countdown{/* link: components-countdown "Countdown" */}
