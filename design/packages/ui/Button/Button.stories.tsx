@@ -1,7 +1,10 @@
 import { interaction } from '@afakt/fixtures'
-import { FixturesIssues as issues } from '@afakt/fixtures'
 import React from 'react'
 import { Button } from './Button'
+import ButtonActions from './ButtonActions.example'
+import ButtonLink from './ButtonLink.example'
+import ButtonLoading from './ButtonLoading.example'
+import ButtonPrimary from './ButtonPrimary.example'
 
 export default {
   title: 'Components/Button',
@@ -16,13 +19,7 @@ export default {
     },
   },
 }
-export const Default = () => (
-  <div className="row">
-    <Button primary>Submit for refinement</Button>
-    <Button>Cancel</Button>
-    <Button disabled>Submit</Button>
-  </div>
-)
+export const Default = ButtonActions
 
 export const Focus = {
   render: () => <Default />,
@@ -32,15 +29,7 @@ export const Hover = {
   render: () => <Default />,
   play: interaction('button', 'hover'),
 }
-export const Primary = () => <Button primary>Submit <code>{issues[0].id}</code></Button>
+export const Primary = ButtonPrimary
 export const Disabled = () => <Button disabled>Submit</Button>
-export const Loading = () => (
-  <Button aria-busy disabled>
-    Submitting <code>{issues[0].id}</code>…
-  </Button>
-)
-export const AsLink = () => (
-  <Button asChild className="issue-title">
-    <a href={'#' + issues[0].id}>{issues[0].title}</a>
-  </Button>
-)
+export const Loading = ButtonLoading
+export const AsLink = ButtonLink

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
 import breadcrumbs from "@afakt/starlight-breadcrumbs"
 import frontmatter from "@afakt/starlight-frontmatter"
@@ -9,11 +10,17 @@ import lightbox from "@afakt/starlight-lightbox"
 import links from "@afakt/starlight-links"
 import theme from "@afakt/starlight-theme"
 import { parse } from "yaml"
+import scopeDesignCss from "./src/scope-design-css.mjs"
 
 export default {
   // Keep Starlight’s shared stylesheet linked on every built page.
-  vite: { build: { cssCodeSplit: false } },
-  integrations: [starlight({
+  vite: {
+    build: { cssCodeSplit: false },
+    css: { postcss: { plugins: [scopeDesignCss()] } },
+    // The design packages ship TypeScript sources, which Vite must transform.
+    ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
+  },
+  integrations: [react(), starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
@@ -25,6 +32,7 @@ export default {
         items: [
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "contributing/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: [{ autogenerate: { directory: "contributing/standards", collapsed: true } }] },
+          { label: "Design", collapsed: true, items: [{ autogenerate: { directory: "contributing/design", collapsed: true } }] },
         ],
       },
       {
@@ -33,6 +41,7 @@ export default {
         items: [{ label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "reference/policies", collapsed: true } }] }],
       },
     ],
+    routeMiddleware: "./src/design-tabs.ts",
     plugins: [frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs],
   })],
 }

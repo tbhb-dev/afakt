@@ -7,6 +7,7 @@ import { dirname, resolve } from 'node:path'
 import test from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
+const site = '../docs/src/content/docs/contributing/design/components'
 const pages = section => readdirSync(`docs/${section}`)
   .filter(file => file.endsWith('.mdx') && file !== 'README.mdx')
   .map(file => `docs/${section}/${file}`)
@@ -38,6 +39,11 @@ test('each UI component has a props table', () => {
     const tables = [...props.matchAll(/^<ArgTypes of=\{UI\.(\w+)\} \/>/gm)]
     assert.ok(tables.length, `${file} needs ArgTypes under Props`)
     for (const [, name] of tables) documented.add(name)
+  }
+  // Pages moved to the docs site keep their props tables on the Code tab.
+  for (const file of readdirSync(site, { recursive: true })) {
+    if (!file.endsWith('.mdx')) continue
+    for (const [, name] of read(`${site}/${file}`).matchAll(/^<PropsTable source=\{\w+\} of="(\w+)" \/>/gm)) documented.add(name)
   }
   const exported = new Set(components('packages/ui/index.ts'))
   assert.ok(exported.size)

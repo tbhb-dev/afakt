@@ -1,0 +1,39 @@
+---
+type: Component Reference
+title: Button
+description: Start one named action.
+tags: [design-system, components, actions]
+status: draft
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ButtonActions from "@afakt/ui/Button/ButtonActions.example.tsx"
+import actions from "@afakt/ui/Button/ButtonActions.example.tsx?raw"
+import ButtonLoading from "@afakt/ui/Button/ButtonLoading.example.tsx"
+import loading from "@afakt/ui/Button/ButtonLoading.example.tsx?raw"
+
+A button starts one named action.
+
+<Example source={actions}>
+  <ButtonActions client:visible />
+</Example>
+
+## When to use
+
+Submit a draft or cancel an edit.
+
+## Anatomy
+
+Give the primary action a bold label and gray 12 outline. Use `CopyIdButton` for a record identifier.
+
+## States
+
+Disable duplicate submissions while saving.
+
+<Example source={loading}>
+  <ButtonLoading client:visible />
+</Example>
+
+## Phone
+
+Keep the verb visible and let adjacent actions wrap.

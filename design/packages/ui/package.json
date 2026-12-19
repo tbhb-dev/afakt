@@ -2,7 +2,10 @@
   "name": "@afakt/ui",
   "private": false,
   "type": "module",
-  "exports": "./index.ts",
+  "exports": {
+    ".": "./index.ts",
+    "./*.tsx": "./*.tsx"
+  },
   "dependencies": {
     "@afakt/tokens": "workspace:*",
     "@headless-tree/core": "1.8.1",

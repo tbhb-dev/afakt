@@ -3,6 +3,7 @@
 # The Astro rules own this package, including virtual imports and generated fields.
 # gazelle:ignore
 # gazelle:exclude src/content.config.ts
+# gazelle:exclude src/design-tabs.ts
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
@@ -30,6 +31,7 @@ SITE = glob(["src/**"]) + [
     ":schema",
     "//docs/src/content/docs/contributing/architecture:pages",
     "//docs/src/content/docs/contributing/standards:pages",
+    "//docs/src/content/docs/contributing/design:pages",
 ]
 
 astro_build(
