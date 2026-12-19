@@ -55,6 +55,10 @@ check_change() {
 check_change README none
 check_change internal/guest/main_test.go none
 check_change images/vm-base/init vm-base
+check_change images/vm-base/load-modules.sh vm-base
+check_change images/vm-base/services.sh vm-base
+mkdir images/kernel
+check_change images/kernel/build.sh vm-base
 check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
