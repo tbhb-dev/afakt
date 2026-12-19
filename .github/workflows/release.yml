@@ -74,6 +74,7 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
       IMAGE: ${{ needs.version.outputs.image }}
@@ -103,6 +104,13 @@ jobs:
           git config gpg.ssh.allowedSignersFile "$PWD/.github/release/allowed_signers"
           git -c user.signingkey="$key" tag -s "$VERSION" -m "$VERSION"
           git verify-tag "$VERSION"
+      - name: Set up cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - name: Sign worker binaries before publication
+        run: |
+          for file in out/afakt/afakt-*; do
+            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+          done
       - name: Publish command bundles and server
         env:
           GH_TOKEN: ${{ github.token }}
