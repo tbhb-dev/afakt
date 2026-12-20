@@ -68,7 +68,7 @@ js_test(
     chdir = "design",
     data = [
         ":site_files",
-        "//docs/src/content/docs/contributing/design:pages",
+        "//docs/src/content/docs/development/design:pages",
     ],
     entry_point = "docs.test.mjs",
 )

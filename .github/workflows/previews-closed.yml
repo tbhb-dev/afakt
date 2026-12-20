@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Marks a closed pull request for previews-cleanup.yml (tbhb-dev/afakt#305).
+# GitHub blocks pull_request_target on public repositories by default, so this
+# workflow runs on pull_request with no secrets and no code, and the cleanup
+# runs from main on its workflow_run event.
+name: Previews closed
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  closed:
+    name: Mark pull request closed
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - name: Hand off to previews-cleanup.yml
+        run: echo "previews-cleanup.yml looks up this pull request by its head commit."
