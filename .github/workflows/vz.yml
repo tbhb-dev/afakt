@@ -44,6 +44,11 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Test af in both arm64 workload bases
+        run: >-
+          timeout -k 30s 10m bazel test --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
+          //images/base-alpine:af_arm64_v8_test
+          //images/base-ubuntu:af_arm64_v8_test
       - name: Stage the BTF tools and headers for Kbuild
         working-directory: ${{ runner.temp }}
         run: |
