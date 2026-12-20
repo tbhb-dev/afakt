@@ -10,13 +10,13 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/server"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/config"
 )
 
 // NewCmdRoot builds the service command tree.
 func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "afakt"
-	cmd.Short = "Run afakt services"
+	cmd.Use, cmd.Short = "afakt", "Run afakt services"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
@@ -24,7 +24,9 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd.SetVersionTemplate("{{.Version}}\n")
 	cmd.SetOut(deps.Stdout)
 	cmd.SetErr(deps.Stderr)
-	cmd.SetFlagErrorFunc(cmdutil.FlagErrorFunc)
+	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		return cmdutil.FlagErrorFunc(c, config.SafeFlagError(err))
+	})
 	cmd.CompletionOptions.DisableDefaultCmd = true
 	help := new(cobra.Command)
 	help.Hidden = true

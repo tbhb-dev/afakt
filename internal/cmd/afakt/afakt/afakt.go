@@ -5,6 +5,7 @@
 package afakt
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"os"
@@ -20,17 +21,11 @@ type BuildInfo struct{ Version string }
 
 // Main runs afakt and returns its process status.
 func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io.Writer) int {
-	if build.Version == "" {
-		build.Version = "dev"
-	}
-
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
-		Version: build.Version, ServerRun: server.Run,
+		Version: cmp.Or(build.Version, "dev"), ServerRun: server.Run,
 	})
 	cmd.SetArgs(args)
 
-	var mode cmdutil.OutputMode
-
-	return cmdutil.Exit(cmd.ExecuteContext(ctx), stderr, mode)
+	return cmdutil.Exit(cmd.ExecuteContext(ctx), stderr, cmdutil.OutputMode{})
 }

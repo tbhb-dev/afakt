@@ -188,6 +188,23 @@ func skipUserConfig(changed map[string]string, lookup func(string) (string, bool
 	return skip, nil
 }
 
+var errInvalidFlag = errors.New("invalid flag or value")
+
+// SafeFlagError keeps credential hints without the values quoted by flag parsers.
+func SafeFlagError(err error) error {
+	for _, hint := range []error{errPostgres, errNATS} {
+		if errors.Is(err, hint) {
+			return hint
+		}
+	}
+
+	if strings.ContainsAny(err.Error(), "@?#") {
+		return errInvalidFlag
+	}
+
+	return err
+}
+
 // CheckAddressFlag checks a single flag occurrence without quoting its value.
 func CheckAddressFlag(name, value string) error { return checkAddress(nil, name, value) }
 

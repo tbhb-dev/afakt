@@ -29,7 +29,7 @@ func NewCmdHealthcheck(
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		cfg, err := config.LoadFlags(nil, deps.LookupEnv, factory.ServerPort, deps.Stderr)
 		if err != nil {
-			return cmdutil.FlagErrorFunc(cmd, err)
+			return cmd.FlagErrorFunc()(cmd, err)
 		}
 
 		return run(cmd.Context(), cfg)

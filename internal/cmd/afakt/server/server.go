@@ -19,10 +19,8 @@ func NewCmdServer(deps factory.Factory) *cobra.Command {
 	cmd.Use, cmd.Short = "server", "Manage the afakt server"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
-	cmd.AddCommand(
-		start.NewCmdStart(deps),
-		healthcheck.NewCmdHealthcheck(deps, healthcheck.Run),
-	)
+	cmd.AddCommand(start.NewCmdStart(deps, deps.ServerRun))
+	cmd.AddCommand(healthcheck.NewCmdHealthcheck(deps, healthcheck.Run))
 
 	return cmd
 }

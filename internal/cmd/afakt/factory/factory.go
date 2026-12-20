@@ -12,12 +12,15 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
+// ServerRunner starts the configured server.
+type ServerRunner func(context.Context, *slog.Logger, config.Config) error
+
 // Factory holds dependencies for one invocation.
 type Factory struct {
 	Stdout, Stderr io.Writer
 	LookupEnv      func(string) (string, bool)
 	Version        string
-	ServerRun      func(context.Context, *slog.Logger, config.Config) error
+	ServerRun      ServerRunner
 }
 
 // ServerPort is the default for both startup and readiness checks.

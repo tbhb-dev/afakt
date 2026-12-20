@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,20 +43,24 @@ func TestStart(t *testing.T) {
 
 	for args, want := range map[string]string{
 		"": "unauthenticated-bind",
-		"--postgres-url=postgres://user:private@db --postgres-url=": "usage: --postgres-url",
-		"--nats-url=nats://private@bus --nats-url=":                 "usage: --nats-url",
+		"--postgres-url=postgres://user:private@db --postgres-url=": "AFAKT_POSTGRES_PASSWORD_FILE",
+		"--nats-url=nats://private@bus --nats-url=":                 "AFAKT_NATS_CREDS_FILE",
+		"--postgres-url=postgres://db?%70assword=private":           "AFAKT_POSTGRES_PASSWORD_FILE",
+		"-postgres-url=postgres://u:private@db":                     "invalid flag",
+		"-nats-url=nats://private@bus":                              "invalid flag",
+		"--unknown=https://u:private@db":                            "unknown flag",
+		"-postgres-url=postgres://db?password=private":              "invalid flag",
+		"--port=https://private@host":                               "invalid flag",
 	} {
 		cmd := root.NewCmdRoot(deps)
 		cmd.SetArgs(strings.Fields("server start " + args))
 
 		var out strings.Builder
 
-		var mode cmdutil.OutputMode
-
-		code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &out, mode)
-		if code != 1 || !strings.Contains(out.String(), want) ||
-			strings.Contains(out.String(), "private") {
-			t.Errorf("expected redacted %s", want)
+		code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &out, cmdutil.OutputMode{})
+		if code != 1 || (args != "" && !strings.Contains(out.String(), "usage:")) ||
+			!strings.Contains(out.String(), want) || strings.Contains(out.String(), "private") {
+			t.Errorf("%s: expected redacted %s", args, want)
 		}
 	}
 }
@@ -99,16 +102,11 @@ func TestHealthcheck(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	endpoint, err := url.Parse(srv.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	var deps factory.Factory
 
 	deps.LookupEnv = func(key string) (string, bool) {
 		if key == "AFAKT_PORT" {
-			return endpoint.Port(), true
+			return strings.TrimPrefix(srv.URL, "http://127.0.0.1:"), true
 		}
 
 		return "", false
@@ -119,5 +117,14 @@ func TestHealthcheck(t *testing.T) {
 	leaf, err := cmd.ExecuteContextC(t.Context())
 	if err != nil || !leaf.Hidden {
 		t.Fatalf("hidden probe: %v", err)
+	}
+
+	srv.Close()
+
+	var out strings.Builder
+
+	code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &out, cmdutil.OutputMode{})
+	if code != 1 || out.Len() != 0 {
+		t.Fatal("failed probe should exit silently with status 1")
 	}
 }
