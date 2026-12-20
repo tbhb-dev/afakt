@@ -17,3 +17,13 @@ if "$tool" check --output-color=false >result 2>&1; then
 fi
 cat result
 grep -q "Component domain shouldn't depend on go.tbhb.dev/afakt/internal/support/errs" result
+
+rm internal/domain/work/violation.go
+echo "package cmdutil" >internal/cmdutil/violation.go
+echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/git"' >>internal/cmdutil/violation.go
+if "$tool" check --output-color=false >result 2>&1; then
+  echo "cmdutil imported an adapter without a violation" >&2
+  exit 1
+fi
+cat result
+grep -q "Component cmdutil shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/git" result
