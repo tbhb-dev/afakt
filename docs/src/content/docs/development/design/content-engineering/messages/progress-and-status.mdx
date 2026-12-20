@@ -7,12 +7,16 @@ status: draft
 updated: "2026-12-20"
 ---
 
-{/* vale afakt.IssueReferences = NO */}
-Show the subject and field when a value could refer to either of two items. Keep issue phase, Status, Readiness, and PR stage separate. “Issue #42 · Status `Todo` · Readiness Ready” reports two current fields. The Readiness value is separate from the refinement outcome `ready`. Capacity or another gate can still prevent launch. Show the blocking gate.
-{/* vale afakt.IssueReferences = YES */}
+Show the subject and field when a value could refer to either of two items. Keep issue phase, Status, Readiness, and PR stage separate. The Readiness value is separate from the refinement outcome `ready`. Capacity or another gate can still prevent launch. Show the blocking gate. This line reports two current fields:
 
 {/* vale afakt.IssueReferences = NO */}
-Use “In progress” at build start. Reserve issue Status “In review” for the issue’s own assessment in Refinement or Closure. Say “PR #18 · Review” for PR review. A merged PR alone can’t establish Done. Follow the [message rules](/development/design/content-engineering/messages/) for current state and past events.
+> Issue #42 · Status `Todo` · Readiness Ready
+{/* vale afakt.IssueReferences = YES */}
+
+Use “In progress” at build start. Reserve issue Status “In review” for the issue’s own assessment in Refinement or Closure. A merged PR alone can’t establish Done. Follow the [message rules](/development/design/content-engineering/messages/) for current state and past events. For PR review, say:
+
+{/* vale afakt.IssueReferences = NO */}
+> PR #18 · Review
 {/* vale afakt.IssueReferences = YES */}
 
 ## Updates and waits

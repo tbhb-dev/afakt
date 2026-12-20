@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+
+repo_files()
+
+exports_files(["version_test.sh"])
+
+config_setting(
+    name = "stamped",
+    values = {"stamp": "true"},
+)
+
+# Run with --stamp --embed_label=<version> to verify a release stamp.
+genrule(
+    name = "expected",
+    testonly = True,
+    outs = ["expected.txt"],
+    cmd = select({
+        ":stamped": "sed -n 's/^BUILD_EMBED_LABEL //p' bazel-out/stable-status.txt >$@",
+        "//conditions:default": "echo dev >$@",
+    }),
+    stamp = 1,
+    visibility = [
+        "//images/base-alpine:__pkg__",
+        "//images/base-ubuntu:__pkg__",
+    ],
+)
