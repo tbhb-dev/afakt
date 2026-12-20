@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Deploys the sites that previews-build.yml built as a Cloudflare Preview,
+# pr-N, on each site's own Worker, then records a GitHub deployment on the pull
+# request's head. It runs from main and never runs pull request code: it reads
+# the configs from main, takes the pull request number from the event, and
+# treats each artifact as static files (tbhb-dev/afakt#305).
+name: Previews deploy
+
+on:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] checks out main and treats the artifact as static files only
+    workflows: [Previews build]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy ${{ matrix.site }}
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0] != null
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: cloudflare-previews
+    concurrency:
+      group: previews-deploy-${{ github.event.workflow_run.pull_requests[0].number }}-${{ matrix.site }}
+      cancel-in-progress: true
+    permissions:
+      actions: read
+      contents: read
+      deployments: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - site: storybook
+          - site: docs
+    env:
+      SITE: ${{ matrix.site }}
+      PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the pull request number and the site's config
+        id: check
+        run: |
+          [[ $PR =~ ^[1-9][0-9]{0,8}$ ]] || { echo "bad pull request number" >&2; exit 1; }
+          if [[ -f .github/previews/$SITE/wrangler.json ]]; then ready=true; else ready=false; fi
+          echo "ready=$ready" | tee -a "$GITHUB_OUTPUT"
+      - name: Download ${{ matrix.site }}
+        if: steps.check.outputs.ready == 'true'
+        id: download
+        continue-on-error: true  # previews-build.yml skips a site the change doesn't reach.
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: preview-${{ matrix.site }}
+          path: .github/previews/${{ matrix.site }}/site
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Install Wrangler
+        if: steps.download.outcome == 'success'
+        working-directory: .github/previews
+        run: npm ci --ignore-scripts --no-fund --no-audit
+      - name: Deploy the pr-${{ env.PR }} Preview
+        if: steps.download.outcome == 'success'
+        id: deploy
+        working-directory: .github/previews/${{ matrix.site }}
+        env:
+          # Name each secret, so the runner gets that site's token alone.
+          CLOUDFLARE_API_TOKEN: >-
+            ${{ matrix.site == 'storybook' && secrets.CLOUDFLARE_API_TOKEN_STORYBOOK
+            || secrets.CLOUDFLARE_API_TOKEN_DOCS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_HIDE_BANNER: "true"
+        run: |
+          ../node_modules/.bin/wrangler preview --name "pr-${PR}" --json >"$RUNNER_TEMP/preview.out"
+          # Read from the line that opens the JSON object, in case a warning comes first.
+          sed -n '/^{/,$p' "$RUNNER_TEMP/preview.out" >"$RUNNER_TEMP/preview.json"
+          url=$(jq -er '.preview.urls[0]' "$RUNNER_TEMP/preview.json")
+          # A new Preview takes a few seconds to serve.
+          served=
+          for _ in {1..24}; do
+            served=$(curl -s --max-time 20 "$url/_sha") || served=
+            [[ $served == "$HEAD_SHA" ]] && break
+            sleep 5
+          done
+          [[ $served == "$HEAD_SHA" ]] || { echo "$url doesn't serve $HEAD_SHA" >&2; exit 1; }
+          echo "url=$url" | tee -a "$GITHUB_OUTPUT"
+      - name: Record the deployment on the pull request
+        if: steps.deploy.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          # The preview already passed the build's checks, so it needs no required contexts.
+          # Pull requests share one environment per site, so a new deployment must not
+          # mark another pull request's inactive; previews-cleanup.yml does that on close.
+          id=$(jq -n --arg ref "$HEAD_SHA" --arg env "preview-$SITE" --arg desc "pr-$PR preview of $SITE" \
+            '{ref: $ref, environment: $env, description: $desc, auto_merge: false,
+              required_contexts: [], transient_environment: true}' |
+            gh api "repos/$GITHUB_REPOSITORY/deployments" -X POST --input - --jq .id)
+          gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -X POST \
+            -f state=success -f environment_url="$URL" -F auto_inactive=false >/dev/null

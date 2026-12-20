@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Builds the static sites a pull request changes and uploads each one as an
+# artifact. This job runs pull request code, so it gets no Cloudflare secret:
+# previews-deploy.yml deploys the artifacts from main (tbhb-dev/afakt#305).
+name: Previews build
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    # previews-cleanup.yml deletes Previews for pull requests into main alone.
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push cancels the older build, so an older head can't deploy last.
+concurrency:
+  group: previews-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.site }}
+    # Fork pull requests get no preview yet.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - site: storybook
+            target: //design:storybook
+          - site: docs
+            target: //docs:dist
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      - name: Decide whether the change reaches ${{ matrix.site }}
+        id: affected
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          # The site's own sources and BUILD files count, and so do the
+          # toolchain, the lockfile and the preview setup.
+          affected=false
+          git diff --name-only "$BASE_SHA" HEAD >"$RUNNER_TEMP/changed"
+          # A failed query can't rule the site out.
+          # shellcheck disable=SC2016 # $d is a Bazel query variable.
+          bazel query --config=ci --output=label \
+            "let d = deps($TARGET) in kind(\"source file\", \$d) + buildfiles(\$d)" \
+            >"$RUNNER_TEMP/sources" || affected=true
+          sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
+          if grep -Fxqf "$RUNNER_TEMP/paths" "$RUNNER_TEMP/changed" ||
+            ! git diff --quiet "$BASE_SHA" HEAD -- .github/previews .github/workflows/previews-build.yml \
+              MODULE.bazel .bazelrc .bazelversion pnpm-lock.yaml; then
+            affected=true
+          fi
+          echo "affected=$affected" | tee -a "$GITHUB_OUTPUT"
+      - name: Build ${{ matrix.site }}
+        if: steps.affected.outputs.affected == 'true'
+        env:
+          SITE: ${{ matrix.site }}
+          TARGET: ${{ matrix.target }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bazel build --config=ci "$TARGET"
+          root=$(bazel info --config=ci execution_root)
+          bazel cquery --config=ci --output=files "$TARGET" >"$RUNNER_TEMP/files"
+          out="$root/$(head -1 "$RUNNER_TEMP/files")"
+          cp -RL "$out" "$RUNNER_TEMP/$SITE"
+          chmod -R u+w "$RUNNER_TEMP/$SITE"
+          printf '%s\n' "$HEAD_SHA" >"$RUNNER_TEMP/$SITE/_sha"
+      - name: Upload ${{ matrix.site }}
+        if: steps.affected.outputs.affected == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: preview-${{ matrix.site }}
+          path: ${{ runner.temp }}/${{ matrix.site }}
+          retention-days: 3
+          if-no-files-found: error
