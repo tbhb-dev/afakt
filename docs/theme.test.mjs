@@ -91,6 +91,9 @@ try {
   })
   await page.addScriptTag({ content: axe.source })
   async function checkAccessibility() {
+    // Wait until each overflowing code block is focusable, so axe can't race the script that does it.
+    await page.waitForFunction(() => [...document.querySelectorAll(".expressive-code pre")]
+      .every(pre => pre.scrollWidth <= pre.clientWidth || pre.hasAttribute("tabindex")))
     const violations = await page.evaluate(async () => (await window.axe.run()).violations)
     assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes.map(n => n.target)]), [])
   }

@@ -48,6 +48,9 @@ function typography(values) {
 const sync = `(() => {
   document.addEventListener("DOMContentLoaded", () => {
     // Keyboard users need to reach tables and code blocks when they scroll horizontally.
+    // Expressive Code would make its own code blocks focusable, but it also gives each one
+    // role="region" with no name, and several unnamed regions fail axe's landmark-unique.
+    // Setting tabindex here first makes it skip that.
     const scrollers = new ResizeObserver(entries => {
       for (const { target } of entries) {
         if (target.scrollWidth > target.clientWidth) target.tabIndex = 0
