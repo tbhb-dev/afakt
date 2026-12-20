@@ -26,7 +26,9 @@ for (const line of git("diff", "--name-status", "-M", base, head, "--", "docs/sr
   changes.push({ status, path, before: status === "A" ? "" : show(base, from), after: show(head, path) })
 }
 
-const failures = stale(changes)
+// The head commit's UTC date is the day of this change.
+const today = new Date(Number(git("log", "-1", "--format=%ct", head).trim()) * 1000).toISOString().slice(0, 10)
+const failures = stale(changes, today)
 if (failures.length > 0) {
   console.error(failures.join("\n"))
   process.exit(1)
