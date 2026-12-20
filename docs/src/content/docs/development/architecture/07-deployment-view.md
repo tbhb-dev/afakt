@@ -1,14 +1,15 @@
 ---
-description: Where afakt's processes run and how they're built.
+description: Where afakt's processes run in embedded and hosted mode, on each host OS, and how they receive releases.
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:18b0c27e4852f616
-    at: "2026-12-18T00:53:45Z"
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    effort: medium
+    surface: cli
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-20T06:17:29Z"
 status: draft
+updated: "2026-12-20"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -16,17 +17,43 @@ type: Architecture Overview
 
 # 7. Deployment view
 
-## Local development
+## Embedded mode
 
-- One machine runs `afakt server`, which embeds Temporal, NATS, the OCI registry and SQLite. Everything binds to loopback.
-- `afakt worker` can run on the same or another machine, pointed at a Temporal service with `AFAKT_TEMPORAL_ADDRESS` and `AFAKT_TEMPORAL_NAMESPACE`.
-- `images/vm-base` builds the Linux guest image per architecture and proves a boot on Virtualization.framework on macOS.
+One machine runs one `afakt server`. It runs a worker in process and embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. A workload supervisor runs beside it for each workload. Embedded mode is always one server.
 
-## Shared deployment
+## Hosted mode
 
-- A shared deployment runs the server against an external Temporal service and Postgres, with workers on the machines that host microVMs.
-- Workers run directly on their hosts, not in containers, because they start microVMs.
+![Clients connect to the servers through the ingress gateway. Workers and workload supervisors connect to the servers through a TCP passthrough link balancer. The servers share PostgreSQL, a Temporal cluster, and a NATS JetStream cluster.](./hosted.d2)
 
-## Build
+- **Servers.** One or more `afakt server`s behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
+- **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream.
+- **Ingress gateway.** The front door for the web UI, the command-line tool, session attach, previews and sign-in, with no stickiness.
+- **Link balancer.** TCP passthrough for worker links and supervisor links, so mutual Transport Layer Security (TLS) ends at a server. A higher link generation closes the older copy of a link.
+- **Telemetry.** Servers export OpenTelemetry data to the operator's own stack.
+- **Identity.** afakt's own certificate authority and one trust domain per deployment. Each server needs its own intermediate before a second server runs.
 
-Bazel builds every binary and image. Releases are signed from the start: Sigstore for every artifact, plus Developer ID signing and notarization on macOS.
+## Worker hosts
+
+Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process. A worker restart leaves it running. How to install supervisors as services and hand them over in a worker upgrade is open.
+
+| | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Architecture | arm64 | amd64 | amd64 |
+| VM provider | vz, inside `afakt-workload` | Open. The recommendation is Firecracker. | Host Compute Service |
+| Disk hot-attach | USB mass storage | Depends on the VM provider | Small Computer System Interface (SCSI) |
+| Guest socket | vsock | Depends on the VM provider | hvsock |
+| Copy-on-write clone | `clonefile` | `FICLONE`, falling back to `copy_file_range` | ReFS block clone |
+| Secret store | Keychain | Secret Service. A file store for daemons is open. | Credential Manager |
+| Service manager | launchd | systemd | Windows service manager |
+
+A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It enrolls with a single-use join token, then keeps an enrollment key and renews its certificate over the worker link.
+
+## Environments
+
+Besides local development, afakt runs in two shared environments, `dqt` and `prd`, each with a server and workers on macOS, Linux, and Windows hosts. Each environment gets its own trust domain and Temporal namespace. Which services local development runs, embedded or beside it, is open.
+
+## Releases and updates
+
+- **Releases.** Every push to `main` produces a signed development release with a signed tag. It contains every afakt binary, the web UI, and the container images. Each artifact gets a keyless cosign signature, and macOS binaries get Developer ID signing and notarization. Guest images come as signed sets, and a worker verifies each set before it boots them.
+- **Updates.** A host pulls the newest release on a timer unless a pin file fixes it to a version. Rolling back means pinning the previous release. Workers follow a desired version, and the server accepts workers at its own version and the one before. Who sets the desired version is open.
+- **Handover.** A process upgrades in place by handing its listening sockets to its successor. See [the upgrade scenario](06-runtime-view.md#upgrade).
