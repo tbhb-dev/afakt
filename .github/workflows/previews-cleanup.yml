@@ -50,6 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
           INPUT_PR: ${{ inputs.pr }}
         run: |
           closed() {  # Prints N when pull request N is closed, targets main, and comes from this repository.
@@ -59,11 +60,14 @@ jobs:
           both() { for s in storybook docs; do echo "$1 $s"; done; }
           case $EVENT in
             workflow_run)
-              pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq "[.[] | select(.state == \"closed\"
-                and .base.ref == \"main\" and .head.sha == \"$SHA\"
-                and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number] | first // empty")
-              [[ $pr =~ ^[1-9][0-9]*$ ]] || { echo "no closed pull request into main has head $SHA" >&2; exit 1; }
-              both "$pr" >"$RUNNER_TEMP/targets";;
+              # commits/SHA/pulls omits pull requests closed without merging, so look up by head branch.
+              head=$(jq -rn --arg b "${GITHUB_REPOSITORY%%/*}:$BRANCH" '$b | @uri')
+              pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&head=$head" \
+                --jq "[.[] | select(.state == \"closed\" and .base.ref == \"main\" and .head.sha == \"$SHA\"
+                  and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number] | first // empty")
+              # A pull request reopened before this ran is open again: leave its previews alone.
+              if [[ $pr =~ ^[1-9][0-9]*$ ]]; then both "$pr" >"$RUNNER_TEMP/targets"
+              else echo "::notice::no closed pull request into main has head $SHA"; : >"$RUNNER_TEMP/targets"; fi;;
             workflow_dispatch)
               [[ $INPUT_PR =~ ^[1-9][0-9]*$ ]] && c=$(closed "$INPUT_PR")
               [[ ${c:-} == "$INPUT_PR" ]] || { echo "$INPUT_PR is not a closed pull request into main" >&2; exit 1; }
