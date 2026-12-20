@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "misspell",
+    srcs = ["misspell.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/rogpeppe/go-internal/internal/misspell",
+    importpath = "github.com/rogpeppe/go-internal/internal/misspell",
+    visibility = ["//vendor/github.com/rogpeppe/go-internal:__subpackages__"],
+)
