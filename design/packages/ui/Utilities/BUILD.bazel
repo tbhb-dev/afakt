@@ -9,6 +9,7 @@ design_project(
     name = "Utilities",
     srcs = [
         "IconButtonName.example.tsx",
+        "RetryIconButton.example.tsx",
         "Utilities.tsx",
         "index.ts",
     ],

@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "Toolbar",
     srcs = [
+        "RunToolbar.example.tsx",
         "Toolbar.tsx",
         "index.ts",
     ],

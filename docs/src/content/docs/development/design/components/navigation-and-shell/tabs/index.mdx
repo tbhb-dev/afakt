@@ -1,0 +1,40 @@
+---
+type: Component Reference
+title: Tabs
+description: Use Left and Right to move between tabs.
+tags: [design-system, components, navigation-and-shell]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunTabs from "@afakt/ui/Tabs/RunTabs.example.tsx"
+import runTabsSource from "@afakt/ui/Tabs/RunTabs.example.tsx?raw"
+
+Use Left and Right to move between tabs. Press Enter or Space to select in manual mode.
+
+<Example source={runTabsSource}>
+  <RunTabs client:visible />
+</Example>
+
+## When to use
+
+Switch between related views.
+
+## Anatomy
+
+Connect each tab to its panel.
+
+## States
+
+Mark the selected tab and hide inactive panels.
+
+### Sibling tabs
+
+Switch between related records without losing context. Follow the [common contract](/development/design/components/#common-contract).
+
+Sibling tabs label one `tablist` and link each tab to its `tabpanel`. Show selection with an underline and aria-selected. Tab enters at the selected tab, arrows move between siblings. Enter or Space activates. Wrap long labels without clipping.
+
+## Phone
+
+Keep the selected label visible.

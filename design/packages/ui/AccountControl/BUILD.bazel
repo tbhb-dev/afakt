@@ -9,6 +9,7 @@ design_project(
     name = "AccountControl",
     srcs = [
         "AccountControl.tsx",
+        "SignedIn.example.tsx",
         "index.ts",
     ],
     assets = ["AccountControl.css"],
