@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Inline code
+description: Identify a literal value in a sentence.
+tags: [design-system, components, code-and-logs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import FlagInProse from "@afakt/ui/InlineCode/FlagInProse.example.tsx"
+import flagInProseSource from "@afakt/ui/InlineCode/FlagInProse.example.tsx?raw"
+
+Identify a literal value in a sentence.
+
+<Example source={flagInProseSource}>
+  <FlagInProse client:visible />
+</Example>
+
+## When to use
+
+Use for short paths, identifiers, and commands.
+
+## Anatomy
+
+Set the literal in a monospace font on the level 1 surface.
+
+## States
+
+Keep the text selectable in both modes.
+
+## Phone
+
+Let long identifiers wrap within the paragraph.

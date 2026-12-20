@@ -9,6 +9,8 @@ design_project(
     name = "RecordView",
     srcs = [
         "RecordView.tsx",
+        "ReleaseRunCard.example.tsx",
+        "ReleaseRunRow.example.tsx",
         "index.ts",
     ],
     assets = ["RecordView.css"],

@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T17:00:41Z"
+    at: "2026-12-20T17:59:04Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -35,13 +35,13 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 
 | Term | Meaning |
 | --- | --- |
-| control plane | The part of afakt that decides and orchestrates: the API, workflows, admission, placement, policy, the store and the operator's configuration, upgrade, and audit functions. It places work on workers but never runs workloads. afakt has no separate management plane. |
+| control plane | The part of afakt that decides and orchestrates: the API, workflows, admission, placement, policy, the store and the operator's configuration, upgrade, and audit functions. It places work on workers but never runs workloads. The worker that `afakt server` runs in process belongs to the data plane. afakt has no separate management plane. |
 | data plane | The part of afakt where work runs and its traffic flows: workers, workload guests, workload supervisors and the gateways that pass model and network traffic. It enforces the control plane's decisions. |
 | embedded mode | One `afakt server` with SQLite, embedded Temporal, and the embedded NATS. |
 | hosted mode | One or more `afakt server`s behind the ingress gateway, sharing external PostgreSQL, a Temporal cluster, and a replicated NATS JetStream cluster. |
 | ingress gateway | The control plane's front door for the web UI, the command-line tool, session attach, previews, and sign-in. |
 | link balancer | The TCP passthrough balancer that workers and workload supervisors dial in hosted mode, so mutual Transport Layer Security (TLS) ends at a server. |
-| worker | An enrolled machine that runs workloads. Use “host” for the machine or OS underneath it. |
+| worker | An enrolled machine that runs workloads, through the `afakt worker` daemon or the worker inside `afakt server`. Use “host” for the operating system and hardware underneath it. |
 | placement | Binding an agent launch to one worker and its task queue before the launch starts. |
 | agent launch slot | One place on a worker for a reserved or claimed agent launch. A worker's slot capacity moves between configured bounds. |
 
@@ -72,13 +72,13 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 
 | Term | Meaning |
 | --- | --- |
-| workload | The resource for one execution context, its workload guest, and its supervisor. It lasts one VM's life: parking ends it, and resuming makes a new workload for the same workspace. Its type is `empty`, `job`, `agent`, `app` or `worker`. |
+| workload | The resource for one execution context, its workload guest, and its supervisor. On a VM provider it lasts one VM's life: parking ends it, and resuming makes a new workload for the same workspace. Its type is `empty`, `job`, `agent`, `app` or `worker`. |
 | workload guest | A workload's Linux microVM. Every guest runs Linux, whatever the host OS. “Guest” where the context is clear. |
 | workload container | The one long-lived container in a workload guest. Every agent launch and every workload exec runs in it, with `afakt-container-init` as PID 1. |
 | workload provider | The adapter that provisions, restores and releases a workload on one platform. |
-| VM provider | A workload provider that runs the workload in a workload guest. It uses Virtualization.framework (`vz`) on macOS, the Host Compute Service (HCS) on Windows, and, on Linux, a VM provider still open, with Firecracker recommended. Agent launches require one. |
+| VM provider | A workload provider that runs the workload in a workload guest. It uses Virtualization.framework (`vz`) on macOS and the Host Compute Service (HCS) on Windows. The Linux provider is still open, with Firecracker recommended. Agent launches require a VM provider. |
 | warm pool | Booted, single-use workload guests that a launch can claim, one pool per image, platform, and size. |
-| workspace | The resource for the files mounted in the workload container. Its parts are its repository and start commit, the workspace image it started from, and its two writable disks, the workspace upper, and the harness home. It outlasts its workloads, and at most one live workload attaches it at a time. |
+| workspace | The resource for the files mounted in the workload container. Its parts are its repository and start commit, the workspace image it started from, and its two writable disks (the workspace upper and the harness home). It outlasts its workloads, and at most one live workload attaches it at a time. |
 | workspace image | A prepared filesystem for a repository at a commit, which guests can't write. A workflow builds it and publishes it as an OCI artifact. |
 | park | Saving a workspace's writable disks, encrypted, and ending its workload. |
 | park delay | How long a workspace's workload has had no running launch before afakt parks it: 5 minutes by default (proposed). |
@@ -113,9 +113,9 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | MCP gateway | afakt's single MCP endpoint for each launch's harness. It stores every upstream credential and decides and records each tool call. It keeps calls that need approval pending. |
 | tool table | The MCP gateway's map, for one launch, from each tool name it shows the harness to the upstream server and tool. It's fixed at the launch's first MCP request and can narrow but never widen. |
 | tool approval | Permission for one tool call on the MCP gateway that's still pending, from a profile rule or from the holder of the session's writer lease. |
-| secret | A stored sensitive value and its record. The secret store port keeps the value, and afakt never shows it again. |
+| secret | A stored sensitive value and its record. The secret store port keeps the value, in the OS keychain first, and afakt never shows it again. |
 | provider secret | A secret for model access. It's either a subscription captured from a native command-line tool's sign-in or a provider API key. The LLM gateway and the server's native command-line tool runs hold the credential itself. Guests hold inert placeholders and never the credential. |
-| credential capture | Subscription credentials come from a native command-line tool's own sign-in and no other source, which runs in an isolated home. afakt captures the credential from there. afakt has no sign-in flow of its own. |
+| credential capture | Subscription credentials come from one source: a native command-line tool's own sign-in, which runs in an isolated home. afakt captures the credential from there. afakt has no sign-in flow of its own. |
 | usage credential | A separate secret that reads one provider's usage and cost reports, to reconcile a provider API key's spend ledger. It's not used for model traffic and doesn't enter a guest. |
 | spend ledger | The LLM gateway's running cost estimate for one provider API key in the current Coordinated Universal Time (UTC) calendar month. A spend cap stops traffic once the ledger meets the cap. |
 
