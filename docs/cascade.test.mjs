@@ -185,6 +185,8 @@ try {
           await page.keyboard.press("Escape")
           await page.locator(".main-frame:not([inert])").waitFor()
         }
+        // Starlight sets up Pagefind when the page goes idle. Opening search before then leaves the dialog empty.
+        await page.locator("#starlight__search .pagefind-ui__search-input").waitFor({ state: "attached" })
         await page.keyboard.press("Control+k")
         await page.locator("dialog[open] .pagefind-ui__search-input").waitFor()
         await check()
