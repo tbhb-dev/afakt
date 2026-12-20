@@ -19,10 +19,12 @@ func Main(args []string, stdout, stderr io.Writer, version string) int {
 		version = "dev"
 	}
 
-	cmd, mode := root.NewCmdRoot(
-		factory.Factory{Stdout: stdout, Stderr: stderr, Version: version},
-		os.Getenv,
-	)
+	cmd, mode := root.NewCmdRoot(factory.Factory{
+		Stdout:  stdout,
+		Stderr:  stderr,
+		Getenv:  os.Getenv,
+		Version: version,
+	})
 	cmd.SetArgs(args)
 
 	err := cmd.Execute()

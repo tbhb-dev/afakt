@@ -36,3 +36,12 @@ if "$tool" check --output-color=false >result 2>&1; then
   exit 1
 fi
 grep -q "Component af_root shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/server" result
+
+rm internal/cmd/af/root/violation.go
+echo "package cli" >internal/bootstrap/cli/violation.go
+echo 'import _ "go.tbhb.dev/afakt/internal/cmd/af/root"' >>internal/bootstrap/cli/violation.go
+if "$tool" check --output-color=false >result 2>&1; then
+  echo "afakt imported af without a violation" >&2
+  exit 1
+fi
+grep -q "Component boot_cli shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/root" result

@@ -38,6 +38,24 @@ go_binary(
 
 linked_test(
     name = "linked_test",
+    allowed_packages = [
+        "go.tbhb.dev/afakt/internal/support/errs",
+        "go.tbhb.dev/afakt/internal/support/files",
+        "go.tbhb.dev/afakt/internal/support/muxconn",
+        "go.tbhb.dev/afakt/internal/support/process",
+    ],
+    allowed_prefixes = [
+        "github.com/creack/pty",
+        "github.com/hashicorp/yamux",
+        "github.com/mdlayher/socket",
+        "github.com/mdlayher/vsock",
+        "go.tbhb.dev/afakt/internal/domain/",
+        "go.tbhb.dev/afakt/internal/guest/",
+        "golang.org/x/net/",
+        "golang.org/x/sync/",
+        "golang.org/x/sys/",
+        "google.golang.org/protobuf/",
+    ],
     binary = ":afakt-guest-init",
 )
 

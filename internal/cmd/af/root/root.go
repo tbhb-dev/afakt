@@ -15,10 +15,7 @@ import (
 )
 
 // NewCmdRoot shares one output selection between the runner and diagnostics.
-func NewCmdRoot(
-	deps factory.Factory,
-	getenv func(string) string,
-) (*cobra.Command, func() (cmdutil.OutputMode, error)) {
+func NewCmdRoot(deps factory.Factory) (*cobra.Command, func() (cmdutil.OutputMode, error)) {
 	cmd := new(cobra.Command)
 	cmd.Use = "af"
 	cmd.Short = "Use afakt as an agent"
@@ -31,13 +28,15 @@ func NewCmdRoot(
 	cmd.SetErr(deps.Stderr)
 	cmd.SetFlagErrorFunc(cmdutil.FlagErrorFunc)
 	cmd.CompletionOptions.DisableDefaultCmd = true
-	cmd.SetHelpCommand(new(cobra.Command))
+	help := new(cobra.Command)
+	help.Hidden = true
+	cmd.SetHelpCommand(help)
 
 	flags := cmdutil.RegisterOutputFlags(cmd)
 	mode := sync.OnceValues(func() (cmdutil.OutputMode, error) {
 		env := make(map[string]string)
 		for _, key := range []string{"AFAKT_OUTPUT", "AI_AGENT", "CLAUDECODE"} {
-			env[key] = getenv(key)
+			env[key] = deps.Getenv(key)
 		}
 
 		return flags.Mode(env, false)

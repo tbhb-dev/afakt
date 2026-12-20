@@ -89,6 +89,9 @@ func validateFormat(source, format string) (string, error) {
 	case ModeHuman, ModePlain, ModeJSON:
 		return format, nil
 	default:
-		return "", &FlagError{Err: fmt.Errorf("%s: %w", source, errFormat), hint: ""}
+		err := new(FlagError)
+		err.Err = fmt.Errorf("%s: %w", source, errFormat)
+
+		return "", err
 	}
 }

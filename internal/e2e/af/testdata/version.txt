@@ -2,9 +2,7 @@
 # Copyright Tony Burns
 
 af --help
-stdout 'Usage:'
-stdout 'version +Print the af version'
-! stdout 'completion'
+cmp stdout help.txt
 ! stderr .
 
 af version
@@ -19,3 +17,22 @@ cmp stdout label
 af version --json
 stdout '^\{"schema_version":"v1","version":"[^"]+"\}$'
 ! stderr .
+
+-- help.txt --
+Use afakt as an agent
+
+Usage:
+  af [flags]
+  af [command]
+
+Available Commands:
+  version     Print the af version
+
+Flags:
+      --format string   Output format (human, plain, json)
+  -h, --help            help for af
+      --json            Write JSON
+      --plain           Write plain text
+  -v, --version         version for af
+
+Use "af [command] --help" for more information about a command.

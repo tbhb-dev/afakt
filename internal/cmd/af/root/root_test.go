@@ -16,6 +16,6 @@ func TestTree(t *testing.T) {
 
 	var f factory.Factory
 
-	cmd, _ := root.NewCmdRoot(f, nil)
+	cmd, _ := root.NewCmdRoot(f)
 	cmdutiltest.CheckTree(t, cmd)
 }
