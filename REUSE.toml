@@ -36,7 +36,6 @@ path = [
   "**/README.md",
   "**/OWNERS",
   "**/AGENTS.md",
-  "**/CLAUDE.md",
   ".gitattributes",
   ".gitignore",
   ".editorconfig",

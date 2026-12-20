@@ -1,0 +1,53 @@
+---
+type: Reference
+title: Labels and actions
+description: Prefer “Open” across devices.
+tags: [design-system, content-engineering]
+status: draft
+---
+
+import DoDont from "../../../../../components/DoDont.astro"
+import { Button } from "@afakt/ui"
+
+{/* vale afakt.IssueReferences = NO */}
+Label buttons with the effect (“Clear filter”). For the Approval request component keep “Approve once”, “Widen” and “Decline” separate. Use links for destinations (“View issue #42 history”). Avoid “OK”, “Click here” and directions that depend on position or color. Make each link clear in isolation. Follow [menu capitalization](/development/design/content-engineering/grammar-and-mechanics/) for menu commands.
+{/* vale afakt.IssueReferences = YES */}
+
+## Devices and dialogs
+
+Prefer “Open” across devices. For an actual gesture use “tap” on iOS and “click” for a pointer. Identify each macOS window or iOS navigation destination by subject and scope. In alerts and sheets put the decision in the title, consequence before proof, and specific actions last.
+
+## Destructive actions
+
+Before a write show actor, target, scope, effect, why you need consent, and what each choice does. Label proposed effects “Dry run”. For destructive actions default to safety. Never bind consent to Return.
+
+> **Revoke operator session 7?**
+>
+> Sam, confirm because you can’t undo this change. Revoking the session permanently ends the agent’s delegated access to repository A. Keeping the session leaves access unchanged.
+>
+> **Keep session** · **Revoke session**
+
+Make “Keep session” the default. See [confirmation](/development/design/content-engineering/messages/success-and-confirmation/) for consent and receipts.
+
+<DoDont rule="Name the effect">
+  <Button slot="do">Pause deployments</Button>
+  <Button slot="dont">Continue</Button>
+</DoDont>
+
+<DoDont rule="Capitalize macOS menu commands as titles">
+  <Fragment slot="do">Show in New Tab · Copy Link to Run</Fragment>
+  <Fragment slot="dont">Show in new tab · Copy link to run</Fragment>
+</DoDont>
+
+<DoDont rule="Explain the consequence and make keeping the environment the default">
+  <Fragment slot="do">
+    **Delete preview environment 3?**
+    Lee, confirm because you can’t undo this change. Deleting the environment removes its database and ends preview #71. Keeping it leaves the preview running.
+    <Button primary>Keep environment</Button>
+    <Button>Delete environment</Button>
+  </Fragment>
+  <Fragment slot="dont">
+    **Delete preview environment 3?**
+    <Button>OK</Button>
+  </Fragment>
+</DoDont>
