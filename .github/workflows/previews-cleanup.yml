@@ -3,54 +3,100 @@
 
 ---
 # Deletes a closed pull request's pr-N Previews and marks its preview
-# deployments inactive (tbhb-dev/afakt#305). It runs from main on the
-# workflow_run event of previews-closed.yml, so it can use the main-only
-# cloudflare-previews environment. It finds the pull request by its head
-# commit through the API and checks out main alone: no pull request code runs here.
+# deployments inactive (tbhb-dev/afakt#305). It runs from main, so it can use
+# the main-only cloudflare-previews environment, and it checks out main alone:
+# no pull request code runs here. It starts three ways:
+# - workflow_run of previews-closed.yml: finds the pull request by its head commit.
+# - schedule: sweeps for closed pull requests whose preview deployments are still
+#   active. GitHub starts no pull_request run for some closes, such as a pull
+#   request with no merge ref.
+# - workflow_dispatch: cleans one closed pull request by number.
 name: Previews cleanup
 
 on:
   workflow_run:  # zizmor: ignore[dangerous-triggers] checks out main only and runs no pull request code
     workflows: [Previews closed]
     types: [completed]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Closed pull request number
+        required: true
+        type: number
 
 permissions:
   contents: read
 
 jobs:
   resolve:
-    name: Find the pull request
+    name: Find closed pull requests
     if: >-
+      github.event_name != 'workflow_run' || (
       github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-26.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     permissions:
+      deployments: read
       pull-requests: read
     outputs:
-      pr: ${{ steps.find.outputs.pr }}
+      targets: ${{ steps.find.outputs.targets }}
     steps:
-      - name: Find the closed pull request for the head commit
+      - name: List the pull requests and sites to clean
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
           SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_PR: ${{ inputs.pr }}
         run: |
-          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq "[.[] | select(.state == \"closed\"
-            and .base.ref == \"main\" and .head.sha == \"$SHA\"
-            and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number] | first // empty")
-          [[ $pr =~ ^[1-9][0-9]*$ ]] || { echo "no closed pull request into main has head $SHA" >&2; exit 1; }
-          echo "pr=$pr" | tee -a "$GITHUB_OUTPUT"
+          closed() {  # Prints N when pull request N is closed, targets main, and comes from this repository.
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$1" --jq "select(.state == \"closed\" and .base.ref == \"main\"
+              and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number"
+          }
+          both() { for s in storybook docs; do echo "$1 $s"; done; }
+          case $EVENT in
+            workflow_run)
+              pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq "[.[] | select(.state == \"closed\"
+                and .base.ref == \"main\" and .head.sha == \"$SHA\"
+                and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number] | first // empty")
+              [[ $pr =~ ^[1-9][0-9]*$ ]] || { echo "no closed pull request into main has head $SHA" >&2; exit 1; }
+              both "$pr" >"$RUNNER_TEMP/targets";;
+            workflow_dispatch)
+              [[ $INPUT_PR =~ ^[1-9][0-9]*$ ]] && c=$(closed "$INPUT_PR")
+              [[ ${c:-} == "$INPUT_PR" ]] || { echo "$INPUT_PR is not a closed pull request into main" >&2; exit 1; }
+              both "$INPUT_PR" >"$RUNNER_TEMP/targets";;
+            schedule)
+              : >"$RUNNER_TEMP/targets"
+              for s in storybook docs; do
+                # Newest deployment per pull request; previews-deploy.yml writes "pr-N preview of SITE".
+                gh api "repos/$GITHUB_REPOSITORY/deployments?environment=preview-$s&per_page=100" \
+                  --jq "[.[] | select(.description | test(\"^pr-[1-9][0-9]* preview of $s\$\"))]
+                    | unique_by(.description) | .[]
+                    | \"\\(.id) \\(.description | ltrimstr(\"pr-\") | split(\" \")[0])\"" |
+                while read -r id pr; do
+                  state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
+                  [[ $state == success ]] || continue
+                  c=$(closed "$pr")
+                  if [[ $c == "$pr" ]]; then echo "$pr $s" >>"$RUNNER_TEMP/targets"; fi
+                done
+              done;;
+          esac
+          targets=$(jq -Rnc '[inputs | split(" ") | {pr: .[0], site: .[1]}]' <"$RUNNER_TEMP/targets")
+          echo "targets=$targets" | tee -a "$GITHUB_OUTPUT"
 
   cleanup:
-    name: Delete ${{ matrix.site }}
+    name: Delete pr-${{ matrix.pr }} ${{ matrix.site }}
     needs: resolve
+    if: needs.resolve.outputs.targets != '[]'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: cloudflare-previews
     # Share the deploy's group, so closing cancels a deploy still in flight before the delete.
     concurrency:
-      group: previews-deploy-${{ needs.resolve.outputs.pr }}-${{ matrix.site }}
+      group: previews-deploy-${{ matrix.pr }}-${{ matrix.site }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -58,12 +104,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - site: storybook
-          - site: docs
+        include: ${{ fromJSON(needs.resolve.outputs.targets) }}
     env:
       SITE: ${{ matrix.site }}
-      PR: ${{ needs.resolve.outputs.pr }}
+      PR: ${{ matrix.pr }}
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
