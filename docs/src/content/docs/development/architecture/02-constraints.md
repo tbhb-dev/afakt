@@ -7,6 +7,7 @@ generated:
     surface: cli
     at: "2026-12-17T14:25:39Z"
 status: draft
+updated: "2026-12-18"
 tags: [afakt, architecture]
 title: Constraints
 type: Architecture Overview

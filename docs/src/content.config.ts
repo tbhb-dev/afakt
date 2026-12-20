@@ -25,6 +25,10 @@ const extend = fields.superRefine((data, ctx) => {
       })
     }
   }
+  // Every docs page shows its last-updated date, and CI checks that a changed page bumps it.
+  if (!("updated" in data) || !data.updated) {
+    ctx.addIssue({ code: "custom", path: ["updated"], message: 'Set updated: "YYYY-MM-DD" to the date of this change.' })
+  }
 })
 
 export const collections = {

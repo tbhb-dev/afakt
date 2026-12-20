@@ -7,6 +7,7 @@ generated:
     surface: cli
     at: "2026-12-17T14:25:39Z"
 status: draft
+updated: "2026-12-17"
 tags: [afakt, architecture]
 title: Solution strategy
 type: Architecture Overview

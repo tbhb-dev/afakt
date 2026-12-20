@@ -9,6 +9,7 @@ generated:
     session: sha-256-64:18b0c27e4852f616
     at: "2026-12-18T00:53:45Z"
 status: draft
+updated: "2026-12-18"
 tags: [afakt, architecture]
 title: Context and scope
 type: Architecture Overview
