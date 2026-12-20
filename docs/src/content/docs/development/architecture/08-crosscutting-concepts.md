@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    at: "2026-12-20T16:47:31Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -44,7 +44,7 @@ A copy that disagrees with its owner is wrong.
 - **Events.** An event is a CloudEvents invalidation with the subject `afakt.events.<project>.<kind>.<resource>`. It states what changed and its revision, and a client reads the resource again for its state. Resources with no project use `_operator`.
 - **State machines.** Each stateful record has a `state` column with a `CHECK` constraint, and history tables record `from_state` and `to_state`. A guarded update refuses a change from a state the record has left.
 - **Content.** The API server writes prompts and inputs to the object store before the record that references them commits.
-- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and model request records last 30 days. afakt trims published outbox rows to the watch window and never trims unpublished rows. Cleanup runs as Temporal schedules.
+- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and model request records last 30 days. afakt trims published outbox rows older than the watch window, the span in which a watch client can resume from its cursor, and never trims unpublished rows. Cleanup runs as Temporal schedules.
 
 ## Leases and fencing
 
@@ -70,10 +70,12 @@ Transcript appends also include the stream's expected last sequence and a messag
 ## Idempotency and concurrency
 
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. A repeat returns the first result.
-- Resources have a `revision` behind their `ETag`. A write needs `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
+- Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
 - Bootstrap, hydrate, attach actions and transcript appends are idempotent, so retries are safe.
 
 ## Configuration
+
+The [configuration standard](../standards/configuration.md) sets the rules this section applies.
 
 afakt's configuration comes in kinds: process config, secrets, per-launch config from profiles pinned in the launch spec, and records and repository files. Whether afakt adopts live flags as a fifth kind is open.
 
@@ -85,8 +87,10 @@ Process config loads in layers, and each layer overrides the one before it. The 
 
 ## Errors
 
+The [errors and exit codes standard](../standards/errors-and-exit-codes.md) sets the shared exit codes.
+
 - **API errors** are Request for Comments (RFC) 9457 problem documents with a stable `code`, the `trace_id` and a list of field errors.
-- **Command-line tool errors** have types. The exit code says whether the command failed, the user cancelled it, or it found nothing, and `workload exec` keeps 125 to 127 for afakt's own failures.
+- **Command-line tool errors** have types, and each exit code has one meaning across commands: success, failure, interruption, a write a check refused, missing credentials, and a write whose target changed. `workload exec` and `workload shell` pass the remote command's status through. Which codes they use for afakt's own failures is open.
 - **Definitions.** Every error, fault, and alarm has a definition in the repository with a stable ID, and a catalog generated from them.
 
 ## Faults, alarms, and authority
@@ -98,14 +102,16 @@ Process config loads in layers, and each layer overrides the one before it. The 
 | Alert | For awareness. It has no responder, and it doesn't need an acknowledgement. |
 | Refusal | A limit or interlock holding as designed. |
 
-Every automatic or agent action has an authority level: `act-alone`, `act-then-tell`, `act-immediately` (for a commanded stop), `ask-first` or `reserved` (the operator alone). The stricter level applies. A stop or containment never waits for an answer, and afakt records every action as an event on its occurrence.
+Every automatic or agent action has an authority level: `act-alone`, `act-then-tell`, `act-immediately` (for a commanded stop), `ask-first` or `reserved` (the operator alone). Where two levels apply to one act, the stricter one applies. A stop or containment never waits for an answer, and afakt records every action as an event on its occurrence.
 
 ## Observability
+
+The [observability standard](../standards/observability.md) sets the rules this section applies.
 
 - **Traces.** One W3C trace ID follows a request through the API, workflows, gateways and the supervisor, and the API returns it as `Afakt-Trace-Id`.
 - **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the launch's identity. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
 - **Health.** The API serves `GET /api/v1/health`. Detectors read logs, traces and metrics, and agent responders query them through the API.
-- **Measures.** A measure starts an investigation and never changes behavior by itself. Each measure has a counter-measure.
+- **Measures.** A measure tracks whether a part of afakt does its work. It starts an investigation and never changes behavior by itself. Each measure has a counter-measure.
 
 ## Naming
 
