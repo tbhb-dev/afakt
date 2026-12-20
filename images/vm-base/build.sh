@@ -4,14 +4,10 @@
 set -eu
 arch=$1
 case "$arch" in
-arm64)
-  busybox=1.37.0-r21
-  ;;
-amd64)
-  busybox=1.37.0-r24
-  ;;
+amd64 | arm64) ;;
 *) exit 1 ;;
 esac
+busybox=1.37.0-r24
 set -- brotli-libs=1.1.1-r0 busybox="$busybox" busybox-binsh="$busybox" \
   c-ares=1.34.9-r0 ca-certificates-bundle=20261020-r0 containerd=2.1.5-r2 \
   containerd-ctr=2.1.5-r2 e2fsprogs=1.47.2-r2 e2fsprogs-libs=1.47.2-r2 \
