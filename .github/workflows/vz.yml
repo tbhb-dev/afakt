@@ -6,12 +6,10 @@
 # runner and runs the workload smoke test (images/vm-base/main.go). GitHub's
 # hosted macOS runners can't start a vz guest.
 #
-# The runner serves trusted events only: pushes to this repository's branches
-# and merge groups. This workflow has no pull_request trigger, and the runner
-# refuses any other job before its first step, a fork's copy of this file
-# included. Neither job runs until the repository variable AFAKT_VZ_RUNNER is
-# true. The boot job stays out of ci.yml's `conclusion`, so an idle runner
-# never holds a pull request or the merge queue.
+# The runner group accepts this workflow only on main. Boot only on pushes
+# to main so branch pushes and merge groups never wait for an ineligible
+# runner. They still build the guest inputs on Ubuntu when AFAKT_VZ_RUNNER
+# is true.
 name: vz boot test
 on:
   push:
@@ -63,7 +61,9 @@ jobs:
   boot:
     name: Boot vm-base on vz
     needs: inputs
-    if: vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
     runs-on: tbhb-dev-macos-arm64-vz
     timeout-minutes: 45
     permissions:
