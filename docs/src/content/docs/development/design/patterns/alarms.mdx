@@ -48,7 +48,7 @@ Clear the active condition on confirmed recovery. If recovery comes first, show 
 | Out of service | An authorized maintainer withdraws the alarm for maintenance | Verify readiness and explicitly restore |
 | Disabled | The system stops evaluating the rule altogether | Explicitly enable the rule |
 
-Shelve pauses announcements until the chosen expiry. Only Disabled stops evaluation. Count each state separately outside active totals. Use muted labels with dashed outlines. Show Ⅱ Shelved with expiry and time zone, or ⊘ Disabled. Spell out Suppressed by design and Out of service in full. Record scope, actor or rule, reason, start, expiry where applicable, and restoration. Confirm manual changes and check permission. Recheck the condition on restoration. When an operator manually ends shelving, return any active alarm to the acknowledged state without a new announcement. This avoids a flood of repeat alerts. At automatic expiry, evaluate the condition under the current alarm policy.
+Shelve pauses announcements until the chosen expiry. Only Disabled stops evaluation. Count each state separately outside active totals. Use muted labels with dashed outlines. Show Ⅱ Shelved with expiry and time zone, or ⊘ Disabled. Spell out Suppressed by design and Out of service in full. Record scope, actor or rule, reason, start, expiry where applicable, and restoration. Confirm manual changes and check permission. Recheck the condition on restoration. When an operator manually ends shelving, return any active alarm to the acknowledged state without a new announcement. This prevents repeat announcements. At automatic expiry, test the condition against the current alarm policy.
 
 ### Handle an alarm flood
 

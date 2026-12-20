@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+- name: flags a cross-reference to earlier text
+  rule: ../WordList.yml
+  input: See above for the list.
+  contains: project.WordList
+
+- name: passes spatial placement
+  rule: ../WordList.yml
+  input: Place the alarm badge above the plot.
+  want: ''

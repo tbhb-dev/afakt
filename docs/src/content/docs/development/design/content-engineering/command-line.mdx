@@ -4,7 +4,7 @@ title: Command-line messages
 description: Preserve the behavior of result commands when editing their wording.
 tags: [design-system, content-engineering]
 status: draft
-updated: "2026-12-19"
+updated: "2026-12-20"
 ---
 
 import DoDont from "../../../../../components/DoDont.astro"
@@ -23,7 +23,7 @@ Example: tool repo view --json example/flight
 
 ## Results and failures
 
-Send results to stdout. Allow progress and experimental warnings only on interactive human stderr. In text modes, `--verbose` adds scrubbed steps on stderr. `--quiet` suppresses progress and all text acknowledgments. Keep JSON results, data, dry-run output, required prompts, errors, and status. An empty list succeeds. For successful plain-mode applies emit exactly `ok` plus LF unless quiet.
+Send results to stdout. Allow progress and experimental warnings only on interactive human stderr. In text modes, `--verbose` adds scrubbed steps on stderr. `--quiet` suppresses progress and all text acknowledgments. Keep JSON results, data, dry-run output, required prompts, errors, and status. An empty list succeeds. For successful plain-mode applies emit `ok` plus LF and nothing else unless quiet.
 
 Send one text failure line to stderr in the form `error: <code>: <message>`, including recovery. The following example returns status 1.
 
@@ -49,7 +49,9 @@ In JSON mode emit one result object on stdout for success or one error object on
 
 {/* vale afakt.IssueReferences = YES */}
 
+{/* vale ai-tells.ColonUsage = NO */}
 <DoDont rule="Include recovery on the same stderr line">
   <Fragment slot="do">`error: not-found: Host build-7 isn't registered. Run tool host list to see registered hosts.`</Fragment>
   <Fragment slot="dont">`error: not-found: Host build-7 isn't registered.`</Fragment>
 </DoDont>
+{/* vale ai-tells.ColonUsage = YES */}
