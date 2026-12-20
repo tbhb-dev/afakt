@@ -135,7 +135,8 @@ func TestConfigContentErrorsOmitPath(t *testing.T) {
 		}
 
 		_, err = config.Load([]string{"--no-user-config"}, lookup, 8080, io.Discard)
-		if err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), marker) {
+		if err == nil || !strings.Contains(err.Error(), test.want) ||
+			strings.Contains(err.Error(), marker) {
 			t.Errorf("config %q: got %v, want %q without the path", test.body, err, test.want)
 		}
 	}
