@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Charts
+description: Import Charts from @afakt/ui.
+tags: [design-system, components, measures]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import BuildDurations from "@afakt/ui/Charts/BuildDurations.example.tsx"
+import buildDurationsSource from "@afakt/ui/Charts/BuildDurations.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import chartSource from "@afakt/ui/Charts/Charts.tsx?raw"
+
+## Histogram
+
+<Example source={buildDurationsSource}>
+  <BuildDurations client:visible />
+</Example>
+
+## Props
+
+### Chart
+
+<PropsTable source={chartSource} of="Chart" />
+
+### Plot
+
+<PropsTable source={chartSource} of="Plot" />
+
+### Values
+
+<PropsTable source={chartSource} of="Values" />

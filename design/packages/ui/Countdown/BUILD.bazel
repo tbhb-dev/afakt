@@ -9,6 +9,7 @@ design_project(
     name = "Countdown",
     srcs = [
         "Countdown.tsx",
+        "ReleaseCountdown.example.tsx",
         "index.ts",
     ],
     declaration = True,
