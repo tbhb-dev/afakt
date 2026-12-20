@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// The end can't come before the start, and both read in local time.
+// An end before the start marks the end field invalid, and both read in local time.
 import React from 'react'
 import { DateAndTimeRange } from './DateAndTimeRange'
 

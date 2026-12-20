@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A toast reports a result the operator did not wait on, and stays until dismissed.
+// A toast reports a result the operator did not wait on, and closes itself after five seconds.
 import { Toast } from './Toast'
 
 export default function RunFinished() {

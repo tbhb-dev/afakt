@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A side panel holds supporting detail beside the main record.
+// Select a record to open its detail in the side panel, and close it to return focus.
 import { SidePanel } from './SidePanel'
 
 export default function RunNotes() {
   return (
     <div className="designed">
-      <SidePanel>
-        <h3>Run 42</h3>
-        <p>Failed twice on the release feed. Retry allowed once more.</p>
-      </SidePanel>
+      <SidePanel
+        records={[
+          { title: 'Release feed times out', id: 'SG-179', phase: 'In progress', readiness: 'Ready' },
+          { title: 'Retry limit too low', id: 'SG-182', phase: 'Todo', readiness: 'Needs review' },
+        ]}
+      />
     </div>
   )
 }
