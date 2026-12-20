@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+clients: Clients {
+  cli: CLI
+  browser: Web UI
+}
+
+control: Control plane {
+  ingress: Ingress gateway
+  balancer: Link balancer
+  servers: afakt servers {
+    s1: afakt server
+    s2: afakt server
+  }
+  postgres: PostgreSQL {shape: cylinder}
+  temporal: Temporal cluster
+  nats: NATS JetStream cluster
+}
+
+worker_host: Worker host {
+  worker: afakt worker
+  sup: afakt-workload
+  guest: Workload guest
+}
+
+clients.cli -> control.ingress
+clients.browser -> control.ingress
+control.ingress -> control.servers
+control.balancer -> control.servers: mTLS ends at a server
+worker_host.worker -> control.balancer: worker link
+worker_host.sup -> control.balancer: supervisor link
+worker_host.worker -> worker_host.sup: Unix socket
+worker_host.sup -> worker_host.guest: owns
+worker_host.worker -> control.temporal: task queue
+control.servers -> control.postgres
+control.servers -> control.temporal
+control.servers -> control.nats
