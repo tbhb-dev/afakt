@@ -1,14 +1,15 @@
 ---
-description: Design risks in afakt's architecture.
+description: Design risks in afakt's architecture and the open work that answers each.
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:18b0c27e4852f616
-    at: "2026-12-18T00:53:45Z"
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    effort: medium
+    surface: cli
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-20T06:17:29Z"
 status: draft
+updated: "2026-12-20"
 tags: [afakt, architecture]
 title: Risks and technical debt
 type: Architecture Overview
@@ -16,7 +17,21 @@ type: Architecture Overview
 
 # 11. Risks and technical debt
 
-| Item | Risk | Handling |
+These are risks in the design itself. A gap between the code and the design appears as a draft marker on the page that describes it, and this page doesn't list it as debt.
+
+## Risks
+
+| Risk | Why it matters | Handling |
 | --- | --- | --- |
-| No authentication | The design doesn't yet cover sign-in. | Bind every listener to loopback until users can sign in. |
-| Embedded Temporal | The embedded server is for development only. | Use an external Temporal service for shared deployments. |
+| The hop's flood guard hasn't passed its gate. | A hostile guest could starve its own supervisor's control stream. | The fixed variant passes all but three cases offline. The gate is open until it passes in VMs. |
+| Denying a flow at admission alone leaves open flows running. | A revoked destination is still reachable until the connection ends. | The design closes open connections that a new policy revision denies. A spike showed that denial at admission alone fails, and testing the reset is still open. |
+| A stale cleanup can act on a later launch in the same workload. | One launch's cleanup could stop another's processes. | A prototype failed 11 of 12 cases. The design proposes a guarded change on the launch ID and the lease generation. |
+| On vz, the VM runs inside `afakt-workload`. | A supervisor crash ends the launch as `lost`. | By design on vz. Re-keying a surviving guest applies where the hypervisor runs outside `afakt-workload` and nowhere else, and is open. |
+| The embedded Temporal server takes time to restart. | An upgrade or crash can stall workflows. | One measurement showed a 26 s gap, so it counts as an outage until a new handover measurement. |
+| Telemetry loss blinds detectors. | A dropped collector batch hides faults from the detectors that read telemetry. | Proposed: measure telemetry loss. The outside probe is the one detection channel that works independently of the server. |
+| Store growth has no bound until the design decides retention. | Records, transcripts, and telemetry grow until a disk fills. | The design keeps launches and sessions indefinitely. Retention and the volume forecast still need a design. |
+| Model and Model Context Protocol (MCP) clients differ in their timeouts. | A long tool call can fail inside the harness before the gateway answers. | The gateway sends progress and answers before each harness's measured deadline. |
+
+## Technical debt
+
+None recorded yet. Debt enters this table when the design accepts a shortcut on purpose and names how to pay it back.
