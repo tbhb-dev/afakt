@@ -7,6 +7,27 @@ load(":kernel.bzl", "guest_kernel")
 
 repo_files()
 
+# The kernel genrule lists this archive in tools, so select on the execution CPU.
+genrule(
+    name = "llvm",
+    outs = ["llvm.tar.gz"],
+    cmd = select({
+        "@platforms//cpu:" + cpu: """
+            curl -fsSL --retry 3 https://cdn.kernel.org/pub/tools/llvm/files/llvm-23.1.8-%s.tar.gz -o "$@"
+            echo "%s  $@" | sha256sum -c -
+        """ % (cpu, digest)
+        for cpu, digest in [
+            ("aarch64", "b444f3706f67984d5d80eadbefcbbf05a38a380fdb280979f442a255460ba480"),
+            ("x86_64", "9a7423ee41e347bbfe5baac97eae570f3a5758f5dfefa729cb07f001b289e8bb"),
+        ]
+    }),
+    exec_compatible_with = ["@platforms//os:linux"],
+    tags = [
+        "manual",
+        "requires-network",
+    ],
+)
+
 genrule(
     name = "verified_source",
     srcs = [
