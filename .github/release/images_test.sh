@@ -151,13 +151,20 @@ for failure in checksum architecture; do
   cd "$dir"
 done
 
-# The workflow logs in, pushes both tags and prunes only with publish=true.
+# The build job stages the modules for signing; the publish job attaches the
+# signed ones and pushes only with publish=true.
 mkdir -p .bazel-bin/images/vm-base packs
-cp "$root/.github/release/verify_vm.py" .github/release/
+cp "$root/.github/release/verify_vm.py" "$root/.github/release/module_signatures.py" .github/release/
 export GITHUB_OUTPUT="$dir/output" IMAGE=vm-base-arm64
 prepare() {
   : >"$GITHUB_OUTPUT"
-  "$root/.github/release/prepare-vm-base.sh" >notice
+  rm -rf work signed
+  "$root/.github/release/prepare-vm-base.sh" build work >notice
+}
+publish() {
+  : >"$GITHUB_OUTPUT"
+  rm -rf work/signed
+  "$root/.github/release/prepare-vm-base.sh" publish work signed >notice 2>&1
 }
 prepare
 grep -q '^::notice::.*certificate' notice
@@ -169,49 +176,89 @@ STUB
 chmod +x bin/bazel
 cert=images/kernel/production.pem
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -keyout key -out "$cert" 2>/dev/null
+openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout other -out other.pem 2>/dev/null
 openssl x509 -in "$cert" -outform DER >kernel
-printf module >driver.ko
-fixture() {
-  for pack in docker fuse gpu; do
-    printf '%s\n' driver.ko | cpio --quiet -o -H newc | gzip >"packs/$pack.cpio.gz"
-  done
-  sha256sum packs/* >SHA256SUMS
-  printf '%s\n' ./SHA256SUMS ./packs/* | cpio --quiet -o -H newc | gzip >initrd
-  tar -cf .bazel-bin/images/vm-base/arm64.tar kernel initrd
-  prepare
-}
-fixture
-grep -q '^::notice::.*signature' notice
-test ! -s "$GITHUB_OUTPUT"
+mkdir -p stage/lib/modules/test
+printf module >stage/lib/modules/test/driver.ko
+printf listing >stage/lib/modules/test/modules.dep
+for pack in docker fuse gpu; do
+  (cd stage && find . -mindepth 1 | sort | cpio --quiet -o -H newc | gzip -9n) >"packs/$pack.cpio.gz"
+done
+sha256sum packs/* >SHA256SUMS
+printf '%s\n' ./SHA256SUMS ./packs/* | cpio --quiet -o -H newc | gzip >initrd
+mkdir outer
+echo arm64 >outer/architecture
+touch outer/base
+cp kernel initrd outer/
+(cd outer && sha256sum architecture base kernel initrd >SHA256SUMS)
+tar -C outer -cf .bazel-bin/images/vm-base/arm64.tar SHA256SUMS architecture base kernel initrd
+prepare
+grep -qx sign=true "$GITHUB_OUTPUT"
+for pack in docker fuse gpu; do
+  printf module | cmp - "work/modules/$pack/lib/modules/test/driver.ko"
+done
+find work/modules -type f >staged
+staged=$(wc -l <staged)
+[[ $staged -eq 3 ]]
 
-sign_module() {
-  printf module >driver.ko
-  openssl cms -sign -binary "$@" -nocerts -in driver.ko -signer "$cert" -inkey key -outform DER -out signature
-  python3 - <<'PY'
+# Sign the staged modules as the signing runner would, with key $1 and cms flags.
+sign() {
+  local key=$1 signer=$2 pack
+  shift 2
+  rm -rf signed
+  for pack in docker fuse gpu; do
+    mkdir -p "signed/$pack/lib/modules/test"
+    openssl cms -sign -binary "$@" -nocerts -in "work/modules/$pack/lib/modules/test/driver.ko" \
+      -signer "$signer" -inkey "$key" -outform DER -out signature
+    python3 - "work/modules/$pack/lib/modules/test/driver.ko" "signed/$pack/lib/modules/test/driver.ko" <<'PY'
+import sys
 from pathlib import Path
 sig = Path("signature").read_bytes()
-with Path("driver.ko").open("ab") as module:
-    module.write(sig + b"\x00\x00\x02" + bytes(5) + len(sig).to_bytes(4, "big") + b"~Module signature appended~\n")
+body = Path(sys.argv[1]).read_bytes()
+tail = b"\x00\x00\x02" + bytes(5) + len(sig).to_bytes(4, "big") + b"~Module signature appended~\n"
+Path(sys.argv[2]).write_bytes(body + sig + tail)
 PY
+  done
 }
+# Nothing signed: refuse.
+if publish; then exit 1; fi
+grep -q 'No signed module' notice
 # The kernel rejects CMS signed attributes even for a trusted signer.
-sign_module
-fixture
-grep -q '^::notice::.*signature' notice
+sign key "$cert"
+if publish; then exit 1; fi
+grep -q '^::error::.*signature' notice
 test ! -s "$GITHUB_OUTPUT"
-sign_module -noattr
-fixture
-grep -qx publish=true "$GITHUB_OUTPUT"
 # A valid signature under a different certificate must also be rejected.
-cp "$cert" original.pem
-openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout other -out "$cert" 2>/dev/null
-openssl x509 -in "$cert" -outform DER >kernel
-fixture
-grep -q '^::notice::.*signature' notice
-test ! -s "$GITHUB_OUTPUT"
-mv original.pem "$cert"
-openssl x509 -in "$cert" -outform DER >kernel
-printf X | dd of=driver.ko conv=notrunc status=none
-fixture
-grep -q '^::notice::.*signature' notice
-test ! -s "$GITHUB_OUTPUT"
+sign other other.pem -noattr
+if publish; then exit 1; fi
+grep -q '^::error::.*signature' notice
+sign key "$cert" -noattr
+publish
+grep -qx publish=true "$GITHUB_OUTPUT"
+mkdir published
+tar -C published -xf work/signed/arm64.tar
+(cd published && sha256sum --strict -c SHA256SUMS >/dev/null)
+tar -tf work/signed/arm64.tar >members
+printf '%s\n' SHA256SUMS architecture base kernel initrd | cmp - members
+cmp published/kernel kernel
+# The signer may only append a signature: a changed module body is refused.
+cp signed/docker/lib/modules/test/driver.ko good.ko
+printf X | dd of=signed/docker/lib/modules/test/driver.ko conv=notrunc status=none
+if publish; then exit 1; fi
+grep -q 'plus one signature' notice
+cp good.ko signed/docker/lib/modules/test/driver.ko
+# A flipped signature byte passes the append check and fails verification.
+python3 - signed/fuse/lib/modules/test/driver.ko <<'PY'
+import sys
+from pathlib import Path
+module = Path(sys.argv[1])
+data = bytearray(module.read_bytes())
+data[len(b"module") + 40] ^= 1
+module.write_bytes(data)
+PY
+if publish; then exit 1; fi
+grep -q '^::error::.*signature' notice
+sign key "$cert" -noattr
+printf stray >signed/docker/extra.ko
+if publish; then exit 1; fi
+grep -q 'Unexpected signed files' notice

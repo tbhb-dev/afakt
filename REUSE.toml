@@ -7,7 +7,8 @@ version = 1
 path = [
   "go.mod",
   "images/kernel/gregkh.gpg",
-  "images/kernel/non-production-test.pem",
+  "images/kernel/production.der",
+  "images/kernel/production.pem",
   "design/**",
   "package.json",
   "pnpm-lock.yaml",

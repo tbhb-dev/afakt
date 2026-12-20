@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":kernel.bzl", "guest_kernel")
 
 repo_files()
@@ -18,6 +19,20 @@ genrule(
     tags = [
         "manual",
         "requires-network",
+    ],
+)
+
+# The pinned module certificate. The kernel embeds production.pem; production.der is the same certificate.
+sh_test(
+    name = "certificate_test",
+    srcs = ["certificate_test.sh"],
+    args = [
+        "$(location production.pem)",
+        "$(location production.der)",
+    ],
+    data = [
+        "production.der",
+        "production.pem",
     ],
 )
 

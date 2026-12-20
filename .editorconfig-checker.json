@@ -1,6 +1,7 @@
 {
   "Exclude": [
     "^rules/e2e/smoke/testdata/proofs/editorconfig_bad/bad[.]txt$",
+    "^images/kernel/production[.]der$",
     "^\\.bazel-",
     "^bazel-",
     "^\\.mise/",

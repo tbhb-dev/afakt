@@ -57,7 +57,7 @@ fi
   for opt in $modules; do echo "CONFIG_$opt=m"; done
   echo 'CONFIG_LSM="landlock,yama,bpf"'
   echo 'CONFIG_MODULE_SIG_KEY=""'
-  echo 'CONFIG_SYSTEM_TRUSTED_KEYS="non-production-test.pem"'
+  echo 'CONFIG_SYSTEM_TRUSTED_KEYS="production.pem"'
 } | while read -r line; do
   grep -Fxq "$line" "$@" || {
     echo "$target requires $line" >&2

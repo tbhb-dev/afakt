@@ -39,7 +39,7 @@ if ! grep -Eq '^#define[[:space:]]+YAMA_SCOPE_RELATIONAL[[:space:]]+1$' "$yama" 
   echo "Expected Yama to default to ptrace_scope=1" >&2
   exit 1
 fi
-cp "$cert" "$work/non-production-test.pem"
+cp "$cert" "$work/production.pem"
 cat "$@" >"$work/spec"
 make -s -C "$work" KCONFIG_ALLCONFIG=spec allnoconfig
 bash "$check" "$target" "$work/.config"
