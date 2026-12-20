@@ -9,10 +9,11 @@ level: warning
 scope: heading
 match: $sentence
 style: AP
-# A numbered label before a colon, such as "Phase 1: " or "TA1: ", isn't
-# part of the heading's sentence. The check starts after it, so the next word
-# takes a capital: "Phase 1: Business context".
-prefix: '^[A-Z][A-Za-z]* ?\d+(?: to [A-Z][A-Za-z]* ?\d+)?: '
+# A threat model label before a colon, such as "Phase 1: ", "R1: " or
+# "TA1: ", isn't part of the heading's sentence. The check starts after it, so
+# the next word takes a capital: "Phase 1: Business context". Other labels,
+# such as "Level 1: containers", stay part of the sentence.
+prefix: '^(?:Phase|R|TA) ?\d+(?: to (?:Phase|R|TA) ?\d+)?: '
 exceptions:
   - ascm
   - ops

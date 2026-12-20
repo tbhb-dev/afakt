@@ -19,18 +19,18 @@ In the table, the ASI column gives each threat's number in the Agentic Security 
 
 | ID | Threat | Layers | Actors | ASI | Severity | Likelihood | Controls |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| R1 | **Actions untraceable to their requester.** Nobody can trace an agent's actions back through the workflow run that asked for them to the operator or caller behind it | L5, L6 | TA4, TA1 | T8 | High | Unlikely | [C10](../controls/index.md#identity-and-entitlements), [C11](../controls/index.md#identity-and-entitlements) |
-| R2 | **Runaway per-token spend.** A runaway or injected agent runs up API-key charges | L1, L4 | TA3, TA1 | T4, T32 | High | Possible | [C5](../controls/index.md#credentials), [C17](../controls/index.md#limits) |
-| R3 | **A leaked provider API key stays usable.** A key leaked from the secret store, a log or a backup works until it's rotated at the provider | L4, L6 | TA6, TA2 | T22, T9 | High | Possible | [C4](../controls/index.md#credentials), [C6](../controls/index.md#credentials) |
-| R4 | **An approval taken from chat.** An agent quotes, forges, or misreads an approval and then acts on it | L6, L7 | TA1, TA3 | T9, T15 | High | Unlikely | [C13](../controls/index.md#identity-and-entitlements) |
-| R5 | **A compromised agent keeps acting.** After it's found, it keeps working through later launches, or nothing stops everything at once | L6, L7 | TA1, TA2 | T13, T3 | High | Possible | [C12](../controls/index.md#identity-and-entitlements), [C20](../controls/index.md#containment) |
-| R6 | **Entitlements too broad for one agent.** An agent's profile grants API or Model Context Protocol (MCP) operations it doesn't need, and an injected agent uses them | L3, L6, L7 | TA1, TA2 | T3, T2 | High | Possible | [C12](../controls/index.md#identity-and-entitlements), [C13](../controls/index.md#identity-and-entitlements), [C27](../controls/index.md#identity-and-entitlements) |
+| R1 | **Actions untraceable to their requester.** Nobody can trace an agent's actions back through the workflow run that asked for them to the operator or caller behind it | L5, L6 | TA4, TA1 | T8 | High | Unlikely | [C10](../controls/index.md#identity-and-entitlements), [C11](../controls/index.md#identity-and-entitlements), [C22](../controls/index.md#audit) |
+| R2 | **Runaway per-token spend.** A runaway or injected agent runs up API-key charges | L1, L4 | TA3, TA1 | T4, T32 | High | Possible | [C5](../controls/index.md#credentials), [C18](../controls/index.md#limits) |
+| R3 | **A leaked provider API key stays usable.** A key leaked from the secret store, a log or a backup works until it's rotated at the provider | L4, L6 | TA6, TA2 | T22, T9 | High | Possible | [C1](../controls/index.md#isolation), [C4](../controls/index.md#credentials), [C6](../controls/index.md#credentials) |
+| R4 | **An approval taken from chat.** An agent quotes, forges, or misreads an approval and then acts on it | L6, L7 | TA1, TA3 | T9, T15 | High | Unlikely | [C12](../controls/index.md#identity-and-entitlements), [C13](../controls/index.md#identity-and-entitlements) |
+| R5 | **A compromised agent keeps acting.** After it's found, it keeps working through later launches, or nothing stops everything at once | L6, L7 | TA1, TA2 | T13, T3 | High | Possible | [C12](../controls/index.md#identity-and-entitlements), [C21](../controls/index.md#containment) |
+| R6 | **Entitlements too broad for one agent.** An agent's profile grants API or Model Context Protocol (MCP) operations it doesn't need, and an injected agent uses them | L3, L6, L7 | TA1, TA2 | T3, T2 | High | Possible | [C12](../controls/index.md#identity-and-entitlements), [C13](../controls/index.md#identity-and-entitlements), [C15](../controls/index.md#identity-and-entitlements) |
 
 ### R1: Actions untraceable to their requester
 
 **Attack.** A caller with stolen operator credentials, or an injected agent acting through afakt's MCP server, starts work whose records identify an agent and nothing behind it. Nobody can then find its source.
 
-**Controls.** The server authenticates the principal behind each API request (C10). An agent records who it acts for when the server creates it, and that never changes (C11). The audit ledger records each grant and credential use before it takes effect (C21).
+**Controls.** The server authenticates the principal behind each API request (C10). An agent records who it acts for when the server creates it, and that never changes (C11). The audit ledger records each grant and credential use before it takes effect (C22).
 
 **Residual.** Attribution inside one agent: its subagents share its identity, so telemetry can't tell them apart.
 
@@ -38,7 +38,7 @@ In the table, the ASI column gives each threat's number in the Agentic Security 
 
 **Attack.** API keys bill per token, with no ceiling. A looping agent, or one that an attacker has injected with instructions, makes requests as fast as the provider allows them.
 
-**Controls.** The gateway enforces a spend cap per API-key secret and refuses requests past it (C5). Per-agent request and token limits apply at the gateway (C17).
+**Controls.** The gateway enforces a spend cap per API-key secret and refuses requests past it (C5). Per-agent request and token limits apply at the gateway (C18).
 
 **Residual.** The cap follows the provider's usage reports. These lag. A burst can overshoot the cap before the next report arrives.
 
@@ -60,7 +60,7 @@ In the table, the ASI column gives each threat's number in the Agentic Security 
 
 **Attack.** After the operator finds a compromised agent, it keeps working through its resumes and retries. Or the operator needs to stop a group of compromised agents at once.
 
-**Controls.** Revoking an agent revokes all its launches, because they share one identity and one set of entitlements (C12). Quarantine severs a workload (C20). The guest has no say. An alarm can narrow an agent's entitlements without ending its launch (C12).
+**Controls.** Revoking an agent revokes all its launches, because they share one identity and one set of entitlements (C12). Quarantine severs a workload (C21). The guest has no say. An alarm can narrow an agent's entitlements without ending its launch (C12).
 
 **Open.** The design lacks a system-wide stop. Such a stop would refuse new launches and sever each running workload at once.
 
@@ -68,7 +68,7 @@ In the table, the ASI column gives each threat's number in the Agentic Security 
 
 **Attack.** An injected agent calls the REST API through `af`, or afakt's MCP server, using operations its profile granted but its task doesn't need. Long-running coordination agents are the main target. They keep broad grants for days and read untrusted text the whole time.
 
-**Controls.** The agent acts as itself, within its entitlements (C10, C27). The server fixes those entitlements when it creates the agent, and they can narrow but never widen (C12). Sensitive operations need an approval bound to the exact action (C13).
+**Controls.** The agent acts as itself, within its entitlements (C10, C15). The server fixes those entitlements when it creates the agent, and they can narrow but never widen (C12). Sensitive operations need an approval bound to the exact action (C13).
 
 **Residual.** Entitlements don't change until the agent ends. A grant that's too broad stays too broad until the operator revokes or narrows the agent. Profiles need least-privilege defaults, and coordination agents need the narrowest grants that let them work.
 

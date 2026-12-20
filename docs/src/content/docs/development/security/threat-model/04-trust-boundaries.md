@@ -21,7 +21,7 @@ This phase follows MAESTRO's trust boundary analysis (playbook 06, phase 4). Str
 | --- | --- |
 | Z0 Internet and forge | Untrusted |
 | Z1 Guest microVM: harness, containers, Docker, s6 as the init process, `afakt-guest-agent`, `afakt-container-init`, guest root | Untrusted. One zone, where any process acts as the boot's agent. Hardening inside it slows an attacker but isn't a boundary ([below](#inside-the-guest)) |
-| Guest-written artifacts: the patch, `commit-msg.md`, `/output`, `pr-review.json`, parked disks, exported images | Hostile data. A host never mounts or parses them |
+| Z2 Guest-written artifacts: the patch, `commit-msg.md`, `/output`, `pr-review.json`, parked disks, exported images | Hostile data. A host never mounts or parses them |
 | Z3 `afakt-workload`, one per workload | Trusted. Keeps the guest-link key and its SPIFFE Verifiable Identity Document (SVID) in memory, along with the proxy CA key and the broker token |
 | Z4 Worker | Trusted infrastructure. Vouches for workloads it placed, and no others |
 | Z5 afakt server | Trusted. Issues each identity and makes each authorization decision |

@@ -42,49 +42,49 @@ Each row links a control to the [host guarantees](../threat-model/04-trust-bound
 | C12 | **The server fixes an agent's entitlements when it creates the agent.** Each check refuses what either that snapshot or the current policy refuses. Later changes can narrow them but never widen them. Revoking an agent revokes its launches too | G16 | R4, R5, TA1 |
 | C13 | **An approval is a record bound to the exact action,** checked by the server when the action runs | G10 | R4, TA1 |
 | C14 | **One principal per guest boot.** A different agent needs a new boot, with new guest-link credentials, and the server refuses an older boot's streams before the new one gets any access | G15 | R5, TA1 |
-| C27 | **A guest calls the REST API solely through the API proxy.** `afakt-workload` injects the identity on the host side, the guest doesn't store an API credential, and the server authorizes each request by the agent's entitlements, never falling back to an infrastructure identity | G1, G2, G3 | R6, TA1 |
+| C15 | **A guest calls the REST API solely through the API proxy.** `afakt-workload` injects the identity on the host side, the guest doesn't store an API credential, and the server authorizes each request by the agent's entitlements, never falling back to an infrastructure identity | G1, G2, G3 | R6, TA1 |
 
 ## Egress
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C15 | **The policy engine decides every egress connection and DNS name** after a fixed deny list the guest can't change. The list blocks host, link-local and internal addresses | G4 | TA1, TA2 |
-| C16 | **The fixed deny list applies to MCP upstreams too.** The gateway pins each origin and doesn't follow redirects | G4 | TA1 |
+| C16 | **The policy engine decides every egress connection and DNS name** after a fixed deny list the guest can't change. The list blocks host, link-local and internal addresses | G4 | TA1, TA2 |
+| C17 | **The fixed deny list applies to MCP upstreams too.** The gateway pins each origin and doesn't follow redirects | G4 | TA1 |
 
 ## Limits
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C17 | **Per-agent limits at the gateways,** on requests and tokens, and on concurrent streams | G13 | R2, TA3 |
-| C18 | **Host-side caps and deadlines** on guest-link streams, messages, outputs and disks, and a launch timeout | G7, G13 | TA3 |
-| C19 | **Per-principal API rate limits,** tighter for agents | | TA3, TA4 |
+| C18 | **Per-agent limits at the gateways,** on requests and tokens, and on concurrent streams | G13 | R2, TA3 |
+| C19 | **Host-side caps and deadlines** on guest-link streams, messages, outputs and disks, and a launch timeout | G7, G13 | TA3 |
+| C20 | **Per-principal API rate limits,** tighter for agents | | TA3, TA4 |
 
 ## Containment
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C20 | **Quarantine and sever.** The host cuts a workload's links whatever the guest does, and an unknown state counts as quarantined | G11 | R5, TA1 |
+| C21 | **Quarantine and sever.** The host cuts a workload's links whatever the guest does, and an unknown state counts as quarantined | G11 | R5, TA1 |
 
 ## Audit
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C21 | **The audit ledger** records every grant, egress decision and credential use before it takes effect. The ledger appends entries without editing them, and chains them by hash | | R1, R5 |
+| C22 | **The audit ledger** records every grant, egress decision and credential use before it takes effect. The ledger appends entries without editing them, and chains them by hash | | R1, R5 |
 
 ## Integrity of output
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C22 | **The committer makes each commit that leaves,** applying the guest's patch to its own mirror at the recorded start commit. A byte cap and path checks apply | G5 | TA1, TA7 |
-| C23 | **A reviewer agent posts a review against the head it judged and no other,** and a separate reviewer agent judges each change | | TA1 |
+| C23 | **The committer makes each commit that leaves,** applying the guest's patch to its own mirror at the recorded start commit. A byte cap and path checks apply | G5 | TA1, TA7 |
+| C24 | **A reviewer agent posts a review against the head it judged and no other,** and a separate reviewer agent judges each change | | TA1 |
 
 ## Supply chain
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C24 | **Workers boot verified images and refuse others.** The release signs guest images. Workspace images attach by recorded digest, and a utility guest converts untrusted layers | G14 | TA2 |
-| C25 | **Hosts update to verified releases and refuse others,** checking the release signature before switching | | TA2, TA7 |
-| C26 | **By default, the server refuses harness settings from a repository,** and a repository profile can't grant itself more than its catalog entry | | TA2 |
+| C25 | **Workers boot verified images and refuse others.** CI signs each guest image at release. Workspace images attach by recorded digest, and a utility guest converts untrusted layers | G14 | TA2 |
+| C26 | **Hosts update to verified releases and refuse others,** checking the release signature before switching | | TA2, TA7 |
+| C27 | **By default, the server refuses harness settings from a repository,** and a repository profile can't grant itself more than its catalog entry | | TA2 |
 
 ## Hardening inside the guest
 
