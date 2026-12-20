@@ -49,6 +49,14 @@ type ExitError struct{ ExitCode int }
 
 func (e *ExitError) Error() string { return fmt.Sprintf("child exited with status %d", e.ExitCode) }
 
+func (e *ExitError) status() int {
+	if e.ExitCode < 0 {
+		return 1
+	}
+
+	return e.ExitCode
+}
+
 // Exit returns the process status and reports each unsilenced failure once.
 func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	if err == nil {
@@ -59,11 +67,15 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	if _, silent := errors.AsType[*SilentError](err); exitCode != 0 && !silent {
 		message := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(err.Error())
 		if mode.Format == ModeJSON {
-			_ = json.NewEncoder(stderr).Encode(map[string]string{
+			writeErr := json.NewEncoder(stderr).Encode(map[string]string{
 				"schema_version": "v1",
 				"code":           code,
 				"message":        message,
 			})
+			if writeErr != nil {
+				// A failed diagnostic must preserve the original status.
+				return exitCode
+			}
 		} else {
 			_, _ = fmt.Fprintf(stderr, "error: %s: %s\n", code, message)
 		}
@@ -81,11 +93,7 @@ const (
 
 func classify(err error) (int, string) {
 	if child, ok := errors.AsType[*ExitError](err); ok {
-		if child.ExitCode < 0 {
-			return 1, "child-exit"
-		}
-
-		return child.ExitCode, "child-exit"
+		return child.status(), "child-exit"
 	}
 
 	if _, ok := errors.AsType[*FlagError](err); ok {

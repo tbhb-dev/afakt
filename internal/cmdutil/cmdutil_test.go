@@ -44,12 +44,14 @@ func TestExit(t *testing.T) {
 	} {
 		var stderr strings.Builder
 
-		got := cmdutil.Exit(testCase.err, &stderr, cmdutil.OutputMode{Format: cmdutil.ModePlain})
+		got := cmdutil.Exit(testCase.err, &stderr, cmdutil.OutputMode{Format: cmdutil.ModePlain, Agent: false})
 		if got != testCase.exitCode || stderr.String() != testCase.line {
 			t.Errorf("Exit(%+v) returned %d, %q", testCase, got, stderr.String())
 		}
 	}
 }
+
+const agentKey = "AI_AGENT"
 
 const outputKey = "AFAKT_OUTPUT"
 
@@ -64,12 +66,12 @@ func TestOutputFlags(t *testing.T) {
 	}{
 		{"", nil, true, cmdutil.ModeHuman},
 		{"", nil, false, cmdutil.ModePlain},
-		{"", map[string]string{"AI_AGENT": ""}, true, cmdutil.ModeHuman},
+		{"", map[string]string{agentKey: ""}, true, cmdutil.ModeHuman},
 		{"", map[string]string{outputKey: "json"}, true, cmdutil.ModeJSON},
-		{"", map[string]string{outputKey: "human", "AI_AGENT": "1"}, false, cmdutil.ModeHuman},
-		{"", map[string]string{"AI_AGENT": "1"}, true, cmdutil.ModeJSON},
+		{"", map[string]string{outputKey: "human", agentKey: "1"}, false, cmdutil.ModeHuman},
+		{"", map[string]string{agentKey: "1"}, true, cmdutil.ModeJSON},
 		{"", map[string]string{"CLAUDECODE": "1"}, false, cmdutil.ModeJSON},
-		{"", map[string]string{outputKey: cmdutil.ModePlain, "AI_AGENT": "1"}, true, cmdutil.ModePlain},
+		{"", map[string]string{outputKey: cmdutil.ModePlain, agentKey: "1"}, true, cmdutil.ModePlain},
 		{"--json", map[string]string{outputKey: cmdutil.ModeHuman}, true, cmdutil.ModeJSON},
 		{"--plain", nil, true, cmdutil.ModePlain},
 		{"--format=human", nil, false, cmdutil.ModeHuman},
@@ -107,13 +109,16 @@ func TestSubcommandOutput(t *testing.T) {
 
 	root := new(cobra.Command)
 	opts := cmdutil.RegisterOutputFlags(root)
-	child := &cobra.Command{Use: "read"}
+	child := new(cobra.Command)
+	child.Use = "read"
 	root.AddCommand(child)
-	if err := child.ParseFlags([]string{"--format=human"}); err != nil {
+
+	err := child.ParseFlags([]string{"--format=human"})
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := opts.Mode(map[string]string{"AI_AGENT": "1"}, false)
+	got, err := opts.Mode(map[string]string{agentKey: "1"}, false)
 	if err != nil || !got.Agent || got.Format != cmdutil.ModeHuman {
 		t.Fatalf("Mode returned %+v, %v", got, err)
 	}
@@ -123,6 +128,7 @@ func TestInvalidOutputEnvironment(t *testing.T) {
 	t.Parallel()
 
 	opts := cmdutil.RegisterOutputFlags(new(cobra.Command))
+
 	_, err := opts.Mode(map[string]string{outputKey: "bad"}, false)
 	if err == nil || !strings.Contains(err.Error(), outputKey) {
 		t.Fatalf("expected %s in error, got %v", outputKey, err)
@@ -132,9 +138,13 @@ func TestInvalidOutputEnvironment(t *testing.T) {
 func TestFlagErrorFunc(t *testing.T) {
 	t.Parallel()
 
-	root := &cobra.Command{Use: "test", SilenceErrors: true, SilenceUsage: true}
+	root := new(cobra.Command)
+	root.Use = "test"
+	root.SilenceErrors = true
+	root.SilenceUsage = true
 	root.SetFlagErrorFunc(cmdutil.FlagErrorFunc)
 	root.SetArgs([]string{"--unknown"})
+
 	err := root.Execute()
 	if _, ok := errors.AsType[*cmdutil.FlagError](err); !ok {
 		t.Fatalf("expected FlagError, got %T: %v", err, err)
@@ -145,14 +155,17 @@ func TestExitJSON(t *testing.T) {
 	t.Parallel()
 
 	var stderr strings.Builder
-	mode := cmdutil.OutputMode{Format: cmdutil.ModeJSON}
+	mode := cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false}
 	status := cmdutil.Exit(errs.ErrTargetChanged, &stderr, mode)
+
 	const want = `{"code":"target-changed","message":"target changed","schema_version":"v1"}` + "\n"
+
 	if status != 75 || stderr.String() != want {
 		t.Fatalf("Exit returned %d, %q", status, stderr.String())
 	}
 
 	stderr.Reset()
+
 	status = cmdutil.Exit(&cmdutil.SilentError{Err: errFlag}, &stderr, mode)
 	if status != 1 || stderr.Len() != 0 {
 		t.Fatalf("silent Exit returned %d, %q", status, stderr.String())

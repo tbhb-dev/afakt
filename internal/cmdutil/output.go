@@ -48,39 +48,47 @@ type OutputMode struct {
 
 // Mode resolves output for a structured read from flags, environment and stdout.
 func (opts *OutputFlags) Mode(env map[string]string, stdoutTTY bool) (OutputMode, error) {
-	mode := OutputMode{Agent: env["AI_AGENT"] != "" || env["CLAUDECODE"] != ""}
+	agent := env["AI_AGENT"] != "" || env["CLAUDECODE"] != ""
+	format, err := opts.resolveFormat(env["AFAKT_OUTPUT"], agent, stdoutTTY)
+
+	return OutputMode{Format: format, Agent: agent}, err
+}
+
+func (opts *OutputFlags) resolveFormat(output string, agent, stdoutTTY bool) (string, error) {
 	explicit := opts.root.PersistentFlags().Changed("format")
-	switch {
-	case opts.json && opts.plain,
-		explicit && opts.json && opts.format != ModeJSON,
-		explicit && opts.plain && opts.format != ModePlain:
-		return mode, &FlagError{Err: errConflict}
-	case opts.json:
-		mode.Format = ModeJSON
-	case opts.plain:
-		mode.Format = ModePlain
-	case explicit:
-		mode.Format = opts.format
-	case env["AFAKT_OUTPUT"] != "":
-		mode.Format = env["AFAKT_OUTPUT"]
-	case mode.Agent:
-		mode.Format = ModeJSON
-	case stdoutTTY:
-		mode.Format = ModeHuman
-	default:
-		mode.Format = ModePlain
+	if opts.conflict(explicit) {
+		return "", &FlagError{Err: errConflict}
 	}
 
-	switch mode.Format {
-	case ModeHuman, ModePlain, ModeJSON:
-		return mode, nil
+	switch {
+	case opts.json:
+		return ModeJSON, nil
+	case opts.plain:
+		return ModePlain, nil
+	case explicit:
+		return validateFormat("--format", opts.format)
+	case output != "":
+		return validateFormat("AFAKT_OUTPUT", output)
+	case agent:
+		return ModeJSON, nil
+	case stdoutTTY:
+		return ModeHuman, nil
 	default:
-		source := "AFAKT_OUTPUT"
-		if explicit {
-			source = "--format"
-		}
+		return ModePlain, nil
+	}
+}
 
-		mode.Format = ""
-		return mode, &FlagError{Err: fmt.Errorf("%s: %w", source, errFormat)}
+func (opts *OutputFlags) conflict(explicit bool) bool {
+	return opts.json && opts.plain ||
+		explicit && opts.json && opts.format != ModeJSON ||
+		explicit && opts.plain && opts.format != ModePlain
+}
+
+func validateFormat(source, format string) (string, error) {
+	switch format {
+	case ModeHuman, ModePlain, ModeJSON:
+		return format, nil
+	default:
+		return "", &FlagError{Err: fmt.Errorf("%s: %w", source, errFormat)}
 	}
 }
