@@ -1,0 +1,26 @@
+---
+type: Component Reference
+title: State chip
+description: Import State chip from @afakt/ui.
+tags: [design-system, components, status]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import BlockedByChild from "@afakt/ui/StateChip/BlockedByChild.example.tsx"
+import blockedByChildSource from "@afakt/ui/StateChip/BlockedByChild.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import stateChipSource from "@afakt/ui/StateChip/StateChip.tsx?raw"
+
+## Cause text
+
+<Example source={blockedByChildSource}>
+  <BlockedByChild client:visible />
+</Example>
+
+## Props
+
+### StateChip
+
+<PropsTable source={stateChipSource} of="StateChip" />

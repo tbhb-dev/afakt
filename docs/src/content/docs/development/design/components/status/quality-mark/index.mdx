@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Quality mark
+description: Show how much an operator can rely on a value.
+tags: [design-system, components, status]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import QualifiedReadings from "@afakt/ui/QualityMark/QualifiedReadings.example.tsx"
+import qualifiedReadingsSource from "@afakt/ui/QualityMark/QualifiedReadings.example.tsx?raw"
+
+Show how much an operator can rely on a value.
+
+<Example source={qualifiedReadingsSource}>
+  <QualifiedReadings client:visible />
+</Example>
+
+## When to use
+
+Mark a reading when its source qualifies it. Leave current, complete readings unmarked.
+
+## Anatomy
+
+Place the mark after the value and unit. Include the sample time for stale readings.
+
+## States
+
+Stale means the reading is too old. Unknown means no reading exists. Partial covers missing samples. Estimated identifies a calculation.
+
+## Phone
+
+Keep the mark in the same row as the reading and allow wrapping.

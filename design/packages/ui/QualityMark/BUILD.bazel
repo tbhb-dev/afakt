@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "QualityMark",
     srcs = [
+        "QualifiedReadings.example.tsx",
         "QualityMark.tsx",
         "index.ts",
     ],

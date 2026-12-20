@@ -8,7 +8,9 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "StateChip",
     srcs = [
+        "BlockedByChild.example.tsx",
         "StateChip.tsx",
+        "WorkStates.example.tsx",
         "index.ts",
     ],
     assets = ["StateChip.css"],
