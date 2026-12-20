@@ -4,6 +4,7 @@ title: Success and confirmation
 description: Follow the rules for consent and destructive actions before a write.
 tags: [design-system, content-engineering]
 status: draft
+updated: "2026-12-20"
 ---
 
 Follow the [rules for consent and destructive actions](/development/design/content-engineering/labels-and-actions/) before a write.
@@ -12,12 +13,12 @@ Before a passkey or biometric prompt, state the action and target. Keep Approve 
 
 ## Approval choices
 
-“Approve once” authorizes this approval request only. “Widen” expands the grant. “Decline” refuses the approval request. State the actor, authorization boundary, and revision. Follow the approval and submission rules. Say when there’s no undo. If the head changes, refresh proof and say “Approval wasn’t recorded. The revision changed, so the approval service discarded your consent. Review the new revision before approving.”
+“Approve once” authorizes this approval request and no other. “Widen” expands the grant. “Decline” refuses the approval request. State the actor, authorization boundary, and revision. Follow the approval and submission rules. Say when there’s no undo. If the head changes, refresh proof and say “Approval wasn’t recorded. The revision changed, so the approval service discarded your consent. Review the new revision before approving.”
 
 ## Receipts
 
 {/* vale project.Acronyms = NO */}
-Keep submission distinct from execution and verification. Keep a dated receipt after transient messages disappear. For each update give the action and target, observed result, reason, and next step. Show only steps the evidence supports. Use “Accepted” while a write waits to start. Reserve “Verified” for a check that passed. Disable duplicate submissions. Example fragments share the heading “Revoke operator session 7 · Nov 1, 2026 · UTC−05:00”. Rows include alternative outcomes. The check result appears in receipt details.
+Keep submission distinct from execution and verification. Keep a dated receipt after transient messages disappear. For each update give the action and target, observed result, reason, and next step. Show the steps the evidence supports. Leave out the rest. Use “Accepted” while a write waits to start. Reserve “Verified” for a check that passed. Disable duplicate submissions. Example fragments share the heading “Revoke operator session 7 · Nov 1, 2026 · UTC−05:00”. Rows include alternative outcomes. The check result appears in receipt details.
 {/* vale project.Acronyms = YES */}
 
 | Time and state or detail | Explanation and next step |

@@ -4,6 +4,7 @@ title: Simple charts
 description: Choose the simplest chart that answers the question.
 tags: [design-system, data-visualization]
 status: draft
+updated: "2026-12-20"
 ---
 
 import Example from "../../../../../components/Example.astro"
@@ -21,14 +22,14 @@ Choose the simplest chart that answers the question. Give each chart a [text or 
 | Type | Use | Check |
 |---|---|---|
 | Sparkline{/* link: components-sparkline "Sparkline" */} | Scan queue depth beside each loop. | Open the full [trend](/development/design/data-visualization/trends/) for inspection. |
-| Line | Follow sampled latency over time. | Connect only adjacent valid samples. Avoid smoothing away spikes. |
+| Line | Follow sampled latency over time. | Connect adjacent valid samples. Never join across a missing or invalid sample. Avoid smoothing away spikes. |
 | Step | Follow a slot count that holds until a recorded change. | Put the jump at the change time. Stop when coverage ends. |
 | Bar | Compare overdue counts by step. | Start at zero. Group like bars for two windows with the same limits. |
 | Bullet | Compare completed builds with a quota. | Draw a bar from zero to the actual count and a tick at the goal. |
 | Range indicator{/* link: components-range-indicator "Range indicator" */} | Locate queue age against its limit. | Use [aligned scales](/development/design/data-visualization/ranges-and-targets/) across queues. |
 | Meter | Show occupied slots as a share of usable capacity. | Label both counts. Zero capacity gives an unknown share. |
 | Histogram | Find the long tail of build durations. | Use touching bins of equal width. State which edge includes ties and give counts per bin. |
-| Area | Show occupied slots over time only when the accumulated slot-hours matter. | Start at zero, use one flat neutral fill and leave gaps empty. Give the integral over covered time in text. |
+| Area | Show occupied slots over time when the accumulated slot-hours matter. | Start at zero, use one flat neutral fill and leave gaps empty. Give the integral over covered time in text. |
 
 {/* vale Vale.Spelling = YES */}
 

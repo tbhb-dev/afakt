@@ -4,9 +4,10 @@ title: Flow charts
 description: Use a flow diagram when a branch or a join explains the wait.
 tags: [design-system, data-visualization]
 status: draft
+updated: "2026-12-20"
 ---
 
-Use a flow diagram when a branch or a join explains the wait. An ordered list of stages needs only a table.
+Use a flow diagram when a branch or a join explains the wait. An ordered list of stages needs a table and nothing more.
 
 ```d2 Release 4.2 can't close until the docs review and the migration test both pass
 direction: right
@@ -20,7 +21,7 @@ migration -> milestone: "Missing: test result"
 
 ## Pipeline flow
 
-Read from the first step on the left to the outcome on the right. In Planning, show where two prerequisite issues must both finish before a milestone can close. Trace the Factory route from intake through build and review to delivery. Show the steps between release approval and rollout. Label each step with its queue count, oldest wait, and limit. Fix node positions across updates. Draw the main path with a heavier neutral arrow and secondary routes with thinner arrows. Show returns explicitly. Width indicates route role only.
+Read from the first step on the left to the outcome on the right. In Planning, show where two prerequisite issues must both finish before a milestone can close. Trace the Factory route from intake through build and review to delivery. Show the steps between release approval and rollout. Label each step with its queue count, oldest wait, and limit. Fix node positions across updates. Draw the main path with a heavier neutral arrow and secondary routes with thinner arrows. Show returns explicitly. Width indicates route role and nothing else.
 
 Use Line overview{/* link: components-line-overview#route-grammar "Line overview" */} for the route key and table.
 

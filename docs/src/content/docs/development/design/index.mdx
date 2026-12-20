@@ -6,6 +6,7 @@ sidebar:
 description: The afakt design system, and the layout each of its pages follows.
 tags: [design-system]
 status: draft
+updated: "2026-12-20"
 ---
 
 The design system has these sections:
@@ -34,14 +35,14 @@ Each component has a folder, `components/<group>/<slug>/`, with one page per tab
 - `accessibility.mdx` is the **Accessibility** tab, and every component has one. It has the H2 `Keyboard and speech`.
 - `specifications.mdx` is the optional **Specifications** tab. Its H2s hold token tables rendered from `@afakt/tokens`.
 
-Put a good or bad example beside the rule it shows: usage cases in Guidelines, API misuse in Code, and assistive technology cases in Accessibility.
+Put a good or bad example beside the rule it shows: usage cases in Guidelines and API misuse in Code, with assistive technology cases in Accessibility.
 
 ### Patterns
 
 Each pattern has one page, `patterns/<slug>.mdx`, with no tabs. Its H2s are `Problem`, `Rules`, `Examples`, and `Components used`, in that order.
 
-- `Examples` is optional. When present, it holds one lead `<Example>` built from real `@afakt/ui` components, never from a showcase.
-- A pattern that only a whole screen can show keeps its rules in prose and has no `Examples`.
+- `Examples` is optional. When present, it contains one lead `<Example>` built from real `@afakt/ui` components, never from a showcase.
+- A pattern that needs a whole screen to show it keeps its rules in prose and has no `Examples`.
 
 ### Other sections
 
@@ -50,5 +51,5 @@ Design language, Content engineering, and Data visualization have one page per t
 ### Every page
 
 - A component page has `type: Component Reference`. Its `status` equals the component's Storybook status tag, and `design/docs.test.mjs` lists the statuses. Other pages have `status: draft`.
-- Write examples fresh for the page, with typed data inline. Never copy a sketch story.
+- Write examples fresh for the page, with typed data inline. Never copy a story written for a sketch.
 - A page imports each `*.example.tsx` file and its `?raw` source. Each example file default-exports one component and sits beside the component it uses.

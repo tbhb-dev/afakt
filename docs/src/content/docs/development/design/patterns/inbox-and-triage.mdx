@@ -1,9 +1,10 @@
 ---
 type: Reference
 title: Inbox and triage
-description: Queue decisions in the inbox when work can wait safely for an operator.
+description: Queue decisions in the inbox when work can wait without risk for an operator.
 tags: [design-system, patterns]
 status: draft
+updated: "2026-12-20"
 ---
 
 import Example from "../../../../../components/Example.astro"
@@ -12,7 +13,7 @@ import RetryRequestSource from "@afakt/ui/ApprovalRequest/RetryRequest.example.t
 
 ## Problem
 
-Queue decisions in the inbox when work can wait safely for an operator.
+Queue decisions in the inbox when work can wait without risk for an operator.
 
 ## Rules
 
@@ -20,11 +21,11 @@ Order pending requests by deadline then age. Show affected scope, owner, time le
 
 Show policy, exact revision, proposed effect, dry run, verification, rollback, and decline effect. Check authority and exclude self-approval. Separate Approve once, Widen, and Decline. A changed revision requires fresh review.
 
-Show the receipt before advancing. Offer Undo only during a confirmed hold with its expiry. Follow execution and verification separately. If another actor decides first, show their receipt and remove stale commands.
+Show the receipt before advancing. Offer Undo during a confirmed hold and show its expiry. Offer it at no other time. Follow execution and verification separately. If another actor decides first, show their receipt and remove stale commands.
 
 ### Across views
 
-Use one request across the session card, inbox, and item detail. Ordinary issue filing skips the inbox. Route immediate harm through [alarms](/development/design/patterns/alarms/).
+Use one request across the session card and inbox, as well as item detail. Ordinary issue filing skips the inbox. Route immediate harm through [alarms](/development/design/patterns/alarms/).
 
 **Keyboard and speech.** Tab to Next request and Previous request. Enter opens evidence. Require a separate button press to decide. Speak remaining count and outcome once.
 
@@ -32,7 +33,7 @@ Use one request across the session card, inbox, and item detail. Ordinary issue 
 
 ### Review and recovery
 
-- Decision waits safely in deadline then age order. Watch names automatic owner, cause, and next check without a push. Record updates in place with dated receipt. Never page or create a second alarm solely because a metric crosses a threshold. Reuse the incident key, windows, and escalation policy.
+- Decision waits without risk in deadline then age order. Watch names the automatic owner and cause, plus the next check, without a push. Record updates in place with dated receipt. Never page or create a second alarm solely because a metric crosses a threshold. Reuse the incident key and windows, plus the escalation policy.
 - Keep an affected passage, message, or dashboard value visible with its source. Explain the effect on the record before a change, including access changes. Recheck actor authority, self-approval exclusion and exact revision on submit. Before approving or widening show scope, policy, dry run, verification, rollback, undo window, and decline effect. A changed revision invalidates consent. Refresh proof and request a new choice. Report acceptance, execution, and verification independently.
 - Empty queue says “No requests”. Filter miss offers Clear filter. Loading keeps headings and marks busy. Missing coverage says “Unknown” with scope and last good time. Block dependent decisions. Give Retry beside the failed read. On uncertain submission reconcile the receipt before retry. Apply the same alarm test to lost visibility.
 

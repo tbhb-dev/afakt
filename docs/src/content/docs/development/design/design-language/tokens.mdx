@@ -4,27 +4,28 @@ title: Tokens
 description: Trace a property in the token definitions from its use to its source.
 tags: [design-system, design-language]
 status: draft
+updated: "2026-12-20"
 ---
 
 import { tokenFile } from "@afakt/tokens"
 
 Trace a property in the <a href={tokenFile}>token definitions</a> from its use to its source.
 
-1. **Base and palette.** Base tokens hold literal dimensions, weights, durations and other values. The build reads Radix Colors 3.0.0 for each mode and checks the opaque and alpha steps against the approved palette digests.
-2. **Roles.** A role assigns a scale to a purpose. For example, `role.accent.3` selects `palette.cyan.3`.
-3. **Semantic and component tokens.** Use `color.highlight.bg` for a match or `button.primary.border` for the primary outline. A token can refer to another semantic token, a role or a base value. Typography combines references into a font shorthand.
+1. **Base and palette.** Base tokens hold literal dimensions, weights, durations, and other values. The build reads Radix Colors 3.0.0 for each mode and checks the opaque and alpha steps against the approved palette digests.
+2. **Roles.** A role assigns a scale to a purpose. The role `role.accent.3` selects `palette.cyan.3`.
+3. **Semantic and component tokens.** Use `color.highlight.bg` for a match or `button.primary.border` for the primary outline. A token can refer to another semantic token or to a role. It can also refer to a base value. Typography combines references into a font shorthand.
 
-Import `@afakt/tokens` to load the styles and read the named `tokens` export in TypeScript. For JavaScript without CSS imports, read `light` and `dark` from `@afakt/tokens/values` by path, such as `light['color.highlight.bg']`. Replace dots with hyphens and add the prefix `--afakt-` in CSS. For example, use `var(--afakt-color-highlight-bg)`. The browser follows its preferred color scheme until a container sets `data-mode="light"` or `data-mode="dark"`.
+Import `@afakt/tokens` to load the styles and read the named `tokens` export in TypeScript. For JavaScript without CSS imports, read `light` and `dark` from `@afakt/tokens/values` by path, such as `light['color.highlight.bg']`. Replace dots with hyphens and add the prefix `--afakt-` in CSS. Use `var(--afakt-color-highlight-bg)` as the CSS form of that path. The browser follows its preferred color scheme until a container sets `data-mode="light"` or `data-mode="dark"`.
 
 ## Behavior rules
 
-These rules describe what the interface does. The generator emits no CSS properties for them.
+These rules describe what the interface does. The generator doesn’t emit CSS properties for them.
 
 | Rule | Behavior |
 | --- | --- |
 | `sbo.armed.mark` | Show the hazard symbol on the armed confirmation so operators can recognize it without color. |
-| `alarm.state.normal` | Use a neutral surface without an alarm symbol. |
-| `alarm.state.unacknowledged` | Show the priority fill, border and symbol. Sound the alarm and blink only the fill until acknowledgment. Keep text steady. |
-| `alarm.state.acknowledged` | Use a steady subtle fill, border and priority symbol. |
+| `alarm.state.normal` | Use a neutral background without an alarm symbol. |
+| `alarm.state.unacknowledged` | Show the priority fill, border, and symbol. Sound the alarm until acknowledgment, and blink the fill during that time. Keep text steady. |
+| `alarm.state.acknowledged` | Use a steady subtle fill, border, and priority symbol. |
 | `alarm.state.returned-unacknowledged` | Restore the neutral fill and blink the priority border until acknowledgment. |
 | `chart.reference.limit.marker` | Place the priority number at the right end of the limit line. |

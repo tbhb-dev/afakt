@@ -4,18 +4,19 @@ title: Color palettes
 description: Use the foundation palette.
 tags: [design-system, data-visualization]
 status: draft
+updated: "2026-12-20"
 ---
 
 import TokenTable from "../../../../../components/TokenTable.astro"
 import { tokenFile } from "@afakt/tokens"
 
-Use the [foundation palette](/development/design/design-language/color/). Keep each mark and label consistent across dashboards, boards, messages, articles, live lists, and forms. Look up each role below in the <a href={tokenFile}>palette token group</a> using the [primitive naming rule](/development/design/design-language/tokens/). Follow the [alarm policy](/development/design/patterns/alarms/) for conditions that require operator action. Color only the affected symbol and short state label.
+Use the [foundation palette](/development/design/design-language/color/). Keep each mark and label consistent across dashboards, boards, messages, articles, live lists, and forms. Look up each role below in the <a href={tokenFile}>palette token group</a> using the [primitive naming rule](/development/design/design-language/tokens/). Follow the [alarm policy](/development/design/patterns/alarms/) for conditions that require operator action. Limit color to the affected symbol and short state label.
 
 <TokenTable prefix="color.chart" preview="color" contrast="color.surface.level-1" />
 
 | Purpose | Treatment |
 |---|---|
-| Categorical | Assign `color.chart.series.1` through `color.chart.series.5` in order on `color.surface.level-1`. Draw a comparison trace in `color.chart.series.context`. Give each series its own symbol or dash and its name, so color is never the only cue. Split more than five traces into aligned panels. |
+| Categorical | Assign `color.chart.series.1` through `color.chart.series.5` in order on `color.surface.level-1`. Plot a comparison trace in `color.chart.series.context`. Give each series its own symbol or dash and its name, so color never carries the meaning by itself. Split more than five traces into aligned panels. |
 | Sequential | Order low to high by position or length. Use muted then text ink for two brightness steps with explicit values. For more steps use labeled bars. Avoid gradients. |
 | Focus and selection | Draw a solid two-pixel accent outline outside the control for focus. Draw the selection outline inside the edge. Label the selected item. Use the same symbols after selection. |
 | Attention | Keep Watch neutral and give Decision a cyan tint. Keep routine retries gray. |
