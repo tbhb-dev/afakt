@@ -9,6 +9,7 @@ design_project(
     name = "NumberInput",
     srcs = [
         "NumberInput.tsx",
+        "RetryLimit.example.tsx",
         "index.ts",
     ],
     declaration = True,

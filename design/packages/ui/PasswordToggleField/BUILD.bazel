@@ -9,6 +9,7 @@ design_project(
     name = "PasswordToggleField",
     srcs = [
         "PasswordToggleField.tsx",
+        "TokenField.example.tsx",
         "index.ts",
     ],
     assets = ["PasswordToggleField.css"],

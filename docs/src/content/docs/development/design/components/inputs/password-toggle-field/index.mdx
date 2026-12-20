@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Password toggle field
+description: Let the reader check a hidden password.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import TokenField from "@afakt/ui/PasswordToggleField/TokenField.example.tsx"
+import tokenFieldSource from "@afakt/ui/PasswordToggleField/TokenField.example.tsx?raw"
+
+Let the reader check a hidden password.
+
+<Example source={tokenFieldSource}>
+  <TokenField client:visible />
+</Example>
+
+## When to use
+
+Offer a way to catch typing errors.
+
+## Anatomy
+
+Place the visibility button beside the input.
+
+## States
+
+Start hidden and preserve the value when revealed.
+
+## Phone
+
+Don't let the reveal control cover the typed text.

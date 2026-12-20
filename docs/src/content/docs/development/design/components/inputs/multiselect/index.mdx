@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Multiselect
+description: Select more than one value from a fixed list.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import LabelPicker from "@afakt/ui/Multiselect/LabelPicker.example.tsx"
+import labelPickerSource from "@afakt/ui/Multiselect/LabelPicker.example.tsx?raw"
+
+Select more than one value from a fixed list.
+
+<Example source={labelPickerSource}>
+  <LabelPicker client:visible />
+</Example>
+
+## When to use
+
+Filter runs by one or more loops.
+
+## Anatomy
+
+Place the filter label before the list and give each option a distinct name.
+
+## States
+
+Readers can select any number of options or clear the selection.
+
+## Phone
+
+Use the device picker and keep the filter name visible.

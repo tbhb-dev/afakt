@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Form
+description: Collect and check an issue title.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RenameRun from "@afakt/ui/Form/RenameRun.example.tsx"
+import renameRunSource from "@afakt/ui/Form/RenameRun.example.tsx?raw"
+
+Collect and check an issue title.
+
+<Example source={renameRunSource}>
+  <RenameRun client:visible />
+</Example>
+
+## When to use
+
+Check a required title before submission.
+
+## Anatomy
+
+Put the label on the line before the field, and the message beside it.
+
+## States
+
+Preserve the title on error and block edits during submission.
+
+## Phone
+
+Keep the field and correction visible, clear of the keyboard.
