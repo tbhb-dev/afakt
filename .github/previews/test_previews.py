@@ -33,7 +33,7 @@ def test_configs_name_only_allowed_workers() -> None:
 
 
 def test_workflows_use_allowed_sites_and_preview_calls() -> None:
-    assert len(WORKFLOWS) == 3
+    assert len(WORKFLOWS) == 4
     for path in WORKFLOWS:
         text = path.read_text()
         assert "awrel" not in text, path

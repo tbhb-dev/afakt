@@ -3,29 +3,54 @@
 
 ---
 # Deletes a closed pull request's pr-N Previews and marks its preview
-# deployments inactive (tbhb-dev/afakt#305). It runs in the base branch's
-# context so it can use the main-only cloudflare-previews environment, and it
-# checks out main alone: no pull request code runs here.
+# deployments inactive (tbhb-dev/afakt#305). It runs from main on the
+# workflow_run event of previews-closed.yml, so it can use the main-only
+# cloudflare-previews environment. It finds the pull request by its head
+# commit through the API and checks out main alone: no pull request code runs here.
 name: Previews cleanup
 
 on:
-  pull_request_target:  # zizmor: ignore[dangerous-triggers] checks out main only and runs no pull request code
-    types: [closed]
-    branches: [main]
+  workflow_run:  # zizmor: ignore[dangerous-triggers] checks out main only and runs no pull request code
+    workflows: [Previews closed]
+    types: [completed]
 
 permissions:
   contents: read
 
 jobs:
+  resolve:
+    name: Find the pull request
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.find.outputs.pr }}
+    steps:
+      - name: Find the closed pull request for the head commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq "[.[] | select(.state == \"closed\"
+            and .base.ref == \"main\" and .head.sha == \"$SHA\"
+            and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .number] | first // empty")
+          [[ $pr =~ ^[1-9][0-9]*$ ]] || { echo "no closed pull request into main has head $SHA" >&2; exit 1; }
+          echo "pr=$pr" | tee -a "$GITHUB_OUTPUT"
+
   cleanup:
     name: Delete ${{ matrix.site }}
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    needs: resolve
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: cloudflare-previews
     # Share the deploy's group, so closing cancels a deploy still in flight before the delete.
     concurrency:
-      group: previews-deploy-${{ github.event.pull_request.number }}-${{ matrix.site }}
+      group: previews-deploy-${{ needs.resolve.outputs.pr }}-${{ matrix.site }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -38,7 +63,7 @@ jobs:
           - site: docs
     env:
       SITE: ${{ matrix.site }}
-      PR: ${{ github.event.pull_request.number }}
+      PR: ${{ needs.resolve.outputs.pr }}
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
