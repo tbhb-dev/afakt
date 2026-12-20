@@ -1,0 +1,48 @@
+---
+type: Component Reference
+title: Disclosure
+description: Import Disclosure from @afakt/ui.
+tags: [design-system, components, disclosure]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RetryNotes from "@afakt/ui/Collapsible/RetryNotes.example.tsx"
+import retryNotesSource from "@afakt/ui/Collapsible/RetryNotes.example.tsx?raw"
+import CheckSections from "@afakt/ui/Accordion/CheckSections.example.tsx"
+import checkSectionsSource from "@afakt/ui/Accordion/CheckSections.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import disclosureSource from "@afakt/ui/Disclosure/Disclosure.tsx?raw"
+import collapsibleSource from "@afakt/ui/Collapsible/Collapsible.tsx?raw"
+import accordionSource from "@afakt/ui/Accordion/Accordion.tsx?raw"
+
+## Collapsible
+
+<Example source={retryNotesSource}>
+  <RetryNotes client:visible />
+</Example>
+
+## Accordion
+
+<Example source={checkSectionsSource}>
+  <CheckSections client:visible />
+</Example>
+
+## Props
+
+### Disclosure
+
+<PropsTable source={disclosureSource} of="Disclosure" />
+
+### Collapsible
+
+Collapsible also accepts the props of the Radix Collapsible root, such as `open`, `defaultOpen`, and `onOpenChange`.
+
+<PropsTable source={collapsibleSource} of="Collapsible" />
+
+### Accordion
+
+Accordion takes the props of the Radix Accordion root, such as `type`, `defaultValue`, and `collapsible`. Build its items from `Accordion` in `radix-ui`, as the example does.
+
+<PropsTable source={accordionSource} of="Accordion" />

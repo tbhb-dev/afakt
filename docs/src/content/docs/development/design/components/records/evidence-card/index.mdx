@@ -1,0 +1,38 @@
+---
+type: Component Reference
+title: Evidence card
+description: Attach the source to the claim.
+tags: [design-system, components, records]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import EvidenceCardMismatch from "@afakt/ui/EvidenceCard/EvidenceCardMismatch.example.tsx"
+import evidenceCardMismatchSource from "@afakt/ui/EvidenceCard/EvidenceCardMismatch.example.tsx?raw"
+
+Attach the source to the claim. Pair a product release with observed health, a dashboard value with its sample window and a quoted passage with its document revision. Keep the pair together inside a message.
+
+<Example source={evidenceCardMismatchSource}>
+  <EvidenceCardMismatch client:visible />
+</Example>
+
+## When to use
+
+Verify a claim against a source.
+
+## Anatomy
+
+Group the claim, revision, and source link.
+
+## States
+
+Identify unavailable evidence explicitly.
+
+Follow the [common contract](/development/design/components/#common-contract).
+
+Show the revision, attempt, time and source alongside the expected and observed values. Say whether the check passed, found a mismatch or is pending. Flag missing or superseded evidence.
+
+## Phone
+
+Align each pair for comparison. On phones stack the two values before the next check.

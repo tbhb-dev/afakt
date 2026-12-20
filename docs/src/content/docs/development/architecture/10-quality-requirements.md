@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T14:45:00Z"
+    at: "2026-12-20T16:47:31Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -40,9 +40,10 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | A guest tries another way onto the network. | Its one path out is the hop. The hop refuses private, loopback, link-local, metadata, and rebound addresses for TCP and User Datagram Protocol (UDP). | A device inventory counts zero Network Interface Cards (NIC). Tests run a hostile guest with capture removed. |
 | A provider echoes a credential back. | The gateway cuts the stream before the harness gets a byte of it, and raises the alarm. | Tested with every secret split across reads at every offset, plain and compressed, in bodies, streams, and headers. |
 | A scan after a run looks for credentials. | Raw and encoded keys are absent from logs, records, harness homes, process arguments, and environments. | A spike's scan of 149,051 files found none. |
-| A hostile guest floods the hop. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | One offline run of the fixed variant tripped within 51 to 197 ms and passed all but three cases. The gate remains open until it passes in VMs. |
+| A hostile guest floods the hop. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | A corrected guard, run once offline, tripped within 51 to 197 ms and passed all but three cases. The hostile-guest test still has to pass in VMs. |
 | A tool call sends hostile input. | The gateway refuses batches, deep nesting, oversize bodies, and mismatched headers, and sends nothing to the upstream. | Gateway tests. |
 | The gateway forwards a model request. | The upstream sees the same headers in the same order and case. The credentials are the one change. | A recorder upstream. |
+| A revoked worker tries to act. | Revoking closes its session and refuses renewal. A verifier that's offline still accepts it until its certificate expires, about 1 hour later. | A spike closed an online session in 0.4 ms and refused the next handshake. The durable revocation records aren't built. |
 
 ### Own once
 
@@ -69,7 +70,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | --- | --- | --- |
 | A launch ends. | Its model streams close within 1 s of the commit, and later requests get 403. | Target: within 1 s. One test for each blocked state and for a dial. A spike measured about 1.0 s, once each on vz, Firecracker, and Host Compute Service (HCS). |
 | A launch ends during a tool call. | The call is cut, and the upstream receives the cancel. | A spike with an in-process probe, one run per cell, measured under 1 ms for the cut, and the cancel within 0.9 ms on vz and 0.2 ms on Firecracker and HCS. |
-| An operator cancels a launch. | Cancelling always works, and the command-line tool exits 0 for `succeeded` and nonzero otherwise. | Acceptance checks. |
+| An operator cancels a launch. | Cancelling always works. The command-line tool exits 0 for `succeeded` and 1 for any other outcome, `cancelled` included. | Acceptance checks. |
 
 ### Keep serving and tell
 
@@ -88,7 +89,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | --- | --- | --- |
 | A launch starts on a warm guest. | The harness produces its first output. | Target: first output under 10 s, warm, on vz. |
 | A workload runs a command. | It starts in a guest. | Spike medians over 15 runs: cold 1.65 s on vz, 10.91 s on Firecracker, 2.00 s on HCS. Warm 162, 290, and 101 ms. No tail yet. |
-| A workspace resumes. | The disks attach and the harness loads its session. | Spike figures: hot-attach 1.33 s on vz, 62 ms on Firecracker, 53 ms on HCS. From agent start to the session loading, 2.4, 4.3 and 1.0 s, with Firecracker taking a further 17.6 to 20.4 s to reach the guest agent. |
+| A workspace resumes. | The disks attach and the harness loads its session. | Spike figures: hot-attach 1.33 s on vz, 62 ms on Firecracker, 53 ms on HCS. From agent start to the session loading, 2.4, 4.3 and 1.0 s, Before that, Firecracker spent 17.6 to 20.4 s booting to the guest agent, which a warm pool hides. |
 
 ### Serve people
 
