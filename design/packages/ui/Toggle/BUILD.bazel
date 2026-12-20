@@ -9,6 +9,7 @@ design_project(
     name = "Toggle",
     srcs = [
         "Toggle.tsx",
+        "WatchToggle.example.tsx",
         "index.ts",
     ],
     assets = ["Toggle.css"],

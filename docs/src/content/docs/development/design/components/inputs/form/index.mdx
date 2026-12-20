@@ -8,13 +8,13 @@ updated: "2026-12-20"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
-import RenameRun from "@afakt/ui/Form/RenameRun.example.tsx"
-import renameRunSource from "@afakt/ui/Form/RenameRun.example.tsx?raw"
+import RenameIssue from "@afakt/ui/Form/RenameIssue.example.tsx"
+import renameIssueSource from "@afakt/ui/Form/RenameIssue.example.tsx?raw"
 
 Collect and check an issue title.
 
-<Example source={renameRunSource}>
-  <RenameRun client:visible />
+<Example source={renameIssueSource}>
+  <RenameIssue client:visible />
 </Example>
 
 ## When to use
@@ -23,7 +23,7 @@ Check a required title before submission.
 
 ## Anatomy
 
-Put the label on the line before the field, and the message beside it.
+Put the label on the line before the field, and the message on the line after it.
 
 ## States
 

@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Select
+description: Choose one value from a list.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunnerHost from "@afakt/ui/Select/RunnerHost.example.tsx"
+import runnerHostSource from "@afakt/ui/Select/RunnerHost.example.tsx?raw"
+
+Choose one value from a list.
+
+<Example source={runnerHostSource}>
+  <RunnerHost client:visible />
+</Example>
+
+## When to use
+
+Save space when only the selection needs to show.
+
+## Anatomy
+
+Pair the trigger with a label and list of options.
+
+## States
+
+Distinguish the placeholder from a chosen value.
+
+## Phone
+
+Keep the selected option in view when opening the list.

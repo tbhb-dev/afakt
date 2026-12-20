@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "Select",
     srcs = [
+        "RunnerHost.example.tsx",
         "Select.tsx",
         "index.ts",
     ],
