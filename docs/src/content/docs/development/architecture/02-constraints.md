@@ -1,13 +1,15 @@
 ---
-description: The technical and organizational limits afakt's design works within.
+description: The technical and organizational limits the design works within.
 generated:
   - role: generated
-    harness: claude-code:2.1.351
+    harness: claude-code:2.1.353
     model: anthropic:claude-opus-5-5
+    effort: medium
     surface: cli
-    at: "2026-12-17T14:25:39Z"
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-20T06:17:29Z"
 status: draft
-updated: "2026-12-18"
+updated: "2026-12-20"
 tags: [afakt, architecture]
 title: Constraints
 type: Architecture Overview
@@ -19,20 +21,26 @@ type: Architecture Overview
 
 | Constraint | Background |
 | --- | --- |
-| Go for every process | The server, the worker and the guest init are Go. The module is `go.tbhb.dev/afakt`. |
-| Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target, so CI runs only `bazel test`. See the [Bazel standard](../standards/bazel.md). |
-| Temporal for all automation | Each stage of the factory is a Temporal workflow. Nothing runs on a timer or keeps state outside a workflow. |
-| Linux microVM guests | Agents run in Linux guests. On macOS the hypervisor is Virtualization.framework, so the guest image is built per architecture. |
-| Layered packages | `internal/domain`, `internal/app`, `internal/adapter` and `internal/bootstrap` keep their dependency direction, which `.go-arch-lint.yml` checks. See the [Go layout standard](../standards/go/layout.md). |
+| Go | Every afakt process is Go, in the one module `go.tbhb.dev/afakt`. Every binary builds with cgo off except `afakt-workload` on macOS, which links Virtualization.framework. |
+| Linux guests on three hosts | Workload guests always run Linux. The VM providers are vz on macOS arm64 and the Host Compute Service on Windows amd64. The Linux amd64 provider is open, with Firecracker recommended. afakt provides a guest kernel for the targets its CI can boot, and no others. |
+| No network device in a guest | A guest has no Network Interface Card (NIC). Every byte leaves over the hop to its own workload supervisor. |
+| Stock Go HTTP on the links | The hop and the link to the supervisor use plain HTTP/2 streams from Go's standard library: no WebSocket and no extended CONNECT. Browsers and the command-line tool keep WebSockets to the server. |
+| Temporal for all automation | Each stage is a Temporal workflow. Automation runs inside a workflow and nowhere else, and progress state stays in the workflow. |
+| Database dialects | PostgreSQL in hosted mode and SQLite in embedded mode share one schema. Migrations move forward and never roll back. |
+| No Affero General Public License (AGPL) code linked | afakt compiles in no AGPL code, so it embeds none of the Grafana stores. |
+| Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target. See the [Bazel standard](../standards/bazel.md). |
+| Layered packages | `domain`, `app`, `adapter`, `workflow` and `bootstrap` keep their dependency direction, which CI checks. See the [Go layout standard](../standards/go/layout.md). |
 
 ## Organizational constraints
 
 | Constraint | Background |
 | --- | --- |
-| Public repository | The code and these pages are public under Apache-2.0. They name no private hosts or credentials. |
-| No per-token billing by default | Model access starts from subscription sign-ins. Paid API keys are opt-in. |
-| Every change reviewed | A change merges only after an independent review and green CI. |
+| Public repository | The code and these pages are public under Apache-2.0. They leave out private hosts, accounts, and credentials. |
+| Subscriptions first | Model access starts from subscription sign-ins, captured from each provider's own command-line tool. Provider API keys are a second source, billed per token, which need the operator's approval. |
+| No forge actions inside a run | Agents never receive a forge credential. Commits, pushes and pull requests come from afakt's own components after the run. |
+| Every change reviewed | A change merges after an independent review and green CI, never before. |
+| Every push to main is a release | Each push produces a signed development release. |
 
 ## Conventions
 
-The pages follow the [repository standards](../standards/standards.md). Diagrams come from [workspace.dsl](workspace.dsl), and decisions are recorded as [decision records](../standards/decision-records.md).
+The pages follow the [repository standards](../standards/standards.md). Diagrams come from [workspace.dsl](workspace.dsl) and from D2. The terms are the ones in [section 12](12-glossary.md).

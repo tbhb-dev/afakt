@@ -88,7 +88,7 @@ test('a docs-site component page has its component status', () => {
     const folder = `${site}/${dirname(file)}`
     const status = read(`${folder}/index.mdx`).match(/^status: (\S+)$/m)?.[1]
     const components = new Set(readdirSync(folder).filter(page => page.endsWith('.mdx'))
-      .flatMap(page => [...read(`${folder}/${page}`).matchAll(/"@afakt\/ui\/(\w+)\//g)].map(match => match[1])))
+      .flatMap(page => [...read(`${folder}/${page}`).matchAll(/"@afakt\/ui\/([\w-]+)\//g)].map(match => match[1])))
     assert.ok(components.size, `${folder} imports no component`)
     for (const name of components) assert.deepEqual([status], metaTags(read(`packages/ui/${name}/${name}.stories.tsx`)).filter(tag => statuses.includes(tag)), `${folder} status matches ${name}`)
   }
