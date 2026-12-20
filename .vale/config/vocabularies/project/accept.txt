@@ -77,3 +77,7 @@ Plex
 JVM
 fontconfig
 cgo
+[Ss]parkline
+Kbd
+Permissives
+setpoint
