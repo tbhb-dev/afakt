@@ -35,7 +35,7 @@ func TestStart(t *testing.T) {
 
 	deps.LookupEnv = func(key string) (string, bool) { return path, key == "AFAKT_CONFIG" }
 	deps.ServerRun = func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
-		if cfg.Port != 8080 || !cfg.Worker.Enabled {
+		if cfg.Port != 8080 {
 			t.Fatal("wrong defaults")
 		}
 
@@ -78,13 +78,13 @@ func TestFlags(t *testing.T) {
 	cmd := root.NewCmdRoot(deps)
 	cmdutiltest.CheckTree(t, cmd)
 
-	const args = "server start --no-worker --no-user-config --port=42 --postgres-url=postgres://db " +
+	const args = "server start --no-user-config --port=42 --postgres-url=postgres://db " +
 		"--nats-url=nats://bus --temporal-address=host --temporal-namespace=test"
 
 	cmd.SetArgs(strings.Fields(args))
 
 	err := cmd.ExecuteContext(t.Context())
-	if err != nil || got.Port != 42 || got.Worker.Enabled || got.PostgresURL != "postgres://db" ||
+	if err != nil || got.Port != 42 || got.PostgresURL != "postgres://db" ||
 		got.NATSURL != "nats://bus" || got.TemporalAddress != "host" || got.TemporalNamespace != "test" {
 		t.Fatalf("start: %+v, %v", got, err)
 	}

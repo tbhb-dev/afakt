@@ -23,7 +23,6 @@ func NewCmdStart(deps factory.Factory) *cobra.Command {
 	flags := cmd.Flags()
 	flags.String("port", "", "Service port (0 chooses a free port)")
 	flags.Bool("no-user-config", false, "Skip system and user config")
-	flags.Bool("no-worker", false, "Disable the embedded worker")
 
 	changed := make(map[string]string)
 
@@ -47,7 +46,7 @@ func NewCmdStart(deps factory.Factory) *cobra.Command {
 			return cmdutil.FlagErrorFunc(cmd, invalid)
 		}
 
-		for _, name := range []string{"port", "no-user-config", "no-worker"} {
+		for _, name := range []string{"port", "no-user-config"} {
 			if flags.Changed(name) {
 				changed[name] = flags.Lookup(name).Value.String()
 			}

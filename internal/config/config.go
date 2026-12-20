@@ -26,14 +26,8 @@ type Config struct {
 	Port   uint16
 	Source string
 	Server Server
-	Worker Worker
 
 	PostgresPasswordFile, NATSCredsFile string
-}
-
-// Worker controls the embedded worker.
-type Worker struct {
-	Enabled bool `toml:"enabled"`
 }
 
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
@@ -46,7 +40,6 @@ func defaults(defaultPort uint16) Config {
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
 
-		Worker: Worker{Enabled: true},
 		Port:   defaultPort,
 		Source: "default",
 		Server: Server{
@@ -113,7 +106,6 @@ func LoadFlags(
 	_ io.Writer,
 ) (Config, error) {
 	cfg := defaults(defaultPort)
-	cfg.Worker.Enabled = changed["no-worker"] != "true"
 
 	var invalid error
 
