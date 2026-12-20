@@ -5,6 +5,7 @@ package cmdutil_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -29,20 +30,27 @@ func TestExit(t *testing.T) {
 		err      error
 		exitCode int
 		line     string
+		hint     string
 	}{
-		{nil, 0, ""},
-		{errMulti, 1, "error: failure: bad input again\n"},
-		{&cmdutil.FlagError{Err: errFlag}, 1, "error: usage: bad flag\n"},
-		{&cmdutil.CancelError{}, 2, "error: interrupted: interrupted\n"},
-		{context.Canceled, 2, "error: interrupted: context canceled\n"},
-		{errs.ErrWriteRefused, 3, "error: write-refused: content write refused\n"},
-		{fmt.Errorf("read: %w", errs.ErrMissingCredentials), 4, "error: missing-credentials: read: missing credentials\n"},
-		{errs.ErrTargetChanged, 75, "error: target-changed: target changed\n"},
-		{&cmdutil.NoResultsError{}, 1, "error: no-results: no results\n"},
-		{&cmdutil.ExitError{ExitCode: -1}, 1, "error: child-exit: child exited with status -1\n"},
-		{&cmdutil.ExitError{ExitCode: 0}, 0, ""},
-		{&cmdutil.ExitError{ExitCode: 42}, 42, "error: child-exit: child exited with status 42\n"},
-		{&cmdutil.SilentError{Err: errs.ErrTargetChanged}, 75, ""},
+		{nil, 0, "", ""},
+		{errMulti, 1, "error: failure: bad input again\n", ""},
+		{&cmdutil.FlagError{Err: errFlag}, 1, "error: usage: bad flag\n", "afakt --help"},
+		{&cmdutil.CancelError{}, 2, "error: interrupted: interrupted\n", ""},
+		{context.Canceled, 2, "error: interrupted: context canceled\n", ""},
+		{errs.ErrWriteRefused, 3, "error: write-refused: content write refused\n", ""},
+		{
+			fmt.Errorf("read: %w", errs.ErrMissingCredentials),
+			4,
+			"error: missing-credentials: read: missing credentials\n",
+			"",
+		},
+		{errs.ErrTargetChanged, 75, "error: target-changed: target changed\n", ""},
+		{&cmdutil.NoResultsError{}, 1, "error: no-results: no results\n", ""},
+		{&cmdutil.ExitError{ExitCode: -1}, 1, "error: child-exit: child exited with status -1\n", ""},
+		{&cmdutil.ExitError{ExitCode: 0}, 0, "", ""},
+		{&cmdutil.ExitError{ExitCode: 42}, 42, "error: child-exit: child exited with status 42\n", ""},
+		{&cmdutil.SilentError{Err: errs.ErrTargetChanged}, 75, "", ""},
+		{fmt.Errorf("read: %w", repairError{}), 1, "error: failure: read: broken\n", "afakt repair"},
 	} {
 		var stderr strings.Builder
 
@@ -50,6 +58,42 @@ func TestExit(t *testing.T) {
 		if got != testCase.exitCode || stderr.String() != testCase.line {
 			t.Errorf("Exit(%+v) returned %d, %q", testCase, got, stderr.String())
 		}
+
+		checkJSONExit(t, testCase.err, testCase.exitCode, testCase.line != "", testCase.hint)
+	}
+}
+
+func checkJSONExit(t *testing.T, err error, want int, reported bool, hint string) {
+	t.Helper()
+
+	var stderr strings.Builder
+
+	status := cmdutil.Exit(err, &stderr, cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false})
+	if status != want {
+		t.Errorf("JSON Exit(%v) = %d, want %d", err, status, want)
+	}
+
+	if !reported {
+		if stderr.Len() != 0 {
+			t.Errorf("unexpected diagnostic %q", stderr.String())
+		}
+
+		return
+	}
+
+	//nolint:tagliatelle // The CLI error schema requires exit_code.
+	var diagnostic struct {
+		ExitCode int     `json:"exit_code"`
+		Hint     *string `json:"hint"`
+	}
+
+	decodeErr := json.Unmarshal([]byte(stderr.String()), &diagnostic)
+	if decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+
+	if diagnostic.ExitCode != status || diagnostic.Hint == nil || *diagnostic.Hint != hint {
+		t.Errorf("JSON Exit(%v) returned %d, %q", err, status, stderr.String())
 	}
 }
 
@@ -161,16 +205,32 @@ func TestExitJSON(t *testing.T) {
 	mode := cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false}
 	status := cmdutil.Exit(errs.ErrTargetChanged, &stderr, mode)
 
-	const want = `{"code":"target-changed","message":"target changed","schema_version":"v1"}` + "\n"
+	const want = `{"code":"target-changed","exit_code":75,"hint":"",` +
+		`"message":"target changed","schema_version":"v1"}` + "\n"
 
 	if status != 75 || stderr.String() != want {
 		t.Fatalf("Exit returned %d, %q", status, stderr.String())
 	}
+}
 
-	stderr.Reset()
+type repairError struct{}
 
-	status = cmdutil.Exit(&cmdutil.SilentError{Err: errFlag}, &stderr, mode)
-	if status != 1 || stderr.Len() != 0 {
-		t.Fatalf("silent Exit returned %d, %q", status, stderr.String())
+func (repairError) Error() string { return "broken" }
+func (repairError) Hint() string  { return "afakt repair" }
+
+func TestWrapArgs(t *testing.T) {
+	t.Parallel()
+
+	cmd := new(cobra.Command)
+	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(1))
+
+	err := cmd.ValidateArgs([]string{"file"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = cmd.ValidateArgs(nil)
+	if _, ok := errors.AsType[*cmdutil.FlagError](err); !ok {
+		t.Fatalf("expected FlagError, got %T: %v", err, err)
 	}
 }

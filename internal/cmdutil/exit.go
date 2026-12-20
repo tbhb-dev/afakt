@@ -23,6 +23,21 @@ type FlagError struct{ Err error }
 func (e *FlagError) Error() string { return e.Err.Error() }
 func (e *FlagError) Unwrap() error { return e.Err }
 
+// Hint points callers to the available flags and arguments.
+func (*FlagError) Hint() string { return "afakt --help" }
+
+// WrapArgs reports Cobra positional argument failures as usage errors.
+func WrapArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		err := validate(cmd, args)
+		if err != nil {
+			return &FlagError{Err: err}
+		}
+
+		return nil
+	}
+}
+
 // FlagErrorFunc adapts Cobra flag parsing failures for SetFlagErrorFunc.
 func FlagErrorFunc(_ *cobra.Command, err error) error {
 	return &FlagError{Err: err}
@@ -57,6 +72,28 @@ func (e *ExitError) status() int {
 	return e.ExitCode
 }
 
+//nolint:tagliatelle // The CLI error schema requires snake_case fields.
+type diagnostic struct {
+	Code          string `json:"code"`
+	ExitCode      int    `json:"exit_code"`
+	Hint          string `json:"hint"`
+	Message       string `json:"message"`
+	SchemaVersion string `json:"schema_version"`
+}
+
+type hintedError interface {
+	error
+	Hint() string
+}
+
+func hint(err error) string {
+	if e, ok := errors.AsType[hintedError](err); ok {
+		return e.Hint()
+	}
+
+	return ""
+}
+
 // Exit returns the process status and reports each unsilenced failure once.
 func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	if err == nil {
@@ -67,15 +104,14 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	if _, silent := errors.AsType[*SilentError](err); exitCode != 0 && !silent {
 		message := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(err.Error())
 		if mode.Format == ModeJSON {
-			writeErr := json.NewEncoder(stderr).Encode(map[string]string{
-				"schema_version": "v1",
-				"code":           code,
-				"message":        message,
+			//nolint:errchkjson // A failed diagnostic must preserve the original exit status.
+			_ = json.NewEncoder(stderr).Encode(diagnostic{
+				Code:          code,
+				ExitCode:      exitCode,
+				Hint:          hint(err),
+				Message:       message,
+				SchemaVersion: "v1",
 			})
-			if writeErr != nil {
-				// A failed diagnostic must preserve the original status.
-				return exitCode
-			}
 		} else {
 			_, _ = fmt.Fprintf(stderr, "error: %s: %s\n", code, message)
 		}
