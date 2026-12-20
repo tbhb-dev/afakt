@@ -15,7 +15,7 @@ if [[ -z $driver || $driver != "$vendored" ]]; then
 fi
 
 # Upstream agent instructions apply to their source repositories.
-find vendor -type f -name AGENTS.md -delete
+find vendor -type f \( -name AGENTS.md -o -name CLAUDE.md \) -delete
 
 # Upstream BUILD files can regenerate checked-in protobuf code.
 find vendor \( -name BUILD -o -name BUILD.bazel \) -delete

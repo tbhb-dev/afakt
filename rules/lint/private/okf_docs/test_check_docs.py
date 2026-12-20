@@ -515,6 +515,7 @@ def test_check_repo(tmp_path: Path) -> None:
             "pkg/broken.md": "---\na: [\n---\n",
             "pkg/good.md": DOC,
             "pkg/AGENTS.md": DOC,
+            "pkg/sub/AGENTS.md": "# Agents\n",
             "docs/skipped.md": "no frontmatter",
         },
     )
