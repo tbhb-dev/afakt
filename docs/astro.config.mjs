@@ -3,6 +3,8 @@
 
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
+import asMarkdown from "@afakt/starlight-as-markdown"
+import registry from "./src/markdown-components.mjs"
 import breadcrumbs from "@afakt/starlight-breadcrumbs"
 import frontmatter from "@afakt/starlight-frontmatter"
 import diagrams from "@afakt/starlight-d2"
@@ -67,6 +69,9 @@ export default {
       },
     ],
     routeMiddleware: "./src/design-tabs.ts",
-    plugins: [frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs],
+    plugins: [
+      frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs,
+      asMarkdown({ origin: "https://docs.afakt.dev", registry }),
+    ],
   })],
 }

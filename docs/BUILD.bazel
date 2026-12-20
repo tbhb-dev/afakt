@@ -163,3 +163,16 @@ js_test(
     ],
     entry_point = "status.test.mjs",
 )
+
+js_test(
+    name = "markdown_test",
+    data = [
+        "src/markdown-components.mjs",
+        ":dist",
+        ":node_modules/@afakt/starlight-as-markdown",
+        ":node_modules/@afakt/tokens",
+        ":node_modules/@afakt/ui",
+        ":node_modules/react-docgen",
+    ],
+    entry_point = "markdown.test.mjs",
+)
