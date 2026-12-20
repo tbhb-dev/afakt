@@ -11,9 +11,30 @@ import diagrams from "@afakt/starlight-d2"
 import lightbox from "@afakt/starlight-lightbox"
 import links from "@afakt/starlight-links"
 import theme from "@afakt/starlight-theme"
-import { readdirSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { parse } from "yaml"
 import scopeDesignCss from "./src/scope-design-css.mjs"
+
+// Each language folder under Standards is a sidebar group. Starlight would label it
+// with the folder name, so label it from its index page's title, such as "Go" for
+// "Go standard". Pages and folders keep Starlight's order, and new ones need no entry here.
+const standards = "development/standards"
+const standardsDir = new URL(`./src/content/docs/${standards}/`, import.meta.url)
+const title = dir => parse(/^---\n([\s\S]*?)\n---/.exec(readFileSync(new URL(`${dir}/index.md`, standardsDir), "utf8"))[1]).title
+const standardsItems = [
+  { slug: standards },
+  ...readdirSync(standardsDir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() || (/\.mdx?$/.test(entry.name) && !/^index\.mdx?$/.test(entry.name)))
+    .map(entry => entry.isDirectory()
+      ? { name: entry.name, item: {
+          label: title(entry.name).replace(/ standard$/, ""),
+          collapsed: true,
+          items: [{ autogenerate: { directory: `${standards}/${entry.name}`, collapsed: true } }],
+        } }
+      : { name: entry.name.replace(/\.mdx?$/, ""), item: { slug: `${standards}/${entry.name.replace(/\.mdx?$/, "")}` } })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ item }) => item),
+]
 
 // Each folder under Components is a sidebar group. Starlight would label it with
 // the folder name, so give it a sentence-case label instead.
@@ -47,7 +68,7 @@ export default {
         collapsed: true,
         items: [
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "development/architecture", collapsed: true } }] },
-          { label: "Standards", collapsed: true, items: [{ autogenerate: { directory: "development/standards", collapsed: true } }] },
+          { label: "Standards", collapsed: true, items: standardsItems },
           {
             label: "Design",
             collapsed: true,

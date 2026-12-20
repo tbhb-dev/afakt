@@ -9,6 +9,7 @@ design_project(
     name = "Checkbox",
     srcs = [
         "Checkbox.tsx",
+        "NotifyOptions.example.tsx",
         "index.ts",
     ],
     assets = ["Checkbox.css"],

@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Toast
+description: Confirm a recent action briefly.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunFinished from "@afakt/ui/Toast/RunFinished.example.tsx"
+import runFinishedSource from "@afakt/ui/Toast/RunFinished.example.tsx?raw"
+
+Confirm a recent action briefly.
+
+<Example source={runFinishedSource}>
+  <RunFinished client:visible />
+</Example>
+
+## When to use
+
+Report a result that doesn't need a decision.
+
+## Anatomy
+
+Describe the result and provide a dismiss action.
+
+## States
+
+Keep important results in the record after dismissal.
+
+## Phone
+
+Leave bottom actions clear.

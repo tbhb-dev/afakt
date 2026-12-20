@@ -24,7 +24,10 @@ const browser = await chromium.launch()
 try {
   const plain = await browser.newPage({ javaScriptEnabled: false })
   await plain.goto(url)
-  const link = plain.locator("a[data-lightbox]:has(picture[data-d2])").first()
+  const links = plain.locator("a[data-lightbox]:has(picture[data-d2])")
+  assert.ok(await links.count() >= 2,
+    "The preview serves at least two linked D2 diagrams without JavaScript")
+  const link = links.first()
   assert.equal(await link.getAttribute("href"), await link.locator("source").getAttribute("srcset"))
   await link.click()
   assert.match(plain.url(), /\.svg$/)

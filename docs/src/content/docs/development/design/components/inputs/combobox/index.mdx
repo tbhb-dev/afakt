@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Combobox
+description: Suggest matches as the reader types.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import AssigneeSearch from "@afakt/ui/Combobox/AssigneeSearch.example.tsx"
+import assigneeSearchSource from "@afakt/ui/Combobox/AssigneeSearch.example.tsx?raw"
+
+Suggest matches as the reader types.
+
+<Example source={assigneeSearchSource}>
+  <AssigneeSearch client:visible />
+</Example>
+
+## When to use
+
+Offer repository names when a new name is also valid.
+
+## Anatomy
+
+Pair a labeled text input with a list of suggestions.
+
+## States
+
+The browser filters suggestions and accepts free text.
+
+## Phone
+
+Keep typing available when the device omits the suggestion list.
