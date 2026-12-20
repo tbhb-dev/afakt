@@ -61,6 +61,10 @@ fi
 } | while read -r line; do
   grep -Fxq "$line" "$@" || {
     echo "$target requires $line" >&2
+    case "$line" in
+    CONFIG_DEBUG_INFO_BTF=y) echo "Check that pahole is on the Kbuild PATH and its libraries load" >&2 ;;
+    CONFIG_MODULE_SIG_KEY_TYPE_MLDSA_65=y) echo "Check that Kbuild has OpenSSL 3.5 or newer for ML-DSA" >&2 ;;
+    esac
     exit 1
   }
 done
