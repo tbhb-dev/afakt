@@ -49,32 +49,11 @@ jobs:
           timeout -k 30s 10m bazel test --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
           //images/base-alpine:af_arm64_v8_test
           //images/base-ubuntu:af_arm64_v8_test
-      - name: Stage the BTF tools and headers for Kbuild
-        working-directory: ${{ runner.temp }}
-        run: |
-          stage_package() {
-            curl -fsSL --retry 3 "https://ports.ubuntu.com/ubuntu-ports/pool/$1" -o package.deb
-            echo "$2  package.deb" | sha256sum -c -
-            dpkg-deb -x package.deb btf
-          }
-          stage_package universe/d/dwarves/pahole_1.31-2ubuntu1_arm64.deb \
-            1be97ebd29f64c1accef581f2aaff7f2e067eb3d52a36958546c4ed3023e5985
-          stage_package universe/d/dwarves/libdwarves1_1.31-2ubuntu1_arm64.deb \
-            3c898cd90c809e581cf20efc05441d3eb58d7768001901fee3855a0db102eb20
-          stage_package main/e/elfutils/libelf-dev_0.194-4_arm64.deb \
-            4a0b597340d8cc2692586fc03ad3d0a379b90ba5942385a5c4fc129683124c5f
-          # The development package links to the runner's libelf runtime.
-          ln -s /usr/lib/aarch64-linux-gnu/libelf.so.1 btf/usr/lib/aarch64-linux-gnu/
       - name: Build vm-base, the workspace disk and the workload image
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
-          btf=$RUNNER_TEMP/btf/usr
-          bazel build //images/vm-base:arm64 \
-            --action_env=PATH="$btf/bin:$PATH" \
-            --action_env=LD_LIBRARY_PATH="$btf/lib/aarch64-linux-gnu" \
-            --action_env=HOSTCFLAGS="-isystem $btf/include" \
-            --action_env=HOSTLDFLAGS="-L$btf/lib/aarch64-linux-gnu"
+          .github/release/build-vm-base.sh arm64
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
       - name: Upload the guest inputs
