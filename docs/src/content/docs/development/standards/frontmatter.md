@@ -35,7 +35,7 @@ Markdown in repositories using the OKF checker.
 
 ## How it's checked
 
-In an OKF bundle, each Markdown file in the repository starts with a YAML frontmatter block, except the files at the repository root, and agent instruction files (`AGENTS.md`, `CLAUDE.md`) anywhere, which have none. [frontmatter.schema.json](../../../../../../rules/docs/schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `okf_docs_test` validates the files against it.
+In an OKF bundle, each Markdown file in the repository starts with a YAML frontmatter block, except the files at the repository root, and agent instruction files (`AGENTS.md`) anywhere, which have none. [frontmatter.schema.json](../../../../../../rules/docs/schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `okf_docs_test` validates the files against it.
 
 ### Document fields
 
