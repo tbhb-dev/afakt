@@ -10,27 +10,32 @@ export function generateId({ entry, data }) {
   return data.slug ?? entry.replace(/\.mdx?$/, "").replace(/(^|\/)index$/, "")
 }
 
+export function resolveLink(value, fileURL, root, base, parse) {
+  if (/^(?:[a-z]+:|\/|#)/i.test(value)) return
+  const url = new URL(value, fileURL)
+  const file = fileURLToPath(url)
+  const entry = path.relative(root, file)
+  let href
+  if (entry.startsWith("../") || entry.endsWith(".dsl")) {
+    href = "https://github.com/tbhb-dev/afakt/blob/main/" +
+      path.relative(path.resolve(".."), file)
+  } else if (/\.mdx?$/.test(entry)) {
+    const source = readFileSync(file, "utf8")
+    const data = parse(source.split(/^---\s*$/m)[1])
+    const id = generateId({ entry, data })
+    href = path.posix.join(base, id, "/")
+  } else return
+  return href + url.search + url.hash
+}
+
 export default function links(parse) {
   function setup({ config }) {
     const root = fileURLToPath(new URL("content/docs/", config.srcDir))
     config.markdown.processor.options.mdastPlugins.push(({ fileURL }) => ({
       name: "links",
       link(node, ctx) {
-        if (/^(?:[a-z]+:|\/|#)/i.test(node.url)) return
-        const url = new URL(node.url, fileURL)
-        const file = fileURLToPath(url)
-        const entry = path.relative(root, file)
-        let href
-        if (entry.startsWith("../") || entry.endsWith(".dsl")) {
-          href = "https://github.com/tbhb-dev/afakt/blob/main/" +
-            path.relative(path.resolve(".."), file)
-        } else if (entry.endsWith(".md")) {
-          const source = readFileSync(file, "utf8")
-          const data = parse(source.split(/^---\s*$/m)[1])
-          const id = generateId({ entry, data })
-          href = path.posix.join(config.base, id, "/")
-        } else return
-        ctx.replaceNode(node, [{ ...node, url: href + url.search + url.hash }])
+        const url = resolveLink(node.url, fileURL, root, config.base, parse)
+        if (url) ctx.replaceNode(node, [{ ...node, url }])
       },
     }))
   }
