@@ -188,6 +188,26 @@ func skipUserConfig(changed map[string]string, lookup func(string) (string, bool
 	return skip, nil
 }
 
+var errInvalidFlag = errors.New("invalid flag or value")
+
+// SafeFlagError keeps credential hints without the values quoted by flag parsers.
+func SafeFlagError(err error) error {
+	for _, hint := range []error{errPostgres, errNATS} {
+		if errors.Is(err, hint) {
+			return hint
+		}
+	}
+
+	if strings.ContainsAny(err.Error(), "@?#") {
+		return errInvalidFlag
+	}
+
+	return err
+}
+
+// CheckAddressFlag checks a single flag occurrence without quoting its value.
+func CheckAddressFlag(name, value string) error { return checkAddress(nil, name, value) }
+
 func checkAddress(invalid error, name, value string) error {
 	switch {
 	case name == "postgres-url" && value != "":
@@ -235,7 +255,11 @@ func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 
 func (c *Config) read(path string, required, committed bool) error {
 	data, err := os.ReadFile(path) // #nosec G304 -- Config paths are selected by the operator.
-	if !required && errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) {
+		if required {
+			return fmt.Errorf("config file missing: %w", fs.ErrNotExist)
+		}
+
 		return nil
 	}
 
