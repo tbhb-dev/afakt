@@ -10,6 +10,7 @@ design_project(
     srcs = [
         "ApprovalRequest.tsx",
         "RetryRequest.example.tsx",
+        "RetryUnavailable.example.tsx",
         "index.ts",
     ],
     declaration = True,
