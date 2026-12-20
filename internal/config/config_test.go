@@ -87,9 +87,10 @@ func TestConfigReadErrorOmitsPath(t *testing.T) {
 		t.Fatalf("expected missing config file, got %v", err)
 	}
 
+	const want = "could not read config file (AFAKT_CONFIG)"
+
 	message := err.Error()
-	if strings.Contains(message, "SECRET") || !strings.Contains(message, "could not read config file") ||
-		!strings.Contains(message, configEnv) {
+	if strings.Contains(message, "SECRET") || !strings.Contains(message, want) {
 		t.Errorf("unexpected config read error: %s", message)
 	}
 }

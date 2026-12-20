@@ -244,12 +244,7 @@ func (c *Config) read(path, source string, committed bool) error {
 	}
 
 	if err != nil {
-		// The path may contain credentials. Keep only the OS reason.
-		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-			err = pathErr.Err
-		}
-
-		return fmt.Errorf("could not read config file (%s): %w", source, err)
+		return configReadError(source, err)
 	}
 
 	var file struct {
@@ -280,6 +275,15 @@ func (c *Config) read(path, source string, committed bool) error {
 	}
 
 	return nil
+}
+
+func configReadError(source string, err error) error {
+	// The path may contain credentials. Keep only the OS reason.
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		err = pathErr.Err
+	}
+
+	return fmt.Errorf("could not read config file (%s): %w", source, err)
 }
 
 func (c *Config) host(lookup func(string) (string, bool)) error {
