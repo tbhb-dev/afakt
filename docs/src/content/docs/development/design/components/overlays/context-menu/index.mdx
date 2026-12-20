@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Context menu
+description: Offer actions on the current item.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RowActions from "@afakt/ui/ContextMenu/RowActions.example.tsx"
+import rowActionsSource from "@afakt/ui/ContextMenu/RowActions.example.tsx?raw"
+
+Offer actions on the current item.
+
+<Example source={rowActionsSource}>
+  <RowActions client:visible />
+</Example>
+
+## When to use
+
+Speed up repeated row operations.
+
+## Anatomy
+
+Attach the menu to the affected row.
+
+## States
+
+Close after selection or dismissal.
+
+## Phone
+
+Expose the same commands without a press-and-hold gesture.

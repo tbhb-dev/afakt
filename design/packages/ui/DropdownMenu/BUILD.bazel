@@ -9,6 +9,7 @@ design_project(
     name = "DropdownMenu",
     srcs = [
         "DropdownMenu.tsx",
+        "IssueActions.example.tsx",
         "index.ts",
     ],
     assets = ["DropdownMenu.css"],

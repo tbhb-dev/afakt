@@ -9,6 +9,7 @@ design_project(
     name = "ContextMenu",
     srcs = [
         "ContextMenu.tsx",
+        "RowActions.example.tsx",
         "index.ts",
     ],
     assets = ["ContextMenu.css"],

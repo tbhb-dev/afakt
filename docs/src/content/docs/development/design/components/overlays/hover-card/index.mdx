@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Hover card
+description: Preview a linked item in place.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ReviewerCard from "@afakt/ui/HoverCard/ReviewerCard.example.tsx"
+import reviewerCardSource from "@afakt/ui/HoverCard/ReviewerCard.example.tsx?raw"
+
+Preview a linked item in place.
+
+<Example source={reviewerCardSource}>
+  <ReviewerCard client:only="react" />
+</Example>
+
+## When to use
+
+Offer optional context before following a link.
+
+## Anatomy
+
+Anchor the preview to the link.
+
+## States
+
+Dismiss the preview when the reader leaves.
+
+## Phone
+
+Make the destination accessible with one tap.
