@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Deletes a closed pull request's pr-N Previews and marks its preview
+# deployments inactive (tbhb-dev/afakt#305). It runs in the base branch's
+# context so it can use the main-only cloudflare-previews environment, and it
+# checks out main alone: no pull request code runs here.
+name: Previews cleanup
+
+on:
+  pull_request_target:  # zizmor: ignore[dangerous-triggers] checks out main only and runs no pull request code
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    name: Delete ${{ matrix.site }}
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    environment: cloudflare-previews
+    # Share the deploy's group, so closing cancels a deploy still in flight before the delete.
+    concurrency:
+      group: previews-deploy-${{ github.event.pull_request.number }}-${{ matrix.site }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      deployments: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - site: storybook
+          - site: docs
+    env:
+      SITE: ${{ matrix.site }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check the site's config
+        id: check
+        run: |
+          if [[ -f .github/previews/$SITE/wrangler.json ]]; then ready=true; else ready=false; fi
+          echo "ready=$ready" | tee -a "$GITHUB_OUTPUT"
+      - name: Install Wrangler
+        if: steps.check.outputs.ready == 'true'
+        working-directory: .github/previews
+        run: npm ci --ignore-scripts --no-fund --no-audit
+      - name: Delete the pr-${{ env.PR }} Preview
+        if: steps.check.outputs.ready == 'true'
+        working-directory: .github/previews/${{ matrix.site }}
+        env:
+          # Name each secret, so the runner gets that site's token alone.
+          CLOUDFLARE_API_TOKEN: >-
+            ${{ matrix.site == 'storybook' && secrets.CLOUDFLARE_API_TOKEN_STORYBOOK
+            || secrets.CLOUDFLARE_API_TOKEN_DOCS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          WRANGLER_HIDE_BANNER: "true"
+        run: |
+          # A pull request that never changed this site has no Preview to delete.
+          if ! ../node_modules/.bin/wrangler preview delete --name "pr-${PR}" --skip-confirmation \
+            >"$RUNNER_TEMP/out" 2>&1; then
+            grep -Eq 'Preview not found|code: 10025' "$RUNNER_TEMP/out" || { cat "$RUNNER_TEMP/out" >&2; exit 1; }
+          fi
+      - name: Mark the preview deployments inactive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Every push made a deployment; previews-deploy.yml names its pull request in the description.
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=preview-$SITE&per_page=100" \
+            --jq ".[] | select(.description == \"pr-$PR preview of $SITE\") | .id"); do
+            gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -X POST -f state=inactive >/dev/null
+          done

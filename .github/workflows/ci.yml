@@ -63,6 +63,8 @@ jobs:
         run: bash .github/release/images_test.sh
       - name: Test workload image pruning
         run: python3 -B .github/release/test_prune_bases.py
+      - name: Test that previews touch only the preview Workers
+        run: python3 -B .github/previews/test_previews.py
       - name: Select affected tests
         if: github.event_name != 'push'
         id: affected
