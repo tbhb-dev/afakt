@@ -6,6 +6,7 @@ sidebar:
 description: Explore the twelve arc42 sections and the Structurizr diagrams.
 tags: [afakt, architecture]
 status: draft
+updated: "2026-12-20"
 generated:
   - role: generated
     harness: codex:0.177.4

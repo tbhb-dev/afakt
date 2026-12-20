@@ -1,6 +1,7 @@
 ---
 description: Where afakt's architecture decisions are recorded.
 status: draft
+updated: "2026-12-18"
 tags: [afakt, architecture]
 title: Architecture decisions
 type: Architecture Overview
