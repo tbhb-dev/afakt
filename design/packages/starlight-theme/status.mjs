@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// What each frontmatter `status` means, by document type. The frontmatter
+// schema sets which values each type allows. Every allowed value needs a
+// meaning here, so the status popover can explain it.
+
+const lifecycle = {
+  draft: { label: "Draft", variant: "caution", meaning: "This page is still being written. It may change, and parts of it may not match how afakt works yet." },
+  stable: { label: "Stable", variant: "success", meaning: "This page is complete and matches how afakt works." },
+  deprecated: { label: "Deprecated", variant: "danger", meaning: "This page describes something afakt no longer uses or recommends. It stays for reference." },
+}
+
+const architecture = {
+  ...lifecycle,
+  draft: { ...lifecycle.draft, meaning: "This page describes the design afakt is building toward. The code doesn't match it yet." },
+  stable: { ...lifecycle.stable, meaning: "The code matches the design this page describes." },
+}
+
+const design = {
+  draft: { label: "Draft", variant: "caution", meaning: "This design is still under discussion and isn't decided." },
+  decided: { label: "Decided", variant: "success", meaning: "This design is decided. Changes to it need a new decision." },
+  superseded: { label: "Superseded", variant: "note", meaning: "A newer design replaced this one. It stays as history." },
+}
+
+export const statuses = {
+  default: lifecycle,
+  Architecture: architecture,
+  "Architecture Overview": architecture,
+  "Design Draft": design,
+  "Design Appendix": design,
+  Standard: {
+    draft: { label: "Draft", variant: "caution", meaning: "This standard is proposed and not yet in force." },
+    active: { label: "Active", variant: "success", meaning: "This standard is in force. Follow it." },
+    deprecated: { label: "Deprecated", variant: "danger", meaning: "This standard is no longer in force." },
+  },
+  "Component Reference": {
+    draft: { label: "Draft", variant: "caution", meaning: "This component is still being designed. Don't use it yet." },
+    experimental: { label: "Experimental", variant: "note", meaning: "You can use this component, but it may change without notice." },
+    preview: { label: "Preview", variant: "tip", meaning: "This component is close to stable, but its details may still change." },
+    stable: { label: "Stable", variant: "success", meaning: "This component is ready to use, and changes to it stay compatible." },
+    deprecated: { label: "Deprecated", variant: "danger", meaning: "Don't use this component in new work." },
+  },
+  "Incident Report": {
+    open: { label: "Open", variant: "danger", meaning: "This incident is still happening." },
+    mitigated: { label: "Mitigated", variant: "caution", meaning: "The impact has stopped, but the cause isn't fixed yet." },
+    resolved: { label: "Resolved", variant: "success", meaning: "The cause is fixed, and the incident is over." },
+  },
+  Spike: {
+    "not-started": { label: "Not started", variant: "note", meaning: "Nobody has started this spike yet." },
+    started: { label: "Started", variant: "note", meaning: "This spike is in progress." },
+    blocked: { label: "Blocked", variant: "danger", meaning: "This spike can't go on until something else changes." },
+    partial: { label: "Partial", variant: "caution", meaning: "This spike answered some of its questions and stopped." },
+    complete: { label: "Complete", variant: "success", meaning: "This spike answered its questions." },
+    invalid: { label: "Invalid", variant: "danger", meaning: "This spike's results don't hold, so don't rely on them." },
+  },
+}
+
+/** The label, badge variant and meaning for a page's status. Throws when the status has no meaning. */
+export function status(type, value) {
+  const found = (statuses[type] ?? statuses.default)[value]
+  if (!found) throw new Error(`No meaning for status "${value}" on type "${type}". Add one in @afakt/starlight-theme/status.mjs.`)
+  return found
+}

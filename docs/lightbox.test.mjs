@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
+import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { light, dark } from "@afakt/tokens/values"
@@ -13,12 +14,17 @@ const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.A
 process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT_BROWSERS)
 const { chromium } = await import("playwright")
 const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.0.0.1" } })
-const url = new URL("development/architecture/06-runtime-view/", server.resolvedUrls.local[0]).href
+// Use the first page, in path order, with two or more D2 diagrams, so the viewer can page between them.
+const target = readdirSync("dist", { recursive: true })
+  .filter(path => path.endsWith("index.html")).sort()
+  .find(path => readFileSync(join("dist", path), "utf8").split("<picture data-d2").length > 2)
+assert.ok(target, "A page has two enlargeable diagrams")
+const url = new URL(target.replace(/index\.html$/, ""), server.resolvedUrls.local[0]).href
 const browser = await chromium.launch()
 try {
   const plain = await browser.newPage({ javaScriptEnabled: false })
   await plain.goto(url)
-  const link = plain.locator("a[data-lightbox]").first()
+  const link = plain.locator("a[data-lightbox]:has(picture[data-d2])").first()
   assert.equal(await link.getAttribute("href"), await link.locator("source").getAttribute("srcset"))
   await link.click()
   assert.match(plain.url(), /\.svg$/)
@@ -33,7 +39,9 @@ try {
     await page.addInitScript(mode => localStorage.setItem("starlight-theme", mode), colorScheme)
     await page.goto(url)
     await page.locator(`html[data-theme="${colorScheme}"]`).waitFor()
-    const first = page.getByRole("button", { name: /^Enlarge AgentDispatcher/ })
+    const first = page.getByRole("button", { name: /^Enlarge / }).first()
+    // The viewer shows the second diagram's alt text after paging forward.
+    const second = await page.locator("a[data-lightbox] picture[data-d2] img").nth(1).getAttribute("alt")
     const dialog = page.getByRole("dialog", { name: "Image viewer" })
     const image = dialog.locator("img")
     const button = name => dialog.getByRole("button", { name, exact: true })
@@ -102,7 +110,7 @@ try {
     await key("0")
     assert.equal((await box()).width, fit.width)
     await key("PageDown")
-    assert.match(await dialog.textContent(), /The guest dials/)
+    assert.ok((await dialog.textContent()).includes(second))
     await key("PageUp")
     assert.equal(await image.getAttribute("src"), src)
     await key("Escape")
@@ -134,7 +142,7 @@ try {
     await touch("touchEnd", [])
     assert.ok((await box()).width > fit.width)
     await button("Next").click()
-    assert.match(await dialog.textContent(), /The guest dials/)
+    assert.ok((await dialog.textContent()).includes(second))
     await button("Previous").click()
     assert.equal(await image.getAttribute("src"), src)
     await page.mouse.click(1, 1)

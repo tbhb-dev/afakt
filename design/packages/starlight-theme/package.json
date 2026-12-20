@@ -3,6 +3,7 @@
   "private": true,
   "exports": {
     ".": "./index.mjs",
+    "./status.mjs": "./status.mjs",
     "./theme.css": "./theme.css",
     "./PageTitle.astro": "./PageTitle.astro",
     "./TwoColumnContent.astro": "./TwoColumnContent.astro"
