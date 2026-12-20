@@ -75,7 +75,7 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | workload guest | A workload's Linux microVM. Every guest runs Linux, whatever the host OS. “Guest” where the context is clear. |
 | workload container | The one long-lived container in a workload guest. Every agent launch and every workload exec runs in it, with `afakt-container-init` as PID 1. |
 | workload provider | The adapter that provisions, restores and releases a workload on one platform. |
-| VM provider | A workload provider that runs the workload in a workload guest. It uses Virtualization.framework (`vz`) on macOS, the Host Compute Service (HCS) on Windows. The Linux provider is still open, with Firecracker recommended. Agent launches require a VM provider. |
+| VM provider | A workload provider that runs the workload in a workload guest. It uses Virtualization.framework (`vz`) on macOS and the Host Compute Service (HCS) on Windows. The Linux provider is still open, with Firecracker recommended. Agent launches require a VM provider. |
 | warm pool | Booted, single-use workload guests that a launch can claim, one pool per image, platform, and size. |
 | workspace | The resource for the files mounted in the workload container. Its parts are its repository and start commit, the workspace image it started from, and its two writable disks (the workspace upper and the harness home). It outlasts its workloads, and at most one live workload attaches it at a time. |
 | workspace image | A prepared filesystem for a repository at a commit, which guests can't write. A workflow builds it and publishes it as an OCI artifact. |
