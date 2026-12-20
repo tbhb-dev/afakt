@@ -1,0 +1,38 @@
+---
+type: Component Reference
+title: Time
+description: Use the app shell’s Local or Coordinated Universal Time (UTC) setting for every timestamp.
+tags: [design-system, components, time-and-workflows]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunTimes from "@afakt/ui/Time/RunTimes.example.tsx"
+import runTimesSource from "@afakt/ui/Time/RunTimes.example.tsx?raw"
+
+Use the app shell’s Local or Coordinated Universal Time (UTC) setting for every timestamp. Default to local time.
+
+<Example source={runTimesSource}>
+  <RunTimes client:visible />
+</Example>
+
+## When to use
+
+Compare events across time zones.
+
+## Anatomy
+
+Supply the instant and choose the zone at the provider.
+
+## States
+
+Use the clock alone for events on the same day.
+
+Include the date when the range crosses midnight.
+
+Include the offset to distinguish skipped or repeated hours.
+
+## Phone
+
+Keep the zone with the time.

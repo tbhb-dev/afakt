@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Scroll area
+description: Scroll a bounded region.
+tags: [design-system, components, utilities]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import QueuedRuns from "@afakt/ui/ScrollArea/QueuedRuns.example.tsx"
+import queuedRunsSource from "@afakt/ui/ScrollArea/QueuedRuns.example.tsx?raw"
+
+Scroll a bounded region.
+
+<Example source={queuedRunsSource}>
+  <QueuedRuns client:visible />
+</Example>
+
+## When to use
+
+Keep a long list beside fixed controls.
+
+## Anatomy
+
+Put the content inside a viewport with a scroll bar.
+
+## States
+
+Show overflow only when content exceeds the viewport.
+
+## Phone
+
+Allow swipes without trapping page scroll.
