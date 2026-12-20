@@ -283,11 +283,11 @@ func (c *Config) read(path, source string, committed bool) error {
 		DisallowUnknownFields().
 		Decode(&file)
 	if err != nil {
-		return fmt.Errorf("%s (expected port = 0..65535): %w", path, err)
+		return fmt.Errorf("config file (%s): expected port = 0..65535: %w", source, err)
 	}
 
 	if committed && (file.Server != nil || file.Addresses != nil) {
-		return fmt.Errorf("%s: %w", path, errCommittedServer)
+		return fmt.Errorf("config file (%s): %w", source, errCommittedServer)
 	}
 
 	if file.Port != nil {
