@@ -211,9 +211,13 @@ try {
     await select.selectOption(mode)
     const source = page.locator("picture[data-d2] source").first()
     const svg = await (await page.request.get(new URL(await source.getAttribute("srcset"), base).href)).text()
-    for (const [property, slot] of [["fill", "B6"], ["stroke", "B1"]]) {
-      const color = values[mode]["docs.diagram." + slot.toLowerCase()]
-      assert.ok(svg.includes(`.${property}-${slot}{${property}:${color}}`), mode + " " + property)
+    // Every theme class the diagram uses takes its color from the docs diagram tokens.
+    const rules = [...svg.matchAll(/\.(fill|stroke)-([A-Z]{1,2}\d)\{\1:([^;}]+)\}/g)]
+    for (const property of ["fill", "stroke"]) {
+      assert.ok(rules.some(([, used]) => used === property), `${mode} diagram has a ${property} class`)
+    }
+    for (const [rule, property, slot, color] of rules) {
+      assert.equal(color, values[mode]["docs.diagram." + slot.toLowerCase()], `${mode} ${rule}`)
     }
   }
   assert.deepEqual(errors, [], "Pages load without script errors")
