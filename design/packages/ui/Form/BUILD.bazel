@@ -9,7 +9,7 @@ design_project(
     name = "Form",
     srcs = [
         "Form.tsx",
-        "RenameRun.example.tsx",
+        "RenameIssue.example.tsx",
         "index.ts",
     ],
     assets = ["Form.css"],
