@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Radio group
+description: Choose one option from a visible set.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import MergeMethod from "@afakt/ui/RadioGroup/MergeMethod.example.tsx"
+import mergeMethodSource from "@afakt/ui/RadioGroup/MergeMethod.example.tsx?raw"
+
+Choose one option from a visible set.
+
+<Example source={mergeMethodSource}>
+  <MergeMethod client:visible />
+</Example>
+
+## When to use
+
+Compare mutually exclusive settings.
+
+## Anatomy
+
+Give the group a question and each option a label.
+
+## States
+
+Mark one selection and explain choices that are off.
+
+## Phone
+
+Stack long options vertically.

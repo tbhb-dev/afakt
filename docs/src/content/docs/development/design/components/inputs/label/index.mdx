@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Label
+description: Label an input.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import TimeoutLabel from "@afakt/ui/Label/TimeoutLabel.example.tsx"
+import timeoutLabelSource from "@afakt/ui/Label/TimeoutLabel.example.tsx?raw"
+
+Label an input.
+
+<Example source={timeoutLabelSource}>
+  <TimeoutLabel client:visible />
+</Example>
+
+## When to use
+
+Identify what the operator must enter.
+
+## Anatomy
+
+Match `htmlFor` to the input identifier.
+
+## States
+
+Don't change the name during validation.
+
+## Phone
+
+Allow long labels to wrap when the label is on top of the field.
