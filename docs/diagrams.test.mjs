@@ -56,4 +56,4 @@ function check(node) {
 const pages = readdirSync(root, { recursive: true }).filter(path => path.endsWith(".html"))
 for (const path of pages) check(parse(readFileSync(root + "/" + path, "utf8")))
 assert.ok(labels.length > 0, "The site renders D2 diagrams")
-for (const label of labels) assert.ok(label.trim(), "Every diagram has alt text")
+for (const label of labels) assert.ok((label ?? "").trim(), "Every diagram has alt text")
