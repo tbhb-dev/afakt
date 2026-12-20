@@ -114,6 +114,7 @@ GO_TARGETS = [
     "//internal/bootstrap/server:server_test",
     "//internal/bootstrap/worker",
     "//internal/bootstrap/worker:worker_test",
+    "//internal/cmdutil:cmdutil_test",
     "//internal/config:config_test",
     "//internal/domain/execution:execution_test",
     "//internal/domain/llm",
