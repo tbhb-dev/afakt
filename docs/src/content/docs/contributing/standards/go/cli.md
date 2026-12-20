@@ -6,7 +6,14 @@ title: Go command-line tool standard
 description: Build every Go binary's command tree from one constructor per command under a shared root.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-20"
+generated:
+  - role: generated
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    surface: cli
+    session: sha-256-64:a324d5a3e0a7d08f
+    at: "2026-12-20T05:39:51Z"
 ---
 
 # Go command-line tool standard
@@ -28,14 +35,15 @@ The [human command-line experience](../ux-cli-human.md), [agent command-line exp
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
 | `go-cli-001` | `must` | Build the command tree under one root command that each binary creates, and register each namespace and leaf on its parent from its own constructor. | One root gives every binary the same help, flags, and error handling. | Pull request review |
-| `go-cli-002` | `must` | Give each command its own constructor named `NewCmd<Name>` that takes the shared factory and returns the command. | A reader finds the whole definition of a command in one function. | Pull request review |
+| `go-cli-002` | `must` | Give each command its own constructor named `NewCmd<Name>` that takes its binary's factory and returns the command. | A reader finds the whole definition of a command in one function. | Pull request review |
 | `go-cli-003` | `must` | Let a namespace construct and register only its own children. | A command can move or go away without edits elsewhere. | `go_arch_lint_test` (per-module `.go-arch-lint.yml`) and pull request review |
 | `go-cli-004` | `must` | Build the tree without reading configuration, credentials, or the network, and defer those reads to the command's run function. | Help, version, and completion work with a broken environment. | Pull request review |
 | `go-cli-005` | `must` | Give each command a runner argument that a test can replace, and keep the parsing in the constructor separate from the work in the runner. | A test checks the parsed request without running the command. | Pull request review |
 | `go-cli-006` | `must` | Copy into a command's options only the factory fields that the command uses, and pass domain code values instead of the factory. | The options show a command's dependencies, and domain code has no import of the command layer. | `go_arch_lint_test` and pull request review |
 | `go-cli-007` | `must` | Name each runnable path `<noun> <verb>` or `<noun> <noun> <verb>`, using nouns from the command vocabulary. | Callers can predict a command's path. | Pull request review |
-| `go-cli-008` | `must` | Return errors from the runner to the shared exit function in `internal/cli`, and call `os.Exit` and `fmt.Print*` from no command. | One function maps each error to its exit class and writes each diagnostic once. | Pull request review |
+| `go-cli-008` | `must` | Return errors from the runner to the shared exit function in `internal/cmdutil`, and call `os.Exit` and `fmt.Print*` from no command. | One function maps each error to its exit class and writes each diagnostic once. | Pull request review |
 | `go-cli-009` | `must` | Exercise each changed command as a built binary through `testscript`, and compare each stream and the exit status. | A linked process shows the real arguments, streams, and status. | [Linked binary check](testing.md) |
+| `go-cli-010` | `must` | Put each binary's tree in `internal/cmd/<binary>/`, with its entry in `<binary>/`, its root in `root/`, its factory type in `factory/`, and one directory per command below them that mirrors the command path. Name each command directory with the command word as typed, and its package with that word without hyphens. | A reader finds a command's code from its path, and a check can match each package to its directory. | Pull request review |
 
 ## How it's checked
 
@@ -44,7 +52,7 @@ The per-module `go_arch_lint_test` enforces the import rules.
 
 ## Exceptions
 
-This standard has no exceptions.
+- `go-cli-007`: `afakt server` and `afakt worker` with no verb run `server start` and `worker start`. Installed service units and the release images call these forms, so they stay as aliases.
 
 ## Related
 
