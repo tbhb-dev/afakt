@@ -23,6 +23,10 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: cloudflare-previews
+    # Share the deploy's group, so closing cancels a deploy still in flight before the delete.
+    concurrency:
+      group: previews-deploy-${{ github.event.pull_request.number }}-${{ matrix.site }}
+      cancel-in-progress: true
     permissions:
       contents: read
       deployments: write

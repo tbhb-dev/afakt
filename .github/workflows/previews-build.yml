@@ -77,12 +77,14 @@ jobs:
           TARGET: ${{ matrix.target }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          bazel build --config=ci "$TARGET"
+          # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the site.
+          bazel build --config=ci --remote_download_outputs=toplevel "$TARGET"
           root=$(bazel info --config=ci execution_root)
           bazel cquery --config=ci --output=files "$TARGET" >"$RUNNER_TEMP/files"
           out="$root/$(head -1 "$RUNNER_TEMP/files")"
           cp -RL "$out" "$RUNNER_TEMP/$SITE"
           chmod -R u+w "$RUNNER_TEMP/$SITE"
+          [[ -f $RUNNER_TEMP/$SITE/index.html ]] || { echo "$TARGET has no index.html" >&2; exit 1; }
           printf '%s\n' "$HEAD_SHA" >"$RUNNER_TEMP/$SITE/_sha"
       - name: Upload ${{ matrix.site }}
         if: steps.affected.outputs.affected == 'true'

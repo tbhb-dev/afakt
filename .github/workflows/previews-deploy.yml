@@ -55,6 +55,11 @@ jobs:
           [[ $PR =~ ^[1-9][0-9]{0,8}$ ]] || { echo "bad pull request number" >&2; exit 1; }
           if [[ -f .github/previews/$SITE/wrangler.json ]]; then ready=true; else ready=false; fi
           echo "ready=$ready" | tee -a "$GITHUB_OUTPUT"
+      # Install before the download, so pull request files never land among the packages.
+      - name: Install Wrangler
+        if: steps.check.outputs.ready == 'true'
+        working-directory: .github/previews
+        run: npm ci --ignore-scripts --no-fund --no-audit
       - name: Download ${{ matrix.site }}
         if: steps.check.outputs.ready == 'true'
         id: download
@@ -65,10 +70,6 @@ jobs:
           path: .github/previews/${{ matrix.site }}/site
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
-      - name: Install Wrangler
-        if: steps.download.outcome == 'success'
-        working-directory: .github/previews
-        run: npm ci --ignore-scripts --no-fund --no-audit
       - name: Deploy the pr-${{ env.PR }} Preview
         if: steps.download.outcome == 'success'
         id: deploy
