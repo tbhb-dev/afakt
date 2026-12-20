@@ -21,6 +21,9 @@ try {
   page.on("pageerror", error => errors.push(error.message))
   const base = server.resolvedUrls.local[0]
   await page.goto(new URL("development/architecture/01-introduction-and-goals/", base).href)
+  assert.equal(await page.title(), "Introduction and goals | afakt")
+  const pagefind = await page.request.get(new URL("pagefind/pagefind.js", base).href)
+  assert.match(pagefind.headers()["content-type"] ?? "", /javascript/, "Preview serves the Pagefind search module")
   // Sidebar groups start collapsed, except the ones that hold the current page.
   const groups = await page.locator("#starlight__sidebar details").evaluateAll(all =>
     all.map(d => ({ open: d.open, current: !!d.querySelector('[aria-current="page"]') })))
