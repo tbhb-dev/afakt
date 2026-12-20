@@ -13,6 +13,11 @@ def _linked_impl(ctx):
         if dep.label == archive.data.label:
             continue
         path = dep.importpath
+        if ctx.attr.forbidden:
+            for package in ctx.attr.forbidden:
+                if path == package or path.startswith(package + "/"):
+                    fail("binary links forbidden package " + path)
+            continue
         if path.startswith(("github.com/creack/pty", "github.com/hashicorp/yamux", "github.com/mdlayher/socket", "github.com/mdlayher/vsock", "golang.org/x/net/", "golang.org/x/sync/", "golang.org/x/sys/", "google.golang.org/protobuf/")):
             continue
         if path not in allowed and not path.startswith(prefix + "guest/") and not path.startswith(prefix + "domain/"):
@@ -26,5 +31,5 @@ linked_test = rule(
     implementation = _linked_impl,
     test = True,
     toolchains = ["@rules_go//go:toolchain"],
-    attrs = {"binary": attr.label(providers = [GoArchive], mandatory = True)},
+    attrs = {"forbidden": attr.string_list(), "binary": attr.label(providers = [GoArchive], mandatory = True)},
 )

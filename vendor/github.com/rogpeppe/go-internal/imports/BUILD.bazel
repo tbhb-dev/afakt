@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "imports",
+    srcs = [
+        "build.go",
+        "read.go",
+        "scan.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/rogpeppe/go-internal/imports",
+    importpath = "github.com/rogpeppe/go-internal/imports",
+    visibility = ["//visibility:public"],
+)

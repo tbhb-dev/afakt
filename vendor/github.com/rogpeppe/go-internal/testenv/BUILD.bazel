@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "testenv",
+    srcs = [
+        "testenv.go",
+        "testenv_cgo.go",
+        "testenv_notwin.go",
+        "testenv_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/rogpeppe/go-internal/testenv",
+    importpath = "github.com/rogpeppe/go-internal/testenv",
+    visibility = ["//visibility:public"],
+)

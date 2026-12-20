@@ -78,6 +78,7 @@ repo_layout_test(
 )
 
 GO_TARGETS = [
+    "//cmd/af",
     "//cmd/afakt:afakt_test",
     "//cmd/afakt-guest-init",
     # Use the library to match the pure Go analysis configuration.
@@ -114,7 +115,12 @@ GO_TARGETS = [
     "//internal/bootstrap/server:server_test",
     "//internal/bootstrap/worker",
     "//internal/bootstrap/worker:worker_test",
+    "//internal/cmd/af/af",
+    "//internal/cmd/af/factory",
+    "//internal/cmd/af/root:root_test",
+    "//internal/cmd/af/version",
     "//internal/cmdutil:cmdutil_test",
+    "//internal/cmdutil/cmdutiltest",
     "//internal/config:config_test",
     "//internal/domain/execution:execution_test",
     "//internal/domain/llm",
@@ -123,6 +129,7 @@ GO_TARGETS = [
     "//internal/domain/session",
     "//internal/domain/telemetry",
     "//internal/domain/work",
+    "//internal/e2e/af:af_test",
     "//internal/domain/workload:workload_test",
     "//internal/domain/workspace",
     "//internal/guest/pid1",

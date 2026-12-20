@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+
+repo_files()
+
+go_library(
+    name = "af_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/af",
+    visibility = ["//visibility:private"],
+    deps = ["//internal/cmd/af/af"],
+)
+
+go_binary(
+    name = "af",
+    embed = [":af_lib"],
+    pure = "on",
+    static = "on",
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+linked_test(
+    name = "deps_test",
+    binary = ":af",
+    forbidden = [
+        "go.tbhb.dev/afakt/internal/bootstrap",
+        "go.tbhb.dev/afakt/internal/cmd/afakt",
+        "go.temporal.io/sdk",
+        "github.com/jackc/pgx",
+        "github.com/lib/pq",
+        "github.com/nats-io/nats.go",
+    ],
+)

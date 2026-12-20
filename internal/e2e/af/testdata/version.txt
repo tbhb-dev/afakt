@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+af --help
+stdout 'Usage:'
+stdout 'version +Print the af version'
+! stdout 'completion'
+! stderr .
+
+af version
+stdout '^.+$'
+! stderr .
+cp stdout label
+
+af --version
+cmp stdout label
+! stderr .
+
+af version --json
+stdout '^\{"schema_version":"v1","version":"[^"]+"\}$'
+! stderr .
