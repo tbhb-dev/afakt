@@ -3,7 +3,6 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_push")
-load("//images/af:test.bzl", "af_tests")
 
 repo_files()
 
@@ -20,7 +19,6 @@ genrule(
         name = arch,
         base = "@ubuntu_linux_" + arch,
         labels = ":labels",
-        tars = ["//cmd/af:layer_" + arch],
     )
     for arch in [
         "amd64",
@@ -41,5 +39,3 @@ oci_push(
     image = ":index",
     repository = "ghcr.io/tbhb-dev/afakt-base-ubuntu",
 )
-
-af_tests()

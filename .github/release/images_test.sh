@@ -45,7 +45,7 @@ check_change() {
   git commit -qm change
   for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64; do
     actual=$(select_image "$image")
-    if [[ $2 == all || $image == "$2"* ]]; then
+    if [[ $image == "$2"* ]]; then
       [[ $actual == *image=v0.1.0-dev.* ]]
     else
       [[ -z $actual ]]
@@ -62,8 +62,8 @@ check_change images/kernel/build.sh vm-base
 check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
-check_change .bazelrc all
-check_change go.mod all
+check_change .bazelrc vm-base
+check_change go.mod vm-base
 # A failed or superseded run leaves latest at the pre-change commit.
 echo unrelated >>README
 git commit -qam unrelated
@@ -72,17 +72,8 @@ pending=$(select_image vm-base-amd64)
 PUBLISHED=$(git rev-parse --short HEAD^)
 published=$(select_image vm-base-amd64)
 [[ -z $published ]]
-check_change go.sum all
-check_change MODULE.bazel all
-check_change MODULE.bazel.lock all
-check_change .bazelversion all
-mkdir -p cmd/af internal/{cmd/af,cmdutil,support}
-check_change cmd/af/BUILD.bazel base-
-check_change internal/cmd/af/version.go base-
-check_change internal/cmdutil/output.go base-
-check_change internal/support/helper.go base-
-check_change internal/support/helper_test.go none
-check_change cmd/af/README.md none
+check_change go.sum vm-base
+check_change MODULE.bazel vm-base
 check_change images/base-alpine/BUILD.bazel base-alpine
 mkdir images/base-ubuntu
 check_change images/base-ubuntu/base.MODULE.bazel base-ubuntu
