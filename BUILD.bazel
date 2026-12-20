@@ -188,6 +188,16 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+pytest_test(
+    name = "watchdog_test",
+    srcs = [
+        ".github/workflows/ci.yml",
+        "test_watchdog.py",
+    ],
+    args = ["test_watchdog.py"],
+    coverage = ["test_watchdog"],
+)
+
 actionlint_test(
     name = "actionlint_test",
     srcs = glob(
