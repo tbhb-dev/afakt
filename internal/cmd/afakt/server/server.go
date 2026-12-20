@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/server/healthcheck"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/server/start"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
@@ -19,6 +20,7 @@ func NewCmdServer(deps factory.Factory) *cobra.Command {
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 	cmd.AddCommand(start.NewCmdStart(deps, deps.ServerRun))
+	cmd.AddCommand(healthcheck.NewCmdHealthcheck(deps, healthcheck.Run))
 
 	return cmd
 }
