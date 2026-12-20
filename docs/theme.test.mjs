@@ -12,7 +12,8 @@ const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
 const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
 process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT_BROWSERS)
 const { chromium } = await import("playwright")
-const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.0.0.1" } })
+// Port 0 picks a free port, so parallel tests and other local servers can't collide.
+const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.0.0.1", port: 0 } })
 
 const browser = await chromium.launch()
 try {
