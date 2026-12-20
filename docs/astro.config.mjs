@@ -33,6 +33,15 @@ export default {
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "development/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: [{ autogenerate: { directory: "development/standards", collapsed: true } }] },
           {
+            label: "Security",
+            collapsed: true,
+            items: [
+              { label: "Overview", slug: "development/security" },
+              { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: "development/security/threat-model", collapsed: true } }] },
+              { label: "Controls", collapsed: true, items: [{ autogenerate: { directory: "development/security/controls", collapsed: true } }] },
+            ],
+          },
+          {
             label: "Design",
             collapsed: true,
             items: [

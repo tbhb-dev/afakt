@@ -77,3 +77,14 @@ Plex
 JVM
 fontconfig
 cgo
+Landlock
+MAESTRO
+microVMs?
+SVIDs?
+VMMs?
+CSRs?
+[Cc]ommitter
+Datagram
+vz
+vsock
+hvsock

@@ -53,6 +53,7 @@ exceptions:
   - LLM
   - LTS
   - MAL
+  - NATS
   - NET
   # Four-digit filename placeholder, not an abbreviation.
   - NNNN
@@ -60,6 +61,7 @@ exceptions:
   - NVDA
   - OKF
   - OSS
+  - RPC
   - OSV
   - PATH
   - PDF

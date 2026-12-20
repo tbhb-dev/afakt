@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+internet: Z0 Internet and forge\n(untrusted) {
+  web: Web and package hosts
+  forge: Forge
+}
+
+clients: Z8 Operator clients\n(authenticated principals) {
+  cli: CLI and workflows
+  browser: Browser
+}
+
+guest: Z1 Guest microVM\n(untrusted, guest root included) {
+  harness: Harness and ACP adapter\n(no real credential)
+  init: afakt-guest-agent and afakt-container-init\n(Landlock: hygiene, not a boundary)
+  harness -> init: local sockets, ACP stdio
+}
+
+worker_host: Worker host {
+  supervisor: Z3 afakt-workload\n(guest link, mediator, proxies, broker)
+  worker: Z4 Worker\n(caps, disk packing, OCI cache)
+  worker -> supervisor: TB14 local socket, fenced epoch
+}
+
+server_host: Server host {
+  server: Z5 afakt server\n(API, gateways, session owner, committer, CA)
+  secrets: Z6 Secret store and CA keys
+  backing: Z7 Temporal, Postgres, NATS
+  server -> secrets: in process
+  server -> backing: TB20 authenticated
+}
+
+providers: Z10 Model providers, MCP upstreams, image registry\n(external)
+
+ci: Z11 CI and release
+
+guest.init -> worker_host.supervisor: TB1 guest link: vsock, TLS 1.3, per-boot proof
+worker_host.supervisor -> internet.web: TB2 and TB3 egress and DNS, Cedar per connection
+worker_host.supervisor -> internet.forge: TB7 forge broker, one repository, time-limited
+worker_host.supervisor -> server_host.server: TB13 supervisor link, boot's agent bound
+worker_host.worker -> server_host.server: TB12 worker link
+server_host.server -> providers: TB4 and TB21 real credentials added here
+clients.cli -> server_host.server: TB11 API, authenticated, Cedar
+clients.browser -> server_host.server: TB19 previews and editor
+internet.forge -> server_host.server: TB17 webhook, HMAC
+server_host.server -> internet.forge: TB9 committer push
+providers -> worker_host.worker: TB18 signed image pulls
+internet.forge -> ci: merge to main
+ci -> server_host.server: TB22 signed release, verified update

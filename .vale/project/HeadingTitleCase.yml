@@ -9,6 +9,10 @@ level: warning
 scope: heading
 match: $sentence
 style: AP
+# A numbered label before a colon, such as "Phase 1: " or "TA1: ", isn't
+# part of the heading's sentence. The check starts after it, so the next word
+# takes a capital: "Phase 1: Business context".
+prefix: '^[A-Z][A-Za-z]* ?\d+(?: to [A-Z][A-Za-z]* ?\d+)?: '
 exceptions:
   - ascm
   - ops
