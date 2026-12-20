@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Utilities
+description: Supply accessible text and preserve interaction semantics.
+tags: [design-system, components, utilities]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RetryIconButton from "@afakt/ui/Utilities/RetryIconButton.example.tsx"
+import retryIconButtonSource from "@afakt/ui/Utilities/RetryIconButton.example.tsx?raw"
+
+Supply accessible text and preserve interaction semantics.
+
+<Example source={retryIconButtonSource}>
+  <RetryIconButton client:visible />
+</Example>
+
+## When to use
+
+Label an icon that conveys a result.
+
+## Anatomy
+
+Wrap the icon with `AccessibleIcon` and supply its label.
+
+## States
+
+Update the label when the result changes.
+
+## Phone
+
+Keep essential text visible without hover.

@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Toolbar
+description: Group frequent commands in one tab stop.
+tags: [design-system, components, navigation-and-shell]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunToolbar from "@afakt/ui/Toolbar/RunToolbar.example.tsx"
+import runToolbarSource from "@afakt/ui/Toolbar/RunToolbar.example.tsx?raw"
+
+Group frequent commands in one tab stop.
+
+<Example source={runToolbarSource}>
+  <RunToolbar client:visible />
+</Example>
+
+## When to use
+
+Offer repeated actions at the top of a work area.
+
+## Anatomy
+
+Order controls by task and separate groups.
+
+## States
+
+Keep unavailable commands recognizable.
+
+## Phone
+
+Move secondary commands into a labeled menu.
