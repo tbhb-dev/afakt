@@ -82,6 +82,8 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
           WRANGLER_HIDE_BANNER: "true"
         run: |
+          # The artifact is pull request output: keep its routing files out of the Worker.
+          rm -f site/_headers site/_redirects
           ../node_modules/.bin/wrangler preview --name "pr-${PR}" --json >"$RUNNER_TEMP/preview.out"
           # Read from the line that opens the JSON object, in case a warning comes first.
           sed -n '/^{/,$p' "$RUNNER_TEMP/preview.out" >"$RUNNER_TEMP/preview.json"
