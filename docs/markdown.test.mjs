@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { convert } from "@afakt/starlight-as-markdown"
 import { copyMarkdown, markdownURL } from "@afakt/starlight-as-markdown/client"
-import registry, { previews } from "./src/markdown-components.mjs"
+import registry from "./src/markdown-components.mjs"
 
 const root = "docs/dist/"
 const read = file => readFileSync(root + file, "utf8")
@@ -38,6 +38,7 @@ const options = {
 assert.throws(() => convert("<Example><Missing /></Example>", options), /Unregistered MDX component: Missing/)
 
 const result = convert(`import primary from "@afakt/ui/Button/ButtonPrimary.example.tsx?raw"
+import ButtonPrimary from "@afakt/ui/Button/ButtonPrimary.example.tsx"
 import source from "@afakt/ui/Button/Button.tsx?raw"
 
 <Aside type="tip" title="Start here">
@@ -86,7 +87,7 @@ c -> d
 \`\`\`
 
 <Example source={primary}>
-  ${previews.map(name => "<" + name + " />").join("\n  ")}
+  <ButtonPrimary />
 </Example>
 
 <PropsTable source={source} of="Button" />

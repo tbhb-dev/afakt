@@ -72,24 +72,7 @@ function slot(name, children) {
   return [line(name === "do" ? "Do" : "Don’t"), ...body]
 }
 
-// Only these live previews can be represented by their enclosing Example's TSX.
-export const previews = [
-  "AlarmBadgeHandling", "AlarmBadgePriorities", "AlarmsByPriority", "BlockedByChild", "BuildDurations",
-  "BuildLog", "ButtonActions", "ButtonLink", "ButtonLoading", "ButtonPrimary", "ChangedFiles",
-  "CheckGroups", "CheckSections", "CountWithUnit", "CountsByArea", "DeliveryUnknown",
-  "EvidenceCardMismatch", "FailedChecksByJob", "FeedCheckLog", "FlagInProse", "HoldMergeQueue",
-  "IdentifiersInProse", "IssueLinks", "IssueRoute", "IssuesShell", "JobCounts", "LinkToAttempt",
-  "MergeQueueRecovery", "QualifiedReadings", "QueueAgeEndLabels", "QueueAgeInRange", "QueueAgeTrend",
-  "QueueAgeWithMarkers", "QueueDepthSparklines", "QueuedRuns", "ReleaseChecks", "ReleaseCountdown",
-  "ReleaseRunCard", "ReleaseRunRow", "RetryConfig", "RetryExecuting", "RetryIconButton", "RetryNotes",
-  "RetryRequest", "RetryThread", "RetryUnavailable", "ReviewHistory", "Reviewers", "RunContact",
-  "RunModes", "RunTabs", "RunTimes", "RunToolbar", "RunnerSlotTimeline", "RunnerSlotsAgainstTarget",
-  "SearchShortcut", "ShortTimeout", "SignedIn", "StaleRoute", "StaleRuns", "TimeoutChange",
-  "TimeoutChangeSplit", "UploadProgress", "WithheldByHandling", "WorkStates",
-]
-
 export default {
-  ...Object.fromEntries(previews.map(name => [name, () => text(name)])),
   Example: props => ({
     type: "code", lang: "tsx", value: raw(props)
       .replace(/^(\/\/ (SPDX-License-Identifier|Copyright).*\n)+\n?/, "")

@@ -85,7 +85,10 @@ export function convert(body, { title, description, isMdx, registry = {}, resolv
     if (node.type.endsWith("Directive")) return text(body.slice(node.position.start.offset, node.position.end.offset))
     if (node.type !== "mdxJsxFlowElement" && node.type !== "mdxJsxTextElement") return node
     const name = node.name ?? "Fragment"
-    const handler = handlers.get(name)
+    // A live preview imported from an example module is represented by its enclosing
+    // Example's source, so it becomes its name. Anything else needs a handler.
+    const preview = /\.example\.tsx$/.test(imports.get(name) ?? "")
+    const handler = handlers.get(name) ?? (preview ? () => ({ type: "text", value: name }) : undefined)
     if (!handler) throw new Error("Unregistered MDX component: " + name)
     const props = Object.fromEntries(node.attributes.map(({ name, value }) =>
       [name, value?.value ?? value ?? true]))
