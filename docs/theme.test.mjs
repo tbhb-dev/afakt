@@ -26,6 +26,12 @@ try {
     all.map(d => ({ open: d.open, current: !!d.querySelector('[aria-current="page"]') })))
   assert.ok(groups.length > 2, "Sidebar has groups")
   assert.deepEqual(groups.filter(g => g.open !== g.current), [], "Only groups holding the current page are open")
+  // The language standards groups take their labels from their index pages and start collapsed here.
+  const groupLabels = await page.locator("#starlight__sidebar details").evaluateAll(all =>
+    all.map(d => [d.querySelector(":scope > summary")?.textContent.trim(), d.open]))
+  for (const language of ["Go", "Python", "TypeScript"]) {
+    assert.deepEqual(groupLabels.filter(([label]) => label === language), [[language, false]], `${language} standards group`)
+  }
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)
