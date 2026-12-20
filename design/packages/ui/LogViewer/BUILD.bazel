@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "LogViewer",
     srcs = [
+        "FeedCheckLog.example.tsx",
         "LogViewer.tsx",
         "index.ts",
     ],

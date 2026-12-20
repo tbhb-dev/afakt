@@ -1,0 +1,36 @@
+---
+type: Component Reference
+title: Conversation
+description: Import Conversation from @afakt/ui.
+tags: [design-system, components, conversation]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunContact from "@afakt/ui/Conversation/RunContact.example.tsx"
+import runContactSource from "@afakt/ui/Conversation/RunContact.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import composerSource from "@afakt/ui/Conversation/Conversation.tsx?raw"
+
+## Contact card
+
+<Example source={runContactSource}>
+  <RunContact client:visible />
+</Example>
+
+## Props
+
+### Composer
+
+<PropsTable source={composerSource} of="Composer" />
+
+### Message
+
+Message takes its text as children.
+
+<PropsTable source={composerSource} of="Message" />
+
+### ContactCard
+
+<PropsTable source={composerSource} of="ContactCard" />
