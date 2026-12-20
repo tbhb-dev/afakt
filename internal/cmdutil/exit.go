@@ -18,20 +18,23 @@ import (
 )
 
 // FlagError reports invalid arguments or flags.
-type FlagError struct{ Err error }
+type FlagError struct {
+	Err  error
+	hint string
+}
 
 func (e *FlagError) Error() string { return e.Err.Error() }
 func (e *FlagError) Unwrap() error { return e.Err }
 
 // Hint points callers to the available flags and arguments.
-func (*FlagError) Hint() string { return "afakt --help" }
+func (e *FlagError) Hint() string { return e.hint }
 
 // WrapArgs reports Cobra positional argument failures as usage errors.
 func WrapArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		err := validate(cmd, args)
 		if err != nil {
-			return &FlagError{Err: err}
+			return FlagErrorFunc(cmd, err)
 		}
 
 		return nil
@@ -39,8 +42,8 @@ func WrapArgs(validate cobra.PositionalArgs) cobra.PositionalArgs {
 }
 
 // FlagErrorFunc adapts Cobra flag parsing failures for SetFlagErrorFunc.
-func FlagErrorFunc(_ *cobra.Command, err error) error {
-	return &FlagError{Err: err}
+func FlagErrorFunc(cmd *cobra.Command, err error) error {
+	return &FlagError{Err: err, hint: cmd.CommandPath() + " --help"}
 }
 
 // SilentError marks a failure that the command has already reported.
