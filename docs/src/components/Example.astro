@@ -17,12 +17,27 @@ interface Props {
 // Show the import a consumer writes, not the package-relative one.
 const code = Astro.props.source
   .replace(/^(\/\/ (SPDX-License-Identifier|Copyright).*\n)+\n?/, "")
-  .replace(/from '\.\/[\w-]+'/g, "from '@afakt/ui'")
+  .replace(/from '\.\.?\/[\w/-]+'/g, "from '@afakt/ui'")
 ---
 <figure class="afakt-example not-content">
   <slot />
 </figure>
 <Code code={code} lang="tsx" />
+
+<script>
+  // Dialogs, menus and tooltips render in portals appended to the body,
+  // outside every example frame. Mark them so the scoped design styles
+  // reach them too.
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        const radix = node instanceof HTMLElement &&
+          (node.hasAttribute("data-state") || node.hasAttribute("data-radix-popper-content-wrapper") || node.hasAttribute("role"))
+        if (radix) node.classList.add("afakt-portal")
+      }
+    }
+  }).observe(document.body, { childList: true })
+</script>
 
 <style>
   .afakt-example {

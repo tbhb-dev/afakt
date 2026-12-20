@@ -1,12 +1,15 @@
 ---
-description: The main choices that shape afakt and the goals each one serves.
+description: The main choices behind afakt's design and the goals each one serves.
 generated:
   - role: generated
-    harness: claude-code:2.1.351
+    harness: claude-code:2.1.353
     model: anthropic:claude-opus-5-5
+    effort: medium
     surface: cli
-    at: "2026-12-17T14:25:39Z"
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-20T06:17:29Z"
 status: draft
+updated: "2026-12-20"
 tags: [afakt, architecture]
 title: Solution strategy
 type: Architecture Overview
@@ -14,13 +17,23 @@ type: Architecture Overview
 
 # 4. Solution strategy
 
+## Approach by goal
+
 | Goal | Approach |
 | --- | --- |
-| Isolation | Every agent run gets its own Linux microVM. The guest's PID 1 is `afakt-guest-init`, and the host controls it over one vsock connection. |
-| Durability | Temporal workflows own each launch, from queueing to cleanup. Activities do the side effects, and the workflow history is the record of progress. |
-| Operability | One `afakt` binary runs as the server or a worker. The server embeds Temporal, NATS, an OCI registry and SQLite, so a single process starts the whole system for development. |
-| Evolvability | Hexagonal layers: the domain defines ports such as `VMProvider`, `Guest`, `AgentStore` and `EventBus`, and adapters implement them. `internal/bootstrap` wires each process. |
-| API first | The public interface is REST and JSON under `/api/v1`. The web UI and the CLI are clients of the same API. |
+| Isolate | Each workload gets its own Linux microVM, with no network device. Its one path out is the hop to its own `afakt-workload` process, which applies a fixed egress floor and Cedar policy to every connection. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
+| Own once | Workflows own each launch from request to cleanup. Every handover of authority raises a fencing token. Sessions use owner epochs and clients use writer epochs. Workloads and workspaces use generations. The store and the peers refuse stale holders. |
+| Record | Every store write appends an outbox row in the same transaction. The gateways write a request or call record before anything goes upstream. Records, spans, logs, and errors share one W3C trace ID. |
+| End | A launch's end commits first, and then afakt cuts its model access, tool calls, and streams. Quarantine severs a misbehaving workload's connections and revokes its authority. |
+| Keep serving and tell | Workload supervisors keep running through worker restarts, and a new process adopts their guests. Upgrades hand over listening sockets without refusing connections. Faults get an automatic response first. A condition raises an alarm when it needs a responder. Alarms go to an agent responder before the operator, and other conditions stay alerts. |
+
+## Structure
+
+- **One binary, three roles.** `afakt` runs as the client, `afakt server` or `afakt worker`. The server runs a worker in process by default. `afakt-workload` is a separate binary, one process per workload.
+- **Control plane and data plane.** The server decides and orchestrates. Workers, guests and workload supervisors run the work and enforce the server's decisions.
+- **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part.
+- **Hexagonal layers.** The domain defines ports, adapters provide them, and four composition roots wire the processes. Contract suites require every adapter of a port to behave the same way.
+- **API first.** The public interface is REST and JSON under `/api/v1`, written OpenAPI first. The web UI, the command-line tool, and automation use the same API.
 
 ## Technology choices
 
@@ -28,10 +41,14 @@ type: Architecture Overview
 | --- | --- |
 | Language | Go |
 | Workflow engine | Temporal |
-| Store | SQLite for a single machine, Postgres for shared use, with one schema |
-| Events | An outbox in the store, fanned out over NATS |
-| Guest transport | Length-prefixed frames over yamux on vsock |
-| Guest workloads | containerd, driven by `ctr` inside the guest |
-| Web UI | React and TypeScript, built from the design system in `design/` |
+| Store | SQLite for embedded mode, PostgreSQL for hosted mode, with one schema |
+| Events, transcripts, and content | NATS JetStream, with an event stream fed by the outbox and one capped stream per session transcript. Key-value and object stores keep content |
+| Policy | Cedar, at the egress proxy, and at API admission |
+| Identity | afakt's own certificate authority issuing SPIFFE X.509 SVIDs |
+| Guest | s6 as Process Identifier (PID) 1, containerd, one long-lived workload container |
+| Links | Transport Layer Security (TLS) 1.3 and HTTP/2 streams carrying JSON-RPC 2.0 control and one stream per tunnel |
+| Images | Open Container Initiative (OCI) artifacts in a per-worker cache, signed with cosign |
+| Telemetry | OpenTelemetry, treated as product data in every mode |
+| Web UI | React and TypeScript on the design system, embedded in the binary |
 
-[Section 9](09-architecture-decisions.md) lists where each choice is recorded.
+[Section 9](09-architecture-decisions.md) lists the decisions behind these choices.
