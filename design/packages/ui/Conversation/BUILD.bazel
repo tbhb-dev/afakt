@@ -9,6 +9,8 @@ design_project(
     name = "Conversation",
     srcs = [
         "Conversation.tsx",
+        "RetryThread.example.tsx",
+        "RunContact.example.tsx",
         "index.ts",
     ],
     declaration = True,

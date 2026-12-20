@@ -9,6 +9,8 @@ design_project(
     name = "DiffViewer",
     srcs = [
         "DiffViewer.tsx",
+        "TimeoutChange.example.tsx",
+        "TimeoutChangeSplit.example.tsx",
         "index.ts",
     ],
     assets = ["DiffViewer.css"],
