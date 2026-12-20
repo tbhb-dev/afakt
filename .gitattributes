@@ -6,6 +6,7 @@ MODULE.bazel.lock -diff linguist-generated
 uv.lock -diff linguist-generated
 mise.lock -diff linguist-generated
 /pnpm-lock.yaml -diff linguist-generated
+/.github/previews/package-lock.json -diff linguist-generated
 
 rules/**/*.d2.svg linguist-generated
 rules/**/*.d2.png binary linguist-generated
