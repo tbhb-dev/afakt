@@ -1,0 +1,50 @@
+---
+type: Component Reference
+title: File tree
+description: Browse a repository or choose a file to review.
+tags: [design-system, components, code-and-logs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ChangedFiles from "@afakt/ui/FileTree/ChangedFiles.example.tsx"
+import changedFilesSource from "@afakt/ui/FileTree/ChangedFiles.example.tsx?raw"
+
+Browse a repository or choose a file to review. Show the change status beside each file. Count added and deleted lines separately. Keep both counts visible even when one is zero.
+
+<Example source={changedFilesSource}>
+  <ChangedFiles client:visible />
+</Example>
+
+## When to use
+
+Choose a file by path.
+
+## Anatomy
+
+Nest files under their directories.
+
+## States
+
+Preserve selection when a branch closes.
+
+### Share a selection
+
+Give each file a unique relative path. Pass the open path as `selectedPath` and update the viewer when `onSelect` returns a path.
+
+### Show the hierarchy
+
+Combine a folder and its only child when that child is a folder. Stop at a branch or a file. Keep the full path for selection.
+
+For large repositories, render the visible rows and keep the focused row available as the reader scrolls.
+
+Keep file extensions visible. Icons supplement the names.
+
+### Explain missing files
+
+Show progress while files load. Once the request finishes, distinguish an empty result from a failure. Give the reader a recovery step when the request fails.
+
+## Phone
+
+On narrow screens, wrap long names and move the status and counts below the name.

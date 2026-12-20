@@ -26,6 +26,8 @@ js_run_binary(
 design_project(
     name = "line-overview",
     srcs = [
+        "IssueRoute.example.tsx",
+        "StaleRoute.example.tsx",
         "index.ts",
         "layout.json",
         "line-overview.tsx",

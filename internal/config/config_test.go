@@ -293,7 +293,7 @@ func TestFileLayers(t *testing.T) {
 	env[configEnv] = filepath.Join(root, "missing.toml")
 
 	_, err := config.Load(nil, lookup, 8080, io.Discard)
-	if !errors.Is(err, os.ErrNotExist) {
+	if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), env[configEnv]) {
 		t.Fatalf("missing replacement: %v", err)
 	}
 }

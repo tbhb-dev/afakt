@@ -45,3 +45,20 @@ if "$tool" check --output-color=false >result 2>&1; then
   exit 1
 fi
 grep -q "Component boot_cli shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/root" result
+
+rm internal/bootstrap/cli/violation.go
+fixture() {
+  printf 'package %s\nimport _ "go.tbhb.dev/afakt/internal/%s"\n' "${1##*/}" "$2" >"internal/cmd/$1/fixture.go"
+}
+fixture afakt/server cmd/afakt/server/start
+"$tool" check --output-color=false
+fixture afakt/server/start cmd/af/version
+fixture af/version cmd/afakt/server/start
+echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/git"' >>internal/cmd/afakt/server/start/fixture.go
+if "$tool" check --output-color=false >result 2>&1; then
+  exit 1
+fi
+cat result
+grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/version" result
+grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/git" result
+grep -q "Component af_version shouldn't depend on go.tbhb.dev/afakt/internal/cmd/afakt/server/start" result

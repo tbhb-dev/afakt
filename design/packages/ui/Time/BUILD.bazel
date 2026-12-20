@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "Time",
     srcs = [
+        "RunTimes.example.tsx",
         "Time.tsx",
         "index.ts",
     ],

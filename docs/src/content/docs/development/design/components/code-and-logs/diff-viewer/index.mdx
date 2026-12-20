@@ -1,0 +1,78 @@
+---
+type: Component Reference
+title: Diff viewer
+description: Compare two versions of a file.
+tags: [design-system, components, code-and-logs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import TimeoutChange from "@afakt/ui/DiffViewer/TimeoutChange.example.tsx"
+import timeoutChangeSource from "@afakt/ui/DiffViewer/TimeoutChange.example.tsx?raw"
+
+Compare two versions of a file. Read the path, change type and line counts before reviewing the code.
+
+<Example source={timeoutChangeSource}>
+  <TimeoutChange client:visible />
+</Example>
+
+## When to use
+
+Review a patch before accepting it.
+
+## Anatomy
+
+Pair file paths with numbered lines and change marks.
+
+## States
+
+Preserve line references when changing views.
+
+### Read a change
+
+Start in unified view. The left column gives the old line number and the right column gives the new one. A minus sign marks a removal and a plus sign marks an addition. Screen readers announce “Removed” or “Added” before each changed line.
+
+Choose **Split** to put the old file on the left and the new file on the right. Use unified view to hear the changes in order. In split view a screen reader reads the old table first.
+
+### Changes within a line
+
+Outline changed words and use bold text. Keep the signs visible even when the background colors look alike. In this Go example the timeout increases from two seconds to five.
+
+Mark additions and removals with plus and minus signs. Outline changed words. Keep red, amber, and plum out of diff fills.
+
+### Syntax highlighting
+
+Use the filename to choose a language. `Shiki` colors the code inside each line. Render strings and inline code in neutral text in both modes. Leave alarm hues out of syntax highlighting.
+
+Use the same colors across TypeScript, TypeScript with JSX (`.tsx`), Go, Python, Bash, YAML, JSON, CUE, Markdown, SQL, `Starlark`, and Dockerfile changes. `Starlark` uses Python syntax with extra rules for build functions.
+
+For an unknown language, show plain text. Keep the line numbers, signs, and word outlines.
+
+#### Contrast
+
+Check each text color against the panel, changed rows, and highlighted words in both modes. Require at least 4.5∶1 contrast for ordinary text.
+
+### Review context
+
+Offer **Show unchanged lines** when the surrounding source is available. Expanding the context must preserve the change counts.
+
+Show the first lines without waiting for the rest. Load more lines as the reader scrolls.
+
+### File summaries
+
+Show both paths for a rename. A rename alone leaves both counts at zero.
+
+Identify binary files and explain why a line comparison is unavailable.
+
+### Loading and results
+
+Show a loading message while the comparison is in progress.
+
+Display the empty state only after a successful comparison.
+
+If the comparison fails, explain how to try again.
+
+## Phone
+
+Use unified view on phones and wrap long lines inside the code column.

@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "ScrollArea",
     srcs = [
+        "QueuedRuns.example.tsx",
         "ScrollArea.tsx",
         "index.ts",
     ],

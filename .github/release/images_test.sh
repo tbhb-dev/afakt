@@ -180,11 +180,11 @@ publish() {
 prepare
 grep -q '^::notice::.*certificate' notice
 test ! -s "$GITHUB_OUTPUT"
-cat >bin/bazel <<'STUB'
+cat >.github/release/build-vm-base.sh <<'STUB'
 #!/usr/bin/env bash
-[[ $* == 'build //images/vm-base:arm64' ]]
+[[ $* == arm64 ]]
 STUB
-chmod +x bin/bazel
+chmod +x .github/release/build-vm-base.sh
 cert=images/kernel/production.pem
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -keyout key -out "$cert" 2>/dev/null
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout other -out other.pem 2>/dev/null

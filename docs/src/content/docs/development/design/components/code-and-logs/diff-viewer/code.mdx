@@ -1,0 +1,28 @@
+---
+type: Component Reference
+title: Diff viewer
+description: Import Diff viewer from @afakt/ui.
+tags: [design-system, components, code-and-logs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import TimeoutChangeSplit from "@afakt/ui/DiffViewer/TimeoutChangeSplit.example.tsx"
+import timeoutChangeSplitSource from "@afakt/ui/DiffViewer/TimeoutChangeSplit.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import diffViewerSource from "@afakt/ui/DiffViewer/DiffViewer.tsx?raw"
+
+## Split view
+
+The split view needs a viewer at least 40rem wide. In a narrower viewer, such as this frame in a narrow docs column, it shows the unified view.
+
+<Example source={timeoutChangeSplitSource}>
+  <TimeoutChangeSplit client:visible />
+</Example>
+
+## Props
+
+### DiffViewer
+
+<PropsTable source={diffViewerSource} of="DiffViewer" />
