@@ -53,6 +53,7 @@ fixture() {
 fixture afakt/server cmd/afakt/server/start
 "$tool" check --output-color=false
 fixture afakt/server/start cmd/af/version
+fixture afakt/server/healthcheck bootstrap/server
 fixture af/version cmd/afakt/server/start
 echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/git"' >>internal/cmd/afakt/server/start/fixture.go
 if "$tool" check --output-color=false >result 2>&1; then
@@ -62,3 +63,4 @@ cat result
 grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/version" result
 grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/git" result
 grep -q "Component af_version shouldn't depend on go.tbhb.dev/afakt/internal/cmd/afakt/server/start" result
+grep -q "Component afakt_healthcheck shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/server" result

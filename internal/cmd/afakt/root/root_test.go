@@ -6,6 +6,8 @@ package root_test
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +95,7 @@ func TestRedaction(t *testing.T) {
 		}
 	}
 
-	for _, path := range []string{"", "server ", "server start "} {
+	for _, path := range []string{"", "server ", "server start ", "server healthcheck "} {
 		check(path+value, "", "usage:")
 		check(path+"-- "+value, "", "usage:")
 
@@ -123,4 +125,45 @@ func TestRedaction(t *testing.T) {
 	check(start+"postgres-url="+value+" --postgres-url=", "", "AFAKT_POSTGRES_PASSWORD_FILE")
 	check(start+"postgres-url=postgres://db?%70assword="+marker, "", "AFAKT_POSTGRES_PASSWORD_FILE")
 	check(start+"nats-url=nats://"+marker+"@bus --nats-url=", "", "AFAKT_NATS_CREDS_FILE")
+}
+
+func TestHealthcheck(t *testing.T) {
+	t.Parallel()
+
+	for status, want := range map[int]int{http.StatusOK: 0, http.StatusServiceUnavailable: 1} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.RequestURI != "/readyz" {
+					t.Errorf("unexpected probe: %s %s", r.Method, r.RequestURI)
+				}
+
+				w.WriteHeader(status)
+			})
+
+			srv := httptest.NewServer(handler)
+			defer srv.Close()
+
+			var out strings.Builder
+
+			var deps factory.Factory
+
+			deps.Stdout, deps.Stderr = &out, &out
+			port := strings.TrimPrefix(srv.URL, "http://127.0.0.1:")
+			settings := map[string]string{"AFAKT_PORT": port, "AFAKT_NO_USER_CONFIG": "true"}
+			deps.LookupEnv = func(key string) (string, bool) {
+				value, ok := settings[key]
+
+				return value, ok
+			}
+
+			args := []string{"server", "healthcheck"}
+
+			got := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+			if got != want || out.Len() != 0 {
+				t.Fatalf("exit %d, want %d, output %q", got, want, out.String())
+			}
+		})
+	}
 }
