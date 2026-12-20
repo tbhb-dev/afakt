@@ -6,6 +6,7 @@ settings:
 
 overrides:
   pagefind@1.6.0: 1.5.2
+  '@pagefind/default-ui@1.6.0': 1.5.2
 
 importers:
 
@@ -339,9 +340,24 @@ importers:
       axe-core:
         specifier: ^4.14.1
         version: 4.14.1
+      mdast-util-to-string:
+        specifier: 4.0.0
+        version: 4.0.0
       playwright:
         specifier: ^1.66.0
         version: 1.66.0
+      remark-gfm:
+        specifier: 4.0.1
+        version: 4.0.1
+      remark-mdx:
+        specifier: 3.1.1
+        version: 3.1.1
+      remark-parse:
+        specifier: 11.0.0
+        version: 11.0.0
+      unified:
+        specifier: 11.0.5
+        version: 11.0.5
       vite:
         specifier: ^8.4.2
         version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
@@ -1460,8 +1476,8 @@ packages:
     cpu: [x64]
     os: [darwin]
 
-  '@pagefind/default-ui@1.6.0':
-    resolution: {integrity: sha512-Wj93IzlLnaYYrMpOYrsqUerzA7+Vrs5Ri1U78hBh3zuKHNVkcjApNo5DUM99MzAam6f437VGG64jDenAObIt+w==}
+  '@pagefind/default-ui@1.5.2':
+    resolution: {integrity: sha512-pm1LMnQg8N2B3n2TnjKlhaFihpz6zTiA4HiGQ6/slKO/+8K9CAU5kcjdSSPgpuk1PMuuN4hxLipUIifnrkl3Sg==}
 
   '@pagefind/freebsd-x64@1.5.2':
     resolution: {integrity: sha512-7EVzo9+0w+2cbe671BtMj10UlNo83I+HrLVLfRxO731svHRJKUfJ/mo05gU14pe9PCfpKNQT8FS3Xc/oDN6pOA==}
@@ -4669,7 +4685,7 @@ snapshots:
       '@astrojs/markdown-satteri': 0.4.10
       '@astrojs/mdx': 8.2.0(@astrojs/markdown-remark@7.4.0)(@astrojs/markdown-satteri@0.4.10)(astro@7.5.1(@astrojs/markdown-remark@7.4.0)(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
       '@astrojs/sitemap': 3.7.8
-      '@pagefind/default-ui': 1.6.0
+      '@pagefind/default-ui': 1.5.2
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
       astro: 7.5.1(@astrojs/markdown-remark@7.4.0)(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
@@ -5481,7 +5497,7 @@ snapshots:
   '@pagefind/darwin-x64@1.5.2':
     optional: true
 
-  '@pagefind/default-ui@1.6.0': {}
+  '@pagefind/default-ui@1.5.2': {}
 
   '@pagefind/freebsd-x64@1.5.2':
     optional: true
