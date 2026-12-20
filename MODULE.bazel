@@ -216,6 +216,7 @@ npm.npm_translate_lock(
         "//:pnpm-workspace.yaml",
         "//design:package.json",
         "//design/packages/fixtures:package.json",
+        "//design/packages/starlight-as-markdown:package.json",
         "//design/packages/starlight-d2:package.json",
         "//design/packages/starlight-frontmatter:package.json",
         "//design/packages/starlight-lightbox:package.json",
