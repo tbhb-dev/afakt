@@ -61,12 +61,23 @@ func Load(
 ) (Config, error) {
 	flags := flag.NewFlagSet("afakt", flag.ContinueOnError)
 	flags.SetOutput(output)
-	port := flags.String("port", "", "service port (0 chooses a free port)")
-
-	skip := flags.Bool("no-user-config", false, "skip system and user config")
+	flags.String("port", "", "service port (0 chooses a free port)")
+	flags.Bool("no-user-config", false, "skip system and user config")
 
 	cfg := defaults(defaultPort)
-	resolve := cfg.addressFlags(flags, lookup)
+	changed := make(map[string]string)
+
+	var invalid error
+
+	for _, setting := range cfg.addressSettings() {
+		flags.Func(setting.name, "--"+setting.name+" ("+setting.env+")", func(value string) error {
+			// Check every occurrence, but returning an error to flag would echo the credential.
+			invalid = checkAddress(invalid, setting.name, value)
+			changed[setting.name] = value
+
+			return nil
+		})
+	}
 
 	err := flags.Parse(args)
 	if err != nil {
@@ -77,20 +88,47 @@ func Load(
 		return Config{}, errArguments
 	}
 
-	changed := map[string]bool{}
-
-	flags.Visit(func(f *flag.Flag) { changed[f.Name] = true })
-
-	if value, ok := lookup("AFAKT_NO_USER_CONFIG"); ok && !changed["no-user-config"] {
-		parsed, err := strconv.ParseBool(value)
-		if err != nil {
-			return Config{}, fmt.Errorf("AFAKT_NO_USER_CONFIG: %w", err)
+	flags.Visit(func(f *flag.Flag) {
+		if _, address := changed[f.Name]; !address {
+			changed[f.Name] = f.Value.String()
 		}
+	})
 
-		*skip = parsed
+	return cfg.load(changed, lookup, invalid)
+}
+
+// LoadFlags resolves settings from flags the caller explicitly set, keyed without
+// leading dashes. It keeps Load's writer parameter but emits no parser diagnostics.
+func LoadFlags(
+	changed map[string]string,
+	lookup func(string) (string, bool),
+	defaultPort uint16,
+	_ io.Writer,
+) (Config, error) {
+	cfg := defaults(defaultPort)
+
+	var invalid error
+
+	for _, setting := range cfg.addressSettings() {
+		if value, ok := changed[setting.name]; ok {
+			invalid = checkAddress(invalid, setting.name, value)
+		}
 	}
 
-	err = cfg.files(lookup, *skip)
+	return cfg.load(changed, lookup, invalid)
+}
+
+func (c *Config) load(
+	changed map[string]string,
+	lookup func(string) (string, bool),
+	invalid error,
+) (Config, error) {
+	skip, err := skipUserConfig(changed, lookup)
+	if err != nil {
+		return Config{}, err
+	}
+
+	err = c.files(lookup, skip)
 	if err != nil {
 		return Config{}, err
 	}
@@ -98,8 +136,8 @@ func Load(
 	raw, present := lookup("AFAKT_PORT")
 
 	source := "AFAKT_PORT"
-	if changed["port"] {
-		raw, present, source = *port, true, "--port"
+	if value, ok := changed["port"]; ok {
+		raw, present, source = value, true, "--port"
 	}
 
 	if present {
@@ -108,67 +146,70 @@ func Load(
 			return Config{}, fmt.Errorf("%s must be a port in 0..65535: %w", source, err)
 		}
 
-		cfg.Port, cfg.Source = uint16(n), source
+		c.Port, c.Source = uint16(n), source
 	}
 
-	return resolve()
+	for _, setting := range c.addressSettings() {
+		if value, ok := changed[setting.name]; ok {
+			*setting.dest = value
+		} else if value, ok := lookup(setting.env); ok {
+			*setting.dest = value
+		}
+	}
+
+	c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
+	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDS_FILE")
+
+	if invalid != nil {
+		return Config{}, invalid
+	}
+
+	return *c, nil
 }
 
-func (c *Config) addressFlags(
-	flags *flag.FlagSet,
-	lookup func(string) (string, bool),
-) func() (Config, error) {
-	settings := []struct {
-		name, env string
-		dest      *string
-	}{
+func skipUserConfig(changed map[string]string, lookup func(string) (string, bool)) (bool, error) {
+	value, present := changed["no-user-config"]
+	source := "--no-user-config"
+
+	if !present {
+		value, present = lookup("AFAKT_NO_USER_CONFIG")
+		source = "AFAKT_NO_USER_CONFIG"
+	}
+
+	if !present {
+		return false, nil
+	}
+
+	skip, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", source, err)
+	}
+
+	return skip, nil
+}
+
+func checkAddress(invalid error, name, value string) error {
+	switch {
+	case name == "postgres-url" && value != "":
+		return errors.Join(invalid, checkPostgresURL(value))
+	case name == "nats-url" && strings.ContainsAny(value, "@?#"):
+		return errNATS
+	default:
+		return invalid
+	}
+}
+
+type addressSetting struct {
+	name, env string
+	dest      *string
+}
+
+func (c *Config) addressSettings() []addressSetting {
+	return []addressSetting{
 		{"temporal-address", "AFAKT_TEMPORAL_ADDRESS", &c.TemporalAddress},
 		{"temporal-namespace", "AFAKT_TEMPORAL_NAMESPACE", &c.TemporalNamespace},
 		{"postgres-url", "AFAKT_POSTGRES_URL", &c.PostgresURL},
 		{"nats-url", "AFAKT_NATS_URL", &c.NATSURL},
-	}
-
-	var invalid error
-
-	values := make(map[string]string)
-
-	for _, setting := range settings {
-		flags.Func(
-			setting.name,
-			"--"+setting.name+" ("+setting.env+")",
-			func(value string) error {
-				// Returning an error to flag would echo the credential.
-				switch {
-				case setting.name == "postgres-url" && value != "":
-					invalid = errors.Join(invalid, checkPostgresURL(value))
-				case setting.name == "nats-url" && strings.ContainsAny(value, "@?#"):
-					invalid = errNATS
-				}
-
-				values[setting.name] = value
-
-				return nil
-			},
-		)
-	}
-
-	return func() (Config, error) {
-		for _, setting := range settings {
-			if value, ok := values[setting.name]; ok {
-				*setting.dest = value
-			} else if value, ok := lookup(setting.env); ok {
-				*setting.dest = value
-			}
-		}
-
-		c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
-		c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDS_FILE")
-
-		if invalid != nil {
-			return Config{}, invalid
-		}
-
-		return *c, nil
 	}
 }
 

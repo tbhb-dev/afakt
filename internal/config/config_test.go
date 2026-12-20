@@ -10,10 +10,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/config"
 )
+
+const configEnv = "AFAKT_CONFIG"
 
 const freePortFlag = "--port=0"
 
@@ -53,7 +56,7 @@ func TestLoad(t *testing.T) {
 			}
 
 			lookup := func(key string) (string, bool) {
-				if key == "AFAKT_CONFIG" {
+				if key == configEnv {
 					return path, true
 				}
 
@@ -66,7 +69,151 @@ func TestLoad(t *testing.T) {
 			if (err != nil) != test.invalid || got.Port != test.want {
 				t.Fatalf("got %v, %v; want port %d, invalid %t", got, err, test.want, test.invalid)
 			}
+
+			checkLoadFlags(t, test.args, lookup, test.want, test.invalid)
 		})
+	}
+}
+
+func checkLoadFlags(
+	t *testing.T,
+	args []string,
+	lookup func(string) (string, bool),
+	want uint16,
+	invalid bool,
+) {
+	t.Helper()
+
+	changed := make(map[string]string)
+
+	for _, arg := range args {
+		name, value, _ := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
+		changed[name] = value
+	}
+
+	got, err := config.LoadFlags(changed, lookup, 8080, io.Discard)
+	if (err != nil) != invalid || got.Port != want {
+		t.Fatalf("LoadFlags got %v, %v; want port %d, invalid %t", got, err, want, invalid)
+	}
+}
+
+func TestLoadFlagsCredentials(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+	lookup := func(key string) (string, bool) { return path, key == configEnv }
+
+	err := os.WriteFile(path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, scheme := range []string{"postgres", "nats"} {
+		name := scheme + "-url"
+		value := scheme + "://user:private@localhost"
+
+		var output strings.Builder
+
+		_, err := config.LoadFlags(map[string]string{name: value}, lookup, 8080, &output)
+		if err == nil || !strings.Contains(err.Error(), "--"+name) ||
+			strings.Contains(err.Error()+output.String(), "private") {
+			t.Errorf("%s: expected a redacted flag error", name)
+		}
+
+		args := []string{"--" + name + "=" + value, "--" + name + "="}
+
+		_, err = config.Load(args, lookup, 8080, &output)
+		if err == nil || strings.Contains(err.Error()+output.String(), "private") {
+			t.Errorf("%s: expected a redacted error for an earlier occurrence", name)
+		}
+	}
+}
+
+func TestLoadFlagsUserConfig(t *testing.T) {
+	const (
+		enabled  = "true"
+		disabled = "false"
+	)
+
+	root := t.TempDir()
+	t.Chdir(root)
+
+	err := os.Mkdir("afakt", 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = os.WriteFile("afakt/config.toml", []byte("port=42"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	env := map[string]string{
+		"XDG_CONFIG_HOME": root,
+		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
+	}
+	lookup := func(key string) (string, bool) {
+		value, ok := env[key]
+
+		return value, ok
+	}
+
+	for _, test := range []struct {
+		envValue string
+		changed  map[string]string
+		want     uint16
+	}{
+		{disabled, nil, 42},
+		{enabled, nil, 8080},
+		{disabled, map[string]string{"no-user-config": enabled}, 8080},
+		{enabled, map[string]string{"no-user-config": disabled}, 42},
+	} {
+		env["AFAKT_NO_USER_CONFIG"] = test.envValue
+
+		got, err := config.LoadFlags(test.changed, lookup, 8080, io.Discard)
+		if err != nil || got.Port != test.want {
+			t.Errorf(
+				"env %s, flags %v: got %d, %v; want %d",
+				test.envValue,
+				test.changed,
+				got.Port,
+				err,
+				test.want,
+			)
+		}
+	}
+}
+
+func TestLoadFlagsAddresses(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	err := os.WriteFile(path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	env := map[string]string{
+		configEnv:                  path,
+		"AFAKT_TEMPORAL_ADDRESS":   "env",
+		"AFAKT_TEMPORAL_NAMESPACE": "namespace",
+	}
+	lookup := func(key string) (string, bool) {
+		value, ok := env[key]
+
+		return value, ok
+	}
+	changed := map[string]string{
+		"temporal-address": "",
+		"postgres-url":     "postgres://localhost/db",
+		"nats-url":         "nats://localhost",
+	}
+
+	got, err := config.LoadFlags(changed, lookup, 8080, io.Discard)
+	if err != nil || got.TemporalAddress != "" || got.TemporalNamespace != "namespace" ||
+		got.PostgresURL != changed["postgres-url"] || got.NATSURL != changed["nats-url"] {
+		t.Errorf("address flags: got %v, %v", got.Addresses, err)
 	}
 }
 
@@ -123,7 +270,7 @@ func TestFileLayers(t *testing.T) {
 		t.Fatal("accepted server settings from committed config")
 	}
 
-	env["AFAKT_CONFIG"] = filepath.Join(root, "missing.toml")
+	env[configEnv] = filepath.Join(root, "missing.toml")
 
 	_, err := config.Load(nil, lookup, 8080, io.Discard)
 	if !errors.Is(err, os.ErrNotExist) {
@@ -134,7 +281,7 @@ func TestFileLayers(t *testing.T) {
 func TestServerBinds(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "config.toml")
-	lookup := func(key string) (string, bool) { return path, key == "AFAKT_CONFIG" }
+	lookup := func(key string) (string, bool) { return path, key == configEnv }
 	load := func(body string) config.Server {
 		t.Helper()
 

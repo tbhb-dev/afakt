@@ -464,3 +464,83 @@ starlight-tabs .tab > [role="tab"] {
 :root[data-theme="light"] .sl-menu-button:has(~ :popover-open) {
   background-color: var(--afakt-docs-nav-item-current-bg);
 }
+
+/* Page attributes sit in a row under the title: the updated date, then the status. */
+.page-attributes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--afakt-docs-content-title-gap);
+  /* Match the breadcrumbs' gap above the title. */
+  margin: var(--afakt-docs-content-gap-y) 0 0;
+  font: var(--afakt-docs-text-body-small);
+  color: var(--afakt-docs-text-muted);
+}
+
+.page-attributes > div {
+  display: flex;
+  align-items: center;
+  gap: var(--afakt-docs-sidebar-item-pad-x);
+}
+
+.page-attributes :is(dt, dd) {
+  margin: 0;
+}
+
+.page-status {
+  anchor-name: --page-status;
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--afakt-docs-shape-pill);
+  cursor: help;
+  outline-offset: var(--afakt-docs-stroke-focus-offset);
+}
+
+.page-status-badge {
+  display: inline-block;
+  padding: var(--afakt-docs-status-pad-y) var(--afakt-docs-status-pad-x);
+  border: var(--afakt-docs-stroke-rule) solid var(--badge-border);
+  border-radius: var(--afakt-docs-shape-pill);
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font: var(--afakt-docs-text-body-small);
+}
+
+.page-status-badge[data-variant="note"] { --badge-bg: var(--afakt-docs-badge-note-bg); --badge-border: var(--afakt-docs-badge-note-border); --badge-fg: var(--afakt-docs-badge-note-fg); }
+.page-status-badge[data-variant="tip"] { --badge-bg: var(--afakt-docs-badge-tip-bg); --badge-border: var(--afakt-docs-badge-tip-border); --badge-fg: var(--afakt-docs-badge-tip-fg); }
+.page-status-badge[data-variant="caution"] { --badge-bg: var(--afakt-docs-badge-caution-bg); --badge-border: var(--afakt-docs-badge-caution-border); --badge-fg: var(--afakt-docs-badge-caution-fg); }
+.page-status-badge[data-variant="danger"] { --badge-bg: var(--afakt-docs-badge-danger-bg); --badge-border: var(--afakt-docs-badge-danger-border); --badge-fg: var(--afakt-docs-badge-danger-fg); }
+.page-status-badge[data-variant="success"] { --badge-bg: var(--afakt-docs-badge-success-bg); --badge-border: var(--afakt-docs-badge-success-border); --badge-fg: var(--afakt-docs-badge-success-fg); }
+
+.page-status-details {
+  max-inline-size: var(--afakt-docs-popover-width);
+  padding: var(--afakt-docs-popover-pad);
+  border: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline);
+  border-radius: var(--afakt-docs-shape-panel);
+  background: var(--afakt-docs-page-bg);
+  box-shadow: var(--afakt-docs-shadow-lg);
+  color: var(--afakt-docs-text-default);
+  font: var(--afakt-docs-text-body-small);
+  z-index: var(--afakt-docs-popover-layer);
+}
+
+.page-status-details p {
+  margin: 0;
+}
+
+.page-status-details p + p {
+  margin-block-start: var(--afakt-docs-popover-gap);
+}
+
+/* Without anchor positioning, the popover keeps the browser's centered placement. */
+@supports (position-area: block-end) {
+  .page-status-details {
+    position-anchor: --page-status;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline;
+    inset: auto;
+    margin: var(--afakt-docs-popover-gap) 0 0;
+  }
+}
