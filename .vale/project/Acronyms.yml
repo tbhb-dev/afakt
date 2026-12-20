@@ -12,7 +12,6 @@ first: '\b([A-Z]{3,5})\b'
 second: '(?:\b[A-Z][a-z]+ )+\(([A-Z]{3,5})\)'
 # ... with the exception of these:
 exceptions:
-  - WCAG
   - API
   - ASP
   - AST
@@ -54,7 +53,10 @@ exceptions:
   - LLM
   - LTS
   - MAL
+  - NATS
   - NET
+  - RPC
+  - WCAG
   # Four-digit filename placeholder, not an abbreviation.
   - NNNN
   - NOTE

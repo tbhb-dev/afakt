@@ -80,3 +80,11 @@ cgo
 [Ss]parkline
 Kbd
 Permissives
+vz
+vsock
+hvsock
+launchd
+SVIDs
+Landlock
+Affero
+[Dd]atagram
