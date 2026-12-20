@@ -42,6 +42,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | A scan after a run looks for credentials. | Raw and encoded keys are absent from logs, records, harness homes, process arguments, and environments. | A spike's scan of 149,051 files found none. |
 | A hostile guest floods the hop. | The guard trips while the supervisor keeps running, and honest bulk traffic doesn't trip it. | One offline run of the fixed variant tripped within 51 to 197 ms and passed all but three cases. The gate remains open until it passes in VMs. |
 | A tool call sends hostile input. | The gateway refuses batches, deep nesting, oversize bodies, and mismatched headers, and sends nothing to the upstream. | Gateway tests. |
+| The gateway forwards a model request. | The upstream sees the same headers in the same order and case. The credentials are the one change. | A recorder upstream. |
 
 ### Own once
 
@@ -59,15 +60,14 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | Stimulus | Response | Measure |
 | --- | --- | --- |
 | The gateway can't write a model request record or a tool call intent. | The gateway doesn't send the request upstream. | Gateway tests. A spike measured the intent record 3.8 to 12.2 ms ahead of a remote upstream's call. |
-| A transaction commits late. | The relay publishes it on its next pass and never skips it. | Relay tests. A row pending over 5 minutes raises `event-relay-stalled`. |
+| A transaction commits late. | The relay publishes it on its next pass and never skips it. | Relay tests. Proposed: a row pending over 5 minutes raises `event-relay-stalled`. |
 | The object store is down when a launch request arrives. | A retryable 503, and the server commits nothing. | API tests. |
-| The gateway forwards a model request. | The upstream sees the same headers in the same order and case. The credentials are the one change. | A recorder upstream. |
 
 ### End
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| A launch ends. | Its model streams close within 1 s of the commit, and later requests get 403. | One test for each blocked state and for a dial. A spike measured about 1.0 s on all three VM providers. |
+| A launch ends. | Its model streams close within 1 s of the commit, and later requests get 403. | Target: within 1 s. One test for each blocked state and for a dial. A spike measured about 1.0 s, once each on vz, Firecracker, and HCS. |
 | A launch ends during a tool call. | The call is cut, and the upstream receives the cancel. | A spike with an in-process probe, one run per cell, measured under 1 ms for the cut, and the cancel within 0.9 ms on vz and 0.2 ms on Firecracker and Host Compute Service (HCS). |
 | An operator cancels a launch. | Cancelling always works, and the command-line tool exits 0 for `succeeded` and nonzero otherwise. | Acceptance checks. |
 
@@ -76,7 +76,7 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | Stimulus | Response | Measure |
 | --- | --- | --- |
 | The server restarts during a run. | The run finishes. `RunHarness` adopts the guest and continues the transcript with no duplicates. | Acceptance checks. |
-| The server upgrades. | Clients see a pause, not refused connections. A failed handover leaves the old process serving. | Target: under 2 s for the embedded services. A Temporal restart gap measured once at 26 s counts as an outage. |
+| The server upgrades. | On macOS and Linux, clients see a pause, not refused connections. On Windows, the listeners close and reopen, and clients retry. A failed handover leaves the old process serving. | Target: under 2 s for the embedded services. A Temporal restart gap measured once at 26 s counts as an outage. |
 | A server in hosted mode dies. | Another server takes its owner leases. | Recommended: a lease Time To Live (TTL) of 15 s with renewal every 5 s and a 3 s margin. |
 | A worker stops sending heartbeats. | Proposed: the launch ends `lost` with `worker-lost`. | Proposed: 10 minutes without a heartbeat. `launch-stuck` at 20 minutes. |
 | The server goes down. | A probe outside the server raises the alarm. | Proposed: the probe fails for 5 minutes, and the operator acknowledges within 5 minutes. |
