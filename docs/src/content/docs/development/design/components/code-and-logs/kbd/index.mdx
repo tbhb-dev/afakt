@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Kbd
+description: Show which keys to press.
+tags: [design-system, components, code-and-logs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import SearchShortcut from "@afakt/ui/Kbd/SearchShortcut.example.tsx"
+import searchShortcutSource from "@afakt/ui/Kbd/SearchShortcut.example.tsx?raw"
+
+Show which keys to press.
+
+<Example source={searchShortcutSource}>
+  <SearchShortcut client:visible />
+</Example>
+
+## When to use
+
+Use one key cap per key in a shortcut.
+
+## Anatomy
+
+Put the key name inside a border. Place the plus sign between keys held together.
+
+## States
+
+Key caps describe input and don't change.
+
+## Phone
+
+Let shortcuts wrap between keys. Offer a visible control for tap input.

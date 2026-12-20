@@ -9,6 +9,7 @@ design_project(
     name = "Kbd",
     srcs = [
         "Kbd.tsx",
+        "SearchShortcut.example.tsx",
         "index.ts",
     ],
     assets = ["Kbd.css"],

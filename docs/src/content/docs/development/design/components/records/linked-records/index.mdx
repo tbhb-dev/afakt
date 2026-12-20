@@ -1,0 +1,45 @@
+---
+type: Component Reference
+title: Linked records
+description: Use fixed positions in the Linked panel.
+tags: [design-system, components, records]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import IssueLinks from "@afakt/ui/LinkedRecords/IssueLinks.example.tsx"
+import issueLinksSource from "@afakt/ui/LinkedRecords/IssueLinks.example.tsx?raw"
+
+Use fixed positions in the Linked panel.
+
+<Example source={issueLinksSource}>
+  <IssueLinks client:visible />
+</Example>
+
+## When to use
+
+Inspect evidence without leaving the current record.
+
+## Anatomy
+
+Reserve slots in this order on desktop and phone.
+
+1. Issue
+2. Pull request
+3. Run
+4. Artifact
+5. Release
+6. Incident
+7. Change
+8. Plan
+
+## States
+
+Keep an empty slot visible. Keep the first link in its slot. List extra links in link order after the fixed slots. Follow them with any other kinds in alphabetical order. Never sort by urgency. Show the identifier and workflow state followed by the state chip text or alarm priority. Repeat the meaning of the symbol in text. Open a row to inspect its record.
+
+When evidence expires, show Unknown until the record refreshes.
+
+## Phone
+
+Stack slots in reading order.
