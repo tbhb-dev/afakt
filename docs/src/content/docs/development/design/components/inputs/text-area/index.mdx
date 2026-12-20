@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Text area
+description: Collect a multiline explanation.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ReviewNote from "@afakt/ui/TextArea/ReviewNote.example.tsx"
+import reviewNoteSource from "@afakt/ui/TextArea/ReviewNote.example.tsx?raw"
+
+Collect a multiline explanation.
+
+<Example source={reviewNoteSource}>
+  <ReviewNote client:visible />
+</Example>
+
+## When to use
+
+Ask why a check needs another attempt.
+
+## Anatomy
+
+Place the prompt before the editable lines.
+
+## States
+
+Keep line breaks and preserve the draft after a failed submission.
+
+## Phone
+
+Allow vertical resizing and wrap long reasons.

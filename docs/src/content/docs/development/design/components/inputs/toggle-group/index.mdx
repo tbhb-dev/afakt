@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Toggle group
+description: Choose related view options.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import LogLevels from "@afakt/ui/ToggleGroup/LogLevels.example.tsx"
+import logLevelsSource from "@afakt/ui/ToggleGroup/LogLevels.example.tsx?raw"
+
+Choose related view options.
+
+<Example source={logLevelsSource}>
+  <LogLevels client:visible />
+</Example>
+
+## When to use
+
+Switch between a small set of short labels.
+
+## Anatomy
+
+Label the group and each button.
+
+## States
+
+Choose single or more-than-one selection to match the task.
+
+## Phone
+
+Keep each label intact when arranging the group.
