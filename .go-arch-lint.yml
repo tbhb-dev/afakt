@@ -9,6 +9,8 @@ allow:
   deepScan: false  # The Bazel test parses imports without invoking Go.
 
 components:
+  cmdutil: {in: internal/cmdutil}
+  cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
@@ -59,6 +61,7 @@ components:
 
 
 vendors:
+  cobra: {in: github.com/spf13/cobra}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
   grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
@@ -86,6 +89,8 @@ vendors:
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
+  cmdutil: {mayDependOn: [cmdutil, config, s_output, s_errs], canUse: [cobra]}
+  cmdutiltest: {mayDependOn: [s_output]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
