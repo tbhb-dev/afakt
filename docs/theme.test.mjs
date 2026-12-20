@@ -38,6 +38,13 @@ try {
   const links = await nav.getByRole("link").evaluateAll(nodes =>
     nodes.map(link => [link.textContent, link.getAttribute("href")]))
   assert.deepEqual(links, [[labels[0], overview], [labels[1], overview]])
+  // The attributes row sits as far below the title as the breadcrumbs sit above it.
+  const [above, below] = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect()
+    const title = box(".page-title-band h1")
+    return [title.top - box(".breadcrumbs").bottom, box(".page-attributes").top - title.bottom]
+  })
+  assert.equal(below, above, `Title gaps: ${above} above, ${below} below`)
   // The page's status sits under the title, and its explanation opens on click and on hover.
   const status = page.getByRole("button", { name: /^Status: Draft\./ })
   const details = page.locator("#page-status-details")
