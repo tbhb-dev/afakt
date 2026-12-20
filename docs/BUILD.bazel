@@ -116,6 +116,26 @@ js_test(
 )
 
 js_test(
+    name = "cascade_test",
+    size = "large",
+    chdir = "docs",
+    data = [
+        ":dist",
+        ":node_modules/@afakt/tokens",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+        "@afakt_rules_playwright//:browsers_path",
+        "@afakt_rules_playwright//:chromium",
+    ],
+    entry_point = "cascade.test.mjs",
+    env = {
+        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
+        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
+    },
+    patch_node_fs = False,
+)
+
+js_test(
     name = "theme_test",
     size = "large",
     chdir = "docs",

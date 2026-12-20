@@ -278,6 +278,40 @@ h1#_top {
 }
 
 /* Starlight's own spacing, moved onto the space scale. */
+.sl-markdown-content :not(h1, h2, h3, h4, h5, h6, .sl-heading-wrapper) + .sl-heading-wrapper {
+  margin-top: var(--afakt-docs-content-heading-gap);
+}
+
+.sl-container > * + * {
+  margin-top: var(--afakt-docs-content-gap-y);
+}
+
+footer {
+  gap: var(--afakt-docs-content-gap-y);
+}
+
+.pagination-links {
+  gap: var(--afakt-docs-nav-gap);
+}
+
+.expressive-code {
+  font: var(--afakt-docs-text-body-small);
+}
+
+.expressive-code .copy button {
+  border-radius: var(--afakt-docs-shape-control);
+  transition-duration: var(--afakt-docs-motion-disclosure);
+  transition-timing-function: var(--afakt-docs-motion-easing);
+}
+
+#starlight__search .pagefind-ui__search-input {
+  font-size: var(--sl-text-body);
+}
+
+#starlight__search .pagefind-ui__search-clear {
+  font-size: var(--sl-text-body-sm);
+}
+
 .sidebar-content ul {
   --sl-sidebar-item-padding-inline: var(--afakt-docs-sidebar-item-pad-x);
 }
@@ -299,6 +333,7 @@ h1#_top {
 }
 
 site-search button > kbd {
+  gap: var(--afakt-docs-nav-kbd-pad-x);
   padding-inline: var(--afakt-docs-nav-kbd-pad-x);
 }
 
