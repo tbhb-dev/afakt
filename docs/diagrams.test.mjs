@@ -15,7 +15,7 @@ for (const [mode, values] of Object.entries(palettes)) {
 }
 
 const root = "docs/dist"
-const page = root + "/contributing/architecture/06-runtime-view/index.html"
+const page = root + "/development/architecture/06-runtime-view/index.html"
 const labels = []
 
 function attrs(node) {

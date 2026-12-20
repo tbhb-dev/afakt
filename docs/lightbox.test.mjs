@@ -13,7 +13,7 @@ const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.A
 process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT_BROWSERS)
 const { chromium } = await import("playwright")
 const server = await preview({ build: { outDir: "dist" }, preview: { host: "127.0.0.1" } })
-const url = new URL("contributing/architecture/06-runtime-view/", server.resolvedUrls.local[0]).href
+const url = new URL("development/architecture/06-runtime-view/", server.resolvedUrls.local[0]).href
 const browser = await chromium.launch()
 try {
   const plain = await browser.newPage({ javaScriptEnabled: false })

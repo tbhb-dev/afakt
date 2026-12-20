@@ -20,7 +20,7 @@ try {
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
   const base = server.resolvedUrls.local[0]
-  await page.goto(new URL("contributing/architecture/01-introduction-and-goals/", base).href)
+  await page.goto(new URL("development/architecture/01-introduction-and-goals/", base).href)
   // Sidebar groups start collapsed, except the ones that hold the current page.
   const groups = await page.locator("#starlight__sidebar details").evaluateAll(all =>
     all.map(d => ({ open: d.open, current: !!d.querySelector('[aria-current="page"]') })))
@@ -30,9 +30,9 @@ try {
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)
   const items = nav.locator("ol > li")
-  const labels = ["Contributing", "Architecture", "Introduction and goals"]
-  // Contributing has no index. Its first page is the Architecture overview.
-  const overview = "/contributing/architecture/"
+  const labels = ["Development", "Architecture", "Introduction and goals"]
+  // Development has no index. Its first page is the Architecture overview.
+  const overview = "/development/architecture/"
   assert.deepEqual(await items.allTextContents(), [labels[0], "›" + labels[1], "›" + labels[2]])
   assert.equal(await nav.locator('span[aria-hidden="true"]').count(), 2)
   const links = await nav.getByRole("link").evaluateAll(nodes =>
@@ -168,7 +168,7 @@ try {
   await select.selectOption("auto")
   await page.locator('html[data-mode="light"]').waitFor()
 
-  const button = "/contributing/design/components/actions/button/"
+  const button = "/development/design/components/actions/button/"
   await page.goto(new URL(button + "code/", base).href)
   assert.equal(await items.last().textContent(), "›Button")
   const tabs = sections.locator("ul > li > a")
@@ -206,7 +206,7 @@ try {
     await checkAccessibility()
   }
 
-  await page.goto(new URL("contributing/architecture/06-runtime-view/", base).href)
+  await page.goto(new URL("development/architecture/06-runtime-view/", base).href)
   for (const mode of ["light", "dark"]) {
     await select.selectOption(mode)
     const source = page.locator("picture[data-d2] source").first()

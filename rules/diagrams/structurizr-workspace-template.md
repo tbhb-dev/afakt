@@ -16,7 +16,7 @@ generated:
 
 # Structurizr workspace template
 
-Keep the workspace source at `docs/src/content/docs/contributing/architecture/workspace.dsl`. Commit `workspace.json` beside it and SVG and PNG files under `docs/src/content/docs/contributing/architecture/diagrams/`.
+Keep the workspace source at `docs/src/content/docs/development/architecture/workspace.dsl`. Commit `workspace.json` beside it and SVG and PNG files under `docs/src/content/docs/development/architecture/diagrams/`.
 
 ```text
 workspace "System" "Purpose of the system." {

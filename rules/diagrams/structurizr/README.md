@@ -21,9 +21,9 @@ Import `structurizr_workspace` from `@afakt_rules_structurizr//:defs.bzl`.
 ```starlark
 structurizr_workspace(
     name = "architecture",
-    dsl = "docs/src/content/docs/contributing/architecture/workspace.dsl",
-    workspace_json = "docs/src/content/docs/contributing/architecture/workspace.json",
-    diagrams_dir = "docs/src/content/docs/contributing/architecture/diagrams",
+    dsl = "docs/src/content/docs/development/architecture/workspace.dsl",
+    workspace_json = "docs/src/content/docs/development/architecture/workspace.json",
+    diagrams_dir = "docs/src/content/docs/development/architecture/diagrams",
 )
 ```
 

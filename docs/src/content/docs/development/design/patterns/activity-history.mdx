@@ -1,0 +1,70 @@
+---
+type: Reference
+title: Activity history
+description: Open **Activity** from any record to see who changed it and when.
+tags: [design-system, patterns]
+status: draft
+---
+
+import Example from "../../../../../components/Example.astro"
+import ReviewHistory from "@afakt/ui/Timeline/ReviewHistory.example.tsx"
+import ReviewHistorySource from "@afakt/ui/Timeline/ReviewHistory.example.tsx?raw"
+
+## Problem
+
+Open **Activity** from any record to see who changed it and when.
+
+## Rules
+
+Start with the latest change to this record. Keep a link to the exact event so another reader can inspect the same evidence.
+
+Use the Timeline{/* link: components-timeline "Timeline" */} for the event list.
+
+### Read an event
+
+Use an ordered list. Give each event an actor name and kind in text, a verb, the affected field or passage, and the event time. Show previous and resulting values. Link long edits to a revision comparison by section.
+
+| Actor | Example event | Evidence to expose |
+| --- | --- | --- |
+| Human | Mira changed the milestone from May to June. | Person and recorded reason |
+| Agent | Finch updated the runbook verification step. | Agent identity, session, and revision |
+| Service | The scheduler expired a memory. | Service name and retention rule |
+| Unknown | The owner changed from Mira to Sam. | Available source and “Actor unknown” |
+
+If Mira requested the edit and Finch applied it, list Finch as the actor and Mira under **Requested by**. Show approval as its own event with the actual approver. Never infer identity from an avatar or assign an agent’s action to its sponsor.
+
+### Follow time
+
+Use the shared `<Time>` display and the shell’s choice of local time or Coordinated Universal Time (UTC). Default to local time. Expose the full date, time, and zone without hover. If recording lagged, label event time and recording time separately. Use a stable sequence for ties. Mark missing times unknown.
+
+Group by day in the selected zone. Filter by actor kind, action, and period. Preserve the selected event when the zone changes. Offer **Load older** after the list. Announce new entries through **Show new activity** and wait for activation before shifting rows.
+
+### Inspect evidence
+
+In both modes, follow the [Web Content Accessibility Guidelines (WCAG) 2.2 AA guidance](/development/design/design-language/accessibility/). Stack actor, action, time, and change on small screens. Use `afakt.text.body.medium` for event descriptions. Label old and new values in words. Restore keyboard focus to the event after inspecting evidence.
+
+Apply record permissions to events, filters, and both values before display. Hide protected content in previews too. Distinguish “No activity recorded” from “No matching activity”. For a gap, identify the unavailable period when known and offer **Retry** without losing visible entries.
+
+### Navigate the timeline
+
+Show “Loading activity” on first open. Mark the list busy until the request completes. Tab through labelled filter controls, **Show new activity** when present, event and diff links, then **Load older**. Use arrow keys in selectors and Enter to follow links. Include the action and event time in each link name.
+
+Keep focus on the changed filter and announce the matching count. Press Enter or Space on the shell’s Local/UTC toggle to regroup days. Keep focus on the toggle and announce the zone. If the event moves to another day, preserve its selection.
+
+### Update the list
+
+Activate either list button with Enter or Space. **Show new activity** focuses the newest inserted event. **Load older** keeps focus while “Loading older activity” appears, then focuses the first appended event. Announce how many events arrived or that no older events remain. If loading fails, announce the gap and focus **Retry**. On retry, announce whether the gap remains and focus the first recovered event on success.
+
+At 320 CSS pixels, stack filters before a full-width **Show new activity** button. Give each day heading its own line and wrap event and diff links below the change. Keep **Load older** below the last day.
+
+## Examples
+
+Show who did what, when, and what changed, newest first.
+
+<Example source={ReviewHistorySource}>
+  <ReviewHistory client:visible />
+</Example>
+
+## Components used
+
+Timeline{/* link: components-timeline "Timeline" */}
