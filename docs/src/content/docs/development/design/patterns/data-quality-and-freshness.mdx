@@ -13,7 +13,7 @@ Show the source time, expected update interval, and coverage beside the measure.
 
 ## Rules
 
-Use the freshness limit for that source. A recent screen refresh proves that the screen refreshed and nothing more.
+Use the freshness limit for that source. A recent screen refresh proves only that the screen refreshed.
 
 | State | Display |
 |---|---|
@@ -27,7 +27,7 @@ Use a muted dashed outline and words for unknown state. Keep an unset target dis
 
 Stop dependent decisions when evidence goes stale. Explain what must refresh. Apply the [alarm test](/development/design/design-language/color/#who-needs-to-act) if loss of sight itself requires action.
 
-On recovery, plot new observations at source time. Fill a gap with verified history and nothing else. Update the alternative and announce the state change once without reading each clock tick.
+On recovery, plot new observations at source time. Fill a gap only with verified history. Update the alternative and announce the state change once without reading each clock tick.
 
 ## Components used
 

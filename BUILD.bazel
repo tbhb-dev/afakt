@@ -438,7 +438,10 @@ sh_test(
     name = "vale_rule_tests",
     srcs = ["vale_rule_tests.sh"],
     args = ["$(rootpath @afakt_rules_vale//:vale)"],
-    data = ["@afakt_rules_vale//:vale"] + glob([".vale/afakt/**/*.yml"]),
+    data = ["@afakt_rules_vale//:vale"] + glob([
+        ".vale/afakt/**/*.yml",
+        ".vale/project/**/*.yml",
+    ]),
 )
 
 cspell_test(

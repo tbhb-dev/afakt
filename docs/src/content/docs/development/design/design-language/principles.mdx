@@ -53,7 +53,7 @@ Distinguish Watch (a condition to watch) from Decision (a choice to make) by sym
 
 Alarm badges{/* link: components-alarm-badge "Alarm badges" */} and [accessibility](/development/design/design-language/accessibility/).
 
-### Interrupt for immediate harm
+### Interrupt only for immediate harm
 
 Follow [Alarms](/development/design/patterns/alarms/) for priority, delivery, and recovery. Lead with the consequence and next action, and keep conditions that don’t need a response in diagnostics.
 
@@ -108,7 +108,7 @@ Show flow and exceptions together on one screen. The operator can spot where wor
 
 ### Pinned comparisons
 
-Keep the few key measures and their comparisons in view at every level. Beside each changing value, show its position against a target or normal range and a small line chart of its recent trend.
+Show a small set of key measures and their comparisons at every level. Beside each changing value, show its position against a target or normal range and a small line chart of its recent trend.
 
 #### Where it applies
 
@@ -116,7 +116,7 @@ Insights dashboards, [pinned measures](/development/design/patterns/entry-and-re
 
 ### Decisive facts in sight
 
-Keep the facts needed for a decision in reading order even at high zoom. Tooltips explain terms. Details such as older history, raw records, or a row’s final disposition can collapse, and facts needed for a decision can’t.
+Keep the facts needed for a decision in reading order even at high zoom. Tooltips explain terms, and only details such as older history, raw records, or a row’s final disposition can collapse.
 
 Stack overlapping controls by interaction, never by urgency. Contrasting surfaces and borders separate layers without shadows or lift, and a priority change updates the badge without covering the decision. The frame and the dimmed page set the help overlay apart. It has no shadow.
 
@@ -154,7 +154,7 @@ Intent conversations, sessions, and decisions.
 
 ### Blocking work
 
-Show every wait in progress with its owner and due time. When a child blocks a parent, the parent names the child and the total counts the wait one time.
+Show every wait in progress with its owner and due time. When a child blocks a parent, the parent names the child and the total counts the wait only once.
 
 #### Where it applies
 
@@ -162,7 +162,7 @@ Planning boards, work items, and plans and hierarchy.
 
 ### Authority follows policy
 
-Let service policy determine who acts. Show what the factory did automatically, why, and how to reverse it, and put the evidence beside any choice that needs a person.
+Let service policy determine who acts. Show what the factory did automatically, why, and how to reverse it, and put the evidence beside any choice that only a person can make.
 
 #### Where it applies
 
@@ -251,7 +251,9 @@ Each entry gives a lower bound followed by columns, gutter, and outer margin on 
 
 ### Compare spacing scales
 
-Read each row from left to right. The first series lists nonnegative spacing steps in CSS pixels or Android density independent pixels. Divide by the base for the second series. Calculate the last by dividing each positive step by the preceding positive step. Round to two decimals. Zero has no ratio. Use four as the comparison base for systems that list steps without a base. Carbon also has a layout unit of eight pixels.
+Read each row from left to right. The first series lists nonnegative spacing steps in CSS pixels or Android density independent pixels. Divide by the base for the second series. Calculate the last by dividing each positive step by the preceding positive step. Round to two decimals. Zero has no ratio. Use four as the comparison base for systems with only a step list. Carbon also has a layout unit of eight pixels.
+
+{/* vale write-good.Illusions = NO */}
 
 | System | Base | Steps | Units | Successive ratios |
 | --- | --- | --- | --- | --- |
@@ -264,6 +266,8 @@ Read each row from left to right. The first series lists nonnegative spacing ste
 | [Fluent 2](https://fluent2.microsoft.design/layout) | 4 | 0, 2, 4, 6, 8, 10, 12, 16, 20, 24, 28, 32, 36, 40, 48, 52, 56 | 0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14 | 2, 1.5, 1.33, 1.25, 1.2, 1.33, 1.25, 1.2, 1.17, 1.14, 1.12, 1.11, 1.2, 1.08, 1.08 |
 | [Primer](https://primer.style/product/primitives/size/) | 4 | 2, 4, 6, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 64, 80, 96, 112, 128 | 0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 20, 24, 28, 32 | 2, 1.5, 1.33, 1.5, 1.33, 1.25, 1.2, 1.17, 1.14, 1.12, 1.11, 1.1, 1.09, 1.33, 1.25, 1.2, 1.17, 1.14 |
 | [Product](/development/design/design-language/spacing/#choose-the-progression) | 4 | 0, 2, 4, 8, 12, 16, 24, 32, 48, 64 | 0, 0.5, 1, 2, 3, 4, 6, 8, 12, 16 | 2, 2, 1.5, 1.33, 1.5, 1.33, 1.5, 1.33 |
+
+{/* vale write-good.Illusions = YES */}
 
 Material gives a linear alignment rule and an eight pixel rhythm without a finite list of spacing tokens. The formula describes all positive steps. The other scales mix linear runs with larger jumps. The Siemens compact row includes both tokens that resolve to two pixels. Primer's largest step is 128 pixels. Negative offsets fall outside the gap comparison.
 
@@ -285,7 +289,7 @@ Compare how each system makes room for more rows. Start with a line of text 20 p
 
 - Siemens trims its row from 36 to 28 pixels by reducing both the line and the insets.
 - Primer reaches 28 with a 20 pixel line and four pixels on each side.
-- Fluent fits a row into 24, leaving two pixels per side around that line.
+- Fluent fits a row into 24, leaving only two pixels per side around that line.
 
 ### Compare role names
 

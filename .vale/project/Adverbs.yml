@@ -3,8 +3,9 @@
 
 ---
 # Copied from write-good 1.0.8 Adverbs (through the synced package) without
-# "only", which project.Only checks instead, so that "read-only" and other
-# hyphenated compounds pass. .vale.ini turns write-good.Adverbs off.
+# "only". In these docs "only" states a limit, such as "only when policy
+# permits", and dropping it turns the limit into a permission. .vale.ini turns
+# write-good.Adverbs off.
 extends: existence
 message: "'%s' can weaken meaning"
 ignorecase: true

@@ -15,7 +15,7 @@ Meet [Web Content Accessibility Guidelines (WCAG) 2.2 Level AA](https://www.w3.o
 
 Test tasks as a visitor, a business reader, and an operator using the permissions for each role. Test desktop and phone layouts with compact and relaxed spacing in both modes. Follow the web, iOS, and macOS guidance for platform checks.
 
-Run automated checks for missing names, broken relationships, and contrast. Then complete each task with a keyboard and no pointer. Repeat with a screen reader and on a touchscreen where available. Record the step, input method, expected result, and observed result for each failure.
+Run automated checks for missing names, broken relationships, and contrast. Then complete each task using only a keyboard. Repeat with a screen reader and on a touchscreen where available. Record the step, input method, expected result, and observed result for each failure.
 
 ## Reading and writing
 
@@ -34,7 +34,7 @@ Keep all content and actions available as text grows. Run these web checks with 
 | --- | --- |
 | Enlarge text to 200%. | Labels wrap and controls grow without clipping or overlap. |
 | Set line height to 1.5 times the font size, space after paragraphs to 2 times, letter spacing to 0.12 times, and word spacing to 0.16 times. Apply all four together. | No text overlaps or clips and every action still works. |
-| Narrow the viewport to 320 CSS pixels or zoom a 1280 CSS pixel viewport to 400%. For vertically written text that scrolls horizontally, test at 256 CSS pixels high. | Reading requires scrolling in one direction. Content that needs two dimensions, such as a data grid, is the exception and may scroll on both axes within its own region. |
+| Narrow the viewport to 320 CSS pixels or zoom a 1280 CSS pixel viewport to 400%. For vertically written text that scrolls horizontally, test at 256 CSS pixels high. | Reading requires scrolling in only one direction. Only content that needs two dimensions, such as a data grid, may scroll on both axes within its own region. |
 
 ## Contrast checks
 
@@ -62,11 +62,11 @@ Give every control a name, role, and current state that assistive technology can
 
 Follow the [stacking order](/development/design/design-language/z-index/). When a modal dialog opens, move focus to its heading or a safe first control. Keep focus inside and make the background unavailable to assistive technology until the dialog closes. A side panel that leaves the main content active must allow movement back to the main content.
 
-Open nested layers with the keyboard. Check that Tab and Shift+Tab stay in the active modal. Press Escape to dismiss the top dismissible layer and no other. After each close, verify that focus returns to its trigger or the next logical control if the trigger disappeared.
+Open nested layers with the keyboard. Check that Tab and Shift+Tab stay in the active modal. Press Escape to dismiss only the top dismissible layer. After each close, verify that focus returns to its trigger or the next logical control if the trigger disappeared.
 
 ## Live changes
 
-Preserve focus, selection, and scroll position as data arrives. Let readers pause updates and catch up on demand. Mark stale data with its last update time. Announce routine results at low priority, group frequent changes, and interrupt speech for an urgent condition that requires action now, and for nothing else. Keep notifications available for review.
+Preserve focus, selection, and scroll position as data arrives. Let readers pause updates and catch up on demand. Mark stale data with its last update time. Announce routine results at polite priority, group frequent changes, and interrupt speech only for an urgent condition that requires immediate action. Keep notifications available for review.
 
 Stream a reply and append log entries while reading older text and while typing. Check that the reader hears a useful summary once per batch or completed reply. Verify that new text never takes focus or forces a jump to the end. Pause, resume, and check for missed changes.
 

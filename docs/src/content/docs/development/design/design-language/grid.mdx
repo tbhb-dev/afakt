@@ -9,13 +9,13 @@ updated: "2026-12-20"
 
 import TokenTable from "../../../../../components/TokenTable.astro"
 
-Measure the content box after safe areas, navigation, and page margins. Add a lane when its label and action fit together, and not before. Preserve the reading order as panes stack.
+Measure the content box after safe areas, navigation, and page margins. Add a lane only when its label and action fit together. Preserve the reading order as panes stack.
 
 <TokenTable prefix="grid" />
 
 ## Page background
 
-Use `surface.grid.pattern` in exposed page margins and nowhere else. Space the dots four units apart in each direction. Use one rule width for the radius and 16% muted ink for the dots. Fill the content area with a solid color. Never show dots behind text. Check again after wrapping and zooming.
+Use `surface.grid.pattern` only in exposed page margins. Space the dots four units apart in each direction. Use one rule width for the radius and 16% muted ink for the dots. Fill the content area with a solid color. Never show dots behind text. Check again after wrapping and zooming.
 
 ## Set a common pitch
 

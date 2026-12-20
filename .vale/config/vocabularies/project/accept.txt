@@ -80,4 +80,3 @@ cgo
 [Ss]parkline
 Kbd
 Permissives
-setpoint

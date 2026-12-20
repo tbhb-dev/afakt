@@ -4,6 +4,7 @@ title: Voice and tone
 description: Write as a calm colleague.
 tags: [design-system, content-engineering]
 status: draft
+updated: "2026-12-20"
 ---
 
 import DoDont from "../../../../../components/DoDont.astro"
@@ -34,12 +35,16 @@ When danger threatens, start with the harm. Give the time left. Match the [messa
 </DoDont>
 {/* vale project.Acronyms = YES */}
 
+{/* vale Google.We = NO */}
 {/* vale Google.Exclamation = NO */}
+{/* vale proselint.Exclamation = NO */}
 <DoDont rule="Keep routine updates brief">
   <Fragment slot="do">Review run 4 started</Fragment>
-  <Fragment slot="dont">We’re happy to let you know that review run 4 started.</Fragment>
+  <Fragment slot="dont">We’re happy to let you know that review run 4 started!</Fragment>
 </DoDont>
+{/* vale proselint.Exclamation = YES */}
 {/* vale Google.Exclamation = YES */}
+{/* vale Google.We = YES */}
 
 <DoDont rule="Explain why the filtered list is empty">
   <Fragment slot="do">

@@ -35,7 +35,7 @@ Use the same names wherever a record appears. Follow the model for each term.
 | Responsibility | Use “Owner” for the responsible person or service and “Repository owner” for the repository’s owner (person or organization). |
 | PR relationship | In every PR view label the workflow’s `owner` as “Owning build”. Use the ID from the owner link. Without that link use “Standalone PR”. |
 | Preview | A preview child deploys a PR to a leased environment slot. Use “Preview #71” for the PR deployment. Qualify “panel preview” and “notification preview”. Label proposed effects “Dry run”. Preserve `--dry-run` and `dry_run`. |
-| Delegation | Use “Intent” for the goal. Use operator session for the delegated agent’s session. Shorten to “session” when the context is clear. Say “sign-in” for authentication. |
+| Delegation | Use “Intent” for the goal. Use operator session for the delegated agent’s session. Shorten to “session” only with clear context. Say “sign-in” for authentication. |
 
 {/* vale afakt.IssueReferences = YES */}
 
@@ -88,9 +88,9 @@ The repository router grants merge slots and routes check results to PR workflow
     Definition: A review run judges one PR head.
   </Fragment>
   <Fragment slot="dont">
-    Check 6 <TermHelp client:only="react" term="Check" definition="A review run judges one pull request head." />
+    Check 6 <TermHelp client:only="react" term="Check" definition="A review run judges one PR head." />
 
-    Definition: A review run judges one pull request head.
+    Definition: A review run judges one PR head.
   </Fragment>
 </DoDont>
 {/* vale ai-tells-experimental.ContentDuplication = YES */}

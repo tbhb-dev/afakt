@@ -17,13 +17,13 @@ Offer biometrics to reopen a live session.
 
 ### Request access
 
-Start on Sign in with GitHub and nowhere else. Show the environment, user code, time left, and [GitHub device page](https://github.com/login/device). Open that exact address on request. Allow another device. Tell people to enter the code they requested here and no other code, and check the app and account before approval. Never accept an incoming code.
+Start only on Sign in with GitHub. Show the environment, user code, time left, and [GitHub device page](https://github.com/login/device). Open that exact address on request. Allow another device. Tell people to enter only the code they requested here and check the app and account before approval. Never accept an incoming code.
 
 While waiting, honor the retry interval and pause polling in the background. Cancel invalidates the attempt locally before contacting the service. Ignore late replies. On denial or expiry clear the code and offer a fresh start. Explain a service failure separately.
 
 ### Lock and return
 
-After approval, offer Face ID or Touch ID on iOS and Touch ID on macOS. Explain before opt-out that without biometrics the app holds access in memory and ends it on lock or background. On Mac this includes hiding the app, losing the last visible window, sleep, or switching users. Moving focus alone leaves a visible window active.
+After approval, offer Face ID or Touch ID on iOS and Touch ID only on macOS. Explain before opt-out that without biometrics the app holds access in memory and ends it on lock or background. On Mac this includes hiding the app, losing the last visible window, sleep, or switching users. Moving focus alone leaves a visible window active.
 
 With opt-in hide data on lock or background. Require the operator to authenticate through the device Keychain and verify identity with the service before showing work. Cancellation leaves the app locked. After lockout restore biometrics in system settings or sign in again. Don't offer a password override in the app.
 
