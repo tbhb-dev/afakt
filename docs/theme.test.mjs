@@ -38,6 +38,27 @@ try {
   const links = await nav.getByRole("link").evaluateAll(nodes =>
     nodes.map(link => [link.textContent, link.getAttribute("href")]))
   assert.deepEqual(links, [[labels[0], overview], [labels[1], overview]])
+  // The attributes row sits as far below the title as the breadcrumbs sit above it.
+  const [above, below] = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect()
+    const title = box(".page-title-band h1")
+    return [title.top - box(".breadcrumbs").bottom, box(".page-attributes").top - title.bottom]
+  })
+  assert.equal(below, above, `Title gaps: ${above} above, ${below} below`)
+  // The page's status sits under the title, and its explanation opens on click and on hover.
+  const status = page.getByRole("button", { name: /^Status: Draft\./ })
+  const details = page.locator("#page-status-details")
+  assert.equal(await status.textContent(), "Draft")
+  await status.click()
+  assert.ok(await details.evaluate(node => node.matches(":popover-open")), "Clicking the status opens its explanation")
+  assert.match(await details.textContent(), /building toward/)
+  await page.keyboard.press("Escape")
+  assert.ok(await details.evaluate(node => !node.matches(":popover-open")), "Escape closes the explanation")
+  await page.mouse.move(0, 0)
+  await status.hover()
+  await details.waitFor({ state: "visible" })
+  await page.mouse.move(0, 0)
+  await details.waitFor({ state: "hidden" })
   assert.equal(await nav.locator("[aria-current]").count(), 1)
   assert.equal(await items.last().getAttribute("aria-current"), "page")
   assert.equal(await items.last().locator("a").count(), 0)
@@ -211,9 +232,13 @@ try {
     await select.selectOption(mode)
     const source = page.locator("picture[data-d2] source").first()
     const svg = await (await page.request.get(new URL(await source.getAttribute("srcset"), base).href)).text()
-    for (const [property, slot] of [["fill", "B6"], ["stroke", "B1"]]) {
-      const color = values[mode]["docs.diagram." + slot.toLowerCase()]
-      assert.ok(svg.includes(`.${property}-${slot}{${property}:${color}}`), mode + " " + property)
+    // Every theme class the diagram uses takes its color from the docs diagram tokens.
+    const rules = [...svg.matchAll(/\.(fill|stroke)-([A-Z]{1,2}\d)\{\1:([^;}]+)\}/g)]
+    for (const property of ["fill", "stroke"]) {
+      assert.ok(rules.some(([, used]) => used === property), `${mode} diagram has a ${property} class`)
+    }
+    for (const [rule, property, slot, color] of rules) {
+      assert.equal(color, values[mode]["docs.diagram." + slot.toLowerCase()], `${mode} ${rule}`)
     }
   }
   assert.deepEqual(errors, [], "Pages load without script errors")
