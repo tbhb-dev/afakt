@@ -5,8 +5,9 @@
 # self-hosted-runner.labels is actionlint's only way to accept a label it
 # doesn't know. tbhb-dev-macos-arm64-vz is afakt's one self-hosted runner,
 # for .github/workflows/vz.yml. actionlint 1.7.12 predates GitHub's
-# ubuntu-26.04 images, so that entry goes once the pinned actionlint knows it.
+# ubuntu-26.04 images, so both entries go once the pinned actionlint knows them.
 self-hosted-runner:
   labels:
     - ubuntu-26.04
+    - ubuntu-26.04-arm
     - tbhb-dev-macos-arm64-vz
