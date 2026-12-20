@@ -84,4 +84,4 @@ launchd
 SVIDs
 Landlock
 Affero
-Datagram
+[Dd]atagram
