@@ -9,6 +9,8 @@ design_project(
     name = "CountBadge",
     srcs = [
         "CountBadge.tsx",
+        "CountWithUnit.example.tsx",
+        "JobCounts.example.tsx",
         "index.ts",
     ],
     assets = ["CountBadge.css"],

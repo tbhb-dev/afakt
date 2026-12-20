@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Mode chip
+description: Identify who controls the next step.
+tags: [design-system, components, status]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunModes from "@afakt/ui/ModeChip/RunModes.example.tsx"
+import runModesSource from "@afakt/ui/ModeChip/RunModes.example.tsx?raw"
+
+Identify who controls the next step.
+
+<Example source={runModesSource}>
+  <RunModes client:visible />
+</Example>
+
+## When to use
+
+Show the current mode beside an agent or run.
+
+## Anatomy
+
+Pair a fixed mode label with the service value.
+
+## States
+
+Automatic lets the agent advance. Held pauses progress. Manual gives the operator control.
+
+## Phone
+
+Wrap the chip below the record name.
