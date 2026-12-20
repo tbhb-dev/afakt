@@ -53,7 +53,10 @@ exceptions:
   - LLM
   - LTS
   - MAL
+  - NATS
   - NET
+  - RPC
+  - WCAG
   # Four-digit filename placeholder, not an abbreviation.
   - NNNN
   - NOTE
