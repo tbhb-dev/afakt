@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -13,7 +13,17 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/bootstrap/server",
+        "//internal/bootstrap/worker",
         "//internal/cmd/afakt/factory",
         "//internal/cmd/afakt/root",
     ],
+)
+
+go_test(
+    name = "afakt_test",
+    srcs = ["afakt_test.go"],
+    pure = "on",
+    tags = ["no-remote-cache-upload"],
+    visibility = ["//:__pkg__"],
+    deps = [":afakt"],
 )

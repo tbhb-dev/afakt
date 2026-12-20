@@ -23,6 +23,9 @@ components:
   afakt_server: {in: internal/cmd/afakt/server}
   afakt_start: {in: internal/cmd/afakt/server/start}
   afakt_healthcheck: {in: internal/cmd/afakt/server/healthcheck}
+  afakt_worker: {in: internal/cmd/afakt/worker}
+  afakt_worker_start: {in: internal/cmd/afakt/worker/start}
+  afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
@@ -156,11 +159,16 @@ deps:
 
   cmd_workload: {mayDependOn: [out_vmprovider]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
-  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server]}
-  afakt_root: {mayDependOn: [afakt_factory, afakt_server, afakt_root, config, cmdutil, cmdutiltest], canUse: [cobra]}
-  afakt_factory: {mayDependOn: [config]}
-  afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck, cmdutil], canUse: [cobra]}
-  afakt_start: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
+  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, afakt]}
+  afakt_root:
+    mayDependOn: [afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_root, config, cmdutil, cmdutiltest]
+    canUse: [cobra]
+  afakt_factory: {mayDependOn: [config, cmdutil], canUse: [cobra]}
+  afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
+  afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
+  afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
+  afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [s_errs, boot_server, boot_worker, boot_cli, in_cli, config]}
 

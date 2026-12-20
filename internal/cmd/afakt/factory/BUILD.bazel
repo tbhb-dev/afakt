@@ -11,5 +11,9 @@ go_library(
     srcs = ["factory.go"],
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/factory",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/config"],
+    deps = [
+        "//internal/cmdutil",
+        "//internal/config",
+        "//vendor/github.com/spf13/cobra",
+    ],
 )

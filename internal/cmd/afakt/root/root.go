@@ -13,6 +13,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/server"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/version"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/worker"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -34,6 +36,8 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd.SetHelpCommand(help)
 
 	cmd.AddCommand(server.NewCmdServer(deps))
+	cmd.AddCommand(worker.NewCmdWorker(deps))
+	cmd.AddCommand(version.NewCmdVersion(deps, version.Run))
 
 	return cmd
 }
@@ -45,7 +49,7 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 	var mode cmdutil.OutputMode
 
 	// Cobra can skip leading flags and write completion errors directly to os.Stderr.
-	if len(args) > 0 && args[0] != "server" &&
+	if len(args) > 0 && args[0] != "server" && args[0] != "worker" &&
 		(slices.Contains(args, cobra.ShellCompRequestCmd) || slices.Contains(args, cobra.ShellCompNoDescRequestCmd)) {
 		return cmdutil.Exit(cmdutil.FlagErrorFunc(cmd, errCompletion), cmd.ErrOrStderr(), mode)
 	}
