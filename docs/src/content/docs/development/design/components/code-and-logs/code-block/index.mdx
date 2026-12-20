@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Code block
+description: Read and copy a complete snippet.
+tags: [design-system, components, code-and-logs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RetryConfig from "@afakt/ui/CodeBlock/RetryConfig.example.tsx"
+import retryConfigSource from "@afakt/ui/CodeBlock/RetryConfig.example.tsx?raw"
+
+Read and copy a complete snippet.
+
+<Example source={retryConfigSource}>
+  <RetryConfig client:visible />
+</Example>
+
+## When to use
+
+Show a command or configuration that someone can reuse. Use inline code for one name.
+
+## Anatomy
+
+Place Copy on top of the source and keep it in view when a line scrolls.
+
+## States
+
+Show plain text until the language loads. Copy reports success or failure.
+
+## Phone
+
+Scroll long lines within the block to preserve indentation.

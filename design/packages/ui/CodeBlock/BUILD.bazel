@@ -9,6 +9,7 @@ design_project(
     name = "CodeBlock",
     srcs = [
         "CodeBlock.tsx",
+        "RetryConfig.example.tsx",
         "index.ts",
     ],
     assets = ["CodeBlock.css"],
