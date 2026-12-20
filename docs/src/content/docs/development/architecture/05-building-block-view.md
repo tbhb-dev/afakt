@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    at: "2026-12-20T16:14:34Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -34,7 +34,7 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 | Temporal | Workflow histories and task queues. |
 | NATS JetStream | The event stream, the session transcripts, a key-value store, and an object store for launch content. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
-| Secret store | Secret values behind the secret store port. The database stores their metadata, never the values. |
+| Secret store | Secret values behind the secret store port, in the OS keychain first. The database stores their metadata, never the values. |
 
 Each kind of state has one source of truth. Fenced and queryable state goes in the database, timers and turn order in Temporal, and transcripts, events, the link registry, and content in JetStream. Secret values go in the secret store. Repository files keep alarm and fault definitions.
 
@@ -95,7 +95,7 @@ Each kind of state has one source of truth. Fenced and queryable state goes in t
 | Workflows | `internal/workflow`, `internal/workflow/activities` | The Temporal workflows and activities. Activities are the one part that calls the app layer. |
 | Inbound adapters | `internal/adapter/inbound/*` | The HTTP API, link ends, hop, and webhook receiver. |
 | Outbound adapters | `internal/adapter/outbound/*` | Stores, Temporal, NATS, the secret store, identity, Cedar, egress, the VM providers, git, the forge, and the native harness tools. |
-| Composition roots | `internal/cmd/factory`, `internal/bootstrap/{server,worker,workload}` | Wire the command-line tool and each process. `cmd/afakt` and `cmd/afakt-workload` call them. |
+| Composition roots | `internal/cmd/<binary>/factory`, `internal/bootstrap/{server,worker,workload}` | Wire the command-line tool and each process. `cmd/afakt` and `cmd/afakt-workload` call them. |
 | Guest | `internal/guest/*` | The guest agent and container init, linked with a small allowed set. |
 
 CI enforces the dependency direction with `go-arch-lint` and `depguard`. Every adapter of a port must pass the same contract suite.

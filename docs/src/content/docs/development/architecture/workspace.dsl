@@ -102,7 +102,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.guest.guestAgent -> afakt.supervisor.hop "Dials" "Hop: TLS 1.3, HTTP/2 over the VM socket"
         afakt.supervisor.hop -> afakt.supervisor.egress "Hands each connection" "In process"
         afakt.supervisor.egress -> afakt.supervisor.doors "Dispatches reserved names" "In process"
-        afakt.supervisor.egress -> afakt.supervisor.forgeBroker "Routes repository fetches" "In process"
+        afakt.supervisor.egress -> afakt.supervisor.forgeBroker "Routes repository fetches, if the guest may fetch through the broker (open)" "In process"
         afakt.supervisor.doors -> afakt.server.linkEnds "Sends model and tool requests" "Supervisor link"
         afakt.guest.s6 -> afakt.guest.guestAgent "Supervises" "Process"
         afakt.guest.guestAgent -> afakt.guest.containerInit "Starts processes" "Unix socket"
