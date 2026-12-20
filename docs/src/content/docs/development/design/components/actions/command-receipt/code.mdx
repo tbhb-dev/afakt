@@ -1,0 +1,28 @@
+---
+type: Component Reference
+title: Command receipt
+description: Import Command receipt from @afakt/ui.
+tags: [design-system, components, actions]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import DeliveryUnknown from "@afakt/ui/CommandReceipt/DeliveryUnknown.example.tsx"
+import deliveryUnknownSource from "@afakt/ui/CommandReceipt/DeliveryUnknown.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import commandReceiptSource from "@afakt/ui/CommandReceipt/CommandReceipt.tsx?raw"
+
+## Delivery unknown
+
+<Example source={deliveryUnknownSource}>
+  <DeliveryUnknown client:visible />
+</Example>
+
+## Props
+
+### CommandReceipt
+
+The table omits two props. `stage` is `Submitted`, `Accepted`, `Executing`, `Verified`, or `Delivery unknown`. Provide `onLookup(id)` when the stage is `Delivery unknown`.
+
+<PropsTable source={commandReceiptSource} of="CommandReceipt" />

@@ -1,0 +1,36 @@
+---
+type: Component Reference
+title: Select before operate
+description: Use a switch and a separate confirmation for an action with lasting consequences.
+tags: [design-system, components, actions]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import HoldMergeQueue from "@afakt/ui/SelectBeforeOperate/HoldMergeQueue.example.tsx"
+import holdMergeQueueSource from "@afakt/ui/SelectBeforeOperate/HoldMergeQueue.example.tsx?raw"
+
+Use a switch and a separate confirmation for an action with lasting consequences. Identify the target and explain the consequences.
+
+<Example source={holdMergeQueueSource}>
+  <HoldMergeQueue client:visible />
+</Example>
+
+## When to use
+
+Guard an action that can't be undone with ease.
+
+## Anatomy
+
+Pair an arming switch with a separate confirmation.
+
+## States
+
+Keep the target visible while armed.
+
+Start safe. Arming enables a gray 12 confirmation button with a hazard mark. Show the seconds remaining. The selection expires after 30 seconds by default and returns to Safe automatically. Only confirmation starts the action. Return to safe after confirmation, cancellation, or a change of target. Keep the active alarm badge separate from the control. Include the target in the action name.
+
+## Phone
+
+Separate the two targets to prevent accidental confirmation.

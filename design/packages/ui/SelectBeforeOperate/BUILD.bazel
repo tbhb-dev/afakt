@@ -8,7 +8,9 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "SelectBeforeOperate",
     srcs = [
+        "HoldMergeQueue.example.tsx",
         "SelectBeforeOperate.tsx",
+        "ShortTimeout.example.tsx",
         "index.ts",
     ],
     declaration = True,

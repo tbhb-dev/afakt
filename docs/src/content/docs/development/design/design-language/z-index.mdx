@@ -44,7 +44,7 @@ For an irreversible action, focus the safe choice first. Keep the background ine
 - Keep the focused control, the decision, and its evidence visible. Move a popover or show a confirmation inline if it would obscure them.
 - Keep menus and popovers inside the layer that opened them. A menu inside a dialog can cover dialog content. A page menu can never cover the dialog. Show confirmations for dialog actions inside the dialog. Defer page toasts until it closes.
 - On dismissal, return focus to the trigger if focus was inside the closing layer. If the trigger no longer exists, focus the receipt or the next logical control.
-- Follow [Alarms](/development/design/patterns/alarms/) for escalation. For [priority 1](/development/design/patterns/alarms/) (P1), announce the alarm once and pin it in the sticky strip. An arriving alarm never covers a decision{/* link: components-approval-request "decision" */} or takes focus. Update the priority label and alarm badge{/* link: components-alarm-badge "alarm badge" */} in place. Never raise a card when its priority changes.
+- Follow [Alarms](/development/design/patterns/alarms/) for escalation. For [priority 1](/development/design/patterns/alarms/) (P1), announce the alarm once and pin it in the sticky strip. An arriving alarm never covers a [decision](/development/design/components/actions/approval-request/) or takes focus. Update the priority label and alarm badge{/* link: components-alarm-badge "alarm badge" */} in place. Never raise a card when its priority changes.
 
 ## Distinguish overlapping surfaces
 
