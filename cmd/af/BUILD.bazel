@@ -2,7 +2,8 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("@rules_go//go:def.bzl", "go_binary", "go_cross_binary", "go_library")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
 
 repo_files()
@@ -36,3 +37,32 @@ linked_test(
         "github.com/nats-io/nats.go",
     ],
 )
+
+[
+    go_cross_binary(
+        name = "af_" + arch,
+        platform = "@rules_go//go/toolchain:linux_" + cpu,
+        target = ":af",
+    )
+    for arch, cpu in [
+        ("amd64", "amd64"),
+        ("arm64_v8", "arm64"),
+    ]
+]
+
+[
+    pkg_tar(
+        name = "layer_" + arch,
+        files = {":af_" + arch: "usr/local/bin/af"},
+        mode = "0755",
+        owner = "0.0",
+        visibility = [
+            "//images/base-alpine:__pkg__",
+            "//images/base-ubuntu:__pkg__",
+        ],
+    )
+    for arch in [
+        "amd64",
+        "arm64_v8",
+    ]
+]
