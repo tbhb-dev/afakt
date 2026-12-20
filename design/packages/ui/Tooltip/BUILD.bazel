@@ -8,6 +8,7 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "Tooltip",
     srcs = [
+        "IconTooltip.example.tsx",
         "Tooltip.tsx",
         "index.ts",
     ],
@@ -23,6 +24,7 @@ design_project(
         "//design/packages/tokens",
         "//design/packages/ui:node_modules/radix-ui",
         "//design/packages/ui:node_modules/react",
+        "//design/packages/ui/Button",
     ],
 )
 

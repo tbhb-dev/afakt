@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Right-click, the Menu key or Shift+F10 opens the same actions as the row's menu.
+// Right-click, the Menu key or Shift+F10 opens the row's actions.
 import { ContextMenu as R } from 'radix-ui'
 import { ContextMenu } from './ContextMenu'
 

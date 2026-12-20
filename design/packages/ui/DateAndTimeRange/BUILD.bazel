@@ -9,6 +9,7 @@ design_project(
     name = "DateAndTimeRange",
     srcs = [
         "DateAndTimeRange.tsx",
+        "IncidentWindow.example.tsx",
         "index.ts",
     ],
     declaration = True,

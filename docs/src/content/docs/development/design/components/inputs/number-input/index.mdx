@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Number input
+description: Collect a quantity within known limits.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RetryLimit from "@afakt/ui/NumberInput/RetryLimit.example.tsx"
+import retryLimitSource from "@afakt/ui/NumberInput/RetryLimit.example.tsx?raw"
+
+Collect a quantity within known limits.
+
+<Example source={retryLimitSource}>
+  <RetryLimit client:visible />
+</Example>
+
+## When to use
+
+Let the operator enter an exact timeout.
+
+## Anatomy
+
+Show the lower bound, upper bound and unit in the label before entry.
+
+## States
+
+The browser checks both bounds on submission. Set the step for fractional values.
+
+## Phone
+
+Show the range even when the numeric keyboard opens.

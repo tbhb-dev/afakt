@@ -1,0 +1,31 @@
+---
+type: Component Reference
+title: Tooltip and term help
+description: Import Tooltip and term help from @afakt/ui.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import QueueAgeTerm from "@afakt/ui/TermHelp/QueueAgeTerm.example.tsx"
+import queueAgeTermSource from "@afakt/ui/TermHelp/QueueAgeTerm.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import tooltipSource from "@afakt/ui/Tooltip/Tooltip.tsx?raw"
+import termHelpSource from "@afakt/ui/TermHelp/TermHelp.tsx?raw"
+
+## Term help
+
+<Example source={queueAgeTermSource}>
+  <QueueAgeTerm client:only="react" />
+</Example>
+
+## Props
+
+### Tooltip
+
+<PropsTable source={tooltipSource} of="Tooltip" />
+
+### TermHelp
+
+<PropsTable source={termHelpSource} of="TermHelp" />

@@ -63,22 +63,48 @@ js_test(
     entry_point = "links.test.mjs",
 )
 
+PAGES = glob(
+    [
+        "src/content/docs/**/*.md",
+        "src/content/docs/**/*.mdx",
+    ],
+    allow_empty = True,
+) + [
+    "//docs/src/content/docs/development/architecture:pages",
+    "//docs/src/content/docs/development/design:pages",
+    "//docs/src/content/docs/development/standards:pages",
+]
+
+genrule(
+    name = "shared_cue_schema",
+    srcs = ["@afakt_rules//docs/schemas:docs.cue"],
+    outs = ["cue/shared.cue"],
+    cmd = "cp $< $@",
+)
+
+js_test(
+    name = "cue_test",
+    size = "medium",
+    data = PAGES + glob(["cue/*.cue"]) + [
+        ":node_modules/mdast-util-to-string",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-mdx",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/yaml",
+        ":shared_cue_schema",
+        "@afakt_rules//pins:cue",
+    ],
+    entry_point = "cue.test.ts",
+    env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
+)
+
 js_test(
     name = "sidebar_test",
-    # Pages outside the subpackages that own them are in this package, so glob them too.
-    data = glob(
-        [
-            "src/content/docs/**/*.md",
-            "src/content/docs/**/*.mdx",
-        ],
-        allow_empty = True,
-    ) + [
+    data = PAGES + [
         "src/design-tabs.ts",
         ":node_modules/@astrojs/starlight",
         ":node_modules/yaml",
-        "//docs/src/content/docs/development/architecture:pages",
-        "//docs/src/content/docs/development/design:pages",
-        "//docs/src/content/docs/development/standards:pages",
     ],
     entry_point = "sidebar.test.mjs",
 )
@@ -182,4 +208,17 @@ js_test(
         ":schema",
     ],
     entry_point = "status.test.mjs",
+)
+
+js_test(
+    name = "markdown_test",
+    data = [
+        "src/markdown-components.mjs",
+        ":dist",
+        ":node_modules/@afakt/starlight-as-markdown",
+        ":node_modules/@afakt/tokens",
+        ":node_modules/@afakt/ui",
+        ":node_modules/react-docgen",
+    ],
+    entry_point = "markdown.test.mjs",
 )

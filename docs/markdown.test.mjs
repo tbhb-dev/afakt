@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import assert from "node:assert/strict"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { convert } from "@afakt/starlight-as-markdown"
+import { copyMarkdown, markdownURL } from "@afakt/starlight-as-markdown/client"
+import registry from "./src/markdown-components.mjs"
+
+const root = "docs/dist/"
+const read = file => readFileSync(root + file, "utf8")
+const page = path => read("development/" + path + "/index.md")
+for (const file of readdirSync(root, { recursive: true })) {
+  if (!file.endsWith("/index.html")) continue
+  const md = file.replace(/html$/, "md")
+  assert.ok(read(file).includes('rel="alternate" type="text/markdown" href="/' + md + '"'), file)
+  assert.match(read(md), /^---\ntitle: [\s\S]+?\ndescription: [\s\S]+?\n---\n/, md)
+  assert.doesNotMatch(read(md), /^import .*\.astro"|^import .*\?raw"/m, md)
+}
+
+assert.match(page("architecture"), /https:\/\/[^/]+\/development\/architecture\/02-constraints\//)
+const asset = page("architecture/03-context-and-scope").match(/!\[System context\]\((https:\/\/[^)]+)\)/)
+assert.ok(asset && existsSync(root + new URL(asset[1]).pathname))
+assert.match(page("architecture/07-deployment-view"), /```d2\n# SPDX-[\s\S]+direction: right[\s\S]+\n```/)
+const button = page("design/components/actions/button/code")
+assert.match(button, /```tsx[\s\S]*function ButtonPrimary/)
+assert.match(button, /\| `primary` +\| `boolean`/)
+assert.match(page("design/design-language/color"), /\| `color.fg.default` +\| `#\w{6}`/)
+const times = page("design/content-engineering/numbers-dates-and-times")
+assert.ok(times.includes("UTC−04:00"))
+assert.ok(times.includes("**Do**\n\n1 deployment"))
+
+const options = {
+  title: "Fixture", description: "Check every component.", registry, isMdx: true,
+  resolve: url => new URL(url, "https://example.org/docs/").href,
+  image: () => "/assets/photo.png", diagram: () => "a -> b",
+}
+assert.throws(() => convert("<Example><Missing /></Example>", options), /Unregistered MDX component: Missing/)
+
+const result = convert(`import primary from "@afakt/ui/Button/ButtonPrimary.example.tsx?raw"
+import ButtonPrimary from "@afakt/ui/Button/ButtonPrimary.example.tsx"
+import source from "@afakt/ui/Button/Button.tsx?raw"
+
+<Aside type="tip" title="Start here">
+  Read this.
+</Aside>
+
+:::caution[Warning]
+Keep this.
+:::
+
+<Tabs>
+  <TabItem label="First">
+    <Steps>
+      1. Install
+      2. Run
+    </Steps>
+  </TabItem>
+</Tabs>
+
+<CardGrid>
+  <Card title="Guide">
+    Read on.
+  </Card>
+  <LinkCard title="Next" href="next" description="Learn more" />
+</CardGrid>
+
+<DoDont rule="Choose">
+  <Fragment slot="do"><Button>Save</Button></Fragment>
+  <RetryLimitField slot="dont" guided={false} />
+</DoDont>
+
+<TermHelp term="Run" definition="One attempt" />
+
+<AlarmBadge priority={1} count="1 alarm" cause="Full" />
+
+<IconButtonName label="Retry" />
+
+<a href="/home">Home</a>
+
+<img src="./photo.png" alt="Photo" />
+
+![Graph](./graph.d2)
+
+\`\`\`d2
+c -> d
+\`\`\`
+
+<Example source={primary}>
+  <ButtonPrimary />
+</Example>
+
+<PropsTable source={source} of="Button" />
+
+<TokenTable prefix="space" />
+`, options)
+
+for (const expected of [
+  "> **Start here**", "> Read this.", "> Warning", "> Keep this.", "**First**", "1. Install", "2. Run",
+  "**Guide**", "Read on.", "[Next](https://example.org/docs/next) — Learn more",
+  "**Choose**", "**Do**", "**Save**", "**Don’t**", "guided={false}", "Run — One attempt",
+  "P1 · 1 alarm · Full", "Retry", "[Home](https://example.org/home)", "![Photo](https://example.org/assets/photo.png)",
+  "```d2\na -> b", "```d2\nc -> d", "function ButtonPrimary", "`primary`", "`space.",
+]) assert.ok(result.includes(expected), expected + "\n" + result.slice(0, 900))
+assert.doesNotMatch(result, /\?raw|<Example|<Aside|<Card/)
+
+const href = "https://example.org/docs/index.md"
+globalThis.document = { querySelector: () => ({ href }) }
+globalThis.fetch = async url => {
+  assert.equal(url, href)
+  return new Response(result)
+}
+let copied
+navigator.clipboard = { writeText: value => { copied = value } }
+assert.equal(markdownURL(), href)
+await copyMarkdown()
+assert.equal(copied, result)

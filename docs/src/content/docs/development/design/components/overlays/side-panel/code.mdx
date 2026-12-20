@@ -1,0 +1,19 @@
+---
+type: Component Reference
+title: Side panel
+description: Import Side panel from @afakt/ui.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import sidePanelSource from "@afakt/ui/SidePanel/SidePanel.tsx?raw"
+
+## Props
+
+### SidePanel
+
+<PropsTable source={sidePanelSource} of="SidePanel" />
+
+The table is empty, because SidePanel takes one of two prop sets. Pass `children` to show fixed content. Pass `records`, a list of issues with `title`, `id`, `phase`, and `readiness`, so readers can select a record and close its detail. With `records`, `pending` shows loading, `unavailable` shows that detail can't load, and `readOnly` hides actions.

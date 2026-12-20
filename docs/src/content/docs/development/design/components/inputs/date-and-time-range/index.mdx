@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Date and time range
+description: Choose the interval shown on a chart.
+tags: [design-system, components, inputs]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import IncidentWindow from "@afakt/ui/DateAndTimeRange/IncidentWindow.example.tsx"
+import incidentWindowSource from "@afakt/ui/DateAndTimeRange/IncidentWindow.example.tsx?raw"
+
+Choose the interval shown on a chart.
+
+<Example source={incidentWindowSource}>
+  <IncidentWindow client:visible />
+</Example>
+
+## When to use
+
+Compare checks over part of a shift.
+
+## Anatomy
+
+Group Start and End under a legend that specifies local time.
+
+## States
+
+Enter both endpoints. The browser rejects an end time earlier than the start.
+
+## Phone
+
+Stack the endpoints in chronological order.

@@ -10,6 +10,7 @@ design_project(
     srcs = [
         "Label.tsx",
         "RetryLimitField.example.tsx",
+        "TimeoutLabel.example.tsx",
         "index.ts",
     ],
     assets = ["Label.css"],
