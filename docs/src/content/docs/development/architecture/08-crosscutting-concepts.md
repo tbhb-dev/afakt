@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    at: "2026-12-20T17:00:41Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -56,7 +56,7 @@ Every writer that could keep running after its authority ends has a number that 
 | Writer epoch | Which attached client may send writer actions. |
 | Workload lease generation | Guest writes from a launch that has ended. |
 | Workspace disk generation | Park and resume against stale disks. |
-| Link generation | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |
+| Link generation | An older copy of a worker link or supervisor link. Compare-and-set in the link registry (proposed). |
 
 Transcript appends also include the stream's expected last sequence and a message ID made from the session, the owner epoch and a counter, so a retried append can't duplicate or reorder.
 

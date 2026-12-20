@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T16:30:27Z"
+    at: "2026-12-20T17:00:41Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -55,5 +55,5 @@ Besides local development, afakt runs in two shared environments, `dqt` and `prd
 ## Releases and updates
 
 - **Releases.** Every push to `main` produces a signed development release with a signed tag. It contains every afakt binary, the web UI, and the container images. Each artifact gets a keyless cosign signature, and macOS binaries get Developer ID signing and notarization. Guest images come as signed sets, and a worker verifies each set before it boots them.
-- **Updates.** The server updates itself from a release channel, or to a version an operator names. It advertises a desired version, and workers update themselves to it. The server accepts workers at its own version and the one before. A pin file keeps a host on one version, and rolling back means pinning the previous release.
+- **Updates.** A server host pulls the newest release on a timer, or through `afakt self-update`, unless its pin file specifies a version. Rolling back means pinning the previous release. Workers follow the server's desired version, and the server downloads their release. It accepts workers at its own version and the one before. Who sets the desired version is open.
 - **Handover.** On macOS and Linux, a process upgrades in place by handing its listening sockets to its successor. On Windows, the listeners close and reopen, and clients retry. See [the upgrade scenario](06-runtime-view.md#upgrade).

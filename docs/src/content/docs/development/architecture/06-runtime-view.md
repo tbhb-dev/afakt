@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T16:30:27Z"
+    at: "2026-12-20T17:00:41Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -22,7 +22,7 @@ type: Architecture Overview
 ![A caller's launch request goes through the API server to the agent dispatcher and agent launcher workflows, whose activities on a worker prepare the workspace, claim a warm guest and run the harness](./launch.d2)
 
 1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store, commits the request and its outbox row in one transaction and starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
-2. The agent dispatcher checks the work key, the caller's name for the work that allows one live launch per project, and that the account isn't blocked. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
+2. The agent dispatcher checks the work key, the caller's name for the work, and that the account isn't blocked. A project allows one live launch per work key. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
 3. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
 4. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. The design proposes fetching forward through the forge broker when the image is older.
 5. `RunHarness` starts the harness in the workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
@@ -36,10 +36,10 @@ A launch's state changes commit in one transaction with an agent launch event an
 ![A harness's model request is captured in the guest, carried over the hop to the door in afakt-workload, sent on the supervisor link to the LLM gateway, which binds, records, checks and forwards it with the real credential](./model-request.d2)
 
 1. The harness's base URL points at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
-2. In `afakt-workload`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority of its own whose key never leaves `afakt-workload`, checks that the authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
-3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream. Step 5 completes the record.
-4. It matches the exact target against the route table for the account's secret type, reads the body to its end and checks the account's state, the spend caps and the launch's model.
-5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes. A match before the response headers returns `502 credential-echo`, and a match after them resets the stream. Either way, the harness never gets the value. It bills the usage when the response ends.
+2. In `afakt-workload`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority of its own whose key never leaves `afakt-workload`. The door then checks that the `CONNECT` authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
+3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
+4. The gateway matches the exact target against the route table for the account's secret type, reads the body to its end and checks the account's state, the spend caps and the launch's model.
+5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes. A match before the response headers returns `502 credential-echo`, and a match after them resets the stream. Either way, the harness never gets the value. It bills the usage and completes the record when the response ends.
 
 Ending the launch cuts every stream within a second of the commit, and later requests get `403 launch-not-running`.
 
