@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    at: "2026-12-20T16:14:34Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -28,7 +28,7 @@ The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people
 | Operator | Signs in model accounts and starts agent work. Steers it, and attaches to sessions. Answers tool approvals and alarms. Can see and stop everything. |
 | Caller | A person, an agent, or an automation. Sends agent launch requests and reads results, drafts, and transcripts. |
 | Model providers | Receive the model requests the LLM gateway forwards for the harnesses, and answer the usage reports afakt reconciles spend against. afakt never starts provider traffic of its own beyond those reports. |
-| Forge | Hosts the repositories. Sends push webhooks and serves fetches, without write access, through the forge broker. It also receives the signed commit afakt makes after a run. |
+| Forge | Hosts the repositories. Sends push webhooks and serves fetches, without write access, through the forge broker. It also receives a run's signed commit, from the proposed Committer. |
 | Model Context Protocol (MCP) upstreams | Remote MCP servers. The MCP gateway calls their tools for agents, with credentials the guest never sees. |
 | Image registry | Serves afakt's releases and its signed guest images and workload images. |
 | Telemetry stack | Receives afakt's OpenTelemetry data in hosted mode. Embedded mode keeps telemetry in afakt's own store. |
