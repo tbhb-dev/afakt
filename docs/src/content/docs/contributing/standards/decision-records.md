@@ -56,7 +56,7 @@ The title states the decision. Use these sections in order:
 
 ### Checks
 
-`decision_records_test` checks the filename pattern, unique numbers, and replacement references. It scans only the directory's immediate children and rejects subdirectories and non-Markdown files. It exempts `index.md`, `AGENTS.md`, and `CLAUDE.md` from the record checks. A missing directory passes.
+`decision_records_test` checks the filename pattern, unique numbers, and replacement references. It scans only the directory's immediate children and rejects subdirectories and non-Markdown files. It exempts `index.md` and `AGENTS.md` from the record checks. A missing directory passes.
 
 For each file with a valid record name, `superseded_by`, when present, references an existing record number in the same directory. The check compares the integer to the four-digit filename number as an integer. A record can't name itself. These failures read `<path>: superseded_by <N> names no record` and `<path>: superseded_by names itself`.
 
