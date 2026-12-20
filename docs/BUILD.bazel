@@ -29,9 +29,9 @@ SITE = glob(["src/**"]) + [
     "public/favicon.svg",
     "tsconfig.json",
     ":schema",
-    "//docs/src/content/docs/contributing/architecture:pages",
-    "//docs/src/content/docs/contributing/standards:pages",
-    "//docs/src/content/docs/contributing/design:pages",
+    "//docs/src/content/docs/development/architecture:pages",
+    "//docs/src/content/docs/development/standards:pages",
+    "//docs/src/content/docs/development/design:pages",
 ]
 
 astro_build(
@@ -76,9 +76,9 @@ js_test(
         "src/design-tabs.ts",
         ":node_modules/@astrojs/starlight",
         ":node_modules/yaml",
-        "//docs/src/content/docs/contributing/architecture:pages",
-        "//docs/src/content/docs/contributing/design:pages",
-        "//docs/src/content/docs/contributing/standards:pages",
+        "//docs/src/content/docs/development/architecture:pages",
+        "//docs/src/content/docs/development/design:pages",
+        "//docs/src/content/docs/development/standards:pages",
     ],
     entry_point = "sidebar.test.mjs",
 )

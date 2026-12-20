@@ -14,9 +14,9 @@ rules/**/*.d2.sha256 linguist-generated
 rules/**/structurizr-*.svg -text linguist-generated
 rules/**/structurizr-*.png binary linguist-generated
 rules/**/workspace.json -text linguist-generated
-docs/src/content/docs/contributing/architecture/diagrams/*.svg -text linguist-generated
-docs/src/content/docs/contributing/architecture/diagrams/*.png binary linguist-generated
-docs/src/content/docs/contributing/architecture/workspace.json -text linguist-generated
+docs/src/content/docs/development/architecture/diagrams/*.svg -text linguist-generated
+docs/src/content/docs/development/architecture/diagrams/*.png binary linguist-generated
+docs/src/content/docs/development/architecture/workspace.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 vendor/** -text linguist-vendored

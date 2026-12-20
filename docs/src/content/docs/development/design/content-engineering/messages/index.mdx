@@ -1,0 +1,28 @@
+---
+type: Index
+title: Choosing a message
+sidebar:
+  label: Overview
+description: Choose the message from the evidence.
+tags: [design-system, content-engineering]
+status: draft
+---
+
+Choose the message from the evidence. Assign attention independently of workflow state. Follow [Alarms](/development/design/patterns/alarms/) for priority, delivery and recovery.
+
+| Situation | Attention or severity | Write |
+| --- | --- | --- |
+| Work starts, continues, or ends | Routine for a recorded update | [Progress and status](/development/design/content-engineering/messages/progress-and-status/) |
+| Automatic recovery continues | Watch | [Progress and the next check](/development/design/content-engineering/messages/progress-and-status/) |
+| An operator must choose | Decision | [Confirmation](/development/design/content-engineering/messages/success-and-confirmation/) |
+| A check proves success | Routine | [Result and receipt](/development/design/content-engineering/messages/success-and-confirmation/) |
+| A complete read finds nothing | Routine | [Empty state](/development/design/content-engineering/messages/empty-states/) |
+| A read fails or a write lacks confirmation | Unknown where evidence is missing | [Error and recovery](/development/design/content-engineering/messages/errors/) |
+| Harm requires action now, before a deadline, or at review | P1 High, P2 Medium, or P3 Low | [Alarm](/development/design/content-engineering/messages/alarms/) |
+| An update needs delivery outside the view | Keep the item’s actual priority | [Notification](/development/design/content-engineering/messages/notifications-and-toasts/) |
+
+## Rules for every message
+
+Lead with the outcome or risk. Identify the subject and scope. Give the next action when one exists. Keep the same [terms](/development/design/content-engineering/vocabulary/), facts, and action across devices. Adjust length and disclosure for the device. Preserve coverage and deadlines on small screens.
+
+Report only what the evidence supports. Read current state before describing it. Date historical events and preserve their original subject and outcome. Follow the [speech rules](/development/design/content-engineering/writing-for-accessibility/) for results and interruptions.
