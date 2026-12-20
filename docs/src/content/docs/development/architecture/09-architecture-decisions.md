@@ -12,7 +12,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    at: "2026-12-20T16:47:31Z"
 ---
 
 # 9. Architecture decisions
@@ -31,7 +31,7 @@ afakt records each decision as its own file, as the [decision records standard](
 
 - A guest has no network device. Everything it sends leaves over the hop to its own supervisor.
 - Each workload's supervisor runs its own egress proxy and mediator, behind a fixed floor that no policy can lift.
-- No credential enters a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold them and bind each request to its running launch.
+- No credential enters a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold model and tool credentials and bind each request to its running launch, and the forge token stays in the forge broker.
 - Interactive sessions use each harness's Agent Client Protocol (ACP) adapter. The server's session owner is the one process that runs the ACP client.
 
 ## Records and interfaces
@@ -41,7 +41,7 @@ afakt records each decision as its own file, as the [decision records standard](
 - The JetStream key-value store holds the link registry.
 - Every API operation specifies the audit entry it writes.
 - State machine columns use the names `state`, `from_state`, and `to_state`.
-- Errors include a W3C trace ID instead of a request ID.
+- Errors include a W3C trace ID, and that ID is the request ID the web UI shows.
 
 ## Changes and releases
 
