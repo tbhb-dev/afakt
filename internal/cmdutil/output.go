@@ -57,7 +57,7 @@ func (opts *OutputFlags) Mode(env map[string]string, stdoutTTY bool) (OutputMode
 func (opts *OutputFlags) resolveFormat(output string, agent, stdoutTTY bool) (string, error) {
 	explicit := opts.root.PersistentFlags().Changed("format")
 	if opts.conflict(explicit) {
-		return "", &FlagError{Err: errConflict}
+		return "", &FlagError{Err: errConflict, hint: opts.root.CommandPath() + " --help"}
 	}
 
 	switch {
@@ -89,6 +89,9 @@ func validateFormat(source, format string) (string, error) {
 	case ModeHuman, ModePlain, ModeJSON:
 		return format, nil
 	default:
-		return "", &FlagError{Err: fmt.Errorf("%s: %w", source, errFormat)}
+		err := new(FlagError)
+		err.Err = fmt.Errorf("%s: %w", source, errFormat)
+
+		return "", err
 	}
 }
