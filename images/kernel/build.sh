@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 set -euo pipefail
+# Keep command stderr on Bazel's error stream and identify even silent failures.
+trap 'printf "%s:%s: %s failed (exit %s)\n" "$0" "$LINENO" "$BASH_COMMAND" "$?" >&2' ERR
 
 # Linux with pahole, OpenSSL >= 3.5, kmod, GNU cpio and the usual Kbuild dependencies.
 out=$PWD/${1:?output directory}
