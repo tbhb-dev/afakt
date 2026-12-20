@@ -30,6 +30,8 @@ type Config struct {
 	PostgresPasswordFile, NATSCredsFile string
 }
 
+var _ error = (*fs.PathError)(nil)
+
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 var errArguments = errors.New("unexpected positional arguments")
@@ -213,9 +215,11 @@ func (c *Config) addressSettings() []addressSetting {
 	}
 }
 
+const configEnv = "AFAKT_CONFIG"
+
 func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
-	if path, _ := lookup("AFAKT_CONFIG"); path != "" {
-		return c.read(path, true, false)
+	if path, _ := lookup(configEnv); path != "" {
+		return c.read(path, configEnv, false)
 	}
 
 	if !skip {
@@ -233,14 +237,19 @@ func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 	return c.repository(root)
 }
 
-func (c *Config) read(path string, required, committed bool) error {
+func (c *Config) read(path, source string, committed bool) error {
 	data, err := os.ReadFile(path) // #nosec G304 -- Config paths are selected by the operator.
-	if !required && errors.Is(err, fs.ErrNotExist) {
+	if source != configEnv && errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 
 	if err != nil {
-		return fmt.Errorf("read config: %w", err)
+		// The path may contain credentials. Keep only the OS reason.
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+			err = pathErr.Err
+		}
+
+		return fmt.Errorf("could not read config file (%s): %w", source, err)
 	}
 
 	var file struct {
@@ -285,7 +294,7 @@ func (c *Config) host(lookup func(string) (string, bool)) error {
 		}
 	}
 
-	err := c.read(filepath.Join(system, "afakt", "config.toml"), false, false)
+	err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
 	if err != nil {
 		return err
 	}
@@ -297,7 +306,7 @@ func (c *Config) host(lookup func(string) (string, bool)) error {
 	}
 
 	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), false, false)
+		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
 		if err != nil {
 			return err
 		}

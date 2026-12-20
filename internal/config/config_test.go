@@ -75,6 +75,25 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestConfigReadErrorOmitsPath(t *testing.T) {
+	t.Parallel()
+
+	lookup := func(key string) (string, bool) {
+		return "postgres://u:SECRET@db", key == configEnv
+	}
+
+	_, err := config.Load(nil, lookup, 8080, io.Discard)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected missing config file, got %v", err)
+	}
+
+	message := err.Error()
+	if strings.Contains(message, "SECRET") || !strings.Contains(message, "could not read config file") ||
+		!strings.Contains(message, configEnv) {
+		t.Errorf("unexpected config read error: %s", message)
+	}
+}
+
 func checkLoadFlags(
 	t *testing.T,
 	args []string,
