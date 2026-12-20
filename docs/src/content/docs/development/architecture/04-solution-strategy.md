@@ -21,11 +21,11 @@ type: Architecture Overview
 
 | Goal | Approach |
 | --- | --- |
-| Isolate | Each workload gets its own Linux microVM, with no network device. Its only path out is the hop to its own `afakt-workload` process, which applies a fixed egress floor and Cedar policy to every connection. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
+| Isolate | Each workload gets its own Linux microVM, with no network device. Its one path out is the hop to its own `afakt-workload` process, which applies a fixed egress floor and Cedar policy to every connection. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
 | Own once | Workflows own each launch from request to cleanup. Every handover of authority raises a fencing token. Sessions use owner epochs and clients use writer epochs. Workloads and workspaces use generations. The store and the peers refuse stale holders. |
 | Record | Every store write appends an outbox row in the same transaction. The gateways write a request or call record before anything goes upstream. Records, spans, logs, and errors share one W3C trace ID. |
 | End | A launch's end commits first, and then afakt cuts its model access, tool calls, and streams. Quarantine severs a misbehaving workload's connections and revokes its authority. |
-| Keep serving and tell | Workload supervisors keep running through worker restarts, and a new process adopts their guests. Upgrades hand over listening sockets without refusing connections. Faults get an automatic response first. Only conditions that need a responder raise alarms, which go to an agent responder before the operator. |
+| Keep serving and tell | Workload supervisors keep running through worker restarts, and a new process adopts their guests. Upgrades hand over listening sockets without refusing connections. Faults get an automatic response first. A condition raises an alarm when it needs a responder. Alarms go to an agent responder before the operator, and other conditions stay alerts. |
 
 ## Structure
 

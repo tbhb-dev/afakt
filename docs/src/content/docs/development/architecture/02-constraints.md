@@ -22,11 +22,11 @@ type: Architecture Overview
 | Constraint | Background |
 | --- | --- |
 | Go | Every afakt process is Go, in the one module `go.tbhb.dev/afakt`. Every binary builds with cgo off except `afakt-workload` on macOS, which links Virtualization.framework. |
-| Linux guests on three hosts | Workload guests always run Linux. The VM providers are vz on macOS arm64 and the Host Compute Service on Windows amd64. The Linux amd64 provider is open, with Firecracker recommended. afakt provides a guest kernel only for targets its CI can boot. |
+| Linux guests on three hosts | Workload guests always run Linux. The VM providers are vz on macOS arm64 and the Host Compute Service on Windows amd64. The Linux amd64 provider is open, with Firecracker recommended. afakt provides a guest kernel for the targets its CI can boot, and no others. |
 | No network device in a guest | A guest has no Network Interface Card (NIC). Every byte leaves over the hop to its own workload supervisor. |
 | Stock Go HTTP on the links | The hop and the link to the supervisor use plain HTTP/2 streams from Go's standard library: no WebSocket and no extended CONNECT. Browsers and the command-line tool keep WebSockets to the server. |
-| Temporal for all automation | Each stage is a Temporal workflow. Automation runs only inside a workflow, and progress state stays in the workflow. |
-| Database dialects | PostgreSQL in hosted mode and SQLite in embedded mode share one schema. Migrations are forward-only. |
+| Temporal for all automation | Each stage is a Temporal workflow. Automation runs inside a workflow and nowhere else, and progress state stays in the workflow. |
+| Database dialects | PostgreSQL in hosted mode and SQLite in embedded mode share one schema. Migrations move forward and never roll back. |
 | No Affero General Public License (AGPL) code linked | afakt compiles in no AGPL code, so it embeds none of the Grafana stores. |
 | Bazel builds and tests everything | Every check, from Go tests to lint to these pages, is a Bazel test target. See the [Bazel standard](../standards/bazel.md). |
 | Layered packages | `domain`, `app`, `adapter`, `workflow` and `bootstrap` keep their dependency direction, which CI checks. See the [Go layout standard](../standards/go/layout.md). |
@@ -36,9 +36,9 @@ type: Architecture Overview
 | Constraint | Background |
 | --- | --- |
 | Public repository | The code and these pages are public under Apache-2.0. They leave out private hosts, accounts, and credentials. |
-| Subscriptions first | Model access starts from subscription sign-ins, captured from each provider's own command-line tool. Provider API keys are a second source, billed per token, used only with the operator's approval. |
+| Subscriptions first | Model access starts from subscription sign-ins, captured from each provider's own command-line tool. Provider API keys are a second source, billed per token, which need the operator's approval. |
 | No forge actions inside a run | Agents never receive a forge credential. Commits, pushes and pull requests come from afakt's own components after the run. |
-| Every change reviewed | A change merges only after an independent review and green CI. |
+| Every change reviewed | A change merges after an independent review and green CI, never before. |
 | Every push to main is a release | Each push produces a signed development release. |
 
 ## Conventions
