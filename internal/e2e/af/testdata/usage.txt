@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+! af unknown
+! stdout .
+stderr '^error: usage: unknown command "unknown" for "af"$'
+
+! af version --json extra
+! stdout .
+stderr '"hint":"af version --help"'
+
+! af version --json --bad
+! stdout .
+stderr '"hint":"af version --help"'
