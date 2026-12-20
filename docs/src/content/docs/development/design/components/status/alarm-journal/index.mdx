@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Alarm journal
+description: Trace alarm transitions in time order.
+tags: [design-system, components, status]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import MergeQueueRecovery from "@afakt/ui/AlarmJournal/MergeQueueRecovery.example.tsx"
+import mergeQueueRecoverySource from "@afakt/ui/AlarmJournal/MergeQueueRecovery.example.tsx?raw"
+
+Trace alarm transitions in time order.
+
+<Example source={mergeQueueRecoverySource}>
+  <MergeQueueRecovery client:visible />
+</Example>
+
+## When to use
+
+Investigate the response to a condition.
+
+## Anatomy
+
+Each event links its actor, tag, priority, transition, and time to a stable fragment. The reason follows.
+
+## States
+
+Supply a unique event ID and International Organization for Standardization (ISO) timestamp. Newest entries appear first. Equal times keep input order.
+
+## Phone
+
+Let the reason wrap below the event link.

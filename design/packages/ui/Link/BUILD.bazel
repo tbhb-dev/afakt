@@ -9,6 +9,7 @@ design_project(
     name = "Link",
     srcs = [
         "Link.tsx",
+        "LinkToAttempt.example.tsx",
         "index.ts",
     ],
     assets = ["Link.css"],

@@ -9,6 +9,7 @@ design_project(
     name = "Progress",
     srcs = [
         "Progress.tsx",
+        "UploadProgress.example.tsx",
         "index.ts",
     ],
     assets = ["Progress.css"],
