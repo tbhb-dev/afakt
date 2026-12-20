@@ -23,6 +23,8 @@ var errFlag = errors.New("bad flag")
 func TestExit(t *testing.T) {
 	t.Parallel()
 
+	mode := cmdutil.OutputMode{Format: cmdutil.ModePlain, Agent: false}
+
 	for _, testCase := range []struct {
 		err      error
 		exitCode int
@@ -44,7 +46,7 @@ func TestExit(t *testing.T) {
 	} {
 		var stderr strings.Builder
 
-		got := cmdutil.Exit(testCase.err, &stderr, cmdutil.OutputMode{Format: cmdutil.ModePlain, Agent: false})
+		got := cmdutil.Exit(testCase.err, &stderr, mode)
 		if got != testCase.exitCode || stderr.String() != testCase.line {
 			t.Errorf("Exit(%+v) returned %d, %q", testCase, got, stderr.String())
 		}
@@ -155,6 +157,7 @@ func TestExitJSON(t *testing.T) {
 	t.Parallel()
 
 	var stderr strings.Builder
+
 	mode := cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false}
 	status := cmdutil.Exit(errs.ErrTargetChanged, &stderr, mode)
 
