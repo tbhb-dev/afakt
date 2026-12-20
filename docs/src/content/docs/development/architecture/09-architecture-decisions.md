@@ -1,29 +1,50 @@
 ---
-description: Where afakt's architecture decisions are recorded.
+description: Where afakt's architecture decisions are recorded, and the decisions the destination design rests on.
 status: draft
-updated: "2026-12-18"
+updated: "2026-12-20"
 tags: [afakt, architecture]
 title: Architecture decisions
 type: Architecture Overview
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:18b0c27e4852f616
-    at: "2026-12-18T00:53:45Z"
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    effort: medium
+    surface: cli
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-20T06:17:29Z"
 ---
 
 # 9. Architecture decisions
 
-afakt records its decisions in `docs/src/content/docs/decisions/`, one file per decision, as the [decision records standard](../standards/decision-records.md) describes.
+afakt records each decision as its own file, as the [decision records standard](../standards/decision-records.md) describes. The decisions below don't have records yet. Each decision gets a record later, and this page then links it.
 
-These decisions guide the [solution strategy](04-solution-strategy.md).
+## Execution
 
-- Temporal workflows run every stage, with no stand-in loops.
-- Every agent run is in a microVM.
-- One `afakt` binary serves every role.
-- The public API is REST and JSON under `/api/v1`, written as OpenAPI first.
-- The store's outbox is the event record, and NATS only fans out.
-- Agent runs make no commits. Their output comes back as drafts.
+- Temporal workflows run every stage from the start, with no stand-in loops.
+- Each agent launch runs in a microVM: vz on macOS and Host Compute Service (HCS) on Windows. The Linux VM provider is open.
+- A workload supervisor, `afakt-workload`, runs each workload in its own process. The VM keeps running when a worker restarts.
+- s6 is the guest's `PID 1`.
+- A workspace parks once its workload has been idle for the park delay. Parking ends the workload, and resuming the workspace makes a new one.
+
+## Network and credentials
+
+- A guest has no network device. Everything it sends leaves over the hop to its own supervisor.
+- Each workload's supervisor runs its own egress proxy and mediator, behind a fixed floor that no policy can lift.
+- No credential enters a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold them and bind each request to its running launch.
+- Interactive sessions use each harness's Agent Client Protocol (ACP) adapter. The server's session owner is the one process that runs the ACP client.
+
+## Records and interfaces
+
+- The public API is REST and JSON under `/api/v1`, written OpenAPI first.
+- The database's outbox is the event record, and NATS fans events out without keeping them as the record.
+- The JetStream key-value store holds the link registry.
+- Every API operation specifies the audit entry it writes.
+- State machine columns use the names `state`, `from_state`, and `to_state`.
+- Errors include a W3C trace ID instead of a request ID.
+
+## Changes and releases
+
+- A guest doesn't push. Agents may make checkpoint commits in the workspace, and afakt makes the one signed commit outside the guest.
+- One `afakt` binary serves every server, worker, and client role. `afakt-workload` is its own binary, which runs the VMs and the egress proxy.
+- afakt builds its own guest kernel.
