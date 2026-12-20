@@ -1,4 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-AgentDispatcher -> AgentLauncher: queued request
+shape: sequence_diagram
+
+caller: Caller
+api: API server
+dispatcher: Agent dispatcher
+launcher: Agent launcher
+worker: Worker activities
+supervisor: afakt-workload
+guest: Workload guest
+
+caller -> api: POST /api/v1/agent-launch-requests
+api -> dispatcher: record the request, start the workflow
+dispatcher -> dispatcher: check work key and account, queue, wait for a slot
+dispatcher -> launcher: start on the chosen worker's task queue
+launcher -> worker: PrepareWorkspace
+launcher -> worker: ProvisionWorkload
+worker -> supervisor: claim a warm guest, attach disks
+supervisor -> guest: workspace.hydrate
+launcher -> worker: RunHarness
+worker -> supervisor: start the harness
+supervisor -> guest: run in the workload container
+guest -> supervisor: model and tool requests over the hop
+launcher -> worker: Collect, then Cleanup
+caller -> api: read the result
