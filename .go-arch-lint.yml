@@ -10,7 +10,6 @@ allow:
 
 components:
   cmdutil: {in: internal/cmdutil}
-  cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
@@ -89,8 +88,7 @@ vendors:
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
-  cmdutil: {mayDependOn: [cmdutil, config, s_output, s_errs], canUse: [cobra]}
-  cmdutiltest: {mayDependOn: [s_output]}
+  cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}

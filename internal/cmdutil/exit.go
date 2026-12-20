@@ -6,10 +6,13 @@ package cmdutil
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
@@ -19,6 +22,11 @@ type FlagError struct{ Err error }
 
 func (e *FlagError) Error() string { return e.Err.Error() }
 func (e *FlagError) Unwrap() error { return e.Err }
+
+// FlagErrorFunc adapts Cobra flag parsing failures for SetFlagErrorFunc.
+func FlagErrorFunc(_ *cobra.Command, err error) error {
+	return &FlagError{Err: err}
+}
 
 // SilentError marks a failure that the command has already reported.
 type SilentError struct{ Err error }
@@ -42,15 +50,23 @@ type ExitError struct{ ExitCode int }
 func (e *ExitError) Error() string { return fmt.Sprintf("child exited with status %d", e.ExitCode) }
 
 // Exit returns the process status and reports each unsilenced failure once.
-func Exit(err error, stderr io.Writer) int {
+func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	if err == nil {
 		return 0
 	}
 
 	exitCode, code := classify(err)
-	if _, silent := errors.AsType[*SilentError](err); !silent {
+	if _, silent := errors.AsType[*SilentError](err); exitCode != 0 && !silent {
 		message := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(err.Error())
-		_, _ = fmt.Fprintf(stderr, "error: %s: %s\n", code, message)
+		if mode.Format == ModeJSON {
+			_ = json.NewEncoder(stderr).Encode(map[string]string{
+				"schema_version": "v1",
+				"code":           code,
+				"message":        message,
+			})
+		} else {
+			_, _ = fmt.Fprintf(stderr, "error: %s: %s\n", code, message)
+		}
 	}
 
 	return exitCode
@@ -65,6 +81,10 @@ const (
 
 func classify(err error) (int, string) {
 	if child, ok := errors.AsType[*ExitError](err); ok {
+		if child.ExitCode < 0 {
+			return 1, "child-exit"
+		}
+
 		return child.ExitCode, "child-exit"
 	}
 

@@ -4,11 +4,8 @@
 package cmdutil
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"maps"
 
 	"github.com/spf13/cobra"
 )
@@ -20,7 +17,7 @@ const (
 	ModePlain = "plain"
 )
 
-var errConflict = errors.New("choose only one of --json, --plain and --format")
+var errConflict = errors.New("--json, --plain and --format must agree")
 
 var errFormat = errors.New("output format must be human, plain or json")
 
@@ -43,55 +40,47 @@ func RegisterOutputFlags(root *cobra.Command) *OutputFlags {
 	return opts
 }
 
+// OutputMode keeps agent restrictions independent of the selected format.
+type OutputMode struct {
+	Format string
+	Agent  bool
+}
+
 // Mode resolves output for a structured read from flags, environment and stdout.
-func (opts *OutputFlags) Mode(env map[string]string, stdoutTTY bool) (string, error) {
+func (opts *OutputFlags) Mode(env map[string]string, stdoutTTY bool) (OutputMode, error) {
+	mode := OutputMode{Agent: env["AI_AGENT"] != "" || env["CLAUDECODE"] != ""}
 	explicit := opts.root.PersistentFlags().Changed("format")
 	switch {
-	case opts.json && opts.plain || explicit && (opts.json || opts.plain):
-		return "", &FlagError{Err: errConflict}
+	case opts.json && opts.plain,
+		explicit && opts.json && opts.format != ModeJSON,
+		explicit && opts.plain && opts.format != ModePlain:
+		return mode, &FlagError{Err: errConflict}
 	case opts.json:
-		return ModeJSON, nil
+		mode.Format = ModeJSON
 	case opts.plain:
-		return ModePlain, nil
+		mode.Format = ModePlain
 	case explicit:
-		return validateMode(opts.format)
-	}
-
-	return defaultMode(env, stdoutTTY)
-}
-
-func defaultMode(env map[string]string, stdoutTTY bool) (string, error) {
-	switch {
+		mode.Format = opts.format
 	case env["AFAKT_OUTPUT"] != "":
-		return validateMode(env["AFAKT_OUTPUT"])
-	case env["AI_AGENT"] != "" || env["CLAUDECODE"] != "":
-		return ModeJSON, nil
+		mode.Format = env["AFAKT_OUTPUT"]
+	case mode.Agent:
+		mode.Format = ModeJSON
 	case stdoutTTY:
-		return ModeHuman, nil
+		mode.Format = ModeHuman
 	default:
-		return ModePlain, nil
+		mode.Format = ModePlain
 	}
-}
 
-func validateMode(mode string) (string, error) {
-	switch mode {
+	switch mode.Format {
 	case ModeHuman, ModePlain, ModeJSON:
 		return mode, nil
 	default:
-		return "", &FlagError{Err: errFormat}
+		source := "AFAKT_OUTPUT"
+		if explicit {
+			source = "--format"
+		}
+
+		mode.Format = ""
+		return mode, &FlagError{Err: fmt.Errorf("%s: %w", source, errFormat)}
 	}
-}
-
-// WriteJSON writes one versioned result without modifying the caller's fields.
-func WriteJSON(w io.Writer, version string, fields map[string]any) error {
-	result := make(map[string]any, len(fields)+1)
-	maps.Copy(result, fields)
-	result["schema_version"] = version
-
-	err := json.NewEncoder(w).Encode(result)
-	if err != nil {
-		return fmt.Errorf("write JSON: %w", err)
-	}
-
-	return nil
 }

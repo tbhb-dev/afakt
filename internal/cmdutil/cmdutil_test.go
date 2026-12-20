@@ -37,12 +37,14 @@ func TestExit(t *testing.T) {
 		{fmt.Errorf("read: %w", errs.ErrMissingCredentials), 4, "error: missing-credentials: read: missing credentials\n"},
 		{errs.ErrTargetChanged, 75, "error: target-changed: target changed\n"},
 		{&cmdutil.NoResultsError{}, 1, "error: no-results: no results\n"},
+		{&cmdutil.ExitError{ExitCode: -1}, 1, "error: child-exit: child exited with status -1\n"},
+		{&cmdutil.ExitError{ExitCode: 0}, 0, ""},
 		{&cmdutil.ExitError{ExitCode: 42}, 42, "error: child-exit: child exited with status 42\n"},
 		{&cmdutil.SilentError{Err: errs.ErrTargetChanged}, 75, ""},
 	} {
 		var stderr strings.Builder
 
-		got := cmdutil.Exit(testCase.err, &stderr)
+		got := cmdutil.Exit(testCase.err, &stderr, cmdutil.OutputMode{Format: cmdutil.ModePlain})
 		if got != testCase.exitCode || stderr.String() != testCase.line {
 			t.Errorf("Exit(%+v) returned %d, %q", testCase, got, stderr.String())
 		}
@@ -62,6 +64,9 @@ func TestOutputFlags(t *testing.T) {
 	}{
 		{"", nil, true, cmdutil.ModeHuman},
 		{"", nil, false, cmdutil.ModePlain},
+		{"", map[string]string{"AI_AGENT": ""}, true, cmdutil.ModeHuman},
+		{"", map[string]string{outputKey: "json"}, true, cmdutil.ModeJSON},
+		{"", map[string]string{outputKey: "human", "AI_AGENT": "1"}, false, cmdutil.ModeHuman},
 		{"", map[string]string{"AI_AGENT": "1"}, true, cmdutil.ModeJSON},
 		{"", map[string]string{"CLAUDECODE": "1"}, false, cmdutil.ModeJSON},
 		{"", map[string]string{outputKey: cmdutil.ModePlain, "AI_AGENT": "1"}, true, cmdutil.ModePlain},
@@ -72,6 +77,9 @@ func TestOutputFlags(t *testing.T) {
 		{"--format=plain", nil, true, cmdutil.ModePlain},
 		{"--format=", nil, true, ""},
 		{"--format=bad", nil, true, ""},
+		{"--plain --format=json", nil, true, ""},
+		{"--plain --format=plain", nil, true, cmdutil.ModePlain},
+		{"--json --format=json", nil, true, cmdutil.ModeJSON},
 		{"--plain --json", nil, true, ""},
 		{"--json --format=plain", nil, true, ""},
 		{"", map[string]string{outputKey: "bad"}, true, ""},
@@ -87,24 +95,66 @@ func TestOutputFlags(t *testing.T) {
 		got, err := opts.Mode(testCase.env, testCase.tty)
 
 		_, usage := errors.AsType[*cmdutil.FlagError](err)
-		if got != testCase.want || (testCase.want == "" && !usage) ||
+		if got.Format != testCase.want || (testCase.want == "" && !usage) ||
 			(testCase.want != "" && err != nil) {
-			t.Errorf("Mode(%+v) = %q, %v", testCase, got, err)
+			t.Errorf("Mode(%+v) = %+v, %v", testCase, got, err)
 		}
 	}
 }
 
-func TestWriteJSON(t *testing.T) {
+func TestSubcommandOutput(t *testing.T) {
 	t.Parallel()
 
-	var out strings.Builder
-
-	err := cmdutil.WriteJSON(&out, "v1", map[string]any{"count": 2})
-	if err != nil {
+	root := new(cobra.Command)
+	opts := cmdutil.RegisterOutputFlags(root)
+	child := &cobra.Command{Use: "read"}
+	root.AddCommand(child)
+	if err := child.ParseFlags([]string{"--format=human"}); err != nil {
 		t.Fatal(err)
 	}
 
-	if out.String() != `{"count":2,"schema_version":"v1"}`+"\n" {
-		t.Errorf("unexpected output %q", out.String())
+	got, err := opts.Mode(map[string]string{"AI_AGENT": "1"}, false)
+	if err != nil || !got.Agent || got.Format != cmdutil.ModeHuman {
+		t.Fatalf("Mode returned %+v, %v", got, err)
+	}
+}
+
+func TestInvalidOutputEnvironment(t *testing.T) {
+	t.Parallel()
+
+	opts := cmdutil.RegisterOutputFlags(new(cobra.Command))
+	_, err := opts.Mode(map[string]string{outputKey: "bad"}, false)
+	if err == nil || !strings.Contains(err.Error(), outputKey) {
+		t.Fatalf("expected %s in error, got %v", outputKey, err)
+	}
+}
+
+func TestFlagErrorFunc(t *testing.T) {
+	t.Parallel()
+
+	root := &cobra.Command{Use: "test", SilenceErrors: true, SilenceUsage: true}
+	root.SetFlagErrorFunc(cmdutil.FlagErrorFunc)
+	root.SetArgs([]string{"--unknown"})
+	err := root.Execute()
+	if _, ok := errors.AsType[*cmdutil.FlagError](err); !ok {
+		t.Fatalf("expected FlagError, got %T: %v", err, err)
+	}
+}
+
+func TestExitJSON(t *testing.T) {
+	t.Parallel()
+
+	var stderr strings.Builder
+	mode := cmdutil.OutputMode{Format: cmdutil.ModeJSON}
+	status := cmdutil.Exit(errs.ErrTargetChanged, &stderr, mode)
+	const want = `{"code":"target-changed","message":"target changed","schema_version":"v1"}` + "\n"
+	if status != 75 || stderr.String() != want {
+		t.Fatalf("Exit returned %d, %q", status, stderr.String())
+	}
+
+	stderr.Reset()
+	status = cmdutil.Exit(&cmdutil.SilentError{Err: errFlag}, &stderr, mode)
+	if status != 1 || stderr.Len() != 0 {
+		t.Fatalf("silent Exit returned %d, %q", status, stderr.String())
 	}
 }
