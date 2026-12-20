@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Record text
+description: Distinguish record identifiers and measurements in prose.
+tags: [design-system, components, records]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import IdentifiersInProse from "@afakt/ui/RecordText/IdentifiersInProse.example.tsx"
+import identifiersInProseSource from "@afakt/ui/RecordText/IdentifiersInProse.example.tsx?raw"
+
+Distinguish record identifiers and measurements in prose.
+
+<Example source={identifiersInProseSource}>
+  <IdentifiersInProse client:visible />
+</Example>
+
+## When to use
+
+Mix run references and durations in a sentence.
+
+## Anatomy
+
+Pass the sentence as children and preserve its punctuation.
+
+## States
+
+Recognized identifiers receive the record style. Other words stay plain.
+
+## Phone
+
+Wrap between words and preserve the full identifier.

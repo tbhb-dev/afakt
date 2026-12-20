@@ -9,6 +9,7 @@ design_project(
     name = "Collapsible",
     srcs = [
         "Collapsible.tsx",
+        "RetryNotes.example.tsx",
         "index.ts",
     ],
     assets = ["Collapsible.css"],
