@@ -16,8 +16,8 @@ const dayBefore = day => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toI
 /**
  * Pages that changed without a current `updated` date. Each change has the
  * git status (A, M or R<score>), its path, and the page text before and after.
- * A date is current when it moved past the base's date, or when it already
- * matches the change: `today` (the head commit's UTC date) or the day before,
+ * A date is current when it moved past the base's date, or when it stayed and
+ * already matches the change: `today` (the head commit's UTC date) or the day before,
  * for an author west of UTC.
  */
 export function stale(changes, today) {
@@ -27,7 +27,7 @@ export function stale(changes, today) {
     const now = updated(after)
     const was = updated(before) ?? ""
     if (!now) failures.push(`${path}: set updated: "YYYY-MM-DD"`)
-    else if (status !== "A" && now <= was && now < dayBefore(today)) {
+    else if (status !== "A" && (now < was || (now === was && now < dayBefore(today)))) {
       failures.push(`${path}: content changed, so move updated past ${was}`)
     }
   }

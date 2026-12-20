@@ -25,3 +25,5 @@ assert.match(check([change("M", page(), page(undefined, "New."))])[0], /set upda
 // A page already dated today, or yesterday for an author west of UTC, is current.
 assert.deepEqual(check([change("M", page("2026-12-21"), page("2026-12-21", "New."))]), [])
 assert.deepEqual(check([change("M", page("2026-12-20"), page("2026-12-20", "New."))]), [])
+// A date never moves backward, even inside that window.
+assert.match(check([change("M", page("2026-12-22"), page("2026-12-21", "New."))], "2026-12-21")[0], /move updated past 2026-12-22/)
