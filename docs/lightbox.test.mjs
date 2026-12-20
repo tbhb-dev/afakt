@@ -39,9 +39,13 @@ try {
     await page.addInitScript(mode => localStorage.setItem("starlight-theme", mode), colorScheme)
     await page.goto(url)
     await page.locator(`html[data-theme="${colorScheme}"]`).waitFor()
-    const first = page.getByRole("button", { name: /^Enlarge / }).first()
+    // Start from the first D2 diagram, so other images on the page can't shift the paging.
+    const diagrams = page.locator("a[data-lightbox]:has(picture[data-d2])")
+    const first = diagrams.first()
     // The viewer shows the second diagram's alt text after paging forward.
-    const second = await page.locator("a[data-lightbox] picture[data-d2] img").nth(1).getAttribute("alt")
+    const alts = diagrams.locator("img")
+    const second = await alts.nth(1).getAttribute("alt")
+    assert.notEqual(second, await alts.first().getAttribute("alt"), "The first two diagrams have different alt text")
     const dialog = page.getByRole("dialog", { name: "Image viewer" })
     const image = dialog.locator("img")
     const button = name => dialog.getByRole("button", { name, exact: true })
