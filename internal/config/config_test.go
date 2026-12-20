@@ -75,6 +75,73 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestConfigReadErrorOmitsPath(t *testing.T) {
+	t.Parallel()
+
+	lookup := func(key string) (string, bool) {
+		if key == configEnv {
+			return "postgres://u:SECRET@db", true
+		}
+
+		return "", false
+	}
+
+	_, err := config.Load(nil, lookup, 8080, io.Discard)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected missing config file, got %v", err)
+	}
+
+	const want = "could not read config file (AFAKT_CONFIG): "
+
+	message := err.Error()
+	if strings.Contains(message, "SECRET") || !strings.Contains(message, want) {
+		t.Errorf("unexpected config read error: %s", message)
+	}
+}
+
+func TestConfigContentErrorsOmitPath(t *testing.T) {
+	const marker = "secret-directory"
+
+	root := filepath.Join(t.TempDir(), marker)
+	for _, dir := range []string{".git", ".afakt"} {
+		err := os.MkdirAll(filepath.Join(root, dir), 0o700)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Chdir(root)
+
+	path := filepath.Join(root, ".afakt", "config.toml")
+	for _, test := range []struct {
+		explicit bool
+		body     string
+		want     string
+	}{
+		{true, "port=", "config file (AFAKT_CONFIG): expected port = 0..65535: toml:"},
+		{false, "[server]", "config file (repository): committed config cannot set listeners or service addresses"},
+	} {
+		err := os.WriteFile(path, []byte(test.body), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		lookup := func(key string) (string, bool) {
+			if key == configEnv && test.explicit {
+				return path, true
+			}
+
+			return "", false
+		}
+
+		_, err = config.Load([]string{"--no-user-config"}, lookup, 8080, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), test.want) ||
+			strings.Contains(err.Error(), marker) {
+			t.Errorf("config %q: got %v, want %q without the path", test.body, err, test.want)
+		}
+	}
+}
+
 func checkLoadFlags(
 	t *testing.T,
 	args []string,
@@ -273,7 +340,7 @@ func TestFileLayers(t *testing.T) {
 	env[configEnv] = filepath.Join(root, "missing.toml")
 
 	_, err := config.Load(nil, lookup, 8080, io.Discard)
-	if !errors.Is(err, os.ErrNotExist) {
+	if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), env[configEnv]) {
 		t.Fatalf("missing replacement: %v", err)
 	}
 }

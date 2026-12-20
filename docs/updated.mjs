@@ -18,7 +18,10 @@ const dayBefore = day => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toI
  * git status (A, M or R<score>), its path, and the page text before and after.
  * A date is current when it moved past the base's date, or when it stayed and
  * already matches the change: `today` (the head commit's UTC date) or the day before,
- * for an author west of UTC.
+ * for an author west of UTC. No date may be later than `today`.
+ *
+ * In a merge group or a push, `today` is the merge commit's date, so a change
+ * that keeps a same-day date fails if it merges two or more days later.
  */
 export function stale(changes, today) {
   const failures = []
@@ -27,6 +30,7 @@ export function stale(changes, today) {
     const now = updated(after)
     const was = updated(before) ?? ""
     if (!now) failures.push(`${path}: set updated: "YYYY-MM-DD"`)
+    else if (now > today) failures.push(`${path}: updated ${now} is later than this change, ${today}`)
     else if (status !== "A" && (now < was || (now === was && now < dayBefore(today)))) {
       failures.push(`${path}: content changed, so move updated past ${was}`)
     }

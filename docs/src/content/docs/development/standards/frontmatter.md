@@ -6,15 +6,15 @@ title: Frontmatter reference
 description: The frontmatter fields of a Markdown file, their values, and how they map to commit trailers.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-20"
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    effort: medium
+    surface: cli
+    session: sha-256-64:fea62c58adb05a25
+    at: "2026-12-20T20:03:55Z"
 ---
 
 # Frontmatter reference
@@ -47,7 +47,7 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `tags` | except on Standard | A non-empty list of unique lowercase kebab-case strings. |
 | `status` | yes | A lifecycle state from the type's allowed set below. |
 | `owner` | for Design Draft or Standard | The responsible role as a non-empty string. Optional on other types. |
-| `updated` | for Design Draft or Standard | The latest update date as `YYYY-MM-DD`. Quote it. Optional on other types. |
+| `updated` | for Design Draft, Standard, and every docs site page | The latest update date as `YYYY-MM-DD`. Quote it. Optional on other types outside the docs site. |
 | `decisions_open` | no | An integer of zero or more, allowed only on Design Draft. |
 | `reviewers` | no | A positive integer for the number of independent reviewers required. Defaults to one and applies only to Design Draft. |
 | `parent` | for Design Appendix | A path to a `.md` file relative to the appendix's directory. Exclusive to this type. |
@@ -152,6 +152,8 @@ type: Design Appendix
 ### Site indexes
 
 Pages live under `docs/src/content/docs/`. Each directory index, including `architecture/index.md`, carries the same frontmatter as a page. Use `type: Index` and include a title. Standards use `type: Standard` and status `draft`, `active` or `deprecated`.
+
+Every page there sets `updated`, and the docs build fails without it. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its `updated` moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A pure rename keeps its date.
 
 ## Exceptions
 
