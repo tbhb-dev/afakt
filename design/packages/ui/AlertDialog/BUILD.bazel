@@ -9,6 +9,7 @@ design_project(
     name = "AlertDialog",
     srcs = [
         "AlertDialog.tsx",
+        "CancelRun.example.tsx",
         "index.ts",
     ],
     assets = ["AlertDialog.css"],

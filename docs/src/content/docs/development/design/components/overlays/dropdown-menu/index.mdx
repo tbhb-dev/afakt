@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Dropdown menu
+description: Show commands from a visible button.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import IssueActions from "@afakt/ui/DropdownMenu/IssueActions.example.tsx"
+import issueActionsSource from "@afakt/ui/DropdownMenu/IssueActions.example.tsx?raw"
+
+Show commands from a visible button.
+
+<Example source={issueActionsSource}>
+  <IssueActions client:only="react" />
+</Example>
+
+## When to use
+
+Group secondary actions on a record.
+
+## Anatomy
+
+Label the trigger and group related items.
+
+## States
+
+Explain unavailable actions beside the menu.
+
+## Phone
+
+Keep the menu inside the screen and scroll long lists.

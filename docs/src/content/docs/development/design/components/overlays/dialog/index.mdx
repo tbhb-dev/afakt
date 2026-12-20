@@ -1,0 +1,36 @@
+---
+type: Component Reference
+title: Dialog
+description: Use a dialog for a short task that needs the operator’s full attention.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import IssueDialog from "@afakt/ui/Dialog/IssueDialog.example.tsx"
+import issueDialogSource from "@afakt/ui/Dialog/IssueDialog.example.tsx?raw"
+
+Use a dialog for a short task that needs the operator’s full attention. See [Dialogs](/development/design/patterns/dialogs/) for when to interrupt a task.
+
+<Example source={issueDialogSource}>
+  <IssueDialog client:visible />
+</Example>
+
+## When to use
+
+Finish a focused task before returning to the source.
+
+## Anatomy
+
+Group a title, controls, and close action.
+
+## States
+
+Restore the source on dismissal.
+
+Give the dialog a heading and a visible close button. Move focus inside on open. Keep Tab and Shift+Tab inside until Escape or Close returns focus to the trigger. Let long content scroll without hiding the actions on phones.
+
+## Phone
+
+Scroll the body while keeping dismissal reachable.

@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Popover
+description: Open a small panel beside a control.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunFilters from "@afakt/ui/Popover/RunFilters.example.tsx"
+import runFiltersSource from "@afakt/ui/Popover/RunFilters.example.tsx?raw"
+
+Open a small panel beside a control.
+
+<Example source={runFiltersSource}>
+  <RunFilters client:only="react" />
+</Example>
+
+## When to use
+
+Edit a setting while keeping the source visible.
+
+## Anatomy
+
+Pair the trigger with a named panel and close action.
+
+## States
+
+Return to the source on dismissal.
+
+## Phone
+
+Allow the panel to move to the top of its trigger.

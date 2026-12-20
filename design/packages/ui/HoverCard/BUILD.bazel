@@ -9,6 +9,7 @@ design_project(
     name = "HoverCard",
     srcs = [
         "HoverCard.tsx",
+        "ReviewerCard.example.tsx",
         "index.ts",
     ],
     assets = ["HoverCard.css"],
