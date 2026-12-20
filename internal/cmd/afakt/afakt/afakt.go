@@ -13,7 +13,6 @@ import (
 	"go.tbhb.dev/afakt/internal/bootstrap/server"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
-	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
 // BuildInfo carries the stamped version.
@@ -27,7 +26,5 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 	})
 	cmd.SetArgs(args)
 
-	var mode cmdutil.OutputMode
-
-	return cmdutil.Exit(cmd.ExecuteContext(ctx), stderr, mode)
+	return root.Execute(ctx, cmd)
 }

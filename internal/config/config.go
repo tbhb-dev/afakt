@@ -198,7 +198,7 @@ func SafeFlagError(err error) error {
 		}
 	}
 
-	if strings.ContainsAny(err.Error(), "@?#") {
+	if !errors.Is(err, fs.ErrNotExist) && strings.ContainsAny(err.Error(), "@?#") {
 		return errInvalidFlag
 	}
 
