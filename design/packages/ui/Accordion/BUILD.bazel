@@ -9,6 +9,7 @@ design_project(
     name = "Accordion",
     srcs = [
         "Accordion.tsx",
+        "CheckSections.example.tsx",
         "index.ts",
     ],
     assets = ["Accordion.css"],
