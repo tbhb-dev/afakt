@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Component pages under contributing/design are folders of tab pages:
+// Component pages under development/design are folders of tab pages:
 // index (Guidelines), specifications, code and accessibility. List each
 // component once in the sidebar and give its pages their tabs.
 import { defineRouteMiddleware, type StarlightRouteData } from "@astrojs/starlight/route-data"
@@ -19,7 +19,7 @@ export const TABS = [
 ] as const
 
 /** Route prefix for design pages. */
-export const SECTION = "/contributing/design/"
+export const SECTION = "/development/design/"
 
 const trim = (href: string) => href.replace(/\/$/, "")
 
