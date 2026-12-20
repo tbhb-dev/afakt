@@ -45,7 +45,7 @@ check_change() {
   git commit -qm change
   for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64; do
     actual=$(select_image "$image")
-    if [[ $image == "$2"* ]]; then
+    if [[ $2 == all || $image == "$2"* ]]; then
       [[ $actual == *image=v0.1.0-dev.* ]]
     else
       [[ -z $actual ]]
@@ -62,8 +62,8 @@ check_change images/kernel/build.sh vm-base
 check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
-check_change .bazelrc vm-base
-check_change go.mod vm-base
+check_change .bazelrc all
+check_change go.mod all
 # A failed or superseded run leaves latest at the pre-change commit.
 echo unrelated >>README
 git commit -qam unrelated
@@ -72,8 +72,19 @@ pending=$(select_image vm-base-amd64)
 PUBLISHED=$(git rev-parse --short HEAD^)
 published=$(select_image vm-base-amd64)
 [[ -z $published ]]
-check_change go.sum vm-base
-check_change MODULE.bazel vm-base
+check_change go.sum all
+check_change MODULE.bazel all
+check_change MODULE.bazel.lock all
+check_change .bazelversion all
+mkdir -p rules cmd/af internal/{cmd/af,cmdutil,support/errs,support/files}
+check_change rules/preset.bazelrc all
+check_change cmd/af/BUILD.bazel base-
+check_change internal/cmd/af/version.go base-
+check_change internal/cmdutil/output.go base-
+check_change internal/support/errs/doc.go base-
+check_change internal/support/errs/helper_test.go none
+check_change internal/support/files/doc.go none
+check_change cmd/af/README.md none
 check_change images/base-alpine/BUILD.bazel base-alpine
 mkdir images/base-ubuntu
 check_change images/base-ubuntu/base.MODULE.bazel base-ubuntu
@@ -169,11 +180,11 @@ publish() {
 prepare
 grep -q '^::notice::.*certificate' notice
 test ! -s "$GITHUB_OUTPUT"
-cat >bin/bazel <<'STUB'
+cat >.github/release/build-vm-base.sh <<'STUB'
 #!/usr/bin/env bash
-[[ $* == 'build //images/vm-base:arm64' ]]
+[[ $* == arm64 ]]
 STUB
-chmod +x bin/bazel
+chmod +x .github/release/build-vm-base.sh
 cert=images/kernel/production.pem
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -keyout key -out "$cert" 2>/dev/null
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout other -out other.pem 2>/dev/null

@@ -8,6 +8,7 @@ const run: Evidence = {
   kind: 'Run',
   id: 'Run 42',
   title: 'Release feed check',
+  revision: 57,
   state: 'Waiting for review',
   mark: 'Decision',
   values: { Revision: 'r57', Attempts: 2, Started: '2026-12-19T09:12:00Z', Owner: undefined },
