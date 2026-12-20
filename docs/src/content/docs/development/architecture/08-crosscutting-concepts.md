@@ -2,13 +2,14 @@
 description: Concepts that apply across afakt's building blocks.
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:18b0c27e4852f616
-    at: "2026-12-18T00:53:45Z"
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    effort: medium
+    surface: cli
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-20T06:17:29Z"
 status: draft
+updated: "2026-12-20"
 tags: [afakt, architecture]
 title: Cross-cutting concepts
 type: Architecture Overview
@@ -16,30 +17,103 @@ type: Architecture Overview
 
 # 8. Cross-cutting concepts
 
+Threats and the controls against them get their own pages under Development, next to this architecture.
+
 ## Ports and adapters
 
-The domain names what it needs as interfaces in `internal/domain/port`. Adapters in `internal/adapter` implement them, and `internal/bootstrap` chooses the implementations for each process. Contract suites such as `storetest` and `vmprovidertest` hold every implementation of a port to the same behavior.
+The domain defines every port, and adapters supply the code behind them. Application code reaches these through ports and no other way: stores, Temporal, NATS, the secret store, the VM providers, and the forge. Sibling adapters never import each other. When one adapter needs another's work, a port sits between them and a composition root wires the two. Every adapter of a port passes the same contract suite.
+
+## Sources of truth
+
+| Owner | Truth |
+| --- | --- |
+| Database | Fenced and queryable state: launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. |
+| Temporal | Timers and turn order. |
+| JetStream streams | Session transcripts and the event stream. |
+| JetStream object store | Prompts, inputs, artifacts, and session archives. |
+| JetStream key-value store | The link registry. |
+| Open Container Initiative (OCI) artifacts | Disk bytes. The database records the digest of each, and a worker attaches a recorded digest, never a tag. |
+| Secret store | Secret values. |
+| Repository files | Alarm, fault, and error definitions. |
+
+A copy that disagrees with its owner is wrong.
+
+## Records, outbox, and events
+
+- **Outbox.** A change and its outbox row commit in one transaction. The relay workflow for the outbox publishes each row to the event stream, deduplicated by the row's ID.
+- **Events.** An event is a CloudEvents invalidation with the subject `afakt.events.<project>.<kind>.<resource>`. It states what changed and its revision, and a client reads the resource again for its state. Resources with no project use `_operator`.
+- **State machines.** Each stateful record has a `state` column with a `CHECK` constraint, and history tables record `from_state` and `to_state`. A guarded update refuses a change from a state the record has left.
+- **Content.** The API server writes prompts and inputs to the object store before the record that references them commits.
+- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and model request records last 30 days. afakt trims published outbox rows to the watch window and never trims unpublished rows. Cleanup runs as Temporal schedules.
+
+## Leases and fencing
+
+Every writer that could keep running after its authority ends has a number that a newer writer raises.
+
+| Fence | Guards |
+| --- | --- |
+| Session owner epoch and owner lease | Which server's session owner may append to a transcript and control the session. |
+| Writer epoch | Which attached client may send writer actions. |
+| Workload lease generation | Guest writes from a launch that has ended. |
+| Workspace disk generation | Park and resume against stale disks. |
+| Link generation | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |
+
+Transcript appends also include the stream's expected last sequence and a message ID made from the session, the owner epoch and a counter, so a retried append can't duplicate or reorder.
+
+## Identifiers
+
+- The API shows TypeIDs: a prefix for the entity, then a 26-character base32 suffix. A path takes the suffix, with or without its prefix, and a wrong prefix returns `404 id-prefix-mismatch`.
+- PostgreSQL stores UUIDv7 and SQLite stores TypeID text. Lists page newest first by ID.
+- Temporal workflow IDs derive from the resource, such as `agent-launch/<id>`, and reject duplicates.
+- Identifiers are stable for life and never reused. A retired identifier keeps its record.
+
+## Idempotency and concurrency
+
+- A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. A repeat returns the first result.
+- Resources have a `revision` behind their `ETag`. A write needs `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
+- Bootstrap, hydrate, attach actions and transcript appends are idempotent, so retries are safe.
 
 ## Configuration
 
-`internal/config` resolves settings in this order: defaults, the system TOML file, the user TOML file, a TOML file committed to the repository, environment variables and flags. Unknown keys are rejected. See the [configuration standard](../standards/configuration.md).
+afakt's configuration comes in kinds: process config, secrets, per-launch config from profiles pinned in the launch spec, and records and repository files. Whether afakt adopts live flags as a fifth kind is open.
 
-## Network exposure
+Process config loads in layers, and each layer overrides the one before it. The layers, in order, are schema defaults, the system file, the user file, `.afakt/config.toml`, the repository-local file, the worktree file, the environment, and flags.
 
-Every listener binds to loopback. Inside a guest, the relay accepts only loopback addresses, `DialPort` dials only `127.0.0.1`, and watching ports never grants access. `internal/app/workload` authorizes each port forward separately.
-
-## Leases
-
-A workload runs under a lease with a deadline. Heartbeats and extensions move the deadline, and an idle or expired lease ends the workload. Lease transitions live in `internal/domain/workload`.
-
-## Records and events
-
-The store keeps agent records as JSON bodies by kind. Each write also adds a row to the outbox, which is the record of events. The message bus only fans them out.
-
-## Observability
-
-Processes log JSON with `slog` to standard error. The server receives OTLP traces. See the [observability standard](../standards/observability.md).
+- A flag the user didn't set doesn't count, and the loader reads the environment through registered names alone.
+- The loader records where each value came from.
+- The loader refuses a committed file that contains a secret.
 
 ## Errors
 
-See the [errors and exit codes standard](../standards/errors-and-exit-codes.md).
+- **API errors** are Request for Comments (RFC) 9457 problem documents with a stable `code`, the `trace_id` and a list of field errors.
+- **Command-line tool errors** have types. The exit code says whether the command failed, the user cancelled it, or it found nothing, and `workload exec` keeps 125 to 127 for afakt's own failures.
+- **Definitions.** Every error, fault, and alarm has a definition in the repository with a stable ID, and a catalog generated from them.
+
+## Faults, alarms, and authority
+
+| Kind | Meaning |
+| --- | --- |
+| Fault | A detected cause that the automatic response handles when one applies. |
+| Alarm | Needs a responder in time. Its chain of responders ends with the operator. |
+| Alert | For awareness. It has no responder, and it doesn't need an acknowledgement. |
+| Refusal | A limit or interlock holding as designed. |
+
+Every automatic or agent action has an authority level: `act-alone`, `act-then-tell`, `act-immediately` (for a commanded stop), `ask-first` or `reserved` (the operator alone). The stricter level applies. A stop or containment never waits for an answer, and afakt records every action as an event on its occurrence.
+
+## Observability
+
+- **Traces.** One W3C trace ID follows a request through the API, workflows, gateways and the supervisor, and the API returns it as `Afakt-Trace-Id`.
+- **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the launch's identity. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
+- **Health.** The API serves `GET /api/v1/health`. Detectors read logs, traces and metrics, and agent responders query them through the API.
+- **Measures.** A measure starts an investigation and never changes behavior by itself. Each measure has a counter-measure.
+
+## Naming
+
+Field names are `snake_case`. A name whose unit isn't clear ends with the unit: `_ms`, `_seconds` or `_days` for durations, `_bytes` for sizes and `_usd_micros` for money. Instants end with `_at`, or `_until` for the end of a period. Alarm IDs start with their subject, such as `launch-stuck`.
+
+## Versioning
+
+- In the handshake on the worker link, each side sends its build. The server accepts workers at its own version and the one before.
+- Running workload supervisors keep their build until their workload ends.
+- Workflow changes use Temporal worker versioning, and CI replays recorded histories against each build.
+- Database migrations move forward and never roll back.
