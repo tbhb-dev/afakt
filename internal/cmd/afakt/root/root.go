@@ -22,11 +22,17 @@ import (
 // NewCmdRoot builds the service command tree.
 func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short, cmd.Version = "afakt", "Run afakt services", deps.Version
+	cmd.Use, cmd.Short = "afakt", "Run afakt services"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
+	showVersion := cmd.Flags().Bool("version", false, "Print the afakt version")
+	cmd.RunE = func(c *cobra.Command, _ []string) error {
+		if *showVersion {
+			return version.Run(c.OutOrStdout(), deps.Version)
+		}
+
+		return c.Help()
+	}
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	cmd.SetVersionTemplate("{{.Version}}\n")
 	cmd.SetOut(deps.Stdout)
 	cmd.SetErr(deps.Stderr)
 	cmd.SetFlagErrorFunc(cmdutil.FlagErrorFunc)

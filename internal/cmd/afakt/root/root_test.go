@@ -93,7 +93,7 @@ func TestRedaction(t *testing.T) {
 
 		var deps factory.Factory
 
-		deps.Stdout, deps.Stderr = &stdout, &stderr
+		deps.Stdout, deps.Stderr, deps.Version = &stdout, &stderr, "dev"
 		settings := map[string]string{"AFAKT_PORT": "0"}
 		settings[env] = value
 		deps.LookupEnv = lookup(settings)
@@ -101,18 +101,16 @@ func TestRedaction(t *testing.T) {
 		deps.WorkerRun = deps.ServerRun
 
 		status := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
-		if strings.Contains(stdout.String(), marker) || strings.Contains(stderr.String(), marker) ||
-			(want != "" && (status != 1 || !strings.Contains(stderr.String(), want))) {
+		if strings.Contains(stdout.String()+stderr.String(), marker) ||
+			(want != "" && (status != 1 || stdout.Len() != 0 ||
+				!strings.HasPrefix(stderr.String(), "error: usage: ") || !strings.Contains(stderr.String(), want))) {
 			t.Errorf("%s %s: exit %d, stdout %q, stderr %q", env, args, status, &stdout, &stderr)
 		}
 	}
 
-	paths := []string{
-		"", "server ", "server start ", "server healthcheck ",
-		"worker ", "worker start ", "version ",
-	}
-
-	for _, path := range paths {
+	for _, path := range []string{
+		"", "server ", "server start ", "server healthcheck ", "worker ", "worker start ", "version ", "--version ",
+	} {
 		check(path+value, "", "usage:")
 		check(path+"-- "+value, "", "usage:")
 
@@ -133,15 +131,22 @@ func TestRedaction(t *testing.T) {
 		}
 	}
 
+	checkErrors(check, marker, value)
+}
+
+func checkErrors(check func(string, string, string), marker, value string) {
 	for _, request := range []string{"__complete", "__completeNoDesc"} {
 		check(request+" "+value+" suffix", "", "usage: shell completion is unavailable")
 		check("--help=true "+request+" "+value, "", "usage: shell completion is unavailable")
 	}
 
-	checkCredentials(check, marker, value)
-}
+	for _, args := range []string{
+		"unknown", "worker stop", "server --port=65536", "worker start --bad",
+		"--version extra", "--version=x", "--version=" + value,
+	} {
+		check(args, "", "usage:")
+	}
 
-func checkCredentials(check func(string, string, string), marker, value string) {
 	const postgresHint = "AFAKT_POSTGRES_PASSWORD_FILE"
 
 	for _, start := range []string{"server --", "worker --", "server start --", "worker start --"} {
@@ -224,25 +229,6 @@ func TestHelp(t *testing.T) {
 	}
 }
 
-func TestUsage(t *testing.T) {
-	t.Parallel()
-
-	var deps factory.Factory
-
-	deps.LookupEnv = func(string) (string, bool) { return "", false }
-
-	for _, args := range []string{"unknown", "worker stop", "server --port=65536", "worker start --bad"} {
-		var stdout, stderr strings.Builder
-
-		deps.Stdout, deps.Stderr = &stdout, &stderr
-
-		if root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args)) != 1 ||
-			stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "error: usage: ") {
-			t.Errorf("%q: %s %s", args, &stdout, &stderr)
-		}
-	}
-}
-
 func TestPrecedence(t *testing.T) {
 	t.Parallel()
 
@@ -312,8 +298,7 @@ func checkPrecedence(t *testing.T, service, path string) {
 
 	check("", "file", 42)
 
-	env["AFAKT_PORT"] = "43"
-	env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "env", "env"
+	env["AFAKT_PORT"], env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "43", "env", "env"
 	env["AFAKT_POSTGRES_URL"], env["AFAKT_NATS_URL"] = "postgres://env", "nats://env"
 
 	check("", "env", 43)
