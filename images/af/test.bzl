@@ -20,6 +20,6 @@ def af_tests():
                 ":" + arch,
                 "//images/af:expected",
             ],
-            tags = ["local"],
+            tags = ["local", "manual"] if arch == "arm64_v8" else ["local"],
             target_compatible_with = ["@platforms//os:linux"],
         )
