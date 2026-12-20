@@ -34,7 +34,7 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 | Temporal | Workflow histories and task queues. |
 | NATS JetStream | The event stream, the session transcripts, a key-value store, and an object store for launch content. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
-| Secret store | Secret values behind the secret store port. The database stores only their metadata. |
+| Secret store | Secret values behind the secret store port. The database stores their metadata, never the values. |
 
 Each kind of state has one source of truth. Fenced and queryable state goes in the database, timers and turn order in Temporal, and transcripts, events, the link registry, and content in JetStream. Secret values go in the secret store. Repository files keep alarm and fault definitions.
 
@@ -45,7 +45,7 @@ Each kind of state has one source of truth. Fenced and queryable state goes in t
 | Component | Responsibility |
 | --- | --- |
 | API server | REST under `/api/v1`, attach and exec streams, and the event watch. Admits every operation with Cedar and writes its audit entry. |
-| Session owner | The only Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
+| Session owner | The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
 | LLM gateway | Binds each model request to its running launch and writes its record. Supplies the credential and forwards the request. Keeps the spend ledger and account state. |
 | MCP gateway | One MCP endpoint per launch. Builds the launch's tool table once, then decides and records each call. Holds calls for approval and injects upstream credentials. Where afakt's own MCP server runs, in the server or in the guest, is open. |
 | Link ends | Accept worker links and supervisor links, verify SVIDs and bind each stream to the launch that's running. |
@@ -71,9 +71,9 @@ Each kind of state has one source of truth. Fenced and queryable state goes in t
 | --- | --- |
 | VM provider | Boots, pauses, snapshots, and destroys the guest with vz, Host Compute Service (HCS), or the Linux VM provider, and hot-attaches its disks. |
 | Hop server | Ends the guest's Transport Layer Security (TLS) 1.3 session and checks its proof. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
-| Egress proxy and mediator | Apply the fixed floor and Cedar policy to every connection, resolve names and dial only the address they checked. |
+| Egress proxy and mediator | Apply the fixed floor and Cedar policy to every connection and resolve names. They dial the address they checked, never a fresh lookup. |
 | Doors | Handle `llm.afakt.internal` and `mcp.afakt.internal` in process. Each ends the harness's TLS, strips guest credentials and sends the request to the server. |
-| Forge broker | Serves read-only fetches of one repository with a short-lived token the guest never sees. The builder of workspace images clones through it. Whether a workspace's guest may also fetch through the broker is open. |
+| Forge broker | Serves fetches, without write access, of one repository with a short-lived token the guest never sees. The builder of workspace images clones through it. Whether a workspace's guest may also fetch through the broker is open. |
 
 ## Workload guest components (level 2)
 
@@ -92,7 +92,7 @@ Each kind of state has one source of truth. Fenced and queryable state goes in t
 | --- | --- | --- |
 | Domain | `internal/domain/*` | Entities, rules, and every port, with dependencies on nothing outside the layer. |
 | Application | `internal/app/*` | Use cases such as intake, dispatch, runner, session, workspace, the gateways, and alarms. |
-| Workflows | `internal/workflow`, `internal/workflow/activities` | The Temporal workflows and activities. Only activities call the app layer. |
+| Workflows | `internal/workflow`, `internal/workflow/activities` | The Temporal workflows and activities. Activities are the one part that calls the app layer. |
 | Inbound adapters | `internal/adapter/inbound/*` | The HTTP API, link ends, hop, and webhook receiver. |
 | Outbound adapters | `internal/adapter/outbound/*` | Stores, Temporal, NATS, the secret store, identity, Cedar, egress, the VM providers, git, the forge, and the native harness tools. |
 | Composition roots | `internal/cmd/factory`, `internal/bootstrap/{server,worker,workload}` | Wire the command-line tool and each process. `cmd/afakt` and `cmd/afakt-workload` call them. |

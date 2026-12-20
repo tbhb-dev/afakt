@@ -35,7 +35,7 @@ A launch runs `headless`, with one prompt and a parsed result, or over the Agent
 | Priority | Goal | What it means here |
 | --- | --- | --- |
 | 1 | Isolate | A hostile guest can't affect anything outside its workload. A provider credential never appears in a guest or a log, or on another host, and a revoked worker can't act. |
-| 2 | Own once | Exactly one owner controls each workload, launch, and session. A stale owner's writes fail after a takeover or a restart, or at an upgrade handover. |
+| 2 | Own once | One owner controls each workload, launch, and session. A stale owner's writes fail after a takeover or a restart, or at an upgrade handover. |
 | 3 | Record | afakt doesn't lose records or fences, or any transcript, and each action has a record. afakt records each model request and tool call before sending it upstream. |
 | 4 | End | An ended launch stops running and loses model access, and its claims end with it. |
 | 5 | Keep serving and tell | afakt keeps admitting and recording work through restarts and upgrades. When a function fails, a responder learns of it, first an agent where one can act, then the operator. |
