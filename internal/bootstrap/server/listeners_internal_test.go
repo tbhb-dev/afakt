@@ -50,6 +50,7 @@ func listenerConfig(host, socket string) config.Config {
 		PostgresPasswordFile: "", NATSCredsFile: "",
 
 		Port: 0, Source: "test",
+		Worker: config.Worker{Enabled: true},
 		Server: config.Server{
 			API: host, Socket: socket, Gateway: "", Preview: "",
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
