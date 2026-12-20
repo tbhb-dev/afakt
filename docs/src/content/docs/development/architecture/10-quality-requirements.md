@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    at: "2026-12-20T14:45:00Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -67,8 +67,8 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| A launch ends. | Its model streams close within 1 s of the commit, and later requests get 403. | Target: within 1 s. One test for each blocked state and for a dial. A spike measured about 1.0 s, once each on vz, Firecracker, and HCS. |
-| A launch ends during a tool call. | The call is cut, and the upstream receives the cancel. | A spike with an in-process probe, one run per cell, measured under 1 ms for the cut, and the cancel within 0.9 ms on vz and 0.2 ms on Firecracker and Host Compute Service (HCS). |
+| A launch ends. | Its model streams close within 1 s of the commit, and later requests get 403. | Target: within 1 s. One test for each blocked state and for a dial. A spike measured about 1.0 s, once each on vz, Firecracker, and Host Compute Service (HCS). |
+| A launch ends during a tool call. | The call is cut, and the upstream receives the cancel. | A spike with an in-process probe, one run per cell, measured under 1 ms for the cut, and the cancel within 0.9 ms on vz and 0.2 ms on Firecracker and HCS. |
 | An operator cancels a launch. | Cancelling always works, and the command-line tool exits 0 for `succeeded` and nonzero otherwise. | Acceptance checks. |
 
 ### Keep serving and tell
