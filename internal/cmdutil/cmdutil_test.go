@@ -24,6 +24,9 @@ var errFlag = errors.New("bad flag")
 func TestExit(t *testing.T) {
 	t.Parallel()
 
+	root := new(cobra.Command)
+	root.Use = "af"
+
 	mode := cmdutil.OutputMode{Format: cmdutil.ModePlain, Agent: false}
 
 	for _, testCase := range []struct {
@@ -34,7 +37,7 @@ func TestExit(t *testing.T) {
 	}{
 		{nil, 0, "", ""},
 		{errMulti, 1, "error: failure: bad input again\n", ""},
-		{&cmdutil.FlagError{Err: errFlag}, 1, "error: usage: bad flag\n", "afakt --help"},
+		{cmdutil.FlagErrorFunc(root, errFlag), 1, "error: usage: bad flag\n", "af --help"},
 		{&cmdutil.CancelError{}, 2, "error: interrupted: interrupted\n", ""},
 		{context.Canceled, 2, "error: interrupted: context canceled\n", ""},
 		{errs.ErrWriteRefused, 3, "error: write-refused: content write refused\n", ""},

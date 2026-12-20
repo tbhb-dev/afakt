@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "execpath",
+    srcs = [
+        "exec.go",
+        "lp_js.go",
+        "lp_plan9.go",
+        "lp_unix.go",
+        "lp_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/rogpeppe/go-internal/internal/os/execpath",
+    importpath = "github.com/rogpeppe/go-internal/internal/os/execpath",
+    visibility = ["//vendor/github.com/rogpeppe/go-internal:__subpackages__"],
+)
