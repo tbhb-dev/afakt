@@ -9,7 +9,19 @@ allow:
   deepScan: false  # The Bazel test parses imports without invoking Go.
 
 components:
+  cmd_af: {in: cmd/af}
+  af: {in: internal/cmd/af/af}
+  af_root: {in: internal/cmd/af/root}
+  af_factory: {in: internal/cmd/af/factory}
+  af_version: {in: internal/cmd/af/version}
+  cmdutiltest: {in: internal/cmdutil/cmdutiltest}
+  af_e2e: {in: internal/e2e/af}
   cmdutil: {in: internal/cmdutil}
+  afakt: {in: internal/cmd/afakt/afakt}
+  afakt_root: {in: internal/cmd/afakt/root}
+  afakt_factory: {in: internal/cmd/afakt/factory}
+  afakt_server: {in: internal/cmd/afakt/server}
+  afakt_start: {in: internal/cmd/afakt/server/start}
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
@@ -88,6 +100,13 @@ vendors:
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
+  cmd_af: {mayDependOn: [af]}
+  af: {mayDependOn: [af_factory, af_root, cmdutil]}
+  af_root: {mayDependOn: [af_factory, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
+  af_factory: {mayDependOn: [af_factory]}
+  af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
+  cmdutiltest: {canUse: [cobra]}
+  af_e2e: {canUse: [testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app]}
@@ -136,6 +155,11 @@ deps:
 
   cmd_workload: {mayDependOn: [out_vmprovider]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
+  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server]}
+  afakt_root: {mayDependOn: [afakt_factory, afakt_server, afakt_root, config, cmdutil, cmdutiltest], canUse: [cobra]}
+  afakt_factory: {mayDependOn: [config]}
+  afakt_server: {mayDependOn: [afakt_factory, afakt_start, cmdutil], canUse: [cobra]}
+  afakt_start: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [s_errs, boot_server, boot_worker, boot_cli, in_cli, config]}
 
   boot_server:

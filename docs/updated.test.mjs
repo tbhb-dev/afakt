@@ -27,3 +27,7 @@ assert.deepEqual(check([change("M", page("2026-12-21"), page("2026-12-21", "New.
 assert.deepEqual(check([change("M", page("2026-12-20"), page("2026-12-20", "New."))]), [])
 // A date never moves backward, even inside that window.
 assert.match(check([change("M", page("2026-12-22"), page("2026-12-21", "New."))], "2026-12-21")[0], /move updated past 2026-12-22/)
+// No date may be later than the change, new page or not.
+assert.match(check([change("M", page("2026-12-21"), page("2026-12-22", "New."))], "2026-12-21")[0], /later than this change/)
+assert.match(check([change("M", page("2026-12-22"), page("2026-12-22", "New."))], "2026-12-21")[0], /later than this change/)
+assert.match(check([change("A", "", page("2026-12-22"))], "2026-12-21")[0], /later than this change/)

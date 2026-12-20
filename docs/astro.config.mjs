@@ -9,8 +9,22 @@ import diagrams from "@afakt/starlight-d2"
 import lightbox from "@afakt/starlight-lightbox"
 import links from "@afakt/starlight-links"
 import theme from "@afakt/starlight-theme"
+import { readdirSync } from "node:fs"
 import { parse } from "yaml"
 import scopeDesignCss from "./src/scope-design-css.mjs"
+
+// Each folder under Components is a sidebar group. Starlight would label it with
+// the folder name, so give it a sentence-case label instead.
+const components = "development/design/components"
+const componentGroups = readdirSync(new URL(`./src/content/docs/${components}/`, import.meta.url), { withFileTypes: true })
+  .filter(entry => entry.isDirectory())
+  .map(entry => entry.name)
+  .sort()
+  .map(name => ({
+    label: name[0].toUpperCase() + name.slice(1).replaceAll("-", " "),
+    collapsed: true,
+    items: [{ autogenerate: { directory: `${components}/${name}`, collapsed: true } }],
+  }))
 
 export default {
   // Keep Starlight’s shared stylesheet linked on every built page.
@@ -41,7 +55,7 @@ export default {
               { label: "Content engineering", collapsed: true, items: [{ autogenerate: { directory: "development/design/content-engineering", collapsed: true } }] },
               { label: "Data visualization", collapsed: true, items: [{ autogenerate: { directory: "development/design/data-visualization", collapsed: true } }] },
               { label: "Patterns", collapsed: true, items: [{ autogenerate: { directory: "development/design/patterns" } }] },
-              { label: "Components", collapsed: true, items: [{ autogenerate: { directory: "development/design/components", collapsed: true } }] },
+              { label: "Components", collapsed: true, items: [{ slug: components }, ...componentGroups] },
             ],
           },
         ],
