@@ -38,7 +38,6 @@ components:
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_otlp: {in: internal/adapter/inbound/otlp/**}
-  in_cli: {in: internal/adapter/inbound/cli/**}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
   out_records: {in: internal/adapter/outbound/store/records/**}
@@ -72,7 +71,6 @@ components:
   # composition roots
   boot_server: {in: internal/bootstrap/server}
   boot_worker: {in: internal/bootstrap/worker}
-  boot_cli: {in: internal/bootstrap/cli}
 
 
 vendors:
@@ -121,7 +119,6 @@ deps:
   in_httpapi: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain, s_telemetry], canUse: [grpc, otel]}
-  in_cli: {mayDependOn: [s_errs, domain, config, s_output]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain, s_process], canUse: [temporal_server]}
   out_sqlite: {mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files], canUse: [sqlite]}
@@ -170,7 +167,7 @@ deps:
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
   afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
-  cmd_afakt: {mayDependOn: [s_errs, boot_server, boot_worker, boot_cli, in_cli, config]}
+  cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
 
   boot_server:
     anyProjectDeps: false
@@ -184,5 +181,3 @@ deps:
                   out_netstack, out_git, out_oci, out_postgres, out_nats,
                   s_telemetry, s_process, s_muxconn]
     canUse: [temporal_sdk]
-  boot_cli:
-    mayDependOn: [s_errs, domain, app, config, in_cli, out_llmauth, out_secretstore, s_output, s_tlsutil]

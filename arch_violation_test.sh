@@ -38,15 +38,15 @@ fi
 grep -q "Component af_root shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/server" result
 
 rm internal/cmd/af/root/violation.go
-echo "package cli" >internal/bootstrap/cli/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/cmd/af/root"' >>internal/bootstrap/cli/violation.go
+echo "package afakt" >internal/cmd/afakt/afakt/violation.go
+echo 'import _ "go.tbhb.dev/afakt/internal/cmd/af/root"' >>internal/cmd/afakt/afakt/violation.go
 if "$tool" check --output-color=false >result 2>&1; then
   echo "afakt imported af without a violation" >&2
   exit 1
 fi
-grep -q "Component boot_cli shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/root" result
+grep -q "Component afakt shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/root" result
 
-rm internal/bootstrap/cli/violation.go
+rm internal/cmd/afakt/afakt/violation.go
 fixture() {
   printf 'package %s\nimport _ "go.tbhb.dev/afakt/internal/%s"\n' "${1##*/}" "$2" >"internal/cmd/$1/fixture.go"
 }

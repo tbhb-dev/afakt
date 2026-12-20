@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afakt version
+stdout '\A\S+\n\z'
+! stderr .
+cp stdout label
+
+env AFAKT_CONFIG=$WORK/broken.toml
+afakt --version
+cmp stdout label
+! stderr .
+
+! afakt --version extra
+! stdout .
+stderr '^error: usage:'
+
+-- broken.toml --
+port=

@@ -24,19 +24,14 @@ go_binary(
 go_test(
     name = "afakt_test",
     srcs = ["main_test.go"],
-    data = [":afakt"],
+    data = glob(["testdata/**"]) + [":afakt"],
     embed = [":afakt_lib"],
     env = {"AFAKT_TEST_BINARY": "$(rootpath :afakt)"},
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
     pure = "on",
     rundir = ".",
     tags = ["no-remote-cache-upload"],
-    deps = [
-        "//internal/bootstrap/cli",
-        "//internal/bootstrap/server",
-        "//internal/bootstrap/worker",
-        "//internal/config",
-    ],
+    deps = ["//vendor/github.com/rogpeppe/go-internal/testscript"],
 )
 
 go_library(
@@ -46,11 +41,7 @@ go_library(
         "main.go",
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
-    deps = [
-        "//internal/bootstrap/cli",
-        "//internal/bootstrap/server",
-        "//internal/bootstrap/worker",
-    ],
+    deps = ["//internal/cmd/afakt/afakt"],
 )
 
 pkg_tar(

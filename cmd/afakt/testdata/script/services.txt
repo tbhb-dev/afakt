@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+healthy server
+healthy server start
+healthy worker
+healthy worker start
