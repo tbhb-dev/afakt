@@ -6,15 +6,14 @@ title: Go layout standard
 description: Module and package layout of every Go program, including the thin command entry point.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-20"
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    surface: cli
+    session: sha-256-64:a324d5a3e0a7d08f
+    at: "2026-12-20T05:39:51Z"
 ---
 
 # Go layout standard
@@ -39,7 +38,7 @@ The [Go boundaries standard](boundaries.md) sets the layers and import edges ins
 | `go-layout-002` | `must` | Give each new module the path `go.tbhb.dev/afakt/<name>`, and leave the path of an existing module unchanged. | A vanity prefix keeps imports independent of hosting, and a stable path keeps existing imports valid. | Pull request review |
 | `go-layout-003` | `must` | Put `README.md` and `OWNERS` at the root of each module. | Readers can find what the module does and who owns it. | Pull request review |
 | `go-layout-004` | `must` | Put each program in `cmd/<name>/main.go` with `package main`, where `<name>` is the binary name. | A fixed location lets tooling and readers find every entry point. | Pull request review |
-| `go-layout-005` | `must` | Limit `main.go` to the package doc comment `// Command <name> ...`, a signal-aware context, an invocation built from `os.Args`, the standard streams, and environment variables, one call into `internal/cli`, and `os.Exit` with the result. | A thin entry point leaves flag parsing, policy, and I/O to packages that tests can call without a process. | `go_arch_lint_test` (a command's `mayDependOn` list names only `internal/cli`) and Pull request review |
+| `go-layout-005` | `must` | Limit `main.go` to the package doc comment `// Command <name> ...`, a signal-aware context, an invocation built from `os.Args`, the standard streams, and environment variables, one call to `Main` in `internal/cmd/<name>/<name>`, and `os.Exit` with the result. | A thin entry point leaves flag parsing, policy, and I/O to packages that tests can call without a process. | `go_arch_lint_test` (a command's `mayDependOn` list names only `internal/cmd/<name>/<name>`) and Pull request review |
 | `go-layout-006` | `must` | Put every other package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.md). | `internal/` stops other modules from importing a package that has no stable API. | `go_arch_lint_test` |
 | `go-layout-007` | `must` | Give each package a doc comment that states what it does. | Readers and generated documentation can tell what a package is for. | Pull request review |
 | `go-layout-008` | `must` | Declare a Bazel target for each Go package and its tests. | Package targets limit how much Bazel rebuilds. | Pull request review |

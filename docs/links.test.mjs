@@ -8,14 +8,20 @@ const root = "docs/dist"
 const pages = new Map()
 const links = []
 
-function visit(node, page, ids) {
+// Links inside an example frame belong to the rendered component, which
+// links to app routes and record anchors that the docs site doesn't have.
+const example = (node) => node.attrs?.some(({ name, value }) => name === "class" && value.split(/\s+/).includes("afakt-example"))
+
+function visit(node, page, ids, inExample = false) {
+  inExample ||= example(node)
   for (const { name, value } of node.attrs ?? []) {
     if (name === "id") ids.add(value)
+    if (inExample) continue
     if ((node.tagName === "a" && name === "href") || (node.tagName === "img" && name === "src")) {
       links.push([page, new URL(value, new URL(page, "https://docs.invalid"))])
     }
   }
-  for (const child of node.childNodes ?? []) visit(child, page, ids)
+  for (const child of node.childNodes ?? []) visit(child, page, ids, inExample)
 }
 
 for (const file of readdirSync(root, { recursive: true })) {
