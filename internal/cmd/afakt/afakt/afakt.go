@@ -24,7 +24,6 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
 		Version: cmp.Or(build.Version, "dev"), ServerRun: server.Run,
 	})
-	cmd.SetArgs(args)
 
-	return root.Execute(ctx, cmd)
+	return root.Execute(ctx, cmd, args)
 }

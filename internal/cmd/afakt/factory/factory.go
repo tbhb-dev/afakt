@@ -23,5 +23,5 @@ type Factory struct {
 	ServerRun      ServerRunner
 }
 
-// ServerPort is the default for both startup and readiness checks.
+// ServerPort is the default for server startup.
 const ServerPort = 8080

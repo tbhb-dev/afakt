@@ -198,7 +198,7 @@ func SafeFlagError(err error) error {
 		}
 	}
 
-	if !errors.Is(err, fs.ErrNotExist) && strings.ContainsAny(err.Error(), "@?#") {
+	if strings.ContainsAny(err.Error(), "@?#") {
 		return errInvalidFlag
 	}
 
@@ -255,7 +255,11 @@ func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 
 func (c *Config) read(path string, required, committed bool) error {
 	data, err := os.ReadFile(path) // #nosec G304 -- Config paths are selected by the operator.
-	if !required && errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) {
+		if required {
+			return fmt.Errorf("config file missing: %w", fs.ErrNotExist)
+		}
+
 		return nil
 	}
 

@@ -6,8 +6,6 @@ package root_test
 import (
 	"context"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,34 +38,13 @@ func TestDiagnostics(t *testing.T) {
 		return cfg.Server.Validate()
 	}
 
-	const start, probe, invalid = "server start ", "server healthcheck ", "invalid flag"
+	var out strings.Builder
 
-	for args, want := range map[string]string{
-		start:                     "unauthenticated-bind",
-		"postgres://u:private@db": invalid, "-- postgres://u:private@db": invalid,
-		"server postgres://u:private@db": invalid, "server -- postgres://u:private@db": invalid,
-		start + "postgres://u:private@db": invalid, start + "-- postgres://u:private@db": invalid,
-		probe + "postgres://u:private@db": invalid, probe + "-- postgres://u:private@db": invalid,
-		start + "--postgres-url=postgres://user:private@db --postgres-url=": "AFAKT_POSTGRES_PASSWORD_FILE",
-		start + "--nats-url=nats://private@bus --nats-url=":                 "AFAKT_NATS_CREDS_FILE",
-		start + "--postgres-url=postgres://db?%70assword=private":           "AFAKT_POSTGRES_PASSWORD_FILE",
-		start + "-postgres-url=postgres://u:private@db":                     invalid,
-		start + "--unknown=https://u:private@db":                            "unknown flag",
-		start + "-postgres-url=postgres://db?password=private":              invalid,
+	deps.Stdout, deps.Stderr = &out, &out
 
-		start + "-nats-url=nats://private@bus": invalid, start + "--port=https://private@host": invalid,
-	} {
-		var out strings.Builder
-
-		deps.Stdout, deps.Stderr = &out, &out
-		cmd := root.NewCmdRoot(deps)
-		cmd.SetArgs(strings.Fields(args))
-
-		if root.Execute(t.Context(), cmd) != 1 || (args == start && got.Port != 8080) ||
-			(args != start && !strings.Contains(out.String(), "usage:")) ||
-			!strings.Contains(out.String(), want) || strings.Contains(out.String(), "private") {
-			t.Errorf("%s: expected redacted %s", args, want)
-		}
+	if root.Execute(t.Context(), root.NewCmdRoot(deps), []string{"server", "start"}) != 1 ||
+		got.Port != 8080 || !strings.Contains(out.String(), "unauthenticated-bind") {
+		t.Fatalf("start: %s", out.String())
 	}
 
 	path = ""
@@ -91,38 +68,59 @@ func checkFlags(t *testing.T, deps factory.Factory, got *config.Config) {
 	}
 }
 
-func TestHealthcheck(t *testing.T) {
+func TestRedaction(t *testing.T) {
 	t.Parallel()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /readyz", func(http.ResponseWriter, *http.Request) {})
+	marker := t.Name()
+	value := "postgres://u:" + marker + "@db"
 
-	srv := httptest.NewServer(mux)
+	check := func(args, env, want string) {
+		t.Helper()
 
-	var deps factory.Factory
+		var stdout, stderr strings.Builder
 
-	var out strings.Builder
+		var deps factory.Factory
 
-	deps.Stderr = &out
-	env := map[string]string{"AFAKT_PORT": strings.TrimPrefix(srv.URL, "http://127.0.0.1:")}
-	deps.LookupEnv = func(key string) (string, bool) { return env[key], env[key] != "" }
-	cmd := root.NewCmdRoot(deps)
-	cmd.SetArgs([]string{"server", "healthcheck"})
+		deps.Stdout, deps.Stderr = &stdout, &stderr
+		settings := map[string]string{env: value}
+		deps.LookupEnv = func(key string) (string, bool) { return settings[key], key == env }
+		deps.ServerRun = func(context.Context, *slog.Logger, config.Config) error { return nil }
 
-	leaf, err := cmd.ExecuteContextC(t.Context())
-
-	srv.Close()
-
-	if err != nil || !leaf.Hidden {
-		t.Fatalf("hidden probe: %v", err)
+		status := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
+		if strings.Contains(stdout.String(), marker) || strings.Contains(stderr.String(), marker) ||
+			(want != "" && (status != 1 || !strings.Contains(stderr.String(), want))) {
+			t.Errorf("%s %s: exit %d, stdout %q, stderr %q", env, args, status, &stdout, &stderr)
+		}
 	}
 
-	if root.Execute(t.Context(), cmd) != 1 || out.Len() != 0 {
-		t.Fatal("failed probe should exit silently with status 1")
+	for _, path := range []string{"", "server ", "server start "} {
+		check(path+value, "", "usage:")
+		check(path+"-- "+value, "", "usage:")
+
+		for _, name := range []string{
+			"postgres-url", "nats-url", "temporal-address", "temporal-namespace",
+			"port", "no-user-config", "unknown",
+		} {
+			check(path+"-"+name+"="+value, "", "usage:")
+			check(path+"--"+name+"="+value, "", "")
+			check(path+"--"+name+" "+value, "", "")
+		}
+
+		for _, env := range []string{
+			"CONFIG", "PORT", "NO_USER_CONFIG", "POSTGRES_URL", "NATS_URL",
+			"TEMPORAL_ADDRESS", "TEMPORAL_NAMESPACE", "POSTGRES_PASSWORD_FILE", "NATS_CREDS_FILE",
+		} {
+			check(path, "AFAKT_"+env, "")
+		}
 	}
 
-	env["AFAKT_CONFIG"] = filepath.Join(t.TempDir(), "a@b.toml")
-	if root.Execute(t.Context(), cmd) != 1 || !strings.Contains(out.String(), "a@b.toml") {
-		t.Fatal("missing config path hidden")
+	for _, request := range []string{"__complete", "__completeNoDesc"} {
+		check(request+" "+value+" suffix", "", "usage: shell completion is unavailable")
+		check("--help=true "+request+" "+value, "", "usage: shell completion is unavailable")
 	}
+
+	const start = "server start --"
+	check(start+"postgres-url="+value+" --postgres-url=", "", "AFAKT_POSTGRES_PASSWORD_FILE")
+	check(start+"postgres-url=postgres://db?%70assword="+marker, "", "AFAKT_POSTGRES_PASSWORD_FILE")
+	check(start+"nats-url=nats://"+marker+"@bus --nats-url=", "", "AFAKT_NATS_CREDS_FILE")
 }

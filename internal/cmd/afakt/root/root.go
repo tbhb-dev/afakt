@@ -7,6 +7,7 @@ package root
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -37,16 +38,26 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	return cmd
 }
 
+var errCompletion = errors.New("shell completion is unavailable")
+
 // Execute redacts diagnostics before reporting them, preserving usage errors and hints.
-func Execute(ctx context.Context, cmd *cobra.Command) int {
+func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
+	var mode cmdutil.OutputMode
+
+	// Cobra can skip leading flags and write completion errors directly to os.Stderr.
+	if len(args) > 0 && args[0] != "server" &&
+		(slices.Contains(args, cobra.ShellCompRequestCmd) || slices.Contains(args, cobra.ShellCompNoDescRequestCmd)) {
+		return cmdutil.Exit(cmdutil.FlagErrorFunc(cmd, errCompletion), cmd.ErrOrStderr(), mode)
+	}
+
+	cmd.SetArgs(append([]string{}, args...))
+
 	err := cmd.ExecuteContext(ctx)
 	if flag, ok := errors.AsType[*cmdutil.FlagError](err); ok {
 		flag.Err = config.SafeFlagError(flag.Err)
 	} else if err != nil {
 		err = config.SafeFlagError(err)
 	}
-
-	var mode cmdutil.OutputMode
 
 	return cmdutil.Exit(err, cmd.ErrOrStderr(), mode)
 }
