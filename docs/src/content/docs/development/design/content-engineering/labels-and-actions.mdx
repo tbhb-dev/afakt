@@ -4,14 +4,19 @@ title: Labels and actions
 description: Prefer “Open” across devices.
 tags: [design-system, content-engineering]
 status: draft
+updated: "2026-12-20"
 ---
 
 import DoDont from "../../../../../components/DoDont.astro"
 import { Button } from "@afakt/ui"
 
+Label buttons with the effect (“Clear filter”). For the Approval request component keep “Approve once”, “Widen” and “Decline” separate. Use links for destinations, as in this link label:
+
 {/* vale afakt.IssueReferences = NO */}
-Label buttons with the effect (“Clear filter”). For the Approval request component keep “Approve once”, “Widen” and “Decline” separate. Use links for destinations (“View issue #42 history”). Avoid “OK”, “Click here” and directions that depend on position or color. Make each link clear in isolation. Follow [menu capitalization](/development/design/content-engineering/grammar-and-mechanics/) for menu commands.
+> View issue #42 history
 {/* vale afakt.IssueReferences = YES */}
+
+Avoid “OK”, “Click here” and directions that depend on position or color. Make each link clear in isolation. Follow [menu capitalization](/development/design/content-engineering/grammar-and-mechanics/) for menu commands.
 
 ## Devices and dialogs
 
@@ -39,6 +44,7 @@ Make “Keep session” the default. See [confirmation](/development/design/cont
   <Fragment slot="dont">Show in new tab · Copy link to run</Fragment>
 </DoDont>
 
+{/* vale afakt.IssueReferences = NO */}
 <DoDont rule="Explain the consequence and make keeping the environment the default">
   <Fragment slot="do">
     **Delete preview environment 3?**
@@ -51,3 +57,4 @@ Make “Keep session” the default. See [confirmation](/development/design/cont
     <Button>OK</Button>
   </Fragment>
 </DoDont>
+{/* vale afakt.IssueReferences = YES */}

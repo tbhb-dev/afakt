@@ -41,7 +41,7 @@ jobs:
             ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=BASE_SHA //:hooks_test
+          --test_env=BASE_SHA //:hooks_test //docs:updated_check
       - name: Check vendored Go sources and BUILD files
         run: |
           bash third_party/vendor.sh
@@ -245,14 +245,11 @@ jobs:
         if: runner.os != 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload
       - name: Test afakt
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: bazel test --config=ci //cmd/afakt:afakt_test
-      # Bazel's workspace status action sometimes never finishes on Windows.
-      # Budget two 10-minute test attempts and one 8-minute signing attempt.
-      # Step limits also bound dump collection, leaving 8 of 40 minutes
-      # for setup, the supervisor build and the diagnostic upload.
+      # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
-        if: runner.os == 'Windows'
+        if: runner.os == 'macOS' || runner.os == 'Windows'
         timeout-minutes: 22
         shell: pwsh
         run: >-
@@ -290,7 +287,7 @@ jobs:
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
       - name: Upload Bazel hang diagnostics
-        if: ${{ always() && runner.os == 'Windows' }}
+        if: ${{ always() && (runner.os == 'macOS' || runner.os == 'Windows') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: bazel-hang-${{ matrix.os }}

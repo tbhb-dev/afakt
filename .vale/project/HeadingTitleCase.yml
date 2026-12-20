@@ -150,3 +150,6 @@ exceptions:
   - SessionStart
   - SessionStop
   - TeammateIdle
+  # A PascalCase code name, such as the `### ApprovalRequest` heading over each
+  # props table. (?-i) keeps the match case-sensitive.
+  - "(?-i)[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*"

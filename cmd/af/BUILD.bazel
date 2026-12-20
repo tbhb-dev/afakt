@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+
+repo_files()
+
+go_library(
+    name = "af_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/af",
+    visibility = ["//visibility:private"],
+    deps = ["//internal/cmd/af/af"],
+)
+
+go_binary(
+    name = "af",
+    embed = [":af_lib"],
+    pure = "on",
+    static = "on",
+    visibility = ["//visibility:public"],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+linked_test(
+    name = "deps_test",
+    allowed_packages = [
+        "github.com/spf13/cobra",
+        "github.com/spf13/pflag",
+        "go.tbhb.dev/afakt/cmd/af",
+        "go.tbhb.dev/afakt/internal/cmdutil",
+        "go.tbhb.dev/afakt/internal/support/errs",
+    ] + select({
+        "@rules_go//go/platform:windows": ["github.com/inconshreveable/mousetrap"],
+        "//conditions:default": [],
+    }),
+    allowed_prefixes = ["go.tbhb.dev/afakt/internal/cmd/af/"],
+    binary = ":af",
+)

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "txtar",
+    srcs = [
+        "archive.go",
+        "fs.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/tools/txtar",
+    importpath = "golang.org/x/tools/txtar",
+    visibility = ["//visibility:public"],
+)
