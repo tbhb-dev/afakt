@@ -49,8 +49,8 @@ elif command -v "qemu-$cpu" || command -v "qemu-$cpu-static"; then
   emulator=$(command -v "qemu-$cpu" || command -v "qemu-$cpu-static")
   actual=$("$emulator" "$binary" version)
 else
-  echo "SKIP $image af version: no $cpu emulator on $host"
-  exit 0
+  echo "FAIL $image af version: no $cpu emulator on $host" >&2
+  exit 1
 fi
 echo "$image af version: $actual"
 [[ $actual == "${expected:-dev}" ]]

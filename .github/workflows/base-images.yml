@@ -40,14 +40,16 @@ jobs:
       - if: steps.select.outputs.image
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - if: steps.select.outputs.image
-        run: bazel build "//images/$IMAGE:push"
+        env:
+          VERSION: ${{ steps.select.outputs.image }}
+        run: bazel build --stamp --embed_label="$VERSION" "//images/$IMAGE:push"
       - if: steps.select.outputs.image
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.select.outputs.image }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          bazel run "//images/$IMAGE:push" -- --tag "$VERSION" --tag latest
+          bazel run --stamp --embed_label="$VERSION" "//images/$IMAGE:push" -- --tag "$VERSION" --tag latest
           python3 .github/release/prune_bases.py "$IMAGE"
 
   # vm-base's kernel embeds images/kernel/production.pem and refuses unsigned
