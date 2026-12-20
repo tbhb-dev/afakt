@@ -4,6 +4,11 @@
 set -euo pipefail
 
 case "$IMAGE" in
+base-*)
+  set -- "images/$IMAGE" cmd/af internal/cmd/af internal/cmdutil internal/support/errs \
+    go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc \
+    ':(exclude)**/*_test.go' ':(exclude)**/*.md'
+  ;;
 vm-base-*)
   set -- images/vm-base/{BUILD.bazel,build.sh,package.sh,init,load-modules.sh,services.sh} images/kernel \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
