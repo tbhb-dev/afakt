@@ -1,0 +1,54 @@
+---
+type: Component Reference
+title: Line overview
+description: Use stops for ordered transitions such as release stages or moves across a planning board.
+tags: [design-system, components, time-and-workflows]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import IssueRoute from "@afakt/ui/line-overview/IssueRoute.example.tsx"
+import issueRouteSource from "@afakt/ui/line-overview/IssueRoute.example.tsx?raw"
+import StaleRoute from "@afakt/ui/line-overview/StaleRoute.example.tsx"
+import staleRouteSource from "@afakt/ui/line-overview/StaleRoute.example.tsx?raw"
+
+Use stops for ordered transitions such as release stages or moves across a planning board. Show a document hierarchy or a set of related records as links without a travel order.
+
+<Example source={issueRouteSource}>
+  <IssueRoute client:visible />
+</Example>
+
+## When to use
+
+Locate the blocked step in an ordered workflow.
+
+## Anatomy
+
+Connect named stops along a route.
+
+## States
+
+Keep blocked stops distinguishable from waiting stops.
+
+Show each stage’s symbol, name, queue size, longest wait, faults, and next condition. Distinguish current, possible, traversed, stale, selected, and terminal. Label moving legs separately.
+
+### Route grammar
+
+Give a table with one row per step. Include step name, queue count, oldest wait, limit, onward routes, and returns.
+
+Show the key when the view opens. In compact diagrams put faults upper left, waiting count upper right, and oldest wait lower right. Allow space for three digits and a unit. Label each value in a text row. Use a solid actual path, dashed unknown with text, and explicitly labelled conditional branches. Avoid drawing a connector over a label.
+
+List branches by origin. Mark the last stage on exit. Link moving records or their count. Anchor retries and credit to their actual endpoints. See issue and review routes.
+
+### Route examples
+
+In both modes, use square stages with a state chip. Draw a bold solid connector for a confirmed traversal, a thin solid connector for a possible move, and a dashed connector for an unconfirmed move. Mark the current stage with neutral ink.
+
+<Example source={staleRouteSource}>
+  <StaleRoute client:visible />
+</Example>
+
+## Phone
+
+Connect stops horizontally. On phones stack them in order and put each branch destination beside its origin.

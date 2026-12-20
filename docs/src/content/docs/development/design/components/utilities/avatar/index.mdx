@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Avatar
+description: Identify a person beside their work.
+tags: [design-system, components, utilities]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import Reviewers from "@afakt/ui/Avatar/Reviewers.example.tsx"
+import reviewersSource from "@afakt/ui/Avatar/Reviewers.example.tsx?raw"
+
+Identify a person beside their work.
+
+<Example source={reviewersSource}>
+  <Reviewers client:visible />
+</Example>
+
+## When to use
+
+Distinguish authors in a list.
+
+## Anatomy
+
+Place the portrait beside the full name.
+
+## States
+
+Use initials when the image fails.
+
+## Phone
+
+Keep the name available beside the small image.

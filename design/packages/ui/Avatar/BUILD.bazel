@@ -9,6 +9,7 @@ design_project(
     name = "Avatar",
     srcs = [
         "Avatar.tsx",
+        "Reviewers.example.tsx",
         "index.ts",
     ],
     assets = ["Avatar.css"],
