@@ -1,14 +1,15 @@
 ---
-description: How afakt behaves at startup and through an agent launch.
+description: How an agent launch, a model request, a tool call, a session, park and resume, a restart, a fault and an upgrade run.
 generated:
   - role: generated
-    harness: codex:0.177.4
-    model: openai:gpt-6.3-astra
-    effort: low
-    surface: exec
-    session: sha-256-64:18b0c27e4852f616
-    at: "2026-12-18T00:53:45Z"
+    harness: claude-code:2.1.353
+    model: anthropic:claude-opus-5-5
+    effort: medium
+    surface: cli
+    session: sha-256-64:6b1619eb031cf87a
+    at: "2026-12-20T06:17:29Z"
 status: draft
+updated: "2026-12-20"
 tags: [afakt, architecture]
 title: Runtime view
 type: Architecture Overview
@@ -16,34 +17,73 @@ type: Architecture Overview
 
 # 6. Runtime view
 
-## Local server startup
-
-1. `afakt server` loads its configuration: the port, from defaults, TOML files, `AFAKT_PORT` and `--port`.
-2. It opens the SQLite store and checks a write and a read.
-3. It starts the embedded Temporal service and the workers for the `hello` and `agents` task queues.
-4. It starts the in-process message bus and the OCI registry.
-5. It runs the echo workflow once as a smoke check.
-6. It serves HTTP on loopback. `/readyz` answers once the server is ready.
-
 ## Agent launch
 
-![AgentDispatcher queues a request for AgentLauncher](./launch.d2)
+![A caller's launch request goes through the API server to the agent dispatcher and agent launcher workflows, whose activities on a worker prepare the workspace, claim a warm guest and run the harness](./launch.d2)
 
-1. `AgentDispatcher`, workflow ID `agent-launch-request/<id>`, records the request and queues it.
-2. `AgentLauncher`, workflow ID `agent-launch/<id>`, places the launch, provisions a workload, prepares its workspace, runs the agent harness, then collects the results and cleans up.
-3. `WorkloadRelease`, workflow ID `workload/<id>/release`, releases the workload when its lease ends.
+1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store, commits the request and its outbox row in one transaction and starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
+2. The agent dispatcher checks the work key and that the account isn't blocked. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
+3. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
+4. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with it, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. The design proposes fetching forward through the forge broker when the image is older.
+5. `RunHarness` starts the harness in the workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
+6. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the container, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
+7. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
 
-Each step is an activity on `activities.Agents`: `QueueLaunch`, `PlaceLaunch`, `ProvisionWorkload`, `PrepareWorkspace`, `RunHarness`, `Kill`, `Collect`, `Cleanup` and `ReleaseWorkload`.
+A launch's state changes commit in one transaction with an agent launch event and an outbox row. A guarded update refuses a change from a state the launch has left.
 
-## Guest control
+## Model request
 
-```d2 The guest dials the host over vsock
-guest -> host: vsock
-```
+![A harness's model request is captured in the guest, carried over the hop to the door in afakt-workload, sent on the supervisor link to the LLM gateway, which binds, records, checks and forwards it with the real credential](./model-request.d2)
 
-1. The guest's PID 1 configures its network, then dials the host over vsock (host CID 2, port 29173).
-2. yamux carries one stream per call. Each frame is a big-endian `uint32` length followed by the payload.
-3. The host calls `Health`, `SyncClock`, `PrepareWorkspace`, `EnsureImage`, `RunContainer`, `Exec`, `Signal`, `ExtractChanges`, `DialPort`, `WatchPorts` and `Shutdown`. The guest calls back for `Mirror`, `Relay`, `Fetch` and `Push`.
-4. `Exec` and `RunContainer` events can be replayed from an offset, so a dropped connection loses no output.
+1. The harness's base URL points at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
+2. In `afakt-workload`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, checks that the authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
+3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
+4. It matches the exact target against the route table for the account's secret type, reads the body to its end and checks the account's state, the spend caps and the launch's model.
+5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes, and it bills the usage when the response ends.
 
-`proto/guest.proto` defines the frame. The calls are documented in its comments.
+Ending the launch cuts every stream within a second of the commit, and later requests get `403 launch-not-running`.
+
+## Tool call
+
+1. Harness calls go to `mcp.afakt.internal`, which reaches the Model Context Protocol (MCP) gateway through the supervisor's MCP door in the same way as a model request.
+2. At the launch's first MCP request, the gateway lists each allowed upstream with its credential and builds the launch's tool table, and stores its digest. From then on the table can narrow but never widen.
+3. For each `tools/call` the gateway maps the exposed name through the tool table and decides again with the agent's creation-time entitlements and the current policy. It writes the intent record before dispatch. With no record, there's no call.
+4. A call that needs approval waits for the writer lease holder or the profile's unattended rule. Meanwhile the gateway sends progress so the harness doesn't give up, and answers before the harness's own deadline.
+5. Next, it injects the upstream's credential, dispatches and checks the result for echoed credentials. It never retries a call whose upstream may have acted. After a restart, open calls end `interrupted`.
+
+## Session, attach, and takeover
+
+1. `afakt agent start` queues an Agent Client Protocol (ACP) launch, which opens a session. Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the hop, `afakt-workload`, and the supervisor link.
+2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
+3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
+4. `afakt agent send` signals the session workflow, which hands messages to the owner in order.
+5. If the owner's server stops, the restarted server, or in hosted mode another server, takes the lapsed owner lease at the next owner epoch. That owner records the running turn as `interrupted` and starts a fresh adapter. Then it loads the conversation. It never retries the turn.
+
+## Park and resume
+
+1. Once a workspace's workload has had no running launch for the park delay, `ParkWorkload` fences it with a guarded update and captures the patch and the drafts.
+2. After the guest syncs and unmounts, the workspace's disk generation rises. `afakt-workload` destroys the VM, which ends the workload.
+3. Next, the worker packs the two writable disks into encrypted chunks with a per-workspace data key, stores them as Open Container Initiative (OCI) artifacts and pushes them where other workers need them. The workspace is `parked`.
+4. Resuming moves the workspace to `resuming` and creates a new workload. A worker pulls, verifies, and decrypts the disks. It then claims a warm guest and attaches them. The guest checks the generation, and the harness resumes its session.
+
+## Restarts
+
+- **Worker or server restart.** Workload supervisors keep running. Temporal retries `RunHarness`, which adopts the guest and resumes from the recorded offset. For a headless launch it raises the session's owner epoch. The old attempt's appends fail.
+- **What doesn't survive.** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`. A supervisor crash ends the launch `lost`.
+- **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload container, its tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
+
+## Fault, response, and alarm
+
+1. A detector records a fault occurrence and runs the automatic response.
+2. If that fails or can't apply, `RaiseAlarm` opens or updates the alarm occurrence for its subject in one transaction and starts `RespondToAlarm`.
+3. The first responder in the alarm's chain takes a turn. An agent responder launches with the alarm's procedure as its skill and acts within its authority levels.
+4. A responder that declines, fails verification, runs out of time or needs more authority passes the alarm to the next responder. The chain ends with the operator. The detector clears an occurrence. A responder can't.
+
+Quarantine is the strongest automatic response. It records a latch outside the guest and pauses the VM. Next, it refuses new connections and cancels upstream calls. After that, it revokes the launch's authority and closes the session. Last, it snapshots the VM and destroys it.
+
+## Upgrade
+
+1. `afakt self-update`, or the server for its workers, downloads a release. It verifies the signature and digest. Then it swaps the binary by rename.
+2. On a reload signal the new process inherits the listening sockets. The old one drains, hands over the list of guests to adopt and exits. On macOS and Linux, clients see a short pause. Windows closes and reopens its listeners, and clients retry. A failed handover leaves the old process serving.
+3. Workflows use Temporal worker versioning, and CI replays recorded histories against each build. Workload supervisors keep running across the handover, and the new worker adopts them.
+4. Workers follow the server's desired version. The server accepts workers at its own version and the one before.
