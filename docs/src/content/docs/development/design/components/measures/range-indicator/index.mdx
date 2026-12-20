@@ -1,0 +1,42 @@
+---
+type: Component Reference
+title: Range indicator
+description: Place a value against its target or limits.
+tags: [design-system, components, measures]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import QueueAgeInRange from "@afakt/ui/RangeIndicator/QueueAgeInRange.example.tsx"
+import queueAgeInRangeSource from "@afakt/ui/RangeIndicator/QueueAgeInRange.example.tsx?raw"
+import RunnerSlotsAgainstTarget from "@afakt/ui/RangeIndicator/RunnerSlotsAgainstTarget.example.tsx"
+import runnerSlotsAgainstTargetSource from "@afakt/ui/RangeIndicator/RunnerSlotsAgainstTarget.example.tsx?raw"
+
+Place a value against its target or limits.
+
+<Example source={queueAgeInRangeSource}>
+  <QueueAgeInRange client:visible />
+</Example>
+
+## When to use
+
+Check proximity to an operating limit.
+
+## Anatomy
+
+Pair the reading and unit with the reference.
+
+## States
+
+Identify missing limits explicitly.
+
+Range indicator puts actual and unit beside a horizontal scale with labelled target tick or bracketed normal interval and a triangular actual marker. Show the idle limit beside queue age and free slots beside demand. Label outliers with direction and exact value at the edge. Use the same scale for comparable rows. If policy supplies no target, say “Target unset” and omit the band. Missing samples show Unknown with last good time.
+
+<Example source={runnerSlotsAgainstTargetSource}>
+  <RunnerSlotsAgainstTarget client:visible />
+</Example>
+
+## Phone
+
+Keep the numeric comparison visible.

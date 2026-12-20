@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Charts
+description: Pair a visual comparison with its evidence.
+tags: [design-system, components, measures]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import QueueAgeTrend from "@afakt/ui/Charts/QueueAgeTrend.example.tsx"
+import queueAgeTrendSource from "@afakt/ui/Charts/QueueAgeTrend.example.tsx?raw"
+
+Pair a visual comparison with its evidence.
+
+<Example source={queueAgeTrendSource}>
+  <QueueAgeTrend client:visible />
+</Example>
+
+## When to use
+
+Compare queue lengths across hosts.
+
+## Anatomy
+
+Place `Plot` and a `Values` table below the title and finding.
+
+## States
+
+Explain missing observations before drawing marks.
+
+## Phone
+
+Recalculate the plot at the available width and keep the values.
