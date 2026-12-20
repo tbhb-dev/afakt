@@ -3,6 +3,7 @@
 // Copyright Tony Burns
 
 import Title from "@astrojs/starlight/components/PageTitle.astro"
+import { status } from "./status.mjs"
 
 // Leave Starlight's original title slot empty in the main column.
 interface Props { inBand?: boolean }
@@ -14,6 +15,10 @@ const route = Astro.locals.starlightRoute as typeof Astro.locals.starlightRoute 
 }
 const crumbs = Astro.props.inBand && route.breadcrumbs
 const tabs = Astro.props.inBand && route.tabs
+const data = route.entry.data as { type?: string; status?: string; updated?: string }
+const state = Astro.props.inBand && data.status ? status(data.type, data.status) : undefined
+const updated = Astro.props.inBand && data.updated
+const day = updated && new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(updated + "T00:00:00Z"))
 const schema = crumbs && {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -40,6 +45,30 @@ const schema = crumbs && {
   </nav>
 )}
 {Astro.props.inBand && <Title />}
+{(state || updated) && (
+  <dl class="page-attributes">
+    {updated && (
+      <div>
+        <dt>Updated</dt>
+        <dd><time datetime={updated}>{day}</time></dd>
+      </div>
+    )}
+    {state && (
+      <div>
+        <dt class="sr-only">Status</dt>
+        <dd>
+          <button type="button" class="page-status" popovertarget="page-status-details" popovertargetaction="show" aria-label={`Status: ${state.label}. Show what this means.`}>
+            <span class="page-status-badge" data-variant={state.variant}>{state.label}</span>
+          </button>
+          <div id="page-status-details" class="page-status-details" popover>
+            <p><strong>{state.label}</strong></p>
+            <p>{state.meaning}</p>
+          </div>
+        </dd>
+      </div>
+    )}
+  </dl>
+)}
 {tabs && (
   <nav class="page-sections" aria-label="Page sections">
     <ul>
@@ -49,3 +78,24 @@ const schema = crumbs && {
     </ul>
   </nav>
 )}
+
+<script>
+  // Hovering the status opens its explanation, and leaving both closes it.
+  // Click, Enter and Space open it through popovertarget; Escape and clicking away close it.
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".page-status")) {
+    const panel = document.getElementById(button.getAttribute("popovertarget")!)
+    if (!panel) continue
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const open = () => {
+      clearTimeout(timer)
+      if (!panel.matches(":popover-open")) panel.showPopover()
+    }
+    const close = () => {
+      timer = setTimeout(() => panel.hidePopover(), 200)
+    }
+    for (const element of [button, panel]) {
+      element.addEventListener("pointerenter", (event) => event.pointerType === "mouse" && open())
+      element.addEventListener("pointerleave", (event) => event.pointerType === "mouse" && close())
+    }
+  }
+</script>
