@@ -12,3 +12,8 @@ packages:
   - docs
 
 allowBuilds: {}
+
+# Pagefind 1.6.0 uses BMI2 on Linux x86_64. Without it, SIGILL cuts
+# Astro's build short before it writes the search index and lightbox links.
+overrides:
+  'pagefind@1.6.0': 1.5.2
