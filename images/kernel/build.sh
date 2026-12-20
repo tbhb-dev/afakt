@@ -3,19 +3,20 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-# Linux with LLVM, pahole, OpenSSL >= 3.5, kmod, GNU cpio and the usual Kbuild dependencies.
+# Linux with pahole, OpenSSL >= 3.5, kmod, GNU cpio and the usual Kbuild dependencies.
 out=$PWD/${1:?output directory}
 tarball=$2
 cert=$3
 check=$4
-target=$5
-shift 5
+toolchain=$5
+target=$6
+shift 6
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 umask 022
 export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=0
 export KBUILD_BUILD_TIMESTAMP="1970-01-01 00:00:00 UTC" KBUILD_BUILD_VERSION=1
-export KBUILD_BUILD_USER=afakt KBUILD_BUILD_HOST=afakt LLVM=1
+export KBUILD_BUILD_USER=afakt KBUILD_BUILD_HOST=afakt
 export KCFLAGS="-fdebug-prefix-map=$work=." KAFLAGS="-fdebug-prefix-map=$work=."
 case "$target" in
 vz-arm64)
@@ -30,6 +31,11 @@ firecracker-amd64 | hyperv-amd64)
   ;;
 *) exit 2 ;;
 esac
+
+# Kbuild treats an absolute LLVM path ending in / as a prefix for every tool.
+mkdir "$work/llvm"
+tar -xf "$toolchain" -C "$work/llvm" --strip-components=1
+export LLVM="$work/llvm/bin/"
 
 tar -xf "$tarball" -C "$work" --strip-components=1
 # Yama has no Kconfig knob for ptrace_scope. Check the pinned kernel boots in restricted mode.
@@ -62,7 +68,7 @@ make -s -C "$work" -j"$jobs" "$image" modules
 openssl x509 -in "$cert" -outform DER | cmp - "$work/certs/x509_certificate_list"
 mkdir -p "$out"
 if [[ $kernel == vmlinux ]]; then
-  llvm-strip -o "$out/kernel" "$work/vmlinux"
+  "${LLVM}llvm-strip" -o "$out/kernel" "$work/vmlinux"
 else
   cp "$work/$kernel" "$out/kernel"
 fi
