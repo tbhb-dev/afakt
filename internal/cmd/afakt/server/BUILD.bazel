@@ -15,7 +15,6 @@ go_library(
         "//internal/cmd/afakt/factory",
         "//internal/cmd/afakt/server/healthcheck",
         "//internal/cmd/afakt/server/start",
-        "//internal/cmdutil",
         "//vendor/github.com/spf13/cobra",
     ],
 )

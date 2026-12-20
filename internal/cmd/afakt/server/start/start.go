@@ -5,50 +5,12 @@
 package start
 
 import (
-	"log/slog"
-	"strings"
-
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
-	"go.tbhb.dev/afakt/internal/cmdutil"
-	"go.tbhb.dev/afakt/internal/config"
 )
 
 // NewCmdStart resolves explicit flags before running the server.
-func NewCmdStart(deps factory.Factory, run factory.ServerRunner) *cobra.Command {
-	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "start", "Start the afakt server"
-	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	flags := cmd.Flags()
-	flags.String("port", "", "Service port (0 chooses a free port)")
-	flags.Bool("no-user-config", false, "Skip system and user config")
-
-	changed := make(map[string]string)
-
-	for _, name := range []string{"temporal-address", "temporal-namespace", "postgres-url", "nats-url"} {
-		env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
-		flags.Func(name, "--"+name+" ("+env+")", func(value string) error {
-			changed[name] = value
-
-			return config.CheckAddressFlag(name, value)
-		})
-	}
-
-	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		for _, name := range []string{"port", "no-user-config"} {
-			if flags.Changed(name) {
-				changed[name] = flags.Lookup(name).Value.String()
-			}
-		}
-
-		cfg, err := config.LoadFlags(changed, deps.LookupEnv, factory.ServerPort, deps.Stderr)
-		if err != nil {
-			return cmd.FlagErrorFunc()(cmd, err)
-		}
-
-		return run(cmd.Context(), slog.New(slog.NewJSONHandler(deps.Stderr, nil)), cfg)
-	}
-
-	return cmd
+func NewCmdStart(deps factory.Factory, run factory.Runner) *cobra.Command {
+	return deps.Start("server", factory.ServerPort, run)
 }

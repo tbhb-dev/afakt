@@ -11,6 +11,7 @@ import (
 	"os"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/server"
+	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 )
@@ -22,7 +23,7 @@ type BuildInfo struct{ Version string }
 func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io.Writer) int {
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
-		Version: cmp.Or(build.Version, "dev"), ServerRun: server.Run,
+		Version: cmp.Or(build.Version, "dev"), ServerRun: server.Run, WorkerRun: worker.Run,
 	})
 
 	return root.Execute(ctx, cmd, args)

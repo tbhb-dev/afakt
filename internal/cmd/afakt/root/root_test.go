@@ -19,6 +19,8 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
+const server = "server"
+
 func TestDiagnostics(t *testing.T) {
 	t.Parallel()
 
@@ -44,8 +46,8 @@ func TestDiagnostics(t *testing.T) {
 
 	deps.Stdout, deps.Stderr = &out, &out
 
-	if root.Execute(t.Context(), root.NewCmdRoot(deps), []string{"server", "start"}) != 1 ||
-		got.Port != 8080 || !strings.Contains(out.String(), "unauthenticated-bind") {
+	if root.Execute(t.Context(), root.NewCmdRoot(deps), []string{server, "start"}) != 1 ||
+		got.Port != 8080 || !strings.HasPrefix(out.String(), "error: failure: unauthenticated-bind:") {
 		t.Fatalf("start: %s", out.String())
 	}
 
@@ -70,6 +72,14 @@ func checkFlags(t *testing.T, deps factory.Factory, got *config.Config) {
 	}
 }
 
+func lookup(env map[string]string) func(string) (string, bool) {
+	return func(key string) (string, bool) {
+		value, ok := env[key]
+
+		return value, ok
+	}
+}
+
 func TestRedaction(t *testing.T) {
 	t.Parallel()
 
@@ -83,19 +93,24 @@ func TestRedaction(t *testing.T) {
 
 		var deps factory.Factory
 
-		deps.Stdout, deps.Stderr = &stdout, &stderr
-		settings := map[string]string{env: value}
-		deps.LookupEnv = func(key string) (string, bool) { return settings[key], key == env }
+		deps.Stdout, deps.Stderr, deps.Version = &stdout, &stderr, "dev"
+		settings := map[string]string{"AFAKT_PORT": "0"}
+		settings[env] = value
+		deps.LookupEnv = lookup(settings)
 		deps.ServerRun = func(context.Context, *slog.Logger, config.Config) error { return nil }
+		deps.WorkerRun = deps.ServerRun
 
 		status := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
-		if strings.Contains(stdout.String(), marker) || strings.Contains(stderr.String(), marker) ||
-			(want != "" && (status != 1 || !strings.Contains(stderr.String(), want))) {
+		if strings.Contains(stdout.String()+stderr.String(), marker) ||
+			(want != "" && (status != 1 || stdout.Len() != 0 ||
+				!strings.HasPrefix(stderr.String(), "error: usage: ") || !strings.Contains(stderr.String(), want))) {
 			t.Errorf("%s %s: exit %d, stdout %q, stderr %q", env, args, status, &stdout, &stderr)
 		}
 	}
 
-	for _, path := range []string{"", "server ", "server start ", "server healthcheck "} {
+	for _, path := range []string{
+		"", "server ", "server start ", "server healthcheck ", "worker ", "worker start ", "version ", "--version ",
+	} {
 		check(path+value, "", "usage:")
 		check(path+"-- "+value, "", "usage:")
 
@@ -116,15 +131,32 @@ func TestRedaction(t *testing.T) {
 		}
 	}
 
+	checkErrors(check, marker, value)
+}
+
+func checkErrors(check func(string, string, string), marker, value string) {
 	for _, request := range []string{"__complete", "__completeNoDesc"} {
 		check(request+" "+value+" suffix", "", "usage: shell completion is unavailable")
 		check("--help=true "+request+" "+value, "", "usage: shell completion is unavailable")
 	}
 
-	const start = "server start --"
-	check(start+"postgres-url="+value+" --postgres-url=", "", "AFAKT_POSTGRES_PASSWORD_FILE")
-	check(start+"postgres-url=postgres://db?%70assword="+marker, "", "AFAKT_POSTGRES_PASSWORD_FILE")
-	check(start+"nats-url=nats://"+marker+"@bus --nats-url=", "", "AFAKT_NATS_CREDS_FILE")
+	for _, args := range []string{
+		"unknown", "worker stop", "server --port=65536", "worker start --bad",
+		"--version extra", "--version=x", "--version=" + value,
+	} {
+		check(args, "", "usage:")
+	}
+
+	const postgresHint = "AFAKT_POSTGRES_PASSWORD_FILE"
+
+	for _, start := range []string{"server --", "worker --", "server start --", "worker start --"} {
+		check(start+"postgres-url="+value, "", postgresHint)
+		check(start+"nats-url=nats://user:"+marker+"@bus", "", "AFAKT_NATS_CREDS_FILE")
+		check(start+"nats-url=nats://"+marker+"@bus", "", "AFAKT_NATS_CREDS_FILE")
+		check(start+"postgres-url="+value+" --postgres-url=", "", postgresHint)
+		check(start+"postgres-url=postgres://db?%70assword="+marker, "", postgresHint)
+		check(start+"nats-url=nats://"+marker+"@bus --nats-url=", "", "AFAKT_NATS_CREDS_FILE")
+	}
 }
 
 func TestHealthcheck(t *testing.T) {
@@ -152,13 +184,9 @@ func TestHealthcheck(t *testing.T) {
 			deps.Stdout, deps.Stderr = &out, &out
 			port := strings.TrimPrefix(srv.URL, "http://127.0.0.1:")
 			settings := map[string]string{"AFAKT_PORT": port, "AFAKT_NO_USER_CONFIG": "true"}
-			deps.LookupEnv = func(key string) (string, bool) {
-				value, ok := settings[key]
+			deps.LookupEnv = lookup(settings)
 
-				return value, ok
-			}
-
-			args := []string{"server", "healthcheck"}
+			args := []string{server, "healthcheck"}
 
 			got := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 			if got != want || out.Len() != 0 {
@@ -166,4 +194,114 @@ func TestHealthcheck(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHelp(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range []string{"", "--help", "server --help", "worker --help"} {
+		var stdout, stderr strings.Builder
+
+		var deps factory.Factory
+
+		deps.Stdout, deps.Stderr, deps.Version = &stdout, &stderr, "dev"
+
+		code := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
+		if code != 0 || stderr.Len() != 0 || !strings.Contains(stdout.String(), "Usage:") ||
+			strings.Contains(stdout.String(), "healthcheck") {
+			t.Fatalf("%q: %s %s", args, &stdout, &stderr)
+		}
+
+		want := []string{server, "worker", "version"}
+		if strings.Contains(args, " ") {
+			want = []string{
+				"start", "--port", "--no-user-config", "--postgres-url (AFAKT_POSTGRES_URL)",
+				"--nats-url (AFAKT_NATS_URL)", "--temporal-address (AFAKT_TEMPORAL_ADDRESS)",
+				"--temporal-namespace (AFAKT_TEMPORAL_NAMESPACE)",
+			}
+		}
+
+		for _, text := range want {
+			if !strings.Contains(stdout.String(), text) {
+				t.Errorf("%q missing %q: %s", args, text, &stdout)
+			}
+		}
+	}
+}
+
+func TestPrecedence(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	const file = `port=42
+temporal_address="file"
+temporal_namespace="file"
+postgres_url="postgres://file"
+nats_url="nats://file"`
+
+	err := os.WriteFile(path, []byte(file), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, service := range []string{server, "server start", "worker", "worker start"} {
+		checkPrecedence(t, service, path)
+	}
+}
+
+func checkPrecedence(t *testing.T, service, path string) {
+	t.Helper()
+
+	env := map[string]string{"AFAKT_NO_USER_CONFIG": "true"}
+
+	var deps factory.Factory
+
+	deps.LookupEnv = lookup(env)
+
+	var got config.Config
+
+	run := func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
+		got = cfg
+
+		return nil
+	}
+
+	port := uint16(8080)
+
+	if strings.HasPrefix(service, "worker") {
+		deps.WorkerRun, port = run, 8081
+	} else {
+		deps.ServerRun = run
+	}
+
+	check := func(flags, source string, want uint16) {
+		t.Helper()
+
+		args := strings.Fields(service + " " + flags)
+
+		var addresses config.Addresses
+
+		if source != "" {
+			addresses.TemporalAddress, addresses.TemporalNamespace = source, source
+			addresses.PostgresURL, addresses.NATSURL = "postgres://"+source, "nats://"+source
+		}
+
+		if root.Execute(t.Context(), root.NewCmdRoot(deps), args) != 0 || got.Port != want ||
+			got.Addresses != addresses {
+			t.Fatalf("%v: got %+v, want %s port %d", args, got, source, want)
+		}
+	}
+	check("", "", port)
+
+	env["AFAKT_CONFIG"] = path
+
+	check("", "file", 42)
+
+	env["AFAKT_PORT"], env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "43", "env", "env"
+	env["AFAKT_POSTGRES_URL"], env["AFAKT_NATS_URL"] = "postgres://env", "nats://env"
+
+	check("", "env", 43)
+	check("--port=0 --temporal-address=flag --temporal-namespace=flag "+
+		"--postgres-url=postgres://flag --nats-url=nats://flag", "flag", 0)
 }

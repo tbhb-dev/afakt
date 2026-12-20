@@ -13,6 +13,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/server"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/version"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/worker"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -20,11 +22,17 @@ import (
 // NewCmdRoot builds the service command tree.
 func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short, cmd.Version = "afakt", "Run afakt services", deps.Version
+	cmd.Use, cmd.Short = "afakt", "Run afakt services"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
+	showVersion := cmd.Flags().Bool("version", false, "Print the afakt version")
+	cmd.RunE = func(c *cobra.Command, _ []string) error {
+		if *showVersion {
+			return version.Run(c.OutOrStdout(), deps.Version)
+		}
+
+		return c.Help()
+	}
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
-	cmd.SetVersionTemplate("{{.Version}}\n")
 	cmd.SetOut(deps.Stdout)
 	cmd.SetErr(deps.Stderr)
 	cmd.SetFlagErrorFunc(cmdutil.FlagErrorFunc)
@@ -34,6 +42,8 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd.SetHelpCommand(help)
 
 	cmd.AddCommand(server.NewCmdServer(deps))
+	cmd.AddCommand(worker.NewCmdWorker(deps))
+	cmd.AddCommand(version.NewCmdVersion(deps, version.Run))
 
 	return cmd
 }
@@ -45,7 +55,7 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 	var mode cmdutil.OutputMode
 
 	// Cobra can skip leading flags and write completion errors directly to os.Stderr.
-	if len(args) > 0 && args[0] != "server" &&
+	if len(args) > 0 && args[0] != "server" && args[0] != "worker" &&
 		(slices.Contains(args, cobra.ShellCompRequestCmd) || slices.Contains(args, cobra.ShellCompNoDescRequestCmd)) {
 		return cmdutil.Exit(cmdutil.FlagErrorFunc(cmd, errCompletion), cmd.ErrOrStderr(), mode)
 	}
