@@ -152,3 +152,14 @@ js_test(
         "no-sandbox",
     ],
 )
+
+js_test(
+    name = "status_test",
+    data = [
+        ":node_modules/@afakt/starlight-theme",
+        ":node_modules/ajv",
+        ":node_modules/ajv-formats",
+        ":schema",
+    ],
+    entry_point = "status.test.mjs",
+)
