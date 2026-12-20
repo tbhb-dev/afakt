@@ -18,7 +18,7 @@ generated:
 
 # Go boundaries standard
 
-<!-- cspell:words depguard forbidigo koanf pflag pkgtest testkit testonly -->
+<!-- cspell:words cmdutil depguard forbidigo koanf pflag pkgtest testkit testonly -->
 
 ## Purpose
 

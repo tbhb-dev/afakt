@@ -18,7 +18,7 @@ generated:
 
 # Go command-line tool standard
 
-<!-- cspell:words testscript -->
+<!-- cspell:words cmdutil testscript -->
 
 ## Purpose
 
