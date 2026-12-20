@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    at: "2026-12-20T16:30:27Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -28,7 +28,7 @@ One machine runs one `afakt server`. It runs a worker in process and embeds SQLi
 - **Servers.** One or more `afakt server`s behind the ingress gateway. Any server can serve any request. The design proposes active-active servers in one region and requires at least failover.
 - **Shared services.** PostgreSQL, whose promotion must never lose an acknowledged epoch or fence. Default asynchronous replication can. The design requires safe promotion. Also a Temporal cluster and a NATS JetStream cluster that keeps three replicas of each stream.
 - **Ingress gateway.** The front door for the web UI, the command-line tool, session attach, previews and sign-in, with no stickiness.
-- **Link balancer.** TCP passthrough for worker links and supervisor links, so mutual Transport Layer Security (TLS) ends at a server. A higher link generation closes the older copy of a link.
+- **Link balancer.** TCP passthrough for worker links and supervisor links, so mutual Transport Layer Security (TLS) ends at a server. Each link's hello raises a counter, and the server holding the older count closes its copy (proposed).
 - **Telemetry.** Servers export OpenTelemetry data to the operator's own stack.
 - **Identity.** afakt's own certificate authority and one trust domain per deployment. Each server needs its own intermediate before a second server runs.
 
@@ -50,10 +50,10 @@ A worker keeps verified Open Container Initiative (OCI) artifacts in its own cac
 
 ## Environments
 
-Besides local development, afakt runs in two shared environments, `dqt` and `prd`, each with a server and workers on macOS, Linux, and Windows hosts. Each environment gets its own trust domain and Temporal namespace. Which services local development runs, embedded or beside it, is open.
+Besides local development, afakt runs in two shared environments, `dqt` and `prd`, each with a server and workers on macOS, Linux, and Windows hosts. Each environment gets its own trust domain and Temporal namespace. Which mode `dqt` and `prd` run is open, and so is whether local development uses embedded services or the host's own Temporal, PostgreSQL, and NATS.
 
 ## Releases and updates
 
 - **Releases.** Every push to `main` produces a signed development release with a signed tag. It contains every afakt binary, the web UI, and the container images. Each artifact gets a keyless cosign signature, and macOS binaries get Developer ID signing and notarization. Guest images come as signed sets, and a worker verifies each set before it boots them.
-- **Updates.** A host pulls the newest release on a timer unless a pin file fixes it to a version. Rolling back means pinning the previous release. Workers follow a desired version, and the server accepts workers at its own version and the one before. Who sets the desired version is open.
-- **Handover.** A process upgrades in place by handing its listening sockets to its successor. See [the upgrade scenario](06-runtime-view.md#upgrade).
+- **Updates.** The server updates itself from a release channel, or to a version an operator names. It advertises a desired version, and workers update themselves to it. The server accepts workers at its own version and the one before. A pin file keeps a host on one version, and rolling back means pinning the previous release.
+- **Handover.** On macOS and Linux, a process upgrades in place by handing its listening sockets to its successor. On Windows, the listeners close and reopen, and clients retry. See [the upgrade scenario](06-runtime-view.md#upgrade).

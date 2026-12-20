@@ -7,7 +7,7 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T06:17:29Z"
+    at: "2026-12-20T16:30:27Z"
 status: draft
 updated: "2026-12-20"
 tags: [afakt, architecture]
@@ -22,9 +22,9 @@ type: Architecture Overview
 ![A caller's launch request goes through the API server to the agent dispatcher and agent launcher workflows, whose activities on a worker prepare the workspace, claim a warm guest and run the harness](./launch.d2)
 
 1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store, commits the request and its outbox row in one transaction and starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
-2. The agent dispatcher checks the work key and that the account isn't blocked. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
+2. The agent dispatcher checks the work key, the caller's name for the work that allows one live launch per project, and that the account isn't blocked. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
 3. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
-4. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with it, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. The design proposes fetching forward through the forge broker when the image is older.
+4. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. The design proposes fetching forward through the forge broker when the image is older.
 5. `RunHarness` starts the harness in the workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
 6. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the container, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
 7. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
@@ -36,10 +36,10 @@ A launch's state changes commit in one transaction with an agent launch event an
 ![A harness's model request is captured in the guest, carried over the hop to the door in afakt-workload, sent on the supervisor link to the LLM gateway, which binds, records, checks and forwards it with the real credential](./model-request.d2)
 
 1. The harness's base URL points at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
-2. In `afakt-workload`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, checks that the authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
-3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
+2. In `afakt-workload`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority of its own whose key never leaves `afakt-workload`, checks that the authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
+3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream. Step 5 completes the record.
 4. It matches the exact target against the route table for the account's secret type, reads the body to its end and checks the account's state, the spend caps and the launch's model.
-5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes, and it bills the usage when the response ends.
+5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes. A match before the response headers returns `502 credential-echo`, and a match after them resets the stream. Either way, the harness never gets the value. It bills the usage when the response ends.
 
 Ending the launch cuts every stream within a second of the commit, and later requests get `403 launch-not-running`.
 
@@ -61,7 +61,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Park and resume
 
-1. Once a workspace's workload has had no running launch for the park delay, `ParkWorkload` fences it with a guarded update and captures the patch and the drafts.
+1. Once a workspace's workload has had no running launch for the park delay (proposed 5 minutes), `ParkWorkload` fences it with a guarded update and captures the patch and the drafts.
 2. After the guest syncs and unmounts, the workspace's disk generation rises. `afakt-workload` destroys the VM, which ends the workload.
 3. Next, the worker packs the two writable disks into encrypted chunks with a per-workspace data key, stores them as Open Container Initiative (OCI) artifacts and pushes them where other workers need them. The workspace is `parked`.
 4. Resuming moves the workspace to `resuming` and creates a new workload. A worker pulls, verifies, and decrypts the disks. It then claims a warm guest and attaches them. The guest checks the generation, and the harness resumes its session.
@@ -69,7 +69,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 ## Restarts
 
 - **Worker or server restart.** Workload supervisors keep running. Temporal retries `RunHarness`, which adopts the guest and resumes from the recorded offset. For a headless launch it raises the session's owner epoch. The old attempt's appends fail.
-- **What doesn't survive.** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`. A supervisor crash ends the launch `lost`.
+- **What doesn't survive.** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there ends the launch `lost`. On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload container, its tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
 
 ## Fault, response, and alarm
@@ -79,7 +79,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 3. The first responder in the alarm's chain takes a turn. An agent responder launches with the alarm's procedure as its skill and acts within its authority levels.
 4. A responder that declines, fails verification, runs out of time or needs more authority passes the alarm to the next responder. The chain ends with the operator. The detector clears an occurrence. A responder can't.
 
-Quarantine is the strongest automatic response. It records a latch outside the guest and pauses the VM. Next, it refuses new connections and cancels upstream calls. After that, it revokes the launch's authority and closes the session. Last, it snapshots the VM and destroys it.
+Quarantine is the strongest automatic response. It records a latch outside the guest and pauses the VM. Next, it refuses new connections and cancels upstream calls. After that, it revokes the launch's authority and closes the session. Last, it snapshots the VM and destroys it or holds it.
 
 ## Upgrade
 

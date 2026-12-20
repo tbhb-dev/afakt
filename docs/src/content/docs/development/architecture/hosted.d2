@@ -22,9 +22,8 @@ control: Control plane {
 
 worker_host: Worker host {
   worker: afakt worker
-  sup: afakt-workload {
-    guest: Workload guest
-  }
+  sup: afakt-workload
+  guest: Workload guest
 }
 
 clients.cli -> control.ingress
@@ -34,6 +33,7 @@ control.balancer -> control.servers: mTLS ends at a server
 worker_host.worker -> control.balancer: worker link
 worker_host.sup -> control.balancer: supervisor link
 worker_host.worker -> worker_host.sup: Unix socket
+worker_host.sup -> worker_host.guest: owns
 worker_host.worker -> control.temporal: task queue
 control.servers -> control.postgres
 control.servers -> control.temporal
