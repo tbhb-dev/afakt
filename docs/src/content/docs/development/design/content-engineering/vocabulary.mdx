@@ -4,6 +4,7 @@ title: Vocabulary
 description: Use one name per concept across platforms.
 tags: [design-system, content-engineering]
 status: draft
+updated: "2026-12-20"
 ---
 
 import DoDont from "../../../../../components/DoDont.astro"
@@ -79,6 +80,7 @@ Preserve event kinds. Distinguish a GitHub event from a factory event such as `p
 
 The repository router grants merge slots and routes check results to PR workflows. The circuit breaker stops calls to a failing service until a probe passes. Keep the names “repository router”, “circuit breaker” and “improvement workflow” consistent across views. See [progress and status](/development/design/content-engineering/messages/progress-and-status/) for state labels.
 
+{/* vale ai-tells-experimental.ContentDuplication = NO */}
 <DoDont rule="Use the same term in the label and its definition">
   <Fragment slot="do">
     Review run 6 <TermHelp client:only="react" term="Review run" definition="A review run judges one PR head." />
@@ -91,3 +93,4 @@ The repository router grants merge slots and routes check results to PR workflow
     Definition: A review run judges one PR head.
   </Fragment>
 </DoDont>
+{/* vale ai-tells-experimental.ContentDuplication = YES */}

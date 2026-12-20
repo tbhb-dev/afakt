@@ -4,13 +4,14 @@ title: Ranges and targets
 description: Use position for quick comparison and digits for precision.
 tags: [design-system, data-visualization]
 status: draft
+updated: "2026-12-20"
 ---
 
 import Example from "../../../../../components/Example.astro"
 import QueueAgeInRange from "@afakt/ui/RangeIndicator/QueueAgeInRange.example.tsx"
 import QueueAgeInRangeSource from "@afakt/ui/RangeIndicator/QueueAgeInRange.example.tsx?raw"
 
-Use position for quick comparison and digits for precision. Put the measure name just before the scale and the actual value and unit in the same place on every row. Use the range indicator{/* link: components-range-indicator "range indicator" */} for one reading.
+Use position for quick comparison and digits for precision. Put the measure name directly before the scale and the actual value and unit in the same place on every row. Use the range indicator{/* link: components-range-indicator "range indicator" */} for one reading.
 
 <Example source={QueueAgeInRangeSource}>
   <QueueAgeInRange client:visible />
@@ -18,7 +19,7 @@ Use position for quick comparison and digits for precision. Put the measure name
 
 | Reference | Meaning | Plot |
 |---|---|---|
-| Target | Desired value | Specify the goal beside a tick. Draw the setpoint as a dashed gray line. |
+| Target | Desired value | Specify the goal beside a tick. Draw the set point as a dashed gray line. |
 | Normal range | Acceptable interval | Label both ends of a bracket. |
 | Limit | Boundary that changes the response | State the comparison, including whether equality counts. |
 | Historical range | Observed spread | Specify the past window and keep it separate from policy. |

@@ -4,6 +4,7 @@ title: Live updates and return
 description: Keep the reader’s place through live updates and trips into detail.
 tags: [design-system, patterns]
 status: draft
+updated: "2026-12-20"
 ---
 
 ## Problem
@@ -12,15 +13,13 @@ Keep the reader’s place through live updates and trips into detail.
 
 ## Rules
 
-Preserve scope totals when filtering a board, a product dashboard, or a host list. Selecting a stage filters rows without changing route totals. Preserve the selected period, message, form field, or paragraph through refresh. Hold rows steady during updates and offer Show new items. Back restores selection, scroll, focus, filters, and draft. Never cover a decision or move focus for an alarm.
+Preserve scope totals when filtering a board, a product dashboard, or a host list. Selecting a stage filters rows without changing route totals. Preserve the selected period, message, form field, or paragraph through refresh. Hold rows steady during updates and offer Show new items. Back restores selection, scroll, focus, filters, and draft. Never cover a decision or move focus for an alarm. While new rows wait, update alarm counts at once. If the selected item leaves the filter, keep its detail open and label it outside the filter.
 
-While new rows wait, update alarm counts immediately. If the selected item leaves the filter, keep its detail open and label it outside the filter.
+In Factory, show free slots beside two counts, the items that are ready and the items that can start now. Show oldest wait and overdue count. Report unit, window, source time, and coverage. Give both numerator and denominator. Zero denominator is unknown. Keep pending separate from missing. Count each outcome only when its source confirms it. Count delivery at final required merge, deployment from rollout proof, and acceptance from observation.
 
-In Factory, show free slots beside two counts. How many items are ready? How many can start now? Show oldest wait and overdue count. Report unit, window, source time, and coverage. Give both numerator and denominator. Zero denominator is unknown. Keep pending separate from missing. Count each outcome only when its source confirms it. Count delivery at final required merge, deployment from rollout proof, and acceptance from observation.
+Steer from a missed target into the session workspace. Keep version, target, actual, stated or inferred source, and selected work before the composer. Record the instruction at once. Leave actual unchanged until observed. Show delegation, budget, and expiry per session. Narrow, renew, or revoke only that session.
 
-Steer from a missed target into the session workspace. Keep version, target, actual, stated or inferred source, and selected work before the composer. Record the instruction immediately. Leave actual unchanged until observed. Show delegation, budget, and expiry per session. Narrow, renew, or revoke only that session.
-
-**Keyboard and speech.** Tab to a stage and press Enter or Space to filter. Expose its pressed state. Announce the matching count politely once. After Show new items, keep focus on the control or move it to the list heading if the control disappears.
+**Keyboard and speech.** Tab to a stage and press Enter or Space to filter. Expose its pressed state. Announce the matching count once, at polite priority. After Show new items, keep focus on the control or move it to the list heading if the control disappears.
 
 **Phone.** Stack stages vertically and label each field in the rows below. Open detail in the same stack. Back restores the stage, row, and scroll position.
 

@@ -4,6 +4,7 @@ title: Checking content
 description: Run Vale on Markdown with the project settings.
 tags: [design-system, content-engineering]
 status: draft
+updated: "2026-12-20"
 ---
 
 Run Vale on Markdown with the project settings. Check interface strings separately.
@@ -44,8 +45,8 @@ Review warnings before treating a match as an error. Require clean fixtures and 
 | Exercise | Acceptance criterion |
 | --- | --- |
 | Replay an issue and linked PR through review | Each interface distinguishes issue Status from PR stage. Event history survives later state changes. |
-| Feed zero, one, many, filtered, stale, and missing results | Grammar, units, denominator, and recovery match the evidence. Only a complete empty read shows “No requests”. |
-| Change the zone across midnight and the repeated hour | Local dates and offsets change correctly. Output in Coordinated Universal Time (UTC) and identifiers stay identical. |
+| Feed zero, one, and 20 results, and filtered, stale, and missing results | Grammar, units, denominator, and recovery match the evidence. Only a complete empty read shows “No requests”. |
+| Change the zone across midnight and the repeated hour | Local dates and offsets change as expected. Output in Coordinated Universal Time (UTC) and identifiers stay identical. |
 | Run a dry run, decline, change revision, lose the reply, and fail verification | A dry run and a decline leave the target unchanged. Stale consent stops submission. An unknown outcome leads to a receipt. Applied changes remain visible after a failed check. |
 | Compare interactive human, plain, plain verbose, quiet, JSON, and agent invocations | Snapshot stdout, stderr, and status separately. Check that plain verbose shows scrubbed steps without progress and quiet drops even the agent’s `ok`. Change only prose and replay the agent consumer. Its decision stays the same. |
 | Trigger automatic recovery, a choice, and an [alarm](/development/design/content-engineering/messages/alarms/) that requires action to prevent harm | Compare delivery with [Alarms](/development/design/patterns/alarms/). Only a new P1 High alarm that nobody has silenced interrupts and pushes once. Check the locked phone for private details. |

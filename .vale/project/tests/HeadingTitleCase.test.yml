@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+- name: passes a PascalCase component name in a sentence-case heading
+  rule: ../HeadingTitleCase.yml
+  input: "# ApprovalRequest props"
+  want: ''
+
+- name: flags a Title Case heading
+  rule: ../HeadingTitleCase.yml
+  input: "# Using ApprovalRequest In Forms"
+  contains: project.HeadingTitleCase

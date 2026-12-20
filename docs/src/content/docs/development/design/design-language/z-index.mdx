@@ -4,6 +4,7 @@ title: Z-index
 description: Stack controls so people can see their work.
 tags: [design-system, design-language]
 status: draft
+updated: "2026-12-20"
 ---
 
 Stack controls so people can see their work. Stacking order determines which control can cover another. It never indicates urgency.
@@ -16,11 +17,11 @@ Use the same order on every screen. Each layer can cover only earlier layers wit
 | --- | --- | --- |
 | `layer.content` | 0 | Start with the page, work lists{/* link: components-data-table "work lists" */}, and evidence cards{/* link: components-evidence-card "evidence cards" */}. Follow reading order. |
 | `layer.sticky` | 1 | Pin sticky headers and the [factory strip](/development/design/patterns/entry-and-return/#factory-summary) over scrolling content. Reserve space for each. Pinning never moves focus. |
-| `layer.banner` | 2 | Reserve this value for ordering only. Keep the scoped [notification banner](/development/design/patterns/notifications/) in the page flow before content without overlap. Keep the strip clear. Leave focus in place. Let Tab reach banner actions. |
+| `layer.banner` | 2 | Reserve this value for ordering only. Keep the scoped [notification banner](/development/design/patterns/notifications/) in the page flow before content without overlap. Keep the strip clear. Don’t move focus. Let Tab reach banner actions. |
 | `layer.panel` | 3 | Keep the side panel{/* link: components-side-panel "side panel" */} beside or inline with its selection. A preview leaves focus on the selector. Open moves focus to the heading. Back restores the selector. On phones, detail sheets can cover content below the strip. |
 | `layer.scrim` | 4 | Dim the page behind the active dialog. |
 | `layer.dialog` | 5 | Open one [modal dialog](/development/design/patterns/dialogs/) or modal sheet on request. Make the background inert, focus the heading or a safe first control, and contain focus inside the modal. |
-| `layer.popover` | 6 | Anchor popovers and term help{/* link: components-tooltip-and-term-help "term help" */} to their triggers. Leave focus in place for help, sidebar tooltips{/* link: components-sidebar "sidebar tooltips" */}, and unpinned [chart tooltips](/development/design/data-visualization/interactivity/). Move focus to the first control for an interactive popover. When someone pins a chart tooltip, focus Close. |
+| `layer.popover` | 6 | Anchor popovers and term help{/* link: components-tooltip-and-term-help "term help" */} to their triggers. Don’t move focus for help, sidebar tooltips{/* link: components-sidebar "sidebar tooltips" */}, and unpinned [chart tooltips](/development/design/data-visualization/interactivity/). Move focus to the first control for an interactive popover. When someone pins a chart tooltip, focus Close. |
 | `layer.menu` | 7 | Open the [More action list](/development/design/patterns/overflow-content/) over its record. Focus the first enabled button. Tab reaches the other actions. |
 | `layer.tooltip` | 8 | Keep the tooltip beside its trigger. |
 | `layer.toast` | 9 | Place a toast, a brief [confirmation](/development/design/patterns/notifications/), beside its command. Announce it without moving focus. |
