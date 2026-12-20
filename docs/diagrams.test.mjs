@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { renderPlan } from "@afakt/starlight-d2"
 import { light, dark } from "@afakt/tokens/values"
 import { parse } from "parse5"
@@ -15,7 +15,6 @@ for (const [mode, values] of Object.entries(palettes)) {
 }
 
 const root = "docs/dist"
-const page = root + "/development/architecture/06-runtime-view/index.html"
 const labels = []
 
 function attrs(node) {
@@ -40,20 +39,21 @@ function check(node) {
       assert.ok(png[key].includes("-" + theme + "."))
       const diagram = readFileSync(root + svg[key], "utf8")
       assert.match(diagram, /<svg .*data-d2-version=/)
-      const slots = new Set()
-      for (const [, slot, color] of diagram.matchAll(/\.(?:fill|stroke)-([A-Z]+\d+)\{(?:fill|stroke):([^}]+)}/g)) {
+      const properties = new Set()
+      for (const [, property, slot, color] of diagram.matchAll(/\.(fill|stroke)-([A-Z]+\d+)\{(?:fill|stroke):([^}]+)}/g)) {
         assert.equal(color, palettes[theme]["docs.diagram." + slot.toLowerCase()], theme + " " + slot)
-        slots.add(slot)
+        properties.add(property)
       }
-      for (const slot of ["N1", "N7", "B1", "B6"]) assert.ok(slots.has(slot), slot)
+      // Every diagram colors some shapes and lines from the theme.
+      for (const property of ["fill", "stroke"]) assert.ok(properties.has(property), `${theme} ${property}`)
       assert.equal(readFileSync(root + png[key]).subarray(0, 8).toString("hex"), "89504e470d0a1a0a")
     }
   }
   for (const child of node.childNodes ?? []) check(child)
 }
 
-check(parse(readFileSync(page, "utf8")))
-assert.deepEqual(labels, [
-  "AgentDispatcher queues a request for AgentLauncher",
-  "The guest dials the host over vsock",
-])
+// Check every D2 diagram the site renders, whichever pages hold them.
+const pages = readdirSync(root, { recursive: true }).filter(path => path.endsWith(".html"))
+for (const path of pages) check(parse(readFileSync(root + "/" + path, "utf8")))
+assert.ok(labels.length > 0, "The site renders D2 diagrams")
+for (const label of labels) assert.ok(label.trim(), "Every diagram has alt text")
