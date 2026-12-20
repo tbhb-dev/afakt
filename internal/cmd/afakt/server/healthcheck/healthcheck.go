@@ -18,11 +18,11 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
+// Probe checks readiness using the resolved server configuration.
+type Probe func(context.Context, config.Config) error
+
 // NewCmdHealthcheck builds the hidden readiness probe.
-func NewCmdHealthcheck(
-	deps factory.Factory,
-	run func(context.Context, config.Config) error,
-) *cobra.Command {
+func NewCmdHealthcheck(deps factory.Factory, run Probe) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short, cmd.Hidden = "healthcheck", "Check server readiness", true
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)

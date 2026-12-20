@@ -41,23 +41,27 @@ func TestStart(t *testing.T) {
 		return cfg.Server.Validate()
 	}
 
+	const invalid = "invalid flag"
+
 	for args, want := range map[string]string{
 		"": "unauthenticated-bind",
 		"--postgres-url=postgres://user:private@db --postgres-url=": "AFAKT_POSTGRES_PASSWORD_FILE",
 		"--nats-url=nats://private@bus --nats-url=":                 "AFAKT_NATS_CREDS_FILE",
 		"--postgres-url=postgres://db?%70assword=private":           "AFAKT_POSTGRES_PASSWORD_FILE",
-		"-postgres-url=postgres://u:private@db":                     "invalid flag",
-		"-nats-url=nats://private@bus":                              "invalid flag",
+		"-postgres-url=postgres://u:private@db":                     invalid,
+		"-nats-url=nats://private@bus":                              invalid,
 		"--unknown=https://u:private@db":                            "unknown flag",
-		"-postgres-url=postgres://db?password=private":              "invalid flag",
-		"--port=https://private@host":                               "invalid flag",
+		"-postgres-url=postgres://db?password=private":              invalid,
+		"--port=https://private@host":                               invalid,
 	} {
 		cmd := root.NewCmdRoot(deps)
 		cmd.SetArgs(strings.Fields("server start " + args))
 
 		var out strings.Builder
 
-		code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &out, cmdutil.OutputMode{})
+		var mode cmdutil.OutputMode
+
+		code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &out, mode)
 		if code != 1 || (args != "" && !strings.Contains(out.String(), "usage:")) ||
 			!strings.Contains(out.String(), want) || strings.Contains(out.String(), "private") {
 			t.Errorf("%s: expected redacted %s", args, want)
@@ -100,7 +104,6 @@ func TestHealthcheck(t *testing.T) {
 	mux.HandleFunc("GET /readyz", func(http.ResponseWriter, *http.Request) {})
 
 	srv := httptest.NewServer(mux)
-	defer srv.Close()
 
 	var deps factory.Factory
 
@@ -115,16 +118,18 @@ func TestHealthcheck(t *testing.T) {
 	cmd.SetArgs([]string{"server", "healthcheck"})
 
 	leaf, err := cmd.ExecuteContextC(t.Context())
+
+	srv.Close()
+
 	if err != nil || !leaf.Hidden {
 		t.Fatalf("hidden probe: %v", err)
 	}
 
-	srv.Close()
-
 	var out strings.Builder
 
-	code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &out, cmdutil.OutputMode{})
-	if code != 1 || out.Len() != 0 {
+	var mode cmdutil.OutputMode
+
+	if cmdutil.Exit(cmd.ExecuteContext(t.Context()), &out, mode) != 1 || out.Len() != 0 {
 		t.Fatal("failed probe should exit silently with status 1")
 	}
 }

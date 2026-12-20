@@ -27,5 +27,7 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 	})
 	cmd.SetArgs(args)
 
-	return cmdutil.Exit(cmd.ExecuteContext(ctx), stderr, cmdutil.OutputMode{})
+	var mode cmdutil.OutputMode
+
+	return cmdutil.Exit(cmd.ExecuteContext(ctx), stderr, mode)
 }
