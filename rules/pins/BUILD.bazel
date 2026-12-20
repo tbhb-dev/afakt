@@ -8,6 +8,12 @@ repo_files()
 
 exports_files(["tools.json"])
 
+alias(
+    name = "cue",
+    actual = "@afakt_rules_cue//:cue",
+    visibility = ["//visibility:public"],
+)
+
 bzl_library(
     name = "extensions",
     srcs = ["extensions.bzl"],
