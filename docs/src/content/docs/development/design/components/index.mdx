@@ -1,0 +1,159 @@
+---
+type: Index
+title: Components
+sidebar:
+  label: Overview
+description: Choose a component by the task and apply its interaction rules at every width.
+tags: [design-system, components]
+status: draft
+updated: "2026-12-20"
+---
+
+Choose a component by the task and apply its interaction rules at every width.
+
+## Common contract
+
+Apply the common contract to every row. Meet Web Content Accessibility Guidelines (WCAG) 2.2 AA in both light and dark modes. Require 4.5∶1 for ordinary text, 3∶1 for large text and symbols, boundaries, and focus. Pair color with words and a symbol. Use the [type scale](/development/design/design-language/typography/) for copy and labels. Aim for 44px actions, keep small help targets at least 24 × 24 CSS pixels. Allow zoom, text spacing, and wrapping.
+
+Tab in reading order. Use links for navigation, native buttons for actions (Enter or Space), visible focus, and unique accessible names. Announce each result once in a polite live region. Reserve assertive updates for new P1 High alarms that qualify for [interruption](/development/design/patterns/alarms/). Never announce a ticking clock.
+
+Keep counts in separate framed cells with tabular mono figures. Mute labels and zero counts. Give nonzero counts full weight. See Time{/* link: components-time "Time" */} for timestamps.
+
+## Shared components
+
+Bind each instance to the same record and type across overview, preview, and detail. Derive labels, units, priority marks and missing states once in the shared component. The service supplies limits, permissions, and escalation state. Views choose density and fields without reclassifying records.
+
+See [component uses by layer](/development/design/design-language/layout/#spend-extra-width-by-task).
+
+## Components by group
+
+Plain text marks components whose pages haven't moved here yet.
+
+### Actions
+
+- [Button](/development/design/components/actions/button/)
+- [Link component](/development/design/components/actions/link/)
+- [Select before operate](/development/design/components/actions/select-before-operate/)
+- [Approval request](/development/design/components/actions/approval-request/)
+- [Command receipt](/development/design/components/actions/command-receipt/)
+- Hold factory
+
+### Inputs
+
+- Text field{/* link: components-text-field "Text field" */}
+- Text area{/* link: components-text-area "Text area" */}
+- Number input{/* link: components-number-input "Number input" */}
+- Checkbox{/* link: components-checkbox "Checkbox" */}
+- Radio group{/* link: components-radio-group "Radio group" */}
+- Switch{/* link: components-switch "Switch" */}
+- Slider{/* link: components-slider "Slider" */}
+- Select{/* link: components-select "Select" */}
+- Combobox{/* link: components-combobox "Combobox" */}
+- Multiselect{/* link: components-multiselect "Multiselect" */}
+- Segmented control
+- Toggle{/* link: components-toggle "Toggle" */}
+- Toggle group{/* link: components-toggle-group "Toggle group" */}
+- Date and time range{/* link: components-date-and-time-range "Date and time range" */}
+- One-time password{/* link: components-one-time-password-field "One-time password" */}
+- Password field{/* link: components-password-toggle-field "Password field" */}
+- Label{/* link: components-label "Label" */}
+- Form{/* link: components-form "Form" */}
+
+### Status
+
+- Count badge{/* link: components-count-badge "Count badge" */}
+- [Alarm summary](/development/design/components/status/alarm-summary/)
+- [Alarm counts](/development/design/components/status/alarm-counts/)
+- Withheld alarms{/* link: components-withheld-alarms "Withheld alarms" */}
+- [Alarm journal](/development/design/components/status/alarm-journal/)
+- [Alarm badge](/development/design/components/status/alarm-badge/)
+- State chip{/* link: components-state-chip "State chip" */}
+- Tag
+- Quality mark{/* link: components-quality-mark "Quality mark" */}
+- Mode chip{/* link: components-mode-chip "Mode chip" */}
+
+### Measures
+
+- Charts{/* link: components-charts "Charts" */}
+- Range indicator{/* link: components-range-indicator "Range indicator" */}
+- Sparkline{/* link: components-sparkline "Sparkline" */}
+- Status tile{/* link: components-status-tile "Status tile" */}
+- Countdown{/* link: components-countdown "Countdown" */}
+
+### Records
+
+- Record text{/* link: components-record-text "Record text" */}
+- Data table{/* link: components-data-table "Data table" */}
+- Pagination
+- Record view{/* link: components-record-view "Record view" */}
+- Card
+- Data list
+- Evidence card{/* link: components-evidence-card "Evidence card" */}
+- Linked records{/* link: components-linked-records "Linked records" */}
+- Faceplate
+- Timeline{/* link: components-timeline "Timeline" */}
+- Check run list
+- Review verdict
+- Queue position
+
+### Code and logs
+
+- Diff viewer{/* link: components-diff-viewer "Diff viewer" */}
+- Log viewer{/* link: components-log-viewer "Log viewer" */}
+- File tree{/* link: components-file-tree "File tree" */}
+- Code block{/* link: components-code-block "Code block" */}
+- Inline code{/* link: components-inline-code "Inline code" */}
+- Kbd{/* link: components-kbd "Kbd" */}
+
+### Overlays
+
+- Dialog{/* link: components-dialog "Dialog" */}
+- Alert dialog{/* link: components-alert-dialog "Alert dialog" */}
+- Popover{/* link: components-popover "Popover" */}
+- Hover card{/* link: components-hover-card "Hover card" */}
+- Tooltip and term help{/* link: components-tooltip-and-term-help "Tooltip and term help" */}
+- Dropdown menu{/* link: components-dropdown-menu "Dropdown menu" */}
+- Context menu{/* link: components-context-menu "Context menu" */}
+- Toast{/* link: components-toast "Toast" */}
+- Side panel{/* link: components-side-panel "Side panel" */}
+
+### Disclosure
+
+- Disclosure{/* link: components-disclosure "Disclosure" */}
+
+### Navigation and shell
+
+- App shell{/* link: components-app-shell "App shell" */}
+- Sidebar{/* link: components-sidebar "Sidebar" */}
+- Tabs{/* link: components-tabs "Tabs" */}
+- Breadcrumbs
+- Toolbar{/* link: components-toolbar "Toolbar" */}
+- Account control{/* link: components-account-control "Account control" */}
+- Page header
+
+### Feedback
+
+- Banner
+- Inline message
+- [Progress](/development/design/components/feedback/progress/)
+- Skeleton
+- Spinner
+- Empty state
+
+### Conversation
+
+- Composer{/* link: components-conversation#composer "Composer" */}
+- Message{/* link: components-conversation#message "Message" */}
+- Contact card{/* link: components-conversation#contact-card "Contact card" */}
+
+### Time and workflows
+
+- Time{/* link: components-time "Time" */}
+- Line overview{/* link: components-line-overview "Line overview" */}
+
+### Utilities
+
+- Utilities{/* link: components-utilities "Utilities" */}
+- Avatar{/* link: components-avatar "Avatar" */}
+- Separator{/* link: components-separator "Separator" */}
+- Scroll area{/* link: components-scroll-area "Scroll area" */}

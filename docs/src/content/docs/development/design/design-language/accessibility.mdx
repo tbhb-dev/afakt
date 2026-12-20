@@ -4,6 +4,7 @@ title: Accessibility
 description: People must be able to read, contribute, and act at their own pace.
 tags: [design-system, design-language]
 status: draft
+updated: "2026-12-20"
 ---
 
 People must be able to read, contribute, and act at their own pace. Apply these rules to every experience layer, from public content to restricted controls.
@@ -53,8 +54,8 @@ Pair each state with words or a distinct symbol and expose its meaning to assist
 
 Give every control a name, role, and current state that assistive technology can read. Include the visible label in its accessible name.
 
-- **Keyboard.** Reach, operate, and leave every control in a logical order without timing keystrokes. Move an item in a hierarchy or between board groups with keys and again with taps alone. Provide an alternative to dragging. Verify the new parent, group, and position by ear.
-- **Focus.** In both modes, check [focus and selection](/development/design/design-language/shapes/#states) by tabbing to a selected control. Look for a solid two-pixel accent outline two pixels outside the control. Check that the selection label stays visible. Tab away and check that the selection outline sits inside the edge. In forced colors, keep a system outline. Tab forward and backward at high zoom. Check that fixed regions and overlapping content leave the focused control and indicator in view.
+- **Keyboard.** Reach, operate, and leave every control in a logical order without timing keystrokes. Move an item in a hierarchy or between board groups with keys, and again with taps. Provide an alternative to dragging. Verify the new parent, group, and position by ear.
+- **Focus.** In both modes, check [focus and selection](/development/design/design-language/shapes/#states) by tabbing to a selected control. Look for a solid two-pixel accent outline two pixels outside the control. Check that the selection label remains visible. Tab away and check that the selection outline is inside the edge. In forced colors, keep a system outline. Tab forward and backward at high zoom. Check that fixed regions and overlapping content leave the focused control and indicator in view.
 - **Pointer.** Give standalone web targets at least 24 by 24 CSS pixels of active area. For smaller targets that rely on spacing, center a circle 24 CSS pixels in diameter on each target's bounding box. Check that it intersects neither another target nor another small target's circle. Check inline links in flowing text for accurate activation at normal and enlarged sizes.
 
 ### Covering layers
@@ -65,7 +66,7 @@ Open nested layers with the keyboard. Check that Tab and Shift+Tab stay in the a
 
 ## Live changes
 
-Preserve focus, selection, and scroll position as data arrives. Let readers pause updates and catch up on demand. Mark stale data with its last update time. Announce routine results politely, group frequent changes, and interrupt speech only for an urgent condition that requires immediate action. Keep notifications available for review.
+Preserve focus, selection, and scroll position as data arrives. Let readers pause updates and catch up on demand. Mark stale data with its last update time. Announce routine results at polite priority, group frequent changes, and interrupt speech only for an urgent condition that requires immediate action. Keep notifications available for review.
 
 Stream a reply and append log entries while reading older text and while typing. Check that the reader hears a useful summary once per batch or completed reply. Verify that new text never takes focus or forces a jump to the end. Pause, resume, and check for missed changes.
 
@@ -81,7 +82,7 @@ Test the available timing control with a keyboard and screen reader. Let time ex
 
 ## Errors and recovery
 
-Give form fields persistent labels and explain required formats before entry. Identify each error in text, associate it with the field, and suggest a safe correction when known. Preserve valid entries. Let people review and correct consequential changes before committing them.
+Give each form field a persistent label and explain required formats before entry. Identify each error in text, associate it with the field, and suggest a safe correction when known. Preserve valid entries. Let people review and correct consequential changes before committing them.
 
 Submit two invalid values. Check that the reader hears the errors, can reach each affected field, and can correct and resubmit without repeating valid work.
 

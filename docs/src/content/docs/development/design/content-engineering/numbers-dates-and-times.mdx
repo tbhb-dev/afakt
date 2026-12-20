@@ -4,6 +4,7 @@ title: Numbers, dates, and times
 description: Store instants in Coordinated Universal Time (UTC).
 tags: [design-system, content-engineering]
 status: draft
+updated: "2026-12-20"
 ---
 
 import DoDont from "../../../../../components/DoDont.astro"
@@ -18,7 +19,7 @@ Give rates a window, source time and coverage (“9 of 10 builds passed in the p
 
 Emit UTC timestamps ending in Z in machine output. Render dates and times in the operator’s selected zone, falling back to the device zone and then visibly labeled UTC. Use the operator’s locale and clock preference. Avoid ambiguous numeric dates. Use UTC or a numeric UTC offset on deadlines, alerts, and standalone output. A shared heading can supply it for a table.
 
-`2026-11-01T05:30:00Z` and `2026-11-01T06:30:00Z` both read 01:30 in New York. Show “Nov 1, 2026, 01:30 UTC−04:00” and “Nov 1, 2026, 01:30 UTC−05:00”. Keep the exact UTC value available in details. Pair countdowns with the absolute deadline. Preserve calendar-only dates without shifting days.
+`2026-11-01T05:30:00Z` and `2026-11-01T06:30:00Z` both read 01:30 in New York. Show “Nov 1, 2026, 01:30 UTC−04:00” and “Nov 1, 2026, 01:30 UTC−05:00”. Keep the exact UTC value available in details. Pair countdowns with the absolute deadline. Preserve dates that have no clock time without shifting days.
 
 <DoDont rule="Give the offset when New York repeats an hour">
   <Fragment slot="do">

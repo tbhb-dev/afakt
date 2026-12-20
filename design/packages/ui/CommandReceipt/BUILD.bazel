@@ -9,6 +9,8 @@ design_project(
     name = "CommandReceipt",
     srcs = [
         "CommandReceipt.tsx",
+        "DeliveryUnknown.example.tsx",
+        "RetryExecuting.example.tsx",
         "index.ts",
     ],
     declaration = True,

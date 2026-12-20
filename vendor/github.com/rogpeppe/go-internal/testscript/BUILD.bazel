@@ -1,0 +1,35 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "testscript",
+    srcs = [
+        "clonefile.go",
+        "clonefile_darwin.go",
+        "clonefile_other.go",
+        "cmd.go",
+        "doc.go",
+        "exe.go",
+        "testscript.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/rogpeppe/go-internal/testscript",
+    importpath = "github.com/rogpeppe/go-internal/testscript",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/rogpeppe/go-internal/diff",
+        "//vendor/github.com/rogpeppe/go-internal/imports",
+        "//vendor/github.com/rogpeppe/go-internal/internal/misspell",
+        "//vendor/github.com/rogpeppe/go-internal/internal/os/execpath",
+        "//vendor/github.com/rogpeppe/go-internal/par",
+        "//vendor/github.com/rogpeppe/go-internal/testenv",
+        "//vendor/github.com/rogpeppe/go-internal/testscript/internal/pty",
+        "//vendor/github.com/rogpeppe/go-internal/txtar",
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -1,0 +1,34 @@
+---
+type: Component Reference
+title: Link
+description: Open a related destination.
+tags: [design-system, components, actions]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import LinkToAttempt from "@afakt/ui/Link/LinkToAttempt.example.tsx"
+import linkToAttemptSource from "@afakt/ui/Link/LinkToAttempt.example.tsx?raw"
+
+Open a related destination.
+
+<Example source={linkToAttemptSource}>
+  <LinkToAttempt client:visible />
+</Example>
+
+## When to use
+
+Link the attempt number when another page shows its log.
+
+## Anatomy
+
+Describe the destination in the cyan underlined text.
+
+## States
+
+Keep the underline after a visit and show focus when tabbing.
+
+## Phone
+
+Let long names wrap and keep adjacent targets apart.

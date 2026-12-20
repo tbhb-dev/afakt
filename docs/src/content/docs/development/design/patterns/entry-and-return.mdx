@@ -4,6 +4,7 @@ title: Entry and return
 description: Open the requested record if the reader has access.
 tags: [design-system, patterns]
 status: draft
+updated: "2026-12-20"
 ---
 
 ## Problem
@@ -27,7 +28,7 @@ Keep these features in reach on entry. When readers close one, restore their sel
 | Inbox | Show pending requests with the decision, owner, and deadline. Open the selected request at the decision. |
 | Search | Show the search scope with the query. Identify each result by layer and record type. |
 | Command palette | Focus the command field. Offer destinations and actions the reader can use in this context. |
-| Notifications | Show what changed, when, and which record it affects. Keep focus in place as updates arrive. |
+| Notifications | Show what changed, when, and which record it affects. Don’t move focus as updates arrive. |
 | Activity | Show dated events for the current scope. Link each event to the affected revision. |
 
 ### Factory summary
@@ -55,4 +56,4 @@ Follow the [navigation order](/development/design/patterns/app-shell-and-navigat
 
 ## Components used
 
-App shell{/* link: components-app-shell "App shell" */} · Sidebar{/* link: components-sidebar "Sidebar" */} · Line overview{/* link: components-line-overview "Line overview" */} · Alarm badge{/* link: components-alarm-badge "Alarm badge" */} · State chip{/* link: components-state-chip "State chip" */} · Data table{/* link: components-data-table "Data table" */} · Approval request{/* link: components-approval-request "Approval request" */} · Evidence card{/* link: components-evidence-card "Evidence card" */} · common accessibility contract{/* link: components-overview#common-contract "common accessibility contract" */}
+App shell{/* link: components-app-shell "App shell" */} · Sidebar{/* link: components-sidebar "Sidebar" */} · Line overview{/* link: components-line-overview "Line overview" */} · [Alarm badge](/development/design/components/status/alarm-badge/) · State chip{/* link: components-state-chip "State chip" */} · Data table{/* link: components-data-table "Data table" */} · [Approval request](/development/design/components/actions/approval-request/) · Evidence card{/* link: components-evidence-card "Evidence card" */} · [common accessibility contract](/development/design/components/#common-contract)

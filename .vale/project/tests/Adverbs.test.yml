@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+- name: flags a weakening adverb
+  rule: ../Adverbs.yml
+  input: The check runs quickly.
+  contains: project.Adverbs
+
+- name: passes "only", which states a limit
+  rule: ../Adverbs.yml
+  input: Use a dialog only when a short task must finish first.
+  want: ''
+
+- name: passes "read-only"
+  rule: ../Adverbs.yml
+  input: Keep observed values read-only.
+  want: ''

@@ -9,6 +9,7 @@ design_project(
     name = "AlarmCounts",
     srcs = [
         "AlarmCounts.tsx",
+        "CountsByArea.example.tsx",
         "index.ts",
     ],
     declaration = True,

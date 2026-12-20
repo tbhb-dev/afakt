@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// CI runs this with BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE, like //:hooks_test.
+// It fails when a pull request changes a docs page without moving its
+// `updated` date forward.
+
+import { execFileSync } from "node:child_process"
+import { stale } from "./updated.mjs"
+
+const { BASE_SHA: base, GITHUB_SHA: head, GITHUB_WORKSPACE: repo } = process.env
+if (!base || !head || !repo) {
+  console.log("Skipping: BASE_SHA, GITHUB_SHA and GITHUB_WORKSPACE are set only in CI.")
+  process.exit(0)
+}
+
+const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", maxBuffer: 64 << 20 })
+const show = (sha, path) => git("show", `${sha}:${path}`)
+const pages = /^docs\/src\/content\/docs\/.+\.mdx?$/
+
+const changes = []
+for (const line of git("diff", "--name-status", "-M", base, head, "--", "docs/src/content/docs").split("\n")) {
+  const [status, from, to] = line.split("\t")
+  const path = to ?? from
+  if (!status || status === "D" || !pages.test(path)) continue
+  changes.push({ status, path, before: status === "A" ? "" : show(base, from), after: show(head, path) })
+}
+
+// The head commit's UTC date is the day of this change.
+const today = new Date(Number(git("log", "-1", "--format=%ct", head).trim()) * 1000).toISOString().slice(0, 10)
+const failures = stale(changes, today)
+if (failures.length > 0) {
+  console.error(failures.join("\n"))
+  process.exit(1)
+}
+console.log(`${changes.length} changed docs pages have current updated dates.`)

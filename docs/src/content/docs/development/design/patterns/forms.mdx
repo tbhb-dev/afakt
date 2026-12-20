@@ -4,6 +4,7 @@ title: Forms
 description: Group related values in a form so the reader can review and submit one change.
 tags: [design-system, patterns]
 status: draft
+updated: "2026-12-20"
 ---
 
 ## Problem
@@ -20,7 +21,7 @@ Keep draft, submitting, and saved states distinct. On a conflict compare the dra
 
 ### Across views
 
-A proposed target in a session remains a draft until accepted. Keep observed factory values [read-only](/development/design/patterns/read-only-states/).
+A proposed target in a session remains a draft until accepted. Keep observed factory values [locked against edits](/development/design/patterns/read-only-states/).
 
 **Keyboard and speech.** Tab through fields in order. Use legends for choice groups. Associate hints and errors by ID. Focus the error summary and speak the invalid field and remedy.
 
@@ -28,4 +29,4 @@ A proposed target in a session remains a draft until accepted. Keep observed fac
 
 ## Components used
 
-Term help{/* link: components-tooltip-and-term-help "Term help" */} · Approval request{/* link: components-approval-request "Approval request" */} · Web Content Accessibility Guidelines (WCAG) 2.2 AA{/* link: components-overview#common-contract "Web Content Accessibility Guidelines (WCAG) 2.2 AA" */}
+Term help{/* link: components-tooltip-and-term-help "Term help" */} · [Approval request](/development/design/components/actions/approval-request/) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](/development/design/components/#common-contract)

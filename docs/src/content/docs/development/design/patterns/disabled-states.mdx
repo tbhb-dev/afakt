@@ -4,6 +4,7 @@ title: Disabled states
 description: Keep an unavailable action visible when its explanation helps someone meet a prerequisite.
 tags: [design-system, patterns]
 status: draft
+updated: "2026-12-20"
 ---
 
 ## Problem
@@ -12,7 +13,7 @@ Keep an unavailable action visible when its explanation helps someone meet a pre
 
 ## Rules
 
-Explain the cause and remedy beside the control. Try “Merge waits for review.” Hide destinations outside access rights. Use [read-only states](/development/design/patterns/read-only-states/) for values people can still inspect.
+Explain the cause and remedy beside the control. Try “Merge waits for review.” Hide destinations outside access rights. Use [states for values people can inspect but not change](/development/design/patterns/read-only-states/).
 
 Use legible slate labels. Remove hover and pressed effects. Block pointer, keyboard, and shortcut activation. When a check passes, enable the action without firing it.
 
@@ -28,4 +29,4 @@ Show the same pending check on a session card and the factory record. Recheck au
 
 ## Components used
 
-Approval request{/* link: components-approval-request "Approval request" */} · Term help{/* link: components-tooltip-and-term-help "Term help" */} · Web Content Accessibility Guidelines (WCAG) 2.2 AA{/* link: components-overview#common-contract "Web Content Accessibility Guidelines (WCAG) 2.2 AA" */}
+[Approval request](/development/design/components/actions/approval-request/) · Term help{/* link: components-tooltip-and-term-help "Term help" */} · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](/development/design/components/#common-contract)

@@ -1,0 +1,28 @@
+---
+type: Component Reference
+title: Select before operate
+description: Import Select before operate from @afakt/ui.
+tags: [design-system, components, actions]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ShortTimeout from "@afakt/ui/SelectBeforeOperate/ShortTimeout.example.tsx"
+import shortTimeoutSource from "@afakt/ui/SelectBeforeOperate/ShortTimeout.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import selectBeforeOperateSource from "@afakt/ui/SelectBeforeOperate/SelectBeforeOperate.tsx?raw"
+
+## Shorter window
+
+<Example source={shortTimeoutSource}>
+  <ShortTimeout client:visible />
+</Example>
+
+## Props
+
+### SelectBeforeOperate
+
+`timeoutSeconds` defaults to 30.
+
+<PropsTable source={selectBeforeOperateSource} of="SelectBeforeOperate" />

@@ -4,6 +4,7 @@ title: Success and confirmation
 description: Follow the rules for consent and destructive actions before a write.
 tags: [design-system, content-engineering]
 status: draft
+updated: "2026-12-20"
 ---
 
 Follow the [rules for consent and destructive actions](/development/design/content-engineering/labels-and-actions/) before a write.
@@ -16,8 +17,10 @@ Before a passkey or biometric prompt, state the action and target. Keep Approve 
 
 ## Receipts
 
+Keep submission distinct from execution and verification. Keep a dated receipt after transient messages disappear. For each update give the action and target, observed result, reason, and next step. Show only steps the evidence supports. Use “Accepted” while a write waits to start. Reserve “Verified” for a check that passed. Disable duplicate submissions. Rows include alternative outcomes. The check result appears in receipt details. Example fragments share this heading:
+
 {/* vale project.Acronyms = NO */}
-Keep submission distinct from execution and verification. Keep a dated receipt after transient messages disappear. For each update give the action and target, observed result, reason, and next step. Show only steps the evidence supports. Use “Accepted” while a write waits to start. Reserve “Verified” for a check that passed. Disable duplicate submissions. Example fragments share the heading “Revoke operator session 7 · Nov 1, 2026 · UTC−05:00”. Rows include alternative outcomes. The check result appears in receipt details.
+> Revoke operator session 7 · Nov 1, 2026 · UTC−05:00
 {/* vale project.Acronyms = YES */}
 
 | Time and state or detail | Explanation and next step |
@@ -30,7 +33,8 @@ Keep submission distinct from execution and verification. Keep a dated receipt a
 | 14:04 Verified | The check confirmed access ended. View evidence. |
 | 14:04 Access check | The service removed the delegation, but the access check timed out. Inspect access before proceeding. |
 
-{/* vale project.Acronyms = NO */}
-For a reversible action, show the undo window and its end time (undo expiry) while available. “Nov 1, 2026, 14:05 UTC−05:00 · Undone · Build 2 approval withdrawn at your request. View receipt.”
+For a reversible action, show the undo window and its end time (undo expiry) while available:
 
+{/* vale project.Acronyms = NO */}
+> Nov 1, 2026, 14:05 UTC−05:00 · Undone · Build 2 approval withdrawn at your request. View receipt.
 {/* vale project.Acronyms = YES */}

@@ -4,6 +4,7 @@ title: Alarm journal
 description: Trace alarm transitions in time order.
 tags: [design-system, patterns]
 status: draft
+updated: "2026-12-20"
 ---
 
 import Example from "../../../../../components/Example.astro"
@@ -16,11 +17,11 @@ Trace alarm transitions in time order.
 
 ## Rules
 
-Use the Timeline{/* link: components-timeline "Timeline" */} to keep onset, acknowledgement, return and reset as distinct events. Preserve the recorded actor and reason. Follow [Alarms](/development/design/patterns/alarms/) for handling.
+Use the Timeline{/* link: components-timeline "Timeline" */} to keep onset, acknowledgement, return, and reset as distinct events. Preserve the recorded actor and reason. Follow [Alarms](/development/design/patterns/alarms/) for handling.
 
 ## Examples
 
-Keep onset, acknowledgement, return and reset as separate events.
+Keep onset, acknowledgement, return, and reset as separate events.
 
 <Example source={MergeQueueRecoverySource}>
   <MergeQueueRecovery client:visible />
@@ -28,4 +29,4 @@ Keep onset, acknowledgement, return and reset as separate events.
 
 ## Components used
 
-Alarm journal{/* link: components-alarm-journal "Alarm journal" */}
+[Alarm journal](/development/design/components/status/alarm-journal/)
