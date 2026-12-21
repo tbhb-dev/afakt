@@ -36,7 +36,6 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 		Binary: filepath.Join(filepath.Dir(exe), "afakt-workload"),
 		Assets: assets,
 		State:  state,
-		NAT:    true,
 	}
 	agents.VMProvider = provider
 	agents.Leases = &leaseJournal{mu: sync.Mutex{}, path: filepath.Join(state, "leases.jsonl")}

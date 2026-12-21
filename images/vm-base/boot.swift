@@ -65,6 +65,8 @@ listener.delegate = worker
 worker.started = Date()
 vm.start { result in
     if case let .failure(error) = result { fatalError("boot failed: \(error)") }
+    print("Network devices: \(vm.networkDevices)")
+    guard vm.networkDevices.isEmpty else { fatalError("unexpected network device") }
     let device = vm.socketDevices[0] as! VZVirtioSocketDevice
     device.setSocketListener(listener, forPort: 29173)
 }
