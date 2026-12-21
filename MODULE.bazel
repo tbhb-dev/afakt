@@ -273,6 +273,12 @@ http_archive(
 go_tools = use_extension("@afakt_rules_go//private:tools.bzl", "tools")
 use_repo(go_tools, "afakt_rules_go_arch_lint")
 
+# bazel_lib 3.x no longer provides the jq toolchain used by rules_oci.
+bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
+
+aspect_toolchains = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
+use_repo(aspect_toolchains, "jq_toolchains")
+
 bazel_dep(name = "rules_oci", version = "2.3.5")
 bazel_dep(name = "rules_pkg", version = "1.0.1")
 
