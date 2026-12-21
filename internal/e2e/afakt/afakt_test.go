@@ -62,7 +62,7 @@ func TestScripts(t *testing.T) {
 		}
 
 		service := scriptService(script)
-		service.stop(script)
+		service.stop(t, script)
 	}
 
 	testscript.Run(t, params)
@@ -92,13 +92,15 @@ func (s *serviceProcess) kill() {
 	}
 }
 
-func (s *serviceProcess) stop(script *testscript.TestScript) {
+func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
+	t.Helper()
+
 	if s.cancel == nil {
 		script.Fatalf("no running service")
 	}
 
-	// Windows cannot send SIGTERM to a child process.
 	if runtime.GOOS == "windows" {
+		t.Log("Skipped SIGTERM check because Windows cannot send SIGTERM to a child process.")
 		s.kill()
 
 		return
@@ -109,9 +111,11 @@ func (s *serviceProcess) stop(script *testscript.TestScript) {
 		s.cancel()
 	}
 
-	const timeout = 5 * time.Second
+	// The server stopped in 1.1 s idle, 1.8 s on two busy cores and 3.9 s on one.
+	// Allow at least three times the slowest shutdown for busy CI runners.
+	const shutdownTimeout = 12 * time.Second
 
-	timer := time.AfterFunc(timeout, s.cancel)
+	timer := time.AfterFunc(shutdownTimeout, s.cancel)
 	_, readErr := io.Copy(io.Discard, s.logs)
 	waitErr := s.cmd.Wait()
 	timedOut := !timer.Stop()
@@ -123,7 +127,7 @@ func (s *serviceProcess) stop(script *testscript.TestScript) {
 	case err != nil:
 		script.Fatalf("SIGTERM: %v\n%s", err, s.stderr.String())
 	case timedOut:
-		script.Fatalf("still running %s after SIGTERM\n%s", timeout, s.stderr.String())
+		script.Fatalf("still running %s after SIGTERM\n%s", shutdownTimeout, s.stderr.String())
 	case waitErr != nil:
 		script.Fatalf("want exit 0 after SIGTERM, got %v\n%s", waitErr, s.stderr.String())
 	case readErr != nil:
