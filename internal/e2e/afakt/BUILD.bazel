@@ -14,7 +14,12 @@ go_test(
     data = ["//cmd/afakt"],  # keep: scripts are embedded
     embedsrcs = [
         "testdata/errors.txt",
+        "testdata/healthcheck.txt",
         "testdata/help.txt",
+        "testdata/no-worker.txt",
+        "testdata/services.txt",
+        "testdata/version.txt",
+        "testdata/worker-disabled.txt",
     ],
     env = {"AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt)"},
     rundir = ".",
