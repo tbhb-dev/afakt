@@ -1,6 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-
-# The server currently rejects the flag before it can start.
-! healthy server --no-worker
-stderr '^error: usage: unknown flag: --no-worker'

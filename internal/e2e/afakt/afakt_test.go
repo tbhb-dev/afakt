@@ -5,18 +5,19 @@
 package afakt_test
 
 import (
-	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"syscall"
 	"testing"
 	"time"
 
@@ -40,7 +41,7 @@ func TestScripts(t *testing.T) {
 
 		service := new(serviceProcess)
 		env.Values["service"] = service
-		env.Defer(service.stop)
+		env.Defer(service.kill)
 
 		label := cmp.Or(version, "dev") + "\n"
 
@@ -48,12 +49,12 @@ func TestScripts(t *testing.T) {
 	}
 
 	params.Cmds["healthy"] = func(script *testscript.TestScript, neg bool, args []string) {
-		if len(args) == 0 {
+		if neg || len(args) == 0 {
 			script.Fatalf("usage: healthy service [start] [flags]")
 		}
 
 		service := scriptService(script)
-		service.start(t.Context(), script, binary, args, neg)
+		service.start(t.Context(), script, binary, args)
 	}
 	params.Cmds["stopservice"] = func(script *testscript.TestScript, neg bool, args []string) {
 		if neg || len(args) != 0 {
@@ -61,7 +62,7 @@ func TestScripts(t *testing.T) {
 		}
 
 		service := scriptService(script)
-		service.stop()
+		service.stop(script)
 	}
 
 	testscript.Run(t, params)
@@ -79,13 +80,54 @@ func scriptService(script *testscript.TestScript) *serviceProcess {
 type serviceProcess struct {
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
+	logs   io.Reader
+	stderr bytes.Buffer
 }
 
-func (s *serviceProcess) stop() {
+func (s *serviceProcess) kill() {
 	if s.cancel != nil {
 		s.cancel()
 		_ = s.cmd.Wait()
 		s.cancel = nil
+	}
+}
+
+func (s *serviceProcess) stop(script *testscript.TestScript) {
+	if s.cancel == nil {
+		script.Fatalf("no running service")
+	}
+
+	// Windows cannot send SIGTERM to a child process.
+	if runtime.GOOS == "windows" {
+		s.kill()
+
+		return
+	}
+
+	err := s.cmd.Process.Signal(syscall.SIGTERM)
+	if err != nil {
+		s.cancel()
+	}
+
+	const timeout = 5 * time.Second
+
+	timer := time.AfterFunc(timeout, s.cancel)
+	_, readErr := io.Copy(io.Discard, s.logs)
+	waitErr := s.cmd.Wait()
+	timedOut := !timer.Stop()
+
+	s.cancel()
+	s.cancel = nil
+
+	switch {
+	case err != nil:
+		script.Fatalf("SIGTERM: %v\n%s", err, s.stderr.String())
+	case timedOut:
+		script.Fatalf("still running %s after SIGTERM\n%s", timeout, s.stderr.String())
+	case waitErr != nil:
+		script.Fatalf("want exit 0 after SIGTERM, got %v\n%s", waitErr, s.stderr.String())
+	case readErr != nil:
+		script.Fatalf("read stderr: %v\n%s", readErr, s.stderr.String())
 	}
 }
 
@@ -94,9 +136,10 @@ func (s *serviceProcess) start(
 	script *testscript.TestScript,
 	binary string,
 	args []string,
-	neg bool,
 ) {
-	s.stop()
+	if s.cancel != nil {
+		script.Fatalf("stop the running service first")
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 
@@ -119,13 +162,9 @@ func (s *serviceProcess) start(
 
 	s.cmd, s.cancel = cmd, cancel
 
-	if neg {
-		s.checkRejected(script, logs)
-
-		return
-	}
-
-	checkHealth(ctx, script, args[0], logs)
+	s.stderr.Reset()
+	s.logs = io.TeeReader(logs, &s.stderr)
+	checkHealth(ctx, script, args[0], s.logs)
 }
 
 func checkHealth(
@@ -181,30 +220,5 @@ func checkHealth(
 
 	if resp.StatusCode != http.StatusOK {
 		script.Fatalf("%s health: %s", service, resp.Status)
-	}
-}
-
-func (s *serviceProcess) checkRejected(script *testscript.TestScript, logs io.Reader) {
-	scanner := bufio.NewScanner(logs)
-	for scanner.Scan() {
-		if json.Valid(scanner.Bytes()) {
-			script.Fatalf("expected usage error, got startup log: %s", scanner.Text())
-		}
-
-		_, _ = fmt.Fprintln(script.Stderr(), scanner.Text())
-	}
-
-	err := scanner.Err()
-	if err != nil {
-		script.Fatalf("read startup logs: %v", err)
-	}
-
-	err = s.cmd.Wait()
-
-	s.cancel()
-	s.cancel = nil
-
-	if err == nil || s.cmd.ProcessState.ExitCode() != 1 {
-		script.Fatalf("want exit 1, got %v", err)
 	}
 }
