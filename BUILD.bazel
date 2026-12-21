@@ -158,6 +158,8 @@ go_fix_test(
     timeout = "eternal",
     srcs = GO_TARGETS,
     data = [
+        "//cmd/afakt:testdata/script/services.txt",
+        "//cmd/afakt:testdata/script/version.txt",
         "//internal/adapter/outbound/store/postgres:migrations/001_events.sql",
         "//internal/adapter/outbound/store/postgres:migrations/002_agent.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/001_events.sql",

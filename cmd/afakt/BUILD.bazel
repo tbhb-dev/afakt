@@ -24,8 +24,12 @@ go_binary(
 go_test(
     name = "afakt_test",
     srcs = ["main_test.go"],
-    data = glob(["testdata/**"]) + [":afakt"],
+    data = [":afakt"],  # keep: scripts are embedded
     embed = [":afakt_lib"],
+    embedsrcs = [
+        "testdata/script/services.txt",
+        "testdata/script/version.txt",
+    ],
     env = {"AFAKT_TEST_BINARY": "$(rootpath :afakt)"},
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
     pure = "on",

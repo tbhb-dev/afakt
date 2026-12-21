@@ -5,19 +5,24 @@ package main
 
 import (
 	"context"
+	"embed"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/rogpeppe/go-internal/testscript"
 )
+
+const isWindows = runtime.GOOS == "windows"
 
 type exitError interface {
 	error
@@ -37,6 +42,9 @@ type serviceLog struct {
 	Result    string `json:"result"`
 }
 
+//go:embed testdata/script/*.txt
+var scripts embed.FS
+
 func TestScripts(t *testing.T) {
 	t.Parallel()
 
@@ -45,11 +53,18 @@ func TestScripts(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	fixtures, err := fs.Sub(scripts, "testdata/script")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	var params testscript.Params
 
-	params.Dir = "cmd/afakt/testdata/script"
-	if os.Getenv("AFAKT_TEST_BINARY") == "" {
-		params.Dir = "testdata/script"
+	params.Dir = t.TempDir()
+
+	err = os.CopyFS(params.Dir, fixtures)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
@@ -82,7 +97,7 @@ func TestScripts(t *testing.T) {
 func TestBinary(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
+	if isWindows {
 		t.Skip("Windows cannot send SIGTERM")
 	}
 
@@ -137,7 +152,7 @@ func startService(
 	entry := checkHealth(ctx, report, args[0], decoder)
 
 	return entry, decoder, func() {
-		if runtime.GOOS == "windows" {
+		if isWindows {
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
 
@@ -206,8 +221,17 @@ func buildBinary(t *testing.T) string {
 	t.Helper()
 
 	binary := os.Getenv("AFAKT_TEST_BINARY")
+
+	// Windows Bazel tests can have a runfiles manifest without a symlink tree.
+	if manifest := os.Getenv("RUNFILES_MANIFEST_FILE"); binary != "" && manifest != "" {
+		return manifestBinary(t, manifest, binary)
+	}
+
 	if binary == "" {
 		binary = filepath.Join(t.TempDir(), "afakt")
+		if isWindows {
+			binary += ".exe"
+		}
 
 		build := exec.CommandContext(
 			t.Context(),
@@ -225,4 +249,24 @@ func buildBinary(t *testing.T) string {
 	}
 
 	return binary
+}
+
+func manifestBinary(t *testing.T, manifest, binary string) string {
+	t.Helper()
+
+	data, err := os.ReadFile(manifest) // #nosec G304 G703 -- Bazel supplies this path.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	key := os.Getenv("TEST_WORKSPACE") + "/" + filepath.ToSlash(binary) + " "
+	for line := range strings.Lines(string(data)) {
+		if target, ok := strings.CutPrefix(strings.TrimSpace(line), key); ok {
+			return filepath.FromSlash(target)
+		}
+	}
+
+	t.Fatalf("missing %s in %s", binary, manifest)
+
+	return ""
 }
