@@ -5,12 +5,19 @@ set -euo pipefail
 
 # Requires KVM and a static amd64 BusyBox. This exercises the built kernel
 # independently of the production-signed vm-base module packs.
+if ! busybox=$(command -v busybox); then
+  echo 'Firecracker boot test requires busybox on PATH' >&2
+  exit 1
+fi
+if ! headers=$(LC_ALL=C readelf -l -d "$busybox") || grep -Eq 'INTERP|NEEDED' <<<"$headers"; then
+  echo 'Firecracker boot test requires a statically linked busybox' >&2
+  exit 1
+fi
 if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
   echo 'Firecracker boot test requires access to /dev/kvm' >&2
   exit 1
 fi
 kernel=$(realpath "${1:?kernel image}")
-busybox=$(command -v busybox)
 work=$(mktemp -d "$TEST_TMPDIR/firecracker.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 cd "$work"
