@@ -55,8 +55,12 @@ func shell(spec string) workload.Command {
 func TestOpenEgressUnsupported(t *testing.T) {
 	t.Parallel()
 	state := filepath.Join(t.TempDir(), "run")
-	provider := vmprovider.Provider{State: state}
-	spec := workload.WorkloadSpec{Egress: workload.EgressOpen}
+
+	var provider vmprovider.Provider
+	var spec workload.WorkloadSpec
+
+	provider.State = state
+	spec.Egress = workload.EgressOpen
 
 	guest, err := provider.Launch(t.Context(), spec)
 	if guest != nil || !errors.Is(err, workload.ErrUnsupported) ||
@@ -64,7 +68,8 @@ func TestOpenEgressUnsupported(t *testing.T) {
 		t.Fatalf("expected unsupported open egress, got %v, %v", guest, err)
 	}
 
-	if _, err := os.Stat(state); !errors.Is(err, os.ErrNotExist) {
+	_, err = os.Stat(state)
+	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("launch created state: %v", err)
 	}
 }
