@@ -71,6 +71,8 @@ func layoutViolations(
 	return problems
 }
 
+// Scan internal/cmd and its internal helpers. The suites in test/e2e run
+// the linked binaries and are outside the command tree.
 func internalFiles(t *testing.T) map[string]string {
 	t.Helper()
 
