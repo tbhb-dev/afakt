@@ -196,12 +196,18 @@ def test_load_validator_checks_formats(tmp_path: Path) -> None:
     assert check_docs.problems("soon", validator) == ["$: 'soon' is not a 'date-time'"]
 
 
-@pytest.mark.parametrize("case", CASES["valid"], ids=lambda case: case["name"])
+# With ids=, pytest caches the escaped IDs and escapes backslashes again
+# when mutmut collects the module a second time. Give each case its raw ID.
+@pytest.mark.parametrize(
+    "case", [pytest.param(case, id=case["name"]) for case in CASES["valid"]]
+)
 def test_valid_frontmatter(case: dict[str, object]) -> None:
     assert check_docs.problems(case["frontmatter"], doc_validator()) == []
 
 
-@pytest.mark.parametrize("case", CASES["invalid"], ids=lambda case: case["name"])
+@pytest.mark.parametrize(
+    "case", [pytest.param(case, id=case["name"]) for case in CASES["invalid"]]
+)
 def test_invalid_frontmatter(case: dict[str, object]) -> None:
     assert check_docs.problems(case["frontmatter"], doc_validator()) == case["errors"]
 
