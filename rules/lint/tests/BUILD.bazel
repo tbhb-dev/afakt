@@ -136,6 +136,9 @@ PROOF_TAGS = ["manual"]
     for case in [
         "good",
         "bad",
+        "bullet",
+        "numbered",
+        "nested",
     ]
 ]
 
@@ -157,6 +160,34 @@ expect_failure_test(
     pattern = "bad.mdx:3: keep the paragraph on one line",
     test = ":proof_markdown_wrap",
 )
+
+[
+    tree_check_test(
+        name = "proof_markdown_wrap_" + case,
+        srcs = [":wrap_" + case],
+        tags = PROOF_TAGS,
+        tool = "//lint:markdown_wrap",
+    )
+    for case in [
+        "bullet",
+        "numbered",
+        "nested",
+    ]
+]
+
+[
+    expect_failure_test(
+        name = "markdown_wrap_" + case + "_fails_test",
+        exit_status = 1,
+        pattern = "{}.mdx:{}: keep the paragraph on one line".format(case, line),
+        test = ":proof_markdown_wrap_" + case,
+    )
+    for case, line in [
+        ("bullet", 6),
+        ("numbered", 3),
+        ("nested", 4),
+    ]
+]
 
 pytest_test(
     name = "cspell_advisory_test",

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 # ruff: noqa: INP001
-"""Report soft line breaks in top-level Markdown paragraphs."""
+"""Report soft line breaks in Markdown paragraphs outside block quotes."""
 
 import re
 import sys
@@ -40,8 +40,13 @@ def wrapped(path: Path) -> Iterator[int]:
         # The guidance paragraphs live inside HTML comments.
         text = text.replace("<!--", "").replace("-->", "")
     tokens = MARKDOWN.parse(text)
+    quote_depth = 0
     for start, body in pairwise(tokens):
-        if start.type != "paragraph_open" or start.level or not start.map:
+        if start.type == "blockquote_open":
+            quote_depth += 1
+        elif start.type == "blockquote_close":
+            quote_depth -= 1
+        if start.type != "paragraph_open" or quote_depth or not start.map:
             continue
         if any(child.type == "softbreak" for child in body.children or ()):
             yield start.map[0] + 1
