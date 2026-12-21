@@ -402,6 +402,11 @@ async def affected_tests(
     await asyncio.to_thread(output.unlink, missing_ok=True)
     await run("git", "clone", "--quiet", "--shared", "--no-checkout", ".", checkout)
     await run("git", "checkout", "--quiet", "--detach", head, cwd=checkout)
+    # The launcher pins its own interpreter. Bazel in the fresh checkout
+    # needs to install the interpreters declared by each revision.
+    selection_env = os.environ.copy()
+    selection_env.pop("UV_PYTHON", None)
+    selection_env.pop("UV_PYTHON_DOWNLOADS", None)
     managed = bool(os.environ.get(RUN_ENV))
     try:
         await run(
@@ -410,7 +415,7 @@ async def affected_tests(
             seconds=1020,
             cwd=checkout,
             env={
-                **os.environ,
+                **selection_env,
                 "EVENT": "pull_request",
                 "BASE_SHA": base,
                 "HEAD_SHA": head,
