@@ -5,6 +5,7 @@
 package cmdutiltest
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"unicode"
@@ -13,9 +14,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// CheckTree validates command help and sibling names recursively.
+// CheckTree validates command paths, help and sibling names recursively.
 func CheckTree(t *testing.T, cmd *cobra.Command) {
 	t.Helper()
+
+	checkPath(cmd, t.Errorf)
 
 	first, _ := utf8.DecodeRuneInString(cmd.Short)
 	if strings.TrimSpace(cmd.Use) == "" || !unicode.IsUpper(first) ||
@@ -35,5 +38,51 @@ func CheckTree(t *testing.T, cmd *cobra.Command) {
 		}
 
 		CheckTree(t, child)
+	}
+}
+
+// go-cli-007 allows one or two nouns followed by a verb. Keep the
+// vocabulary explicit so adding a word requires reviewing its role.
+const (
+	noun = "(server|worker)"
+	verb = "(start|healthcheck)"
+)
+
+var (
+	commandWord = regexp.MustCompile("^[a-z]+(-[a-z]+)*$")
+	namespace   = regexp.MustCompile("^" + noun + "( " + noun + ")?$")
+	action      = regexp.MustCompile("^" + noun + "( " + noun + ")? " + verb + "$")
+)
+
+func checkPath(cmd *cobra.Command, report func(string, ...any)) {
+	prefix := strings.TrimSuffix(cmd.CommandPath(), cmd.Name())
+	for _, word := range append([]string{cmd.Name()}, cmd.Aliases...) {
+		full := prefix + word
+		if !commandWord.MatchString(word) {
+			report("%s: invalid command word %q", full, word)
+		}
+
+		checkShape(full, cmd.Runnable(), report)
+	}
+}
+
+func checkShape(full string, runnable bool, report func(string, ...any)) {
+	// Roots handle help and flags. Both binaries expose build metadata
+	// through a standalone version command.
+	switch full {
+	case "af", "afakt", "af version", "afakt version":
+		return
+	case "afakt server", "afakt worker":
+		// go-cli-007 exception: installed units and images use these start aliases.
+		return
+	}
+
+	_, path, _ := strings.Cut(full, " ")
+	if runnable {
+		if !action.MatchString(path) {
+			report("%s: expected one or two nouns and a verb", full)
+		}
+	} else if !namespace.MatchString(path) {
+		report("%s: expected one or two nouns", full)
 	}
 }

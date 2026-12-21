@@ -22,7 +22,11 @@ go_library(
 
 go_test(
     name = "cmdutil_test",
-    srcs = ["cmdutil_test.go"],
+    srcs = [
+        "cmdutil_test.go",
+        "layout_test.go",
+    ],
+    data = ["//internal/cmd:repo_files"],
     visibility = ["//:__pkg__"],
     deps = [
         ":cmdutil",

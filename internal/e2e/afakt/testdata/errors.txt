@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+! afakt unknown
+! stdout .
+stderr '^error: usage:'
+
+! afakt --unknown
+! stdout .
+stderr '^error: usage:'
+
+! afakt version extra
+! stdout .
+stderr '^error: usage:'
+
+! afakt completion
+! stdout .
+stderr '^error: usage:'
+
+! afakt __complete server ''
+! stdout .
+stderr '^error: usage: shell completion is unavailable'

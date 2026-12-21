@@ -16,6 +16,7 @@ components:
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: internal/e2e/af}
+  afakt_e2e: {in: internal/e2e/afakt}
   cmdutil: {in: internal/cmdutil}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
@@ -108,7 +109,8 @@ deps:
   af_factory: {mayDependOn: [af_factory]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
-  af_e2e: {canUse: [testscript]}
+  af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app]}
