@@ -9,15 +9,24 @@ image=$3
 registry=ghcr.io/tbhb-dev/afakt
 vm=$registry-vm-base-$arch
 digest=$(oras resolve "$vm:latest")
-[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "Invalid VM manifest digest: $digest" >&2
+  exit 1
+fi
 cache="$assets/$arch-${digest#sha256:}.tar"
-oras manifest fetch --output manifest.json "$vm@$digest" >&2
+if ! oras manifest fetch --output manifest.json "$vm@$digest" >&2; then
+  echo "VM manifest fetch failed for $digest" >&2
+  exit 1
+fi
 if ! printf '%s  manifest.json\n' "${digest#sha256:}" | shasum -a 256 -c --status; then
   echo "VM manifest failed verification for $digest" >&2
   exit 1
 fi
-layer=$(jq -er 'select(.layers | length == 1) | .layers[0] | select(.mediaType == "application/vnd.afakt.vm.v1.tar") | .digest' manifest.json)
-[[ $layer =~ ^sha256:[0-9a-f]{64}$ ]]
+if ! layer=$(jq -er 'select(.layers | length == 1) | .layers[0] | select(.mediaType == "application/vnd.afakt.vm.v1.tar") | .digest' manifest.json) ||
+  [[ ! $layer =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "Invalid VM archive layer for $digest" >&2
+  exit 1
+fi
 rm manifest.json
 
 archive=$arch.tar
@@ -26,8 +35,9 @@ if [[ -f $cache ]]; then
   # Verify and unpack a private snapshot of the shared cache file.
   cp "$cache" "$archive"
   cached=true
-else
-  oras pull "$vm@$digest" >&2
+elif ! oras pull "$vm@$digest" >&2; then
+  echo "VM archive pull failed for $digest" >&2
+  exit 1
 fi
 # Recompute the complete manifest in the order used by build.sh. Checking
 # only the entries supplied by the archive would allow missing checksums.

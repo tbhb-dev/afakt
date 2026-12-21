@@ -12,12 +12,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestManagedCachedArchiveVerification(t *testing.T) {
-	dir := cachedArchiveFixture(t)
+	dir, digest := cachedArchiveFixture(t)
 	assets := filepath.Join(dir, "assets")
 
 	var plan boot
@@ -52,9 +53,18 @@ mv archive.tar "${cache[0]}"
 
 	plan.Assets = assets
 
-	err = plan.stageImages(t.Context(), imagesScript)
+	err = plan.stageImages(t.Context(), "exec 2>../verification.log\n"+imagesScript)
 	if err == nil {
 		t.Fatal("changed cached archive accepted")
+	}
+
+	diagnostic, err := os.ReadFile("verification.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(string(diagnostic), digest) {
+		t.Fatalf("verification error omits %s: %s", digest, diagnostic)
 	}
 
 	_, err = os.Stat("managed")
@@ -63,7 +73,7 @@ mv archive.tar "${cache[0]}"
 	}
 }
 
-func cachedArchiveFixture(t *testing.T) string {
+func cachedArchiveFixture(t *testing.T) (string, string) {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -99,6 +109,7 @@ manifest)
 esac
 EOF
 chmod 700 ../bin/oras
+printf 'sha256:%s' "${digest%% *}"
 `, "fixture", runtime.GOARCH)
 	setup.Dir = dir
 
@@ -110,7 +121,7 @@ chmod 700 ../bin/oras
 	t.Setenv("VM_MANIFEST", filepath.Join(dir, "fixture", "manifest.json"))
 	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	return dir
+	return dir, string(output)
 }
 
 // A failed pull precedes disk creation. Retrying the same launch must be safe.
