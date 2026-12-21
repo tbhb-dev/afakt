@@ -26,7 +26,7 @@ go_test(
         "cmdutil_test.go",
         "layout_test.go",
     ],
-    data = ["//internal/cmd:repo_files"],
+    data = ["//internal:repo_files"],
     visibility = ["//:__pkg__"],
     deps = [
         ":cmdutil",
