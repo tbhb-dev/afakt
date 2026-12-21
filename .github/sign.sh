@@ -63,13 +63,27 @@ if [[ ${FORK_PR:-} == true && -z ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-} ]]; then
   echo "Unsigned fork build, skipping publication"
   exit 0
 fi
+verified="$RUNNER_TEMP/verified"
 for file in "$binary" SHA256SUMS; do
-  cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+  if [[ -d $verified ]]; then
+    # A watchdog retry can follow a completed signing test. Verify its
+    # signatures against the freshly built files before accepting them.
+    cmp "$file" "$verified/$file"
+    cp "$verified/$file.sigstore.json" "$file.sigstore.json"
+  else
+    cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+  fi
   cosign verify-blob --bundle "$file.sigstore.json" \
     --certificate-identity "https://github.com/$GITHUB_WORKFLOW_REF" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com "$file"
 done
 
-# Bazel convenience symlinks are unavailable on some Windows runners.
-mkdir "$RUNNER_TEMP/verified"
-cp "$binary" SHA256SUMS ./*.sigstore.json "$RUNNER_TEMP/verified/"
+# Publish the complete set at once so an interrupted copy cannot be reused.
+if [[ ! -d $verified ]]; then
+  pending=$(mktemp -d "$RUNNER_TEMP/verified.XXXXXX")
+  if ! cp "$binary" SHA256SUMS ./*.sigstore.json "$pending/"; then
+    rm -rf "$pending"
+    exit 1
+  fi
+  mv "$pending" "$verified"
+fi
