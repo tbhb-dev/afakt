@@ -98,15 +98,22 @@ func TestTrial(t *testing.T) {
 	check(t, guest.Health(ctx))
 	step("health")
 
-	// Workloads share the guest network namespace (--net-host).
+	// Virtio bus devices are visible even when the guest lacks their drivers.
 	var devices bytes.Buffer
 
-	exit, err := guest.Exec(ctx, shell("ls -1 /sys/class/net"), nil, &devices, os.Stderr)
+	exit, err := guest.Exec(
+		ctx,
+		shell(`devices=$(cat /sys/bus/virtio/devices/*/device) && printf '%s\n' "$devices" | sort`),
+		nil,
+		&devices,
+		os.Stderr,
+	)
 	check(t, err)
-	t.Logf("guest network devices:\n%s", devices.String())
+	t.Logf("guest virtio device types:\n%s", devices.String())
 
-	if exit.Code != 0 || devices.String() != "lo\ntun0\n" {
-		t.Fatal("expected only loopback and tunnel", exit, devices.String())
+	// Three block devices (base, scratch, workspace), entropy, and socket.
+	if exit.Code != 0 || devices.String() != "0x0002\n0x0002\n0x0002\n0x0004\n0x0013\n" {
+		t.Fatal("expected only block, entropy, and socket devices", exit, devices.String())
 	}
 
 	var buf bytes.Buffer
