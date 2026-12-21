@@ -20,8 +20,8 @@ type exitError interface {
 	ExitCode() int
 }
 
-// CommandScripts prepares embedded testdata scripts and a linked command for testscript.
-func CommandScripts(t *testing.T, name, path string, scripts embed.FS) testscript.Params {
+// CommandScripts returns script parameters and the absolute path to the linked command.
+func CommandScripts(t *testing.T, name, path string, scripts embed.FS) (testscript.Params, string) {
 	t.Helper()
 
 	binary, err := filepath.Abs(binaryPath(t, path))
@@ -57,7 +57,7 @@ func CommandScripts(t *testing.T, name, path string, scripts embed.FS) testscrip
 		},
 	}
 
-	return params
+	return params, binary
 }
 
 func binaryPath(t *testing.T, binary string) string {

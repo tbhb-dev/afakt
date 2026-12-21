@@ -20,6 +20,6 @@ var scripts embed.FS
 func TestAF(t *testing.T) {
 	t.Parallel()
 
-	params := testkit.CommandScripts(t, "af", os.Getenv("AF_TEST_BINARY"), scripts)
+	params, _ := testkit.CommandScripts(t, "af", os.Getenv("AF_TEST_BINARY"), scripts)
 	testscript.Run(t, params)
 }

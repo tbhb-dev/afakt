@@ -5,10 +5,7 @@ package main
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -18,20 +15,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/rogpeppe/go-internal/testscript"
 )
 
 const isWindows = runtime.GOOS == "windows"
-
-type exitError interface {
-	error
-	ExitCode() int
-}
-
-type reporter interface {
-	Fatalf(format string, args ...any)
-}
 
 type serviceLog struct {
 	Service   string `json:"service"`
@@ -40,58 +26,6 @@ type serviceLog struct {
 	Temporal  string `json:"temporal"`
 	Namespace string `json:"namespace"`
 	Result    string `json:"result"`
-}
-
-//go:embed testdata/script/*.txt
-var scripts embed.FS
-
-func TestScripts(t *testing.T) {
-	t.Parallel()
-
-	binary, err := filepath.Abs(buildBinary(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	fixtures, err := fs.Sub(scripts, "testdata/script")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var params testscript.Params
-
-	params.Dir = t.TempDir()
-
-	err = os.CopyFS(params.Dir, fixtures)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
-		"afakt": func(script *testscript.TestScript, neg bool, args []string) {
-			err := script.Exec(binary, args...)
-			if neg {
-				exit, ok := errors.AsType[exitError](err)
-				if !ok || exit.ExitCode() != 1 {
-					script.Fatalf("want exit 1, got %v", err)
-				}
-			} else if err != nil {
-				script.Fatalf("afakt: %v", err)
-			}
-		},
-		"healthy": func(script *testscript.TestScript, neg bool, args []string) {
-			if neg || len(args) == 0 {
-				script.Fatalf("usage: healthy service [start]")
-			}
-
-			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-			defer cancel()
-
-			_, _, stop := startService(ctx, script, binary, args, nil)
-			stop()
-		},
-	}
-	testscript.Run(t, params)
 }
 
 func TestBinary(t *testing.T) {
@@ -129,10 +63,12 @@ func TestBinary(t *testing.T) {
 
 func startService(
 	ctx context.Context,
-	report reporter,
+	t *testing.T,
 	binary string,
 	args, env []string,
 ) (serviceLog, *json.Decoder, func()) {
+	t.Helper()
+
 	args = append(args, "--port=0", "--no-user-config")
 	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 -- Test binary.
 
@@ -140,54 +76,49 @@ func startService(
 
 	logs, err := cmd.StderrPipe()
 	if err != nil {
-		report.Fatalf("logs: %v", err)
+		t.Fatalf("logs: %v", err)
 	}
 
 	err = cmd.Start()
 	if err != nil {
-		report.Fatalf("start: %v", err)
+		t.Fatalf("start: %v", err)
 	}
 
 	decoder := json.NewDecoder(logs)
-	entry := checkHealth(ctx, report, args[0], decoder)
+	entry := checkHealth(ctx, t, args[0], decoder)
 
 	return entry, decoder, func() {
-		if isWindows {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-
-			return
-		}
-
 		err := cmd.Process.Signal(syscall.SIGTERM)
 		if err != nil {
-			report.Fatalf("signal: %v", err)
+			t.Fatalf("signal: %v", err)
 		}
 
 		err = cmd.Wait()
 		if err != nil {
-			report.Fatalf("exit: %v", err)
+			t.Fatalf("exit: %v", err)
 		}
 	}
 }
 
 func checkHealth(
 	ctx context.Context,
-	report reporter,
+	t *testing.T,
 	service string,
 	logs *json.Decoder,
 ) serviceLog {
+	t.Helper()
+
 	var entry serviceLog
 
 	for entry.Address == "" {
 		err := logs.Decode(&entry)
 		if err != nil {
-			report.Fatalf("%s startup: %v", service, err)
+			t.Fatalf("%s startup: %v", service, err)
 		}
 	}
 
 	if entry.Service != service || entry.Source != "--port" {
-		report.Fatalf("unexpected config %v", entry)
+		t.Fatalf("unexpected config %v", entry)
 	}
 
 	req, err := http.NewRequestWithContext(
@@ -197,21 +128,21 @@ func checkHealth(
 		nil,
 	)
 	if err != nil {
-		report.Fatalf("request: %v", err)
+		t.Fatalf("request: %v", err)
 	}
 
 	var client http.Client
 
 	resp, err := client.Do(req)
 	if err != nil {
-		report.Fatalf("health: %v", err)
+		t.Fatalf("health: %v", err)
 
 		return entry
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		report.Fatalf("%s health: %s", service, resp.Status)
+		t.Fatalf("%s health: %s", service, resp.Status)
 	}
 
 	return entry

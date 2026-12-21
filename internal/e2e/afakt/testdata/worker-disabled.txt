@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The strict config decoder currently rejects the worker setting.
+env AFAKT_CONFIG=$WORK/disabled.toml
+! healthy server
+stderr '^error: usage: config file \(AFAKT_CONFIG\): .*strict mode:'
+
+-- disabled.toml --
+worker.enabled = false
