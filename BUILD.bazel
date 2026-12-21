@@ -135,6 +135,7 @@ GO_TARGETS = [
     "//internal/domain/workload:workload_test",
     "//internal/domain/workspace",
     "//internal/e2e/af:af_test",
+    "//internal/e2e/afakt:afakt_test",
     "//internal/guest/pid1",
     "//internal/guest/rpc",
     "//internal/guest/rpc:rpc_test",

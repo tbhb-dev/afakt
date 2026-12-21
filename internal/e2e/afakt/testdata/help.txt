@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afakt --help
+stdout '^  server +Start '
+stdout '^  worker +Start '
+stdout '^  version +Print '
+! stderr .
+
+afakt server --help
+stdout '^  start +Start '
+! stdout 'healthcheck'
+! stderr .
+
+afakt version
+cmp stdout label
+! stderr .
+
+afakt --version
+cmp stdout label
+! stderr .
