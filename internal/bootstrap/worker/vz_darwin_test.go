@@ -52,6 +52,23 @@ func shell(spec string) workload.Command {
 	return workload.Command{TTY: false, Env: nil, Dir: "", Args: []string{"sh", "-c", spec}}
 }
 
+func TestOpenEgressUnsupported(t *testing.T) {
+	t.Parallel()
+	state := filepath.Join(t.TempDir(), "run")
+	provider := vmprovider.Provider{State: state}
+	spec := workload.WorkloadSpec{Egress: workload.EgressOpen}
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if guest != nil || !errors.Is(err, workload.ErrUnsupported) ||
+		!strings.Contains(err.Error(), "open egress on macOS") {
+		t.Fatalf("expected unsupported open egress, got %v, %v", guest, err)
+	}
+
+	if _, err := os.Stat(state); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("launch created state: %v", err)
+	}
+}
+
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
 func TestTrial(t *testing.T) {
 	provider, spec := vzFixture(t)
@@ -75,9 +92,20 @@ func TestTrial(t *testing.T) {
 	check(t, guest.Health(ctx))
 	step("health")
 
+	// Workloads share the guest network namespace (--net-host).
+	var devices bytes.Buffer
+
+	exit, err := guest.Exec(ctx, shell("ls -1 /sys/class/net"), nil, &devices, os.Stderr)
+	check(t, err)
+	t.Logf("guest network devices:\n%s", devices.String())
+
+	if exit.Code != 0 || devices.String() != "lo\ntun0\n" {
+		t.Fatal("expected only loopback and tunnel", exit, devices.String())
+	}
+
 	var buf bytes.Buffer
 
-	exit, err := guest.Exec(
+	exit, err = guest.Exec(
 		ctx,
 		shell("echo ok >/workspace/test && cp /workspace/test /result/test"),
 		nil,

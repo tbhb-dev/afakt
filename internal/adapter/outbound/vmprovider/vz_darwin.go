@@ -35,11 +35,7 @@ const (
 func (plan boot) machine() (*vz.VirtualMachine, error) {
 	args := "console=hvc0 panic=1"
 
-	switch plan.Spec.Egress {
-	case workload.EgressOpen:
-		args += " afakt.egress=open"
-	case workload.EgressDenied, "":
-	case workload.EgressPolicy:
+	if plan.Spec.Egress == workload.EgressOpen || plan.Spec.Egress == workload.EgressPolicy {
 		return nil, workload.ErrUnsupported
 	}
 

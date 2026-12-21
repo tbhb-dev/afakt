@@ -238,7 +238,7 @@ func boot() error {
 		return fmt.Errorf("guest setup: %w", err)
 	}
 
-	err = tun.Setup(workload.EgressMode(os.Args[1]))
+	err = tun.Setup()
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
@@ -307,8 +307,6 @@ func Main() {
 		err = checkModuleLock()
 	case os.Getpid() == 1:
 		err = boot()
-	case os.Getenv("interface") != "":
-		err = tun.Lease()
 	default:
 		err = workspace.SSH()
 	}

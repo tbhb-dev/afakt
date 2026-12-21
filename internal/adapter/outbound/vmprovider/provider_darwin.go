@@ -53,6 +53,10 @@ type guest struct {
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
+	if spec.Egress == workload.EgressOpen {
+		return nil, fmt.Errorf("open egress on macOS: %w", workload.ErrUnsupported)
+	}
+
 	err := os.MkdirAll(p.State, privateDir)
 	if err != nil {
 		return nil, errors.Join(err)
