@@ -83,10 +83,13 @@ func TestAgents(t *testing.T) {
 	stop, err := registerAgents(
 		srv.conn,
 		&activities.Agents{
-			Store:      store,
-			VMProvider: vmprovidertest.NewProcessVMProvider(),
-			Commands:   guest,
-			Leases:     guest,
+			Store: store,
+			Workloads: &activities.Workloads{
+				Store:      store,
+				VMProvider: vmprovidertest.NewProcessVMProvider(),
+				Leases:     guest,
+			},
+			Commands: guest,
 		},
 	)
 

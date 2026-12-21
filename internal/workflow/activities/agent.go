@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -27,15 +26,11 @@ type GuestCommands interface {
 	Collect(spec execution.LaunchSpec) model.Command
 }
 
-// Agents owns admission and the live sessions of one embedded worker.
+// Agents owns launch admission and execution.
 type Agents struct {
-	Store      port.AgentStore
-	VMProvider port.VMProvider
-	Leases     port.LeaseStore
-	Commands   GuestCommands
-
-	mu       sync.Mutex
-	sessions map[string]*workload.Session
+	Store     port.AgentStore
+	Workloads *Workloads
+	Commands  GuestCommands
 }
 
 // QueueLaunch returns the durable receipt, even after cleanup.
@@ -162,93 +157,6 @@ func link(
 	return launch, errors.Join(err)
 }
 
-// ProvisionWorkload records both links before any guest can start.
-func (a *Agents) ProvisionWorkload(
-	ctx context.Context,
-	launchID string,
-) (execution.AgentLaunch, error) {
-	var launch execution.AgentLaunch
-	if a.VMProvider == nil {
-		return launch, model.ErrUnsupported
-	}
-
-	err := a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
-		var err error
-
-		launch, err = link(ctx, snapshot, launchID)
-
-		return err
-	})
-	if err != nil {
-		return launch, fmt.Errorf("link: %w", err)
-	}
-
-	session := a.session(launch.WorkloadID)
-	if session != nil && session.Owner().LaunchID == launchID {
-		record, err := a.Store.Workload(ctx, launch.WorkloadID)
-		if err != nil || session.Owner() != owner(record) {
-			return launch, errors.Join(errBusy, err)
-		}
-
-		return launch, nil
-	}
-
-	var spec model.WorkloadSpec
-
-	spec.Labels = map[string]string{"afakt.workload": launch.WorkloadID}
-	spec.ImageRef, spec.Resources, spec.Egress = launch.Spec.Image, launch.Spec.Resources, model.EgressDenied
-
-	return launch, OpenWorkload(ctx, a, spec, launchID)
-}
-
-// OpenWorkload binds a newly provisioned or recovered supervisor to the embedded worker.
-func OpenWorkload(
-	ctx context.Context,
-	agents *Agents,
-	spec model.WorkloadSpec,
-	expected string,
-) error {
-	workloadID := spec.Labels["afakt.workload"]
-
-	err := agents.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
-		return claim(ctx, snapshot, workloadID, expected, &spec)
-	})
-	if err != nil {
-		return fmt.Errorf("claim: %w", err)
-	}
-
-	var limits workload.Limits
-
-	session, err := workload.Create(
-		ctx,
-		agents.VMProvider,
-		agents.Leases,
-		workloadID,
-		spec.Owner.Generation,
-		spec,
-		limits,
-	)
-	if err != nil {
-		return fmt.Errorf("boot workload: %w", err)
-	}
-
-	agents.mu.Lock()
-	defer agents.mu.Unlock()
-
-	if agents.sessions == nil {
-		agents.sessions = make(map[string]*workload.Session)
-	}
-
-	if old := agents.sessions[workloadID]; old != nil &&
-		old.Owner().Generation >= spec.Owner.Generation {
-		return errBusy
-	}
-
-	agents.sessions[workloadID] = session
-
-	return nil
-}
-
 // PrepareWorkspace runs the workspace setup inside the guest.
 func (a *Agents) PrepareWorkspace(ctx context.Context, launchID string) error {
 	launch, err := a.load(ctx, launchID)
@@ -256,7 +164,7 @@ func (a *Agents) PrepareWorkspace(ctx context.Context, launchID string) error {
 		return err
 	}
 
-	return execute(ctx, a.session(launch.WorkloadID), a.Commands.Prepare(launch.Spec))
+	return execute(ctx, a.Workloads.session(launch.WorkloadID), a.Commands.Prepare(launch.Spec))
 }
 
 func execute(ctx context.Context, session *workload.Session, cmd model.Command) error {
@@ -309,7 +217,7 @@ func (a *Agents) RunHarness(ctx context.Context, launchID string) (int, error) {
 		return 0, err
 	}
 
-	session := a.session(launch.WorkloadID)
+	session := a.Workloads.session(launch.WorkloadID)
 
 	if session == nil {
 		return 0, model.ErrStopped
@@ -357,7 +265,7 @@ func (a *Agents) Kill(ctx context.Context, launchID string) error {
 		return err
 	}
 
-	return stop(a.session(launch.WorkloadID), launchID)
+	return stop(a.Workloads.session(launch.WorkloadID), launchID)
 }
 
 func stop(session *workload.Session, launchID string) error {
@@ -380,7 +288,7 @@ func (a *Agents) Collect(ctx context.Context, launchID string) error {
 		return err
 	}
 
-	session := a.session(launch.WorkloadID)
+	session := a.Workloads.session(launch.WorkloadID)
 	if session == nil {
 		return nil
 	}
@@ -410,7 +318,7 @@ func (a *Agents) Cleanup(
 	}
 
 	if launch.WorkloadID != "" {
-		err = stop(a.session(launch.WorkloadID), launchID)
+		err = stop(a.Workloads.session(launch.WorkloadID), launchID)
 		if err != nil {
 			return launch, err
 		}
@@ -445,52 +353,6 @@ func (a *Agents) Cleanup(
 
 var errBusy = errors.New("workload busy")
 
-// ReleaseWorkload terminates an idle guest on explicit request.
-func (a *Agents) ReleaseWorkload(ctx context.Context, workloadID string) error {
-	workload, err := a.Store.Workload(ctx, workloadID)
-	if err != nil {
-		return fmt.Errorf("load workload: %w", err)
-	}
-
-	if workload.Released {
-		return nil
-	}
-
-	if workload.Workspace.Busy {
-		return errBusy
-	}
-
-	session := a.session(workloadID)
-	if session == nil || session.Owner() != owner(workload) {
-		return model.ErrStopped
-	}
-
-	workload.Releasing = true
-
-	_, err = a.Store.SaveWorkload(ctx, workload)
-	if err != nil {
-		return fmt.Errorf("claim release: %w", err)
-	}
-
-	err = session.Terminate(ctx)
-	if err != nil {
-		return fmt.Errorf("terminate: %w", err)
-	}
-
-	workload.Released = true
-
-	_, err = a.Store.SaveWorkload(ctx, workload)
-	if err != nil {
-		return fmt.Errorf("record release: %w", err)
-	}
-
-	a.mu.Lock()
-	delete(a.sessions, workloadID)
-	a.mu.Unlock()
-
-	return nil
-}
-
 func (a *Agents) load(ctx context.Context, launchID string) (execution.AgentLaunch, error) {
 	launch, err := a.Store.Launch(ctx, launchID)
 	if err != nil {
@@ -513,11 +375,4 @@ func (a *Agents) save(
 	}
 
 	return nil
-}
-
-func (a *Agents) session(workloadID string) *workload.Session {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	return a.sessions[workloadID]
 }
