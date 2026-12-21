@@ -36,7 +36,11 @@ func TestCommandLayout(t *testing.T) {
 	}
 }
 
-func layoutViolations(t *testing.T, positions *token.FileSet, files map[string]*ast.File) []violation {
+func layoutViolations(
+	t *testing.T,
+	positions *token.FileSet,
+	files map[string]*ast.File,
+) []violation {
 	t.Helper()
 
 	var problems []violation
@@ -322,13 +326,13 @@ func windowsOnly(name string, file *ast.File) bool {
 }
 
 func requiresWindows(expr constraint.Expr) bool {
-	switch e := expr.(type) {
+	switch term := expr.(type) {
 	case *constraint.TagExpr:
-		return e.Tag == "windows"
+		return term.Tag == "windows"
 	case *constraint.AndExpr:
-		return requiresWindows(e.X) || requiresWindows(e.Y)
+		return requiresWindows(term.X) || requiresWindows(term.Y)
 	case *constraint.OrExpr:
-		return requiresWindows(e.X) && requiresWindows(e.Y)
+		return requiresWindows(term.X) && requiresWindows(term.Y)
 	default:
 		return false
 	}
