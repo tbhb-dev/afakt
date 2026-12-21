@@ -4,6 +4,8 @@
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_test")
 
+package(default_visibility = ["//:__pkg__"])
+
 repo_files()
 
 go_test(
@@ -16,7 +18,6 @@ go_test(
     ],
     env = {"AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt)"},
     rundir = ".",
-    visibility = ["//:__pkg__"],
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},
     deps = ["//vendor/github.com/rogpeppe/go-internal/testscript"],
 )
