@@ -18,7 +18,7 @@ Each row links a control to the [host guarantees](../threat-model/04-trust-bound
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C1 | **One microVM per workload, with no network interface.** Every byte leaves through the workload's own `afakt-workload` on the host | G4, G8 | TA1, TA2 |
+| C1 | **One microVM per workload, with no network interface.** Every byte leaves through the workload's own `afakt-workload` on the host | G4, G8 | R3, TA1, TA2 |
 | C2 | **The guest is untrusted, root included.** No host guarantee rests on anything inside it. Guest claims, such as process identity, can narrow access but never widen it | G10, G12 | TA1, TA2 |
 | C3 | **Hostile data stays data.** No host mounts or parses a disk a guest wrote, and caps apply as the host reads | G6, G7, G13 | TA1, TA2 |
 
@@ -37,11 +37,11 @@ Each row links a control to the [host guarantees](../threat-model/04-trust-bound
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C10 | **The server authenticates the principal behind each request,** and the policy engine authorizes it. Identity comes from the server's records and the link, never from the guest | G2, G3 | R1, TA4 |
+| C10 | **The server authenticates the principal behind each request,** and the policy engine authorizes it. Identity comes from the server's records and the link, never from the guest | G2, G3 | R1, R6, TA4 |
 | C11 | **An agent records who it acts for when it's created,** and that never changes | G16 | R1 |
-| C12 | **The server fixes an agent's entitlements when it creates the agent.** Each check refuses what either that snapshot or the current policy refuses. Later changes can narrow them but never widen them. Revoking an agent revokes its launches too | G16 | R4, R5, TA1 |
-| C13 | **An approval is a record bound to the exact action,** checked by the server when the action runs | G10 | R4, TA1 |
-| C14 | **One principal per guest boot.** A different agent needs a new boot, with new guest-link credentials, and the server refuses an older boot's streams before the new one gets any access | G15 | R5, TA1 |
+| C12 | **The server fixes an agent's entitlements when it creates the agent.** Each check refuses what either that snapshot or the current policy refuses. Later changes can narrow them but never widen them. Revoking an agent revokes its launches too | G16 | R4, R5, R6, TA1 |
+| C13 | **An approval is a record bound to the exact action,** checked by the server when the action runs | G10 | R4, R6, TA1 |
+| C14 | **One principal per guest boot.** A different agent needs a new boot, with new guest-link credentials, and the server refuses an older boot's streams before the new one gets any access | G15 | TA1 |
 | C15 | **A guest calls the REST API solely through the API proxy.** `afakt-workload` injects the identity on the host side, the guest doesn't store an API credential, and the server authorizes each request by the agent's entitlements, never falling back to an infrastructure identity | G1, G2, G3 | R6, TA1 |
 
 ## Egress
@@ -69,7 +69,7 @@ Each row links a control to the [host guarantees](../threat-model/04-trust-bound
 
 | ID | Control | Upholds | Answers |
 | --- | --- | --- | --- |
-| C22 | **The audit ledger** records every grant, egress decision and credential use before it takes effect. The ledger appends entries without editing them, and chains them by hash | | R1, R5 |
+| C22 | **The audit ledger** records every grant, egress decision and credential use before it takes effect. The ledger appends entries without editing them, and chains them by hash | | R1 |
 
 ## Integrity of output
 
