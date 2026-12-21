@@ -49,6 +49,7 @@ mv archive.tar "${cache[0]}"
 	}
 
 	t.Chdir(filepath.Join(dir, "changed"))
+
 	plan.Assets = assets
 
 	err = plan.stageImages(t.Context(), imagesScript)
