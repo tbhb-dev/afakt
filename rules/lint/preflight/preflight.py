@@ -467,7 +467,13 @@ async def affected_tests(
 
 
 async def prose() -> None:
-    await run(*BAZEL_TEST, "//:vale_test", "//:rumdl_test", "//:cspell_test")
+    await run(
+        *BAZEL_TEST,
+        "//:vale_test",
+        "//:rumdl_test",
+        "//:markdown_wrap_test",
+        "//:cspell_test",
+    )
 
 
 async def pr_size(revisions: Revisions, checkout: Path) -> None:

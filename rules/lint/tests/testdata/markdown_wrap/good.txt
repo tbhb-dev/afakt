@@ -1,0 +1,36 @@
+---
+title: A page
+description: A description
+---
+
+import { Card } from './card'
+import { Link } from './link'
+
+# A heading
+
+<Card>
+<Link />
+</Card>
+
+A single paragraph.
+
+- A list item
+- Another item
+
+> A quotation
+> over two lines.
+
+| Name | Value |
+| --- | --- |
+| One | Two |
+
+```text
+First line
+second line
+```
+
+    Indented
+    code
+
+A deliberate break\
+and its continuation.

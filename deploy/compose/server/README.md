@@ -3,19 +3,9 @@
 
 # Update a Linux server
 
-Run the updater on a healthy Compose installation in
-`/etc/afakt/server`. Use that same directory and default project name
-for the initial deployment. Keep the directory and files under root
-control. Use a regular, root-only `.env` based on `.env.example` with
-one unquoted `AFAKT_VERSION` line containing the current registry tag.
-The updater replaces this file after a successful health check.
+Run the updater on a healthy Compose installation in `/etc/afakt/server`. Use that same directory and default project name for the initial deployment. Keep the directory and files under root control. Use a regular, root-only `.env` based on `.env.example` with one unquoted `AFAKT_VERSION` line containing the current registry tag. The updater replaces this file after a successful health check.
 
-Use Python 3.10 or newer, Git with SSH signature support, OpenSSH and
-Docker Compose v2 with `up --wait-timeout`. Check that the system
-service can read the Git repository and pull the server image without
-interaction. Keep the running image tagged locally for rollback. The
-signature authenticates the Git tag. The updater trusts the registry
-to serve the corresponding image.
+Use Python 3.10 or newer, Git with SSH signature support, OpenSSH and Docker Compose v2 with `up --wait-timeout`. Check that the system service can read the Git repository and pull the server image without interaction. Keep the running image tagged locally for rollback. The signature authenticates the Git tag. The updater trusts the registry to serve the corresponding image.
 
 From the repository root, install the updater as root.
 
@@ -25,40 +15,14 @@ install -m 644 deploy/compose/server/afakt-update.{service,timer} /etc/systemd/s
 systemctl daemon-reload
 ```
 
-Add `update.alloy` to the Alloy configuration with the existing
-`loki.write.default` receiver. Give Alloy journal access and reload it.
-Then run `systemctl enable --now afakt-update.timer`. Check
-`journalctl -u afakt-update.service` and query Loki for
-`{job="afakt-update"}`.
+Add `update.alloy` to the Alloy configuration with the existing `loki.write.default` receiver. Give Alloy journal access and reload it. Then run `systemctl enable --now afakt-update.timer`. Check `journalctl -u afakt-update.service` and query Loki for `{job="afakt-update"}`.
 
-The timer checks every two minutes after the last run finishes. To
-select a release, put its full Git tag (including the plus sign) in
-`/etc/afakt/server/pin`. Remove the file to follow the highest numeric
-dev version again. An empty or malformed pin stops updates. Pin before
-registry pruning if the release still needs to be pulled.
+The timer checks every two minutes after the last run finishes. To select a release, put its full Git tag (including the plus sign) in `/etc/afakt/server/pin`. Remove the file to follow the highest numeric dev version again. An empty or malformed pin stops updates. Pin before registry pruning if the release still needs to be pulled.
 
-Compose replaces the container during an update. Expect a short
-interruption. If startup or saving the version fails, the updater
-starts the previous image from local storage and waits for health.
-It records the failed tag and pin status in `failed-tag`. Automatic
-updates wait for a newer dev version. Changing, adding or removing a
-pin lets the updater try the selected release. To retry the same
-release manually, remove `failed-tag` after fixing the problem.
-If recovery fails or a run is interrupted, inspect the journal and
-restore the healthy version recorded in `.env` with
-`docker compose up -d --pull never --wait server` in the install directory.
+Compose replaces the container during an update. Expect a short interruption. If startup or saving the version fails, the updater starts the previous image from local storage and waits for health. It records the failed tag and pin status in `failed-tag`. Automatic updates wait for a newer dev version. Changing, adding or removing a pin lets the updater try the selected release. To retry the same release manually, remove `failed-tag` after fixing the problem. If recovery fails or a run is interrupted, inspect the journal and restore the healthy version recorded in `.env` with `docker compose up -d --pull never --wait server` in the install directory.
 
-After a successful update, the updater keeps the previous server
-image for rollback and records its tag in `rollback-image`. It removes
-the older rollback tag unless the server still needs it. Check the
-journal for cleanup errors. They leave the healthy server running.
+After a successful update, the updater keeps the previous server image for rollback and records its tag in `rollback-image`. It removes the older rollback tag unless the server still needs it. Check the journal for cleanup errors. They leave the healthy server running.
 
 ## Verify
 
-From the repository root run
-`uv run --isolated --group test python -B -m pytest -p no:cacheprovider deploy/compose/server/test_update.py`.
-On a test server compare `docker compose ps` with the published image
-within ten minutes of a tag push. Pin that version through two more
-releases, remove the pin and check that the server catches up. Try an
-invalid pin to confirm that the error reaches Loki and the server stays
-healthy.
+From the repository root run `uv run --isolated --group test python -B -m pytest -p no:cacheprovider deploy/compose/server/test_update.py`. On a test server compare `docker compose ps` with the published image within ten minutes of a tag push. Pin that version through two more releases, remove the pin and check that the server catches up. Try an invalid pin to confirm that the error reaches Loki and the server stays healthy.

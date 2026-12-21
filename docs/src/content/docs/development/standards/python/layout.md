@@ -6,20 +6,18 @@ title: Python layout and build standard
 description: Lay out each Python project with one lock, a `src` folder, and Bazel inputs that a clean sandbox can build.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Python layout and build standard
 
 ## Purpose
 
-Use this standard to lay out every Python project the same way, so that a reader who knows one project can find the parts of any other.
-Stable rule IDs (`python-layout-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
+Use this standard to lay out every Python project the same way, so that a reader who knows one project can find the parts of any other. Stable rule IDs (`python-layout-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
 
 ## Scope
 
-This standard covers the folders, packaging, and Bazel targets of an afakt Python project in this repository.
-The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers the folders, packaging, and Bazel targets of an afakt Python project in this repository. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 

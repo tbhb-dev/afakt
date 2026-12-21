@@ -6,7 +6,7 @@ title: Dependencies standard
 description: Lock files, digest pins, the Renovate cooldown, reasons for new dependencies, budgets, and scans for every language.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,13 +21,11 @@ generated:
 
 ## Purpose
 
-Use this standard to make every third-party dependency reproducible, reviewed, and scanned in any language.
-Stable rule IDs (`dependencies-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to make every third-party dependency reproducible, reviewed, and scanned in any language. Stable rule IDs (`dependencies-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 
-This standard applies to every package manager, toolchain pin, GitHub Actions reference, and container image in this repository.
-Language standards add rules for their own ecosystem, such as the [Go standard](go/index.md) for `go.mod` and `go.sum`.
+This standard applies to every package manager, toolchain pin, GitHub Actions reference, and container image in this repository. Language standards add rules for their own ecosystem, such as the [Go standard](go/index.md) for `go.mod` and `go.sum`.
 
 ## Rules
 
@@ -46,9 +44,7 @@ Language standards add rules for their own ecosystem, such as the [Go standard](
 
 ## How it's checked
 
-Reviewers check each dependency change against this page.
-Bazel tests catch two failures: `go_mod_tidy_test` fails when the Go lock file is stale, and `go_mod_scan_test`, `govulncheck_test`, and `pip_audit_test` fail on a known vulnerability. The Renovate preset tests fail when the cooldown or the security bypass changes.
-Review alone covers the other rules. Record the evidence in the pull request. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
+Reviewers check each dependency change against this page. Bazel tests catch two failures: `go_mod_tidy_test` fails when the Go lock file is stale, and `go_mod_scan_test`, `govulncheck_test`, and `pip_audit_test` fail on a known vulnerability. The Renovate preset tests fail when the cooldown or the security bypass changes. Review alone covers the other rules. Record the evidence in the pull request. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
 
 ## Exceptions
 

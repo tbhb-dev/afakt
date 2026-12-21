@@ -30,6 +30,13 @@ sh_binary(
 )
 
 python_tool(
+    name = "markdown_wrap",
+    main = "//lint/private:check_markdown_wrap.py",
+    python_env = "@afakt_rules_python_runtime//:env",
+    visibility = ["//visibility:public"],
+)
+
+python_tool(
     name = "job_timeouts",
     main = "//lint/private/job_timeouts:check_job_timeouts.py",
     python_env = "@afakt_rules_python_runtime//:env",

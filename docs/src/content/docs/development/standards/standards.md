@@ -6,7 +6,7 @@ title: Standard for writing standards
 description: Specify how to write rules that authors can follow and reviewers can check.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,8 +21,7 @@ generated:
 
 ## Purpose
 
-Use this standard to write rules that authors can follow and reviewers can check.
-Stable rule IDs let a check, review, or exception refer to the same rule as its wording evolves.
+Use this standard to write rules that authors can follow and reviewers can check. Stable rule IDs let a check, review, or exception refer to the same rule as its wording evolves.
 
 ## Scope
 
@@ -43,15 +42,13 @@ This standard applies to new and revised standards in `docs/src/content/docs/dev
 
 ## How it's checked
 
-Reviewers check each standard against this page. Keep a rule's ID when revising its wording. If a revision replaces the original obligation with a different one, assign a new ID and retire the old one.
-List retired IDs under **Retired IDs (never reused)** at the end of the Rules section. The checker rejects a rule that uses one.
+Reviewers check each standard against this page. Keep a rule's ID when revising its wording. If a revision replaces the original obligation with a different one, assign a new ID and retire the old one. List retired IDs under **Retired IDs (never reused)** at the end of the Rules section. The checker rejects a rule that uses one.
 
 For an automated check, put the test target or lint rule in `enforced_by`. For a manual check, cite the review that performs it. A rule that names neither is prose-only and fails the check. When the checker receives the list of automated checks, it also rejects a rule that cites a check outside the list.
 
 ## Exceptions
 
-A `must` rule requires compliance unless an applicable exception allows a departure. A `should` rule allows a departure when the author explains the reason.
-Record each exception under Exceptions with its rule ID, scope, and reason. If a standard has no exceptions, state that here.
+A `must` rule requires compliance unless an applicable exception allows a departure. A `should` rule allows a departure when the author explains the reason. Record each exception under Exceptions with its rule ID, scope, and reason. If a standard has no exceptions, state that here.
 
 This standard has no exceptions.
 

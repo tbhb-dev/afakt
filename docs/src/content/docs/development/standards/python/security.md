@@ -6,20 +6,18 @@ title: Python security standard
 description: Start child processes from argument lists, parse untrusted input safely, and keep secrets and file modes tight.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Python security standard
 
 ## Purpose
 
-Use this standard to stop Python code from running untrusted input and from leaking secrets, and to make each connection verified.
-Stable rule IDs (`python-security-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
+Use this standard to stop Python code from running untrusted input and from leaking secrets, and to make each connection verified. Stable rule IDs (`python-security-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
 
 ## Scope
 
-This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../security.md) sets the rules that apply to every language.
-The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers child processes, untrusted input, secrets, files, and outbound calls in an afakt Python project. The [security standard](../security.md) sets the rules that apply to every language. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 

@@ -6,20 +6,18 @@ title: Python boundaries standard
 description: Keep Python modules in import layers, with pure decision modules and test code in their own packages.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Python boundaries standard
 
 ## Purpose
 
-Use this standard to keep dependencies between Python modules pointing one way, so that a module can change without edits elsewhere.
-Stable rule IDs (`python-boundaries-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
+Use this standard to keep dependencies between Python modules pointing one way, so that a module can change without edits elsewhere. Stable rule IDs (`python-boundaries-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
 
 ## Scope
 
-This standard covers the imports between modules of an afakt Python project that runs `import-linter`.
-The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers the imports between modules of an afakt Python project that runs `import-linter`. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 

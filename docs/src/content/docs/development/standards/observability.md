@@ -6,7 +6,7 @@ title: Observability standard
 description: Language-neutral rules for logs in Loki, export through the loopback collector, and shared attribute names with bounded metric labels.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,13 +21,11 @@ generated:
 
 ## Purpose
 
-Use this standard to make every service's logs, traces, and metrics reach the same backends under the same names.
-It states where logs go, how a process exports telemetry, and which attribute names and metric labels a service may use.
+Use this standard to make every service's logs, traces, and metrics reach the same backends under the same names. It states where logs go, how a process exports telemetry, and which attribute names and metric labels a service may use.
 
 ## Scope
 
-This standard applies to every service, command, and agent run in this repository, in any language.
-Rule IDs use the prefix `observability`.
+This standard applies to every service, command, and agent run in this repository, in any language. Rule IDs use the prefix `observability`.
 
 ## Rules
 
@@ -48,8 +46,7 @@ Rule IDs use the prefix `observability`.
 
 ## How it's checked
 
-Reviewers check each change that adds or edits logging, export, or metrics against this page.
-A review finding cites the rule it breaks. The change states the attribute name, the label's value set, and the export endpoint.
+Reviewers check each change that adds or edits logging, export, or metrics against this page. A review finding cites the rule it breaks. The change states the attribute name, the label's value set, and the export endpoint.
 
 Run the shared documentation checks on this page after each edit. Vale checks its prose.
 

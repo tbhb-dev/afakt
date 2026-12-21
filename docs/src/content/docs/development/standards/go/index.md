@@ -8,7 +8,7 @@ sidebar:
 description: Small, typed, formatted Go modules, packages, functions, and pull requests with no ambient process state.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -25,8 +25,7 @@ generated:
 
 ## Purpose
 
-Use this standard to keep Go modules, packages, functions, and pull requests small, typed, formatted, and free of ambient process state.
-Stable rule IDs (`go-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to keep Go modules, packages, functions, and pull requests small, typed, formatted, and free of ambient process state. Stable rule IDs (`go-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 
@@ -51,11 +50,7 @@ This standard applies to all Go modules and Go source, test, and build files in 
 
 ## How it's checked
 
-Each Go module declares Bazel test targets for `golangci_lint_test`, `go_mod_tidy_test`, `go_mod_scan_test`, `go_deadcode_test`, `govulncheck_test`, and `format_test`.
-Reviewers count lines containing code in non-test declarations and exported package-level names for each workspace package.
-Growth stops at the target.
-Already over it? Accept the base count or a reduction.
-Reviewers check rules whose `enforced_by` cites pull request review against changed files until the repository merges those automated checks.
+Each Go module declares Bazel test targets for `golangci_lint_test`, `go_mod_tidy_test`, `go_mod_scan_test`, `go_deadcode_test`, `govulncheck_test`, and `format_test`. Reviewers count lines containing code in non-test declarations and exported package-level names for each workspace package. Growth stops at the target. Already over it? Accept the base count or a reduction. Reviewers check rules whose `enforced_by` cites pull request review against changed files until the repository merges those automated checks.
 
 ## Exceptions
 

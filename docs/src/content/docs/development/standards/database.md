@@ -6,7 +6,7 @@ title: Database schema standard
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 status: active
 owner: tools
-updated: "2026-12-18"
+updated: "2026-12-21"
 ---
 
 <!-- cspell:words fkey varchar xact bytea smallint uuidv pgvector pgvectorscale textsearch -->
@@ -15,15 +15,11 @@ updated: "2026-12-18"
 
 ## Purpose
 
-Use this standard to design Postgres tables that read alike across services and keep their data valid. It also covers schema changes that keep the service running.
-Stable rule IDs (`database-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to design Postgres tables that read alike across services and keep their data valid. It also covers schema changes that keep the service running. Stable rule IDs (`database-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 
-Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database.
-Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job.
-It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself.
-The [time standard](time.md) covers stored times in files and payloads, and the [security standard](security.md) covers credentials in source and configuration. This page adds the database side of both.
+Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.md) covers stored times in files and payloads, and the [security standard](security.md) covers credentials in source and configuration. This page adds the database side of both.
 
 ## Rules
 
@@ -106,8 +102,7 @@ Instants keep `_at` and `_until` (`database-005`).
 
 ## How it's checked
 
-Reviewers check each migration and each data access change against this page. A finding cites the rule ID.
-Each project with migrations needs a test in its repository's build that meets `database-038` and `database-039`.
+Reviewers check each migration and each data access change against this page. A finding cites the rule ID. Each project with migrations needs a test in its repository's build that meets `database-038` and `database-039`.
 
 Postgres truncates a name past 63 bytes without an error, so no check sees it, and `database-001` stays with review.
 

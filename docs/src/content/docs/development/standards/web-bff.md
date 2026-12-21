@@ -6,7 +6,7 @@ title: Browser apps with a same-origin backend for frontend
 description: Session, token, contract, and error rules for a browser app whose server calls go through a same-origin backend for frontend.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Browser apps with a same-origin backend for frontend
@@ -15,14 +15,11 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this pattern standard when a browser app makes its server calls through a backend for frontend (`BFF`) on the app's own origin.
-The `BFF` stores the session and every upstream credential. Browser code gets a typed client and a cookie.
-Stable rule IDs (`web-bff-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
+Use this pattern standard when a browser app makes its server calls through a backend for frontend (`BFF`) on the app's own origin. The `BFF` stores the session and every upstream credential. Browser code gets a typed client and a cookie. Stable rule IDs (`web-bff-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
 
 ## Scope
 
-This standard applies to any web project in this repository that uses this pattern, together with the `BFF` contract that its browser code calls. It adds to the [web standard](web.md), which still applies in full.
-It's one architecture, not the default. A static site doesn't follow this page, and neither does an app without its own backend.
+This standard applies to any web project in this repository that uses this pattern, together with the `BFF` contract that its browser code calls. It adds to the [web standard](web.md), which still applies in full. It's one architecture, not the default. A static site doesn't follow this page, and neither does an app without its own backend.
 
 ## Rules
 
@@ -46,8 +43,7 @@ It's one architecture, not the default. A static site doesn't follow this page, 
 
 ## How it's checked
 
-Review the client diff with the contract change. Browser tests run against a local fixture of the `BFF`, and the `BFF`'s own tests cover authorization, `CSRF`, the OAuth callback, and passkey checks.
-Check signed-out, denied, session-expired, and recovery states in the browser. Review the network panel or a browser test trace for any token in a response to the page.
+Review the client diff with the contract change. Browser tests run against a local fixture of the `BFF`, and the `BFF`'s own tests cover authorization, `CSRF`, the OAuth callback, and passkey checks. Check signed-out, denied, session-expired, and recovery states in the browser. Review the network panel or a browser test trace for any token in a response to the page.
 
 ## Exceptions
 

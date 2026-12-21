@@ -6,20 +6,18 @@ title: Go performance standard
 description: Start-time and size budgets for the Go command-line tool, each tied to the job that enforces it.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Go performance standard
 
 ## Purpose
 
-Use this standard to limit the start time and size of the Go command-line tool.
-Each budget states an input, a margin, and the job that enforces it. A regression then fails a check.
+Use this standard to limit the start time and size of the Go command-line tool. Each budget states an input, a margin, and the job that enforces it. A regression then fails a check.
 
 ## Scope
 
-This standard applies to the Go command-line binary and the packages linked into it on every supported platform.
-It doesn't cover request latency, which has its own measurement.
+This standard applies to the Go command-line binary and the packages linked into it on every supported platform. It doesn't cover request latency, which has its own measurement.
 
 ## Rules
 

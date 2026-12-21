@@ -1198,7 +1198,13 @@ def test_prose_runs_root_tests(tmp_path: Path, mocker: MockerFixture) -> None:
     commands = _record_commands(mocker)
     asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
     assert commands == [
-        (*preflight.BAZEL_TEST, "//:vale_test", "//:rumdl_test", "//:cspell_test")
+        (
+            *preflight.BAZEL_TEST,
+            "//:vale_test",
+            "//:rumdl_test",
+            "//:markdown_wrap_test",
+            "//:cspell_test",
+        )
     ]
 
 

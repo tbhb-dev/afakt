@@ -6,20 +6,18 @@ title: Python observability standard
 description: Trace each Python command with allowlisted attributes and a bounded export that never changes the result.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Python observability standard
 
 ## Purpose
 
-Use this standard to make a Python command observable without letting telemetry change its output or exit code.
-Stable rule IDs (`python-observability-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
+Use this standard to make a Python command observable without letting telemetry change its output or exit code. Stable rule IDs (`python-observability-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
 
 ## Scope
 
-This standard covers the traces and attributes of an afakt Python project.
-The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers the traces and attributes of an afakt Python project. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 

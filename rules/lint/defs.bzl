@@ -11,6 +11,7 @@ load(
     _bats_test = "bats_test",
     _editorconfig_checker_test = "editorconfig_checker_test",
     _gitleaks_test = "gitleaks_test",
+    _markdown_wrap_test = "markdown_wrap_test",
     _rumdl_test = "rumdl_test",
     _ryl_test = "ryl_test",
     _tombi_test = "tombi_test",
@@ -46,6 +47,7 @@ editorconfig_checker_test = _editorconfig_checker_test
 gitleaks_history = _gitleaks_history
 gitleaks_history_test = _gitleaks_history_test
 gitleaks_test = _gitleaks_test
+markdown_wrap_test = _markdown_wrap_test
 mutation_oses_test = _mutation_oses_test
 okf_docs_test = _okf_docs_test
 prose_length_test = _prose_length_test

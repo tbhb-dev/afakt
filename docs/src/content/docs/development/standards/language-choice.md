@@ -6,22 +6,18 @@ title: Language choice standard
 description: Which language to write new code in, as an ordered decision tree.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Language choice standard
 
 ## Purpose
 
-Use this standard to pick the language for new code before its first pull request.
-The rules form a decision tree: read them in order, and the first rule that matches the code decides its language.
-Stable rule IDs (`language-choice-NNN`) let designs and reviews cite the branch they took.
+Use this standard to pick the language for new code before its first pull request. The rules form a decision tree: read them in order, and the first rule that matches the code decides its language. Stable rule IDs (`language-choice-NNN`) let designs and reviews cite the branch they took.
 
 ## Scope
 
-This standard applies to each new project, binary, or top-level component in afakt. A change inside an existing component keeps that component's language, unless a design moves it or `language-choice-006` applies.
-Generated code and libraries, such as API clients and telemetry helpers, take the language of the code that imports them.
-Configuration and data files use the format their tool reads, such as YAML for Ansible, JSON or JavaScript modules for web tooling, and CUE for schemas. They aren't a language choice.
+This standard applies to each new project, binary, or top-level component in afakt. A change inside an existing component keeps that component's language, unless a design moves it or `language-choice-006` applies. Generated code and libraries, such as API clients and telemetry helpers, take the language of the code that imports them. Configuration and data files use the format their tool reads, such as YAML for Ansible, JSON or JavaScript modules for web tooling, and CUE for schemas. They aren't a language choice.
 
 ## Rules
 
@@ -39,9 +35,7 @@ Configuration and data files use the format their tool reads, such as YAML for A
 
 ## How it's checked
 
-The design for a new project or component cites the rule ID that chose its language, and design review checks that no earlier rule matches. Rules 001 to 010 form the tree.
-`language-choice-010` matches whatever the earlier rules don't. A departure from the picked language, including a language this standard doesn't name, goes through `language-choice-011`. Pull request review checks the rules that cite it when a new directory or binary appears.
-A script that outgrows `language-choice-009` moves to Go under `language-choice-010`, or to Python when `language-choice-007` matches.
+The design for a new project or component cites the rule ID that chose its language, and design review checks that no earlier rule matches. Rules 001 to 010 form the tree. `language-choice-010` matches whatever the earlier rules don't. A departure from the picked language, including a language this standard doesn't name, goes through `language-choice-011`. Pull request review checks the rules that cite it when a new directory or binary appears. A script that outgrows `language-choice-009` moves to Go under `language-choice-010`, or to Python when `language-choice-007` matches.
 
 ## Exceptions
 
