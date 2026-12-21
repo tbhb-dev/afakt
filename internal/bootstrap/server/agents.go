@@ -26,6 +26,7 @@ func registerAgents(conn client.Client, agents *activities.Agents) (func(), erro
 	registry.RegisterWorkflow(workflow.AgentLauncher)
 	registry.RegisterWorkflow(workflow.WorkloadRelease)
 	registry.RegisterActivity(agents)
+	registry.RegisterActivity(agents.Workloads)
 
 	err := registry.Start()
 	if err != nil {

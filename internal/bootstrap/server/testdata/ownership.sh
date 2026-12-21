@@ -26,12 +26,13 @@ p.write_text(src.replace(anchor, "\n".join(parts)))
 PY
 }
 a=workflow/activities/agent.go
+w=workflow/activities/workload.go
 l=app/workload/lease.go
 p=adapter/outbound/vmprovider/provider_darwin.go
 cut_at "$a" queued 'launch, err = queue(ctx, snapshot, requestID)' after
 cut_at "$a" placing 'return placed && err == nil, errors.Join(err)' before
 cut_at "$a" saved 'launch.WorkloadID = workload.ID' after
-cut_at "$a" linked 'if session != nil && session.Owner().LaunchID == launchID {' before
+cut_at "$w" linked 'if session != nil && session.Owner().LaunchID == launchID {' before
 cut_at "$l" requested 'err = session.transition(ctx, workload.Provision)' before
 cut_at "$l" provision 'err = session.boot(ctx, provider, spec)' before
 cut_at "$p" locked 'err := os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)' before
@@ -40,7 +41,7 @@ cut_at "$p" spawn 'handle.child = cmd.Process' before
 cut_at "$p" started 'err = handle.ready(ctx)' before
 cut_at "$l" healthy 'return s.transition(ctx, workload.Booted)' before
 cut_at "$l" booted 'session.monitor(ctx)' before
-cut_at "$a" bound 'agents.sessions[workloadID] = session' after
+cut_at "$w" bound 'workloads.sessions[workloadID] = session' after
 cp bootstrap/server/testdata/crash.go.txt bootstrap/server/crash_test.go
 go test -c -o "$vm/probe" ./bootstrap/server
 for cut in queued admitted placing placed saved linked requested provision locked spec spawn started healthy booted bound ack ended; do
