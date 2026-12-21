@@ -48,6 +48,8 @@ Workers run directly on their hosts, not in containers, because they start light
 
 A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It enrolls with a single-use join token, then keeps an enrollment key and renews its certificate over the worker link.
 
+The Firecracker amd64 guest kernel uses Advanced Configuration and Power Interface (ACPI) for hardware discovery and Peripheral Component Interconnect (PCI) for VirtIO devices. Start Firecracker with `--enable-pci`. PCI Express hot-plug support is built in. On December 21, 2026, a comparison of Linux 7.3.9 builds with LLVM 23.1.8 measured a kernel image size increase from 27,066,328 to 29,589,464 bytes (9.32%) from the legacy boot mode. See [issue #445](https://github.com/tbhb-dev/afakt/issues/445) and the [Firecracker v1.19.0 kernel policy](https://github.com/firecracker-microvm/firecracker/blob/v1.19.0/docs/kernel-policy.md#booting-with-acpi-x86_64-only).
+
 ## Environments
 
 Besides local development, afakt runs in two shared environments, `dqt` and `prd`, each with a server and workers on macOS, Linux, and Windows hosts. Each environment gets its own trust domain and Temporal namespace. Which mode `dqt` and `prd` run is open, and so is whether local development uses embedded services or the host's own Temporal, PostgreSQL, and NATS.
