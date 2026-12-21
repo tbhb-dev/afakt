@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package localworkload
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+const workloadLabel = "afakt.workload"
+
+// Workloads manages local workloads across command invocations.
+type Workloads struct{}
+
+func provider() (vmprovider.Provider, error) {
+	var local vmprovider.Provider
+
+	assets := os.Getenv("AFAKT_VM_ASSETS")
+	if assets == "" {
+		return local, fmt.Errorf("AFAKT_VM_ASSETS: %w", os.ErrInvalid)
+	}
+
+	assets, err := filepath.Abs(assets)
+	if err != nil {
+		return local, errors.Join(err)
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		return local, errors.Join(err)
+	}
+
+	local.Assets = assets
+	local.State = filepath.Join(assets, "local")
+	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
+
+	return local, nil
+}
+
+// Create boots a new unmanaged workload and returns its ID.
+func (Workloads) Create(ctx context.Context) (string, error) {
+	local, err := provider()
+	if err != nil {
+		return "", err
+	}
+
+	id := rand.Text()
+
+	var spec workload.WorkloadSpec
+
+	spec.Labels = map[string]string{workloadLabel: id}
+	spec.ImageRef = "alpine"
+
+	// A prepared offline fixture contains the digest of its Alpine image.
+	data, err := os.ReadFile(filepath.Join(local.Assets, "digest"))
+	if err == nil {
+		spec.ImageRef += "@" + strings.TrimSpace(string(data))
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", errors.Join(err)
+	}
+
+	_, err = local.Launch(ctx, spec)
+	if err != nil {
+		return "", err
+	}
+
+	return id, nil
+}
+
+//nolint:ireturn // The provider returns the Guest port.
+func find(ctx context.Context, id string) (port.Guest, error) {
+	local, err := provider()
+	if err != nil {
+		return nil, err
+	}
+
+	specs, err := local.Running()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, spec := range specs {
+		if spec.Labels[workloadLabel] == id {
+			return local.Launch(ctx, spec)
+		}
+	}
+
+	return nil, workload.ErrStopped
+}
+
+// Exec runs argv in a live local workload.
+func (Workloads) Exec(
+	ctx context.Context, id string, args []string, stdout, stderr io.Writer,
+) (int, error) {
+	guest, err := find(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+
+	var command workload.Command
+
+	command.Args = args
+	exit, err := guest.Exec(ctx, command, nil, stdout, stderr)
+
+	return exit.Code, err
+}
+
+// Delete stops a live local workload and releases its state.
+func (Workloads) Delete(ctx context.Context, id string) error {
+	guest, err := find(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	return guest.Kill(ctx)
+}

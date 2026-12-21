@@ -24,6 +24,7 @@ components:
   afakt_server: {in: internal/cmd/afakt/server}
   afakt_start: {in: internal/cmd/afakt/server/start}
   afakt_healthcheck: {in: internal/cmd/afakt/server/healthcheck}
+  afakt_workload: {in: internal/cmd/afakt/workload}
   afakt_worker: {in: internal/cmd/afakt/worker}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
@@ -71,6 +72,7 @@ components:
   guest: {in: internal/guest/**}
   # composition roots
   boot_server: {in: internal/bootstrap/server}
+  boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
 
 
@@ -158,11 +160,13 @@ deps:
 
   cmd_workload: {mayDependOn: [out_vmprovider]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
-  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, afakt]}
+  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
   afakt_root:
-    mayDependOn: [afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_root, config, cmdutil, cmdutiltest]
+    mayDependOn: [afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
+                  afakt_root, config, cmdutil, cmdutiltest]
     canUse: [cobra]
   afakt_factory: {mayDependOn: [config, cmdutil], canUse: [cobra]}
+  afakt_workload: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
@@ -178,6 +182,7 @@ deps:
                   out_llmauth, out_acp, out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
                   s_telemetry, s_tlsutil]
     canUse: [temporal_sdk]
+  boot_localworkload: {mayDependOn: [domain, out_vmprovider]}
   boot_worker:
     mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_cow,
                   out_netstack, out_git, out_oci, out_postgres, out_nats,

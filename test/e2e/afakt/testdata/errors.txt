@@ -20,3 +20,19 @@ stderr '^error: usage:'
 ! afakt __complete server ''
 ! stdout .
 stderr '^error: usage: shell completion is unavailable'
+
+! afakt workload create
+! stdout .
+stderr '^error: usage: --local is required'
+
+! afakt workload exec ID -- uname -a
+! stdout .
+stderr '^error: usage: --local is required'
+
+! afakt workload delete ID
+! stdout .
+stderr '^error: usage: --local is required'
+
+! afakt workload exec --local ID
+! stdout .
+stderr '^error: usage:'

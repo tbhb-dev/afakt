@@ -19,12 +19,20 @@ import (
 // Runner starts a configured service.
 type Runner func(context.Context, *slog.Logger, config.Config) error
 
+// LocalWorkloads performs workload operations without a service.
+type LocalWorkloads interface {
+	Create(context.Context) (string, error)
+	Exec(context.Context, string, []string, io.Writer, io.Writer) (int, error)
+	Delete(context.Context, string) error
+}
+
 // Factory holds dependencies for one invocation.
 type Factory struct {
 	Stdout, Stderr       io.Writer
 	LookupEnv            func(string) (string, bool)
 	Version              string
 	ServerRun, WorkerRun Runner
+	LocalWorkloads       LocalWorkloads
 }
 
 // ServerPort is the default for server startup.
