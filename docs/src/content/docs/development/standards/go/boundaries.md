@@ -6,7 +6,7 @@ title: Go boundaries standard
 description: Layered, acyclic Go modules and packages with no leaked test helpers or transport dependencies.
 status: active
 owner: tools
-updated: "2026-12-20"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -39,7 +39,7 @@ This standard applies to all Go modules, internal packages, shared support packa
 | `go-boundaries-004` | `must` | Put private packages under the module’s `internal/` directory. | Go limits imports to callers within that tree. | Pull request review |
 | `go-boundaries-005` | `must` | Keep shared libraries independent of command packages. | A library can serve more than one command without importing an entry point. | Pull request review |
 | `go-boundaries-006` | `must` | Maintain a `.go-arch-lint.yml` (`version: 3`, `depOnAnyVendor: false`, `deepScan: false`) in every Go module, classifying every production package, vendor root, and test helper as its own component with explicit `mayDependOn` and `canUse` lists, and include all Go targets in `go_arch_lint_test`'s `srcs`. | Unclassified packages or implicit vendor access would bypass boundary enforcement. | `go_arch_lint_test` |
-| `go-boundaries-007` | `must` | Place package fakes in `<pkg>/<pkg>test` beside the package under test, shared test harnesses in a shared test package (or the domain module's own test package), and binary integration tests in `internal/e2e`. Mark test-helper targets `testonly = True` in Bazel and forbid production code from importing test helpers. | Isolating fakes prevents harnesses and fixtures from leaking into production binaries. | Bazel `testonly` analysis, `golangci_lint_test` (`depguard` with `files: ["!$test"]`), and `go_arch_lint_test` |
+| `go-boundaries-007` | `must` | Place package fakes in `<pkg>/<pkg>test` beside the package under test, shared test harnesses in a shared test package (or the domain module's own test package), and binary integration tests in `test/e2e`. Mark test-helper targets `testonly = True` in Bazel and forbid production code from importing test helpers. | Isolating fakes prevents harnesses and fixtures from leaking into production binaries. | Bazel `testonly` analysis, `golangci_lint_test` (`depguard` with `files: ["!$test"]`), and `go_arch_lint_test` |
 
 ## How it's checked
 

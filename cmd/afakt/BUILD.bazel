@@ -21,7 +21,7 @@ go_binary(
     tags = ["no-remote-cache-upload"],
     visibility = [
         "//:__pkg__",
-        "//internal/e2e/afakt:__pkg__",
+        "//test/e2e/afakt:__pkg__",
     ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )

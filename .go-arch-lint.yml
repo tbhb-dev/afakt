@@ -15,8 +15,8 @@ components:
   af_factory: {in: internal/cmd/af/factory}
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
-  af_e2e: {in: internal/e2e/af}
-  afakt_e2e: {in: internal/e2e/afakt}
+  af_e2e: {in: test/e2e/af}
+  afakt_e2e: {in: test/e2e/afakt}
   cmdutil: {in: internal/cmdutil}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
