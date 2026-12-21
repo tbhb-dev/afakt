@@ -17,31 +17,72 @@ import (
 )
 
 func TestManagedCachedArchiveVerification(t *testing.T) {
+	dir := cachedArchiveFixture(t)
+	assets := filepath.Join(dir, "assets")
+
+	var plan boot
+
+	plan.Managed = true
+	plan.Assets = assets
+	plan.Spec.ImageRef = "fixture"
+
+	t.Chdir(filepath.Join(dir, "valid"))
+
+	err := plan.stageImages(t.Context(), imagesScript)
+	if err != nil {
+		t.Fatalf("valid cached archive rejected: %v", err)
+	}
+
+	// A changed archive with a matching inner checksum must fail before boot.
+	change := exec.CommandContext(t.Context(), "/bin/bash", "-ec", `
+printf 'changed\n' > base
+shasum -a 256 architecture base kernel initrd > SHA256SUMS
+tar -cf archive.tar architecture base kernel initrd SHA256SUMS
+cache=(../assets/*.tar)
+mv archive.tar "${cache[0]}"
+`)
+	change.Dir = filepath.Join(dir, "fixture")
+
+	output, err := change.CombinedOutput()
+	if err != nil {
+		t.Fatalf("change fixture: %v: %s", err, output)
+	}
+
+	t.Chdir(filepath.Join(dir, "changed"))
+	plan.Assets = assets
+
+	err = plan.stageImages(t.Context(), imagesScript)
+	if err == nil {
+		t.Fatal("changed cached archive accepted")
+	}
+
+	_, err = os.Stat("managed")
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed verification left marker: %v", err)
+	}
+}
+
+func cachedArchiveFixture(t *testing.T) string {
+	t.Helper()
+
 	dir := t.TempDir()
-	t.Chdir(dir)
 
 	// Create a registry manifest and its cached archive without network access.
 	setup := exec.CommandContext(t.Context(), "/bin/bash", "-ec", `
-mkdir assets fixture bin
+mkdir assets fixture bin valid changed
 cd fixture
 printf '%s\n' "$1" > architecture
 touch base kernel initrd
 shasum -a 256 architecture base kernel initrd > SHA256SUMS
 tar -cf archive.tar architecture base kernel initrd SHA256SUMS
 layer=$(shasum -a 256 archive.tar)
-printf '{"layers":[{"mediaType":"application/vnd.afakt.vm.v1.tar","digest":"sha256:%s"}]}' "${layer%% *}" > manifest.json
+printf '{"layers":[{"mediaType":"application/vnd.afakt.vm.v1.tar","digest":"sha256:%s"}]}' \
+  "${layer%% *}" > manifest.json
 digest=$(shasum -a 256 manifest.json)
 mv archive.tar "../assets/$1-${digest%% *}.tar"
-`, "fixture", runtime.GOARCH)
-	if output, err := setup.CombinedOutput(); err != nil {
-		t.Fatalf("create fixture: %v: %s", err, output)
-	}
 
-	manifest := filepath.Join(dir, "fixture", "manifest.json")
-	t.Setenv("VM_MANIFEST", manifest)
-	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	err := os.WriteFile(filepath.Join("bin", "oras"), []byte(`#!/bin/bash
+cat > ../bin/oras <<'EOF'
+#!/bin/bash
 set -euo pipefail
 case "$1" in
 resolve)
@@ -55,44 +96,20 @@ manifest)
   ;;
 *) exit 1 ;;
 esac
-`), 0o700)
+EOF
+chmod 700 ../bin/oras
+`, "fixture", runtime.GOARCH)
+	setup.Dir = dir
+
+	output, err := setup.CombinedOutput()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("create fixture: %v: %s", err, output)
 	}
 
-	assets := filepath.Join(dir, "assets")
-	plan := boot{Managed: true, Assets: assets}
-	plan.Spec.ImageRef = "fixture"
-	if err := plan.stageImages(t.Context(), imagesScript); err != nil {
-		t.Fatalf("valid cached archive rejected: %v", err)
-	}
+	t.Setenv("VM_MANIFEST", filepath.Join(dir, "fixture", "manifest.json"))
+	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	// A changed archive with a matching inner checksum must fail before boot.
-	if err := os.RemoveAll(bootDir); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove("managed"); err != nil {
-		t.Fatal(err)
-	}
-	change := exec.CommandContext(t.Context(), "/bin/bash", "-ec", `
-cd fixture
-printf 'changed\n' > base
-shasum -a 256 architecture base kernel initrd > SHA256SUMS
-tar -cf archive.tar architecture base kernel initrd SHA256SUMS
-cache=(../assets/*.tar)
-mv archive.tar "${cache[0]}"
-`)
-	if output, err := change.CombinedOutput(); err != nil {
-		t.Fatalf("change fixture: %v: %s", err, output)
-	}
-
-	plan.Assets = assets
-	if err := plan.stageImages(t.Context(), imagesScript); err == nil {
-		t.Fatal("changed cached archive accepted")
-	}
-	if _, err := os.Stat("managed"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("failed verification left marker: %v", err)
-	}
+	return dir
 }
 
 // A failed pull precedes disk creation. Retrying the same launch must be safe.
