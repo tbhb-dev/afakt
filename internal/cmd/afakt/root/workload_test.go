@@ -49,14 +49,16 @@ func (local *localWorkloads) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+type localWorkloadCase struct {
+	args, command          []string
+	id, output, diagnostic string
+	code                   int
+}
+
 func TestLocalWorkloads(t *testing.T) {
 	t.Parallel()
 
-	for _, test := range []struct {
-		args, command          []string
-		id, output, diagnostic string
-		code                   int
-	}{
+	for _, test := range []localWorkloadCase{
 		{
 			args:       []string{"create"},
 			command:    nil,
@@ -93,28 +95,34 @@ func TestLocalWorkloads(t *testing.T) {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			t.Parallel()
 
-			var local localWorkloads
-
-			var stdout, stderr strings.Builder
-
-			var deps factory.Factory
-
-			deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
-
-			args := append([]string{"workload"}, test.args...)
-			code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
-
-			if code != test.code || local.id != test.id {
-				t.Fatalf("status %d, ID %q", code, local.id)
-			}
-
-			if !slices.Equal(local.args, test.command) {
-				t.Fatalf("args %v", local.args)
-			}
-
-			if stdout.String() != test.output || stderr.String() != test.diagnostic {
-				t.Fatalf("stdout %q, stderr %q", stdout.String(), stderr.String())
-			}
+			test.check(t)
 		})
+	}
+}
+
+func (test localWorkloadCase) check(t *testing.T) {
+	t.Helper()
+
+	var local localWorkloads
+
+	var stdout, stderr strings.Builder
+
+	var deps factory.Factory
+
+	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
+
+	args := append([]string{"workload"}, test.args...)
+	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+
+	if code != test.code || local.id != test.id {
+		t.Fatalf("status %d, ID %q", code, local.id)
+	}
+
+	if !slices.Equal(local.args, test.command) {
+		t.Fatalf("args %v", local.args)
+	}
+
+	if stdout.String() != test.output || stderr.String() != test.diagnostic {
+		t.Fatalf("stdout %q, stderr %q", stdout.String(), stderr.String())
 	}
 }
