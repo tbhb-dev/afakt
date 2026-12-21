@@ -5,6 +5,7 @@ package cmdutil_test
 
 import (
 	"go/ast"
+	"go/build/constraint"
 	"go/constant"
 	"go/parser"
 	"go/token"
@@ -29,6 +30,17 @@ func TestCommandLayout(t *testing.T) {
 		files[name] = parseLayout(t, positions, filename, nil)
 	}
 
+	for _, problem := range layoutViolations(t, positions, files) {
+		t.Errorf("%s: forbidden %s, return errors and use factory streams",
+			positions.Position(problem.pos), problem.symbol)
+	}
+}
+
+func layoutViolations(t *testing.T, positions *token.FileSet, files map[string]*ast.File) []violation {
+	t.Helper()
+
+	var problems []violation
+
 	helpers := bannedHelpers(t, positions, files)
 	commands := 0
 
@@ -45,15 +57,14 @@ func TestCommandLayout(t *testing.T) {
 			continue
 		}
 
-		for _, problem := range violations(file, sourceOf(t, name, file), helpers) {
-			t.Errorf("%s: forbidden %s, return errors and use factory streams",
-				positions.Position(problem.pos), problem.symbol)
-		}
+		problems = append(problems, violations(file, sourceOf(t, name, file), helpers)...)
 	}
 
 	if commands == 0 {
 		t.Fatal("missing internal/cmd sources")
 	}
+
+	return problems
 }
 
 func internalFiles(t *testing.T) map[string]string {
@@ -118,7 +129,7 @@ var processOutput = regexp.MustCompile(
 	"^(print(ln)?$|fmt[.]Print|os[.](Exit|Stdout|Stderr|NewFile)$|" +
 		`(syscall|golang[.]org/x/sys/(unix|windows|plan9))[.]Exit(Process)?$|` +
 		`(syscall|golang[.]org/x/sys/(unix|windows))[.]Std(out|err)$|` +
-		`golang[.]org/x/sys/windows[.]GetStdHandle$|` +
+		`(syscall|golang[.]org/x/sys/windows)[.]GetStdHandle$|` +
 		"log[.](Fatal|Print|Panic|Default|Output|Writer)|" +
 		"log/slog[.](Debug|Info|Warn|Error|Log|LogAttrs|Default)(Context)?$)",
 )
@@ -139,14 +150,6 @@ func streamPackage(name string) bool {
 	dir := path.Dir(name)
 
 	return dir == "cmdutil" || dir == "support/output"
-}
-
-// support/output has no stream writers yet. Allow individual functions as
-// they are added, never the whole package or a method with the same name.
-func allowed(node ast.Node, dir string) bool {
-	fn, ok := node.(*ast.FuncDecl)
-
-	return ok && fn.Recv == nil && dir == "cmdutil" && fn.Name.Name == "Exit"
 }
 
 // Resolve concrete method selections against internal sources only. Bazel
@@ -192,6 +195,8 @@ type helperIndex struct {
 
 // Follow exactly one helper from a command. Index only direct violations,
 // without tracing calls between helpers or dispatch through interfaces.
+// For package variables, inspect declaration expressions only. This misses
+// assignments in init and streams returned by function calls.
 func bannedHelpers(
 	t *testing.T,
 	positions *token.FileSet,
@@ -292,8 +297,10 @@ func sourceOf(t *testing.T, name string, file *ast.File) source {
 	return source{path.Dir(name), imports, windowsOnly(path.Base(name), file)}
 }
 
+var windowsFilename = regexp.MustCompile(`_windows(_(386|amd64|arm|arm64))?[.]go$`)
+
 func windowsOnly(name string, file *ast.File) bool {
-	if strings.HasSuffix(name, "_windows.go") || strings.Contains(name, "_windows_") {
+	if windowsFilename.MatchString(name) {
 		return true
 	}
 
@@ -303,8 +310,10 @@ func windowsOnly(name string, file *ast.File) bool {
 		}
 
 		for _, comment := range group.List {
-			if comment.Text == "//go:build windows" {
-				return true
+			if constraint.IsGoBuild(comment.Text) {
+				expr, err := constraint.Parse(comment.Text)
+
+				return err == nil && expr != nil && requiresWindows(expr)
 			}
 		}
 	}
@@ -312,14 +321,23 @@ func windowsOnly(name string, file *ast.File) bool {
 	return false
 }
 
+func requiresWindows(expr constraint.Expr) bool {
+	switch e := expr.(type) {
+	case *constraint.TagExpr:
+		return e.Tag == "windows"
+	case *constraint.AndExpr:
+		return requiresWindows(e.X) || requiresWindows(e.Y)
+	case *constraint.OrExpr:
+		return requiresWindows(e.X) && requiresWindows(e.Y)
+	default:
+		return false
+	}
+}
+
 func violations(root ast.Node, src source, helpers *helperIndex) []violation {
 	var problems []violation
 
 	ast.PreorderStack(root, nil, func(node ast.Node, parents []ast.Node) bool {
-		if allowed(node, src.dir) {
-			return false
-		}
-
 		symbol := outputSymbol(node, src.imports)
 
 		switch helper := helpers.lookup(node); {
@@ -487,6 +505,7 @@ func TestStreamViolations(t *testing.T) {
 		{"_ = unix.Stdout", "golang.org/x/sys/unix.Stdout"},
 		{"_ = w.Stdout", "golang.org/x/sys/windows.Stdout"},
 		{"_ = w.Stderr", "golang.org/x/sys/windows.Stderr"},
+		{"s.GetStdHandle(s.STD_OUTPUT_HANDLE)", "syscall.GetStdHandle"},
 		{"w.GetStdHandle(w.STD_OUTPUT_HANDLE)", "golang.org/x/sys/windows.GetStdHandle"},
 		{"write := s.Write; write(2, nil)", syscallWrite},
 		{"s.Write(int(o.Stdout.Fd()), nil)", "os.Stdout"},
@@ -520,13 +539,17 @@ func TestStreamPackages(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"cmdutil/new.go", "support/output/new.go"} {
-		file := parseLayout(t, token.NewFileSet(), name, `package helper
+		positions := token.NewFileSet()
+		file := parseLayout(t, positions, name, `package helper
 			import "fmt"
 			func Print() { fmt.Println("oops") }
 		`)
 
-		got := violations(file, sourceOf(t, name, file), nil)
-		if !streamPackage(name) || len(got) != 1 || got[0].symbol != "fmt.Println" {
+		got := layoutViolations(t, positions, map[string]*ast.File{
+			"cmd/leaf/leaf.go": parseLayout(t, positions, "leaf.go", "package leaf"),
+			name:               file,
+		})
+		if len(got) != 1 || got[0].symbol != "fmt.Println" {
 			t.Errorf("%s: got %v, want fmt.Println", name, got)
 		}
 	}
@@ -535,7 +558,11 @@ func TestStreamPackages(t *testing.T) {
 func TestWindowsHandles(t *testing.T) {
 	t.Parallel()
 
-	for name, tag := range map[string]string{"leaf_windows.go": "", "leaf.go": "//go:build windows\n\n"} {
+	for name, tag := range map[string]string{
+		"leaf_windows.go":       "",
+		"leaf_windows_amd64.go": "",
+		"leaf.go":               "//go:build windows && amd64\n\n",
+	} {
 		file := parseLayout(t, token.NewFileSet(), name, tag+`package leaf
 			import "syscall"
 			func run() { syscall.Write(1, nil) }
@@ -543,23 +570,5 @@ func TestWindowsHandles(t *testing.T) {
 		if got := violations(file, sourceOf(t, name, file), nil); len(got) != 0 {
 			t.Errorf("%s: unexpected violations %v", name, got)
 		}
-	}
-}
-
-func TestExitAllowance(t *testing.T) {
-	t.Parallel()
-
-	const name = "cmdutil/exit.go"
-
-	file := parseLayout(t, token.NewFileSet(), name, `package cmdutil
-		import "os"
-		func Exit() { os.Exit(1) }
-		type Helper struct{}
-		func (Helper) Exit() { println("oops") }
-	`)
-	got := violations(file, sourceOf(t, name, file), nil)
-
-	if len(got) != 1 || got[0].symbol != "println" {
-		t.Errorf("got %v, want only the method violation", got)
 	}
 }
