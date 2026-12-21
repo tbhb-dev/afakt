@@ -15,7 +15,11 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 )
 
-const exampleID = "example"
+const (
+	exampleID       = "example"
+	localFlag       = "--local"
+	guestCompletion = "__complete"
+)
 
 type localWorkloads struct {
 	id   string
@@ -55,25 +59,35 @@ func TestLocalWorkloads(t *testing.T) {
 	}{
 		{
 			args:       []string{"create"},
-			code:       1,
+			command:    nil,
+			id:         "",
+			output:     "",
 			diagnostic: "error: usage: --local is required\n",
+			code:       1,
 		},
 		{
-			args:   []string{"create", "--local"},
-			id:     exampleID,
-			output: exampleID + "\n",
+			args:       []string{"create", localFlag},
+			command:    nil,
+			id:         exampleID,
+			output:     exampleID + "\n",
+			diagnostic: "",
+			code:       0,
 		},
 		{
-			args:       []string{"exec", "--local", exampleID, "--", "uname", "-a", "__complete"},
-			command:    []string{"uname", "-a", "__complete"},
+			args:       []string{"exec", localFlag, exampleID, "--", "uname", "-a", guestCompletion},
+			command:    []string{"uname", "-a", guestCompletion},
 			id:         exampleID,
 			code:       7,
 			output:     "output\n",
 			diagnostic: "diagnostic\n",
 		},
 		{
-			args: []string{"delete", "--local", exampleID},
-			id:   exampleID,
+			args:       []string{"delete", localFlag, exampleID},
+			command:    nil,
+			id:         exampleID,
+			output:     "",
+			diagnostic: "",
+			code:       0,
 		},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
@@ -86,13 +100,20 @@ func TestLocalWorkloads(t *testing.T) {
 			var deps factory.Factory
 
 			deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
+
 			args := append([]string{"workload"}, test.args...)
 			code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
-			if code != test.code || local.id != test.id || !slices.Equal(local.args, test.command) ||
-				stdout.String() != test.output ||
-				stderr.String() != test.diagnostic {
-				t.Fatalf("status %d, ID %q, args %v, stdout %q, stderr %q",
-					code, local.id, local.args, stdout.String(), stderr.String())
+
+			if code != test.code || local.id != test.id {
+				t.Fatalf("status %d, ID %q", code, local.id)
+			}
+
+			if !slices.Equal(local.args, test.command) {
+				t.Fatalf("args %v", local.args)
+			}
+
+			if stdout.String() != test.output || stderr.String() != test.diagnostic {
+				t.Fatalf("stdout %q, stderr %q", stdout.String(), stderr.String())
 			}
 		})
 	}
