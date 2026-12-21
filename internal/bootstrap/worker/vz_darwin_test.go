@@ -57,6 +57,7 @@ func TestOpenEgressUnsupported(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "run")
 
 	var provider vmprovider.Provider
+
 	var spec workload.WorkloadSpec
 
 	provider.State = state
