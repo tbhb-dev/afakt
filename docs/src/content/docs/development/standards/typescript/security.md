@@ -6,22 +6,18 @@ title: TypeScript security standard
 description: Protect secrets and inputs in TypeScript code and bound its outbound calls.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # TypeScript security standard
 
 ## Purpose
 
-Use this standard to protect secrets and inputs in TypeScript code and to bound its outbound calls.
-Failure details stay out of responses.
-Stable rule IDs (`typescript-security-NNN`) let reviews and checks cite the same obligation as wording evolves.
+Use this standard to protect secrets and inputs in TypeScript code and to bound its outbound calls. Failure details stay out of responses. Stable rule IDs (`typescript-security-NNN`) let reviews and checks cite the same obligation as wording evolves.
 
 ## Scope
 
-This standard applies to any TypeScript or web project in this repository. That includes Workers, browser code, and Node build tooling.
-It states TypeScript rules only. The language-neutral [security standard](../security.md) owns credential sources, redaction policy, and security debt.
-Browser rules, such as the content security policy and markup sanitizing, belong to the [web standard](../web.md). The [TypeScript layout and build standard](layout.md) states the lifecycle hook and lock audit rules.
+This standard applies to any TypeScript or web project in this repository. That includes Workers, browser code, and Node build tooling. It states TypeScript rules only. The language-neutral [security standard](../security.md) owns credential sources, redaction policy, and security debt. Browser rules, such as the content security policy and markup sanitizing, belong to the [web standard](../web.md). The [TypeScript layout and build standard](layout.md) states the lifecycle hook and lock audit rules.
 
 ## Rules
 
@@ -42,10 +38,7 @@ Browser rules, such as the content security policy and markup sanitizing, belong
 
 ## How it's checked
 
-Each repository's `//:gitleaks_test` scans every commit with its `.gitleaks.toml`, which meets `typescript-security-001`.
-The `strictTypeChecked` preset of typescript-eslint, which every project's `eslint.config.mjs` extends, turns on `no-implied-eval`. That rule covers `new Function` and string timers but not a direct `eval` call, so reviewers check that case. The `eslint_test` target runs `eslint` with that flat configuration.
-Unit tests drive the handler with crafted paths, duplicate tokens, oversize bodies, and failing fakes, then assert the status and the absence of internal detail.
-Reviewers check rules that cite pull request review against changed files and cite the rule ID in each finding.
+Each repository's `//:gitleaks_test` scans every commit with its `.gitleaks.toml`, which meets `typescript-security-001`. The `strictTypeChecked` preset of typescript-eslint, which every project's `eslint.config.mjs` extends, turns on `no-implied-eval`. That rule covers `new Function` and string timers but not a direct `eval` call, so reviewers check that case. The `eslint_test` target runs `eslint` with that flat configuration. Unit tests drive the handler with crafted paths, duplicate tokens, oversize bodies, and failing fakes, then assert the status and the absence of internal detail. Reviewers check rules that cite pull request review against changed files and cite the rule ID in each finding.
 
 ## Exceptions
 

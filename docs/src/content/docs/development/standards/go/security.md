@@ -6,7 +6,7 @@ title: Go security standard
 description: Go rules for secrets, input checks, outbound calls, permissions, and vulnerability scans.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Go security standard
@@ -15,13 +15,11 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to protect secrets and inputs in Go code, bound its outbound calls, tighten its file permissions, and catch known vulnerabilities before release.
-Stable rule IDs (`go-security-NNN`) let reviews and checks cite the same obligation as wording evolves.
+Use this standard to protect secrets and inputs in Go code, bound its outbound calls, tighten its file permissions, and catch known vulnerabilities before release. Stable rule IDs (`go-security-NNN`) let reviews and checks cite the same obligation as wording evolves.
 
 ## Scope
 
-This standard applies to all Go modules and Go source in this repository.
-It states Go rules only. The language-neutral security standard owns credential sources, redaction policy, and security debt.
+This standard applies to all Go modules and Go source in this repository. It states Go rules only. The language-neutral security standard owns credential sources, redaction policy, and security debt.
 
 ## Rules
 
@@ -41,14 +39,11 @@ It states Go rules only. The language-neutral security standard owns credential 
 
 ## How it's checked
 
-`golangci_lint_test` runs the `gosec`, `noctx`, and `bodyclose` linters from the repository's default-all configuration on every Go module.
-Each module declares `govulncheck_test` and `go_mod_scan_test`. A new vulnerability advisory can fail them with no code change, so fix the dependency or record the advisory as a security debt entry under the language-neutral standard.
-Reviewers check the rules that cite pull request review against changed Go files and cite the rule ID in each finding.
+`golangci_lint_test` runs the `gosec`, `noctx`, and `bodyclose` linters from the repository's default-all configuration on every Go module. Each module declares `govulncheck_test` and `go_mod_scan_test`. A new vulnerability advisory can fail them with no code change, so fix the dependency or record the advisory as a security debt entry under the language-neutral standard. Reviewers check the rules that cite pull request review against changed Go files and cite the rule ID in each finding.
 
 ## Exceptions
 
-Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason.
-Otherwise this standard has no exceptions.
+Record an inline `gosec` exception as `// nolint:gosec // REASON`, and give the actual reason. Otherwise this standard has no exceptions.
 
 ## Related
 

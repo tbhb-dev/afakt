@@ -6,7 +6,7 @@ title: Releases and versioning standard
 description: Release from main, stamp builds from the commit, tag modules, record host holds, and compare hosts with version-check.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,13 +21,11 @@ generated:
 
 ## Purpose
 
-Use this standard to make every release name one reviewed commit, so that a reader can tell which build runs on each host.
-It sets the rules for release from main, build stamps, module tags, host holds, and `version-check`.
+Use this standard to make every release name one reviewed commit, so that a reader can tell which build runs on each host. It sets the rules for release from main, build stamps, module tags, host holds, and `version-check`.
 
 ## Scope
 
-This standard applies to every release of a build, module, or asset from this repository, in any language.
-Rule IDs use the prefix `releases-and-versioning`.
+This standard applies to every release of a build, module, or asset from this repository, in any language. Rule IDs use the prefix `releases-and-versioning`.
 
 ## Rules
 
@@ -46,10 +44,7 @@ Rule IDs use the prefix `releases-and-versioning`.
 
 ## How it's checked
 
-For a reproducibility check, build twice from the same commit in separate output bases and compare the assets in a Bazel test.
-Reviewers check the other rules against the change that adds or alters a release workflow, a stamp, or a hold.
-`version-check` is read-only and exits 0 when every host is `ok`, 1 when a host is stale or unknown, 2 for a usage error, and 3 when a host is unreachable and none is stale.
-A rule that cites pull request review has no automated check yet. When one exists, replace the entry with its test target or job.
+For a reproducibility check, build twice from the same commit in separate output bases and compare the assets in a Bazel test. Reviewers check the other rules against the change that adds or alters a release workflow, a stamp, or a hold. `version-check` is read-only and exits 0 when every host is `ok`, 1 when a host is stale or unknown, 2 for a usage error, and 3 when a host is unreachable and none is stale. A rule that cites pull request review has no automated check yet. When one exists, replace the entry with its test target or job.
 
 ## Exceptions
 

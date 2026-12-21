@@ -6,20 +6,18 @@ title: Python command-line tool standard
 description: Build each Python command-line tool from one entry point, injected streams, lazy commands, and one error boundary.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Python command-line tool standard
 
 ## Purpose
 
-Use this standard to build every Python command-line tool the same way, so that a reader who knows one tool can find the parts of any other.
-Stable rule IDs (`python-cli-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
+Use this standard to build every Python command-line tool the same way, so that a reader who knows one tool can find the parts of any other. Stable rule IDs (`python-cli-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
 
 ## Scope
 
-This standard covers the command-line entry points of first-party Python projects.
-The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers the command-line entry points of first-party Python projects. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 

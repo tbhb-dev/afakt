@@ -6,7 +6,7 @@ title: Security standard
 description: Language-neutral rules for credential references, the gitleaks text path, inbound checks, outbound timeouts, file modes, scans, and security debt.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,14 +21,11 @@ generated:
 
 ## Purpose
 
-Use this standard to keep credentials, untrusted input, network calls, and file permissions safe in every language the repository uses.
-Stable rule IDs (`security-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to keep credentials, untrusted input, network calls, and file permissions safe in every language the repository uses. Stable rule IDs (`security-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 
-This standard applies to all source, configuration, build, test, and documentation files in this repository, whatever the language.
-Language standards add rules for their own tools and don't replace these.
-Rule IDs use the prefix `security`.
+This standard applies to all source, configuration, build, test, and documentation files in this repository, whatever the language. Language standards add rules for their own tools and don't replace these. Rule IDs use the prefix `security`.
 
 ## Rules
 
@@ -51,8 +48,7 @@ Rule IDs use the prefix `security`.
 
 ## How it's checked
 
-`//:gitleaks_test` scans the commits of a pull request with `.gitleaks.toml`. The language scan targets run in CI on each pull request.
-Reviewers check each rule whose `enforced_by` cites pull request review against the changed files. When a reviewer finds a breach, the change needs a fix or an Exceptions entry.
+`//:gitleaks_test` scans the commits of a pull request with `.gitleaks.toml`. The language scan targets run in CI on each pull request. Reviewers check each rule whose `enforced_by` cites pull request review against the changed files. When a reviewer finds a breach, the change needs a fix or an Exceptions entry.
 
 ## Exceptions
 

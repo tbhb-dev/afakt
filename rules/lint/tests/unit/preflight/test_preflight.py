@@ -993,12 +993,15 @@ def _write_empty_selection(env: dict[str, str] | None) -> None:
 )
 @pytest.mark.usefixtures("workspace")
 def test_affected_tests_shuts_down_bazel_before_scratch_delete(
+    monkeypatch: pytest.MonkeyPatch,
     mocker: MockerFixture,
     capsys: pytest.CaptureFixture[str],
     check_outcome: str,
     shutdown_outcome: str,
 ) -> None:
     _configure_single_check(mocker, "affected-tests")
+    monkeypatch.setenv("UV_PYTHON", "/launcher/python")
+    monkeypatch.setenv("UV_PYTHON_DOWNLOADS", "never")
     shutdowns: list[tuple[Path, object]] = []
     check_error = _outcome_error(check_outcome)
     shutdown_error = _outcome_error(shutdown_outcome)
@@ -1011,6 +1014,9 @@ def test_affected_tests_shuts_down_bazel_before_scratch_delete(
         **_kwargs: object,
     ) -> bytes:
         if _is_select_command(command):
+            assert env is not None
+            assert "UV_PYTHON" not in env
+            assert "UV_PYTHON_DOWNLOADS" not in env
             if check_error is not None:
                 raise check_error
             _write_empty_selection(env)
@@ -1198,7 +1204,13 @@ def test_prose_runs_root_tests(tmp_path: Path, mocker: MockerFixture) -> None:
     commands = _record_commands(mocker)
     asyncio.run(preflight.check("prose", REVISIONS, tmp_path))
     assert commands == [
-        (*preflight.BAZEL_TEST, "//:vale_test", "//:rumdl_test", "//:cspell_test")
+        (
+            *preflight.BAZEL_TEST,
+            "//:vale_test",
+            "//:rumdl_test",
+            "//:markdown_wrap_test",
+            "//:cspell_test",
+        )
     ]
 
 

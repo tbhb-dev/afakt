@@ -54,8 +54,7 @@ This is the tbhb-dev constitution, short version, adopted by @tbhb. It binds eve
 
 See the [full draft](docs/src/content/docs/reference/policies/factory-constitution.md) for context. The short version governs.
 
-Keep credentials and private infrastructure details out of this public repository.
-Run the root checks and the tests for each rules module you change before pushing.
+Keep credentials and private infrastructure details out of this public repository. Run the root checks and the tests for each rules module you change before pushing.
 
 - Build with `bazel build //...`.
 - Run tests with `bazel test //...`.
@@ -68,6 +67,4 @@ Read the [repository standards](docs/src/content/docs/development/standards/). F
 
 ## Commits and pull requests
 
-Use Conventional Commits and follow the [commit identity standard](docs/src/content/docs/development/standards/commit-identity.md). Omit sign-off trailers.
-Use `Issue:` lines in commits and pull requests for linkage only. Omit closing keywords.
-Close an issue only when evidence shows it meets its acceptance criteria.
+Use Conventional Commits and follow the [commit identity standard](docs/src/content/docs/development/standards/commit-identity.md). Omit sign-off trailers. Use `Issue:` lines in commits and pull requests for linkage only. Omit closing keywords. Close an issue only when evidence shows it meets its acceptance criteria.

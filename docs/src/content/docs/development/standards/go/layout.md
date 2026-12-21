@@ -22,13 +22,11 @@ generated:
 
 ## Purpose
 
-Use this standard to give every Go program the same module and package layout, including a thin `cmd/<name>/main.go`.
-Stable rule IDs (`go-layout-NNN`) let reviews, build briefs, and checks cite the same layout obligation as modules grow.
+Use this standard to give every Go program the same module and package layout, including a thin `cmd/<name>/main.go`. Stable rule IDs (`go-layout-NNN`) let reviews, build briefs, and checks cite the same layout obligation as modules grow.
 
 ## Scope
 
-This standard applies to every afakt Go module and to each new or changed Go program.
-The [Go boundaries standard](boundaries.md) sets the layers and import edges inside a module and the [Go standard](index.md) sets size caps, so this page links to them. New module paths apply to new modules, and existing modules keep their published paths.
+This standard applies to every afakt Go module and to each new or changed Go program. The [Go boundaries standard](boundaries.md) sets the layers and import edges inside a module and the [Go standard](index.md) sets size caps, so this page links to them. New module paths apply to new modules, and existing modules keep their published paths.
 
 ## Rules
 
@@ -47,8 +45,7 @@ The [Go boundaries standard](boundaries.md) sets the layers and import edges ins
 
 ## How it's checked
 
-`go_arch_lint_test` checks the package placement and the import edges that the [Go boundaries standard](boundaries.md) defines.
-Reviewers check the rules that cite pull request review against the changed files.
+`go_arch_lint_test` checks the package placement and the import edges that the [Go boundaries standard](boundaries.md) defines. Reviewers check the rules that cite pull request review against the changed files.
 
 ## Exceptions
 

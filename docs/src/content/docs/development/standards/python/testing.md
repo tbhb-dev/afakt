@@ -6,20 +6,18 @@ title: Python testing standard
 description: Test Python with pytest functions, typed fakes, an injected clock, and real boundaries where the boundary is the risk.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Python testing standard
 
 ## Purpose
 
-Use this standard to write Python tests that run fast and fail for one reason, with the same test doubles in each project.
-Stable rule IDs (`python-testing-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
+Use this standard to write Python tests that run fast and fail for one reason, with the same test doubles in each project. Stable rule IDs (`python-testing-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
 
 ## Scope
 
-This standard covers unit and integration tests of an afakt Python project. Where the project runs the repository's lint, the lint's baseline is the exception to the double rules.
-The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers unit and integration tests of an afakt Python project. Where the project runs the repository's lint, the lint's baseline is the exception to the double rules. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 

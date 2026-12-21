@@ -6,7 +6,7 @@ title: Efficiency standard
 description: Five language-neutral rules that stop repeated external calls, sleeps in item loops, and one-use lists in Python and Go.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Efficiency standard
@@ -62,8 +62,7 @@ No scan of the Go modules runs the Go rules yet. Pull request review covers Go f
 
 ## Exceptions
 
-A `must` rule requires compliance unless an applicable exception allows a departure. A `should` rule allows a departure when the author explains the reason.
-Record an inline exception as `ast-grep-ignore: <rule-id> -- <reason>`.
+A `must` rule requires compliance unless an applicable exception allows a departure. A `should` rule allows a departure when the author explains the reason. Record an inline exception as `ast-grep-ignore: <rule-id> -- <reason>`.
 
 This standard has no exceptions.
 

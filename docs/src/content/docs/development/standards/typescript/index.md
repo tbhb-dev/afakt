@@ -8,7 +8,7 @@ sidebar:
 description: Strictly typed, linted, formatted, and reproducible TypeScript projects.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # TypeScript standard
@@ -17,14 +17,11 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to keep TypeScript projects strictly typed, linted, formatted, and reproducible.
-Stable rule IDs (`typescript-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to keep TypeScript projects strictly typed, linted, formatted, and reproducible. Stable rule IDs (`typescript-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 
-This standard applies to any TypeScript or web project in this repository. New projects follow it from their first change, and existing projects come into line as their handwritten TypeScript changes.
-Generated files, such as rendered client types or `wrangler types` output, follow their generator, and a freshness check covers them instead.
-Companion pages cover the rest. See the [layout and build standard](layout.md) for project files and toolchains, and the [boundaries standard](boundaries.md) for imports.
+This standard applies to any TypeScript or web project in this repository. New projects follow it from their first change, and existing projects come into line as their handwritten TypeScript changes. Generated files, such as rendered client types or `wrangler types` output, follow their generator, and a freshness check covers them instead. Companion pages cover the rest. See the [layout and build standard](layout.md) for project files and toolchains, and the [boundaries standard](boundaries.md) for imports.
 
 This page has no command-line tool rules. First-party repositories write command-line tools in Go under the [Go command-line tool standard](../go/cli.md), and TypeScript's Node code is build and test tooling for a web or Worker project.
 
@@ -51,9 +48,7 @@ This page has no command-line tool rules. First-party repositories write command
 
 ## How it's checked
 
-Each afakt TypeScript project declares `tsc_test`, `eslint_test`, and `biome_test` from the shared `@afakt_rules_typescript` Bazel module, which pins the compiler, typescript-eslint, and Biome. Review the effective compiler settings in `tsconfig.json`. Read the `eslint.config.mjs` too.
-Use the editor project configuration for typed lint where it resolves in the sandbox. Keep generated files out of format and lint inputs, and check their freshness where they're generated.
-Reviewers check the rules that cite pull request review against changed files and cite the rule ID in each finding.
+Each afakt TypeScript project declares `tsc_test`, `eslint_test`, and `biome_test` from the shared `@afakt_rules_typescript` Bazel module, which pins the compiler, typescript-eslint, and Biome. Review the effective compiler settings in `tsconfig.json`. Read the `eslint.config.mjs` too. Use the editor project configuration for typed lint where it resolves in the sandbox. Keep generated files out of format and lint inputs, and check their freshness where they're generated. Reviewers check the rules that cite pull request review against changed files and cite the rule ID in each finding.
 
 ## Exceptions
 

@@ -6,7 +6,7 @@ title: TypeScript performance standard
 description: Byte budgets for TypeScript bundles, measured on production builds and changed only with evidence.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # TypeScript performance standard
@@ -15,14 +15,11 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to cap the bytes that TypeScript bundles send and to change a performance budget only with evidence.
-Stable rule IDs (`typescript-performance-NNN`) let reviews and checks cite the same obligation as wording evolves.
+Use this standard to cap the bytes that TypeScript bundles send and to change a performance budget only with evidence. Stable rule IDs (`typescript-performance-NNN`) let reviews and checks cite the same obligation as wording evolves.
 
 ## Scope
 
-Apply this standard to every TypeScript or web project in this repository. Check bundle sizes. Include browser and Worker bundles and the cost of checking them.
-The [web standard](../web.md) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This page says how authors measure and change those budgets and any new ones.
-Use the budgets below for browser builds and Worker bundles.
+Apply this standard to every TypeScript or web project in this repository. Check bundle sizes. Include browser and Worker bundles and the cost of checking them. The [web standard](../web.md) sets the initial route limits (`web-024`), the field vitals targets (`web-025`), and lazy route loading (`web-028`). This page says how authors measure and change those budgets and any new ones. Use the budgets below for browser builds and Worker bundles.
 
 ## Rules
 
@@ -51,10 +48,7 @@ Each limit is an initial value. A reviewed pull request can change it under `typ
 
 ## How it's checked
 
-Reviewers check each budget row against `typescript-performance-001` and each change against `typescript-performance-003`, citing the rule ID in each finding. Review is the gate for now.
-After `vite build`, Vite prints each emitted chunk with its raw and gzip size. Read that output for a web change.
-When the bundle test exists, replace the review entry in `typescript-performance-004` with the test target.
-`web.md` lists the field vitals, which stay diagnostic while sample counts are small.
+Reviewers check each budget row against `typescript-performance-001` and each change against `typescript-performance-003`, citing the rule ID in each finding. Review is the gate for now. After `vite build`, Vite prints each emitted chunk with its raw and gzip size. Read that output for a web change. When the bundle test exists, replace the review entry in `typescript-performance-004` with the test target. `web.md` lists the field vitals, which stay diagnostic while sample counts are small.
 
 ## Exceptions
 

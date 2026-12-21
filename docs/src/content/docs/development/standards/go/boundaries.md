@@ -22,8 +22,7 @@ generated:
 
 ## Purpose
 
-Use this standard to keep Go modules and packages layered, acyclic, and free of leaked test helpers or transport dependencies.
-Stable rule IDs (`go-boundaries-NNN`) let reviews, build briefs, and architecture checks cite the same import contract as modules grow.
+Use this standard to keep Go modules and packages layered, acyclic, and free of leaked test helpers or transport dependencies. Stable rule IDs (`go-boundaries-NNN`) let reviews, build briefs, and architecture checks cite the same import contract as modules grow.
 
 ## Scope
 

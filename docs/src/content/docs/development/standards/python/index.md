@@ -8,7 +8,7 @@ sidebar:
 description: Pinned, typed, linted Python packages with mirrored tests and explicit subprocess calls.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -25,8 +25,7 @@ generated:
 
 ## Purpose
 
-Use this standard to keep Python packages on one language version, under one set of type and lint gates, with a predictable layout, explicit subprocess calls, and tests that mirror the source.
-Stable rule IDs (`python-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to keep Python packages on one language version, under one set of type and lint gates, with a predictable layout, explicit subprocess calls, and tests that mirror the source. Stable rule IDs (`python-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 

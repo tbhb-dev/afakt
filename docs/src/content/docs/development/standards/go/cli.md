@@ -22,13 +22,11 @@ generated:
 
 ## Purpose
 
-Use this standard to build the command tree of every Go binary the same way, so that a reader who knows one command can find the parts of any other.
-Stable rule IDs (`go-cli-NNN`) let reviews and build briefs cite the same obligation as the tree grows.
+Use this standard to build the command tree of every Go binary the same way, so that a reader who knows one command can find the parts of any other. Stable rule IDs (`go-cli-NNN`) let reviews and build briefs cite the same obligation as the tree grows.
 
 ## Scope
 
-This standard covers each command in the tree of every Go binary in this repository. That includes service binaries.
-The [human command-line experience](../ux-cli-human.md), [agent command-line experience](../ux-cli-agent.md), and [configuration](../configuration.md) standards set the output, input, exit classes, and settings these commands use.
+This standard covers each command in the tree of every Go binary in this repository. That includes service binaries. The [human command-line experience](../ux-cli-human.md), [agent command-line experience](../ux-cli-agent.md), and [configuration](../configuration.md) standards set the output, input, exit classes, and settings these commands use.
 
 ## Rules
 
@@ -47,8 +45,7 @@ The [human command-line experience](../ux-cli-human.md), [agent command-line exp
 
 ## How it's checked
 
-Reviewers check the changed commands and their tests against each rule.
-The per-module `go_arch_lint_test` enforces the import rules.
+Reviewers check the changed commands and their tests against each rule. The per-module `go_arch_lint_test` enforces the import rules.
 
 ## Exceptions
 

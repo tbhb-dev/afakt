@@ -6,7 +6,7 @@ title: Go service standard
 description: Lifecycle, readiness, shutdown, HTTP boundary, and settings rules for long-running Go services.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -23,8 +23,7 @@ generated:
 
 ## Purpose
 
-Use this standard to make long-running Go services start, report health, stop, and read settings the same way.
-Stable rule IDs (`go-service-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
+Use this standard to make long-running Go services start, report health, stop, and read settings the same way. Stable rule IDs (`go-service-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
 
 ## Scope
 
@@ -46,8 +45,7 @@ This standard applies to every Go binary in this repository that serves requests
 
 ## How it's checked
 
-Reviewers check signal setup in `main` and look for liveness and readiness routes. Reviewers check service behavior and cite the rule ID in findings.
-Service tests should call `/healthz` and `/readyz` and assert exit 0 after a signal stop. They should also start the service with an invalid setting. The shared Go lints in the [Go standard](index.md) apply to a service as they do to any Go module.
+Reviewers check signal setup in `main` and look for liveness and readiness routes. Reviewers check service behavior and cite the rule ID in findings. Service tests should call `/healthz` and `/readyz` and assert exit 0 after a signal stop. They should also start the service with an invalid setting. The shared Go lints in the [Go standard](index.md) apply to a service as they do to any Go module.
 
 Other standards own what this page leaves out. Logs, metrics, and traces belong to the observability standard. Secrets and authentication belong to the security standard. Payload formats belong to the data format standard.
 

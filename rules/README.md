@@ -1,11 +1,8 @@
 # Bazel rules
 
-This directory contains shared Bazel rules for repository checks, builds, and
-tests. Each module declares its own dependencies. Local overrides let projects keep
-using existing repository names.
+This directory contains shared Bazel rules for repository checks, builds, and tests. Each module declares its own dependencies. Local overrides let projects keep using existing repository names.
 
-Rules modules depend on each other and on third-party Bazel modules. See
-the module files for their dependencies and [OWNERS](OWNERS) for ownership.
+Rules modules depend on each other and on third-party Bazel modules. See the module files for their dependencies and [OWNERS](OWNERS) for ownership.
 
 The shared rules provide whole-tree lint tests with pinned tools, formatters, quality gates, and the plumbing around them. The root module, `afakt_rules`, holds the checks every repository uses, with one package per family:
 
@@ -35,10 +32,7 @@ Load only the `defs.bzl` files. Everything under `private/` is internal and can 
 
 ## Use
 
-At the root, `MODULE.bazel` binds the repository labels to local directories.
-For a standalone repository, pin the shared rules to a commit
-in `MODULE.bazel`. The Python module is in the same archive, with its own
-`strip_prefix`.
+At the root, `MODULE.bazel` binds the repository labels to local directories. For a standalone repository, pin the shared rules to a commit in `MODULE.bazel`. The Python module is in the same archive, with its own `strip_prefix`.
 
 ```starlark
 bazel_dep(name = "afakt_rules")
@@ -61,8 +55,7 @@ archive_override(
 )
 ```
 
-Use the full commit SHA in the URL and `strip_prefix`. Compute the `integrity`
-value from the downloaded archive.
+Use the full commit SHA in the URL and `strip_prefix`. Compute the `integrity` value from the downloaded archive.
 
 ```bash
 curl --fail --location \
@@ -71,9 +64,7 @@ curl --fail --location \
 printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base64 -A)"
 ```
 
-Run rules tests from the afakt root with `bazel test --build_tests_only
-@afakt_rules//...` or use the corresponding repository name for a nested
-module. Find the harness in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
+Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_rules//...` or use the corresponding repository name for a nested module. Find the harness in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
 
 ### Whole-tree checks
 
@@ -225,24 +216,6 @@ Run the commands with `cd` from `rules`.
 
 ### Lock cooldown
 
-Maintained pnpm and uv projects, including the E2E consumers, apply the same
-five-day cooldown as Renovate version bumps: `minimumReleaseAge: 7200` in
-`pnpm-workspace.yaml` and `exclude-newer = "5 days"` in `[tool.uv]`.
-Refresh locks with the pinned pnpm (`bazelisk run @pnpm//:pnpm -- --dir "$PWD" install --lockfile-only`)
-or uv (`uv lock`). Bazel pins pnpm in `MODULE.bazel`. The Python environment rules pin uv.
-Python workspace members inherit the root lock's cooldown. Planted projects
-and mutation source-path fixtures have no independent lock to refresh and
-keep their deliberate dependency and configuration inputs.
-The historical lock in `tools/testdata/lock_cooldown` stays byte-stable.
-Renovate skips it so the clock regression retains its original resolution.
-Only E2E modules with pnpm or uv locks need these settings.
+Maintained pnpm and uv projects, including the E2E consumers, apply the same five-day cooldown as Renovate version bumps: `minimumReleaseAge: 7200` in `pnpm-workspace.yaml` and `exclude-newer = "5 days"` in `[tool.uv]`. Refresh locks with the pinned pnpm (`bazelisk run @pnpm//:pnpm -- --dir "$PWD" install --lockfile-only`) or uv (`uv lock`). Bazel pins pnpm in `MODULE.bazel`. The Python environment rules pin uv. Python workspace members inherit the root lock's cooldown. Planted projects and mutation source-path fixtures have no independent lock to refresh and keep their deliberate dependency and configuration inputs. The historical lock in `tools/testdata/lock_cooldown` stays byte-stable. Renovate skips it so the clock regression retains its original resolution. Only E2E modules with pnpm or uv locks need these settings.
 
-uv 0.13.7 documents that [advancing time alone doesn't update a relative cooldown lock](https://github.com/astral-sh/uv/blob/0.13.7/docs/concepts/resolution.md#dependency-cooldowns).
-Its [lock comparison ignores timestamp changes when the span is unchanged](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-configuration/src/exclude_newer.rs),
-and `uv.lock` stores the duration as `exclude-newer-span = "P5D"`.
-`//tools:lock_cooldown_test` checks a fixture locked at 2024-05-01 with
-`uv lock --check --offline` and `uv lock --offline` at that date, the next day,
-the next month and the next year, comparing the lock bytes after every run.
-It uses uv's [own test clock](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-distribution-types/src/exclude_newer.rs)
-(`UV_INTERNAL__TEST_CURRENT_TIMESTAMP`), verifies that uv honors the override,
-and proves that changing the span to six days fails `--check`.
+uv 0.13.7 documents that [advancing time alone doesn't update a relative cooldown lock](https://github.com/astral-sh/uv/blob/0.13.7/docs/concepts/resolution.md#dependency-cooldowns). Its [lock comparison ignores timestamp changes when the span is unchanged](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-configuration/src/exclude_newer.rs), and `uv.lock` stores the duration as `exclude-newer-span = "P5D"`. `//tools:lock_cooldown_test` checks a fixture locked at 2024-05-01 with `uv lock --check --offline` and `uv lock --offline` at that date, the next day, the next month and the next year, comparing the lock bytes after every run. It uses uv's [own test clock](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-distribution-types/src/exclude_newer.rs) (`UV_INTERNAL__TEST_CURRENT_TIMESTAMP`), verifies that uv honors the override, and proves that changing the span to six days fails `--check`.

@@ -6,7 +6,7 @@ title: Configuration standard
 description: Configuration layers, their permissions, and how the tool reports where a setting came from.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,13 +21,11 @@ generated:
 
 ## Purpose
 
-Use this standard to explain which input supplied each setting of the command-line tool across hosts and worktrees.
-It states the eight configuration layers, the permissions on each layer, and how the tool reports a value's origin.
+Use this standard to explain which input supplied each setting of the command-line tool across hosts and worktrees. It states the eight configuration layers, the permissions on each layer, and how the tool reports a value's origin.
 
 ## Scope
 
-This standard covers macOS and Linux. The configuration loader alone reads the environment, flags, and files for the configuration model. Other config packages operate on supplied values.
-Rule IDs use the prefix `configuration`.
+This standard covers macOS and Linux. The configuration loader alone reads the environment, flags, and files for the configuration model. Other config packages operate on supplied values. Rule IDs use the prefix `configuration`.
 
 ## Rules
 

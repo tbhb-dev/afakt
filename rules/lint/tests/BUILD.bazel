@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "rumdl_test", "shellcheck_test", "shfmt_test", "tree_check_test", "vale_test")
 load("//lint/private:gitleaks_tool.bzl", "gitleaks_tool")
@@ -124,6 +125,69 @@ gitleaks_tool(name = "gitleaks_optional")
 ]
 
 PROOF_TAGS = ["manual"]
+
+# Stage the examples as Markdown only inside the tests.
+[
+    copy_file(
+        name = "wrap_" + case,
+        src = "testdata/markdown_wrap/" + case + ".txt",
+        out = "markdown_wrap/" + case + ".mdx",
+    )
+    for case in [
+        "good",
+        "bad",
+        "bullet",
+        "numbered",
+        "nested",
+    ]
+]
+
+tree_check_test(
+    name = "markdown_wrap_good_test",
+    srcs = [":wrap_good"],
+    tool = "//lint:markdown_wrap",
+)
+
+tree_check_test(
+    name = "proof_markdown_wrap",
+    srcs = [":wrap_bad"],
+    tags = PROOF_TAGS,
+    tool = "//lint:markdown_wrap",
+)
+
+expect_failure_test(
+    name = "markdown_wrap_fails_test",
+    pattern = "bad.mdx:3: keep the paragraph on one line",
+    test = ":proof_markdown_wrap",
+)
+
+[
+    tree_check_test(
+        name = "proof_markdown_wrap_" + case,
+        srcs = [":wrap_" + case],
+        tags = PROOF_TAGS,
+        tool = "//lint:markdown_wrap",
+    )
+    for case in [
+        "bullet",
+        "numbered",
+        "nested",
+    ]
+]
+
+[
+    expect_failure_test(
+        name = "markdown_wrap_" + case + "_fails_test",
+        exit_status = 1,
+        pattern = "{}.mdx:{}: keep the paragraph on one line".format(case, line),
+        test = ":proof_markdown_wrap_" + case,
+    )
+    for case, line in [
+        ("bullet", 6),
+        ("numbered", 3),
+        ("nested", 4),
+    ]
+]
 
 pytest_test(
     name = "cspell_advisory_test",

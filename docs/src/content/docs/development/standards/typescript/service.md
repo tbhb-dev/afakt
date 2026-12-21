@@ -6,7 +6,7 @@ title: TypeScript service standard
 description: Request-serving TypeScript runs as Cloudflare Workers with typed bindings and a checked deploy path.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # TypeScript service standard
@@ -15,15 +15,11 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to make each TypeScript program that answers requests start, route, report its version, and deploy the same way.
-Stable rule IDs (`typescript-service-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
+Use this standard to make each TypeScript program that answers requests start, route, report its version, and deploy the same way. Stable rule IDs (`typescript-service-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
 
 ## Scope
 
-Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../go/service.md).
-This page has no rules for a long-running Node server.
-Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain.
-A static web app has no server code of its own. The [web standard](../web.md) covers how a server sends its assets.
+Go serves every other request in these repositories, including each backend for frontend, under the [Go service standard](../go/service.md). This page has no rules for a long-running Node server. Cloudflare starts, checks, and stops each Worker isolate itself. The Go rules for signal handling, `/healthz` and `/readyz`, and graceful shutdown have no Worker counterpart, because a Worker has no process to signal or drain. A static web app has no server code of its own. The [web standard](../web.md) covers how a server sends its assets.
 
 ## Rules
 
@@ -45,11 +41,7 @@ A static web app has no server code of its own. The [web standard](../web.md) co
 
 ## How it's checked
 
-Check the handler and environment types against the pinned runtime definitions. Run bundle and deployment configuration checks as Bazel tests.
-`worker_bundle` bundles each environment with the pinned wrangler (rule 004), `worker_types_test` compares the output of `wrangler types` with the committed types (rule 005), and `worker_deploy` runs `wrangler versions upload` and `wrangler versions deploy` with the checks between the two (rule 010).
-Unit tests call the exported `fetch` with a constructed `Request` and a fake `Env`. They assert the status and headers, and the body where the contract defines one.
-Post-deploy checks read the version header.
-Reviewers check the configuration rules against the changed `wrangler.jsonc` and cite the rule ID in each finding.
+Check the handler and environment types against the pinned runtime definitions. Run bundle and deployment configuration checks as Bazel tests. `worker_bundle` bundles each environment with the pinned wrangler (rule 004), `worker_types_test` compares the output of `wrangler types` with the committed types (rule 005), and `worker_deploy` runs `wrangler versions upload` and `wrangler versions deploy` with the checks between the two (rule 010). Unit tests call the exported `fetch` with a constructed `Request` and a fake `Env`. They assert the status and headers, and the body where the contract defines one. Post-deploy checks read the version header. Reviewers check the configuration rules against the changed `wrangler.jsonc` and cite the rule ID in each finding.
 
 ## Exceptions
 

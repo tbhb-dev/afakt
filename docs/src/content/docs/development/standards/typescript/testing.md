@@ -6,7 +6,7 @@ title: TypeScript testing standard
 description: Check TypeScript behavior at the smallest boundary that can expose a failure.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # TypeScript testing standard
@@ -15,8 +15,7 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to check TypeScript behavior at the smallest boundary that can expose a failure, and to make each failure reproducible.
-Stable rule IDs (`typescript-testing-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
+Use this standard to check TypeScript behavior at the smallest boundary that can expose a failure, and to make each failure reproducible. Stable rule IDs (`typescript-testing-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
 
 ## Scope
 
@@ -42,9 +41,7 @@ This standard applies to tests in any TypeScript or web project in this reposito
 
 ## How it's checked
 
-`vitest_test` and `stryker_test` come from the shared `@afakt_rules_typescript` Bazel module. The `vitest_test` launcher sets the 100% coverage floor over any value in the project's configuration and fails a run in which no test ran.
-`vitest_test` runs `vitest run --coverage` with all four thresholds at 100, and `stryker_test` runs `stryker run` in a scheduled or report-only job.
-For an app with a backend for frontend, use a local fixture of that backend in browser tests, and keep its authorization tests in the backend's own suite.
+`vitest_test` and `stryker_test` come from the shared `@afakt_rules_typescript` Bazel module. The `vitest_test` launcher sets the 100% coverage floor over any value in the project's configuration and fails a run in which no test ran. `vitest_test` runs `vitest run --coverage` with all four thresholds at 100, and `stryker_test` runs `stryker run` in a scheduled or report-only job. For an app with a backend for frontend, use a local fixture of that backend in browser tests, and keep its authorization tests in the backend's own suite.
 
 ## Exceptions
 

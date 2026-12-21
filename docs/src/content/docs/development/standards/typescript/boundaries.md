@@ -6,7 +6,7 @@ title: TypeScript boundaries standard
 description: Acyclic TypeScript modules with a declared public surface and no leaked test code.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # TypeScript boundaries standard
@@ -15,14 +15,11 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to keep TypeScript imports acyclic and each package's exports explicit. Test code never reaches a production bundle.
-Stable rule IDs (`typescript-boundaries-NNN`) let reviews, build briefs, and checks cite the same import contract as projects grow.
+Use this standard to keep TypeScript imports acyclic and each package's exports explicit. Test code never reaches a production bundle. Stable rule IDs (`typescript-boundaries-NNN`) let reviews, build briefs, and checks cite the same import contract as projects grow.
 
 ## Scope
 
-This standard applies to any TypeScript or web project in this repository.
-It covers imports between modules of one project and between packages.
-The [TypeScript layout standard](layout.md) covers where files live, and the [web standard](../web.md) covers browser concerns.
+This standard applies to any TypeScript or web project in this repository. It covers imports between modules of one project and between packages. The [TypeScript layout standard](layout.md) covers where files live, and the [web standard](../web.md) covers browser concerns.
 
 ## Rules
 
@@ -42,9 +39,7 @@ The [TypeScript layout standard](layout.md) covers where files live, and the [we
 
 ## How it's checked
 
-Each project declares `depcruise_test` and `knip_test` from the shared `@afakt_rules_typescript` Bazel module. Both read the project's own configuration files.
-The targets run `depcruise src --config .dependency-cruiser.cjs` and `knip`.
-Reviewers check rules that cite pull request review against the changed imports and cite the rule ID in each finding.
+Each project declares `depcruise_test` and `knip_test` from the shared `@afakt_rules_typescript` Bazel module. Both read the project's own configuration files. The targets run `depcruise src --config .dependency-cruiser.cjs` and `knip`. Reviewers check rules that cite pull request review against the changed imports and cite the rule ID in each finding.
 
 ## Exceptions
 
