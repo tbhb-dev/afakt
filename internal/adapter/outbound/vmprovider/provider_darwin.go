@@ -60,6 +60,10 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	}
 
 	id := spec.Labels["afakt.workload"]
+	if spec.Owner.Generation != 0 && (id == "" || spec.Owner.WorkloadID != id) {
+		return nil, workload.ErrStopped
+	}
+
 	if id == "" {
 		id = randomID()
 	}
@@ -96,7 +100,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	return handle, nil
 }
 
-// Running reads the launch records held by live supervisors after a worker restart.
+// Running reads the boot records held by live supervisors after a worker restart.
 func (p Provider) Running() ([]workload.WorkloadSpec, error) {
 	paths, err := filepath.Glob(filepath.Join(p.State, "*", "owner"))
 	if err != nil {
@@ -235,7 +239,13 @@ func (handle *guest) authorize(ctx context.Context, operation byte) error {
 
 	_, err = conn.Write([]byte{operation})
 	if err == nil {
-		err = json.NewEncoder(conn).Encode(handle.owner)
+		// Older supervisors decode only "launch". Their fence accepts a newer
+		// generation regardless of the previous launch ID. The immutable boot
+		// spec and workload directory must still match before binding.
+		err = json.NewEncoder(conn).Encode(struct {
+			workload.Owner
+			LegacyID string `json:"launch"`
+		}{handle.owner, handle.owner.WorkloadID})
 	}
 
 	var ack [1]byte

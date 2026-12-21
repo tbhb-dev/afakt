@@ -342,7 +342,7 @@ func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.Workl
 func TestReleaseFence(t *testing.T) {
 	provider, spec := vzFixture(t)
 	ctx := t.Context()
-	spec.Owner = workload.Owner{LaunchID: "first", Generation: 1}
+	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
 
 	old, err := provider.Launch(ctx, spec)
 	if err != nil || old == nil {
@@ -352,7 +352,14 @@ func TestReleaseFence(t *testing.T) {
 	}
 
 	pid := supervisor(t, provider).Pid
-	spec.Owner = workload.Owner{LaunchID: "second", Generation: 2}
+	defer func() { _ = old.Kill(context.Background()) }()
+
+	spec.Owner = workload.Owner{WorkloadID: "other", Generation: 2}
+	if _, err := provider.Launch(ctx, spec); err == nil {
+		t.Fatal("adopted a different workload")
+	}
+
+	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 2}
 
 	next, err := provider.Launch(ctx, spec)
 	if err != nil || next == nil {

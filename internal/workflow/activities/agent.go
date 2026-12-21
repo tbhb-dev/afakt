@@ -28,7 +28,6 @@ type GuestCommands interface {
 
 // Agents owns launch admission and execution.
 type Agents struct {
-	Store     port.AgentStore
 	Workloads *Workloads
 	Commands  GuestCommands
 }
@@ -37,7 +36,7 @@ type Agents struct {
 func (a *Agents) QueueLaunch(ctx context.Context, requestID string) (execution.AgentLaunch, error) {
 	var launch execution.AgentLaunch
 
-	err := a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+	err := a.Workloads.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
 		var err error
 
 		launch, err = queue(ctx, snapshot, requestID)
@@ -96,7 +95,7 @@ func queue(
 // PlaceLaunch reserves the single local slot until Cleanup.
 func (a *Agents) PlaceLaunch(ctx context.Context, launchID string) (bool, error) {
 	placed := false
-	err := a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+	err := a.Workloads.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
 		launch, err := snapshot.Store.Launch(ctx, launchID)
 		if err != nil || !available(snapshot, launchID) || launch.Phase == execution.Ended {
 			return errors.Join(err)
@@ -324,7 +323,7 @@ func (a *Agents) Cleanup(
 		}
 	}
 
-	err = a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+	err = a.Workloads.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
 		launch, err = snapshot.Store.Launch(ctx, launchID)
 		if err != nil || launch.Phase == execution.Ended {
 			return errors.Join(err)
@@ -354,7 +353,7 @@ func (a *Agents) Cleanup(
 var errBusy = errors.New("workload busy")
 
 func (a *Agents) load(ctx context.Context, launchID string) (execution.AgentLaunch, error) {
-	launch, err := a.Store.Launch(ctx, launchID)
+	launch, err := a.Workloads.Store.Launch(ctx, launchID)
 	if err != nil {
 		return launch, fmt.Errorf("launch: %w", err)
 	}
@@ -369,7 +368,7 @@ func (a *Agents) save(
 ) error {
 	launch.Phase = phase
 
-	_, err := a.Store.SaveLaunch(ctx, launch)
+	_, err := a.Workloads.Store.SaveLaunch(ctx, launch)
 	if err != nil {
 		return fmt.Errorf("record phase %s: %w", phase, err)
 	}

@@ -59,9 +59,13 @@ go_library(
 
 go_test(
     name = "vmprovider_test",
-    srcs = ["images_test.go"],
+    srcs = [
+        "images_test.go",
+        "provider_darwin_test.go",
+    ],
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
+    deps = ["//internal/domain/workload"],
 )
 
 exports_files(

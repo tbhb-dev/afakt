@@ -18,7 +18,6 @@ import (
 
 func ownerWorker(store sqlite.Store) *activities.Agents {
 	return &activities.Agents{
-		Store: store,
 		Workloads: &activities.Workloads{
 			Store:      store,
 			VMProvider: vmprovidertest.NewProcessVMProvider(),
@@ -34,13 +33,13 @@ func queueOwner(t *testing.T, first *activities.Agents, key string) execution.Ag
 
 	var profile llm.CredentialProfile
 
-	profile, err := first.Store.SaveProfile(ctx, profile)
+	profile, err := first.Workloads.Store.SaveProfile(ctx, profile)
 	requireOK(t, err)
 
 	var q execution.LaunchRequest
 
 	q.Spec.Account, q.Spec.WorkKey = profile.ID, key
-	q, err = first.Store.SaveRequest(ctx, q)
+	q, err = first.Workloads.Store.SaveRequest(ctx, q)
 	requireOK(t, err)
 	launch, err := first.QueueLaunch(ctx, q.ID)
 	requireOK(t, err)
@@ -109,6 +108,10 @@ func TestOwnershipRestart(t *testing.T) {
 
 	_, err = second.Cleanup(ctx, launch.ID, execution.Succeeded, "")
 	requireOK(t, err)
+	first.Workloads.Store = store
+	if err := first.Workloads.ReleaseWorkload(ctx, launch.WorkloadID); !errors.Is(err, workload.ErrStopped) {
+		t.Fatalf("superseded generation release: %v", err)
+	}
 	requireOK(t, second.Workloads.ReleaseWorkload(ctx, launch.WorkloadID))
 	placeOwner(t, second, other)
 }
