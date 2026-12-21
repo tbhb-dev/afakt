@@ -6,7 +6,6 @@ package config
 import (
 	"bytes"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -34,8 +33,6 @@ var _ error = (*fs.PathError)(nil)
 
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
-var errArguments = errors.New("unexpected positional arguments")
-
 func defaults(defaultPort uint16) Config {
 	return Config{
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
@@ -54,53 +51,8 @@ func defaults(defaultPort uint16) Config {
 	}
 }
 
-// Load resolves service settings from defaults, TOML files, environment and explicit flags.
-func Load(
-	args []string,
-	lookup func(string) (string, bool),
-	defaultPort uint16,
-	output io.Writer,
-) (Config, error) {
-	flags := flag.NewFlagSet("afakt", flag.ContinueOnError)
-	flags.SetOutput(output)
-	flags.String("port", "", "service port (0 chooses a free port)")
-	flags.Bool("no-user-config", false, "skip system and user config")
-
-	cfg := defaults(defaultPort)
-	changed := make(map[string]string)
-
-	var invalid error
-
-	for _, setting := range cfg.addressSettings() {
-		flags.Func(setting.name, "--"+setting.name+" ("+setting.env+")", func(value string) error {
-			// Check every occurrence, but returning an error to flag would echo the credential.
-			invalid = checkAddress(invalid, setting.name, value)
-			changed[setting.name] = value
-
-			return nil
-		})
-	}
-
-	err := flags.Parse(args)
-	if err != nil {
-		return Config{}, fmt.Errorf("parse flags: %w", err)
-	}
-
-	if flags.NArg() != 0 {
-		return Config{}, errArguments
-	}
-
-	flags.Visit(func(f *flag.Flag) {
-		if _, address := changed[f.Name]; !address {
-			changed[f.Name] = f.Value.String()
-		}
-	})
-
-	return cfg.load(changed, lookup, invalid)
-}
-
 // LoadFlags resolves settings from flags the caller explicitly set, keyed without
-// leading dashes. It keeps Load's writer parameter but emits no parser diagnostics.
+// leading dashes. It emits no parser diagnostics.
 func LoadFlags(
 	changed map[string]string,
 	lookup func(string) (string, bool),

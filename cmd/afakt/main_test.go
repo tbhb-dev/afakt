@@ -5,10 +5,10 @@ package main
 
 import (
 	"context"
+	"embed"
 	"encoding/json"
-	"io"
-	"log/slog"
-	"net"
+	"errors"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -19,15 +19,19 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/bootstrap/cli"
-	"go.tbhb.dev/afakt/internal/bootstrap/server"
-	"go.tbhb.dev/afakt/internal/bootstrap/worker"
-	"go.tbhb.dev/afakt/internal/config"
+	"github.com/rogpeppe/go-internal/testscript"
 )
 
-const serverService = "server"
+const isWindows = runtime.GOOS == "windows"
 
-func services() []string { return []string{serverService, "worker"} }
+type exitError interface {
+	error
+	ExitCode() int
+}
+
+type reporter interface {
+	Fatalf(format string, args ...any)
+}
 
 type serviceLog struct {
 	Service   string `json:"service"`
@@ -38,143 +42,62 @@ type serviceLog struct {
 	Result    string `json:"result"`
 }
 
-func checkHealth(ctx context.Context, t *testing.T, service string, logs *json.Decoder) serviceLog {
-	t.Helper()
+//go:embed testdata/script/*.txt
+var scripts embed.FS
 
-	var entry serviceLog
-
-	for entry.Address == "" {
-		err := logs.Decode(&entry)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if entry.Service != service || entry.Source != "--port" {
-		t.Fatalf("unexpected config %v", entry)
-	}
-
-	checkEndpoint(ctx, t, entry.Address+"/healthz", "")
-
-	if service == serverService {
-		_, port, err := net.SplitHostPort(entry.Address)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		lookup := func(key string) (string, bool) {
-			if key == "AFAKT_PORT" {
-				return port, true
-			}
-
-			return "", false
-		}
-
-		code := cli.Run(
-			ctx,
-			[]string{"server", "healthcheck"},
-			io.Discard,
-			io.Discard,
-			lookup,
-			server.Run,
-			worker.Run,
-		)
-		if code != 0 {
-			t.Fatalf("healthcheck exit %d", code)
-		}
-
-		checkEndpoint(ctx, t, entry.Address+"/api/v1/version", `{"version":"v1"}`)
-		checkEndpoint(ctx, t, entry.Address+"/api/v1/health", `{"status":"ok"}`)
-	}
-
-	return entry
-}
-
-func checkEndpoint(ctx context.Context, t *testing.T, endpoint, want string) {
-	t.Helper()
-
-	req, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodGet,
-		"http://"+endpoint,
-		nil,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var client http.Client
-
-	client.Timeout = 5 * time.Second
-
-	resp, err := client.Do(req)
-	if err != nil {
-		t.Error(err)
-
-		return
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("%s: %s", endpoint, resp.Status)
-	}
-
-	if want == "" {
-		return
-	}
-
-	if got := resp.Header.Get("Content-Type"); got != "application/json" {
-		t.Fatalf("%s: content type %q", endpoint, got)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if string(body) != want {
-		t.Fatalf("%s: got %s, want %s", endpoint, body, want)
-	}
-}
-
-func TestServices(t *testing.T) {
+func TestScripts(t *testing.T) {
 	t.Parallel()
 
-	for _, service := range services() {
-		t.Run(service, func(t *testing.T) {
-			t.Parallel()
+	binary, err := filepath.Abs(buildBinary(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	fixtures, err := fs.Sub(scripts, "testdata/script")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var params testscript.Params
+
+	params.Dir = t.TempDir()
+
+	err = os.CopyFS(params.Dir, fixtures)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
+		"afakt": func(script *testscript.TestScript, neg bool, args []string) {
+			err := script.Exec(binary, args...)
+			if neg {
+				exit, ok := errors.AsType[exitError](err)
+				if !ok || exit.ExitCode() != 1 {
+					script.Fatalf("want exit 1, got %v", err)
+				}
+			} else if err != nil {
+				script.Fatalf("afakt: %v", err)
+			}
+		},
+		"healthy": func(script *testscript.TestScript, neg bool, args []string) {
+			if neg || len(args) == 0 {
+				script.Fatalf("usage: healthy service [start]")
+			}
+
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 
-			logs, out := io.Pipe()
-			defer func() { _ = logs.Close() }()
-
-			done := make(chan int, 1)
-
-			go func() {
-				defer func() { _ = out.Close() }()
-
-				args := []string{service, "--port=0", "--no-user-config"}
-
-				empty := func(string) (string, bool) { return "", false }
-				done <- cli.Run(ctx, args, io.Discard, out, empty, server.Run, worker.Run)
-			}()
-
-			checkHealth(ctx, t, service, json.NewDecoder(logs))
-			cancel()
-
-			if code := <-done; code != 0 {
-				t.Fatalf("exit %d", code)
-			}
-		})
+			_, _, stop := startService(ctx, script, binary, args, nil)
+			stop()
+		},
 	}
+	testscript.Run(t, params)
 }
 
 func TestBinary(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
+	if isWindows {
 		t.Skip("Windows cannot send SIGTERM")
 	}
 
@@ -183,17 +106,14 @@ func TestBinary(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	serverLogs, stopServer := startService(ctx, t, binary, serverService)
+	entry, serverLogs, stopServer := startService(ctx, t, binary, []string{"server"}, nil)
 	defer stopServer()
 
-	entry := checkHealth(ctx, t, serverService, serverLogs)
-
-	workerLogs, stopWorker := startService(ctx, t, binary, "worker",
-		"AFAKT_TEMPORAL_ADDRESS="+entry.Temporal,
-		"AFAKT_TEMPORAL_NAMESPACE="+entry.Namespace)
+	_, _, stopWorker := startService(ctx, t, binary, []string{"worker"}, []string{
+		"AFAKT_TEMPORAL_ADDRESS=" + entry.Temporal,
+		"AFAKT_TEMPORAL_NAMESPACE=" + entry.Namespace,
+	})
 	defer stopWorker()
-
-	checkHealth(ctx, t, "worker", workerLogs)
 
 	var completion serviceLog
 
@@ -209,51 +129,109 @@ func TestBinary(t *testing.T) {
 
 func startService(
 	ctx context.Context,
-	t *testing.T,
-	binary, service string,
-	env ...string,
-) (*json.Decoder, func()) {
-	t.Helper()
-
-	cmd := exec.CommandContext(
-		ctx,
-		binary,
-		service,
-		"--port=0",
-		"--no-user-config",
-	) // #nosec G204 -- Test binary.
+	report reporter,
+	binary string,
+	args, env []string,
+) (serviceLog, *json.Decoder, func()) {
+	args = append(args, "--port=0", "--no-user-config")
+	cmd := exec.CommandContext(ctx, binary, args...) // #nosec G204 -- Test binary.
 
 	cmd.Env = append([]string{"AFAKT_CONFIG="}, env...)
 
 	logs, err := cmd.StderrPipe()
 	if err != nil {
-		t.Fatal(err)
+		report.Fatalf("logs: %v", err)
 	}
 
 	err = cmd.Start()
 	if err != nil {
-		t.Fatal(err)
+		report.Fatalf("start: %v", err)
 	}
 
-	return json.NewDecoder(logs), func() {
+	decoder := json.NewDecoder(logs)
+	entry := checkHealth(ctx, report, args[0], decoder)
+
+	return entry, decoder, func() {
+		if isWindows {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+
+			return
+		}
+
 		err := cmd.Process.Signal(syscall.SIGTERM)
 		if err != nil {
-			t.Error(err)
+			report.Fatalf("signal: %v", err)
 		}
 
 		err = cmd.Wait()
 		if err != nil {
-			t.Error(err)
+			report.Fatalf("exit: %v", err)
 		}
 	}
+}
+
+func checkHealth(
+	ctx context.Context,
+	report reporter,
+	service string,
+	logs *json.Decoder,
+) serviceLog {
+	var entry serviceLog
+
+	for entry.Address == "" {
+		err := logs.Decode(&entry)
+		if err != nil {
+			report.Fatalf("%s startup: %v", service, err)
+		}
+	}
+
+	if entry.Service != service || entry.Source != "--port" {
+		report.Fatalf("unexpected config %v", entry)
+	}
+
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		"http://"+entry.Address+"/healthz",
+		nil,
+	)
+	if err != nil {
+		report.Fatalf("request: %v", err)
+	}
+
+	var client http.Client
+
+	resp, err := client.Do(req)
+	if err != nil {
+		report.Fatalf("health: %v", err)
+
+		return entry
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		report.Fatalf("%s health: %s", service, resp.Status)
+	}
+
+	return entry
 }
 
 func buildBinary(t *testing.T) string {
 	t.Helper()
 
 	binary := os.Getenv("AFAKT_TEST_BINARY")
+
+	// Windows Bazel tests can have a runfiles manifest without a symlink tree.
+	if manifest := os.Getenv("RUNFILES_MANIFEST_FILE"); binary != "" && manifest != "" {
+		return manifestBinary(t, manifest, binary)
+	}
+
 	if binary == "" {
 		binary = filepath.Join(t.TempDir(), "afakt")
+		if isWindows {
+			binary += ".exe"
+		}
 
 		build := exec.CommandContext(
 			t.Context(),
@@ -273,119 +251,22 @@ func buildBinary(t *testing.T) string {
 	return binary
 }
 
-func TestServerStartRefusesWildcard(t *testing.T) {
-	t.Parallel()
+func manifestBinary(t *testing.T, manifest, binary string) string {
+	t.Helper()
 
-	path := filepath.Join(t.TempDir(), "config.toml")
-
-	err := os.WriteFile(path, []byte("[server]\npreview_address='[::]:0'"), 0o600)
+	data, err := os.ReadFile(manifest) // #nosec G304 G703 -- Bazel supplies this path.
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	lookup := func(key string) (string, bool) { return path, key == "AFAKT_CONFIG" }
-
-	var stderr strings.Builder
-
-	code := cli.Run(
-		t.Context(),
-		[]string{"server", "start"},
-		io.Discard,
-		&stderr,
-		lookup,
-		server.Run,
-		worker.Run,
-	)
-	if code != 1 || !strings.HasPrefix(stderr.String(), "error: unauthenticated-bind:") {
-		t.Fatalf("exit %d: %s", code, stderr.String())
-	}
-}
-
-func TestServiceAddresses(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "config.toml")
-
-	const file = `temporal_address="file"
-temporal_namespace="file"
-postgres_url="postgres://file"
-nats_url="nats://file"`
-
-	err := os.WriteFile(path, []byte(file), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	env := map[string]string{"AFAKT_CONFIG": path}
-	lookup := func(key string) (string, bool) {
-		value, ok := env[key]
-
-		return value, ok
-	}
-
-	var got config.Addresses
-
-	run := func(ctx context.Context, _ *slog.Logger, cfg config.Config) error {
-		got = cfg.Addresses
-
-		return ctx.Err()
-	}
-	check := func(source string, args ...string) {
-		t.Helper()
-
-		for _, service := range services() {
-			argv := append([]string{service}, args...)
-
-			code := cli.Run(t.Context(), argv, io.Discard, io.Discard, lookup, run, run)
-			if code != 0 || got.TemporalAddress != source || got.TemporalNamespace != source ||
-				got.PostgresURL != "postgres://"+source || got.NATSURL != "nats://"+source {
-				t.Fatalf("%s %s exit %d got %+v", service, source, code, got)
-			}
+	key := os.Getenv("TEST_WORKSPACE") + "/" + filepath.ToSlash(binary) + " "
+	for line := range strings.Lines(string(data)) {
+		if target, ok := strings.CutPrefix(strings.TrimSpace(line), key); ok {
+			return filepath.FromSlash(target)
 		}
 	}
 
-	check("file")
+	t.Fatalf("missing %s in %s", binary, manifest)
 
-	env["AFAKT_TEMPORAL_ADDRESS"] = "environment"
-	env["AFAKT_TEMPORAL_NAMESPACE"] = "environment"
-	env["AFAKT_POSTGRES_URL"] = "postgres://environment"
-	env["AFAKT_NATS_URL"] = "nats://environment"
-
-	check("environment")
-	check("flag", "--temporal-address=flag", "--temporal-namespace=flag",
-		"--postgres-url=postgres://flag", "--nats-url=nats://flag")
-}
-
-func TestServiceHelpAndCredentials(t *testing.T) {
-	t.Parallel()
-
-	empty := func(string) (string, bool) { return "", false }
-
-	for _, service := range services() {
-		var out strings.Builder
-
-		code := cli.Run(t.Context(), []string{service, "--help"}, io.Discard, &out, empty, nil, nil)
-
-		for _, name := range []string{"temporal-address", "temporal-namespace", "postgres-url", "nats-url"} {
-			env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
-			if code != 0 || !strings.Contains(out.String(), "--"+name+" ("+env+")") {
-				t.Fatalf("%s: %s", service, out.String())
-			}
-		}
-
-		for arg, hint := range map[string]string{
-			"--postgres-url=postgres://user:hidden@db":       "AFAKT_POSTGRES_PASSWORD_FILE",
-			"--postgres-url=postgres://db?%70assword=hidden": "AFAKT_POSTGRES_PASSWORD_FILE",
-			"--nats-url=nats://hidden@bus":                   "AFAKT_NATS_CREDS_FILE",
-			"--nats-url=nats://user:hidden@bus":              "AFAKT_NATS_CREDS_FILE",
-		} {
-			out.Reset()
-
-			code = cli.Run(t.Context(), []string{service, arg}, io.Discard, &out, empty, nil, nil)
-			if code != 2 || !strings.Contains(out.String(), hint) ||
-				strings.Contains(out.String(), "hidden") {
-				t.Fatalf("%s: %s", service, out.String())
-			}
-		}
-	}
+	return ""
 }

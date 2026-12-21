@@ -16,11 +16,13 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
-const configEnv = "AFAKT_CONFIG"
+const (
+	configEnv    = "AFAKT_CONFIG"
+	noUserConfig = "no-user-config"
+	portKey      = "port"
+)
 
-const freePortFlag = "--port=0"
-
-func TestLoad(t *testing.T) {
+func TestLoadFlags(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -31,18 +33,18 @@ func TestLoad(t *testing.T) {
 	for _, test := range []struct {
 		name, file string
 		env        map[string]string
-		args       []string
+		changed    map[string]string
 		want       uint16
 		invalid    bool
 	}{
 		{"default", "", nil, nil, 8080, false},
 		{"file", filePort, nil, nil, 12, false},
 		{"env", filePort, map[string]string{envPort: "14"}, nil, 14, false},
-		{"flag", filePort, map[string]string{envPort: "14"}, []string{freePortFlag}, 0, false},
+		{"flag", filePort, map[string]string{envPort: "14"}, map[string]string{portKey: "0"}, 0, false},
 		{"empty", "", map[string]string{envPort: ""}, nil, 0, true},
-		{"range", "", nil, []string{"--port=65536"}, 0, true},
+		{"range", "", nil, map[string]string{portKey: "65536"}, 0, true},
 		{"negative", "port=-1", nil, nil, 0, true},
-		{"unknown", "secret='x'", nil, []string{freePortFlag}, 0, true},
+		{"unknown", "secret='x'", nil, map[string]string{portKey: "0"}, 0, true},
 		{"malformed", "port=", nil, nil, 0, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -65,12 +67,10 @@ func TestLoad(t *testing.T) {
 				return value, ok
 			}
 
-			got, err := config.Load(test.args, lookup, 8080, io.Discard)
+			got, err := config.LoadFlags(test.changed, lookup, 8080, io.Discard)
 			if (err != nil) != test.invalid || got.Port != test.want {
 				t.Fatalf("got %v, %v; want port %d, invalid %t", got, err, test.want, test.invalid)
 			}
-
-			checkLoadFlags(t, test.args, lookup, test.want, test.invalid)
 		})
 	}
 }
@@ -86,7 +86,7 @@ func TestConfigReadErrorOmitsPath(t *testing.T) {
 		return "", false
 	}
 
-	_, err := config.Load(nil, lookup, 8080, io.Discard)
+	_, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected missing config file, got %v", err)
 	}
@@ -134,33 +134,11 @@ func TestConfigContentErrorsOmitPath(t *testing.T) {
 			return "", false
 		}
 
-		_, err = config.Load([]string{"--no-user-config"}, lookup, 8080, io.Discard)
+		_, err = config.LoadFlags(map[string]string{noUserConfig: "true"}, lookup, 8080, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), test.want) ||
 			strings.Contains(err.Error(), marker) {
 			t.Errorf("config %q: got %v, want %q without the path", test.body, err, test.want)
 		}
-	}
-}
-
-func checkLoadFlags(
-	t *testing.T,
-	args []string,
-	lookup func(string) (string, bool),
-	want uint16,
-	invalid bool,
-) {
-	t.Helper()
-
-	changed := make(map[string]string)
-
-	for _, arg := range args {
-		name, value, _ := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
-		changed[name] = value
-	}
-
-	got, err := config.LoadFlags(changed, lookup, 8080, io.Discard)
-	if (err != nil) != invalid || got.Port != want {
-		t.Fatalf("LoadFlags got %v, %v; want port %d, invalid %t", got, err, want, invalid)
 	}
 }
 
@@ -185,13 +163,6 @@ func TestLoadFlagsCredentials(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "--"+name) ||
 			strings.Contains(err.Error()+output.String(), "private") {
 			t.Errorf("%s: expected a redacted flag error", name)
-		}
-
-		args := []string{"--" + name + "=" + value, "--" + name + "="}
-
-		_, err = config.Load(args, lookup, 8080, &output)
-		if err == nil || strings.Contains(err.Error()+output.String(), "private") {
-			t.Errorf("%s: expected a redacted error for an earlier occurrence", name)
 		}
 	}
 }
@@ -232,8 +203,8 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	}{
 		{disabled, nil, 42},
 		{enabled, nil, 8080},
-		{disabled, map[string]string{"no-user-config": enabled}, 8080},
-		{enabled, map[string]string{"no-user-config": disabled}, 42},
+		{disabled, map[string]string{noUserConfig: enabled}, 8080},
+		{enabled, map[string]string{noUserConfig: disabled}, 42},
 	} {
 		env["AFAKT_NO_USER_CONFIG"] = test.envValue
 
@@ -324,7 +295,7 @@ func TestFileLayers(t *testing.T) {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 
-		got, err := config.Load(nil, lookup, 8080, io.Discard)
+		got, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
 		if err != nil || int(got.Port) != want {
 			t.Fatalf("%s: got %v, %v", name, got, err)
 		}
@@ -332,14 +303,14 @@ func TestFileLayers(t *testing.T) {
 
 	write(".afakt/config.toml", "[server]\napi_address='100.64.0.1'")
 
-	_, loadErr := config.Load(nil, lookup, 8080, io.Discard)
+	_, loadErr := config.LoadFlags(nil, lookup, 8080, io.Discard)
 	if loadErr == nil {
 		t.Fatal("accepted server settings from committed config")
 	}
 
 	env[configEnv] = filepath.Join(root, "missing.toml")
 
-	_, err := config.Load(nil, lookup, 8080, io.Discard)
+	_, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
 	if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), env[configEnv]) {
 		t.Fatalf("missing replacement: %v", err)
 	}
@@ -357,7 +328,7 @@ func TestServerBinds(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		cfg, err := config.Load([]string{freePortFlag}, lookup, 8080, io.Discard)
+		cfg, err := config.LoadFlags(map[string]string{portKey: "0"}, lookup, 8080, io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
