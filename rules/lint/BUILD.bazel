@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@afakt_rules_python//:defs.bzl", project_python_tool = "python_tool")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
@@ -29,10 +30,9 @@ sh_binary(
     visibility = ["//visibility:public"],
 )
 
-python_tool(
+project_python_tool(
     name = "markdown_wrap",
     main = "//lint/private:check_markdown_wrap.py",
-    python_env = "@afakt_rules_python_runtime//:env",
     visibility = ["//visibility:public"],
 )
 

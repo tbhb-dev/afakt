@@ -4,7 +4,7 @@
 load("@afakt_rules_python//:defs.bzl", "pytest_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "markdown_wrap_test", "rumdl_test", "shellcheck_test", "shfmt_test", "tree_check_test", "vale_test")
+load("//lint:defs.bzl", "cspell_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "rumdl_test", "shellcheck_test", "shfmt_test", "tree_check_test", "vale_test")
 load("//lint/private:gitleaks_tool.bzl", "gitleaks_tool")
 load("//repo:defs.bzl", "repo_files")
 load("//testing:defs.bzl", "expect_failure_test")
@@ -139,15 +139,17 @@ PROOF_TAGS = ["manual"]
     ]
 ]
 
-markdown_wrap_test(
+tree_check_test(
     name = "markdown_wrap_good_test",
     srcs = [":wrap_good"],
+    tool = "//lint:markdown_wrap",
 )
 
-markdown_wrap_test(
+tree_check_test(
     name = "proof_markdown_wrap",
     srcs = [":wrap_bad"],
     tags = PROOF_TAGS,
+    tool = "//lint:markdown_wrap",
 )
 
 expect_failure_test(

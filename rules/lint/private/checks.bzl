@@ -79,21 +79,6 @@ def ryl_test(name, srcs, config = None, tool = Label("@afakt_rules_ryl//:ryl"), 
         **kwargs
     )
 
-def markdown_wrap_test(name, srcs, **kwargs):
-    """Checks that Markdown paragraphs stay on one line.
-
-    Args:
-        name: Target name.
-        srcs: Files to check.
-        **kwargs: Passed to `tree_check_test`.
-    """
-    tree_check_test(
-        name = name,
-        srcs = srcs,
-        tool = Label("//lint:markdown_wrap"),
-        **kwargs
-    )
-
 def rumdl_test(name, srcs, config = None, exclude = [], tool = Label("@afakt_rules_rumdl//:rumdl"), **kwargs):
     """Lints Markdown with `rumdl check`.
 
