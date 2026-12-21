@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"io"
 	"net"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -17,21 +16,25 @@ import (
 
 // A supervisor started before workload ownership reads only the launch key.
 func TestLegacyOwnerProtocol(t *testing.T) {
-	t.Parallel()
+	// Keep the socket path below the Unix address limit under Bazel.
+	t.Setenv("TMPDIR", "/tmp")
+	dir := t.TempDir()
+	addr := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: "unix"}
 
-	dir, err := os.MkdirTemp("/tmp", "afakt-owner-")
+	listener, err := net.ListenUnix("unix", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: "unix"})
-	if err != nil {
-		t.Fatal(err)
-	}
+
 	defer func() { _ = listener.Close() }()
+
 	_ = listener.SetDeadline(time.Now().Add(stopLimit))
 
-	handle := &guest{dir: dir, owner: workload.Owner{WorkloadID: "workload", Generation: 2}, done: make(chan struct{})}
+	handle := new(guest)
+	handle.dir = dir
+	handle.owner = workload.Owner{WorkloadID: "workload", Generation: 2}
+	handle.done = make(chan struct{})
+
 	result := make(chan error, 1)
 	go func() { result <- handle.authorize(t.Context(), 'B') }()
 
@@ -39,11 +42,15 @@ func TestLegacyOwnerProtocol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer func() { _ = conn.Close() }()
+
 	_ = conn.SetDeadline(time.Now().Add(stopLimit))
 
 	var op [2]byte
-	if _, err := io.ReadFull(conn, op[:]); err != nil || string(op[:]) != "FB" {
+
+	_, err = io.ReadFull(conn, op[:])
+	if err != nil || string(op[:]) != "FB" {
 		t.Fatalf("bind request: %q, %v", op, err)
 	}
 
@@ -51,13 +58,19 @@ func TestLegacyOwnerProtocol(t *testing.T) {
 		LaunchID   string `json:"launch"`
 		Generation uint64 `json:"generation"`
 	}
-	if err := json.NewDecoder(conn).Decode(&legacy); err != nil || legacy.LaunchID != "workload" || legacy.Generation != 2 {
+
+	err = json.NewDecoder(conn).Decode(&legacy)
+	if err != nil || legacy.LaunchID != "workload" || legacy.Generation != 2 {
 		t.Fatalf("legacy owner: %+v, %v", legacy, err)
 	}
-	if _, err := conn.Write([]byte{'B'}); err != nil {
+
+	_, err = conn.Write([]byte{'B'})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-result; err != nil {
+
+	err = <-result
+	if err != nil {
 		t.Fatal(err)
 	}
 }

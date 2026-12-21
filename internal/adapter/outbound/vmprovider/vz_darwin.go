@@ -252,7 +252,8 @@ func (plan boot) template(serial string) (string, error) {
 func acceptControl(listener net.Listener, session rpc.Session, stop chan<- bool, plan boot) {
 	var fence *authority
 	if plan.Managed {
-		fence = &authority{owner: workload.Owner{WorkloadID: plan.Spec.Labels["afakt.workload"]}}
+		fence = new(authority)
+		fence.owner.WorkloadID = plan.Spec.Labels["afakt.workload"]
 	}
 
 	for {

@@ -351,11 +351,14 @@ func TestReleaseFence(t *testing.T) {
 		return
 	}
 
-	pid := supervisor(t, provider).Pid
 	defer func() { _ = old.Kill(context.Background()) }()
 
+	pid := supervisor(t, provider).Pid
+
 	spec.Owner = workload.Owner{WorkloadID: "other", Generation: 2}
-	if _, err := provider.Launch(ctx, spec); err == nil {
+
+	_, err = provider.Launch(ctx, spec)
+	if err == nil {
 		t.Fatal("adopted a different workload")
 	}
 

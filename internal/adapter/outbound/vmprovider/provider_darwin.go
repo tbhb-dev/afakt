@@ -59,16 +59,12 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, errors.Join(err)
 	}
 
-	id := spec.Labels["afakt.workload"]
-	if spec.Owner.Generation != 0 && (id == "" || spec.Owner.WorkloadID != id) {
-		return nil, workload.ErrStopped
+	workloadID, err := workloadIDFor(spec)
+	if err != nil {
+		return nil, err
 	}
 
-	if id == "" {
-		id = randomID()
-	}
-
-	dir := filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(id)))[:24])
+	dir := filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(workloadID)))[:24])
 
 	handle := new(guest)
 	handle.dir = dir
@@ -98,6 +94,19 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	}
 
 	return handle, nil
+}
+
+func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
+	workloadID := spec.Labels["afakt.workload"]
+	if spec.Owner.Generation != 0 && (workloadID == "" || spec.Owner.WorkloadID != workloadID) {
+		return "", workload.ErrStopped
+	}
+
+	if workloadID == "" {
+		workloadID = randomID()
+	}
+
+	return workloadID, nil
 }
 
 // Running reads the boot records held by live supervisors after a worker restart.
@@ -244,6 +253,7 @@ func (handle *guest) authorize(ctx context.Context, operation byte) error {
 		// spec and workload directory must still match before binding.
 		err = json.NewEncoder(conn).Encode(struct {
 			workload.Owner
+
 			LegacyID string `json:"launch"`
 		}{handle.owner, handle.owner.WorkloadID})
 	}

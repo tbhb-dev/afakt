@@ -108,10 +108,14 @@ func TestOwnershipRestart(t *testing.T) {
 
 	_, err = second.Cleanup(ctx, launch.ID, execution.Succeeded, "")
 	requireOK(t, err)
+
 	first.Workloads.Store = store
-	if err := first.Workloads.ReleaseWorkload(ctx, launch.WorkloadID); !errors.Is(err, workload.ErrStopped) {
+
+	err = first.Workloads.ReleaseWorkload(ctx, launch.WorkloadID)
+	if !errors.Is(err, workload.ErrStopped) {
 		t.Fatalf("superseded generation release: %v", err)
 	}
+
 	requireOK(t, second.Workloads.ReleaseWorkload(ctx, launch.WorkloadID))
 	placeOwner(t, second, other)
 }
