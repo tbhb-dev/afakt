@@ -6,7 +6,9 @@ set -euo pipefail
 kernel=${1:?stripped kernel image}
 test -s "$kernel"
 bytes=$(wc -c <"$kernel")
-printf 'Firecracker ACPI/PCI kernel: %s bytes\n' "$bytes"
-# The same-host Linux 7.3.9 comparison on 2026-12-21 (issue #445)
-# measured approximately 9.5% growth over MP table and MMIO boot.
-echo 'Reference size change from legacy boot (Linux 7.3.9): approximately +9.5%'
+# Linux 7.3.9, LLVM 23.1.8, stripped vmlinux. The 2026-12-21 comparison
+# measured 27066328 bytes (legacy) and 29589464 bytes (ACPI/PCI), +9.32%.
+legacy=27066328
+awk -v bytes="$bytes" -v legacy="$legacy" 'BEGIN {
+    printf "Firecracker ACPI/PCI kernel: %d bytes (%+.2f%% from the %d-byte legacy image)\n", bytes, 100 * (bytes - legacy) / legacy, legacy
+}'

@@ -75,6 +75,22 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+sh_test(
+    name = "firecracker-amd64_boot_test",
+    srcs = ["firecracker_boot_test.sh"],
+    args = ["$(location firecracker-amd64/kernel)"],
+    data = ["firecracker-amd64/kernel"],
+    tags = [
+        "local",
+        "manual",
+        "requires-network",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
 guest_kernel("hyperv-amd64")
 
 guest_kernel("vz-arm64")
