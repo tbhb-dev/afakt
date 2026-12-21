@@ -9,7 +9,11 @@ repo_files()
 go_library(
     name = "testkit",
     testonly = True,
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "scripts.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/support/testkit",
     visibility = ["//:__subpackages__"],
+    deps = ["//vendor/github.com/rogpeppe/go-internal/testscript"],
 )

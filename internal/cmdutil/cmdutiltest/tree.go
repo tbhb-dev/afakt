@@ -18,7 +18,7 @@ import (
 func CheckTree(t *testing.T, cmd *cobra.Command) {
 	t.Helper()
 
-	checkPath(t, cmd)
+	checkPath(cmd, t.Errorf)
 
 	first, _ := utf8.DecodeRuneInString(cmd.Short)
 	if strings.TrimSpace(cmd.Use) == "" || !unicode.IsUpper(first) ||
@@ -54,18 +54,22 @@ var (
 	action      = regexp.MustCompile("^" + noun + "( " + noun + ")? " + verb + "$")
 )
 
-func checkPath(t *testing.T, cmd *cobra.Command) {
-	t.Helper()
-
+func checkPath(cmd *cobra.Command, report func(string, ...any)) {
+	prefix := strings.TrimSuffix(cmd.CommandPath(), cmd.Name())
 	for _, word := range append([]string{cmd.Name()}, cmd.Aliases...) {
+		full := prefix + word
 		if !commandWord.MatchString(word) {
-			t.Errorf("%s: invalid command word %q", cmd.CommandPath(), word)
+			report("%s: invalid command word %q", full, word)
 		}
-	}
 
+		checkShape(full, cmd.Runnable(), report)
+	}
+}
+
+func checkShape(full string, runnable bool, report func(string, ...any)) {
 	// Roots handle help and flags. Both binaries expose build metadata
 	// through a standalone version command.
-	switch cmd.CommandPath() {
+	switch full {
 	case "af", "afakt", "af version", "afakt version":
 		return
 	case "afakt server", "afakt worker":
@@ -73,12 +77,12 @@ func checkPath(t *testing.T, cmd *cobra.Command) {
 		return
 	}
 
-	_, path, _ := strings.Cut(cmd.CommandPath(), " ")
-	if cmd.Runnable() {
+	_, path, _ := strings.Cut(full, " ")
+	if runnable {
 		if !action.MatchString(path) {
-			t.Errorf("%s: expected one or two nouns and a verb", cmd.CommandPath())
+			report("%s: expected one or two nouns and a verb", full)
 		}
 	} else if !namespace.MatchString(path) {
-		t.Errorf("%s: expected one or two nouns", cmd.CommandPath())
+		report("%s: expected one or two nouns", full)
 	}
 }

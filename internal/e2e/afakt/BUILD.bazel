@@ -19,5 +19,8 @@ go_test(
     env = {"AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt)"},
     rundir = ".",
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},
-    deps = ["//vendor/github.com/rogpeppe/go-internal/testscript"],
+    deps = [
+        "//internal/support/testkit",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+    ],
 )

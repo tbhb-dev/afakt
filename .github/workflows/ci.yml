@@ -246,7 +246,10 @@ jobs:
         run: bazel build --config=ci //cmd/afakt-workload
       - name: Test afakt
         if: runner.os == 'Linux'
-        run: bazel test --config=ci //cmd/afakt:afakt_test
+        run: >-
+          bazel test --config=ci
+          //cmd/afakt:afakt_test //internal/cmdutil/...
+          //internal/e2e/af:af_test //internal/e2e/afakt:afakt_test
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -255,7 +258,8 @@ jobs:
         run: >-
           .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
-          //cmd/afakt:afakt_test
+          //cmd/afakt:afakt_test //internal/cmdutil/...
+          //internal/e2e/af:af_test //internal/e2e/afakt:afakt_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
