@@ -21,9 +21,14 @@ type Runner func(context.Context, *slog.Logger, config.Config) error
 
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
-	Create(context.Context) (string, error)
-	Exec(context.Context, string, []string, io.Writer, io.Writer) (int, error)
-	Delete(context.Context, string) error
+	Create(ctx context.Context) (string, error)
+	Exec(
+		ctx context.Context,
+		workloadID string,
+		args []string,
+		stdout, stderr io.Writer,
+	) (int, error)
+	Delete(ctx context.Context, workloadID string) error
 }
 
 // Factory holds dependencies for one invocation.

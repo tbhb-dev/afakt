@@ -15,13 +15,15 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 )
 
+const exampleID = "example"
+
 type localWorkloads struct {
 	id   string
 	args []string
 }
 
 func (local *localWorkloads) Create(context.Context) (string, error) {
-	local.id = "example"
+	local.id = exampleID
 
 	return local.id, nil
 }
@@ -46,36 +48,52 @@ func (local *localWorkloads) Delete(_ context.Context, id string) error {
 func TestLocalWorkloads(t *testing.T) {
 	t.Parallel()
 
-	var local localWorkloads
+	for _, test := range []struct {
+		args, command          []string
+		id, output, diagnostic string
+		code                   int
+	}{
+		{
+			args:       []string{"create"},
+			code:       1,
+			diagnostic: "error: usage: --local is required\n",
+		},
+		{
+			args:   []string{"create", "--local"},
+			id:     exampleID,
+			output: exampleID + "\n",
+		},
+		{
+			args:       []string{"exec", "--local", exampleID, "--", "uname", "-a", "__complete"},
+			command:    []string{"uname", "-a", "__complete"},
+			id:         exampleID,
+			code:       7,
+			output:     "output\n",
+			diagnostic: "diagnostic\n",
+		},
+		{
+			args: []string{"delete", "--local", exampleID},
+			id:   exampleID,
+		},
+	} {
+		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
+			t.Parallel()
 
-	var stdout, stderr strings.Builder
+			var local localWorkloads
 
-	var deps factory.Factory
+			var stdout, stderr strings.Builder
 
-	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
+			var deps factory.Factory
 
-	run := func(args ...string) int {
-		stdout.Reset()
-		stderr.Reset()
-
-		return root.Execute(t.Context(), root.NewCmdRoot(deps), append([]string{"workload"}, args...))
-	}
-
-	if run("create") != 1 || local.id != "" || !strings.Contains(stderr.String(), "--local is required") {
-		t.Fatalf("missing flag: %q", stderr.String())
-	}
-
-	if run("create", "--local") != 0 || stdout.String() != "example\n" || stderr.Len() != 0 {
-		t.Fatalf("create: %q, %q", stdout.String(), stderr.String())
-	}
-
-	if run("exec", "--local", "example", "--", "uname", "-a", "__complete") != 7 ||
-		local.id != "example" || !slices.Equal(local.args, []string{"uname", "-a", "__complete"}) ||
-		stdout.String() != "output\n" || stderr.String() != "diagnostic\n" {
-		t.Fatalf("exec: %v, %q, %q", local.args, stdout.String(), stderr.String())
-	}
-
-	if run("delete", "--local", "example") != 0 || local.id != "example" || stderr.Len() != 0 {
-		t.Fatalf("delete: %q", stderr.String())
+			deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
+			args := append([]string{"workload"}, test.args...)
+			code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+			if code != test.code || local.id != test.id || !slices.Equal(local.args, test.command) ||
+				stdout.String() != test.output ||
+				stderr.String() != test.diagnostic {
+				t.Fatalf("status %d, ID %q, args %v, stdout %q, stderr %q",
+					code, local.id, local.args, stdout.String(), stderr.String())
+			}
+		})
 	}
 }

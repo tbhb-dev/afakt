@@ -55,11 +55,11 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	id := rand.Text()
+	workloadID := rand.Text()
 
 	var spec workload.WorkloadSpec
 
-	spec.Labels = map[string]string{workloadLabel: id}
+	spec.Labels = map[string]string{workloadLabel: workloadID}
 	spec.ImageRef = "alpine"
 
 	// A prepared offline fixture contains the digest of its Alpine image.
@@ -72,14 +72,14 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 
 	_, err = local.Launch(ctx, spec)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
-	return id, nil
+	return workloadID, nil
 }
 
 //nolint:ireturn // The provider returns the Guest port.
-func find(ctx context.Context, id string) (port.Guest, error) {
+func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	local, err := provider()
 	if err != nil {
 		return nil, err
@@ -87,12 +87,14 @@ func find(ctx context.Context, id string) (port.Guest, error) {
 
 	specs, err := local.Running()
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err)
 	}
 
 	for _, spec := range specs {
-		if spec.Labels[workloadLabel] == id {
-			return local.Launch(ctx, spec)
+		if spec.Labels[workloadLabel] == workloadID {
+			guest, err := local.Launch(ctx, spec)
+
+			return guest, errors.Join(err)
 		}
 	}
 
@@ -101,9 +103,9 @@ func find(ctx context.Context, id string) (port.Guest, error) {
 
 // Exec runs argv in a live local workload.
 func (Workloads) Exec(
-	ctx context.Context, id string, args []string, stdout, stderr io.Writer,
+	ctx context.Context, workloadID string, args []string, stdout, stderr io.Writer,
 ) (int, error) {
-	guest, err := find(ctx, id)
+	guest, err := find(ctx, workloadID)
 	if err != nil {
 		return 0, err
 	}
@@ -113,15 +115,15 @@ func (Workloads) Exec(
 	command.Args = args
 	exit, err := guest.Exec(ctx, command, nil, stdout, stderr)
 
-	return exit.Code, err
+	return exit.Code, errors.Join(err)
 }
 
 // Delete stops a live local workload and releases its state.
-func (Workloads) Delete(ctx context.Context, id string) error {
-	guest, err := find(ctx, id)
+func (Workloads) Delete(ctx context.Context, workloadID string) error {
+	guest, err := find(ctx, workloadID)
 	if err != nil {
 		return err
 	}
 
-	return guest.Kill(ctx)
+	return errors.Join(guest.Kill(ctx))
 }

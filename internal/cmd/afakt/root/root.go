@@ -56,13 +56,7 @@ var errCompletion = errors.New("shell completion is unavailable")
 func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 	var mode cmdutil.OutputMode
 
-	// Guest arguments after the separator are passed through unchanged.
-	request := args
-	if len(args) > 1 && args[0] == "workload" && args[1] == "exec" {
-		if dash := slices.Index(args, "--"); dash >= 0 {
-			request = args[:dash]
-		}
-	}
+	request := completionArgs(args)
 
 	// Cobra can skip leading flags and write completion errors directly to os.Stderr.
 	if len(args) > 0 && args[0] != "server" && args[0] != "worker" &&
@@ -80,4 +74,15 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 	}
 
 	return cmdutil.Exit(err, cmd.ErrOrStderr(), mode)
+}
+
+// Guest arguments after the separator are passed through unchanged.
+func completionArgs(args []string) []string {
+	if len(args) > 1 && args[0] == "workload" && args[1] == "exec" {
+		if dash := slices.Index(args, "--"); dash >= 0 {
+			return args[:dash]
+		}
+	}
+
+	return args
 }
