@@ -173,7 +173,7 @@ func TestLinuxRuntime(t *testing.T) {
 	info, err := os.Stat(folders.Runtime)
 	requireOK(t, err)
 
-	if info.Mode().Perm() != 0o700 {
+	if info == nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("runtime permissions: %v", info)
 	}
 }
