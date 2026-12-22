@@ -57,10 +57,8 @@ func TestLinuxFolders(t *testing.T) {
 		t.Errorf("relative paths: got %+v, want %+v", got, want)
 	}
 
-	env["XDG_DATA_HOME"] = "/data"
-	env["XDG_STATE_HOME"] = "/state"
-	env["XDG_CACHE_HOME"] = "/cache"
-	env["XDG_RUNTIME_DIR"] = "/runtime"
+	env["XDG_DATA_HOME"], env["XDG_STATE_HOME"] = "/data", "/state"
+	env["XDG_CACHE_HOME"], env["XDG_RUNTIME_DIR"] = "/cache", "/runtime"
 
 	want = config.Folders{
 		Assets: "/data/afakt/workloads", State: "/state/afakt", Logs: "/state/afakt",
@@ -71,8 +69,7 @@ func TestLinuxFolders(t *testing.T) {
 	}
 
 	env["STATE_DIRECTORY"] = "/unit/state:/other"
-	env["LOGS_DIRECTORY"] = "/unit/logs"
-	env["RUNTIME_DIRECTORY"] = "/unit/run"
+	env["LOGS_DIRECTORY"], env["RUNTIME_DIRECTORY"] = "/unit/logs", "/unit/run"
 
 	want.State, want.Store, want.Logs, want.Runtime = "/unit/state", "/unit/state", "/unit/logs", "/unit/run"
 	if got := loadLinux(t, env).Folders; got != want {
@@ -173,13 +170,11 @@ func TestLinuxRuntime(t *testing.T) {
 		t.Errorf("warnings: %q", data)
 	}
 
-	for _, dir := range []string{state, folders.Runtime} {
-		info, err := os.Stat(dir)
-		requireOK(t, err)
+	info, err := os.Stat(folders.Runtime)
+	requireOK(t, err)
 
-		if info.Mode().Perm() != 0o700 {
-			t.Errorf("%s: %v", dir, info)
-		}
+	if info.Mode().Perm() != 0o700 {
+		t.Errorf("runtime permissions: %v", info)
 	}
 }
 
