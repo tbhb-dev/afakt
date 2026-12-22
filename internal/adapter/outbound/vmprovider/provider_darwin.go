@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -45,7 +44,6 @@ type Provider struct {
 type guest struct {
 	owner    workload.Owner
 	stopping atomic.Bool
-	child    *os.Process
 	dir      string
 	key      []byte
 	done     chan struct{}
@@ -91,11 +89,9 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, err
 	}
 
-	if handle.owner.Generation != 0 {
-		err = handle.authorize(ctx, 'B')
-		if err != nil {
-			return nil, err
-		}
+	err = handle.claim(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	return handle, nil
@@ -206,6 +202,20 @@ func (handle *guest) Done() <-chan struct{} { return handle.done }
 func (handle *guest) Shutdown(ctx context.Context) error { return handle.stop(ctx, 'S') }
 func (handle *guest) Kill(ctx context.Context) error     { return handle.stop(ctx, 'K') }
 
+// claim adopts a managed guest. A launch cancelled here still ends its guest.
+func (handle *guest) claim(ctx context.Context) error {
+	if handle.owner.Generation == 0 {
+		return nil
+	}
+
+	err := handle.authorize(ctx, 'B')
+	if err != nil && ctx.Err() != nil {
+		_ = handle.Kill(context.WithoutCancel(ctx))
+	}
+
+	return err
+}
+
 func (handle *guest) ready(ctx context.Context) error {
 	timeout := time.NewTimer(launchLimit)
 	defer timeout.Stop()
@@ -289,41 +299,6 @@ func (handle *guest) authorize(ctx context.Context, operation byte) error {
 	return nil
 }
 
-func (handle *guest) stop(ctx context.Context, operation byte) error {
-	select {
-	case <-handle.done:
-		return nil
-	default:
-	}
-
-	if handle.owner.Generation != 0 {
-		return handle.stopManaged(ctx, operation)
-	}
-
-	handle.stopping.Store(true)
-
-	conn, err := handle.connect(ctx, operation)
-	if err == nil {
-		_ = conn.Close()
-	}
-
-	select {
-	case <-handle.done:
-		return nil
-	case <-ctx.Done():
-		return errors.Join(ctx.Err())
-	case <-time.After(stopLimit):
-		e := handle.child.Kill()
-		if e != nil && !errors.Is(e, os.ErrProcessDone) {
-			return errors.Join(e)
-		}
-
-		<-handle.done
-
-		return nil
-	}
-}
-
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
 	dir := handle.dir
 	//nolint:gosec // Directory names are hashes under the operator state root.
@@ -377,6 +352,8 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
 	if handle.owner.Generation != 0 {
+		// A killed supervisor leaves its socket behind.
+		_ = os.Remove(filepath.Join(dir, "control"))
 		dir = filepath.Join(dir, bootDir)
 	}
 
@@ -434,29 +411,7 @@ func (handle *guest) adopt(dir string, plan boot) error {
 		return err
 	}
 
-	if handle.owner.Generation != 0 {
-		return nil
-	}
-	//nolint:gosec // Written by the supervisor under the private owner lock.
-	data, err := os.ReadFile(filepath.Join(dir, "pid"))
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	pid, err := strconv.Atoi(string(data))
-	if err != nil || pid <= 1 {
-		return os.ErrInvalid
-	}
-
-	// spawn starts a new session. Never signal an unrelated process group.
-	sid, err := unix.Getsid(pid)
-	if err != nil || sid != pid {
-		return workload.ErrStopped
-	}
-
-	handle.child, err = os.FindProcess(pid)
-
-	return errors.Join(err)
+	return nil
 }
 
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan boot) error {
@@ -472,13 +427,9 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return workload.ErrStopped
 	}
 
-	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
-		_ = os.Remove(filepath.Join(dir, name))
-	}
-
-	err = writeBoot(dir, plan)
+	err = handle.reset(dir, plan)
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
 	//nolint:gosec // Operator-selected sibling executable.
@@ -519,10 +470,32 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return errors.Join(err)
 	}
 
-	handle.child = cmd.Process
+	// Reaping hasn't started, so this process ID still names our child.
+	err = recordProcess(dir, cmd.Process.Pid)
+	if err != nil {
+		_ = cmd.Process.Kill()
+	}
+
 	go handle.reap(cmd, dir, lock)
 
-	return nil
+	return err
+}
+
+// reset replaces a previous boot's files with this boot's records, which name a
+// managed guest's first owner.
+func (handle *guest) reset(dir string, plan boot) error {
+	for _, name := range []string{workDisk, "scratch", "control", "pid", processRecord} {
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+
+	if handle.owner.Generation != 0 {
+		err := writeFence(filepath.Join(dir, fenceRecord), handle.owner)
+		if err != nil {
+			return err
+		}
+	}
+
+	return writeBoot(dir, plan)
 }
 
 func writeBoot(dir string, plan boot) error {
@@ -557,22 +530,4 @@ func (handle *guest) openSupervisorLog() (*os.File, error) {
 	)
 
 	return output, errors.Join(err)
-}
-
-func (handle *guest) stopManaged(ctx context.Context, operation byte) error {
-	err := handle.authorize(ctx, operation)
-	if err != nil {
-		return err
-	}
-
-	handle.stopping.Store(true)
-
-	select {
-	case <-handle.done:
-		return errors.Join(os.RemoveAll(handle.dir))
-	case <-ctx.Done():
-		return errors.Join(ctx.Err())
-	case <-time.After(stopLimit):
-		return context.DeadlineExceeded
-	}
 }

@@ -30,6 +30,7 @@ go_library(
 go_test(
     name = "worker_test",
     srcs = [
+        "stuck_darwin_test.go",
         "vz_darwin_test.go",
         "workload_test.go",
     ],
