@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "id.go",
         "lease.go",
+        "machine.go",
         "spec_decode.go",
         "spec_document.go",
         "spec_resolve.go",

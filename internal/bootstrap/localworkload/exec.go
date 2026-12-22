@@ -164,8 +164,8 @@ func feed(proc port.Process, source io.Reader, done <-chan struct{}, unreadable 
 		}
 	}
 
-	// The guest loses an end of input that arrives before the command starts,
-	// and the command then waits for it forever.
+	// An older guest image loses an end of input that arrives before the command
+	// starts, and the command then waits for it forever.
 	for wait := startWait; ; wait = startPoll {
 		select {
 		case <-done:

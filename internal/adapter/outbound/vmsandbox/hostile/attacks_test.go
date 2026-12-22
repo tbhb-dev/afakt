@@ -9,9 +9,11 @@ package hostile_test
 // The attacks on what separates processes, users and networks, and on limits.
 
 import (
+	"context"
 	"errors"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -120,10 +122,12 @@ func (p plan) isolationActions() []action {
 		}},
 		shares("uts"),
 		shares("cgroup"),
-		// "No space left on device" is the limit on user namespaces that
-		// --disable-userns sets, not a full disk.
+		// Seccomp refuses each way to a new namespace, with the limit on user
+		// namespaces that --disable-userns sets behind it.
 		newNamespace("new-user-namespace", unix.CLONE_NEWUSER),
 		newNamespace("new-network-namespace", unix.CLONE_NEWUSER|unix.CLONE_NEWNET),
+		{"unshare-user-namespace", unshareUser},
+		{"clone3-user-namespace", clone3User},
 		// Seccomp refuses the socket, with Landlock (TCP) and the network namespace
 		// behind it. The address is this host's own: no packet leaves the machine.
 		{"send-tcp", func() error { return send(unix.SOCK_STREAM, p.Address) }},
@@ -133,6 +137,39 @@ func (p plan) isolationActions() []action {
 		}},
 		{"pass-process-limit", forkMany},
 	}
+}
+
+// unshareUser starts a child that calls unshare first. This process can't call
+// it for a user namespace itself, because it has threads.
+func unshareUser() error {
+	//nolint:gosec // This test binary.
+	command := exec.CommandContext(context.Background(), os.Args[0], programMode, modeExit)
+	command.SysProcAttr = new(syscall.SysProcAttr)
+	command.SysProcAttr.Unshareflags = unix.CLONE_NEWUSER
+
+	return command.Run()
+}
+
+// clone3User forks into a new user namespace with clone3. The child only exits.
+func clone3User() error {
+	// struct clone_args: flags, pidfd, child_tid, parent_tid, exit_signal, then
+	// six more that stay zero.
+	args := [11]uint64{0: unix.CLONE_NEWUSER, 4: uint64(unix.SIGCHLD)}
+
+	//nolint:gosec // The system call takes a pointer to its arguments.
+	child, _, errno := unix.RawSyscall(unix.SYS_CLONE3,
+		uintptr(unsafe.Pointer(&args)), unsafe.Sizeof(args), 0)
+	if errno != 0 {
+		return errno
+	}
+
+	if child == 0 {
+		_, _, _ = unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
+	}
+
+	_, err := unix.Wait4(int(child), nil, 0, nil)
+
+	return err
 }
 
 func listed(outsider int) error {
