@@ -84,7 +84,8 @@ func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload
 
 		err = a.Provider.Discard(ctx, item.Spec)
 		if err != nil {
-			slog.WarnContext(ctx, "destroy failed: cleanup will retry", "workload", item.ID, "reason", err)
+			slog.WarnContext(ctx, "destroy failed: cleanup will retry",
+				"workload", item.ID, "reason", err)
 
 			return fmt.Errorf("destroy guest: %w", err)
 		}
