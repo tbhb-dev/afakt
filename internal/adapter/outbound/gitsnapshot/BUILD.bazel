@@ -15,8 +15,9 @@ go_library(
 
 go_test(
     name = "gitsnapshot_test",
-    srcs = ["snapshot_test.go"],
+    srcs = ["snapshot_internal_test.go"],
+    data = glob(["testdata/**"]),
+    embed = [":gitsnapshot"],
     pure = "on",
     visibility = ["//:__pkg__"],
-    deps = [":gitsnapshot"],
 )
