@@ -71,6 +71,7 @@ components:
   guest: {in: internal/guest/**}
   # composition roots
   boot_server: {in: internal/bootstrap/server}
+  boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
   boot_worker_dial: {in: internal/bootstrap/worker/testdata/dial}
 
@@ -179,6 +180,7 @@ deps:
                   out_llmauth, out_acp, out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
                   s_telemetry, s_tlsutil]
     canUse: [temporal_sdk]
+  boot_localworkload: {mayDependOn: [domain, out_vmprovider, boot_localworkload]}
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
     mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_cow,

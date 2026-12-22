@@ -141,10 +141,10 @@ func Serve() error {
 		return errors.Join(err)
 	}
 
-	return supervise(machine, session, plan.Managed)
+	return supervise(machine, session, plan)
 }
 
-func supervise(machine *vz.VirtualMachine, session rpc.Session, managed bool) error {
+func supervise(machine *vz.VirtualMachine, session rpc.Session, plan boot) error {
 	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", "control")
 	if err != nil {
 		return errors.Join(err)
@@ -155,7 +155,7 @@ func supervise(machine *vz.VirtualMachine, session rpc.Session, managed bool) er
 
 	stop := make(chan bool, 1)
 
-	go acceptControl(listener, session, stop, managed)
+	go acceptControl(listener, session, stop, plan)
 
 	if !<-stop {
 		go func() { _ = session.Shutdown(func() {}) }()
@@ -231,10 +231,11 @@ func (plan boot) template(serial string) (string, error) {
 	return name, nil
 }
 
-func acceptControl(listener net.Listener, session rpc.Session, stop chan<- bool, managed bool) {
+func acceptControl(listener net.Listener, session rpc.Session, stop chan<- bool, plan boot) {
 	var fence *authority
-	if managed {
+	if plan.Managed {
 		fence = new(authority)
+		fence.owner.WorkloadID = plan.Spec.Labels["afakt.workload"]
 	}
 
 	for {
@@ -370,7 +371,7 @@ func (f *authority) command(conn net.Conn, stop chan<- bool) {
 		return
 	}
 
-	if json.NewDecoder(conn).Decode(&owner) != nil || owner.LaunchID == "" ||
+	if json.NewDecoder(conn).Decode(&owner) != nil || owner.WorkloadID == "" ||
 		owner.Generation == 0 {
 		return
 	}
@@ -382,7 +383,7 @@ func (f *authority) apply(conn net.Conn, stop chan<- bool, opcode [1]byte, owner
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	if f.stopping {
+	if f.stopping || owner.WorkloadID != f.owner.WorkloadID {
 		return
 	}
 
