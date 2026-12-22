@@ -26,3 +26,9 @@ go_library(
     visibility = ["//visibility:public"],
     deps = ["//internal/core"],
 )
+
+# A proof names the planted file without a target that compiles it.
+exports_files(
+    ["planted_leaf.go"],
+    visibility = ["//:__pkg__"],
+)

@@ -23,8 +23,9 @@ const (
 )
 
 type localWorkloads struct {
-	id   string
-	args []string
+	id    string
+	args  []string
+	input bool
 }
 
 func (local *localWorkloads) Create(context.Context) (string, error) {
@@ -34,9 +35,9 @@ func (local *localWorkloads) Create(context.Context) (string, error) {
 }
 
 func (local *localWorkloads) Exec(
-	_ context.Context, id string, args []string, stdout, stderr io.Writer,
+	_ context.Context, id string, args []string, stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
-	local.id, local.args = id, args
+	local.id, local.args, local.input = id, args, stdin != nil
 
 	_, _ = fmt.Fprintln(stdout, "output")
 	_, _ = fmt.Fprintln(stderr, "diagnostic")
@@ -96,6 +97,14 @@ func TestLocalWorkloads(t *testing.T) {
 			diagnostic: "diagnostic\n",
 		},
 		{
+			args:       []string{"exec", "-i", localFlag, exampleID, "--", "cat"},
+			command:    []string{"cat"},
+			id:         exampleID,
+			code:       7,
+			output:     "output\n",
+			diagnostic: "diagnostic\n",
+		},
+		{
 			args:       []string{"delete", localFlag, exampleID},
 			command:    nil,
 			id:         exampleID,
@@ -130,8 +139,8 @@ func (test localWorkloadCase) check(t *testing.T) {
 		t.Fatalf("status %d, ID %q", code, local.id)
 	}
 
-	if !slices.Equal(local.args, test.command) {
-		t.Fatalf("args %v", local.args)
+	if !slices.Equal(local.args, test.command) || local.input != slices.Contains(test.args, "-i") {
+		t.Fatalf("args %v, input %t", local.args, local.input)
 	}
 
 	if stdout.String() != test.output || stderr.String() != test.diagnostic {
@@ -148,7 +157,7 @@ func TestShellHelp(t *testing.T) {
 
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
-	args := []string{"workload", "shell", "--help"}
+	args := []string{"workload", "shell", help}
 	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {

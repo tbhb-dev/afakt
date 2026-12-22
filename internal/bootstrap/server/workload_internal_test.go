@@ -11,13 +11,14 @@ import (
 	"time"
 
 	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/worker"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
@@ -27,10 +28,21 @@ func resource() workload.Resource {
 	var spec workload.WorkloadSpec
 
 	return workload.Resource{
-		ProjectID: typeid.New("project", time.Now()),
+		ProjectID: "project_01kc000000e008000000000001", // The default project.
 		Type:      "empty",
 		Workload:  workload.NewWorkload(workload.NewID(time.Now()), "", spec, 0),
 		Revision:  0,
+	}
+}
+
+func TestWorkloadReplay(t *testing.T) {
+	t.Parallel()
+
+	replayer := worker.NewWorkflowReplayer()
+	replayer.RegisterWorkflow(workflow.WorkloadCreate)
+
+	for _, name := range []string{"create", "create-failed"} {
+		requireOK(t, replayer.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/"+name+".json"))
 	}
 }
 
@@ -50,6 +62,10 @@ func (f *faults) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.G
 	f.launches++
 
 	guest, err := f.VMProvider.Launch(ctx, spec)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
 	f.guest = guest
 
 	if f.booting != nil {
@@ -57,7 +73,7 @@ func (f *faults) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.G
 		<-ctx.Done()
 	}
 
-	err = errors.Join(err, f.launch, ctx.Err())
+	err = errors.Join(f.launch, ctx.Err())
 	if err != nil {
 		return nil, err
 	}
@@ -119,10 +135,7 @@ func TestWorkloadCreate(t *testing.T) {
 		"refused row": {&faults{}, "?", 0, ""},
 	} {
 		test.provider.VMProvider = vmprovidertest.NewFake(0)
-		stop, err := registerAgents(srv.conn, &activities.Agents{
-			Workloads: &activities.Workloads{Store: store, VMProvider: test.provider, Leases: nil},
-			Commands:  nil,
-		})
+		stop, err := registerAgents(srv.conn, store, test.provider)
 		requireOK(t, err)
 
 		request := resource()

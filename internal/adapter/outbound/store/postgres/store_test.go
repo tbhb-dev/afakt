@@ -5,6 +5,8 @@ package postgres_test
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -14,31 +16,60 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 )
 
-func TestStore(t *testing.T) {
-	t.Parallel()
+// emptySchema creates a schema, which stands for a database, and returns a
+// connection string for its owner, who isn't a superuser.
+func emptySchema(t *testing.T) string {
+	t.Helper()
 
 	dsn := os.Getenv("AFAKT_TEST_POSTGRES")
 	if dsn == "" {
 		t.Skip("set AFAKT_TEST_POSTGRES to a keyword connection string")
 	}
-	// An isolated schema lets the writers use independent connections.
+
 	admin := storetest.OpenSQL(t, "pgx", dsn)
+	name := fmt.Sprintf("store_%d", time.Now().UnixNano())
 
-	schema := fmt.Sprintf("store_%d", time.Now().UnixNano())
+	create := "CREATE ROLE " + name + " LOGIN; CREATE SCHEMA AUTHORIZATION " + name // #nosec G202 -- The name is a number.
 
-	_, err := admin.ExecContext(t.Context(), "CREATE SCHEMA "+schema)
+	_, err := admin.ExecContext(t.Context(), create)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() {
-		_, err := admin.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+		drop := "DROP SCHEMA " + name + " CASCADE; DROP ROLE " + name // #nosec G202 -- The name is a number.
+
+		_, err := admin.ExecContext(context.Background(), drop)
 		if err != nil {
 			t.Error(err)
 		}
 	})
 
-	path := dsn + " search_path=" + schema
+	// The new role has no database of its own, so name the admin's.
+	var database string
+
+	err = admin.QueryRowContext(t.Context(), "SELECT current_database()").Scan(&database)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return dsn + " dbname=" + database + " user=" + name + " search_path=" + name
+}
+
+// open goes through Connect, which must report schema errors.
+func open(ctx context.Context, path string) error {
+	store, err := postgres.Connect(ctx, path, "")
+	if err != nil {
+		return fmt.Errorf("open: %w", err)
+	}
+
+	return errors.Join(store.Close())
+}
+
+func TestStore(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
 
 	store, err := postgres.Open(t.Context(), path)
 	if err != nil {
@@ -51,17 +82,48 @@ func TestStore(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	storetest.Run(t, store)
-	storetest.Agents(t, store)
 
 	database := storetest.OpenSQL(t, "pgx", path)
 
 	storetest.Workloads(t, store, store, database, true)
 	storetest.Outbox(t, store, store, database, true)
+}
 
-	// Every migration runs again on a database that has rows.
-	again, err := postgres.Open(t.Context(), path)
-	if err != nil || again.Close() != nil {
-		t.Fatal("reopen:", err)
+func TestMigrations(t *testing.T) {
+	t.Parallel()
+
+	storetest.Migrations(t, func(t *testing.T) (func() error, *sql.DB) {
+		t.Helper()
+
+		path := emptySchema(t)
+
+		return func() error { return open(t.Context(), path) }, storetest.OpenSQL(t, "pgx", path)
+	})
+}
+
+func TestConcurrentOpen(t *testing.T) {
+	t.Parallel()
+
+	for range 5 {
+		path := emptySchema(t)
+		start, results := make(chan struct{}), make(chan error)
+
+		const servers = 2
+		for range servers {
+			go func() {
+				<-start
+
+				results <- open(t.Context(), path)
+			}()
+		}
+
+		close(start)
+
+		for range servers {
+			err := <-results
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

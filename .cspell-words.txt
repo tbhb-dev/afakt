@@ -794,6 +794,7 @@ virtqemud
 virtstoraged
 vitest
 vmprovider
+vmsandbox
 waitpid
 WCAG
 wfile
