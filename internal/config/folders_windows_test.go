@@ -96,7 +96,7 @@ func TestKnownFolderFailure(t *testing.T) {
 	err := cfg.readHost(cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
 		return "", os.ErrPermission
 	}))
-	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "ProgramData") || cfg.Port != 0 {
+	if err == nil || !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "ProgramData") || cfg.Port != 0 {
 		t.Fatalf("failed lookup: port %d, error %v", cfg.Port, err)
 	}
 }
@@ -147,6 +147,13 @@ func TestProfilePermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if user == nil || user.User.Sid == nil {
+		t.Fatal("missing profile owner")
+		return
+	}
+
+	owner := user.User.Sid.String()
+
 	paths, err := cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
 		return t.TempDir(), nil
 	})
@@ -164,11 +171,28 @@ func TestProfilePermissions(t *testing.T) {
 			t.Fatal(err)
 		}
 
+		if sd == nil {
+			t.Fatal("missing security descriptor")
+		}
+
 		acl := sd.String()
 		if !strings.HasPrefix(acl, "D:P") || strings.Count(acl, "(") != 3 ||
 			!strings.Contains(acl, "(A;OICI;FA;;;SY)") || !strings.Contains(acl, "(A;OICI;FA;;;BA)") ||
-			!strings.Contains(acl, "(A;OICI;FA;;;"+user.User.Sid.String()+")") {
+			!strings.Contains(acl, "(A;OICI;FA;;;"+owner+")") {
 			t.Errorf("unexpected permissions on %s: %s", path, acl)
+		}
+	}
+}
+
+func TestProfilePath(t *testing.T) {
+	suffix := strings.Repeat(`\profile`, 40)
+	for path, want := range map[string]string{
+		`C:\Users`:       `\\?\C:\Users`,
+		`\\server\share`: `\\?\UNC\server\share`,
+		`\\?\C:\Users`:   `\\?\C:\Users`,
+	} {
+		if got := profilePath(path + suffix); got != want+suffix {
+			t.Errorf("profilePath(%q) = %q, want %q", path+suffix, got, want+suffix)
 		}
 	}
 }

@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+var _ error = syscall.Errno(0)
 
 // PlatformSettings holds file keys specific to this operating system.
 type PlatformSettings struct {
@@ -74,7 +78,7 @@ func (f Folders) CreateUserDirs() error {
 
 	sa := windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
 	for _, dir := range []string{filepath.Dir(f.UserConfig), filepath.Dir(f.State), f.State, f.Cache, f.Logs} {
-		path, err := windows.UTF16PtrFromString(dir)
+		path, err := windows.UTF16PtrFromString(profilePath(dir))
 		if err != nil {
 			return fmt.Errorf("encode profile path: %w", err)
 		}
@@ -86,4 +90,16 @@ func (f Folders) CreateUserDirs() error {
 	}
 
 	return nil
+}
+
+// CreateDirectory takes extended paths for long local and redirected profiles.
+func profilePath(dir string) string {
+	switch {
+	case strings.HasPrefix(dir, `\\?\`), strings.HasPrefix(dir, `\\.\`):
+		return dir
+	case strings.HasPrefix(dir, `\\`):
+		return `\\?\UNC\` + dir[2:]
+	default:
+		return `\\?\` + dir
+	}
 }

@@ -121,9 +121,12 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | `AFAKT_GITHUB_WEBHOOK_SECRET` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
 | `AFAKT_CONFIG` | `AFAKT_CONFIG` | Loader control | Loader | Replacement file | No |
 | `AFAKT_NO_USER_CONFIG` | `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files | No |
-| `HOME` | `HOME` | Loader control | Loader | Home directory | No |
+| `HOME` | `HOME` | Loader control | Loader | Home directory. On macOS, the loader resolves data under `~/Library/Application Support/dev.afakt`, state in its `state` subdirectory, logs under `~/Library/Logs/dev.afakt`, and cache under `~/Library/Caches/dev.afakt`. | No |
 | `XDG_CONFIG_DIRS` | `XDG_CONFIG_DIRS` | Loader control | Loader | System configuration search path | No |
 | `XDG_CONFIG_HOME` | `XDG_CONFIG_HOME` | Loader control | Loader | User configuration directory | No |
+| `XDG_DATA_HOME` | `XDG_DATA_HOME` | Loader control | Loader | Linux data directory | No |
+| `XDG_CACHE_HOME` | `XDG_CACHE_HOME` | Loader control | Loader | Linux cache directory | No |
+| `XDG_RUNTIME_DIR` | `XDG_RUNTIME_DIR` | Loader control | Loader | Linux runtime directory | No |
 | `XDG_STATE_HOME` | `XDG_STATE_HOME` | Loader control | Loader | Local state directory | No |
 | `TMPDIR` | `TMPDIR` | Loader control | Loader | Temporary directory for the virtual machine | No |
 | – | `AFAKT_SERVER` | Command override | Client | Target server URL | No |
