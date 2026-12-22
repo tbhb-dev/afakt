@@ -6,7 +6,7 @@ title: Configuration standard
 description: Configuration layers, their permissions, and how the tool reports where a setting came from.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-22"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -31,7 +31,7 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `configuration-001` | `must` | Resolve a setting from the eight layers in this order, where each later layer overrides the earlier ones: defaults, system, user, committed repository, repository-local, worktree, environment, flags. | One order lets a reader predict the result. | Pull request review and golden file `precedence` for each adjacent pair |
+| `configuration-001` | `must` | For a client, apply defaults, system file, user file, committed repository file, repository-local file, worktree file, environment, and changed flags in order. For a server or worker, apply only defaults, system file, user file, environment, and changed flags. Later layers win. | Starting a service in a checkout must never let that checkout control the service. | Pull request review and golden file `precedence` for each process |
 | `configuration-002` | `must` | Take layer 1 values from the schema embedded in the binary. | A default doesn't depend on the host. | Pull request review and golden file `defaults` |
 | `configuration-003` | `must` | Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. | Hosts with and without an override find the same file. | Pull request review and golden file `system` |
 | `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. | Both operating systems resolve the user file the same way. | Pull request review and golden file `user` |
@@ -40,11 +40,11 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 | `configuration-007` | `must` | Read layer 6 from `GITDIR/afakt/config.worktree.toml` so that it applies to one worktree. | Each worktree has its own values. | Pull request review and golden file `worktree` |
 | `configuration-008` | `must` | Read layer 7 through the binding registered for each environment name and no other, and tell unset, empty, zero, and malformed values apart. | An unregistered or empty variable can't override a setting. | Pull request review and golden file `environment` |
 | `configuration-009` | `must` | Read layer 8 from the registered flags that the invocation changed and from no others. | A parser default can't hide a lower layer. | Pull request review and golden file `flags` |
-| `configuration-010` | `must` | Pass `load` the worktree root (`ROOT`), absolute Git directory (`GITDIR`), and common directory (`COMMON`), or none, from one walk to the nearest `.git` entry. | Every command and hook finds the same layers 4 to 6. | Pull request review and golden file `discovery` |
-| `configuration-011` | `must` | Skip layers 4 to 6 outside Git or inside a Git directory, and fail on unreadable or invalid Git metadata. | A command reads each repository file from its own place and reports a broken checkout. | Pull request review and golden file `discovery` |
+| `configuration-010` | `must` | For clients, pass `load` the worktree root (`ROOT`), absolute Git directory (`GITDIR`), and common directory (`COMMON`), or none, from one walk to the nearest `.git` entry. | Every client command and hook finds the same layers 4 to 6. | Pull request review and golden file `discovery` |
+| `configuration-011` | `must` | For clients, skip layers 4 to 6 outside Git or inside a Git directory, and fail on unreadable or invalid Git metadata. | A command reads each repository file from its own place and reports a broken checkout. | Pull request review and golden file `discovery` |
 | `configuration-012` | `must` | Ignore `GIT_DIR`, `GIT_WORK_TREE`, and `GIT_COMMON_DIR` during discovery. | An inherited Git override can't move the repository layers. | Pull request review and golden file `discovery` |
-| `configuration-013` | `must` | When `AFAKT_CONFIG` is nonempty, read that one required file in place of layers 2 to 6 and fail when the file is missing, unreadable, or invalid. | An isolated run reads the file it names. | Pull request review and golden file `replacement` |
-| `configuration-014` | `must` | When `--no-user-config` or `AFAKT_NO_USER_CONFIG` is true, skip layers 2 and 3, and let an explicitly changed flag override the variable. | Agent and CI runs get an isolated host configuration. | Pull request review and golden file `skip-user` |
+| `configuration-013` | `must` | When `AFAKT_CONFIG` is nonempty, use it to replace layers 2 to 6 for a client or layers 2 and 3 for a server or worker. Fail if the named file is missing, unreadable, or invalid. | An isolated run reads the file it names. | Pull request review and golden file `replacement` |
+| `configuration-014` | `must` | When `--no-user-config` or `AFAKT_NO_USER_CONFIG` is true, skip only the system and user files (layers 2 and 3) for clients, servers, and workers. A changed flag takes precedence over the variable. | Agent and CI runs get an isolated host configuration. | Pull request review and golden file `skip-user` |
 | `configuration-015` | `must` | Reject in layer 4 any secret and any reference to one, including a credential path or nested entry, before merging. | A committed file doesn't store a credential or a pointer to one. | Pull request review and golden file `committed-secret` |
 | `configuration-016` | `must` | Give a raw secret no file binding, so that layers 2, 3, 5, and 6 hold credential references and credential paths. | A raw secret stays out of every file on disk. | Pull request review and golden file `file-binding` |
 | `configuration-017` | `must` | Treat a replacement file, or its resolved target, inside a checkout as tracked for permissions, even when Git doesn't track it. | A symlink or untracked file can't bypass the committed-layer limits. | Pull request review and golden file `replacement` |
@@ -56,21 +56,65 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 | `configuration-023` | `must` | Make `config show` report each requested key's value and origin and mask every secret. | Inspection explains a value without exposing a secret. | Pull request review and golden file `show` |
 | `configuration-024` | `must` | Make `config check` check offline and report the source, key, and fix for each failure. | A user can correct a file without a service call. | Pull request review and golden file `check` |
 | `configuration-025` | `must` | Load the configuration once per work command, and never for help or version. | A command works from one immutable snapshot. | Pull request review and golden file `load-once` |
+| `configuration-026` | `must` | Embed one registry in each binary. Give every environment name afakt reads or supplies to a run one entry with a kind and an owner. | A reader can trace each name to the code responsible for it. | Pull request review and registry lint test |
+| `configuration-027` | `must` | Route every environment read through the configuration loader. | A direct read can bypass validation and precedence. | Pull request review and registry lint test |
+| `configuration-028` | `must` | Accept a secret setting only as a path to a secret file or a store reference (`secret:NAME`). Never accept the secret itself in a configuration file. | Copying a configuration file mustn't copy the secret. | Pull request review and golden file `file-binding` |
+| `configuration-029` | `must` | Allow a raw secret in the environment only when the registry marks the name as raw and records why. The first exception is `AFAKT_TOKEN` for CI jobs that can't share a file. | Child processes can inherit credentials from the environment. | Pull request review and golden file `environment` |
+| `configuration-030` | `must` | Reject credentials in URL settings in every layer before merging. | A URL can expose credentials wherever the tool displays the setting. | Pull request review and golden file `rejection` |
 
 ### Environment names
 
-Each name has one owner. The owner reads the name and no other package does.
+This table shows the target names as the code moves to the registry. The owner defines the use of each name. Only the loader reads the environment.
 
-| Name | Key or disposition | Owner |
-| --- | --- | --- |
-| `GIT_COMMON_DIR` | Ignored by discovery | the configuration loader |
-| `GIT_DIR` | Ignored by discovery | the configuration loader |
-| `GIT_WORK_TREE` | Ignored by discovery | the configuration loader |
-| `HOME` | `paths.home` | the configuration loader |
-| `AFAKT_CONFIG` | `load.file` | the configuration loader |
-| `AFAKT_NO_USER_CONFIG` | `load.no_user_config` | the configuration loader |
-| `XDG_CONFIG_DIRS` | `paths.system_config_dirs` | the configuration loader |
-| `XDG_CONFIG_HOME` | `paths.config_home` | the configuration loader |
+A key binding supplies a setting. A loader control guides file or path selection. A command override applies to a command without a file key. A run environment entry passes from afakt to a workload or build and never supplies process configuration.
+
+A `_FILE` binding supplies a path. The loader checks that the file exists and that other users can't read it. The link key requires a file.
+
+The client uses `AFAKT_SERVER` to choose a destination. The server uses the `AFAKT_SERVER_*` bindings for its own settings. Discovery ignores `GIT_COMMON_DIR`, `GIT_DIR`, and `GIT_WORK_TREE` under `configuration-012`.
+
+| Name | Kind | Owner | Key or use |
+| --- | --- | --- | --- |
+| `AFAKT_ACCESSIBLE` | Key binding | Client | `accessible` |
+| `AFAKT_BROWSER` | Key binding | Client | `browser` |
+| `AFAKT_CONTEXT` | Key binding | Client | `context` |
+| `AFAKT_DEBUG` | Key binding | Client | `debug` |
+| `AFAKT_OUTPUT` | Key binding | Client | `output` |
+| `AFAKT_PAGER` | Key binding | Client | `pager` |
+| `AFAKT_SERVER_API_ADDRESS` | Key binding | Server | `server.api_address` |
+| `AFAKT_SERVER_GATEWAY_ADDRESS` | Key binding | Server | `server.gateway_address` |
+| `AFAKT_SERVER_MODE` | Key binding | Server | `server.mode` |
+| `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` |
+| `AFAKT_SERVER_PREVIEW_ADDRESS` | Key binding | Server | `server.preview_address` |
+| `AFAKT_SERVER_SOCKET` | Key binding | Server | `server.socket` |
+| `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` |
+| `AFAKT_TEMPORAL_ADDRESS` | Key binding | Server and worker | `temporal.address` |
+| `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` |
+| `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` |
+| `AFAKT_POSTGRES_URL` | Key binding | Server and worker | `postgres.url` |
+| `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` |
+| `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` |
+| `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` |
+| `AFAKT_LINK_LISTEN` | Key binding | Server | `link.listen` |
+| `AFAKT_LINK_ADDRESS` | Key binding | Worker | `link.address` |
+| `AFAKT_LINK_CA` | Key binding | Server and worker | `link.ca` |
+| `AFAKT_LINK_CERTIFICATE` | Key binding | Server and worker | `link.certificate` |
+| `AFAKT_LINK_KEY_FILE` | Key binding | Server and worker | `link.key` |
+| `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` |
+| `AFAKT_CONFIG` | Loader control | Loader | Replacement file |
+| `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files |
+| `HOME` | Loader control | Loader | Home directory |
+| `XDG_CONFIG_DIRS` | Loader control | Loader | System configuration search path |
+| `XDG_CONFIG_HOME` | Loader control | Loader | User configuration directory |
+| `XDG_STATE_HOME` | Loader control | Loader | Local state directory |
+| `TMPDIR` | Loader control | Loader | Temporary directory for the virtual machine |
+| `AFAKT_SERVER` | Command override | Client | Target server URL |
+| `AFAKT_TOKEN` | Command override | Client | Raw authentication token for CI without a shared file |
+| `AFAKT_ALLOW_ELEVATED` | Command override | Client | Permission to run with elevated privileges |
+| `AI_AGENT` | Command override | `af` client | Agent output mode |
+| `CLAUDECODE` | Command override | `af` client | Agent output mode |
+| `TERM` | Command override | Workload shell command | Terminal type |
+| `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory |
+| `AFAKT_COMMIT` | Run environment | Build runner | Source revision |
 
 **Retired IDs (never reused):** none.
 
@@ -78,7 +122,11 @@ Each name has one owner. The owner reads the name and no other package does.
 
 Each golden file runs in a hermetic home with its own environment and scratch worktrees. It gives every layer a distinct value for one repository-safe key, then saves the value, the layer, and the normalized source. Removing the higher layer of an adjacent pair must bring back the lower layer's origin.
 
-Check the environment table against the environment reference. Each name has one row and one owner.
+Run the precedence cases for each process. Put conflicting values in layers 4 to 6 and verify that only the client sees them.
+
+The registry lint test must reject environment reads outside the loader, reads of names missing from the registry, and unregistered `AFAKT_*` literals in Go source outside tests. Check each registry entry against the table for a unique name, kind, and owner.
+
+Test raw secrets in configuration files and in the environment, including the `AFAKT_TOKEN` exception. Check that credentials in a URL fail even when a later layer replaces it.
 
 ## Exceptions
 
