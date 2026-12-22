@@ -28,8 +28,8 @@ type localWorkloads struct {
 	input bool
 }
 
-func (local *localWorkloads) Create(context.Context) (string, error) {
-	local.id = exampleID
+func (local *localWorkloads) Create(_ context.Context, command []string) (string, error) {
+	local.id, local.args = exampleID, command
 
 	return local.id, nil
 }
@@ -87,6 +87,22 @@ func TestLocalWorkloads(t *testing.T) {
 			output:     exampleID + "\n",
 			diagnostic: "",
 			code:       0,
+		},
+		{
+			args:       []string{"create", localFlag, "--", "make", "-j", guestCompletion},
+			command:    []string{"make", "-j", guestCompletion},
+			id:         exampleID,
+			output:     exampleID + "\n",
+			diagnostic: "",
+			code:       0,
+		},
+		{
+			args:       []string{"create", localFlag, "alpine"},
+			command:    nil,
+			id:         "",
+			output:     "",
+			diagnostic: "error: usage: put -- before the command\n",
+			code:       1,
 		},
 		{
 			args:       []string{"exec", localFlag, exampleID, "--", "uname", "-a", guestCompletion},

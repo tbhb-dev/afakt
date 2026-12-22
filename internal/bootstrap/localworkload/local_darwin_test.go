@@ -87,6 +87,18 @@ func TestUnknownWorkload(t *testing.T) {
 	}
 }
 
+func TestCreateRefusesCommand(t *testing.T) {
+	t.Parallel()
+
+	// JSON would alter the first, and the second doesn't fit in a guest request.
+	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
+		_, err := (Workloads{}).Create(t.Context(), []string{"echo", arg})
+		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+}
+
 // TestLocalControlKey boots a real guest. Exec and Delete each find the live
 // supervisor again and must recover its control key from the boot record.
 func TestLocalControlKey(t *testing.T) {
@@ -103,7 +115,7 @@ func TestLocalControlKey(t *testing.T) {
 
 	var workloads Workloads
 
-	workloadID, err := workloads.Create(ctx)
+	workloadID, err := workloads.Create(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

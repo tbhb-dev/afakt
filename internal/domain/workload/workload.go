@@ -51,6 +51,9 @@ type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain 
 	DeclaredPorts    []uint16
 	TTL, IdleTimeout time.Duration // Zero disables the corresponding deadline.
 	Labels           map[string]string
+	// Command is the main process of a local workload. It may hold secrets, so
+	// it's never logged. Empty keeps the workload running until it's deleted.
+	Command []string `json:",omitempty"`
 }
 
 // Workspace seeds a disk from a warm artifact and Git ref.

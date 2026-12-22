@@ -33,7 +33,7 @@ afakt workload exec --local ID -- COMMAND [ARG...]
 
 ## Description
 
-Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`.
+Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`. A workload whose main process has ended takes no more commands.
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`.
 
@@ -58,7 +58,7 @@ Interrupting `exec` stops waiting, but the command keeps running in the workload
 
 `exec` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist, and when you interrupt it.
+`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist, when the workload's main process has ended, and when you interrupt it.
 
 ## Examples
 
