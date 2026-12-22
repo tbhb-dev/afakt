@@ -6,7 +6,7 @@ title: Frontmatter reference
 description: The frontmatter fields of a Markdown file, their values, and how they map to commit trailers.
 status: active
 owner: tools
-updated: "2026-12-20"
+updated: "2026-12-22"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -60,6 +60,8 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `verified` | no | A human sign-off. Only a human adds it. |
 
 The allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Standard`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
+
+The pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:cue_test` checks them.
 
 A design's main document uses `Design Draft`. Supporting documents use `Design Appendix` and reference the main document in `parent`.
 

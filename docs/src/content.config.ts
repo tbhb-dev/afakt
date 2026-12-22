@@ -10,6 +10,7 @@ import formats from "ajv-formats"
 import fields from "@fields/fields.mjs"
 import schema from "@fields/schema.json"
 import { generateId } from "@afakt/starlight-links"
+import { alias, term } from "./terms/schema"
 import { withDiagrams } from "@afakt/starlight-d2/loader"
 
 const validate = formats(new Ajv2020({ strict: false })).compile(schema)
@@ -43,5 +44,5 @@ const security = z.looseObject({
 })
 
 export const collections = {
-  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, extend]) }) }),
+  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, term, alias, extend]) }) }),
 }
