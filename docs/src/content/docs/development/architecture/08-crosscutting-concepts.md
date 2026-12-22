@@ -17,7 +17,7 @@ type: Architecture Overview
 
 # 8. Cross-cutting concepts
 
-The [threat model](../security/threat-model/index.md) covers who attacks afakt and how. The [security controls](../security/controls/index.md) say which control answers each threat. Both describe the same destination design as these pages.
+The [threat model](../security/threat-model/index.md) covers who attacks afakt and how. The [security controls](../security/controls/index.md) say which control answers each threat. Both describe what the code does, and these pages describe the design.
 
 ## Ports and adapters
 
