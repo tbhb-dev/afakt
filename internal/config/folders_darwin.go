@@ -79,8 +79,7 @@ func (c *Config) folders(ctx context.Context, lookup func(string) (string, bool)
 	}
 
 	paths.Assets, paths.State = support, filepath.Join(support, "state")
-	paths.Logs = filepath.Join(library, "Logs", "dev.afakt")
-	paths.Cache = filepath.Join(library, "Caches", "dev.afakt")
+	paths.Logs, paths.Cache = library+"/Logs/dev.afakt", library+"/Caches/dev.afakt"
 
 	return paths, nil
 }

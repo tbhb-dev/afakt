@@ -76,9 +76,8 @@ func TestPrepare(t *testing.T) {
 	var local vmprovider.Provider
 
 	local.Assets, local.Cache, local.Logs = t.TempDir(), t.TempDir(), t.TempDir()
-	local.Sockets = "/" + strings.Repeat("a", 69)
+	local.State, local.Sockets = local.Assets, "/"+strings.Repeat("a", 69)
 
-	local.State = local.Assets
 	//nolint:gosec // The folder starts open to others.
 	err := errors.Join(os.Chmod(local.Assets, 0o755), prepare(local))
 	info, statErr := os.Stat(local.Assets)

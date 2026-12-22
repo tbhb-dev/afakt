@@ -98,7 +98,9 @@ func TestRestoreControlSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handle := guest{socket: plan.Socket, key: plan.Key}
+	var handle guest
+
+	handle.socket, handle.key = plan.Socket, plan.Key
 
 	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
 	defer cancel()
