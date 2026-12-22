@@ -69,6 +69,7 @@ func (deps Factory) Start(service string, port uint16, run Runner) *cobra.Comman
 	for _, name := range []string{"temporal-address", "temporal-namespace", "postgres-url", "nats-url"} {
 		env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 		usage := "--" + name + " (" + env + ")"
+
 		if service == "worker" {
 			usage += ", ignored by the worker"
 		}
