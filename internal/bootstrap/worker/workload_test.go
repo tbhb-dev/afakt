@@ -51,6 +51,8 @@ func (f *fixture) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	return f, errors.Join(err)
 }
 
+func (*fixture) Discard(context.Context, workload.WorkloadSpec) error { return nil }
+
 func (f *fixture) Health(ctx context.Context) error {
 	if f.failed {
 		return workload.ErrStopped

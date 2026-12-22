@@ -23,6 +23,7 @@ import (
 	"github.com/Code-Hex/vz/v4"
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
@@ -109,7 +110,7 @@ func Serve() error {
 	if err != nil {
 		return errors.Join(err)
 	}
-	if len(plan.Key) != keySize {
+	if len(plan.Key) != control.KeySize {
 		return os.ErrInvalid
 	}
 
@@ -132,7 +133,7 @@ func Serve() error {
 			return err
 		}
 	}
-	go acceptControl(ctx, listener, plan.Key, os.Stderr, func(conn net.Conn, opcode byte) {
+	go control.Accept(ctx, listener, plan.Key, os.Stderr, func(conn net.Conn, opcode byte) {
 		var stream rpc.Session
 
 		// Only guest streams wait for boot. A stop is served at any step.
@@ -145,7 +146,7 @@ func Serve() error {
 			}
 		}
 
-		control(conn, opcode, stream, stopping.request, fence)
+		handleRequest(conn, opcode, stream, stopping.request, fence)
 	})
 
 	ended := make(chan error, 1)
@@ -397,7 +398,9 @@ func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {
 	return disks, diskArgs.String(), nil
 }
 
-func control(conn net.Conn, opcode byte, session rpc.Session, stop stopFunc, fence *authority) {
+func handleRequest(
+	conn net.Conn, opcode byte, session rpc.Session, stop stopFunc, fence *authority,
+) {
 	switch opcode {
 	case 'F':
 		if fence != nil {

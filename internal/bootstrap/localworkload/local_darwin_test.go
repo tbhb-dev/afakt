@@ -126,7 +126,7 @@ func requireExec(ctx context.Context, t *testing.T, workloadID string) {
 	var stdout, stderr bytes.Buffer
 
 	code, err := (Workloads{}).Exec(
-		ctx, workloadID, []string{"echo", "found"}, &stdout, &stderr,
+		ctx, workloadID, []string{"echo", "found"}, nil, &stdout, &stderr,
 	)
 	if err != nil || code != 0 || stdout.String() != "found\n" {
 		t.Fatalf("exec: %d, %v, %q, %q", code, err, stdout.String(), stderr.String())

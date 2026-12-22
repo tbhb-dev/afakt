@@ -5,6 +5,7 @@ package vmprovider
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,7 +27,11 @@ const (
 	savedResult   = 's'
 )
 
-var errRefused = errors.New("supervisor refused the request")
+var (
+	errRefused = errors.New("supervisor refused the request")
+	// errUnheard is silence: a dial failed.
+	errUnheard = fmt.Errorf("supervisor isn't listening: %w", os.ErrDeadlineExceeded)
+)
 
 func (handle *guest) exited(limit time.Duration) bool {
 	select {
@@ -121,6 +126,35 @@ func recordProcess(dir string, pid int) error {
 	record, err := processIdentity(pid)
 	if err == nil {
 		err = os.WriteFile(filepath.Join(dir, processRecord), []byte(record), privateFile)
+	}
+
+	return errors.Join(err)
+}
+
+// Discard destroys the live supervisor of spec.Owner's workload, and boots none.
+func (p Provider) Discard(ctx context.Context, spec workload.WorkloadSpec) error {
+	handle := new(guest)
+	handle.dir = p.Folder(spec.Owner.WorkloadID)
+	handle.owner, handle.done = spec.Owner, make(chan struct{})
+
+	live, err := liveSupervisor(handle.dir)
+	// ErrStopped reports a dead supervisor that left its disk behind.
+	if errors.Is(err, workload.ErrStopped) {
+		return nil
+	}
+
+	if !live {
+		return err
+	}
+
+	// Launch would wait for health first. A guest that never gets it must go too.
+	err = p.start(ctx, handle, spec)
+	if err == nil {
+		err = handle.authorize(ctx, 'B')
+	}
+
+	if err == nil {
+		err = handle.Kill(ctx)
 	}
 
 	return errors.Join(err)

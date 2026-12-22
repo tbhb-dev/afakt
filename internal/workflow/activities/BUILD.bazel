@@ -10,6 +10,7 @@ go_library(
     name = "activities",
     srcs = [
         "agent.go",
+        "create.go",
         "doc.go",
         "hello.go",
         "ownership.go",
@@ -24,5 +25,6 @@ go_library(
         "//internal/domain/port",
         "//internal/domain/workload",
         "//vendor/go.temporal.io/sdk/activity",
+        "//vendor/go.temporal.io/sdk/temporal",
     ],
 )
