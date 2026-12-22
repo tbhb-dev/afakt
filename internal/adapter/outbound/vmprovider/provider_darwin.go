@@ -62,12 +62,12 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, errors.Join(err)
 	}
 
-	id := spec.Labels["afakt.workload"]
-	if id == "" {
-		id = randomID()
+	workloadID, err := workloadIDFor(spec)
+	if err != nil {
+		return nil, err
 	}
 
-	dir := filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(id)))[:24])
+	dir := filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(workloadID)))[:24])
 
 	handle := new(guest)
 	handle.dir = dir
@@ -99,7 +99,20 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	return handle, nil
 }
 
-// Running reads the launch records held by live supervisors after a worker restart.
+func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
+	workloadID := spec.Labels["afakt.workload"]
+	if spec.Owner.Generation != 0 && (workloadID == "" || spec.Owner.WorkloadID != workloadID) {
+		return "", workload.ErrStopped
+	}
+
+	if workloadID == "" {
+		workloadID = randomID()
+	}
+
+	return workloadID, nil
+}
+
+// Running reads the boot records held by live supervisors after a worker restart.
 func (p Provider) Running() ([]workload.WorkloadSpec, error) {
 	paths, err := filepath.Glob(filepath.Join(p.State, "*", "owner"))
 	if err != nil {

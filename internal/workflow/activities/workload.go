@@ -47,7 +47,7 @@ func (a *Workloads) ProvisionWorkload(
 	}
 
 	session := a.session(launch.WorkloadID)
-	if session != nil && session.Owner().LaunchID == launchID {
+	if session != nil {
 		record, err := a.Store.Workload(ctx, launch.WorkloadID)
 		if err != nil || session.Owner() != owner(record) {
 			return launch, errors.Join(errBusy, err)

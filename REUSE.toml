@@ -7,6 +7,7 @@ version = 1
 path = [
   "go.mod",
   "internal/guest/proxy/testdata/fuzz/**",
+  "internal/guest/rpc/testdata/*.bin",
   "images/kernel/gregkh.gpg",
   "images/kernel/production.der",
   "images/kernel/production.pem",

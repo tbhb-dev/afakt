@@ -15,7 +15,7 @@ type Workload struct {
 
 // Owner identifies the worker authority on the private supervisor socket.
 type Owner struct {
-	LaunchID   string `json:"launch"`
+	WorkloadID string `json:"workload"`
 	Generation uint64 `json:"generation"`
 }
 

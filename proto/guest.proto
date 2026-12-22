@@ -18,3 +18,29 @@ message Frame {
   bytes data = 2;
   uint64 offset = 3;
 }
+
+// ContainerCreate describes a container's command, security settings and
+// requested add-ons. Payloads are limited to 65536 bytes, each string to
+// 4096 UTF-8 bytes and each repeated field to 128 entries.
+message ContainerCreate {
+  string id = 1;
+  string image = 2;
+  repeated string args = 3;
+  repeated string env = 4;
+  string dir = 5;
+  bool tty = 6;
+  ContainerSecurity security = 7;
+  repeated string add_ons = 8;
+}
+
+// ContainerSecurity selects the user under which the container runs.
+message ContainerSecurity {
+  bool root = 1;
+}
+
+// ContainerExited reports the final exit code of a container. Its ID is
+// limited to 4096 UTF-8 bytes.
+message ContainerExited {
+  string id = 1;
+  sint32 code = 2;
+}

@@ -40,7 +40,7 @@ func current(w execution.Workload) string {
 }
 
 func owner(w execution.Workload) model.Owner {
-	return model.Owner{LaunchID: current(w), Generation: w.Generation}
+	return model.Owner{WorkloadID: w.ID, Generation: w.Generation}
 }
 
 func twin(snapshot port.Ownership, key string) bool {

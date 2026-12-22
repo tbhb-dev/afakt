@@ -56,7 +56,6 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
 	agents := &activities.Agents{
-		Store:     sql,
 		Workloads: &activities.Workloads{Store: sql, VMProvider: nil, Leases: nil},
 		Commands:  nil,
 	}

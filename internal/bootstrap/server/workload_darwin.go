@@ -38,7 +38,10 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 		State:  state,
 	}
 	agents.Workloads.VMProvider = provider
-	agents.Workloads.Leases = &leaseJournal{mu: sync.Mutex{}, path: filepath.Join(state, "leases.jsonl")}
+	agents.Workloads.Leases = &leaseJournal{
+		mu:   sync.Mutex{},
+		path: filepath.Join(state, "leases.jsonl"),
+	}
 	agents.Commands = imageCommands{}
 
 	specs, err := provider.Running()
