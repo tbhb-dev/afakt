@@ -13,12 +13,11 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/kb",
-        "//vendor/github.com/yuin/goldmark",
-        "//vendor/github.com/yuin/goldmark/ast",
-        "//vendor/github.com/yuin/goldmark/extension",
-        "//vendor/github.com/yuin/goldmark/parser",
-        "//vendor/github.com/yuin/goldmark/text",
-        "//vendor/github.com/yuin/goldmark/util",
+        "//vendor/github.com/yuin/goldmark/v2/ast",
+        "//vendor/github.com/yuin/goldmark/v2/extension",
+        "//vendor/github.com/yuin/goldmark/v2/parser",
+        "//vendor/github.com/yuin/goldmark/v2/text",
+        "//vendor/github.com/yuin/goldmark/v2/util",
         "//vendor/go.yaml.in/yaml/v3:yaml",
     ],
 )

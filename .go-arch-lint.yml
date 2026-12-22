@@ -105,7 +105,7 @@ vendors:
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
-  goldmark: {in: [github.com/yuin/goldmark, github.com/yuin/goldmark/**]}
+  goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
   yaml: {in: go.yaml.in/yaml/v3}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}

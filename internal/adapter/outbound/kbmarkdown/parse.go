@@ -12,12 +12,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/extension"
+	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/text"
+	"github.com/yuin/goldmark/v2/util"
 	"go.yaml.in/yaml/v3"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
@@ -56,6 +55,13 @@ func Parse(name string, src []byte) *kb.Page {
 }
 
 func frontmatter(page *kb.Page, src []byte, offset int) bool {
+	if bytes.ContainsAny(src, "\u0085\u2028\u2029") ||
+		bytes.Contains(bytes.ReplaceAll(src, []byte("\r\n"), nil), []byte("\r")) {
+		page.Unreadable = "Frontmatter contains unsupported line breaks."
+
+		return false
+	}
+
 	var doc yaml.Node
 
 	err := yaml.Unmarshal(src, &doc)
@@ -71,25 +77,26 @@ func frontmatter(page *kb.Page, src []byte, offset int) bool {
 
 	page.Fields = make(map[string]kb.Span)
 	if len(doc.Content) > 0 {
-		fields{source: src, offset: offset, spans: page.Fields}.visit(doc.Content[0], "")
+		f := fields{source: src, offset: offset, spans: page.Fields, line: 1, column: 1, cursor: 0}
+		f.visit(doc.Content[0], "")
 	}
 
 	return true
 }
 
 func markdown(page *kb.Page, offset int) {
-	options := parser.DefaultBlockParsers()
-	if path.Ext(page.Path) == ".mdx" {
-		// Allow Markdown through JSX blocks by omitting the HTML block parser.
-		options = append(options[:8], options[9:]...)
+	body := page.Source[offset:]
+	options := []parser.Option{
+		parser.WithExtensions(extension.NewGFMParser(), extension.NewFootnoteParser()),
 	}
 
-	md := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote),
-		goldmark.WithParser(parser.NewParser(parser.WithBlockParsers(options...),
-			parser.WithInlineParsers(parser.DefaultInlineParsers()...),
-			parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...))))
-	body := page.Source[offset:]
-	root := md.Parser().Parse(text.NewReader(body))
+	if path.Ext(page.Path) == ".mdx" {
+		body = maskAttributes(body)
+
+		options = append(options, mdxOptions()...)
+	}
+
+	root := parser.New(options...).Parse(body)
 
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -104,110 +111,225 @@ func markdown(page *kb.Page, offset int) {
 				At:    headingSpan(node, body, offset),
 			})
 		case *ast.Link:
-			addLink(page, body, node.Destination, offset, node.Pos())
+			addLink(page, body, node.Destination, node.Reference, offset, node.Pos())
 		case *ast.Image:
-			addLink(page, body, node.Destination, offset, node.Pos())
+			addLink(page, body, node.Destination, node.Reference, offset, node.Pos())
 		case *ast.AutoLink:
-			addLink(page, body, node.Label(body), offset, node.Pos())
+			addLink(page, body, node.Label, nil, offset, node.Pos())
 		}
 
 		return ast.WalkContinue, nil
 	})
 }
 
-func headingSpan(node *ast.Heading, body []byte, offset int) kb.Span {
-	start := min(max(node.Pos(), 0), len(body))
-	end := start
-
-	if node.Lines().Len() > 0 {
-		end = min(node.Lines().At(node.Lines().Len()-1).Stop, len(body))
+// mdxOptions retains CommonMark's inline and paragraph parsers, omitting
+// the HTML block parser, which consumes Markdown inside JSX.
+func mdxOptions() []parser.Option {
+	blocks := []parser.BlockParser{
+		parser.NewSetextHeadingParser(),
+		parser.NewThematicBreakParser(),
+		parser.NewListParser(),
+		parser.NewListItemParser(),
+		parser.NewCodeBlockParser(),
+		parser.NewATXHeadingParser(),
+		parser.NewFencedCodeBlockParser(),
+		parser.NewBlockquoteParser(),
+		nil, // HTML block parser
+		parser.NewParagraphParser(),
 	}
 
-	end = max(start, len(bytes.TrimRight(body[:end], "\r\n")))
+	const priorityStep = 100
+
+	var prioritized []util.PrioritizedValue[parser.BlockParser]
+
+	for i, block := range blocks {
+		if block != nil {
+			prioritized = append(prioritized, util.Prioritized(block, priorityStep*(i+1)))
+		}
+	}
+
+	common := parser.NewCommonMark().ParserOptions(new(parser.Config))
+
+	return append(
+		[]parser.Option{parser.WithDefaultParsers(false), parser.WithBlockParsers(prioritized...)},
+		common[1:]...,
+	)
+}
+
+func headingSpan(node *ast.Heading, body []byte, offset int) kb.Span {
+	start := node.Pos()
+
+	end := start
+	if lines := node.Source(); len(lines) > 0 {
+		end = lines[len(lines)-1].Stop
+	}
+
+	end -= len(body[:end]) - len(bytes.TrimRight(body[:end], "\r\n"))
 	line, rest, more := bytes.Cut(body[end:], []byte("\n"))
 	end += len(line)
 
-	if node.Lines().Len() > 0 && node.Lines().At(0).Start == start && more {
+	if node.HeadingKind == ast.HeadingKindSetext && more {
 		underline, _, _ := bytes.Cut(rest, []byte("\n"))
 		end += 1 + len(underline)
 	}
 
-	end = max(start, len(bytes.TrimRight(body[:end], "\r\n")))
-
-	return kb.Span{Start: offset + start, End: offset + end}
+	return kb.Span{
+		Start: offset + start,
+		End:   offset + max(start, len(bytes.TrimRight(body[:end], "\r\n"))),
+	}
 }
 
 func title(node ast.Node, body []byte) string {
-	switch value := node.(type) {
-	case *ast.Text:
-		raw := value.Value(body)
-		if !value.IsRaw() {
-			raw = util.ResolveEntityNames(
-				util.ResolveNumericReferences(util.UnescapePunctuations(raw)),
-			)
-		}
-
-		if value.SoftLineBreak() || value.HardLineBreak() || bytes.HasSuffix(raw, []byte("\n")) {
-			return strings.TrimRight(string(raw), "\r\n") + " "
-		}
-
-		return string(raw)
-	case *ast.String:
-		return string(value.Value)
-	case *ast.AutoLink:
-		return string(value.Label(body))
-	}
-
 	var plain strings.Builder
 
-	for child := node.FirstChild(); child != nil; child = child.NextSibling() {
-		plain.WriteString(title(child, body))
-	}
+	_ = ast.Walk(node, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if entering {
+			switch value := n.(type) {
+			case *ast.Text:
+				plain.WriteString(value.Value.Value(body))
+
+				if value.SoftLineBreak() || value.HardLineBreak() {
+					plain.WriteByte(' ')
+				}
+			case *ast.CodeSpan:
+				plain.WriteString(value.Value.Value(body))
+			case *ast.AutoLink:
+				plain.WriteString(value.Label.Value(body))
+			}
+		}
+
+		return ast.WalkContinue, nil
+	})
 
 	return plain.String()
 }
 
-// Goldmark normally retains destination slices into the original input, even
-// for reference links. Locate that particular occurrence of the destination.
-func addLink(page *kb.Page, body, target []byte, offset, position int) {
-	start := min(max(position, 0), len(body))
-	if cap(target) > 0 {
-		for index := range body {
-			if &body[index] == &target[:1][0] {
-				start = index
-
-				break
-			}
+func addLink(
+	page *kb.Page,
+	body []byte,
+	target text.SingleLineValue,
+	ref *ast.ReferenceLink,
+	offset, position int,
+) {
+	index := target.Index()
+	if ref != nil {
+		indices := ref.Value.Indices()
+		if len(indices) > 0 {
+			index = text.NewIndex(position, indices[len(indices)-1].Stop+1)
 		}
-	} else if index := bytes.Index(body[start:], []byte("](")); index >= 0 {
-		start = len(body) - len(bytes.TrimLeft(body[start+index+len("]("):], " \t\r\n<"))
+	} else if target.IsOwned() {
+		start := position
+		if i := bytes.Index(body[position:], []byte("](")); i >= 0 {
+			start = len(body) - len(bytes.TrimLeft(body[position+i+2:], " \t\r\n"))
+		}
+
+		index = text.NewIndex(start, start)
 	}
 
-	span := kb.Span{Start: offset + start, End: offset + min(start+len(target), len(body))}
-	page.Links = append(page.Links, kb.Link{Target: string(target), At: span})
+	page.Links = append(
+		page.Links,
+		kb.Link{
+			Target: target.Str(page.Source[offset:]),
+			At:     kb.Span{Start: offset + index.Start, End: offset + index.Stop},
+		},
+	)
+}
+
+// maskAttributes preserves tag names and delimiters so the inline HTML parser
+// can still recognize tags. Attribute text cannot become Markdown.
+func maskAttributes(src []byte) []byte {
+	body := bytes.Clone(src)
+	for pos := 0; pos+1 < len(body); pos++ {
+		if body[pos] != '<' || !util.IsAlphaNumeric(body[pos+1]) {
+			continue
+		}
+
+		start := tagNameEnd(body, pos+1)
+
+		if start == len(body) || !strings.ContainsRune(" \t\r\n/", rune(body[start])) {
+			continue
+		}
+
+		pos = attributeEnd(body, start)
+		if pos == len(body) {
+			break
+		}
+
+		for j := start; j < pos; j++ {
+			if body[j] != '\n' && body[j] != '\r' {
+				body[j] = ' '
+			}
+		}
+	}
+
+	return body
+}
+
+func tagNameEnd(body []byte, start int) int {
+	for start < len(body) && (util.IsAlphaNumeric(body[start]) || strings.ContainsRune("._:-", rune(body[start]))) {
+		start++
+	}
+
+	return start
+}
+
+func attributeEnd(body []byte, start int) int {
+	depth := 0
+
+	for pos := start; pos < len(body); pos++ {
+		switch body[pos] {
+		case '\'', '"', '`':
+			pos = attributeQuoteEnd(body, pos, depth > 0)
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case '>':
+			if depth == 0 {
+				return pos
+			}
+		}
+	}
+
+	return len(body)
+}
+
+func attributeQuoteEnd(body []byte, start int, expression bool) int {
+	for pos := start + 1; pos < len(body); pos++ {
+		if expression && body[pos] == '\\' {
+			pos++
+		} else if body[pos] == body[start] {
+			return pos
+		}
+	}
+
+	return len(body)
 }
 
 type fields struct {
-	source []byte
-	offset int
-	spans  map[string]kb.Span
+	source               []byte
+	offset               int
+	spans                map[string]kb.Span
+	line, column, cursor int
 }
 
-func (f fields) start(node *yaml.Node) int {
-	remaining := f.source
-	for range node.Line - 1 {
-		remaining = remaining[bytes.IndexByte(remaining, '\n')+1:]
+func (f *fields) start(node *yaml.Node) int {
+	for f.line < node.Line {
+		f.cursor += bytes.IndexByte(f.source[f.cursor:], '\n') + 1
+		f.line++
+		f.column = 1
 	}
 
-	for range node.Column - 1 {
-		_, size := utf8.DecodeRune(remaining)
-		remaining = remaining[size:]
+	for f.column < node.Column {
+		_, size := utf8.DecodeRune(f.source[f.cursor:])
+		f.cursor += size
+		f.column++
 	}
 
-	return len(f.source) - len(remaining)
+	return f.cursor
 }
 
-func (f fields) visit(node *yaml.Node, key string) int {
+func (f *fields) visit(node *yaml.Node, key string) int {
 	start := f.start(node)
 	end := start
 
@@ -240,25 +362,93 @@ func scalarLength(src []byte, node *yaml.Node) int {
 		return min(len(src), len(node.Value)+1)
 	}
 
-	if node.Style == 0 && strings.HasPrefix(string(src), node.Value) {
-		return len(node.Value)
+	start := scalarStart(src)
+
+	switch {
+	case node.Style&(yaml.SingleQuotedStyle|yaml.DoubleQuotedStyle) != 0:
+		return start + quotedLength(src[start:])
+	case node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0:
+		return start + blockLength(src[start:])
 	}
 
-	// yaml.v3 exposes starting coordinates only. Reparse token boundaries
-	// until the original scalar spelling decodes to the same node value.
-	for end := 1; end <= len(src); end++ {
-		if end < len(src) && (!bytes.ContainsAny(src[end-1:end+1], " \t\r\n,]}#") ||
-			bytes.HasPrefix(src[end-1:], []byte("\r\n"))) {
-			continue
+	return start + plainLength(src[start:], node.Value)
+}
+
+func scalarStart(src []byte) int {
+	start := 0
+	for start < len(src) && (src[start] == '!' || src[start] == '&') {
+		end := bytes.IndexAny(src[start:], " \t\r\n")
+		if end < 0 {
+			return len(src)
 		}
 
-		var decoded string
+		start = len(src) - len(bytes.TrimLeft(src[start+end:], " \t\r\n"))
+	}
 
-		err := yaml.Unmarshal(src[:end], &decoded)
-		if err == nil && decoded == node.Value {
-			return end
+	return start
+}
+
+// Plain scalars fold line breaks into whitespace.
+func plainLength(src []byte, value string) int {
+	end := 0
+	for part := range strings.FieldsFuncSeq(value, func(r rune) bool {
+		return strings.ContainsRune(" \t\r\n", r)
+	}) {
+		end = len(src) - len(bytes.TrimLeft(src[end:], " \t\r\n"))
+		if !bytes.HasPrefix(src[end:], []byte(part)) {
+			break
+		}
+
+		end += len(part)
+	}
+
+	return end
+}
+
+func quotedLength(src []byte) int {
+	if len(src) == 0 {
+		return 0
+	}
+
+	quote := src[0]
+	for pos := 1; pos < len(src); pos++ {
+		switch {
+		case quote == '"' && src[pos] == '\\':
+			pos++
+		case quote == '\'' && src[pos] == quote && pos+1 < len(src) && src[pos+1] == quote:
+			pos++
+		case src[pos] == quote:
+			return pos + 1
 		}
 	}
 
-	return min(len(src), len(node.Value))
+	return len(src)
+}
+
+func blockLength(src []byte) int {
+	end := bytes.IndexByte(src, '\n') + 1
+	if end == 0 {
+		return len(src)
+	}
+
+	indent := 0
+
+	for line := range bytes.Lines(src[end:]) {
+		trimmed := bytes.TrimLeft(line, " ")
+
+		spaces := len(line) - len(trimmed)
+		if len(bytes.TrimSpace(trimmed)) != 0 {
+			if indent == 0 {
+				indent = spaces
+			}
+
+			if spaces == 0 || spaces < indent {
+				break
+			}
+		}
+
+		end += len(line)
+	}
+
+	return end
 }

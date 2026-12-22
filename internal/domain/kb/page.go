@@ -20,6 +20,7 @@ type Heading struct {
 }
 
 // Link records a destination and its location in the document.
+// For reference links, At locates the reference at its use.
 type Link struct {
 	Target string
 	At     Span

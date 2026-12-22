@@ -1,0 +1,29 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "extension",
+    srcs = [
+        "definition_list.go",
+        "extension.go",
+        "footnote.go",
+        "gfm.go",
+        "linkify.go",
+        "package.go",
+        "strikethrough.go",
+        "table.go",
+        "tasklist.go",
+        "typographer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/yuin/goldmark/v2/extension",
+    importpath = "github.com/yuin/goldmark/v2/extension",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/yuin/goldmark/v2/ast",
+        "//vendor/github.com/yuin/goldmark/v2/extension/ast",
+        "//vendor/github.com/yuin/goldmark/v2/parser",
+        "//vendor/github.com/yuin/goldmark/v2/renderer",
+        "//vendor/github.com/yuin/goldmark/v2/renderer/html",
+        "//vendor/github.com/yuin/goldmark/v2/text",
+        "//vendor/github.com/yuin/goldmark/v2/util",
+    ],
+)

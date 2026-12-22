@@ -15,7 +15,9 @@ func TestParse(t *testing.T) {
 	t.Parallel()
 
 	src := "---\nmeta: {é: 'it''s', next: \"a\\nb\"}\nitems:\n  - file: path.go\nsummary: |\n  line\n---\n" +
-		"import Thing from './thing'\n\n<Thing>\n\n## A *title*\n\n#literal\n-----------\n\n" +
+		"import Thing from './thing'\n\n<Thing>\n## A *title*\n\n" +
+		"<Thing\n  text=\" > [bad](bad.md)\n# nope\"\n  other={a > b ? '[bad](bad.md)' : ''}\n>\n" +
+		"#literal\n-----------\n\n" +
 		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty]\n\n[ref]: dest.md\n[empty]: <>\n\n" +
 		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
 	for _, ending := range []string{"\n", "\r\n"} {
@@ -40,16 +42,16 @@ func TestParse(t *testing.T) {
 		checkSpan(t, page, page.Headings[1].At, "#literal"+ending+"-----------")
 
 		const destination = "dest.md"
+
+		spelling := []string{"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]"}
+
 		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, ""} {
 			if page.Links[i].Target != want {
 				t.Fatal(page.Links)
 			}
 
-			checkSpan(t, page, page.Links[i].At, want)
+			checkSpan(t, page, page.Links[i].At, spelling[i])
 		}
-
-		at := page.Links[5].At
-		checkSpan(t, page, kb.Span{Start: at.Start - 1, End: at.End + 1}, "<>")
 	}
 }
 
@@ -62,7 +64,7 @@ func checkSpan(t *testing.T, page *kb.Page, span kb.Span, want string) {
 }
 
 func FuzzParse(f *testing.F) {
-	f.Fuzz(func(t *testing.T, src []byte) {
+	f.Fuzz(func(_ *testing.T, src []byte) {
 		page := kbmarkdown.Parse("page.md", src)
 		for _, span := range page.Fields {
 			_ = src[span.Start:span.End]
@@ -73,7 +75,7 @@ func FuzzParse(f *testing.F) {
 		}
 
 		for _, l := range page.Links {
-			checkSpan(t, page, l.At, l.Target)
+			_ = src[l.At.Start:l.At.End]
 		}
 	})
 }
@@ -81,10 +83,28 @@ func FuzzParse(f *testing.F) {
 func TestUnreadable(t *testing.T) {
 	t.Parallel()
 
-	for _, src := range []string{"# No frontmatter", "---\nkey: value", "---\nkey: [\n---\n"} {
+	for _, src := range []string{
+		"# No frontmatter", "---\nkey: value", "---\nkey: [\n---\n", "---\nkey: a\rnext: b\n---\n",
+		"---\nkey: a\u0085next: b\n---\n", "---\nkey: a\u2028next: b\n---\n",
+	} {
 		page := kbmarkdown.Parse("page.md", []byte(src))
 		if !strings.HasSuffix(page.Unreadable, ".") {
 			t.Errorf("missing diagnostic for %q: %q", src, page.Unreadable)
 		}
+	}
+}
+
+func TestLongQuoted(t *testing.T) {
+	t.Parallel()
+
+	for _, quote := range []string{"\"", "'"} {
+		value := quote + strings.Repeat("some text ", (1<<20)/10+1) + quote
+
+		page := kbmarkdown.Parse("page.md", []byte("---\nkey: "+value+"\n---\n"))
+		if page.Unreadable != "" {
+			t.Fatal(page.Unreadable)
+		}
+
+		checkSpan(t, page, page.Fields["key"], value)
 	}
 }
