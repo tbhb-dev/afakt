@@ -122,7 +122,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The secret that signs GitHub webhooks sent to `/webhooks/github`. Without it, the server rejects every webhook with status 401.
 
 `AFAKT_VM_ASSETS`
-: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. Without this variable, that database is in memory.
+: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. Without this variable, that database is in memory. On a Mac, the variable also turns on the server's support for workloads.
 
 ## Files
 
