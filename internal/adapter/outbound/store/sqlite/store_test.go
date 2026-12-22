@@ -25,6 +25,7 @@ func TestStore(t *testing.T) {
 	storetest.Workloads(t, store, openStore(t, path), database, false)
 	storetest.Outbox(t, store, openStore(t, path))
 	storetest.Execs(t, store, openStore(t, path))
+	storetest.Idempotency(t, store, openStore(t, path))
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {

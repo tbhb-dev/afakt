@@ -59,4 +59,5 @@ func TestStore(t *testing.T) {
 	storetest.Workloads(t, store, store, database, true)
 	storetest.Outbox(t, store, store)
 	storetest.Execs(t, store, store)
+	storetest.Idempotency(t, store, store)
 }

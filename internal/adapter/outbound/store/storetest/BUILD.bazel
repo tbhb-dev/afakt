@@ -13,6 +13,7 @@ go_library(
         "contract.go",
         "doc.go",
         "exec.go",
+        "idempotency.go",
         "outbox.go",
         "workloads.go",
     ],
