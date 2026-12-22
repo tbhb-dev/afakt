@@ -32,30 +32,10 @@ const (
 	statePoll     = 10 * time.Millisecond
 )
 
-func attachNAT(config *vz.VirtualMachineConfiguration) error {
-	a, err := vz.NewNATNetworkDeviceAttachment()
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	nic, err := vz.NewVirtioNetworkDeviceConfiguration(a)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	config.SetNetworkDevicesVirtualMachineConfiguration([]*vz.VirtioNetworkDeviceConfiguration{nic})
-
-	return nil
-}
-
 func (plan boot) machine() (*vz.VirtualMachine, error) {
 	args := "console=hvc0 panic=1"
 
-	switch plan.Spec.Egress {
-	case workload.EgressOpen:
-		args += " afakt.egress=open"
-	case workload.EgressDenied, "":
-	case workload.EgressPolicy:
+	if plan.Spec.Egress == workload.EgressPolicy {
 		return nil, workload.ErrUnsupported
 	}
 
@@ -364,10 +344,6 @@ func (plan boot) attachDevices(config *vz.VirtualMachineConfiguration) error {
 	config.SetEntropyDevicesVirtualMachineConfiguration(
 		[]*vz.VirtioEntropyDeviceConfiguration{entropy},
 	)
-
-	if plan.NAT {
-		return attachNAT(config)
-	}
 
 	return nil
 }

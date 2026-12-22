@@ -34,7 +34,6 @@ type boot struct {
 	Managed bool
 	Assets  string
 	Spec    workload.WorkloadSpec
-	NAT     bool
 }
 
 //go:embed images.sh

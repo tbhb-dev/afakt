@@ -45,12 +45,34 @@ func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 		Assets: assets,
 		Binary: filepath.Join(assets, "afakt-workload"),
 		State:  filepath.Join(assets, "run"),
-		NAT:    true,
 	}, spec
 }
 
 func shell(spec string) workload.Command {
 	return workload.Command{TTY: false, Env: nil, Dir: "", Args: []string{"sh", "-c", spec}}
+}
+
+func TestOpenEgressUnsupported(t *testing.T) {
+	t.Parallel()
+	state := filepath.Join(t.TempDir(), "run")
+
+	var provider vmprovider.Provider
+
+	var spec workload.WorkloadSpec
+
+	provider.State = state
+	spec.Egress = workload.EgressOpen
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if guest != nil || !errors.Is(err, workload.ErrUnsupported) ||
+		!strings.Contains(err.Error(), "open egress on macOS") {
+		t.Fatalf("expected unsupported open egress, got %v, %v", guest, err)
+	}
+
+	_, err = os.Stat(state)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("launch created state: %v", err)
+	}
 }
 
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
@@ -76,9 +98,27 @@ func TestTrial(t *testing.T) {
 	check(t, guest.Health(ctx))
 	step("health")
 
-	var buf bytes.Buffer
+	// Virtio bus devices are visible even when the guest lacks their drivers.
+	var devices bytes.Buffer
 
 	exit, err := guest.Exec(
+		ctx,
+		shell(`devices=$(cat /sys/bus/virtio/devices/*/device) && printf '%s\n' "$devices" | sort`),
+		nil,
+		&devices,
+		os.Stderr,
+	)
+	check(t, err)
+	t.Logf("guest virtio device types:\n%s", devices.String())
+
+	// Three block devices (base, scratch, workspace), entropy, and socket.
+	if exit.Code != 0 || devices.String() != "0x0002\n0x0002\n0x0002\n0x0004\n0x0013\n" {
+		t.Fatal("expected only block, entropy, and socket devices", exit, devices.String())
+	}
+
+	var buf bytes.Buffer
+
+	exit, err = guest.Exec(
 		ctx,
 		shell("echo ok >/workspace/test && cp /workspace/test /result/test"),
 		nil,

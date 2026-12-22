@@ -45,7 +45,6 @@ for option in $cmdline; do
 	afakt.base=*) base_size=${option#*=} ;;
 	afakt.scratch=*) scratch_size=${option#*=} ;;
 	afakt.work=*) work_size=${option#*=} ;;
-	afakt.egress=*) egress=${option#*=} ;;
 	esac
 done
 set +f
@@ -70,4 +69,4 @@ touch /new/etc/resolv.conf
 ln -sf busybox /new/bin/gzip
 cp /guest /new/sbin/afakt-guest-init
 for dir in proc sys dev; do mount -o move "/$dir" "/new/$dir"; done
-exec switch_root /new /sbin/afakt-guest-init "${egress:-denied}"
+exec switch_root /new /sbin/afakt-guest-init
