@@ -1,0 +1,27 @@
+---
+type: Threat Model
+title: "Boundaries"
+sidebar:
+  label: Overview
+  order: 0
+description: "Where data moves between the trust zones of a local workload, and what protects each place."
+tags: [afakt, security, threat-model, maestro]
+status: draft
+updated: "2026-12-22"
+---
+
+# Boundaries
+
+The guest crosses [TB2](guest-to-supervisor.md) and [TB3](guest-to-terminal.md) into processes that have all the user's rights. Neither process has a sandbox.
+
+| ID | Boundary | From | To | Protected by |
+| --- | --- | --- | --- | --- |
+| [TB1](guest-to-virtual-machine-process.md) | Guest to Apple's virtual machine process | [Z1](../zones/guest.md) | [Z2](../zones/virtual-machine-process.md) | [C1](../../controls/one-machine-per-workload.md), [C2](../../controls/short-device-list.md) |
+| [TB2](guest-to-supervisor.md) | Guest to supervisor | [Z1](../zones/guest.md) | [Z3](../zones/user-account.md) | [C4](../../controls/one-kind-of-guest-request.md), [C5](../../controls/one-connection-per-boot.md), [C6](../../controls/guest-message-limits.md) |
+| [TB3](guest-to-terminal.md) | Guest to `afakt` and the terminal | [Z1](../zones/guest.md) | [Z3](../zones/user-account.md) | [C6](../../controls/guest-message-limits.md) |
+| [TB4](local-process-to-supervisor.md) | Local process to supervisor | [Z3](../zones/user-account.md) | [Z3](../zones/user-account.md) | [C7](../../controls/control-key.md) |
+| [TB5](command-to-registry.md) | `afakt` to the registry | [Z3](../zones/user-account.md) | [Z4](../zones/image-registry.md) | [C10](../../controls/image-digests.md) |
+
+---
+
+*An AI model drafted this threat model with the MAESTRO playbook. A qualified security professional must review it before anyone relies on it to decide production risks.*

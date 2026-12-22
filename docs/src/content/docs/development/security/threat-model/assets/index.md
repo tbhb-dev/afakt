@@ -1,0 +1,28 @@
+---
+type: Threat Model
+title: "Assets"
+sidebar:
+  label: Overview
+  order: 0
+description: "What a local workload handles, where each asset is stored and sent, and when afakt destroys it."
+tags: [afakt, security, threat-model, maestro]
+status: draft
+updated: "2026-12-22"
+---
+
+# Assets
+
+This part follows MAESTRO's asset flow analysis (playbook 06, phase 5).
+
+| ID | Asset | Class | Crosses | Controls |
+| --- | --- | --- | --- | --- |
+| [AF1](user-files-and-credentials.md) | The user's files and credentials | Restricted | None | [C8](../../controls/minimal-supervisor-environment.md) |
+| [AF2](control-key.md) | Control key | Confidential | [TB4](../boundaries/local-process-to-supervisor.md) | [C7](../../controls/control-key.md) |
+| [AF3](workload-disks.md) | Workload disks | Internal | [TB1](../boundaries/guest-to-virtual-machine-process.md) | [C3](../../controls/separate-disks.md) |
+| [AF4](commands-and-output.md) | Commands and output | Internal | [TB2](../boundaries/guest-to-supervisor.md), [TB3](../boundaries/guest-to-terminal.md) | [C6](../../controls/guest-message-limits.md) |
+| [AF5](guest-images.md) | Guest images | Internal | [TB5](../boundaries/command-to-registry.md) | [C10](../../controls/image-digests.md) |
+| [AF6](supervisor-log.md) | Supervisor log | Internal | None | [C7](../../controls/control-key.md) |
+
+---
+
+*An AI model drafted this threat model with the MAESTRO playbook. A qualified security professional must review it before anyone relies on it to decide production risks.*

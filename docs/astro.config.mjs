@@ -38,6 +38,21 @@ const standardsItems = [
     .map(({ item }) => item),
 ]
 
+// The threat model's sets of pages, in reading order. Starlight would label each with its folder name.
+const threatModel = "development/security/threat-model"
+const threatModelItems = [
+  { slug: threatModel },
+  { slug: `${threatModel}/01-business-context` },
+  { slug: `${threatModel}/02-architecture` },
+  { slug: `${threatModel}/04-trust-boundaries` },
+  ...[
+    ["Threat actors", "actors"], ["Trust zones", "zones"], ["Boundaries", "boundaries"], ["Host guarantees", "guarantees"],
+    ["Assumptions", "assumptions"], ["Assets", "assets"], ["Threats", "threats"],
+  ].map(([label, name]) => ({
+    label, collapsed: true, items: [{ autogenerate: { directory: `${threatModel}/${name}`, collapsed: true } }],
+  })),
+]
+
 // Each folder under Components is a sidebar group. Starlight would label it with
 // the folder name, so give it a sentence-case label instead.
 const components = "development/design/components"
@@ -77,7 +92,7 @@ export default {
             collapsed: true,
             items: [
               { label: "Overview", slug: "development/security" },
-              { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: "development/security/threat-model", collapsed: true } }] },
+              { label: "Threat model", collapsed: true, items: threatModelItems },
               { label: "Controls", collapsed: true, items: [{ autogenerate: { directory: "development/security/controls", collapsed: true } }] },
             ],
           },

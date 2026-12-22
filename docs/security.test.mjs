@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Checks what CUE can't see in one page: how the security pages fit together.
+
+import assert from "node:assert/strict"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join, posix } from "node:path"
+import { parse } from "yaml"
+
+const folder = "development/security"
+const prefixes = {
+  "Security Control": "C", "Threat": "R", "Host Guarantee": "G", "Trust Zone": "Z",
+  "Trust Boundary": "TB", "Threat Actor": "TA", "Security Assumption": "A", "Asset": "AF",
+}
+// A page of the first type also links the pages of the second type that name it.
+const listsBack = { R: ["C"], G: ["C"], Z: ["TB"], TA: ["R"] }
+const kindOf = short => short.replace(/\d+$/, "")
+
+export function check(files) {
+  const problems = []
+  const items = new Map()
+  const bodies = new Map()
+  for (const [path, source] of files) {
+    const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source)
+    const data = parse(head)
+    if (path.startsWith(folder + "/")) bodies.set(path, body)
+    if (!Object.hasOwn(prefixes, data.type)) continue
+    if (!path.startsWith(folder + "/")) problems.push(`${path}: only pages in ${folder} have the type ${data.type}`)
+    items.set(path, { short: data["x-afakt-label"], id: data["x-afakt-id"], type: data.type, relations: data["x-afakt-relations"] ?? {} })
+  }
+
+  const ids = new Map()
+  const numbers = {}
+  for (const [path, { short, id }] of items) {
+    if (ids.has(id)) problems.push(`${path}: ${ids.get(id)} has the same x-afakt-id`)
+    ids.set(id, path)
+    ;(numbers[kindOf(short)] ??= []).push(Number(/\d+$/.exec(short)))
+  }
+  for (const [prefix, list] of Object.entries(numbers)) {
+    list.sort((a, b) => a - b).forEach((n, i) => {
+      if (n !== i + 1) problems.push(`${prefix}${n}: number the ${prefix} pages from 1, without gaps or repeats`)
+    })
+  }
+
+  // Pairs of labels, from each page that declares a relation to its target.
+  const own = new Map([...items.values()].map(item => [item.short, new Set()]))
+  const back = new Map([...own.keys()].map(short => [short, new Set()]))
+  for (const [path, { short, relations }] of items) {
+    for (const target of Object.values(relations).flat()) {
+      const item = items.get(posix.join(posix.dirname(path), target))
+      if (!item) { problems.push(`${path}: ${target} isn't a security page`); continue }
+      own.get(short).add(item.short)
+      back.get(item.short).add(short)
+    }
+  }
+
+  for (const [path, body] of bodies) {
+    const linksIn = text => [...text.matchAll(/\[([A-Z]+\d+)\]\(([^)]+)\)/g)].flatMap(([, short, target]) => {
+      const item = items.get(posix.join(posix.dirname(path), target))
+      if (item?.short === short) return [short]
+      problems.push(`${path}: ${short} links to ${target}, which is ${item?.short ?? "another kind of page"}`)
+      return []
+    })
+    const linked = new Set(linksIn(body))
+    const self = items.get(path)?.short
+    const prose = body.replace(/^#.*$/gm, "").replace(/```[\s\S]*?```|`[^`]*`|\[[^\]]*\]\([^)]*\)/g, "")
+    for (const [mention] of prose.matchAll(/\b[A-Z]+\d+\b/g)) {
+      if (own.has(mention) && mention !== self) problems.push(`${path}: link ${mention} to its page`)
+    }
+    if (self) {
+      const wanted = [...own.get(self), ...[...back.get(self)].filter(s => listsBack[kindOf(self)]?.includes(kindOf(s)))]
+      for (const short of wanted) if (!linked.has(short)) problems.push(`${path}: link ${short}, which it's related to`)
+    }
+
+    // An overview has one row for each page in its folder, and each row matches the frontmatter.
+    if (!path.endsWith("/index.md")) continue
+    const here = [...items].filter(([p]) => posix.dirname(p) === posix.dirname(path)).map(([, item]) => item.short)
+    const rows = new Map([...body.matchAll(/^\| \[([A-Z]+\d+)\]\([^)]*\) \|(.*)$/gm)].map(([, short, rest]) => [short, new Set(linksIn(rest))]))
+    for (const short of here) if (!rows.has(short)) problems.push(`${path}: add a row for ${short}`)
+    const shown = new Set([...rows.values()].flatMap(row => [...row].map(kindOf)))
+    for (const [short, row] of rows) {
+      if (!own.has(short)) continue
+      const related = new Set([...own.get(short), ...back.get(short)])
+      for (const other of row) if (!related.has(other)) problems.push(`${path}: the row for ${short} names ${other}, and their pages don't`)
+      for (const other of related) {
+        if (shown.has(kindOf(other)) && !row.has(other)) problems.push(`${path}: the row for ${short} leaves out ${other}`)
+      }
+    }
+  }
+  return problems
+}
+
+const guestTests = "images/vm-base/supervisor-test.sh"
+// The requirements of one control: the code and tests exist, the page shows them, and `x-afakt-tested` follows from them.
+export function checkControl(path, source, read) {
+  const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source)
+  const data = parse(head)
+  const problems = []
+  const missing = file => problems.push(`${path}: ${file} doesn't exist, or docs/BUILD.bazel doesn't give it to this test`)
+  const declared = (file, name) => {
+    const code = read(file)
+    if (code === undefined) return missing(file)
+    const top = new RegExp(`^(?:func (?:\\([^)]*\\) )?|type |var |const |\\t)${name}\\b(?!\\.)`, "m")
+    if (!top.test(code)) problems.push(`${path}: ${file} doesn't declare ${name}`)
+  }
+  for (const { file, names } of data["x-afakt-code"]) {
+    if (read(file) === undefined) missing(file)
+    else for (const name of names ?? []) declared(file, name)
+  }
+
+  const requirements = data["x-afakt-requirements"]
+  // A test with a real guest counts only if CI runs it.
+  const inCI = [...(read(guestTests) ?? "").matchAll(/^run (?:.*\\\n)*.*$/gm)].join(" ").match(/\bTest\w+/g) ?? []
+  for (const { evidence } of requirements) {
+    for (const { test, shows } of evidence) {
+      if (shows === "real-guest" && !inCI.includes(test.split("#")[1])) problems.push(`${path}: ${guestTests} doesn't run ${test.split("#")[1]}`)
+    }
+  }
+  if (new Set(requirements.map(({ id }) => id)).size < requirements.length) problems.push(`${path}: two requirements have the same id`)
+  const rows = requirements.map(({ text, evidence }) => {
+    const tests = evidence.map(({ test }) => test.split("#"))
+    for (const [file, name] of tests) declared(file, name)
+    return `| ${text} | ${tests.map(([, name]) => `\`${name}\``).join(", ") || "None"} |`
+  })
+  for (const row of rows) if (!body.includes(`${row}\n`)) problems.push(`${path}: add the row "${row}"`)
+
+  const met = requirements.filter(({ evidence }) => evidence.length)
+  const real = met.filter(({ evidence }) => evidence.some(({ shows }) => shows === "real-guest"))
+  const tested = !met.length ? "none" : met.length < requirements.length ? "partial" : real.length < met.length ? "automated" : "real-guest"
+  if (data["x-afakt-tested"] !== tested) problems.push(`${path}: x-afakt-tested is ${data["x-afakt-tested"]}, and the evidence says ${tested}`)
+  return problems
+}
+
+const root = "docs/src/content/docs"
+const files = new Map(readdirSync(root, { recursive: true })
+  .filter(name => /\.mdx?$/.test(name))
+  .map(name => [name, readFileSync(join(root, name), "utf8")]))
+assert.deepEqual(check(files), [])
+const readCode = file => existsSync(file) ? readFileSync(file, "utf8") : undefined
+assert.deepEqual([...files].filter(([path]) => path.startsWith(`${folder}/controls/`) && !path.endsWith("/index.md")).flatMap(([path, source]) => checkControl(path, source, readCode)), [])
+
+// Each broken copy of two related pages and their overviews gives its own message.
+const item = (type, short, id, relations, body) => `---\ntype: ${type}\nx-afakt-id: ${id}\nx-afakt-label: ${short}\n${relations}---\n${body}\n`
+const control = `${folder}/controls/limit.md`
+const threat = `${folder}/threat-model/threats/takeover.md`
+const overview = `${folder}/threat-model/threats/index.md`
+const good = new Map([
+  [control, item("Security Control", "C1", "a", "x-afakt-relations:\n  mitigates: [../threat-model/threats/takeover.md]\n", "Mitigates [R1](../threat-model/threats/takeover.md).")],
+  [threat, item("Threat", "R1", "b", "", "See [C1](../../controls/limit.md).")],
+  [overview, "---\ntype: Threat Model\n---\n| [R1](takeover.md) | Takeover | [C1](../../controls/limit.md) |\n"],
+])
+assert.deepEqual(check(good), [])
+const broken = (path, from, to) => {
+  const source = good.get(path)
+  assert.ok(source.includes(from))
+  return check(new Map(good).set(path, source.replace(from, to))).join("\n")
+}
+assert.match(broken(threat, "x-afakt-id: b", "x-afakt-id: a"), /has the same x-afakt-id/)
+assert.match(broken(threat, "label: R1", "label: R2"), /R2: number the R pages from 1/)
+assert.match(broken(control, "mitigates: [../threat-model/threats/takeover.md]", "mitigates: [gone.md]"), /gone\.md isn't a security page/)
+assert.match(broken(threat, "[C1](../../controls/limit.md)", "C1"), /takeover\.md: link C1 to its page/)
+assert.match(broken(threat, "See [C1](../../controls/limit.md).", ""), /takeover\.md: link C1, which it's related to/)
+assert.match(broken(control, "[R1]", "[C1]"), /C1 links to .*, which is R1/)
+assert.match(broken(overview, "[C1](../../controls/limit.md)", "None [R1](takeover.md)"), /the row for R1 names R1/)
+assert.match(broken(overview, "| [R1](takeover.md) | Takeover | [C1](../../controls/limit.md) |", ""), /add a row for R1/)
+assert.match(check(new Map(good).set("other/page.md", good.get(threat).replace("R1", "R2"))).join("\n"), /only pages in development\/security/)
+
+// A control with one tested requirement and one gap.
+const tested = `---
+x-afakt-tested: partial
+x-afakt-code:
+  - {file: a.go, names: [accept, limit]}
+x-afakt-requirements:
+  - {id: closes, text: It closes., evidence: [{test: a_test.go#TestAccept, shows: stand-in}]}
+  - {id: waits, text: It waits., evidence: []}
+---
+| It closes. | \`TestAccept\` |
+| It waits. | None |
+`
+const code = { [guestTests]: "run a \"$b\" TestOther \\\n  TestAccept\n", "a.go": "const (\n\tlimit = 1\n)\n\nfunc accept() {}\n", "a_test.go": "func TestAccept(t *testing.T) {}\n" }
+const control1 = (from = "", to = "", sources = code) => {
+  assert.ok(tested.includes(from))
+  return checkControl("c.md", tested.replace(from, to), file => sources[file]).join("\n")
+}
+assert.equal(control1(), "")
+assert.match(control1("", "", { ...code, "a.go": "func accepted() { accept() }\nconst limit = 1\n" }), /a\.go doesn't declare accept/)
+assert.match(control1("", "", { ...code, "a_test.go": "// TestAccept is gone.\n" }), /a_test\.go doesn't declare TestAccept/)
+assert.equal(control1("shows: stand-in", "shows: real-guest"), "")
+assert.match(control1("shows: stand-in", "shows: real-guest", { ...code, [guestTests]: "# TestAccept\nrun a \"$b\" TestOther\n" }), /doesn't run TestAccept/)
+assert.match(control1("a.go", "b.go"), /b\.go doesn't exist/)
+assert.match(control1("| It waits. | None |", ""), /add the row "\| It waits\. \| None \|"/)
+assert.match(control1("id: waits", "id: closes"), /same id/)
+assert.match(control1("tested: partial", "tested: automated"), /is automated, and the evidence says partial/)
