@@ -73,6 +73,7 @@ check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
 check_change .bazelrc all
+check_change .github/release/sign-image.sh all
 check_change go.mod all
 # A failed or superseded run leaves latest at the pre-change commit.
 case_name="pending publication"
@@ -336,3 +337,54 @@ sign key "$cert" -noattr
 printf stray >signed/docker/extra.ko
 if publish; then exit 1; fi
 grep -q 'Unexpected signed files' notice
+
+# latest moves only after the index and every platform manifest verify.
+cat >bin/cosign <<'STUB'
+#!/usr/bin/env bash
+echo "cosign $*" >>"$CALLS"
+[[ $1 != "${FAIL_STEP:-}" || ${!#} != *"${FAIL_DIGEST:-}" ]]
+STUB
+cat >bin/oras <<'STUB'
+#!/usr/bin/env bash
+echo "oras $*" >>"$CALLS"
+if [[ $1 == manifest ]]; then echo "$MANIFEST"; fi
+STUB
+chmod +x bin/cosign bin/oras
+export CALLS="$dir/calls" MANIFEST FAIL_STEP FAIL_DIGEST
+index=sha256:$(printf '%064d' 1)
+amd64=sha256:$(printf '%064d' 2)
+arm64=sha256:$(printf '%064d' 3)
+repo=ghcr.io/tbhb-dev/afakt-base-alpine
+demanded="--certificate-identity https://github.com/tbhb-dev/afakt/.github/workflows/base-images.yml@refs/heads/main"
+demanded+=" --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+sign_image() {
+  : >"$CALLS"
+  "$root/.github/release/sign-image.sh" "$repo" "$@" >notice 2>&1
+}
+case_name="sign an index and its platforms before latest"
+MANIFEST="{\"manifests\":[{\"digest\":\"$amd64\"},{\"digest\":\"$arm64\"}]}"
+sign_image "$index"
+diff -u - calls <<EXPECTED
+cosign sign --yes --recursive $repo@$index
+oras manifest fetch $repo@$index
+cosign verify $demanded $repo@$index
+cosign verify $demanded $repo@$amd64
+cosign verify $demanded $repo@$arm64
+oras tag $repo@$index latest
+EXPECTED
+case_name="sign a single manifest"
+MANIFEST='{"layers":[]}'
+sign_image "$index"
+verified=$(grep -c '^cosign verify' calls)
+[[ $verified == 1 ]]
+grep -qx "oras tag $repo@$index latest" calls
+MANIFEST="{\"manifests\":[{\"digest\":\"$amd64\"}]}"
+for failure in "sign $index" "verify $index" "verify $amd64"; do
+  case_name="keep latest after failed $failure"
+  read -r FAIL_STEP FAIL_DIGEST <<<"$failure"
+  if sign_image "$index"; then exit 1; fi
+  if grep -q '^oras tag' calls; then exit 1; fi
+done
+case_name="refuse to sign a tag"
+if sign_image latest; then exit 1; fi
+[[ ! -s calls ]]

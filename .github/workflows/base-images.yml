@@ -11,11 +11,13 @@ permissions: {}
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+      id-token: write  # keyless image signatures
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +44,15 @@ jobs:
       - if: steps.select.outputs.image
         env:
           EMBED_LABEL: ${{ steps.select.outputs.version }}
-        run: bazel build --stamp --embed_label="$EMBED_LABEL" "//images/$IMAGE:push"
+        run: >-
+          bazel build --stamp --embed_label="$EMBED_LABEL" "//images/$IMAGE:push"
+          "//images/$IMAGE:index.digest"
+      - if: steps.select.outputs.image
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - if: steps.select.outputs.image
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
+        with:
+          version: 1.5.0
       - if: steps.select.outputs.image
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,7 +60,10 @@ jobs:
           VERSION: ${{ steps.select.outputs.image }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          bazel run --stamp --embed_label="$EMBED_LABEL" "//images/$IMAGE:push" -- --tag "$VERSION" --tag latest
+          bazel run --stamp --embed_label="$EMBED_LABEL" "//images/$IMAGE:push" -- --tag "$VERSION"
+          # The digest of the built index, which the push uploaded by digest.
+          digest=$(<".bazel-bin/images/$IMAGE/index.json.sha256")
+          .github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest"
           python3 .github/release/prune_bases.py "$IMAGE"
 
   # vm-base's kernel embeds images/kernel/production.pem and refuses unsigned
@@ -155,12 +168,13 @@ jobs:
   vm-base-publish:
     name: Publish vm-base-${{ matrix.arch }}
     needs: [vm-base-build, vm-base-sign]
-    if: ${{ !cancelled() && needs.vm-base-sign.result == 'success' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.vm-base-sign.result == 'success' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+      id-token: write  # keyless image signatures
     strategy:
       fail-fast: false
       matrix:
@@ -199,6 +213,8 @@ jobs:
         uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
         with:
           version: 1.5.0
+      - if: steps.staged.outputs.version
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - id: verify
         if: steps.staged.outputs.version
         run: |
@@ -212,9 +228,10 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           arch=${IMAGE##*-}
-          (
+          digest=$(
             cd "$RUNNER_TEMP/vm-base/signed"
-            oras push "ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION,latest" \
+            oras push --format 'go-template={{.digest}}' "ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \
               "$arch.tar:application/vnd.afakt.vm.v1.tar"
           )
+          .github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest"
           python3 .github/release/prune_bases.py "$IMAGE"
