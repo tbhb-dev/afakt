@@ -109,9 +109,11 @@ confcutdir
 confdir
 conftest
 Consolas
+containerregistry
 coredns
 corefile
 covmap
+cpio
 cpus
 cpython
 cquery
@@ -156,6 +158,7 @@ driftfile
 drwx
 DRYRUN
 dseditgroup
+dsse
 DTCG
 dugite
 dumpable
@@ -473,6 +476,7 @@ oneshot
 onexc
 opam
 opuser
+oras
 Ottosson
 overlayfs
 ovmf
@@ -633,6 +637,7 @@ sigalrm
 SIGCONT
 signingkey
 signum
+sigstore
 SIGTTOU
 sitecustomize
 skuid

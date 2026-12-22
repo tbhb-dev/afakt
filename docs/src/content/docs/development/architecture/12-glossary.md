@@ -24,7 +24,7 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | Term | Meaning |
 | --- | --- |
 | `afakt` | The one client, server, and worker binary. It embeds the guest and container init binaries. |
-| `afakt server` | The control plane process. It serves the API and the web UI. It ends the supervisor and worker links. It runs the LLM gateway, the Model Context Protocol (MCP) gateway, the session owners, and Cedar admission. It runs a worker in process unless started with `--no-worker`. |
+| `afakt server` | The control plane process. It serves the API and the web UI. It ends the supervisor and worker links. It runs the LLM gateway, the Model Context Protocol (MCP) gateway, the session owners, and Cedar admission. It runs a worker in process, which enrolls like any remote worker, unless started with `--no-worker`. |
 | `afakt worker` | The process on an enrolled machine that runs agent launcher activities and keeps the local Open Container Initiative (OCI) artifact cache. It also prepares workspaces and starts and adopts workload supervisors. |
 | `afakt-workload` | The workload supervisor, with one process per workload on the worker's host. It keeps running when the worker restarts. It controls the workload's VM and maintains the supervisor link. It applies the egress floor and the mediator to each connection before dialing it. The hop and the doors run in its confined child, `afakt-workload-proxy`. |
 | `afakt-workload-proxy` | The confined child of `afakt-workload`. It reads everything the guest sends, including the hop, exec streams, and model calls, and has no rights of its own. |
@@ -112,7 +112,7 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | door | The handler in `afakt-workload-proxy` for a reserved internal name, such as `llm.afakt.internal` or `mcp.afakt.internal`. It ends the harness's TLS and passes each request to `afakt-workload`, which sends it to the server on the supervisor link. |
 | door CA | Each workload's own certificate authority for its doors. `afakt-workload-proxy` keeps its key in memory and never sends it anywhere. |
 | LLM gateway | The server component that passes harness model traffic to providers. It holds the real credential, forwards requests and bodies unchanged apart from credential fields, and never starts provider traffic of its own. |
-| inference server | Direction, with its design open: an afakt component that runs models on GPU compute. Only the server calls it, over gRPC, and the server's model APIs hide whether this pool or a remote provider answers. |
+| inference server | Direction, with its design open: an afakt component that runs models on GPU compute. Only the server calls it, over gRPC, and the server's model APIs hide whether an inference server or a remote provider answers. |
 | MCP gateway | afakt's single MCP endpoint for each launch's harness. It stores every upstream credential and decides and records each tool call. It keeps calls that need approval pending. |
 | tool table | The MCP gateway's map, for one launch, from each tool name it shows the harness to the upstream server and tool. It's fixed at the launch's first MCP request and can narrow but never widen. |
 | tool approval | Permission for one tool call on the MCP gateway that's still pending, from a profile rule or from the holder of the session's writer lease. |
