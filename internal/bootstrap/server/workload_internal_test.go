@@ -31,61 +31,15 @@ func resource() workload.Resource {
 	}
 }
 
-func TestWorkloadCreate(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
-	defer cancel()
-
-	store, err := sqlite.Open(ctx, ":memory:")
-	requireOK(t, err)
-
-	defer func() { _ = store.Close() }()
-
-	var addresses config.Addresses
-
-	srv, err := startTemporal(ctx, addresses)
-	requireOK(t, err)
-
-	defer srv.stop()
-
-	vms := vmprovidertest.NewFake(0)
-	stop, err := registerAgents(srv.conn, &activities.Agents{
-		Workloads: &activities.Workloads{Store: store, VMProvider: vms, Leases: nil},
-		Commands:  nil,
-	})
-	requireOK(t, err)
-
-	defer stop()
-
-	request := resource()
-	api := AgentClient{Temporal: srv.conn}
-	requireOK(t, api.Create(ctx, request))
-
-	workflowID := "workload/" + request.Workload.ID
-	requireOK(t, srv.conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil))
-
-	got, err := store.ReadWorkload(ctx, request.Workload.ID)
-	requireOK(t, err)
-
-	if got.Workload.State != workload.Idle || got.Workload.Generation != 1 {
-		t.Fatal(got)
-	}
-
-	var started *serviceerror.WorkflowExecutionAlreadyStarted
-	if err = api.Create(ctx, request); !errors.As(err, &started) {
-		t.Fatal("duplicate create: ", err)
-	}
-}
-
 // faults injects failures around the fake, and keeps the last guest launched.
 type faults struct {
 	*vmprovidertest.VMProvider
 
-	launch, health, discard error
-	launches                int
-	guest                   port.Guest
-	booting                 chan struct{} // Non-nil holds Launch until it is cancelled.
+	dead            bool // The launched guest fails its health check.
+	launch, discard error
+	launches        int
+	guest           port.Guest
+	booting         chan struct{} // Non-nil holds Launch until it is cancelled.
 }
 
 //nolint:ireturn // Implements the provider port.
@@ -98,36 +52,29 @@ func (f *faults) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.G
 	if f.booting != nil {
 		close(f.booting)
 		<-ctx.Done()
-
-		return nil, errors.Join(ctx.Err())
 	}
 
-	if f.launch != nil || err != nil {
-		return nil, errors.Join(f.launch, err)
+	err = errors.Join(err, f.launch, ctx.Err())
+	if err != nil {
+		return nil, err
 	}
 
-	return probe{Guest: guest, err: f.health}, nil
+	if f.dead {
+		return bootProbe{guest}, nil
+	}
+
+	return guest, nil
 }
 
 func (f *faults) Discard(ctx context.Context, spec workload.WorkloadSpec) error {
-	if f.discard != nil {
-		return f.discard
-	}
-
-	return errors.Join(f.VMProvider.Discard(ctx, spec))
+	return errors.Join(f.discard, f.VMProvider.Discard(ctx, spec))
 }
 
-type probe struct {
-	port.Guest
+type bootProbe struct{ port.Guest }
 
-	err error
-}
+func (bootProbe) Health(context.Context) error { return workload.ErrStopped }
 
-func (p probe) Health(ctx context.Context) error {
-	return errors.Join(p.err, p.Guest.Health(ctx))
-}
-
-func TestWorkloadBootFailure(t *testing.T) {
+func TestWorkloadCreate(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
@@ -148,11 +95,13 @@ func TestWorkloadBootFailure(t *testing.T) {
 	for name, test := range map[string]struct {
 		provider *faults
 		launches int
+		want     workload.State
 	}{
-		"health":      {&faults{health: workload.ErrStopped}, 1},
-		"launch":      {&faults{launch: context.DeadlineExceeded}, 3},
-		"unsupported": {&faults{launch: workload.ErrUnsupported}, 1},
-		"cancel":      {&faults{booting: make(chan struct{})}, 1},
+		"boot":        {&faults{}, 1, workload.Idle},
+		"health":      {&faults{dead: true}, 1, workload.Lost},
+		"launch":      {&faults{launch: context.DeadlineExceeded}, 3, workload.Lost},
+		"unsupported": {&faults{launch: workload.ErrUnsupported}, 1, workload.Lost},
+		"cancel":      {&faults{booting: make(chan struct{})}, 1, workload.Lost},
 	} {
 		provider := test.provider
 		provider.VMProvider = vmprovidertest.NewFake(0)
@@ -163,7 +112,8 @@ func TestWorkloadBootFailure(t *testing.T) {
 		requireOK(t, err)
 
 		request := resource()
-		requireOK(t, (AgentClient{Temporal: srv.conn}).Create(ctx, request))
+		api := AgentClient{Temporal: srv.conn}
+		requireOK(t, api.Create(ctx, request))
 
 		workflowID := "workload/" + request.Workload.ID
 		if provider.booting != nil {
@@ -171,8 +121,11 @@ func TestWorkloadBootFailure(t *testing.T) {
 			requireOK(t, srv.conn.CancelWorkflow(ctx, workflowID, ""))
 		}
 
-		if srv.conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil) == nil {
-			t.Fatal(name, "boot succeeded")
+		result := srv.conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil)
+
+		var started *serviceerror.WorkflowExecutionAlreadyStarted
+		if err = api.Create(ctx, request); !errors.As(err, &started) {
+			t.Fatal(name, "duplicate create: ", err)
 		}
 
 		stop()
@@ -181,8 +134,11 @@ func TestWorkloadBootFailure(t *testing.T) {
 		requireOK(t, err)
 
 		gone := errors.Is(provider.guest.Health(ctx), workload.ErrStopped)
-		if got.Workload.State != workload.Lost || !gone || provider.launches != test.launches {
-			t.Fatal(name, got, gone, provider.launches)
+		lost := test.want == workload.Lost
+
+		if got.Workload.State != test.want || gone != lost || (result != nil) != lost ||
+			provider.launches != test.launches {
+			t.Fatal(name, got, gone, result, provider.launches)
 		}
 	}
 }

@@ -27,12 +27,8 @@ type ResourceWorkloads struct {
 
 // CreateWorkload provisions or adopts a supervisor on this worker.
 func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.Resource) error {
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := heartbeating(ctx)
 	defer cancel()
-
-	if activity.IsActivity(ctx) {
-		go createHeartbeat(ctx)
-	}
 
 	record, err := a.ensure(context.WithoutCancel(ctx), request)
 	if err != nil {
@@ -64,12 +60,8 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 // when no guest can be running: none was ever launched, or the provider confirmed
 // its destruction. Until then the row stays Releasing and the workflow retries.
 func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload.Resource) error {
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := heartbeating(ctx)
 	defer cancel()
-
-	if activity.IsActivity(ctx) {
-		go createHeartbeat(ctx)
-	}
 
 	record, err := a.ensure(ctx, request)
 	if err != nil {
@@ -108,9 +100,7 @@ func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload
 
 // claim advances the lease generation, so an earlier attempt can't write the row.
 func (a ResourceWorkloads) claim(
-	ctx context.Context,
-	item workload.Workload,
-	next workload.State,
+	ctx context.Context, item workload.Workload, next workload.State,
 ) (workload.Workload, error) {
 	previous, from := item.Owner(), item.State
 	item.State, item.Generation = next, item.Generation+1
@@ -184,15 +174,23 @@ func final(cause error) error {
 	return temporal.NewNonRetryableApplicationError("workload boot failed", "boot-failed", cause)
 }
 
-func createHeartbeat(ctx context.Context) {
+// heartbeating reports progress, so that a cancel reaches a running activity.
+func heartbeating(ctx context.Context) (context.Context, context.CancelFunc) {
 	const interval = 5 * time.Second
 
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(interval):
-			activity.RecordHeartbeat(ctx)
-		}
+	ctx, cancel := context.WithCancel(ctx)
+	if activity.IsActivity(ctx) {
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(interval):
+					activity.RecordHeartbeat(ctx)
+				}
+			}
+		}()
 	}
+
+	return ctx, cancel
 }

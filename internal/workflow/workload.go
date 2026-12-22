@@ -17,20 +17,16 @@ import (
 // failed or cancelled boot ends Lost. If the guest's destruction can't be
 // confirmed, the row stays Releasing and this workflow retries until it is.
 func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
-	const attempts = 3
+	const attempts, heartbeat, attempt, total = 3, 30 * time.Second, 3 * time.Minute, 10 * time.Minute
 
-	const attemptTimeout, bootTimeout = 3 * time.Minute, 10 * time.Minute
-
-	const heartbeatTimeout = 30 * time.Second
-
-	ctx = workflow.WithStartToCloseTimeout(ctx, attemptTimeout)
-	ctx = workflow.WithHeartbeatTimeout(ctx, heartbeatTimeout)
+	ctx = workflow.WithStartToCloseTimeout(ctx, attempt)
+	ctx = workflow.WithHeartbeatTimeout(ctx, heartbeat)
 	ctx = workflow.WithWaitForCancellation(ctx, true)
 
 	var policy temporal.RetryPolicy
 
 	policy.MaximumAttempts = attempts
-	boot := workflow.WithScheduleToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), bootTimeout)
+	boot := workflow.WithScheduleToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), total)
 
 	err := workflow.ExecuteActivity(boot, "CreateWorkload", resource).Get(boot, nil)
 	if err == nil {
