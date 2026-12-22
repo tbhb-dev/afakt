@@ -14,15 +14,15 @@ func TestWorkloadTransition(t *testing.T) {
 	t.Parallel()
 
 	states := []State{
-		Created, WorkloadProvisioning, Idle, Busy, Exited, Releasing, Released, Lost,
+		WorkloadProvisioning, Created, Idle, Busy, Exited, Releasing, Released, Lost,
 		"requested", "running", "checkpointing", "terminated", "", "unknown",
 	}
 	allowed := map[State][]State{
-		Created:              {WorkloadProvisioning, Releasing, Lost},
-		WorkloadProvisioning: {Idle, Releasing, Lost},
+		WorkloadProvisioning: {Created, Idle, Busy, Releasing, Lost},
+		Created:              {Idle, Releasing, Lost},
 		Idle:                 {Busy, Exited, Releasing, Lost},
 		Busy:                 {Idle, Exited, Releasing, Lost},
-		Exited:               {Releasing, Lost},
+		Exited:               {Idle, Releasing, Lost},
 		Releasing:            {Released, Lost},
 		Released:             {},
 		Lost:                 {},
@@ -81,8 +81,8 @@ func TestNewWorkload(t *testing.T) {
 
 	spec.ImageRef = "image"
 
-	got := NewWorkload("wl", "workspace", spec, 2)
-	want := Workload{ID: "wl", WorkspaceID: "workspace", Spec: spec, State: Created, Generation: 2}
+	got := NewWorkload("workload", "workspace", spec, 2)
+	want := Workload{ID: "workload", WorkspaceID: "workspace", Spec: spec, State: WorkloadProvisioning, Generation: 2}
 
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("new workload: got %+v, want %+v", got, want)
@@ -94,11 +94,11 @@ func TestWorkloadGeneration(t *testing.T) {
 
 	var spec WorkloadSpec
 
-	original := NewWorkload("wl", "workspace", spec, 2)
-	current, err := original.Transition(WorkloadProvisioning, 3)
+	original := NewWorkload("workload", "workspace", spec, 2)
+	current, err := original.Transition(Created, 3)
 
 	want := original
-	want.State = WorkloadProvisioning
+	want.State = Created
 	want.Generation = 3
 
 	if err != nil || !reflect.DeepEqual(current, want) {

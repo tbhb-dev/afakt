@@ -90,6 +90,7 @@ func Workloads(t *testing.T, store, writer WorkloadStore, database *sql.DB, post
 
 	checkFence(t, store, writer, resource)
 	must(t, store.InsertWorkload(t.Context(), replacement))
+	checkClaims(t, store, writer, replacement)
 }
 
 func checkFence(t *testing.T, store, writer WorkloadStore, resource workload.Resource) {
@@ -107,7 +108,9 @@ func checkFence(t *testing.T, store, writer WorkloadStore, resource workload.Res
 		go func() {
 			<-start
 
-			results <- competitor.UpdateWorkloadState(ctx, owner, workload.Created, workload.Created, owner.Generation+1)
+			results <- competitor.UpdateWorkloadState(
+				ctx, owner, workload.WorkloadProvisioning, workload.WorkloadProvisioning, owner.Generation+1,
+			)
 		}()
 	}
 
@@ -127,10 +130,54 @@ func checkFence(t *testing.T, store, writer WorkloadStore, resource workload.Res
 	checkResource(t, store, resource)
 
 	owner = resource.Workload.Owner()
+	must(t, store.UpdateWorkloadState(ctx, owner, workload.WorkloadProvisioning, workload.Busy, owner.Generation))
+	resource.Workload.State = workload.Busy
+	resource.Revision++
+	checkResource(t, store, resource)
+
 	must(
 		t,
-		store.UpdateWorkloadState(ctx, owner, workload.Created, workload.Lost, owner.Generation),
+		store.UpdateWorkloadState(ctx, owner, workload.Busy, workload.Lost, owner.Generation),
 	)
+}
+
+// checkClaims verifies that claiming requires an idle row and the current generation.
+func checkClaims(t *testing.T, store, writer WorkloadStore, resource workload.Resource) {
+	t.Helper()
+
+	ctx := t.Context()
+	owner := resource.Workload.Owner()
+	must(t, store.UpdateWorkloadState(ctx, owner, workload.WorkloadProvisioning, workload.Created, owner.Generation))
+	resource.Workload.State = workload.Created
+	resource.Revision++
+
+	err := writer.UpdateWorkloadState(ctx, owner, workload.Idle, workload.Busy, owner.Generation)
+	if !errors.Is(err, workload.ErrStaleGeneration) {
+		t.Fatalf("claim before startup: %v", err)
+	}
+	checkResource(t, store, resource)
+
+	must(t, store.UpdateWorkloadState(ctx, owner, workload.Created, workload.Idle, owner.Generation+1))
+	resource.Workload.State = workload.Idle
+	resource.Workload.Generation++
+	resource.Revision++
+
+	err = writer.UpdateWorkloadState(ctx, owner, workload.Idle, workload.Busy, owner.Generation+1)
+	if !errors.Is(err, workload.ErrStaleGeneration) {
+		t.Fatalf("claim with stale lease: %v", err)
+	}
+	checkResource(t, store, resource)
+
+	owner = resource.Workload.Owner()
+	must(t, store.UpdateWorkloadState(ctx, owner, workload.Idle, workload.Busy, owner.Generation))
+	resource.Workload.State = workload.Busy
+	resource.Revision++
+
+	err = writer.UpdateWorkloadState(ctx, owner, workload.Idle, workload.Busy, owner.Generation)
+	if !errors.Is(err, workload.ErrStaleGeneration) {
+		t.Fatalf("second claim: %v", err)
+	}
+	checkResource(t, store, resource)
 }
 
 func checkResource(t *testing.T, store WorkloadStore, want workload.Resource) {

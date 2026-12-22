@@ -21,10 +21,10 @@ type Resource struct {
 	Revision        int64
 }
 
-// NewWorkload constructs a workload in its initial created state.
+// NewWorkload constructs a workload in its initial provisioning state.
 func NewWorkload(id, workspaceID string, spec WorkloadSpec, generation uint64) Workload {
 	return Workload{
-		ID: id, WorkspaceID: workspaceID, Spec: spec, State: Created, Generation: generation,
+		ID: id, WorkspaceID: workspaceID, Spec: spec, State: WorkloadProvisioning, Generation: generation,
 	}
 }
 

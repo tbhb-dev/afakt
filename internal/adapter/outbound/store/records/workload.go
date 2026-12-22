@@ -16,7 +16,7 @@ import (
 // InsertWorkload creates a resource with revision one. The domain supplies the ID.
 func (s Store) InsertWorkload(ctx context.Context, record workload.Resource) error {
 	resource := record.Workload
-	key, keyErr := s.databaseID("wl", resource.ID)
+	key, keyErr := s.databaseID("workload", resource.ID)
 	project, projectErr := s.databaseID("project", record.ProjectID)
 	spec, specErr := json.Marshal(resource.Spec) //nolint:musttag // Preserve the spec field names.
 
@@ -52,7 +52,7 @@ func (s Store) ReadWorkload(ctx context.Context, identifier string) (workload.Re
 		project, storedID, spec string
 	)
 
-	key, err := s.databaseID("wl", identifier)
+	key, err := s.databaseID("workload", identifier)
 	if err != nil {
 		return record, err
 	}
@@ -71,7 +71,7 @@ func (s Store) ReadWorkload(ctx context.Context, identifier string) (workload.Re
 
 	//nolint:musttag // Preserve the spec field names.
 	specErr := json.Unmarshal([]byte(spec), &resource.Spec)
-	resource.ID, err = s.publicID("wl", storedID)
+	resource.ID, err = s.publicID("workload", storedID)
 
 	var projectErr, workspaceErr error
 
@@ -86,6 +86,8 @@ func (s Store) ReadWorkload(ctx context.Context, identifier string) (workload.Re
 
 // UpdateWorkloadState applies a transition under the expected owner and state.
 // Adoption advances the generation without changing the state.
+// Transition validation permits entering Busy only from Idle or WorkloadProvisioning.
+// The state predicate atomically matches that validated source when claiming.
 func (s Store) UpdateWorkloadState(
 	ctx context.Context, owner workload.Owner, from, next workload.State, generation uint64,
 ) error {
@@ -100,7 +102,7 @@ func (s Store) UpdateWorkloadState(
 		}
 	}
 
-	key, err := s.databaseID("wl", owner.WorkloadID)
+	key, err := s.databaseID("workload", owner.WorkloadID)
 	if err != nil {
 		return err
 	}

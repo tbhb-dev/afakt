@@ -235,7 +235,7 @@ func (s Store) SaveLaunch(
 func (s Store) Workload(ctx context.Context, id string) (execution.Workload, error) {
 	var value execution.Workload
 
-	_, err := s.read(ctx, id, "wl", &value)
+	_, err := s.read(ctx, id, "workload", &value)
 
 	return value, err
 }
@@ -247,7 +247,7 @@ func (s Store) SaveWorkload(
 ) (execution.Workload, error) {
 	value.Type = execution.Agent
 
-	err := save(ctx, s, "wl", &value.ID, &value.Project, &value, checkWorkload)
+	err := save(ctx, s, "workload", &value.ID, &value.Project, &value, checkWorkload)
 
 	return value, err
 }
@@ -342,7 +342,7 @@ func (s Store) WithOwnership(ctx context.Context, change func(port.Ownership) er
 
 	snapshot.Launches, err = inventory[execution.AgentLaunch](ctx, transaction, "al")
 	if err == nil {
-		snapshot.Workloads, err = inventory[execution.Workload](ctx, transaction, "wl")
+		snapshot.Workloads, err = inventory[execution.Workload](ctx, transaction, "workload")
 	}
 
 	if err == nil {
