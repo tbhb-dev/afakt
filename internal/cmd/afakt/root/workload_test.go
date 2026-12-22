@@ -23,8 +23,9 @@ const (
 )
 
 type localWorkloads struct {
-	id   string
-	args []string
+	id    string
+	args  []string
+	input bool
 }
 
 func (local *localWorkloads) Create(context.Context) (string, error) {
@@ -34,9 +35,9 @@ func (local *localWorkloads) Create(context.Context) (string, error) {
 }
 
 func (local *localWorkloads) Exec(
-	_ context.Context, id string, args []string, stdout, stderr io.Writer,
+	_ context.Context, id string, args []string, stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
-	local.id, local.args = id, args
+	local.id, local.args, local.input = id, args, stdin != nil
 
 	_, _ = fmt.Fprintln(stdout, "output")
 	_, _ = fmt.Fprintln(stderr, "diagnostic")
@@ -65,6 +66,7 @@ type localWorkloadCase struct {
 	args, command          []string
 	id, output, diagnostic string
 	code                   int
+	input                  bool
 }
 
 func TestLocalWorkloads(t *testing.T) {
@@ -94,6 +96,15 @@ func TestLocalWorkloads(t *testing.T) {
 			code:       7,
 			output:     "output\n",
 			diagnostic: "diagnostic\n",
+		},
+		{
+			args:       []string{"exec", "-i", localFlag, exampleID, "--", "cat"},
+			command:    []string{"cat"},
+			id:         exampleID,
+			code:       7,
+			output:     "output\n",
+			diagnostic: "diagnostic\n",
+			input:      true,
 		},
 		{
 			args:       []string{"delete", localFlag, exampleID},
@@ -130,8 +141,8 @@ func (test localWorkloadCase) check(t *testing.T) {
 		t.Fatalf("status %d, ID %q", code, local.id)
 	}
 
-	if !slices.Equal(local.args, test.command) {
-		t.Fatalf("args %v", local.args)
+	if !slices.Equal(local.args, test.command) || local.input != test.input {
+		t.Fatalf("args %v, input %t", local.args, local.input)
 	}
 
 	if stdout.String() != test.output || stderr.String() != test.diagnostic {
