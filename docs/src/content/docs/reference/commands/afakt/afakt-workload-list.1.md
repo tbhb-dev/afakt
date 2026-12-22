@@ -40,7 +40,10 @@ The table has these columns:
 : The ID that `afakt workload create` printed.
 
 `STATE`
-: `running`, which includes a workload that's still booting, or `lost`. A workload is lost when the program that runs its virtual machine is gone. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+: `running`, `exited`, or `lost`. `running` includes a workload that's still booting. A workload is `exited` when its main process, the command that you gave [`create`](afakt-workload-create.1.md), has ended. It's `lost` when the program that runs its virtual machine is gone, even if its command had ended before. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+
+`EXIT`
+: The exit status of an `exited` workload's main process. Other workloads show `-`.
 
 `IMAGE`
 : The name of the container image, without its digest. In a narrow terminal, a long name is cut short.
@@ -74,7 +77,7 @@ A workload folder that can't be read, or that doesn't say which workload it belo
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. A failure to list the workloads is also reported as JSON, on standard error.
+One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. An `exited` workload also has `exit_code`, the exit status of its main process as a number. A failure to list the workloads is also reported as JSON, on standard error.
 
 ## Exit status
 

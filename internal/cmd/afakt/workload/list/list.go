@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -45,8 +46,9 @@ type Runner func(context.Context, factory.LocalWorkloads, Options) error
 func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "list", "List workloads"
-	cmd.Long = "List the local workloads, newest first. A lost workload is one whose supervisor " +
-		"is gone: its disks remain until you delete it.\n\n" +
+	cmd.Long = "List the local workloads, newest first. An exited workload is one whose main " +
+		"process has ended. A lost workload is one whose supervisor is gone. The disks of both " +
+		"remain until you delete them.\n\n" +
 		"Exit status: 0 on success or help, 1 on failure."
 	cmd.Example = "  afakt workload list --local\n  afakt workload list --local -q"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
@@ -129,14 +131,19 @@ func writeIDs(out io.Writer, found []workload.Local) error {
 }
 
 func writeTable(opts Options, found []workload.Local) error {
-	const gap, image, least, mark = 2, 2, 8, "..."
+	const gap, image, least, mark = 2, 3, 8, "..."
 
 	rows := make([][]string, 1, 1+len(found))
-	rows[0] = []string{"ID", "STATE", "IMAGE", "AGE"}
+	rows[0] = []string{"ID", "STATE", "EXIT", "IMAGE", "AGE"}
 
 	for _, item := range found {
+		status := "-"
+		if item.ExitCode != nil {
+			status = strconv.Itoa(*item.ExitCode)
+		}
+
 		rows = append(rows, []string{
-			cmdutil.Escape(item.ID), string(item.State), cmdutil.Escape(item.Image),
+			cmdutil.Escape(item.ID), string(item.State), status, cmdutil.Escape(item.Image),
 			cmdutil.Age(time.Since(item.CreatedAt)),
 		})
 	}

@@ -93,9 +93,18 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 		return item, errors.Join(err)
 	}
 
-	item.State = workload.LocalRunning
-	if lost {
-		item.State = workload.LocalLost
+	// Lost wins, even when the main process had ended before.
+	item.State = workload.LocalLost
+	if !lost {
+		status, ended, err := p.Exited(item.ID)
+		if err != nil {
+			return item, err
+		}
+
+		item.State = workload.LocalRunning
+		if ended {
+			item.State, item.ExitCode = workload.LocalExited, &status
+		}
 	}
 
 	item.Image, _, _ = strings.Cut(record.Spec.ImageRef, "@")

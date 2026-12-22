@@ -82,8 +82,8 @@ stderr '^error: usage: --local is required'
 [darwin] cp hostile $WORK/assets/local/d9aa292fb86b1b3fbd3650b0/spec
 
 [darwin] afakt workload list --local
-[darwin] stdout '^ID +STATE +IMAGE +AGE$'
-[darwin] stdout '^id\\nnext +lost +a\\x1b\]0;x\\u202e\\u009bb +\d+s$'
+[darwin] stdout '^ID +STATE +EXIT +IMAGE +AGE$'
+[darwin] stdout '^id\\nnext +lost +- +a\\x1b\]0;x\\u202e\\u009bb +\d+s$'
 [darwin] ! stderr .
 
 [darwin] afakt workload list --local -q
@@ -102,6 +102,16 @@ stderr '^error: usage: --limit must be at least 1'
 
 [darwin] mkdir $WORK/assets/local/16367aacb67a4a017c8da8ab
 [darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
+# Its command ended before it lost its supervisor, so it's lost.
+[darwin] exec printf 7
+[darwin] cp stdout $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
+
+[darwin] afakt workload list --local
+[darwin] stdout '^second +lost +- +alpine +\d+s$'
+
+[darwin] afakt workload list --local --json
+[darwin] stdout '"id":"second","state":"lost","image":"alpine","created_at":"'
+[darwin] ! stdout 'exit_code'
 
 [darwin] afakt workload list --local -q --limit 1
 [darwin] stderr '^Showing 1 of 2 workloads. Use --limit 2 to show all.$'
