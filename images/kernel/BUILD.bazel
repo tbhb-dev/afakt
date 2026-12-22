@@ -64,22 +64,28 @@ sh_test(
     ],
 )
 
-guest_kernel("firecracker-amd64")
+guest_kernel("virtio-amd64")
 
 sh_test(
-    name = "firecracker-amd64_size_test",
+    name = "virtio-amd64_size_test",
     srcs = ["size_test.sh"],
-    args = ["$(location firecracker-amd64/kernel)"],
-    data = ["firecracker-amd64/kernel"],
+    args = ["$(location virtio-amd64/kernel)"],
+    data = ["virtio-amd64/kernel"],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
 sh_test(
-    name = "firecracker-amd64_boot_test",
-    srcs = ["firecracker_boot_test.sh"],
-    args = ["$(location firecracker-amd64/kernel)"],
-    data = ["firecracker-amd64/kernel"],
+    name = "virtio-amd64_boot_test",
+    srcs = ["boot_test.sh"],
+    args = [
+        "$(location virtio-amd64/kernel)",
+        "$(rootpath //internal/adapter/outbound/vmprovider/testdata/guestprobe)",
+    ],
+    data = [
+        "virtio-amd64/kernel",
+        "//internal/adapter/outbound/vmprovider/testdata/guestprobe",
+    ],
     tags = [
         "local",
         "manual",

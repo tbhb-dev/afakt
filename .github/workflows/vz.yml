@@ -55,7 +55,7 @@ jobs:
           PATH=$(go env GOPATH)/bin:$PATH
           # The guest kernel loads only signed modules. Trust a throwaway key.
           .github/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
-          .github/release/build-vm-base.sh arm64
+          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
@@ -98,11 +98,22 @@ jobs:
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
-          bazelisk build //images/vm-base:vm-base
-          root=$(bazelisk info execution_root)
-          worker=$(bazelisk cquery --output=files //images/vm-base:vm-base)
-          bash images/vm-base/boot.sh "$root/$worker" images/vm-base/vz.plist \
+          worker=$(bash images/vm-base/built.sh //images/vm-base:vm-base)
+          bash images/vm-base/boot.sh "$worker" images/vm-base/vz.plist \
             "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift | tee "$RUNNER_TEMP/boot.log"
+      - name: Run the workload supervisor tests
+        # A failed boot step must not hide what these tests find.
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        env:
+          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
+        run: |
+          outputs=$(bash images/vm-base/built.sh --jobs=2 \
+            //cmd/afakt-workload:signed //internal/bootstrap/worker:worker_test \
+            //internal/bootstrap/localworkload:localworkload_test)
+          { read -r supervisor && read -r tests && read -r local_tests; } <<<"$outputs"
+          bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
+            "$local_tests"
       - name: Record the boot time
         if: always()
         run: |
@@ -114,6 +125,6 @@ jobs:
             echo '| Boot | Socket (s) | Health |'
             echo '| --- | --- | --- |'
             awk '$1 == "Socket" && $2 != "" {s[++i] = $2} $1 == "Health" && $2 != "" {h[++j] = $2}
-              END {for (n = 1; n <= i; n++) printf "| %s | %s | %s |\n", n == 1 ? "user" : "root", s[n], h[n]}' \
+              END {for (n = 1; n <= i; n++) printf "| %s | %s | %s |\n", (n == 1 ? "user" : "root"), s[n], h[n]}' \
               "$RUNNER_TEMP/boot.log"
           } >> "$GITHUB_STEP_SUMMARY"

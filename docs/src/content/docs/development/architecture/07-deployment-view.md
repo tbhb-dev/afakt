@@ -2,12 +2,9 @@
 description: Where afakt's processes run in embedded and hosted mode, on each host OS, and how they receive releases.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T17:00:41Z"
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-22T05:04:25Z"
 status: draft
 updated: "2026-12-22"
 tags: [afakt, architecture]

@@ -33,8 +33,8 @@ git -C seed -c user.name=test -c user.email=test@example.invalid commit --allow-
 git clone --bare seed mirror
 mkfile -n 2g scratch
 ./boot
-git -C mirror show-ref --verify refs/heads/checkpoint
-git -C mirror show-ref --verify refs/heads/capped
+git --git-dir=mirror show-ref --verify refs/heads/checkpoint
+git --git-dir=mirror show-ref --verify refs/heads/capped
 rm scratch
 mkfile -n 2g scratch
 VERIFY_ROOT=1 ./boot
