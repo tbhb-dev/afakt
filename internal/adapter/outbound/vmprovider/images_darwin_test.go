@@ -14,6 +14,8 @@ import (
 
 // A corrupted cached archive fails the launch before the supervisor, and so any
 // guest, starts.
+//
+//nolint:paralleltest // Sets PATH for the fake registry client.
 func TestCorruptCacheStopsLaunch(t *testing.T) {
 	dir, _ := cachedArchiveFixture(t)
 	corruptCache(t, dir)

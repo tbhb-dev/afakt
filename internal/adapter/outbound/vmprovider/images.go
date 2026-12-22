@@ -43,24 +43,50 @@ var imagesScript string
 
 // stageImages runs in the supervisor, in the workload directory. The caller has
 // already fetched the images, so it starts no program.
-func (plan *boot) stageImages() error {
+func (plan boot) stageImages() (boot, error) {
 	err := os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile)
 	if err != nil {
-		return errors.Join(err)
+		return plan, errors.Join(err)
 	}
 
-	*plan, err = plan.finished(".")
+	plan, err = plan.finished(".")
 	if err != nil || !plan.Managed {
-		return err
+		return plan, err
 	}
 
 	// From here on machine setup may create the only copy of a managed disk.
-	return errors.Join(os.WriteFile("managed", nil, privateFile))
+	return plan, errors.Join(os.WriteFile("managed", nil, privateFile))
 }
 
 // Unmanaged digest fixtures supply their own complete offline assets.
 func (plan boot) offline() bool {
 	return !plan.Managed && strings.Contains(plan.Spec.ImageRef, "@sha256:")
+}
+
+// provision readies dir for a new supervisor. The caller holds the owner lock.
+func provision(ctx context.Context, dir string, plan boot) error {
+	// A caller that died while fetching leaves its partial folder behind.
+	partial, err := filepath.Glob(filepath.Join(dir, bootDir+"-*"))
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	for _, path := range partial {
+		err = os.RemoveAll(path)
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	err = prepareAssets(ctx, dir, plan, imagesScript)
+	if err != nil {
+		return err
+	}
+
+	// Report an incomplete folder here: a local supervisor's log doesn't last.
+	_, err = plan.finished(dir)
+
+	return err
 }
 
 // prepareAssets fetches and verifies the images for the workload directory dir.
@@ -133,16 +159,16 @@ func (plan boot) finished(dir string) (boot, error) {
 
 // workTemplate names the disk that the workspace disk is cloned from.
 func (plan boot) workTemplate() (string, error) {
-	w := plan.Spec.Workspace
-	if w == nil {
+	space := plan.Spec.Workspace
+	if space == nil {
 		return "workspace.ext4", nil
 	}
 
-	if filepath.Base(w.ArtifactDigest) != w.ArtifactDigest {
+	if filepath.Base(space.ArtifactDigest) != space.ArtifactDigest {
 		return "", os.ErrInvalid
 	}
 
-	return filepath.Join("workspaces", w.ArtifactDigest+".ext4"), nil
+	return filepath.Join("workspaces", space.ArtifactDigest+".ext4"), nil
 }
 
 func (plan boot) fetchImages(parent context.Context, dir, script string) (string, error) {

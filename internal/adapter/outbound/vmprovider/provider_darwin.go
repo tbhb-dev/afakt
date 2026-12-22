@@ -472,37 +472,12 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return workload.ErrStopped
 	}
 
-	// A caller that died while fetching leaves its partial folder behind.
-	partial, err := filepath.Glob(filepath.Join(dir, bootDir+"-*"))
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	for _, path := range partial {
-		err = os.RemoveAll(path)
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
 	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 
-	// The record precedes the fetch: the owner lock already reads as live.
-	err = writeBoot(dir, plan)
+	err = handle.stageBoot(ctx, dir, plan)
 	if err != nil {
-		return errors.Join(err)
-	}
-
-	err = prepareAssets(ctx, dir, plan, imagesScript)
-	if err == nil {
-		_, err = plan.finished(dir)
-	}
-
-	if err != nil {
-		handle.release(dir)
-
 		return err
 	}
 
@@ -548,6 +523,22 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	go handle.reap(cmd, dir, lock)
 
 	return nil
+}
+
+// stageBoot writes the launch record and fetches the images for a new supervisor.
+func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error {
+	// The record precedes the fetch: the owner lock already reads as live.
+	err := writeBoot(dir, plan)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = provision(ctx, dir, plan)
+	if err != nil {
+		handle.release(dir)
+	}
+
+	return err
 }
 
 func writeBoot(dir string, plan boot) error {

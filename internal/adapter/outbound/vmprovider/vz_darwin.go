@@ -116,7 +116,7 @@ func Serve() error {
 		}
 	})
 
-	err = plan.stageImages()
+	plan, err = plan.stageImages()
 	if err != nil {
 		return err
 	}

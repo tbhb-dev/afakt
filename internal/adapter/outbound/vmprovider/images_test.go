@@ -17,6 +17,7 @@ import (
 	"time"
 )
 
+//nolint:paralleltest // Sets PATH for the fake registry client.
 func TestCachedArchiveVerification(t *testing.T) {
 	dir, digest := cachedArchiveFixture(t)
 	plan := fixturePlan(dir)
@@ -51,6 +52,7 @@ func TestCachedArchiveVerification(t *testing.T) {
 	checkNoFolder(t, second)
 }
 
+//nolint:paralleltest // Sets PATH for the fake registry client.
 func TestHalfWrittenFolder(t *testing.T) {
 	dir, _ := cachedArchiveFixture(t)
 	plan := fixturePlan(dir)
@@ -80,24 +82,7 @@ func TestHalfWrittenFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, name := range []string{"kernel", "initrd", "base", "scratch", "workspace.ext4"} {
-		path := filepath.Join(workload, bootDir, name)
-
-		err = os.Rename(path, path+".gone")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, err = plan.finished(workload)
-		if err == nil || !strings.Contains(err.Error(), "is missing "+name) {
-			t.Fatalf("folder without %s: %v", name, err)
-		}
-
-		err = os.Rename(path+".gone", path)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	checkMissingFiles(t, plan, workload)
 }
 
 // The supervisor boots nothing from a folder that lacks a file.
@@ -118,7 +103,7 @@ func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 
 	t.Chdir(workload)
 
-	err = plan.stageImages()
+	_, err = plan.stageImages()
 	if err == nil || !strings.Contains(err.Error(), "is missing initrd") {
 		t.Fatalf("incomplete folder accepted: %v", err)
 	}
@@ -129,6 +114,7 @@ func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // Sets PATH for the fake registry client.
 func TestConcurrentPrepare(t *testing.T) {
 	dir, _ := cachedArchiveFixture(t)
 	plan := fixturePlan(dir)
@@ -136,31 +122,60 @@ func TestConcurrentPrepare(t *testing.T) {
 
 	// The same final folder, then separate folders that share one cache.
 	for _, workloads := range [][]string{{shared, shared}, {t.TempDir(), t.TempDir()}} {
-		results := make(chan error, len(workloads))
+		prepareTogether(t, plan, workloads)
+	}
+}
 
-		for _, workload := range workloads {
-			go func() {
-				results <- prepareAssets(t.Context(), workload, plan, imagesScript)
-			}()
+func prepareTogether(t *testing.T, plan boot, workloads []string) {
+	t.Helper()
+
+	results := make(chan error, len(workloads))
+
+	for _, workload := range workloads {
+		go func() {
+			results <- prepareAssets(t.Context(), workload, plan, imagesScript)
+		}()
+	}
+
+	for range workloads {
+		err := <-results
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, workload := range workloads {
+		_, err := plan.finished(workload)
+		if err != nil {
+			t.Fatal(err)
 		}
 
-		for range workloads {
-			err := <-results
-			if err != nil {
-				t.Fatal(err)
-			}
+		entries, err := os.ReadDir(workload)
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("leftover folders: %v, %v", entries, err)
+		}
+	}
+}
+
+func checkMissingFiles(t *testing.T, plan boot, workload string) {
+	t.Helper()
+
+	for _, name := range []string{"kernel", "initrd", "base", "scratch", "workspace.ext4"} {
+		path := filepath.Join(workload, bootDir, name)
+
+		err := os.Rename(path, path+".gone")
+		if err != nil {
+			t.Fatal(err)
 		}
 
-		for _, workload := range workloads {
-			_, err := plan.finished(workload)
-			if err != nil {
-				t.Fatal(err)
-			}
+		_, err = plan.finished(workload)
+		if err == nil || !strings.Contains(err.Error(), "is missing "+name) {
+			t.Fatalf("folder without %s: %v", name, err)
+		}
 
-			entries, err := os.ReadDir(workload)
-			if err != nil || len(entries) != 1 {
-				t.Fatalf("leftover folders: %v, %v", entries, err)
-			}
+		err = os.Rename(path+".gone", path)
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -281,6 +296,8 @@ func TestFetchRetry(t *testing.T) {
 }
 
 func TestFetchDeadline(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
