@@ -51,4 +51,4 @@ Each workload has its own supervisor, and each supervisor creates one virtual ma
 
 ## Source files
 
-`Serve` and `machine` in [`vz_darwin.go`](../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). No test checks this control.
+`Serve` and `machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). No test checks this control.

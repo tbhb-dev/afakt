@@ -16,4 +16,4 @@ updated: "2026-12-22"
 - [Threat model](threat-model/): who attacks a local workload, and which threats the analysis found at each trust boundary. It follows the Open Worldwide Application Security Project (OWASP) MAESTRO playbook.
 - [Controls](controls/): the controls in the code, each linked to the threats it answers.
 
-These pages describe what the code does. The [architecture](../../development/architecture/) describes the design.
+These pages describe what the code does. The [architecture](../../../development/architecture/) describes the design.

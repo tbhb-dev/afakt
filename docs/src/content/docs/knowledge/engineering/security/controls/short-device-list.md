@@ -48,4 +48,4 @@ Each device is code on the Mac that reads what the guest sends. A short list lea
 
 ## Source files
 
-`attachDevices` and `storage` in [`vz_darwin.go`](../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go).
+`attachDevices` and `storage` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go).

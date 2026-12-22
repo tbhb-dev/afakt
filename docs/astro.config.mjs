@@ -39,7 +39,7 @@ const standardsItems = [
 ]
 
 // The security pages, in reading order. Starlight would label each set with its folder name.
-const security = "knowledge/security"
+const security = "knowledge/engineering/security"
 const securityItems = [
   { label: "Overview", slug: security },
   { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: `${security}/threat-model` } }] },
@@ -102,7 +102,9 @@ export default {
       {
         label: "Knowledge",
         collapsed: true,
-        items: [{ label: "Security", collapsed: true, items: securityItems }],
+        items: [
+          { label: "Engineering", collapsed: true, items: [{ label: "Security", collapsed: true, items: securityItems }] },
+        ],
       },
       {
         label: "Reference",

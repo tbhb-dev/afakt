@@ -59,4 +59,4 @@ The supervisor doesn't download anything or start other programs. `afakt` fetche
 
 ## Source files
 
-`supervisorEnv` in [`launch_darwin.go`](../../../../../../../internal/adapter/outbound/vmprovider/launch_darwin.go). `TestSupervisorEnvironment` in [`images_darwin_test.go`](../../../../../../../internal/adapter/outbound/vmprovider/images_darwin_test.go) checks it.
+`supervisorEnv` in [`launch_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/launch_darwin.go). `TestSupervisorEnvironment` in [`images_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/images_darwin_test.go) checks it.

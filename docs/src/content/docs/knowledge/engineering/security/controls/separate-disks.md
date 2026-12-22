@@ -66,4 +66,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`storage` and `clone` in [`vz_darwin.go`](../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder.
+`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder.

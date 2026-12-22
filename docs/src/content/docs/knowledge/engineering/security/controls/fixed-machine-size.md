@@ -55,4 +55,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`configuration` in [`vz_darwin.go`](../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks_darwin.go`](../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin.go). No test checks this control.
+`configuration` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin.go). No test checks this control.

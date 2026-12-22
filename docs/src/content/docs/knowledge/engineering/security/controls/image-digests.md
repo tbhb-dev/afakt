@@ -66,4 +66,4 @@ It checks a cached archive again each time, and deletes it if the check fails.
 
 ## Source files
 
-[`images.sh`](../../../../../../../internal/adapter/outbound/vmprovider/images.sh). `TestCachedArchiveVerification` in [`images_test.go`](../../../../../../../internal/adapter/outbound/vmprovider/images_test.go) and `TestCorruptCacheStopsLaunch` in [`images_darwin_test.go`](../../../../../../../internal/adapter/outbound/vmprovider/images_darwin_test.go) check the archive. `TestCorruptCacheManagedRetry` in the second file shows that a later launch gets a new one.
+[`images.sh`](../../../../../../../../internal/adapter/outbound/vmprovider/images.sh). `TestCachedArchiveVerification` in [`images_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/images_test.go) and `TestCorruptCacheStopsLaunch` in [`images_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/images_darwin_test.go) check the archive. `TestCorruptCacheManagedRetry` in the second file shows that a later launch gets a new one.

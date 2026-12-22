@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, posix } from "node:path"
 import { parse } from "yaml"
 
-const folder = "knowledge/security"
+const folder = "knowledge/engineering/security"
 const prefixes = {
   "Security Control": "C", "Threat": "R", "Host Guarantee": "G", "Trust Zone": "Z",
   "Trust Boundary": "TB", "Threat Actor": "TA", "Security Assumption": "A", "Asset": "AF",
@@ -164,7 +164,7 @@ assert.match(broken(threat, "See [C1](../controls/limit.md).", ""), /takeover\.m
 assert.match(broken(control, "[R1]", "[C1]"), /C1 links to .*, which is R1/)
 assert.match(broken(overview, "[C1](../controls/limit.md)", "None [R1](takeover.md)"), /the row for R1 names R1/)
 assert.match(broken(overview, "| [R1](takeover.md) | Takeover | [C1](../controls/limit.md) |", ""), /add a row for R1/)
-assert.match(check(new Map(good).set("other/page.md", good.get(threat).replace("R1", "R2"))).join("\n"), /only pages in knowledge\/security/)
+assert.match(check(new Map(good).set("other/page.md", good.get(threat).replace("R1", "R2"))).join("\n"), /only pages in knowledge\/engineering\/security/)
 
 // A control with one tested requirement and one gap.
 const tested = `---

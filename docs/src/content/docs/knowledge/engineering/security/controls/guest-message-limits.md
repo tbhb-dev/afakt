@@ -77,4 +77,4 @@ A frame with an unknown field ends its stream.
 
 ## Source files
 
-[`frame.go`](../../../../../../../internal/guest/rpc/frame.go), [`session.go`](../../../../../../../internal/guest/rpc/session.go), and `incoming` in [`prepare_darwin.go`](../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go). `TestLimits` and `TestMissingHeader` in [`frame_test.go`](../../../../../../../internal/guest/rpc/frame_test.go) check the two tested limits.
+[`frame.go`](../../../../../../../../internal/guest/rpc/frame.go), [`session.go`](../../../../../../../../internal/guest/rpc/session.go), and `incoming` in [`prepare_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go). `TestLimits` and `TestMissingHeader` in [`frame_test.go`](../../../../../../../../internal/guest/rpc/frame_test.go) check the two tested limits.

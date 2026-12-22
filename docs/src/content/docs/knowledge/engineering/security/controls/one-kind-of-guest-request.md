@@ -52,4 +52,4 @@ It doesn't open connections for the guest.
 
 ## Source files
 
-`incoming` in [`prepare_darwin.go`](../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go). No test checks this control.
+`incoming` in [`prepare_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go). No test checks this control.
