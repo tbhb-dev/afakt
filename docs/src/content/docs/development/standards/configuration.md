@@ -21,7 +21,7 @@ generated:
 
 ## Purpose
 
-Use this standard to explain which input supplied each setting of the command-line tool across hosts and worktrees. It states the eight configuration layers, the permissions on each layer, and how the tool reports a value's origin.
+Use this standard to explain which input supplied each setting of the command-line tool across hosts and worktrees. A client reads eight layers. A server or worker reads five. This standard defines what each layer can set and how the tool reports a value's origin.
 
 ## Scope
 
@@ -62,63 +62,11 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 | `configuration-029` | `must` | Allow a raw secret in the environment only when the registry marks the name as raw and records why. The first exception is `AFAKT_TOKEN` for CI jobs that can't share a file. | Child processes can inherit credentials from the environment. | Pull request review and golden file `environment` |
 | `configuration-030` | `must` | Reject credentials in URL settings in every layer before merging. | A URL can expose credentials wherever the tool displays the setting. | Pull request review and golden file `rejection` |
 
-### Environment names
-
-This table shows the target names as the code moves to the registry. The owner defines the use of each name. Only the loader reads the environment.
-
-A key binding supplies a setting. A loader control guides file or path selection. A command override applies to a command without a file key. A run environment entry passes from afakt to a workload or build and never supplies process configuration.
-
-A `_FILE` binding supplies a path. The loader checks that the file exists and that other users can't read it. The link key requires a file.
-
-The client uses `AFAKT_SERVER` to choose a destination. The server uses the `AFAKT_SERVER_*` bindings for its own settings. Discovery ignores `GIT_COMMON_DIR`, `GIT_DIR`, and `GIT_WORK_TREE` under `configuration-012`.
-
-| Name | Kind | Owner | Key or use |
-| --- | --- | --- | --- |
-| `AFAKT_ACCESSIBLE` | Key binding | Client | `accessible` |
-| `AFAKT_BROWSER` | Key binding | Client | `browser` |
-| `AFAKT_CONTEXT` | Key binding | Client | `context` |
-| `AFAKT_DEBUG` | Key binding | Client | `debug` |
-| `AFAKT_OUTPUT` | Key binding | Client | `output` |
-| `AFAKT_PAGER` | Key binding | Client | `pager` |
-| `AFAKT_SERVER_API_ADDRESS` | Key binding | Server | `server.api_address` |
-| `AFAKT_SERVER_GATEWAY_ADDRESS` | Key binding | Server | `server.gateway_address` |
-| `AFAKT_SERVER_MODE` | Key binding | Server | `server.mode` |
-| `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` |
-| `AFAKT_SERVER_PREVIEW_ADDRESS` | Key binding | Server | `server.preview_address` |
-| `AFAKT_SERVER_SOCKET` | Key binding | Server | `server.socket` |
-| `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` |
-| `AFAKT_TEMPORAL_ADDRESS` | Key binding | Server and worker | `temporal.address` |
-| `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` |
-| `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` |
-| `AFAKT_POSTGRES_URL` | Key binding | Server and worker | `postgres.url` |
-| `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` |
-| `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` |
-| `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` |
-| `AFAKT_LINK_LISTEN` | Key binding | Server | `link.listen` |
-| `AFAKT_LINK_ADDRESS` | Key binding | Worker | `link.address` |
-| `AFAKT_LINK_CA` | Key binding | Server and worker | `link.ca` |
-| `AFAKT_LINK_CERTIFICATE` | Key binding | Server and worker | `link.certificate` |
-| `AFAKT_LINK_KEY_FILE` | Key binding | Server and worker | `link.key` |
-| `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` |
-| `AFAKT_CONFIG` | Loader control | Loader | Replacement file |
-| `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files |
-| `HOME` | Loader control | Loader | Home directory |
-| `XDG_CONFIG_DIRS` | Loader control | Loader | System configuration search path |
-| `XDG_CONFIG_HOME` | Loader control | Loader | User configuration directory |
-| `XDG_STATE_HOME` | Loader control | Loader | Local state directory |
-| `TMPDIR` | Loader control | Loader | Temporary directory for the virtual machine |
-| `AFAKT_SERVER` | Command override | Client | Target server URL |
-| `AFAKT_TOKEN` | Command override | Client | Raw authentication token for CI without a shared file |
-| `AFAKT_ALLOW_ELEVATED` | Command override | Client | Permission to run with elevated privileges |
-| `AI_AGENT` | Command override | `af` client | Agent output mode |
-| `CLAUDECODE` | Command override | `af` client | Agent output mode |
-| `TERM` | Command override | Workload shell command | Terminal type |
-| `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory |
-| `AFAKT_COMMIT` | Run environment | Build runner | Source revision |
-
 **Retired IDs (never reused):** none.
 
 ## How it's checked
+
+The registry, its lint test, and the new golden files don't exist yet. Work on tbhb-dev/afakt#569 will add them.
 
 Each golden file runs in a hermetic home with its own environment and scratch worktrees. It gives every layer a distinct value for one repository-safe key, then saves the value, the layer, and the normalized source. Removing the higher layer of an adjacent pair must bring back the lower layer's origin.
 
@@ -127,6 +75,63 @@ Run the precedence cases for each process. Put conflicting values in layers 4 to
 The registry lint test must reject environment reads outside the loader, reads of names missing from the registry, and unregistered `AFAKT_*` literals in Go source outside tests. Check each registry entry against the table for a unique name, kind, and owner.
 
 Test raw secrets in configuration files and in the environment, including the `AFAKT_TOKEN` exception. Check that credentials in a URL fail even when a later layer replaces it.
+
+### Environment names
+
+The first column lists the names that afakt reads on `main`. A dash means it doesn't read that name today. The remaining columns describe the registry. A new name replaces the old one without an alias.
+
+For a key binding, uppercase the key, replace dots with underscores, and add the prefix `AFAKT_`. Append `_FILE` for a secret file.
+
+A key binding supplies a setting. A loader control guides file or path selection. A command override applies to a command without a file key. A run environment entry passes from afakt to a workload or build and never supplies process configuration.
+
+A `_FILE` binding supplies a path. The loader checks that the file exists and that other users can't read it. The link key requires a file. The GitHub webhook accepts a file path or a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. The host selects the adapter. The first adapter uses the operating system's keychain.
+
+For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TOKEN` for the token. Each variable wins over the corresponding value in the selected context. The server uses the `AFAKT_SERVER_*` bindings for its own settings. Discovery ignores `GIT_COMMON_DIR`, `GIT_DIR`, and `GIT_WORK_TREE` under `configuration-012`.
+
+| Name on `main` | Target name | Kind | Owner | Key or use | Raw secret and reason |
+| --- | --- | --- | --- | --- | --- |
+| – | `AFAKT_ACCESSIBLE` | Key binding | Client | `accessible` | No |
+| – | `AFAKT_BROWSER` | Key binding | Client | `browser` | No |
+| – | `AFAKT_CONTEXT` | Key binding | Client | `context` | No |
+| – | `AFAKT_DEBUG` | Key binding | Client | `debug` | No |
+| `AFAKT_OUTPUT` | `AFAKT_OUTPUT` | Key binding | Client | `output` | No |
+| – | `AFAKT_PAGER` | Key binding | Client | `pager` | No |
+| – | `AFAKT_SERVER_API_ADDRESS` | Key binding | Server | `server.api_address` | No |
+| – | `AFAKT_SERVER_GATEWAY_ADDRESS` | Key binding | Server | `server.gateway_address` | No |
+| – | `AFAKT_SERVER_MODE` | Key binding | Server | `server.mode` | No |
+| `AFAKT_PORT` | `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` | No |
+| – | `AFAKT_SERVER_PREVIEW_ADDRESS` | Key binding | Server | `server.preview_address` | No |
+| – | `AFAKT_SERVER_SOCKET` | Key binding | Server | `server.socket` | No |
+| – | `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` | No |
+| `AFAKT_TEMPORAL_ADDRESS` | `AFAKT_TEMPORAL_ADDRESS` | Key binding | Server and worker | `temporal.address` | No |
+| `AFAKT_TEMPORAL_NAMESPACE` | `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` | No |
+| `AFAKT_POSTGRES_PASSWORD_FILE` | `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` | No |
+| `AFAKT_POSTGRES_URL` | `AFAKT_POSTGRES_URL` | Key binding | Server and worker | `postgres.url` | No |
+| `AFAKT_NATS_CREDS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
+| `AFAKT_NATS_URL` | `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` | No |
+| `AFAKT_VM_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
+| `AFAKT_LINK_STUB` | `AFAKT_LINK_STUB` | Key binding | Server | `link.stub` for development only | No |
+| – | `AFAKT_LINK_LISTEN` | Key binding | Server | `link.listen` | No |
+| `AFAKT_LINK_ADDRESS` | `AFAKT_LINK_ADDRESS` | Key binding | Worker | `link.address` | No |
+| `AFAKT_LINK_CA` | `AFAKT_LINK_CA` | Key binding | Server and worker | `link.ca` | No |
+| `AFAKT_LINK_CERT` | `AFAKT_LINK_CERTIFICATE` | Key binding | Server and worker | `link.certificate` | No |
+| `AFAKT_LINK_KEY` | `AFAKT_LINK_KEY_FILE` | Key binding | Server and worker | `link.key` | No |
+| `AFAKT_GITHUB_WEBHOOK_SECRET` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
+| `AFAKT_CONFIG` | `AFAKT_CONFIG` | Loader control | Loader | Replacement file | No |
+| `AFAKT_NO_USER_CONFIG` | `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files | No |
+| `HOME` | `HOME` | Loader control | Loader | Home directory | No |
+| `XDG_CONFIG_DIRS` | `XDG_CONFIG_DIRS` | Loader control | Loader | System configuration search path | No |
+| `XDG_CONFIG_HOME` | `XDG_CONFIG_HOME` | Loader control | Loader | User configuration directory | No |
+| `XDG_STATE_HOME` | `XDG_STATE_HOME` | Loader control | Loader | Local state directory | No |
+| `TMPDIR` | `TMPDIR` | Loader control | Loader | Temporary directory for the virtual machine | No |
+| – | `AFAKT_SERVER` | Command override | Client | Target server URL | No |
+| – | `AFAKT_TOKEN` | Command override | Client | Authentication token | Yes, CI callers may lack a shared file system |
+| – | `AFAKT_ALLOW_ELEVATED` | Command override | Client | Permission to run with elevated privileges | No |
+| `AI_AGENT` | `AI_AGENT` | Command override | `af` client | Agent output mode | No |
+| `CLAUDECODE` | `CLAUDECODE` | Command override | `af` client | Agent output mode | No |
+| `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
+| – | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
+| – | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
 
 ## Exceptions
 
