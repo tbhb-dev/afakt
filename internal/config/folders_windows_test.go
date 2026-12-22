@@ -152,7 +152,14 @@ func TestProfilePermissions(t *testing.T) {
 		return
 	}
 
-	owner := user.User.Sid.String()
+	// Windows can render a numeric SID as an alias such as LA.
+	expected, err := windows.SecurityDescriptorFromString(
+		"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + user.User.Sid.String() + ")")
+	if err != nil || expected == nil {
+		t.Fatalf("expected profile permissions: %v", err)
+	}
+
+	want := expected.String()
 
 	paths, err := cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
 		return t.TempDir(), nil
@@ -175,11 +182,8 @@ func TestProfilePermissions(t *testing.T) {
 			t.Fatal("missing security descriptor")
 		}
 
-		acl := sd.String()
-		if !strings.HasPrefix(acl, "D:P") || strings.Count(acl, "(") != 3 ||
-			!strings.Contains(acl, "(A;OICI;FA;;;SY)") || !strings.Contains(acl, "(A;OICI;FA;;;BA)") ||
-			!strings.Contains(acl, "(A;OICI;FA;;;"+owner+")") {
-			t.Errorf("unexpected permissions on %s: %s", path, acl)
+		if got := sd.String(); got != want {
+			t.Errorf("permissions on %s: got %s, want %s", path, got, want)
 		}
 	}
 }
