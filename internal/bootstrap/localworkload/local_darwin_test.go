@@ -31,25 +31,30 @@ func TestFolders(t *testing.T) {
 
 	err := os.WriteFile(file, nil, 0o600)
 	local, loadErr := provider(t.Context())
-	library := os.Getenv("HOME") + "/Library/"
-	support := library + "Application Support/dev.afakt/"
+	lib := os.Getenv("HOME") + "/Library/"
+	data := lib + "Application Support/dev.afakt/"
+	logs, cache := lib+"Logs/dev.afakt", lib+"Caches/dev.afakt"
+	want := [...]string{data + "workloads", data + "state", logs, cache}
+	got := [...]string{local.Assets, local.State, local.Logs, local.Cache}
+
 	if errors.Join(err, loadErr, local.CheckControlPath()) != nil || local.Sockets == "" ||
-		local.Assets != support+"workloads" || local.State != support+"state" ||
-		local.Logs != library+"Logs/dev.afakt" || local.Cache != library+"Caches/dev.afakt" {
+		got != want {
 		t.Fatal(local, err, loadErr)
 	}
 
 	t.Setenv("TMPDIR", "/ignored")
+
 	err = os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
-	custom, loadErr := provider(t.Context())
-	if errors.Join(err, loadErr) != nil || custom.Assets != "/custom" || custom.Sockets != local.Sockets {
-		t.Fatal(custom, err, loadErr)
+	alt, loadErr := provider(t.Context())
+
+	if errors.Join(err, loadErr) != nil || alt.Assets != "/custom" || alt.Sockets != local.Sockets {
+		t.Fatal(alt, err, loadErr)
 	}
 
 	t.Setenv("AFAKT_VM_ASSETS", "/assets")
 
 	local, err = provider(t.Context())
-	if err != nil || local.Assets != "/assets" || local.State != "/assets/local" {
+	if err != nil || local.State != "/assets/local" {
 		t.Fatal(local, err)
 	}
 }

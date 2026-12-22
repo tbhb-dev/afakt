@@ -34,12 +34,14 @@ var _ error = (*fs.PathError)(nil)
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 func defaults(defaultPort uint16) Config {
+	var platform PlatformSettings
+
 	return Config{
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
 
-		PlatformSettings: PlatformSettings{},
+		PlatformSettings: platform,
 
 		Port:   defaultPort,
 		Source: "default",
@@ -84,7 +86,9 @@ func (c *Config) load(
 		return Config{}, err
 	}
 
-	err = c.files(lookup, skip)
+	path, _ := lookup(configEnv)
+
+	err = c.files(path, skip, func() (Folders, error) { return c.Folders(lookup) })
 	if err != nil {
 		return Config{}, err
 	}
@@ -191,13 +195,13 @@ func (c *Config) addressSettings() []addressSetting {
 
 const configEnv = "AFAKT_CONFIG"
 
-func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
-	if path, _ := lookup(configEnv); path != "" {
+func (c *Config) files(path string, skip bool, host func() (Folders, error)) error {
+	if path != "" {
 		return c.read(path, configEnv, false)
 	}
 
 	if !skip {
-		err := c.readHost(c.Folders(lookup))
+		err := c.readHost(host())
 		if err != nil {
 			return err
 		}
@@ -227,8 +231,8 @@ func (c *Config) read(path, source string, committed bool) error {
 func (c *Config) decode(data []byte, path, source string, committed bool) error {
 	var file struct {
 		*Addresses
-
 		*PlatformSettings
+
 		Server *Server `toml:"server"`
 		Port   *uint16 `toml:"port"`
 	}

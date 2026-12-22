@@ -5,6 +5,7 @@ package vmprovider
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -274,10 +275,7 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	default:
 	}
 
-	path := handle.socket
-	if path == "" {
-		path = filepath.Join(handle.dir, "control")
-	}
+	path := cmp.Or(handle.socket, filepath.Join(handle.dir, "control"))
 
 	conn, err := new(net.Dialer).DialContext(ctx, "unix", path)
 	if err != nil {

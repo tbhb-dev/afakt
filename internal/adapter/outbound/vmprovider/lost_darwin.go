@@ -118,6 +118,7 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 func (p Provider) Booting(workloadID string) bool {
 	dir := p.Folder(workloadID)
 	path := filepath.Join(dir, "control")
+
 	if record, _ := readBoot(dir); record.Socket != "" {
 		path = p.controlSocket(dir)
 	}

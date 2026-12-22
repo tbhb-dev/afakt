@@ -4,6 +4,7 @@
 package vmprovider
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -16,14 +17,11 @@ import (
 )
 
 func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
-	path := plan.Socket
-	if path == "" {
-		path = "control"
-	} else {
-		err := os.MkdirAll(filepath.Dir(path), privateDir)
-		if err != nil {
-			return nil, errors.Join(err)
-		}
+	path := cmp.Or(plan.Socket, "control")
+
+	err := os.MkdirAll(filepath.Dir(path), privateDir)
+	if err != nil {
+		return nil, errors.Join(err)
 	}
 
 	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", path)
@@ -50,16 +48,13 @@ func (plan boot) listen(handle func(net.Conn, byte)) (func(), error) {
 	go func() {
 		defer close(done)
 
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-
 		for {
 			select {
 			case <-stop:
 				closeSocket()
 
 				return
-			case <-ticker.C:
+			case <-time.After(time.Second):
 				_, statErr := os.Lstat(plan.Socket)
 				if !errors.Is(statErr, os.ErrNotExist) {
 					continue

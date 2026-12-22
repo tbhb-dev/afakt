@@ -266,6 +266,17 @@ func TestLoadFlagsAddresses(t *testing.T) {
 
 const macUserDir = "Library/Application Support/dev.afakt"
 
+func hostFiles(write func(string, string)) []string {
+	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
+	if runtime.GOOS == macOS {
+		write(files[0], "invalid")
+		write(files[1], "invalid")
+		files = []string{macUserDir + "/config.toml"}
+	}
+
+	return files
+}
+
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -297,14 +308,7 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
-	if runtime.GOOS == macOS {
-		write(files[0], "invalid")
-		write(files[1], "invalid")
-		files = []string{macUserDir + "/config.toml"}
-	}
-
-	for index, name := range append(files,
+	for index, name := range append(hostFiles(write),
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",

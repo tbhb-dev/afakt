@@ -30,7 +30,9 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 			return Folders{}, err
 		}
 
-		err = cfg.files(lookup, skip)
+		path, _ := lookup(configEnv)
+
+		err = cfg.files(path, skip, func() (Folders, error) { return cfg.folders(ctx, lookup) })
 		if err != nil {
 			return Folders{}, err
 		}
@@ -62,6 +64,7 @@ func (c *Config) folders(ctx context.Context, lookup func(string) (string, bool)
 	home, _ := lookup("HOME")
 	library := filepath.Join(home, "Library")
 	support := filepath.Join(library, "Application Support", "dev.afakt")
+
 	if filepath.IsAbs(home) {
 		paths.UserConfig = filepath.Join(support, "config.toml")
 	}
