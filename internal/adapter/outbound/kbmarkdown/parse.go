@@ -132,10 +132,9 @@ func headingSpan(node *ast.Heading, body []byte, offset int) kb.Span {
 		end += 1 + len(underline)
 	}
 
-	return kb.Span{
-		Start: offset + start,
-		End:   offset + max(start, len(bytes.TrimRight(body[:end], "\r\n"))),
-	}
+	end = max(start, len(bytes.TrimRight(body[:end], "\r\n")))
+
+	return kb.Span{Start: offset + start, End: offset + end}
 }
 
 func title(node ast.Node, body []byte) string {
