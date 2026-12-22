@@ -60,4 +60,4 @@ afakt workload exec --local "$id" -- cat /workspace/report.txt >report.txt
 Some files stay in `~/.local/state/afakt/workloads/`, or in the folder that [`AFAKT_VM_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) names:
 
 - **Empty disks** for the next workload. They take almost no room.
-- **Virtual machine images,** at about 90 MB each. `afakt` downloads one when a new version is out, and it never deletes the old ones. You can delete the `.tar` files yourself while no workload is starting. `afakt` downloads the one it needs again.
+- **Downloaded images,** in the `cache` folder, about 100 MB at first. `afakt` downloads only what a new version changes, and it never deletes the old parts. You can delete the folder yourself while no workload is starting. `afakt` downloads what it needs again.
