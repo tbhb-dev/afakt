@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	followDelay  = time.Second
+	followDelay = time.Second
 	// gate holds a command until a line arrives, then becomes it. The shell
 	// gives 127 for a command that isn't found and 126 for one it can't run.
 	gate = `read -r _ && exec "$@"`
