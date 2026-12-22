@@ -40,7 +40,6 @@ var _ error = syscall.Errno(0)
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
 	Binary, Assets, State string
-	NAT                   bool
 }
 type guest struct {
 	owner    workload.Owner
@@ -54,6 +53,10 @@ type guest struct {
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
+	if spec.Egress == workload.EgressOpen {
+		return nil, fmt.Errorf("open egress on macOS: %w", workload.ErrUnsupported)
+	}
+
 	err := os.MkdirAll(p.State, privateDir)
 	if err != nil {
 		return nil, errors.Join(err)
@@ -314,7 +317,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 	//nolint:musttag // Private supervisor schema uses shared workload types.
 	data, err := json.Marshal(
-		boot{spec.Owner.Generation != 0, p.Assets, spec, p.NAT},
+		boot{spec.Owner.Generation != 0, p.Assets, spec},
 	)
 	if err != nil {
 		return errors.Join(err)

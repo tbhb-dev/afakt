@@ -14,13 +14,4 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/tun",
     visibility = ["//:__subpackages__"],
-    deps = select({
-        "@rules_go//go/platform:android": [
-            "//internal/domain/workload",
-        ],
-        "@rules_go//go/platform:linux": [
-            "//internal/domain/workload",
-        ],
-        "//conditions:default": [],
-    }),
 )
