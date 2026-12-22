@@ -7,7 +7,11 @@ frontmatter: {
 	type!:        string & !=""
 	title!:       string & =~"\\S"
 	description!: string & =~"\\S"
-	status!:      string
+}
+
+// A term has a status key of its own. term.cue checks it.
+if frontmatter.type != "Term" && frontmatter.type != "Term Alias" {
+	frontmatter: status!: string
 }
 outline: {
 	preamble!: [...string]

@@ -1,0 +1,17 @@
+[
+  [],
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {}, "x-go-name": "X"},
+  {"$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "A", "$defs": {}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "$defs": {}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A"},
+  {"$schema": "https://json-schema.org/draft/2019-09/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": 1, "title": "A", "$defs": {}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://example.com/core/v1/a.json", "title": "A", "$defs": {}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {}, "$comment": 1},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": 1, "$defs": {}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": []},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"a-b": {"description": "d", "type": "boolean"}}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"type": "boolean"}}},
+  {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "number"}}}
+]

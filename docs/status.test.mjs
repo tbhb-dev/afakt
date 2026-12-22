@@ -36,4 +36,10 @@ for (const type of schema.properties.type.enum) {
     }
   }
 }
+// The shared schema doesn't list the two term types. A type without an entry gets the
+// page meanings, so check that each one has its own.
+for (const type of ["Term", "Term Alias"]) {
+  for (const value of ["draft", "approved", "retired"]) status(type, value)
+  assert.match(status(type, "draft").meaning, /word/, type)
+}
 assert.deepEqual(missing, [], "Statuses without a meaning in @afakt/starlight-theme/status.mjs")
