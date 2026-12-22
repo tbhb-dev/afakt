@@ -13,43 +13,80 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/proxy"
 )
 
+func signal(kind proxy.Kind) proxy.Message {
+	return proxy.Message{Kind: kind, Protocol: 0, Port: 0, Name: "", Bytes: nil}
+}
+
+func writeMessage(t *testing.T, wire *bytes.Buffer, message proxy.Message) {
+	t.Helper()
+
+	err := proxy.Write(wire, message)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readMessage(t *testing.T, decoder *proxy.Decoder, want proxy.Message) {
+	t.Helper()
+
+	got, err := decoder.Read()
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func expectError(t *testing.T, decoder *proxy.Decoder, want error) {
+	t.Helper()
+
+	_, err := decoder.Read()
+	if !errors.Is(err, want) {
+		t.Fatalf("got %v, want %v", err, want)
+	}
+}
+
 func TestConversation(t *testing.T) {
 	t.Parallel()
-	request := proxy.Message{Kind: proxy.Open, Protocol: proxy.TCP, Port: 443, Name: "service"}
-	data := proxy.Message{Kind: proxy.Data, Bytes: []byte{1, 2, 3}}
-	closeMessage := proxy.Message{Kind: proxy.Close}
+
+	request := proxy.Message{
+		Kind:     proxy.Open,
+		Protocol: proxy.TCP,
+		Port:     443,
+		Name:     "service",
+		Bytes:    nil,
+	}
+	data := proxy.Message{Kind: proxy.Data, Protocol: 0, Port: 0, Name: "", Bytes: []byte{1, 2, 3}}
+	closeMessage := signal(proxy.Close)
+
 	for _, messages := range [][]proxy.Message{
 		{request, data, closeMessage},
-		{{Kind: proxy.Accepted}, data, closeMessage},
-		{{Kind: proxy.Rejected}},
+		{signal(proxy.Accepted), data, closeMessage},
+		{signal(proxy.Rejected)},
 	} {
 		var wire bytes.Buffer
+
 		for _, message := range messages {
-			if err := proxy.Write(&wire, message); err != nil {
-				t.Fatal(err)
-			}
+			writeMessage(t, &wire, message)
 		}
+
 		decoder := proxy.NewProxyDecoder(&wire)
 		if messages[0].Kind == proxy.Open {
 			decoder = proxy.NewSupervisorDecoder(&wire)
 		}
+
 		for _, want := range messages {
-			got, err := decoder.Read()
-			if err != nil || !reflect.DeepEqual(got, want) {
-				t.Fatalf("got %+v, %v, want %+v", got, err, want)
-			}
+			readMessage(t, decoder, want)
 		}
-		if _, err := decoder.Read(); !errors.Is(err, proxy.ErrOrder) {
-			t.Fatal(err)
-		}
+
+		expectError(t, decoder, proxy.ErrOrder)
 	}
 }
 
 func TestCaps(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+
+	for _, test := range []struct {
 		kind proxy.Kind
-		size int
+		size uint16
 	}{
 		{proxy.Open, 4 + proxy.MaxName},
 		{proxy.Accepted, 1},
@@ -58,34 +95,40 @@ func TestCaps(t *testing.T) {
 		{proxy.Close, 1},
 	} {
 		var wire bytes.Buffer
+
 		decoder := proxy.NewProxyDecoder(&wire)
-		if tc.kind == proxy.Open {
+		if test.kind == proxy.Open {
 			decoder = proxy.NewSupervisorDecoder(&wire)
 		}
-		if tc.kind == proxy.Data || tc.kind == proxy.Close {
-			if err := proxy.Write(&wire, proxy.Message{Kind: proxy.Accepted}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := decoder.Read(); err != nil {
-				t.Fatal(err)
-			}
+
+		if test.kind == proxy.Data || test.kind == proxy.Close {
+			writeMessage(t, &wire, signal(proxy.Accepted))
+			readMessage(t, decoder, signal(proxy.Accepted))
 		}
+
 		var header [3]byte
-		header[0] = byte(tc.kind)
-		binary.BigEndian.PutUint16(header[1:], uint16(tc.size)) //nolint:gosec // Test sizes are bounded.
+
+		header[0] = byte(test.kind)
+		binary.BigEndian.PutUint16(header[1:], test.size)
 		wire.Write(header[:])
 		wire.WriteByte(0xff)
-		if _, err := decoder.Read(); !errors.Is(err, proxy.ErrSize) || wire.Len() != 1 {
-			t.Fatalf("kind %d: body read or wrong error: %v", tc.kind, err)
+		expectError(t, decoder, proxy.ErrSize)
+
+		if wire.Len() != 1 {
+			t.Fatalf("kind %d: read body of oversized message", test.kind)
 		}
-		if _, err := decoder.Read(); !errors.Is(err, proxy.ErrOrder) || wire.Len() != 1 {
-			t.Fatalf("decoder resumed after error: %v", err)
+
+		expectError(t, decoder, proxy.ErrOrder)
+
+		if wire.Len() != 1 {
+			t.Fatalf("kind %d: decoder resumed after error", test.kind)
 		}
 	}
 }
 
 func TestInvalidRequest(t *testing.T) {
 	t.Parallel()
+
 	for _, wire := range [][]byte{
 		{1, 0, 4, 0, 0, 1, 'a'},
 		{1, 0, 4, 1, 0, 0, 'a'},
@@ -95,24 +138,32 @@ func TestInvalidRequest(t *testing.T) {
 		{99, 0, 0},
 	} {
 		decoder := proxy.NewSupervisorDecoder(bytes.NewReader(wire))
-		if _, err := decoder.Read(); err == nil {
+
+		_, err := decoder.Read()
+		if err == nil {
 			t.Fatalf("accepted %x", wire)
 		}
 	}
+}
+
+func TestOneRequest(t *testing.T) {
+	t.Parallel()
+
 	var wire bytes.Buffer
-	request := proxy.Message{Kind: proxy.Open, Protocol: proxy.UDP, Port: 53, Name: "service"}
-	for range 2 {
-		if err := proxy.Write(&wire, request); err != nil {
-			t.Fatal(err)
-		}
+
+	request := proxy.Message{
+		Kind:     proxy.Open,
+		Protocol: proxy.UDP,
+		Port:     53,
+		Name:     "service",
+		Bytes:    nil,
 	}
+	writeMessage(t, &wire, request)
+	writeMessage(t, &wire, request)
+
 	decoder := proxy.NewSupervisorDecoder(&wire)
-	if _, err := decoder.Read(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := decoder.Read(); !errors.Is(err, proxy.ErrOrder) {
-		t.Fatalf("second destination accepted: %v", err)
-	}
+	readMessage(t, decoder, request)
+	expectError(t, decoder, proxy.ErrOrder)
 }
 
 func FuzzDecode(f *testing.F) {
@@ -126,13 +177,11 @@ func FuzzDecode(f *testing.F) {
 				if err != nil {
 					break
 				}
-				if err := proxy.Write(&bytes.Buffer{}, message); err != nil {
-					t.Fatalf("decoded an invalid message: %v", err)
-				}
+
+				writeMessage(t, &bytes.Buffer{}, message)
 			}
-			if _, err := decoder.Read(); !errors.Is(err, proxy.ErrOrder) {
-				t.Fatal(err)
-			}
+
+			expectError(t, decoder, proxy.ErrOrder)
 		}
 	})
 }

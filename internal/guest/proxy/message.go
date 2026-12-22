@@ -13,6 +13,7 @@ import (
 	"strings"
 )
 
+// Maximum name and data body sizes in bytes.
 const (
 	MaxName = 253
 	MaxData = 16384
@@ -22,17 +23,19 @@ const (
 // two-byte body length, and exactly that many body bytes.
 type Kind byte
 
+// Supported message kinds.
 const (
-	Open Kind = iota + 1
-	Accepted
-	Rejected
-	Data
-	Close
+	Open     Kind = 1
+	Accepted Kind = 2
+	Rejected Kind = 3
+	Data     Kind = 4
+	Close    Kind = 5
 )
 
 // Protocol identifies the requested transport.
 type Protocol byte
 
+// Supported transport protocols.
 const (
 	TCP Protocol = 1
 	UDP Protocol = 2
@@ -48,13 +51,17 @@ type Message struct {
 	Bytes    []byte
 }
 
+// Errors indicate malformed messages, invalid body sizes, or invalid order.
 var (
 	ErrMessage = errors.New("invalid proxy message")
 	ErrSize    = errors.New("invalid proxy message size")
 	ErrOrder   = errors.New("unexpected proxy message")
 )
 
-const destinationPrefix = 3
+const (
+	headerSize        = 3
+	destinationPrefix = 3
+)
 
 func validSize(kind Kind, size int) bool {
 	switch kind {
@@ -73,54 +80,77 @@ func validName(name string) bool {
 	if len(name) == 0 || len(name) > MaxName {
 		return false
 	}
+
 	for label := range strings.SplitSeq(name, ".") {
-		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+		if !validLabel(label) {
 			return false
 		}
-		for _, c := range label {
-			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
-				return false
-			}
+	}
+
+	return true
+}
+
+func validLabel(label string) bool {
+	const maxLabel = 63
+	if len(label) == 0 || len(label) > maxLabel || label[0] == '-' || label[len(label)-1] == '-' {
+		return false
+	}
+
+	for _, c := range label {
+		if !validNameChar(c) {
+			return false
 		}
 	}
+
 	return true
+}
+
+func validNameChar(c rune) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-'
 }
 
 func (m Message) valid() bool {
 	if m.Kind == Open {
-		return len(m.Bytes) == 0 && m.Port != 0 && (m.Protocol == TCP || m.Protocol == UDP) && validName(m.Name)
+		return len(m.Bytes) == 0 && m.Port != 0 &&
+			(m.Protocol == TCP || m.Protocol == UDP) && validName(m.Name)
 	}
+
 	return m.Name == "" && m.Port == 0 && m.Protocol == 0 && validSize(m.Kind, len(m.Bytes))
 }
 
 // Write writes a complete frame. The caller must close the connection on error.
-func Write(w io.Writer, m Message) error {
-	if !m.valid() {
+func Write(writer io.Writer, message Message) error {
+	if !message.valid() {
 		return ErrMessage
 	}
 
-	size := len(m.Bytes)
-	if m.Kind == Open {
-		size = destinationPrefix + len(m.Name)
-	}
-	frame := make([]byte, 3+size)
-	frame[0] = byte(m.Kind)
-	binary.BigEndian.PutUint16(frame[1:], uint16(size)) //nolint:gosec // Size is bounded by valid.
-	if m.Kind == Open {
-		frame[3] = byte(m.Protocol)
-		binary.BigEndian.PutUint16(frame[4:], m.Port)
-		copy(frame[6:], m.Name)
-	} else {
-		copy(frame[3:], m.Bytes)
+	size := len(message.Bytes)
+	if message.Kind == Open {
+		size = destinationPrefix + len(message.Name)
 	}
 
-	n, err := w.Write(frame)
+	frame := make([]byte, headerSize+size)
+	frame[0] = byte(message.Kind)
+	binary.BigEndian.PutUint16(frame[1:], uint16(size)) //nolint:gosec // Size is bounded by valid.
+
+	body := frame[headerSize:]
+	if message.Kind == Open {
+		body[0] = byte(message.Protocol)
+		binary.BigEndian.PutUint16(body[1:], message.Port)
+		copy(body[destinationPrefix:], message.Name)
+	} else {
+		copy(body, message.Bytes)
+	}
+
+	n, err := writer.Write(frame)
 	if err != nil {
 		return fmt.Errorf("write proxy message: %w", err)
 	}
+
 	if n != len(frame) {
 		return io.ErrShortWrite
 	}
+
 	return nil
 }
 
@@ -144,57 +174,78 @@ func NewProxyDecoder(r io.Reader) *Decoder {
 }
 
 func allowed(next, kind Kind) bool {
-	switch next {
-	case Open:
-		return kind == Open
-	case Accepted:
-		return kind == Accepted || kind == Rejected
-	case Data:
-		return kind == Data || kind == Close
-	default:
-		return false
-	}
+	return next == Open && kind == Open ||
+		next == Accepted && (kind == Accepted || kind == Rejected) ||
+		next == Data && (kind == Data || kind == Close)
 }
 
 // Read checks the kind and its length before reading or allocating the body.
 func (d *Decoder) Read() (Message, error) {
 	next := d.next
 	d.next = 0
+
 	if next == 0 {
 		return Message{}, ErrOrder
 	}
 
-	var header [3]byte
-	if _, err := io.ReadFull(d.reader, header[:]); err != nil {
+	message, err := readFrame(d.reader, next)
+	if err != nil {
+		return Message{}, err
+	}
+
+	if message.Kind != Close && message.Kind != Rejected {
+		d.next = Data
+	}
+
+	return message, nil
+}
+
+func readFrame(reader io.Reader, next Kind) (Message, error) {
+	var header [headerSize]byte
+
+	_, err := io.ReadFull(reader, header[:])
+	if err != nil {
 		return Message{}, fmt.Errorf("read proxy header: %w", err)
 	}
+
 	kind := Kind(header[0])
-	size := int(binary.BigEndian.Uint16(header[1:]))
 	if !allowed(next, kind) {
 		return Message{}, ErrOrder
 	}
+
+	size := int(binary.BigEndian.Uint16(header[1:]))
 	if !validSize(kind, size) {
 		return Message{}, ErrSize
 	}
 
 	body := make([]byte, size)
-	if _, err := io.ReadFull(d.reader, body); err != nil {
+
+	_, err = io.ReadFull(reader, body)
+	if err != nil {
 		return Message{}, fmt.Errorf("read proxy body: %w", err)
 	}
-	m := Message{Kind: kind}
+
+	return decode(kind, body)
+}
+
+func decode(kind Kind, body []byte) (Message, error) {
+	var message Message
+
+	message.Kind = kind
+
 	switch kind {
 	case Open:
-		m.Protocol = Protocol(body[0])
-		m.Port = binary.BigEndian.Uint16(body[1:])
-		m.Name = string(body[destinationPrefix:])
+		message.Protocol = Protocol(body[0])
+		message.Port = binary.BigEndian.Uint16(body[1:])
+		message.Name = string(body[destinationPrefix:])
 	case Data:
-		m.Bytes = body
+		message.Bytes = body
+	case Accepted, Rejected, Close:
 	}
-	if !m.valid() {
+
+	if !message.valid() {
 		return Message{}, ErrMessage
 	}
-	if kind != Close && kind != Rejected {
-		d.next = Data
-	}
-	return m, nil
+
+	return message, nil
 }
