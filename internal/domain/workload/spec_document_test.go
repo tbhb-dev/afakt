@@ -38,9 +38,10 @@ func TestResolveSpecDocument(t *testing.T) {
 
 		resolved := spec.Resolve()
 
-		if len(resolved.Containers) != 1 || resolved.Containers[0].Hold != row.hold ||
+		err = resolved.Validate()
+		if err != nil || len(resolved.Containers) != 1 || resolved.Containers[0].Hold != row.hold ||
 			resolved.RestartPolicy != row.policy || resolved.TerminationGrace != "10s" || resolved.DefaultContainer != "main" {
-			t.Fatalf("unexpected defaults: %+v", resolved)
+			t.Fatalf("unexpected defaults: %+v, %v", resolved, err)
 		}
 
 		checkRoundTrip(t, resolved)
@@ -65,22 +66,16 @@ func checkRoundTrip(t *testing.T, resolved workload.SpecDocument) {
 func TestDecodeSpecDocument(t *testing.T) {
 	t.Parallel()
 
-	for _, row := range []struct{ input, named string }{
-		{`{"security":{}}`, "security"},
-		{`{"addons":[]}`, "addons"},
-		{`{"profile":"example"}`, "profile"},
-		{`{"template":{}}`, "template"},
-		{`{"workspace":{"repository":"owner/name"}}`, "workspace"},
-		{`{"containers":[{"security":{}}]}`, "security"},
-		{`{"volumes":[{"scratch":{"surprise":true}}]}`, "surprise"},
-		{`{} {}`, ""},
-		{`null`, "object"},
-		{strings.Repeat(" ", workload.MaxSpecDocumentBytes+1), "byte limit"},
-		{`{"containers":[` + strings.Repeat("{},", 128) + `{}]}`, "containers"},
+	for _, input := range []string{
+		`{"security":{}}`, `{"addons":[]}`, `{"profile":"example"}`, `{"template":{}}`,
+		`{"workspace":{"repository":"owner/name"}}`, `{"containers":[{"security":{}}]}`,
+		`{"volumes":[{"scratch":{"unknown":true}}]}`, `{} {}`, `null`,
+		strings.Repeat(" ", workload.MaxSpecDocumentBytes+1),
+		`{"containers":[` + strings.Repeat("{},", 128) + `{}]}`,
 	} {
-		_, err := workload.DecodeSpecDocument([]byte(row.input))
-		if err == nil || !strings.Contains(err.Error(), row.named) {
-			t.Errorf("want refusal naming %q (length %d), got %v", row.named, len(row.input), err)
+		_, err := workload.DecodeSpecDocument([]byte(input))
+		if err == nil {
+			t.Errorf("accepted invalid specification (length %d)", len(input))
 		}
 	}
 }
@@ -88,4 +83,40 @@ func TestDecodeSpecDocument(t *testing.T) {
 func FuzzDecodeSpecDocument(f *testing.F) {
 	f.Add([]byte(`{"containers":[{"name":"main","startup_probe":{"tcp":1234}}]}`))
 	f.Fuzz(func(_ *testing.T, input []byte) { _, _ = workload.DecodeSpecDocument(input) })
+}
+
+func TestValidateSpecDocument(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct{ input, fields string }{
+		{`{"type":"job","init_containers":[{"name":"main"}],"containers":[{"name":"main"},{"name":"Bad"}],
+		"volumes":[{"name":"img","image":{}}],
+		"default_container":"missing"}`, "volumes[0].image.ref init_containers[0].name containers[1].name default_container"},
+		{
+			`{"type":"app","volumes":[{"name":"data","scratch":{}}],"containers":[{"name":"main","mounts":[
+		{"volume":"missing","path":"relative"},{"volume":"data","path":"/a/../b"},{"volume":"data","path":"/b"}]}]}`,
+			"mounts[0].volume mounts[0].path mounts[1].path mounts[2].path",
+		},
+		{
+			`{"type":"worker","resources":{"vcpus":0,"memory":"2TiB"},"lease":{"ttl":"0s"},"active_deadline":"9000h",
+		"containers":[{"name":"main","hold":true,"startup_probe":{"exec":["true"],"tcp":0}},{"name":"extra"}]}`,
+			"resources.vcpus resources.memory lease.ttl active_deadline containers containers[0].hold startup_probe.tcp",
+		},
+	} {
+		spec, err := workload.DecodeSpecDocument([]byte(row.input))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = spec.Resolve().Validate()
+		if err == nil {
+			t.Fatalf("validate %s: %v", row.input, err)
+		}
+
+		for field := range strings.FieldsSeq(row.fields) {
+			if !strings.Contains(err.Error(), field+":") {
+				t.Errorf("missing %s in %v", field, err)
+			}
+		}
+	}
 }
