@@ -56,7 +56,7 @@ func (b buffered) Read(p []byte) (int, error) {
 		err = b.end
 	}
 
-	return n, err //nolint:wrapcheck // The reader under test needs the bare error.
+	return n, err
 }
 
 func wire(t *testing.T, frames ...rpc.Frame) []byte {
@@ -84,7 +84,11 @@ func FuzzReadOutput(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var out, stderr bytes.Buffer
 
-		_, _ = readOutput(bytes.NewReader(data), &out, &stderr)
+		exit, _ := readOutput(bytes.NewReader(data), &out, &stderr)
+
+		if exit.Code != 0 && !bytes.Contains(data, []byte("exit")) {
+			t.Fatalf("exit status %d without an exit frame", exit.Code)
+		}
 
 		if out.Len()+stderr.Len() > len(data) {
 			t.Fatalf("wrote %d bytes from %d", out.Len()+stderr.Len(), len(data))
@@ -98,8 +102,8 @@ func TestReadOutputEndlessStream(t *testing.T) {
 
 	frame := wire(t, rpc.Frame{Kind: "stdout", Data: []byte("y\n"), Offset: 0})
 	stream := io.MultiReader(
-		io.LimitReader(&cycle{data: frame}, int64(len(frame))*10000),
-		buffered{Reader: strings.NewReader(""), end: os.ErrDeadlineExceeded},
+		io.LimitReader(&cycle{data: frame, taken: 0}, int64(len(frame))*10000),
+		buffered{Reader: strings.NewReader(""), end: os.ErrDeadlineExceeded, delay: 0},
 	)
 
 	_, err := readOutput(stream, io.Discard, io.Discard)
@@ -141,7 +145,7 @@ func FuzzMirror(f *testing.F) {
 	assets := mirrorAssets(f)
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		conn := &exchange{Reader: bytes.NewReader(data)}
+		conn := &exchange{Reader: bytes.NewReader(data), reply: bytes.Buffer{}}
 
 		err := serveMirror(conn, assets)
 		reply := conn.reply.String()
@@ -168,7 +172,10 @@ func TestMirror(t *testing.T) {
 		{"GET", "/v2/library/go/manifests/sha256:" + blobName, blobText},
 		{"HEAD", "/v2/library/go/blobs/sha256:" + blobName, "Content-Length: 19\r\n\r\n"},
 	} {
-		conn := &exchange{Reader: strings.NewReader(test.method + " " + test.path + " HTTP/1.1\r\n\r\n")}
+		conn := &exchange{
+			Reader: strings.NewReader(test.method + " " + test.path + " HTTP/1.1\r\n\r\n"),
+			reply:  bytes.Buffer{},
+		}
 
 		err := serveMirror(conn, assets)
 		if err != nil || !strings.HasSuffix(conn.reply.String(), test.want) {
@@ -180,8 +187,9 @@ func TestMirror(t *testing.T) {
 func TestMirrorEndlessRequest(t *testing.T) {
 	t.Parallel()
 
-	source := &cycle{data: []byte("x")}
-	conn := &exchange{Reader: io.MultiReader(strings.NewReader("GET /v2/ HTTP/1.1\r\nA: "), source)}
+	source := &cycle{data: []byte("x"), taken: 0}
+	request := io.MultiReader(strings.NewReader("GET /v2/ HTTP/1.1\r\nA: "), source)
+	conn := &exchange{Reader: request, reply: bytes.Buffer{}}
 
 	err := serveMirror(conn, t.TempDir())
 	if err == nil || source.taken > headerLimit || conn.reply.Len() != 0 {
@@ -196,7 +204,7 @@ func FuzzCollectPorts(f *testing.F) {
 			end = os.ErrDeadlineExceeded
 		}
 
-		ports, err := collectPorts(buffered{Reader: bytes.NewReader(data), end: end})
+		ports, err := collectPorts(buffered{Reader: bytes.NewReader(data), end: end, delay: 0})
 		if count := bytes.Count(ports, []byte("\n")); count > snapshotEvents {
 			t.Fatalf("kept %d events: %v", count, err)
 		}
@@ -207,16 +215,16 @@ func TestCollectPortsCap(t *testing.T) {
 	t.Parallel()
 
 	event := listening(t)
-	full := io.LimitReader(&cycle{data: event}, int64(len(event))*snapshotEvents)
+	full := io.LimitReader(&cycle{data: event, taken: 0}, int64(len(event))*snapshotEvents)
 
-	ports, err := collectPorts(buffered{Reader: full, end: os.ErrDeadlineExceeded})
+	ports, err := collectPorts(buffered{Reader: full, end: os.ErrDeadlineExceeded, delay: 0})
 	if err != nil || bytes.Count(ports, []byte("\n")) != snapshotEvents {
 		t.Fatalf("at the cap: %q, %v", ports, err)
 	}
 
-	source := &cycle{data: event}
+	source := &cycle{data: event, taken: 0}
 
-	_, err = collectPorts(buffered{Reader: source})
+	_, err = collectPorts(buffered{Reader: source, end: nil, delay: 0})
 	if !errors.Is(err, errSnapshotEvents) || source.taken != len(event)*(snapshotEvents+1) {
 		t.Fatalf("past the cap: took %d bytes, %v", source.taken, err)
 	}
@@ -231,7 +239,9 @@ func TestCollectPortsDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 
-		_, err := collectPorts(buffered{Reader: &cycle{data: event}, delay: 50 * time.Millisecond})
+		_, err := collectPorts(buffered{
+			Reader: &cycle{data: event, taken: 0}, end: nil, delay: 50 * time.Millisecond,
+		})
 		if !errors.Is(err, errSnapshotDeadline) || time.Since(start) < snapshotLimit ||
 			time.Since(start) > snapshotLimit+time.Second {
 			t.Fatalf("buffered events after %v: %v", time.Since(start), err)
@@ -269,8 +279,6 @@ func TestCollectPortsDeadline(t *testing.T) {
 }
 
 // A guest that sends port events for ever fails the snapshot, which fails the boot.
-//
-//nolint:paralleltest // snapshotPorts writes to the working directory.
 func TestSnapshotPortsFlood(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -293,7 +301,7 @@ func TestSnapshotPortsFlood(t *testing.T) {
 			for {
 				err := rpc.Send(conn, rpc.Frame{Kind: "listening", Offset: 1, Data: nil})
 				if err != nil {
-					return err
+					return errors.Join(err)
 				}
 			}
 		})

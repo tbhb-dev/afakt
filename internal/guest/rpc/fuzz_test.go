@@ -83,14 +83,14 @@ func FuzzRead(f *testing.F) {
 func TestReadEndlessStream(t *testing.T) {
 	t.Parallel()
 
-	huge := &endless{value: 0xff}
+	huge := &endless{value: 0xff, taken: 0}
 
 	_, err := rpc.Read(huge)
 	if !errors.Is(err, rpc.ErrSize) || huge.taken != 4 {
 		t.Fatalf("huge length: took %d bytes, %v", huge.taken, err)
 	}
 
-	source := &endless{}
+	source := &endless{value: 0, taken: 0}
 
 	_, err = rpc.Read(io.MultiReader(bytes.NewReader([]byte{0, 1, 0, 0}), source))
 	if err == nil || source.taken != frameLimit {

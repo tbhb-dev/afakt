@@ -48,6 +48,7 @@ func serveMirror(conn io.ReadWriter, assets string) error {
 		mime = "application/vnd.oci.image.manifest.v1+json"
 	}
 
+	//nolint:gosec // The digest pattern allows only hex digits in the name.
 	blob, err := os.Open(filepath.Join(assets, "oci/blobs/sha256", hash[7:]))
 	if err != nil {
 		return errors.Join(err)
