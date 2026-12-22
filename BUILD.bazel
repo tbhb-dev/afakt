@@ -243,6 +243,7 @@ pytest_test(
     name = "workflow_bases_test",
     srcs = [
         ".github/actions/affected-targets/action.yml",
+        ".github/workflows/base-images.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/previews-build.yml",
         ".github/workflows/vz.yml",

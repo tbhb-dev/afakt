@@ -85,3 +85,22 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         )
     )
     assert key < build < sign
+
+
+def test_only_main_image_publishers_can_sign() -> None:
+    workflow = yaml.safe_load(Path(".github/workflows/base-images.yml").read_text())
+    # YAML 1.1 reads the `on` key as true.
+    assert workflow[True] == {"push": {"branches": ["main"]}}
+    assert workflow["permissions"] == {}
+    signers = {
+        name: job
+        for name, job in workflow["jobs"].items()
+        if "id-token" in job.get("permissions", {})
+    }
+    assert set(signers) == {"publish", "vm-base-publish"}
+    for job in signers.values():
+        assert "github.ref == 'refs/heads/main'" in job["if"]
+        runs = "".join(step.get("run", "") for step in job["steps"])
+        # Only sign-image.sh moves latest, after it verifies.
+        assert ".github/release/sign-image.sh" in runs
+        assert "latest" not in runs
