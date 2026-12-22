@@ -7,19 +7,19 @@ package workload
 type Lease struct {
 	Generation uint64
 	ID         string
-	State      State
+	State      LeaseState
 }
 
-// State is a lease phase.
-type State string
+// LeaseState describes a lease lifecycle step.
+type LeaseState string
 
 // Lease states in lifecycle order.
 const (
-	Requested     State = "requested"
-	Provisioning  State = "provisioning"
-	Running       State = "running"
-	Checkpointing State = "checkpointing"
-	Terminated    State = "terminated"
+	Requested     LeaseState = "requested"
+	Provisioning  LeaseState = "provisioning"
+	Running       LeaseState = "running"
+	Checkpointing LeaseState = "checkpointing"
+	Terminated    LeaseState = "terminated"
 )
 
 // Action requests a change of lease state.
@@ -39,7 +39,7 @@ const (
 
 // InvalidTransitionError identifies a rejected action.
 type InvalidTransitionError struct {
-	From   State
+	From   LeaseState
 	Action Action
 }
 
@@ -65,7 +65,7 @@ func (l Lease) Transition(action Action) (Lease, error) {
 	return l, nil
 }
 
-func (s State) active() bool {
+func (s LeaseState) active() bool {
 	return s == Requested || s == Provisioning || s == Running || s == Checkpointing
 }
 

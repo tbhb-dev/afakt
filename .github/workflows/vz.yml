@@ -53,9 +53,14 @@ jobs:
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
+          # The guest kernel loads only signed modules. Trust a throwaway key.
+          .github/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
           .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
+          openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
+          PATH=$openssl:$PATH .github/release/sign-test-vm-base.sh sign \
+            "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/vz-inputs/arm64.tar"
       - name: Upload the guest inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:

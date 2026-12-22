@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,7 +170,7 @@ func TestContract(t *testing.T) {
 
 type ledger struct {
 	action workload.Action
-	state  workload.State
+	state  workload.LeaseState
 }
 
 func (record *ledger) RecordLease(
@@ -425,4 +426,91 @@ func TestReleaseFence(t *testing.T) {
 
 	check(t, next.Shutdown(ctx))
 	checkEmptyState(t, provider)
+}
+
+// TestRepeatedDial covers a workload that dials the host port over and over.
+// The supervisor must keep answering on its control socket and keep its VM.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestRepeatedDial(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+	defer cancel()
+
+	helper := dialHelper(ctx, t)
+
+	defer func() { _ = helper.Close() }()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	child := supervisor(t, provider)
+
+	var out bytes.Buffer
+
+	script := "cat >/tmp/dial && chmod +x /tmp/dial && /tmp/dial"
+
+	exit, err := guest.Exec(ctx, shell(script), helper, &out, os.Stderr)
+	check(t, err)
+
+	if exit.Code != 0 {
+		t.Fatal(exit, out.String())
+	}
+
+	t.Log("guest dials:", strings.TrimSpace(out.String()))
+
+	// The supervisor answers on its control socket and still owns the VM.
+	sockets, err := filepath.Glob(filepath.Join(provider.State, "*", "control"))
+	check(t, err)
+
+	if sockets == nil || len(sockets) != 1 {
+		t.Errorf("expected one control socket, got %v", sockets)
+
+		return
+	}
+
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", sockets[0])
+	if err != nil || conn == nil {
+		t.Errorf("control socket: %v", err)
+
+		return
+	}
+
+	check(t, conn.Close())
+	check(t, guest.Health(ctx))
+
+	if supervisor(t, provider).Pid != child.Pid {
+		t.Fatal("supervisor replaced")
+	}
+
+	check(t, guest.Shutdown(ctx))
+	checkEmptyState(t, provider)
+}
+
+// dialHelper builds the guest-side program that dials the host port repeatedly.
+func dialHelper(ctx context.Context, t *testing.T) *os.File {
+	t.Helper()
+
+	dial := filepath.Join(t.TempDir(), "dial")
+	//nolint:gosec // Fixed arguments build a helper from this repository.
+	build := exec.CommandContext(
+		ctx, "go", "build", "-mod=vendor", "-o", dial, "./testdata/dial",
+	)
+
+	build.Env = append(os.Environ(), "GOOS=linux", "GOARCH=arm64", "CGO_ENABLED=0")
+	build.Stderr = os.Stderr
+	check(t, build.Run())
+
+	//nolint:gosec // The path is inside this test's temporary directory.
+	helper, err := os.Open(dial)
+	check(t, err)
+
+	return helper
 }

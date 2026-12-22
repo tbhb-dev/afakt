@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "nbd",
+    srcs = [
+        "negotiation.go",
+        "protocol.go",
+        "server.go",
+        "transmission.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v4/internal/nbd",
+    importpath = "github.com/Code-Hex/vz/v4/internal/nbd",
+    visibility = ["//vendor/github.com/Code-Hex/vz/v4:__subpackages__"],
+    deps = ["//vendor/github.com/Code-Hex/vz/v4/diskimagekit"],
+)

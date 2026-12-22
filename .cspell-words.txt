@@ -327,6 +327,7 @@ kwonlyargs
 kworker
 labelledby
 labop
+Landlock
 launchoperator
 ldconfig
 leapsectz
@@ -389,6 +390,7 @@ monkeypatch
 mountpoint
 mrap
 msgfile
+mshv
 msvc
 MSYS
 multiarch
@@ -525,6 +527,7 @@ prepush
 prerun
 presubmit
 pretooluse
+Privs
 procargs
 programdata
 prometheuscommunity
@@ -718,6 +721,7 @@ timespec
 timestamptz
 TIOCSCTTY
 TIOCSTI
+tkill
 tmpfiles
 tmpfs
 tmpl
@@ -783,6 +787,7 @@ virtnodedevd
 virtqemud
 virtstoraged
 vitest
+vmprovider
 waitpid
 WCAG
 wfile
