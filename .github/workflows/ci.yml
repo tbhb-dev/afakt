@@ -223,8 +223,9 @@ jobs:
           # Keep the trailing slash so Go does not reuse a cached metadata error.
           bazelrc: |
             build:macos --xcode_version=26.6
-            # Only the Linux OCI image labels read status.sh. It hangs bazel test on Windows.
-            build:windows --workspace_status_command=
+            # Set this as a regular build option after the workspace rc.
+            # Automatic platform configs expand before its build options.
+            ${{ runner.os == 'Windows' && 'build --workspace_status_command=' || '' }}
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
@@ -277,15 +278,14 @@ jobs:
           --test_env=APPLE_CERTIFICATE --test_env=APPLE_CERTIFICATE_PASSWORD
           --test_env=APPLE_ID --test_env=APPLE_PASSWORD --test_env=APPLE_TEAM_ID
           //:signature_test
-      # Signing may have already published to the transparency log and
-      # created RUNNER_TEMP/verified when Bazel hangs. Don't sign twice.
+      # Fit both attempts and diagnostics within the existing ten-minute limit.
       - name: Build, sign and verify afakt
         if: runner.os == 'Windows'
         timeout-minutes: 10
         shell: pwsh
         run: >-
-          .github/hang-watchdog.ps1 -NoRetry -Minutes 8 -OutDir "$env:RUNNER_TEMP/bazel-hang/sign" --
-          test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
+          .github/hang-watchdog.ps1 -Minutes 4 -OutDir "$env:RUNNER_TEMP/bazel-hang/sign" --
+          test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=2m
           --nozip_undeclared_test_outputs
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL

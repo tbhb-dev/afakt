@@ -106,7 +106,7 @@ func (a *Agents) idle(ctx context.Context, snapshot port.Ownership, launchID str
 			continue
 		}
 
-		session := a.session(record.ID)
+		session := a.Workloads.session(record.ID)
 		if session != nil && session.Owner() != owner(record) {
 			return errBusy
 		}

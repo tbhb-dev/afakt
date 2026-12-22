@@ -21,7 +21,7 @@ func TestCrash(t *testing.T) {
 	db, e := openStore(ctx)
 	requireOK(t, e)
 	defer db.Close()
-	a := &activities.Agents{Store: db}
+	a := &activities.Agents{Store: db, Workloads: &activities.Workloads{Store: db}}
 	cut := os.Getenv("CUT")
 	kill := func(name string) {
 		if cut == name {
@@ -43,7 +43,7 @@ func TestCrash(t *testing.T) {
 		kill("admitted")
 		placeOwner(t, a, l)
 		kill("placed")
-		_, e = a.ProvisionWorkload(ctx, l.ID)
+		_, e = a.Workloads.ProvisionWorkload(ctx, l.ID)
 		requireOK(t, e)
 		kill("ack")
 		_, e = a.Cleanup(ctx, l.ID, execution.Succeeded, "")
@@ -95,9 +95,9 @@ func TestCrash(t *testing.T) {
 			}
 		}
 		placeOwner(t, a, original)
-		original, e = a.ProvisionWorkload(ctx, original.ID)
+		original, e = a.Workloads.ProvisionWorkload(ctx, original.ID)
 		requireOK(t, e)
-		again, e := a.ProvisionWorkload(ctx, original.ID)
+		again, e := a.Workloads.ProvisionWorkload(ctx, original.ID)
 		requireOK(t, e)
 		if again.WorkloadID != original.WorkloadID {
 			t.Error("duplicate workload")
@@ -121,8 +121,8 @@ func TestCrash(t *testing.T) {
 	requireOK(t, e)
 	placeOwner(t, a, b)
 	// Model resume through the store while release holds an old idle read.
-	next := &activities.Agents{Store: db}
-	a.Store = delayedIdle{db, func(w execution.Workload) {
+	next := &activities.Agents{Store: db, Workloads: &activities.Workloads{Store: db}}
+	a.Workloads.Store = delayedIdle{db, func(w execution.Workload) {
 		requireOK(t, configureWorkloads(ctx, next))
 		w, e = db.Workload(ctx, w.ID)
 		requireOK(t, e)
@@ -133,15 +133,15 @@ func TestCrash(t *testing.T) {
 		b.WorkloadID, b.Phase = w.ID, execution.Provisioning
 		_, e = db.SaveLaunch(ctx, b)
 		requireOK(t, e)
-		_, e = next.ProvisionWorkload(ctx, b.ID)
+		_, e = next.Workloads.ProvisionWorkload(ctx, b.ID)
 		requireOK(t, e)
 	}}
-	if a.ReleaseWorkload(ctx, original.WorkloadID) == nil {
+	if a.Workloads.ReleaseWorkload(ctx, original.WorkloadID) == nil {
 		t.Fatal("stale release")
 	}
 	_, e = a.Cleanup(ctx, original.ID, execution.Succeeded, "")
 	requireOK(t, e)
-	if next.ReleaseWorkload(ctx, original.WorkloadID) == nil {
+	if next.Workloads.ReleaseWorkload(ctx, original.WorkloadID) == nil {
 		t.Fatal("busy release")
 	}
 	for path, info := range before {
@@ -153,8 +153,8 @@ func TestCrash(t *testing.T) {
 	}
 	_, e = next.Cleanup(ctx, b.ID, execution.Succeeded, "")
 	requireOK(t, e)
-	requireOK(t, next.ReleaseWorkload(ctx, original.WorkloadID))
-	requireOK(t, next.ReleaseWorkload(ctx, original.WorkloadID))
+	requireOK(t, next.Workloads.ReleaseWorkload(ctx, original.WorkloadID))
+	requireOK(t, next.Workloads.ReleaseWorkload(ctx, original.WorkloadID))
 	disks, e := filepath.Glob(root + "run/*/work")
 	requireOK(t, e)
 	if len(disks) != 0 {

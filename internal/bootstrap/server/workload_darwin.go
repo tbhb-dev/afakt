@@ -37,8 +37,8 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 		Assets: assets,
 		State:  state,
 	}
-	agents.VMProvider = provider
-	agents.Leases = &leaseJournal{mu: sync.Mutex{}, path: filepath.Join(state, "leases.jsonl")}
+	agents.Workloads.VMProvider = provider
+	agents.Workloads.Leases = &leaseJournal{mu: sync.Mutex{}, path: filepath.Join(state, "leases.jsonl")}
 	agents.Commands = imageCommands{}
 
 	specs, err := provider.Running()
@@ -47,7 +47,7 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 	}
 
 	for _, spec := range specs {
-		err = activities.OpenWorkload(ctx, agents, spec, "")
+		err = activities.OpenWorkload(ctx, agents.Workloads, spec, "")
 		if err != nil {
 			return fmt.Errorf("adopt workload: %w", err)
 		}

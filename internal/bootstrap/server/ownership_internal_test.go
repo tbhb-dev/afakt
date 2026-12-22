@@ -18,10 +18,13 @@ import (
 
 func ownerWorker(store sqlite.Store) *activities.Agents {
 	return &activities.Agents{
-		Store:      store,
-		Commands:   new(guestFixture),
-		VMProvider: vmprovidertest.NewProcessVMProvider(),
-		Leases:     new(guestFixture),
+		Store: store,
+		Workloads: &activities.Workloads{
+			Store:      store,
+			VMProvider: vmprovidertest.NewProcessVMProvider(),
+			Leases:     new(guestFixture),
+		},
+		Commands: new(guestFixture),
 	}
 }
 
@@ -64,7 +67,7 @@ func TestOwnershipRestart(t *testing.T) {
 	first := ownerWorker(store)
 	launch := queueOwner(t, first, "first")
 	placeOwner(t, first, launch)
-	launch, err = first.ProvisionWorkload(ctx, launch.ID)
+	launch, err = first.Workloads.ProvisionWorkload(ctx, launch.ID)
 	requireOK(t, err)
 
 	requireOK(t, store.Close())
@@ -78,10 +81,10 @@ func TestOwnershipRestart(t *testing.T) {
 	var spec workload.WorkloadSpec
 
 	spec.Labels = map[string]string{"afakt.workload": launch.WorkloadID}
-	requireOK(t, activities.OpenWorkload(ctx, second, spec, ""))
+	requireOK(t, activities.OpenWorkload(ctx, second.Workloads, spec, ""))
 
 	spec.Labels["afakt.workload"] = "unknown"
-	if activities.OpenWorkload(ctx, second, spec, "") == nil {
+	if activities.OpenWorkload(ctx, second.Workloads, spec, "") == nil {
 		t.Fatal("adopted an unmatched supervisor")
 	}
 
@@ -106,7 +109,7 @@ func TestOwnershipRestart(t *testing.T) {
 
 	_, err = second.Cleanup(ctx, launch.ID, execution.Succeeded, "")
 	requireOK(t, err)
-	requireOK(t, second.ReleaseWorkload(ctx, launch.WorkloadID))
+	requireOK(t, second.Workloads.ReleaseWorkload(ctx, launch.WorkloadID))
 	placeOwner(t, second, other)
 }
 
@@ -136,7 +139,7 @@ func TestOwnershipStaleRelease(t *testing.T) {
 	first := ownerWorker(store)
 	launch := queueOwner(t, first, "first")
 	placeOwner(t, first, launch)
-	launch, err = first.ProvisionWorkload(ctx, launch.ID)
+	launch, err = first.Workloads.ProvisionWorkload(ctx, launch.ID)
 	requireOK(t, err)
 	_, err = first.Cleanup(ctx, launch.ID, execution.Succeeded, "")
 	requireOK(t, err)
@@ -145,7 +148,7 @@ func TestOwnershipStaleRelease(t *testing.T) {
 	next := queueOwner(t, second, "second")
 	placeOwner(t, second, next)
 
-	first.Store = delayedIdle{store, func(record execution.Workload) {
+	first.Workloads.Store = delayedIdle{store, func(record execution.Workload) {
 		record.LaunchIDs = append(record.LaunchIDs, next.ID)
 		record.Workspace.Busy = true
 		_, err = store.SaveWorkload(ctx, record)
@@ -154,14 +157,14 @@ func TestOwnershipStaleRelease(t *testing.T) {
 		next.WorkloadID, next.Phase = record.ID, execution.Provisioning
 		_, err = store.SaveLaunch(ctx, next)
 		requireOK(t, err)
-		_, err = second.ProvisionWorkload(ctx, next.ID)
+		_, err = second.Workloads.ProvisionWorkload(ctx, next.ID)
 		requireOK(t, err)
 	}}
-	if first.ReleaseWorkload(ctx, launch.WorkloadID) == nil {
+	if first.Workloads.ReleaseWorkload(ctx, launch.WorkloadID) == nil {
 		t.Error("stale release accepted after resume")
 	}
 
 	_, err = second.Cleanup(ctx, next.ID, execution.Succeeded, "")
 	requireOK(t, err)
-	requireOK(t, second.ReleaseWorkload(ctx, launch.WorkloadID))
+	requireOK(t, second.Workloads.ReleaseWorkload(ctx, launch.WorkloadID))
 }

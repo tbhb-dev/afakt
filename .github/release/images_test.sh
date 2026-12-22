@@ -5,7 +5,15 @@ set -euo pipefail
 
 root=$PWD
 dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+case_name="repository setup"
+cleanup() {
+  local status=$?
+  if ((status != 0)); then
+    echo "Image test failed: $case_name (exit $status)" >&2
+  fi
+  rm -rf "$dir"
+}
+trap cleanup EXIT
 cd "$dir"
 git init -q -b main
 git config user.name test
@@ -34,6 +42,7 @@ chmod +x bin/gh
 select_image() {
   IMAGE=$1 "$root/.github/release/select-image.sh"
 }
+case_name="first image publication"
 first=$(select_image vm-base-arm64)
 [[ $first == *image=v0.1.0-dev.* ]]
 
@@ -44,6 +53,7 @@ check_change() {
   git add .
   git commit -qm change
   for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64; do
+    case_name="selection after changing $1 ($image)"
     actual=$(select_image "$image")
     if [[ $2 == all || $image == "$2"* ]]; then
       [[ $actual == *image=v0.1.0-dev.* ]]
@@ -65,6 +75,7 @@ check_change internal/domain/workload/spec.go vm-base
 check_change .bazelrc all
 check_change go.mod all
 # A failed or superseded run leaves latest at the pre-change commit.
+case_name="pending publication"
 echo unrelated >>README
 git commit -qam unrelated
 pending=$(select_image vm-base-amd64)
@@ -96,14 +107,12 @@ case "$*" in
 "resolve ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest")
   echo "$VM_DIGEST"
   ;;
+"manifest fetch --output manifest.json ghcr.io/tbhb-dev/afakt-vm-base-arm64@$VM_DIGEST")
+  cp "$REGISTRY/manifest.json" manifest.json
+  ;;
 "pull ghcr.io/tbhb-dev/afakt-vm-base-arm64@$VM_DIGEST")
   echo pull >>"$LOG"
-  touch base kernel initrd
-  echo "${ARCH:-arm64}" >architecture
-  shasum -a 256 architecture base kernel initrd >SHA256SUMS
-  if [[ -n ${CORRUPT:-} ]]; then echo bad >kernel; fi
-  tar -cf arm64.tar architecture base kernel initrd SHA256SUMS
-  rm architecture base kernel initrd SHA256SUMS
+  cp "$REGISTRY/arm64.tar" arm64.tar
   ;;
 "resolve --platform linux/arm64 ghcr.io/tbhb-dev/afakt-base-$BASE:latest")
   echo "$DIGEST"
@@ -115,10 +124,35 @@ case "$*" in
 esac
 STUB
 chmod +x bin/oras
-export BASE DIGEST VM_DIGEST LOG="$dir/pulls"
-VM_DIGEST=sha256:$(printf '%064d' 1)
+export BASE DIGEST VM_DIGEST LOG="$dir/pulls" REGISTRY="$dir/registry"
+mkdir "$REGISTRY"
 script=$root/internal/adapter/outbound/vmprovider/images.sh
+
+make_vm_fixture() {
+  (
+    cd "$REGISTRY"
+    local layer
+    echo "${2:-arm64}" >architecture
+    touch base initrd
+    : >kernel
+    if [[ $1 == incomplete ]]; then
+      shasum -a 256 architecture >SHA256SUMS
+    else
+      shasum -a 256 architecture base kernel initrd >SHA256SUMS
+    fi
+    if [[ $1 == checksum ]]; then echo bad >kernel; fi
+    tar -cf arm64.tar architecture base kernel initrd SHA256SUMS
+    layer=$(shasum -a 256 arm64.tar | cut -d' ' -f1)
+    printf '{"layers":[{"mediaType":"application/vnd.afakt.vm.v1.tar","digest":"sha256:%s"}]}' "$layer" >manifest.json
+  )
+  VM_DIGEST=sha256:$(shasum -a 256 "$REGISTRY/manifest.json" | cut -d' ' -f1)
+  cache="$dir/assets/arm64-${VM_DIGEST#sha256:}.tar"
+}
+
+case_name="valid VM archive"
+make_vm_fixture valid
 for BASE in alpine ubuntu; do
+  case_name="valid VM archive ($BASE)"
   mkdir "$BASE"
   cd "$dir/$BASE"
   DIGEST=sha256:$(printf %s "$BASE" | shasum -a 256 | cut -d' ' -f1)
@@ -126,39 +160,59 @@ for BASE in alpine ubuntu; do
   [[ $ref == "$BASE@$DIGEST" && -f base && -d oci ]]
   cd "$dir"
 done
+case_name="reuse cached VM archive"
 pulls=$(wc -l <"$LOG")
 [[ $pulls -eq 1 ]]
 
-# A truncated checksum list can still pass shasum -c. Reject and evict the
-# damaged cache entry before resolving the workspace image.
-mkdir incomplete
-cd "$dir/incomplete"
-cache="$dir/assets/arm64-${VM_DIGEST#sha256:}.tar"
+expect_rejection() {
+  if bash "$script" "$dir/assets" arm64 ubuntu 2>error; then
+    echo "Unexpectedly accepted $case_name" >&2
+    exit 1
+  fi
+  if ! grep -qF "$VM_DIGEST" error; then
+    cat error >&2
+    return 1
+  fi
+  [[ ! -e oci && ! -e $cache ]]
+}
+
+# Reject a changed cache entry before extracting it, even if its internal
+# checksums agree with its contents.
+case_name="changed cache archive and checksums"
+mkdir changed
+cd "$dir/changed"
 tar -xf "$cache"
-shasum -a 256 architecture >SHA256SUMS
+printf changed >kernel
+shasum -a 256 architecture base kernel initrd >SHA256SUMS
 tar -cf "$cache" architecture base kernel initrd SHA256SUMS
 mkdir boot
 cd boot
-if bash "$script" "$dir/assets" arm64 ubuntu; then
-  exit 1
-fi
-[[ -f kernel && ! -e oci && ! -e $cache ]]
+expect_rejection
+[[ ! -e kernel ]]
+cd "$dir"
+
+# A truncated checksum list can still pass shasum -c. Reject and evict the
+# cache entry even when it matches the registry layer digest.
+case_name="incomplete checksums"
+make_vm_fixture incomplete
+cp "$REGISTRY/arm64.tar" "$cache"
+mkdir incomplete
+cd "$dir/incomplete"
+expect_rejection
+[[ -f kernel ]]
 cd "$dir"
 
 for failure in checksum architecture; do
+  case_name="invalid VM archive ($failure)"
   mkdir "$failure"
   cd "$dir/$failure"
-  VM_DIGEST=sha256:$(printf %s "$failure" | shasum -a 256 | cut -d' ' -f1)
   if [[ $failure == checksum ]]; then
-    export CORRUPT=1
+    make_vm_fixture checksum
   else
-    unset CORRUPT
-    export ARCH=amd64
+    make_vm_fixture architecture amd64
   fi
-  if bash "$script" "$dir/assets" arm64 ubuntu; then
-    exit 1
-  fi
-  [[ -f kernel && ! -e oci && ! -f $dir/assets/arm64-${VM_DIGEST#sha256:}.tar ]]
+  expect_rejection
+  [[ -f kernel ]]
   cd "$dir"
 done
 
@@ -177,6 +231,7 @@ publish() {
   rm -rf work/signed
   "$root/.github/release/prepare-vm-base.sh" publish work signed >notice 2>&1
 }
+case_name="missing signing certificate"
 prepare
 grep -q '^::notice::.*certificate' notice
 test ! -s "$GITHUB_OUTPUT"
@@ -203,6 +258,7 @@ touch outer/base
 cp kernel initrd outer/
 (cd outer && sha256sum architecture base kernel initrd >SHA256SUMS)
 tar -C outer -cf .bazel-bin/images/vm-base/arm64.tar SHA256SUMS architecture base kernel initrd
+case_name="stage modules for signing"
 prepare
 grep -qx sign=true "$GITHUB_OUTPUT"
 for pack in docker fuse gpu; do
@@ -232,17 +288,21 @@ PY
   done
 }
 # Nothing signed: refuse.
+case_name="missing signed modules"
 if publish; then exit 1; fi
 grep -q 'No signed module' notice
 # The kernel rejects CMS signed attributes even for a trusted signer.
+case_name="CMS signed attributes"
 sign key "$cert"
 if publish; then exit 1; fi
 grep -q '^::error::.*signature' notice
 test ! -s "$GITHUB_OUTPUT"
 # A valid signature under a different certificate must also be rejected.
+case_name="wrong signing certificate"
 sign other other.pem -noattr
 if publish; then exit 1; fi
 grep -q '^::error::.*signature' notice
+case_name="publish signed archive"
 sign key "$cert" -noattr
 publish
 grep -qx publish=true "$GITHUB_OUTPUT"
@@ -253,12 +313,14 @@ tar -tf work/signed/arm64.tar >members
 printf '%s\n' SHA256SUMS architecture base kernel initrd | cmp - members
 cmp published/kernel kernel
 # The signer may only append a signature: a changed module body is refused.
+case_name="changed module body"
 cp signed/docker/lib/modules/test/driver.ko good.ko
 printf X | dd of=signed/docker/lib/modules/test/driver.ko conv=notrunc status=none
 if publish; then exit 1; fi
 grep -q 'plus one signature' notice
 cp good.ko signed/docker/lib/modules/test/driver.ko
 # A flipped signature byte passes the append check and fails verification.
+case_name="changed signature byte"
 python3 - signed/fuse/lib/modules/test/driver.ko <<'PY'
 import sys
 from pathlib import Path
@@ -269,6 +331,7 @@ module.write_bytes(data)
 PY
 if publish; then exit 1; fi
 grep -q '^::error::.*signature' notice
+case_name="unexpected signed files"
 sign key "$cert" -noattr
 printf stray >signed/docker/extra.ko
 if publish; then exit 1; fi
