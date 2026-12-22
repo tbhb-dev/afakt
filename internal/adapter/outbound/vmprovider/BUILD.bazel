@@ -65,7 +65,15 @@ go_test(
     ],
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
-    deps = ["//internal/domain/workload"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/domain/workload",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/domain/workload",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 exports_files(
