@@ -6,19 +6,9 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
-exports_files(
-    [
-        "migrations/0005_projects.up.sql",
-        "migrations/0006_workers.up.sql",
-        "migrations/0007_workload_execs.up.sql",
-        "migrations/0008_outbox_messages.up.sql",
-        "migrations/0009_idempotency_keys.up.sql",
-        "migrations/0010_project_foreign_keys.up.sql",
-        "migrations/001_events.sql",
-        "migrations/002_agent.sql",
-        "migrations/0003_workspaces.up.sql",
-        "migrations/0004_workloads.up.sql",
-    ],
+filegroup(
+    name = "embed_files",
+    srcs = glob(["migrations/*.sql"]),
     visibility = ["//:__pkg__"],
 )
 
@@ -30,21 +20,20 @@ go_library(
         "store.go",
     ],
     embedsrcs = [
-        "migrations/0005_projects.up.sql",
-        "migrations/0006_workers.up.sql",
-        "migrations/0007_workload_execs.up.sql",
-        "migrations/0008_outbox_messages.up.sql",
-        "migrations/0009_idempotency_keys.up.sql",
-        "migrations/0010_project_foreign_keys.up.sql",
-        "migrations/001_events.sql",
-        "migrations/002_agent.sql",
-        "migrations/0003_workspaces.up.sql",
-        "migrations/0004_workloads.up.sql",
+        "migrations/0001_create_projects.up.sql",
+        "migrations/0002_insert_default_project.up.sql",
+        "migrations/0003_create_workers.up.sql",
+        "migrations/0004_create_workspaces.up.sql",
+        "migrations/0005_create_workloads.up.sql",
+        "migrations/0006_create_workload_execs.up.sql",
+        "migrations/0007_create_outbox_messages.up.sql",
+        "migrations/0008_create_idempotency_keys.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
+        "//vendor/github.com/golang-migrate/migrate/v4/database/pgx/v5:pgx",
         "//vendor/github.com/jackc/pgx/v5/stdlib",
     ],
 )

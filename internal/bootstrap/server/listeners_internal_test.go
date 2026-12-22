@@ -28,6 +28,14 @@ type listenerLog struct {
 	addresses chan string
 }
 
+func requireOK(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (l listenerLog) Handle(_ context.Context, record slog.Record) error {
 	if record.Message == "listening" {
 		record.Attrs(func(attr slog.Attr) bool {

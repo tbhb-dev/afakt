@@ -4,7 +4,9 @@
 package sqlite_test
 
 import (
+	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -15,11 +17,8 @@ import (
 func TestStore(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "events.db") + "?_pragma=busy_timeout(5000)"
+	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)"
 	store := openStore(t, path)
-	storetest.Run(t, store)
-	storetest.Agents(t, store)
-
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
 	storetest.Workloads(t, store, openStore(t, path), database, false)
@@ -44,27 +43,22 @@ func openStore(t *testing.T, path string) sqlite.Store {
 	return store
 }
 
-func TestReopen(t *testing.T) {
+func TestMigrations(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "events.db")
+	storetest.Migrations(t, func(t *testing.T) (func() error, *sql.DB) {
+		t.Helper()
 
-	first, err := sqlite.Open(t.Context(), path)
-	if err != nil {
-		t.Fatal(err)
-	}
+		path := filepath.Join(t.TempDir(), "afakt.db")
+		open := func() error {
+			store, err := sqlite.Open(t.Context(), path)
+			if err != nil {
+				return fmt.Errorf("open: %w", err)
+			}
 
-	err = errors.Join(first.WriteEvent(t.Context(), 1, "hello"), first.Close())
-	if err != nil {
-		t.Fatal(err)
-	}
+			return errors.Join(store.Close())
+		}
 
-	got, err := openStore(t, path).ReadEvent(t.Context(), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if got != "hello" {
-		t.Fatalf("read after reopen = %q, want hello", got)
-	}
+		return open, storetest.OpenSQL(t, "sqlite", path)
+	})
 }

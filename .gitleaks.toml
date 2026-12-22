@@ -71,3 +71,14 @@ condition = "AND"
 paths = ['^go\.sum$']
 regexTarget = "line"
 regexes = ['(?m)^github\.com/nats-io/nkeys v0\.4\.17 h1:JAJrlDhOyQqOt0a1eg4cbIZ1Kc7\+vmkCigAltpwQpVA=$']
+
+[[allowlists]]
+description = "Public Go module checksums that golang-migrate brought in"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['^go\.sum$']
+regexTarget = "line"
+regexes = [
+  '(?m)^github\.com/moby/moby/api v1\.54\.2 h1:wiat9QAhnDQjA7wk1kh/TqHz2I1uUA7M7t9SAl/JNXg=$',
+  '(?m)^google\.golang\.org/api v0\.287\.0 h1:CQDMqUiqZZ0U/Yge3zyjAhNQ0OSYEH0PaA7l4xtEen4=$',
+]

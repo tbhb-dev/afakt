@@ -9,17 +9,14 @@ repo_files()
 go_library(
     name = "storetest",
     srcs = [
-        "agents.go",
-        "contract.go",
         "doc.go",
+        "migrations.go",
         "outbox.go",
         "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/execution",
-        "//internal/domain/llm",
         "//internal/domain/port",
         "//internal/domain/typeid",
         "//internal/domain/workload",
