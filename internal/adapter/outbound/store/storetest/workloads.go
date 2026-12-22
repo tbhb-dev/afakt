@@ -65,19 +65,7 @@ func Workloads(t *testing.T, store, writer WorkloadStore, database *sql.DB, post
 	must(t, err)
 
 	checkStates(t, database, postgres)
-
-	var name string
-
-	const defaultName = "SELECT name FROM projects WHERE id=$1 AND name='default'"
-	must(t, database.QueryRowContext(t.Context(), defaultName, projectKey).Scan(&name))
-
-	if postgres {
-		// workspaceKey is a well-formed UUID that names no project.
-		_, err = database.ExecContext(t.Context(), insertWorkspace, "01a00000-0000-7000-8000-000000000000", workspaceKey)
-		if err == nil || !strings.Contains(err.Error(), "workspaces_project_id_fkey") {
-			t.Fatalf("workspace with an unknown project: %v", err)
-		}
-	}
+	checkProjects(t, database, insertWorkspace, projectKey, workspaceKey, postgres)
 
 	var spec workload.WorkloadSpec
 
@@ -111,15 +99,8 @@ func checkFence(t *testing.T, store, writer WorkloadStore, resource workload.Res
 
 	ctx := t.Context()
 	owner := resource.Workload.Owner()
-	competeWorkloadState(
-		t,
-		store,
-		writer,
-		owner,
-		workload.WorkloadProvisioning,
-		workload.WorkloadProvisioning,
-		owner.Generation+1,
-	)
+	from := workload.WorkloadProvisioning
+	competeWorkloadState(t, store, writer, owner, from, from, owner.Generation+1)
 
 	resource.Workload.Generation++
 	resource.Revision++
@@ -240,6 +221,24 @@ func checkResource(t *testing.T, store WorkloadStore, want workload.Resource) {
 
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("workload: got %+v, want %+v", got, want)
+	}
+}
+
+func checkProjects(t *testing.T, database *sql.DB, insert, project, unknown string, postgres bool) {
+	t.Helper()
+
+	var name string
+
+	const defaultName = "SELECT name FROM projects WHERE id=$1 AND name='default'"
+	must(t, database.QueryRowContext(t.Context(), defaultName, project).Scan(&name))
+
+	if postgres { // unknown is a well-formed UUID that names no project.
+		const id = "01a00000-0000-7000-8000-000000000000"
+
+		_, err := database.ExecContext(t.Context(), insert, id, unknown)
+		if err == nil || !strings.Contains(err.Error(), "workspaces_project_id_fkey") {
+			t.Fatalf("workspace with an unknown project: %v", err)
+		}
 	}
 }
 
