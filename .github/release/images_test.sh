@@ -74,6 +74,7 @@ check_change cmd/afakt-guest-init/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
 check_change .bazelrc all
 check_change .github/release/sign-image.sh all
+check_change .github/release/push-built.sh all
 check_change go.mod all
 # A failed or superseded run leaves latest at the pre-change commit.
 case_name="pending publication"
@@ -88,14 +89,14 @@ check_change go.sum all
 check_change MODULE.bazel all
 check_change MODULE.bazel.lock all
 check_change .bazelversion all
-mkdir -p rules cmd/af internal/{cmd/af,cmdutil,support/errs,support/files}
+mkdir -p rules cmd/af internal/{cmd/af,cmdutil,support/errs,support/testkit}
 check_change rules/preset.bazelrc all
 check_change cmd/af/BUILD.bazel base-
 check_change internal/cmd/af/version.go base-
 check_change internal/cmdutil/output.go base-
 check_change internal/support/errs/doc.go base-
 check_change internal/support/errs/helper_test.go none
-check_change internal/support/files/doc.go none
+check_change internal/support/testkit/scripts.go none
 check_change cmd/af/README.md none
 check_change images/base-alpine/BUILD.bazel base-alpine
 mkdir images/base-ubuntu
@@ -357,8 +358,14 @@ cat >bin/oras <<'STUB'
 echo "oras $*" >>"$CALLS"
 if [[ $1 == manifest ]]; then echo "$MANIFEST"; fi
 STUB
+cat >bin/gh <<'STUB'
+#!/usr/bin/env bash
+[[ $* == "api --paginate --slurp /orgs/tbhb-dev/packages/container/afakt-base-alpine/versions" ]] || exit 1
+echo '[[{"metadata":{"container":{"tags":["v0.1.0-dev.99_abcdef0"]}}}],
+  [{"metadata":{"container":{"tags":["latest","v0.1.0-dev.'"$NEWEST"'_abcdef0"]}}}]]'
+STUB
 chmod +x bin/cosign bin/oras bin/sleep
-export CALLS="$dir/calls" MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR
+export CALLS="$dir/calls" MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR NEWEST=9
 index=sha256:$(printf '%064d' 1)
 amd64=sha256:$(printf '%064d' 2)
 arm64=sha256:$(printf '%064d' 3)
@@ -367,7 +374,7 @@ demanded="--certificate-identity https://github.com/tbhb-dev/afakt/.github/workf
 demanded+=" --certificate-oidc-issuer https://token.actions.githubusercontent.com"
 sign_image() {
   : >"$CALLS"
-  "$root/.github/release/sign-image.sh" "$repo" "$@" >notice 2>&1
+  "$root/.github/release/sign-image.sh" "$repo" "$1" v0.1.0-dev.10_abcdef0 >notice 2>&1
 }
 case_name="sign an index and its platforms before latest"
 MANIFEST="{\"manifests\":[{\"digest\":\"$amd64\"},{\"digest\":\"$arm64\"}]}"
@@ -425,6 +432,39 @@ checks=$(grep -c "^cosign verify .*@$amd64\$" calls)
 [[ $checks == 1 ]]
 if grep -q '^oras tag' calls; then exit 1; fi
 FAIL_STEP=""
+# A re-run or a late older push signs its image and leaves latest alone.
+for NEWEST in 10 11; do
+  case_name="move latest from development build $NEWEST to 10"
+  sign_image "$index"
+  tagged=$(grep -c '^oras tag' calls || true)
+  [[ $tagged == $((NEWEST == 10)) ]]
+done
 case_name="refuse to sign a tag"
 if sign_image latest; then exit 1; fi
+[[ ! -s calls ]]
+
+# The publish job pushes only the bytes the build job digested.
+mkdir -p layout/blobs/sha256
+echo index >blob
+built=$(sha256sum blob | cut -d' ' -f1)
+cp blob "layout/blobs/sha256/$built"
+push_built() {
+  : >"$CALLS"
+  "$root/.github/release/push-built.sh" "$dir/layout" "$1" "$repo:v1" >notice 2>&1
+}
+case_name="push the image the build digested"
+push_built "sha256:$built"
+grep -qx "oras cp --from-oci-layout $dir/layout@sha256:$built $repo:v1" calls
+for digest in "" "$index"; do
+  case_name="refuse an artifact without the build's digest ('$digest')"
+  if push_built "$digest"; then exit 1; fi
+  [[ ! -s calls ]]
+done
+case_name="refuse a changed blob"
+echo changed >>"layout/blobs/sha256/$built"
+if push_built "sha256:$built"; then exit 1; fi
+[[ ! -s calls ]]
+case_name="nothing built"
+rm -r layout/* # A download that matched nothing may leave the directory.
+push_built ""
 [[ ! -s calls ]]
