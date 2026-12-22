@@ -64,6 +64,7 @@ go_test(
         "control_darwin_test.go",
         "images_test.go",
         "provider_darwin_test.go",
+        "provider_local_darwin_test.go",
     ],
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
@@ -71,10 +72,12 @@ go_test(
         "@rules_go//go/platform:darwin": [
             "//internal/domain/workload",
             "//internal/guest/rpc",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/domain/workload",
             "//internal/guest/rpc",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],
     }),

@@ -63,7 +63,7 @@ func TestOwnerProtocol(t *testing.T) {
 
 		conn, err := listener.AcceptUnix()
 		if err != nil || conn == nil {
-			t.Errorf("accept: %v", err)
+			t.Errorf("accept owner connection: %v", err)
 
 			return
 		}
