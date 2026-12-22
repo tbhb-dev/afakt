@@ -256,7 +256,9 @@ func TestRestart(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRestart$")
 
 	cmd.Env = append(os.Environ(), "AFAKT_FIRST_PARENT=1")
-	cmd.Stdout = os.Stdout
+	var first bytes.Buffer
+
+	cmd.Stdout = io.MultiWriter(os.Stdout, &first)
 	cmd.Stderr = os.Stderr
 	check(t, cmd.Run())
 	child := supervisor(t, provider)
@@ -277,16 +279,8 @@ func TestRestart(t *testing.T) {
 
 	defer func() { _ = guest.Kill(context.Background()) }()
 
-	exit, err := guest.Exec(
-		t.Context(),
-		shell("cmp /proc/sys/kernel/random/boot_id /workspace/id"),
-		nil,
-		io.Discard,
-		os.Stderr,
-	)
-	check(t, err)
-
-	if exit.Code != 0 || child.Pid != supervisor(t, provider).Pid {
+	id := bootID(t, guest)
+	if !strings.Contains(first.String(), "boot_id="+id+"\n") || child.Pid != supervisor(t, provider).Pid {
 		t.Fatal("rebooted")
 	}
 
@@ -364,18 +358,33 @@ func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.Workl
 		return
 	}
 
+	// The parent process reads this line to compare boots.
+	_, err = io.WriteString(os.Stdout, "boot_id="+bootID(t, guest)+"\n")
+	check(t, err)
+}
+
+// bootID reads the guest kernel's identifier for this boot. It needs no
+// writable workspace, which nothing prepares on this launch path.
+func bootID(t *testing.T, guest port.Guest) string {
+	t.Helper()
+
+	var out bytes.Buffer
+
 	exit, err := guest.Exec(
 		t.Context(),
-		shell("cat /proc/sys/kernel/random/boot_id >/workspace/id"),
+		shell("cat /proc/sys/kernel/random/boot_id"),
 		nil,
-		io.Discard,
+		&out,
 		os.Stderr,
 	)
 	check(t, err)
 
-	if exit.Code != 0 {
-		t.Fatal(exit)
+	id := strings.TrimSpace(out.String())
+	if exit.Code != 0 || id == "" {
+		t.Fatal("no boot ID", exit)
 	}
+
+	return id
 }
 
 //nolint:paralleltest // Uses the shared signed VZ fixture.
