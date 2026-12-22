@@ -150,8 +150,10 @@ func TestControlKeyAdoption(t *testing.T) {
 	}
 
 	info, err := os.Stat(filepath.Join(dir, "spec"))
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || info == nil {
+		t.Errorf("boot record: %v", err)
+
+		return
 	}
 	if info.Mode().Perm() != privateFile {
 		t.Fatal("boot record is not private")
