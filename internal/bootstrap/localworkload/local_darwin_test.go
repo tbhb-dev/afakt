@@ -103,14 +103,14 @@ func TestCreateRefusesOption(t *testing.T) {
 	t.Parallel()
 
 	for _, first := range []string{"-x", "--", "-"} {
-		_, err := (Workloads{}).Create(t.Context(), []string{first, "echo"})
+		_, err := (Workloads{}).Create(t.Context(), []string{first, "make"})
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
 			t.Fatalf("%q: unexpected error: %v", first, err)
 		}
 	}
 
 	// Only the first word goes to the shell's exec as a name or an option.
-	err := checkCommand([]string{"echo", "-n", "--"})
+	err := checkCommand([]string{"printf", "-n", "--"})
 	if err != nil {
 		t.Fatal(err)
 	}
