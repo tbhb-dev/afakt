@@ -5,7 +5,9 @@ package workload_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -73,16 +75,63 @@ func TestDecodeSpecDocument(t *testing.T) {
 		{`{"workspace":{"repository":"owner/name"}}`, "workspace"},
 		{`{"containers":[{"security":{}}]}`, "security"},
 		{`{"volumes":[{"scratch":{"surprise":true}}]}`, "surprise"},
-		{`{} {}`, ""},
+		{`{} {}`, "after top-level value"},
+		{`{"type":"job","type":"app"}`, "duplicate"},
+		{`{"containers":[` + strings.Repeat(`{"env":[`+strings.Repeat(`"",`, 127)+`""]},`, 32) + `{}]}`, "total item limit"},
+		{strings.Repeat("[", 9), "nests too deeply"},
+		{`{"` + strings.Repeat("n", 33) + `":0}`, "too long"},
 		{`null`, "object"},
 		{strings.Repeat(" ", workload.MaxSpecDocumentBytes+1), "byte limit"},
-		{`{"containers":[` + strings.Repeat("{},", 128) + `{}]}`, "containers"},
+		{`{"containers":[` + strings.Repeat("{},", 128) + `{}]}`, "/containers: exceeds list limit"},
+		{
+			`{"containers":[{"env":[` + strings.Repeat("0,", 128) + `0],"args":[` + strings.Repeat("0,", 128) + `0]}]}`,
+			"/containers/0/env: exceeds list limit\n/containers/0/args: exceeds list limit",
+		},
 	} {
 		_, err := workload.DecodeSpecDocument([]byte(row.input))
 		if err == nil || !strings.Contains(err.Error(), row.named) {
 			t.Errorf("want refusal naming %q (length %d), got %v", row.named, len(row.input), err)
 		}
 	}
+}
+
+//nolint:paralleltest // It reads process-wide allocation counters.
+func TestDecodeSpecDocumentAllocation(t *testing.T) {
+	long := `"` + strings.Repeat("n", 32) + `":`
+	list := `[` + strings.Repeat("0,", 128) + `0]`
+
+	var members strings.Builder
+
+	for i := 0; members.Len() < workload.MaxSpecDocumentBytes-32; i++ {
+		fmt.Fprintf(&members, `"%d":0,`, i)
+	}
+
+	for name, input := range map[string]string{
+		"empty objects":    fill(`{"containers":[`, "{},", `{}]}`),
+		"long lists":       fill(`{`+long+`{`+long+`[`, list+",", `0]}}`),
+		"distinct members": `{` + members.String() + `"z":0}`,
+	} {
+		var before, after runtime.MemStats
+
+		data := []byte(input)
+
+		runtime.ReadMemStats(&before)
+
+		_, _ = workload.DecodeSpecDocument(data)
+
+		runtime.ReadMemStats(&after)
+
+		if used := after.TotalAlloc - before.TotalAlloc; used > 16<<20 {
+			t.Errorf("%s: allocated %d bytes", name, used)
+		}
+	}
+}
+
+// fill repeats unit between head and tail, up to the size limit.
+func fill(head, unit, tail string) string {
+	count := (workload.MaxSpecDocumentBytes - len(head) - len(tail)) / len(unit)
+
+	return head + strings.Repeat(unit, count) + tail
 }
 
 func FuzzDecodeSpecDocument(f *testing.F) {
