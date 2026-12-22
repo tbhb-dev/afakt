@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ast",
+    srcs = [
+        "definition_list.go",
+        "footnote.go",
+        "strikethrough.go",
+        "table.go",
+        "tasklist.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/yuin/goldmark/extension/ast",
+    importpath = "github.com/yuin/goldmark/extension/ast",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/yuin/goldmark/ast"],
+)

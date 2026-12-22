@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "goldmark",
+    srcs = ["markdown.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/yuin/goldmark",
+    importpath = "github.com/yuin/goldmark",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/yuin/goldmark/parser",
+        "//vendor/github.com/yuin/goldmark/renderer",
+        "//vendor/github.com/yuin/goldmark/renderer/html",
+        "//vendor/github.com/yuin/goldmark/text",
+        "//vendor/github.com/yuin/goldmark/util",
+    ],
+)

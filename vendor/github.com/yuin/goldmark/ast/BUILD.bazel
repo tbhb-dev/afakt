@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ast",
+    srcs = [
+        "ast.go",
+        "block.go",
+        "inline.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/yuin/goldmark/ast",
+    importpath = "github.com/yuin/goldmark/ast",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/yuin/goldmark/text",
+        "//vendor/github.com/yuin/goldmark/util",
+    ],
+)

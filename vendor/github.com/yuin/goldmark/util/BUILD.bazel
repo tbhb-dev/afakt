@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "util",
+    srcs = [
+        "html5entities.gen.go",
+        "html5entities.go",
+        "unicode_case_folding.gen.go",
+        "unicode_case_folding.go",
+        "util.go",
+        "util_cjk.go",
+        "util_safe.go",
+        "util_unsafe_go120.go",
+        "util_unsafe_go121.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/yuin/goldmark/util",
+    importpath = "github.com/yuin/goldmark/util",
+    visibility = ["//visibility:public"],
+)

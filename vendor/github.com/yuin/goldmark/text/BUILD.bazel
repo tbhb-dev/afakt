@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "text",
+    srcs = [
+        "package.go",
+        "reader.go",
+        "segment.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/yuin/goldmark/text",
+    importpath = "github.com/yuin/goldmark/text",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/yuin/goldmark/util"],
+)
