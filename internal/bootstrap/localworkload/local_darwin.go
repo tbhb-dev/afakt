@@ -31,7 +31,7 @@ func folders() (vmprovider.Provider, error) {
 
 	assets, err := config.LocalAssets(os.LookupEnv)
 	if err != nil {
-		return local, err
+		return local, errors.Join(err)
 	}
 
 	if assets != "" {

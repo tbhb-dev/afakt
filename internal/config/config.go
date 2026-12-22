@@ -222,6 +222,10 @@ func (c *Config) read(path, source string, committed bool) error {
 		return configReadError(source, err)
 	}
 
+	return c.decode(data, path, source, committed)
+}
+
+func (c *Config) decode(data []byte, path, source string, committed bool) error {
 	var file struct {
 		*Addresses
 
@@ -236,7 +240,7 @@ func (c *Config) read(path, source string, committed bool) error {
 		file.Storage = &c.Storage
 	}
 
-	err = toml.NewDecoder(bytes.NewReader(data)).
+	err := toml.NewDecoder(bytes.NewReader(data)).
 		DisallowUnknownFields().
 		Decode(&file)
 	if err != nil {
@@ -248,7 +252,8 @@ func (c *Config) read(path, source string, committed bool) error {
 	}
 
 	if committed && file.Storage != nil {
-		return fmt.Errorf("config file (%s): committed config cannot set storage: %w", source, os.ErrInvalid)
+		return fmt.Errorf("config file (%s): committed config cannot set storage: %w",
+			source, os.ErrInvalid)
 	}
 
 	if file.Port != nil {

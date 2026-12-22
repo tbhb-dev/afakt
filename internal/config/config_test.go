@@ -179,10 +179,7 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 
 	dir := "afakt"
 	if runtime.GOOS == "darwin" {
-		dir = "Library/Application Support/dev.afakt"
-		if config.MacSystemConfig != "/Library/Application Support/dev.afakt/config.toml" {
-			t.Fatal(config.MacSystemConfig)
-		}
+		dir = macUserDir
 	}
 
 	err := os.MkdirAll(dir, 0o700)
@@ -265,12 +262,36 @@ func TestLoadFlagsAddresses(t *testing.T) {
 	}
 }
 
+const macUserDir = "Library/Application Support/dev.afakt"
+
+func TestMacSystemConfig(t *testing.T) {
+	t.Parallel()
+
+	if config.MacSystemConfig != "/Library/Application Support/dev.afakt/config.toml" {
+		t.Fatal(config.MacSystemConfig)
+	}
+}
+
+func hostFiles(write func(string, string)) []string {
+	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
+	if runtime.GOOS != "darwin" {
+		return files
+	}
+
+	for _, file := range files {
+		write(file, "invalid")
+	}
+
+	return []string{macUserDir + "/config.toml"}
+}
+
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 	env := map[string]string{
 		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
 		"XDG_CONFIG_HOME": filepath.Join(root, "user"),
+		"HOME":            root,
 	}
 	lookup := func(name string) (string, bool) {
 		value, found := env[name]
@@ -295,13 +316,7 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
-	if runtime.GOOS == "darwin" {
-		env["HOME"] = root
-		write("system/afakt/config.toml", "invalid")
-		write("user/afakt/config.toml", "invalid")
-		files = []string{"Library/Application Support/dev.afakt/config.toml"}
-	}
+	files := hostFiles(write)
 
 	for index, name := range append(files,
 		".afakt/config.toml",

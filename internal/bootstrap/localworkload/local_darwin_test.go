@@ -58,7 +58,9 @@ func TestFolders(t *testing.T) {
 	}
 
 	t.Setenv("HOME", "relative")
-	if _, err = folders(); !errors.Is(err, os.ErrInvalid) {
+
+	_, err = folders()
+	if !errors.Is(err, os.ErrInvalid) {
 		t.Fatal(err)
 	}
 }

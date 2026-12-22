@@ -79,9 +79,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	handle := new(guest)
 	handle.dir = dir
-
 	handle.logPath = p.supervisorLog(dir)
-
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
@@ -153,6 +151,7 @@ func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Strand
 		}
 
 		dir := filepath.Join(p.State, entry.Name())
+
 		record, left := inspect(dir, p.supervisorLog(dir))
 		if left != nil {
 			if unmanagedOnly { // Local IDs are never reused, so nothing is marked.
@@ -453,7 +452,13 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache, Spec: spec, Key: nil}
+	plan := boot{
+		Managed: spec.Owner.Generation != 0,
+		Assets:  p.Assets,
+		Cache:   p.Cache,
+		Spec:    spec,
+		Key:     nil,
+	}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
@@ -668,7 +673,6 @@ func writeBoot(dir string, plan boot) error {
 
 // A local supervisor outlives the invoking CLI and its output pipes.
 func (handle *guest) openSupervisorLog() (*os.File, error) {
-	//nolint:gosec // The log belongs to a private directory.
 	output, err := os.OpenFile(
 		handle.logPath,
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND|unix.O_NOFOLLOW,
