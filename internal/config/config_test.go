@@ -266,17 +266,6 @@ func TestLoadFlagsAddresses(t *testing.T) {
 
 const macUserDir = "Library/Application Support/dev.afakt"
 
-func hostFiles(write func(string, string)) []string {
-	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
-	if runtime.GOOS == macOS {
-		write(files[0], "invalid")
-		write(files[1], "invalid")
-		files = []string{macUserDir + "/config.toml"}
-	}
-
-	return files
-}
-
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -308,11 +297,25 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	for index, name := range append(hostFiles(write),
+	files := []string{
+		"system/afakt/config.toml",
+		"user/afakt/config.toml",
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",
-	) {
+	}
+	if runtime.GOOS == macOS {
+		paths, err := new(config.Config).Folders(lookup)
+		if err != nil || paths.SystemConfig != "/Library/Application Support/dev.afakt/config.toml" {
+			t.Fatal(paths, err)
+		}
+
+		write(files[0], "invalid")
+		write(files[1], "invalid")
+		files = append([]string{macUserDir + "/config.toml"}, files[2:]...)
+	}
+
+	for index, name := range files {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 
@@ -423,44 +426,6 @@ func checkListeners(t *testing.T, defaults config.Server) {
 			err := settings.Validate()
 			if test.allowed && err != nil || !test.allowed && !errors.Is(err, config.ErrBind) {
 				t.Errorf("%s %s: %v", listener, test.host, err)
-			}
-		}
-	}
-}
-
-func TestMacFolders(t *testing.T) {
-	t.Parallel()
-
-	if runtime.GOOS != macOS {
-		t.Skip("macOS folders")
-	}
-
-	env := map[string]string{homeEnv: "/Users/test"}
-	lookup := func(key string) (string, bool) {
-		value, ok := env[key]
-
-		return value, ok
-	}
-
-	var cfg config.Config
-
-	paths, err := cfg.Folders(lookup)
-	if err != nil || paths.SystemConfig != "/Library/Application Support/dev.afakt/config.toml" {
-		t.Fatal(paths, err)
-	}
-
-	for _, assets := range []string{"", "/assets"} {
-		env["AFAKT_VM_ASSETS"] = assets
-		delete(env, homeEnv)
-
-		for _, home := range []string{"", "relative"} {
-			if home != "" {
-				env[homeEnv] = home
-			}
-
-			_, err = cfg.Folders(lookup)
-			if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), homeEnv) {
-				t.Errorf("HOME %q, assets %q: %v", home, assets, err)
 			}
 		}
 	}

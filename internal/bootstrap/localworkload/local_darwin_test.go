@@ -57,6 +57,15 @@ func TestFolders(t *testing.T) {
 	if err != nil || local.State != "/assets/local" {
 		t.Fatal(local, err)
 	}
+
+	for _, home := range []string{"", "relative"} {
+		t.Setenv("HOME", home)
+
+		_, err = provider(t.Context())
+		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "HOME") {
+			t.Fatal(home, err)
+		}
+	}
 }
 
 // prepare closes an open folder. 70 bytes of socket folder fit the socket limit.

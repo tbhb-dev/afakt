@@ -30,9 +30,7 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 			return Folders{}, err
 		}
 
-		path, _ := lookup(configEnv)
-
-		err = cfg.files(path, skip, func() (Folders, error) { return cfg.folders(ctx, lookup) })
+		err = cfg.files(lookup, skip, func() (Folders, error) { return cfg.folders(ctx, lookup) })
 		if err != nil {
 			return Folders{}, err
 		}

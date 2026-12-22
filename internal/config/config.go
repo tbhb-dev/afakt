@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -86,9 +87,7 @@ func (c *Config) load(
 		return Config{}, err
 	}
 
-	path, _ := lookup(configEnv)
-
-	err = c.files(path, skip, func() (Folders, error) { return c.Folders(lookup) })
+	err = c.files(lookup, skip, func() (Folders, error) { return c.Folders(lookup) })
 	if err != nil {
 		return Config{}, err
 	}
@@ -195,15 +194,26 @@ func (c *Config) addressSettings() []addressSetting {
 
 const configEnv = "AFAKT_CONFIG"
 
-func (c *Config) files(path string, skip bool, host func() (Folders, error)) error {
-	if path != "" {
+func (c *Config) files(lookup func(string) (string, bool), skip bool, host func() (Folders, error)) error {
+	if path, _ := lookup(configEnv); path != "" {
 		return c.read(path, configEnv, false)
 	}
 
 	if !skip {
-		err := c.readHost(host())
+		paths, err := host()
 		if err != nil {
 			return err
+		}
+
+		for _, file := range []string{paths.SystemConfig, paths.UserConfig} {
+			if file == "" {
+				continue
+			}
+
+			err = c.read(file, "host", false)
+			if err != nil {
+				return err
+			}
 		}
 	}
 
@@ -268,6 +278,35 @@ func configReadError(source string, err error) error {
 	}
 
 	return fmt.Errorf("could not read config file (%s): %w", source, err)
+}
+
+func configFiles(lookup func(string) (string, bool)) Folders {
+	dirs, _ := lookup("XDG_CONFIG_DIRS")
+	system := "/etc/xdg"
+
+	for dir := range strings.SplitSeq(dirs, ":") {
+		if filepath.IsAbs(dir) {
+			system = dir
+
+			break
+		}
+	}
+
+	var paths Folders
+
+	paths.SystemConfig = filepath.Join(system, "afakt", "config.toml")
+
+	user, _ := lookup("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(user) {
+		home, _ := lookup("HOME")
+		user = filepath.Join(home, ".config")
+	}
+
+	if filepath.IsAbs(user) {
+		paths.UserConfig = filepath.Join(user, "afakt", "config.toml")
+	}
+
+	return paths
 }
 
 // Addresses selects external services. Empty addresses preserve local startup.
