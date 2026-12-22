@@ -77,7 +77,7 @@ func TestStartBesideCrashedWorkloads(t *testing.T) {
 	for range 2 {
 		specs, stranded, err := provider.Running()
 		requireOK(t, err)
-		requireOK(t, adopt(ctx, worker.Workloads, provider.Folder, specs, stranded))
+		requireOK(t, adopt(ctx, worker, provider.Folder, specs, stranded))
 
 		if len(specs) != 1 || len(stranded) != 4 {
 			t.Fatal("discovered", specs, stranded)

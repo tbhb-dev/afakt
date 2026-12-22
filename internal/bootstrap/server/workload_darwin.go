@@ -20,7 +20,7 @@ import (
 
 // The embedded Temporal worker launches a sibling executable. Assets are
 // provisioned by the operator on the same APFS volume as the private state.
-func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
+func configureWorkloads(ctx context.Context, workloads *activities.Workloads) error {
 	assets := os.Getenv("AFAKT_VM_ASSETS")
 	if assets == "" {
 		return nil
@@ -37,8 +37,8 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 		Assets: assets,
 		State:  state,
 	}
-	agents.Workloads.VMProvider = provider
-	agents.Workloads.Leases = &leaseJournal{
+	workloads.VMProvider = provider
+	workloads.Leases = &leaseJournal{
 		mu:   sync.Mutex{},
 		path: filepath.Join(state, "leases.jsonl"),
 	}
@@ -48,7 +48,7 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 		return fmt.Errorf("discover workloads: %w", err)
 	}
 
-	return adopt(ctx, agents.Workloads, provider.Folder, specs, stranded)
+	return adopt(ctx, workloads, provider.Folder, specs, stranded)
 }
 
 // adopt serves the live workloads and reports the others: none stops the worker.
@@ -77,6 +77,11 @@ func adopt(
 	}
 
 	for _, spec := range specs {
+		// Independent workloads are recovered by their create activity.
+		if spec.Labels["afakt.resource"] == "true" {
+			continue
+		}
+
 		err := activities.OpenWorkload(ctx, workloads, spec, "")
 		if err != nil {
 			slog.WarnContext(ctx, "workload not adopted",

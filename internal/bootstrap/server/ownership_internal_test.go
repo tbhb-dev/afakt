@@ -5,7 +5,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
@@ -19,12 +18,12 @@ type leases struct{}
 
 func (leases) RecordLease(context.Context, workload.Lease, workload.Action) error { return nil }
 
-func ownerWorker(store sqlite.Store) *activities.Agents {
-	return &activities.Agents{Workloads: &activities.Workloads{
+func ownerWorker(store sqlite.Store) *activities.Workloads {
+	return &activities.Workloads{
 		Store:      store,
 		VMProvider: vmprovidertest.NewProcessVMProvider(),
 		Leases:     leases{},
-	}}
+	}
 }
 
 // idleRecord stores an idle workload as an earlier server left it.
@@ -72,7 +71,7 @@ func TestOwnershipRestart(t *testing.T) {
 
 	spec.Labels = map[string]string{"afakt.workload": workloadID}
 
-	first, second := ownerWorker(store).Workloads, ownerWorker(store).Workloads
+	first, second := ownerWorker(store), ownerWorker(store)
 	requireOK(t, activities.OpenWorkload(ctx, first, spec, ""))
 	requireOK(t, activities.OpenWorkload(ctx, second, spec, ""))
 
@@ -80,12 +79,4 @@ func TestOwnershipRestart(t *testing.T) {
 	if activities.OpenWorkload(ctx, second, spec, "") == nil {
 		t.Fatal("adopted an unmatched supervisor")
 	}
-
-	err = first.ReleaseWorkload(ctx, workloadID)
-	if !errors.Is(err, workload.ErrStopped) {
-		t.Fatalf("superseded generation release: %v", err)
-	}
-
-	requireOK(t, second.ReleaseWorkload(ctx, workloadID))
-	requireOK(t, second.ReleaseWorkload(ctx, workloadID))
 }

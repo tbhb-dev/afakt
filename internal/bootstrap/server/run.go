@@ -55,11 +55,9 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 }
 
 func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
-	agents := &activities.Agents{
-		Workloads: &activities.Workloads{Store: sql, VMProvider: nil, Leases: nil},
-	}
+	workloads := &activities.Workloads{Store: sql, VMProvider: nil, Leases: nil}
 
-	err := configureWorkloads(ctx, agents)
+	err := configureWorkloads(ctx, workloads)
 	if err != nil {
 		return err
 	}
@@ -70,7 +68,7 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql pos
 	}
 	defer srv.stop()
 
-	stopAgents, err := registerAgents(srv.conn, agents)
+	stopAgents, err := registerAgents(srv.conn, workloads)
 	if err != nil {
 		return err
 	}

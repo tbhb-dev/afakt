@@ -19,11 +19,13 @@ func requireOK(t *testing.T, err error) {
 	}
 }
 
-func TestAgentReplay(t *testing.T) {
+func TestWorkflowReplay(t *testing.T) {
 	t.Parallel()
 
 	replayer := worker.NewWorkflowReplayer()
-	replayer.RegisterWorkflow(workflow.WorkloadRelease)
+	replayer.RegisterWorkflow(workflow.WorkloadCreate)
 
-	requireOK(t, replayer.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/release.json"))
+	for _, name := range []string{"create", "create-failed"} {
+		requireOK(t, replayer.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/"+name+".json"))
+	}
 }

@@ -11,4 +11,4 @@ import (
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
-func configureWorkloads(context.Context, *activities.Agents) error { return nil }
+func configureWorkloads(context.Context, *activities.Workloads) error { return nil }

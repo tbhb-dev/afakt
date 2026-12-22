@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+env AFAKT_NO_USER_CONFIG=false
+env AFAKT_CONFIG=$WORK/broken.toml
+
+afakt config --help
+stdout '^  show +Show configuration values and where they come from'
+stdout '^  check +Check configuration files without starting anything'
+! stderr .
+
+! afakt config show
+! stdout .
+stderr '^error: failure: afakt config show isn''t available yet$'
+
+! afakt config show port
+! stdout .
+stderr '^error: failure: afakt config show isn''t available yet$'
+
+! afakt config check
+! stdout .
+stderr '^error: failure: afakt config check isn''t available yet$'
+
+! afakt config show a b
+! stdout .
+stderr '^error: usage:'
+
+! afakt config check x
+! stdout .
+stderr '^error: usage:'
+
+-- broken.toml --
+[

@@ -113,6 +113,8 @@ GO_TARGETS = [
     "//internal/cmd/af/root:root_test",
     "//internal/cmd/af/version",
     "//internal/cmd/afakt/afakt:afakt_test",
+    "//internal/cmd/afakt/config/check:check_test",
+    "//internal/cmd/afakt/config/show:show_test",
     "//internal/cmd/afakt/factory",
     "//internal/cmd/afakt/root:root_test",
     "//internal/cmd/afakt/server",
