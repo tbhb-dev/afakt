@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# Needs bubblewrap, /dev/kvm, Landlock ABI 8 and a systemd user bus, and fails
+# without them. CI runs it in its own step. The test binary is also the hostile
+# program, so it must be static.
+go_test(
+    name = "hostile_test",
+    srcs = [
+        "confinement_linux_test.go",
+        "program_linux_test.go",
+        "uring_linux_test.go",
+    ],
+    data = ["//cmd/afakt-workload"],
+    env = {"AFAKT_LAUNCHER": "$(rootpath //cmd/afakt-workload)"},
+    pure = "on",
+    tags = [
+        "local",
+        "manual",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)
