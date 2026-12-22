@@ -139,6 +139,7 @@ func TestOwnershipReuse(t *testing.T) {
 
 	record, err := store.Workload(ctx, launch.WorkloadID)
 	requireOK(t, err)
+
 	generation := record.Generation
 
 	next := queueOwner(t, worker, "second")
