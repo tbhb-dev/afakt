@@ -1,0 +1,10 @@
+---
+type: System
+title: supervisor
+description: One process for each workload. Holds its virtual machine and its keys.
+x-afakt-id: 01mafy08pnewjb8fbxpep1eyh9
+x-afakt-system-status: draft
+x-afakt-relations:
+  part_of:
+    - afakt.yaml
+x-afakt-model: supervisor

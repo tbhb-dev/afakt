@@ -1,0 +1,9 @@
+---
+type: System
+title: list command
+description: Shows the workloads.
+x-afakt-id: 01mafy08pnehxtnaf70xpx8tq7
+x-afakt-system-status: draft
+x-afakt-relations:
+  part_of:
+    - workload-commands.yaml

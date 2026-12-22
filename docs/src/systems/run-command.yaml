@@ -1,0 +1,9 @@
+---
+type: System
+title: run command
+description: Carries out one command in a new workload.
+x-afakt-id: 01mafy08pmf0hat7wv6y1ajev7
+x-afakt-system-status: draft
+x-afakt-relations:
+  part_of:
+    - workload-commands.yaml
