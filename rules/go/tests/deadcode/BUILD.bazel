@@ -42,6 +42,16 @@ go_deadcode_test(
     tags = PROOF_TAGS,
 )
 
+# onlyWindows is in a file that only Windows builds, so the finding shows that
+# `platform` reaches another system's files.
+go_deadcode_test(
+    name = "proof_platform",
+    srcs = [FIXTURE + "/winapp"],
+    platform = "@rules_go//go/toolchain:windows_amd64",
+    tags = PROOF_TAGS,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # dead.Live is reached, so its exception matches no finding.
 go_deadcode_test(
     name = "proof_stale_exception",
@@ -55,6 +65,7 @@ go_deadcode_test(
 
 PROOF_REASONS = {
     "proof_stale_exception": "stale exception, remove it: tests/deadcode/fixture/dead/dead.go Live",
+    "proof_platform": "tests/deadcode/fixture/winapp/main_windows.go:[0-9]+:[0-9]+: unreachable func: onlyWindows",
     "proof_dead_function": "tests/deadcode/fixture/dead/dead.go:[0-9]+:[0-9]+: unreachable func: Dead",
     "proof_without_tests": "unreachable func: OnlyTests",
 }
@@ -63,6 +74,7 @@ PROOF_REASONS = {
     expect_failure_test(
         name = proof + "_fails",
         pattern = pattern,
+        target_compatible_with = ["@platforms//os:linux"] if proof == "proof_platform" else [],
         test = ":" + proof,
     )
     for proof, pattern in PROOF_REASONS.items()

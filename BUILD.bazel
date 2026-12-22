@@ -521,6 +521,24 @@ go_deadcode_test(
     test = False,
 )
 
+# The Windows files, checked from Linux: the Windows runner's Bazel server
+# stopped while its job ran the check.
+go_deadcode_test(
+    name = "deadcode_windows_test",
+    srcs = [
+        "//cmd/af:af_lib",
+        "//cmd/afakt:afakt_lib",
+        "//cmd/afakt-guest-init:afakt-guest-init_lib",
+        "//cmd/afakt-workload:afakt-workload_lib",
+    ],
+    filter = "^go\\.tbhb\\.dev/afakt/",
+    known = KNOWN_WINDOWS,
+    platform = "@rules_go//go/toolchain:windows_amd64",
+    tags = ["no-remote-cache-upload"],
+    target_compatible_with = ["@platforms//os:linux"],
+    test = False,
+)
+
 go_arch_lint_test(
     name = "go_arch_lint_test",
     srcs = GO_TARGETS,

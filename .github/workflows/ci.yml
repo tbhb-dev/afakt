@@ -285,8 +285,9 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test
-      # The checks job runs //:deadcode_test on Linux. These runners run it
-      # for their own files.
+      # The checks job runs //:deadcode_test on Linux, and
+      # //:deadcode_windows_test for the Windows files. The macOS runner runs
+      # it for its own, and the step leaves it out on Windows.
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -296,7 +297,8 @@ jobs:
           .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           //cmd/afakt:afakt_test //internal/cmdutil/...
-          //test/e2e/af:af_test //test/e2e/afakt:afakt_test //:deadcode_test
+          //test/e2e/af:af_test //test/e2e/afakt:afakt_test
+          ${{ runner.os == 'macOS' && '//:deadcode_test' || '' }}
           //internal/adapter/control:control_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
