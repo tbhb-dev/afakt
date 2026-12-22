@@ -167,7 +167,9 @@ func TestExecInput(t *testing.T) {
 
 			var stdout strings.Builder
 
-			code, err := execute(ctx, connect, shellArgs(test.script), test.input, &stdout, io.Discard, nil)
+			args := shellArgs(test.script)
+			code, err := execute(ctx, connect, args, test.input, &stdout, io.Discard, nil)
+
 			if code != test.code || err != nil || stdout.String() != test.want {
 				t.Fatalf("status %d, error %v, output %.40q", code, err, stdout.String())
 			}
@@ -188,8 +190,12 @@ func TestExecKillsOnUnreadableInput(t *testing.T) {
 	guest, connect := newExecGuest(t)
 	input := iotest.ErrReader(io.ErrClosedPipe)
 
-	_, err := execute(t.Context(), connect, shellArgs("exec sleep 30"), input, io.Discard, io.Discard, nil)
-	if !errors.Is(err, io.ErrClosedPipe) || !slices.Equal(guest.sent(), []workload.Signal{workload.Kill}) {
+	args := shellArgs("exec sleep 30")
+
+	_, err := execute(t.Context(), connect, args, input, io.Discard, io.Discard, nil)
+	killed := slices.Equal(guest.sent(), []workload.Signal{workload.Kill})
+
+	if !errors.Is(err, io.ErrClosedPipe) || !killed {
 		t.Fatalf("error %v, signals %v", err, guest.sent())
 	}
 }
@@ -244,7 +250,9 @@ func (test interruptCase) check(t *testing.T) {
 	t.Helper()
 
 	guest, connect := newExecGuest(t)
-	stdout := &readyOutput{mu: sync.Mutex{}, text: strings.Builder{}, once: sync.Once{}, ready: make(chan struct{})}
+	stdout := &readyOutput{
+		mu: sync.Mutex{}, text: strings.Builder{}, once: sync.Once{}, ready: make(chan struct{}),
+	}
 	signals := make(chan os.Signal, len(test.signals))
 
 	// The CLI's context is canceled by the same signal.
@@ -292,7 +300,7 @@ func (test interruptCase) check(t *testing.T) {
 func TestExecInterruptedBeforeStart(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"signal", "canceled"} {
+	for name, signaled := range map[string]bool{"signal": true, "context": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -305,7 +313,7 @@ func TestExecInterruptedBeforeStart(t *testing.T) {
 			defer close(release)
 
 			connect := func(connecting context.Context) (port.Guest, error) {
-				if name == "signal" {
+				if signaled {
 					signals <- os.Interrupt
 				} else {
 					cancel()

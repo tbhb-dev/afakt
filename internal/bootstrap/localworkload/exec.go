@@ -22,6 +22,10 @@ const (
 	// killGrace is how long a killed command has to report that it ended.
 	killGrace = time.Second
 	startPoll = 50 * time.Millisecond
+	// startWait holds back the probe for a running command. A command that
+	// ends sooner costs no probe, and each probe takes one of the guest's few
+	// calls from commands that start at the same time.
+	startWait = 100 * time.Millisecond
 )
 
 // resume does nothing to a running command, and reaches it only once it runs.
@@ -93,7 +97,9 @@ func execute(
 		return 0, interrupt(proc, sig, done, signals)
 	case inputErr := <-unreadable:
 		// The command must not take a part of the input for all of it.
-		return 0, errors.Join(fmt.Errorf("read standard input: %w", inputErr), proc.Signal(workload.Kill))
+		killErr := proc.Signal(workload.Kill)
+
+		return 0, errors.Join(fmt.Errorf("read standard input: %w", inputErr), killErr)
 	}
 }
 
@@ -162,11 +168,15 @@ func feed(proc port.Process, source io.Reader, done <-chan struct{}, unreadable 
 
 	// The guest loses an end of input that arrives before the command starts,
 	// and the command then waits for it forever.
-	for proc.Signal(resume) != nil {
+	for wait := startWait; ; wait = startPoll {
 		select {
 		case <-done:
 			return
-		case <-time.After(startPoll):
+		case <-time.After(wait):
+		}
+
+		if proc.Signal(resume) == nil {
+			break
 		}
 	}
 
@@ -175,7 +185,9 @@ func feed(proc port.Process, source io.Reader, done <-chan struct{}, unreadable 
 
 // interrupt passes sig to the command, and kills it if it doesn't end in time
 // or a second signal arrives.
-func interrupt(proc port.Process, sig os.Signal, done <-chan struct{}, signals <-chan os.Signal) error {
+func interrupt(
+	proc port.Process, sig os.Signal, done <-chan struct{}, signals <-chan os.Signal,
+) error {
 	guestSignal := workload.Interrupt
 	if sig == syscall.SIGTERM {
 		guestSignal = workload.Terminate

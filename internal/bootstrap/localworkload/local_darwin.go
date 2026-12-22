@@ -156,7 +156,11 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
 func (Workloads) Exec(
-	ctx context.Context, workloadID string, args []string, stdin io.Reader, stdout, stderr io.Writer,
+	ctx context.Context,
+	workloadID string,
+	args []string,
+	stdin io.Reader,
+	stdout, stderr io.Writer,
 ) (int, error) {
 	const bothSignals = 2
 

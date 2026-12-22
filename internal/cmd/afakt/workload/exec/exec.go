@@ -18,7 +18,9 @@ import (
 const minExecArgs = 2
 
 // Runner executes a command in a workload.
-type Runner func(context.Context, factory.LocalWorkloads, string, []string, io.Reader, io.Writer, io.Writer) error
+type Runner func(
+	context.Context, factory.LocalWorkloads, string, []string, io.Reader, io.Writer, io.Writer,
+) error
 
 // NewCmdExec constructs the exec command.
 func NewCmdExec(deps factory.Factory, run Runner) *cobra.Command {
@@ -34,7 +36,9 @@ func NewCmdExec(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Args = cmdutil.WrapArgs(cobra.MinimumNArgs(minExecArgs))
 	factory.RequireLocal(cmd)
 
-	interactive := cmd.Flags().BoolP("interactive", "i", false, "Pass standard input to the command")
+	interactive := cmd.Flags().BoolP(
+		"interactive", "i", false, "Pass standard input to the command",
+	)
 
 	local := deps.LocalWorkloads
 	cmd.RunE = func(command *cobra.Command, args []string) error {
