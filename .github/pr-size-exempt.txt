@@ -1,4 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# Copyright Tony Burns
-# Path globs that the size check skips, on top of rules/lint/private/pr-size-exempt.txt.
-docs/src/content/docs/knowledge/rfcs/*
