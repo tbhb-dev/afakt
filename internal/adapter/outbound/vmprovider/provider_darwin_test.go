@@ -24,8 +24,10 @@ func TestOwnerProtocol(t *testing.T) {
 	addr := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: "unix"}
 
 	listener, err := net.ListenUnix("unix", addr)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || listener == nil {
+		t.Errorf("listen: %v", err)
+
+		return
 	}
 
 	defer func() { _ = listener.Close() }()
@@ -60,8 +62,10 @@ func TestOwnerProtocol(t *testing.T) {
 		go func() { result <- handle.authorize(t.Context(), test.op) }()
 
 		conn, err := listener.AcceptUnix()
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || conn == nil {
+			t.Errorf("accept: %v", err)
+
+			return
 		}
 
 		authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
