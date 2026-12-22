@@ -14,22 +14,24 @@ import (
 func TestParse(t *testing.T) {
 	t.Parallel()
 
-	src := "---\nmeta: {é: 'it''s', next: \"a\\nb\"}\nitems:\n  - file: path.go\nsummary: |\n  line\n---\n" +
-		"import Thing from './thing'\n\n<Thing>\n## A *title*\n\n" +
+	src := "---\nmeta: {é: 'it''s', next: \"a\\nb\"}\nitems:\n  - file: path.go\nsummary: |\n  line\n" +
+		"binary: !!binary YQ==\n---\n" +
+		"import Thing from './thing'\n\n<Thing>\n## A *title*\n</Thing>\n\n" +
 		"<Thing\n  text=\" > [bad](bad.md)\n# nope\"\n  other={a > b ? '[bad](bad.md)' : ''}\n>\n" +
 		"#literal\n-----------\n\n" +
-		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty]\n\n[ref]: dest.md\n[empty]: <>\n\n" +
+		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] <https://example.com>\n</Thing>\n\n" +
+		"[ref]: dest.md\n[empty]: <>\n\n" +
 		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
 	for _, ending := range []string{"\n", "\r\n"} {
 		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(src, "\n", ending)))
-		if page.Unreadable != "" || len(page.Headings) != 2 || len(page.Links) != 6 {
+		if page.Unreadable != "" || len(page.Headings) != 2 || len(page.Links) != 7 {
 			t.Fatal(page.Unreadable, page.Headings, page.Links)
 		}
 
 		for k, want := range map[string]string{
 			"meta.é": "'it''s'", "meta.next": "\"a\\nb\"", "items[0].file": "path.go",
 			"meta": "{é: 'it''s', next: \"a\\nb\"}", "summary": "|" + ending + "  line" + ending,
-			"items": "- file: path.go", "items[0]": "file: path.go",
+			"items": "- file: path.go", "items[0]": "file: path.go", "binary": "!!binary YQ==",
 		} {
 			checkSpan(t, page, page.Fields[k], want)
 		}
@@ -43,9 +45,17 @@ func TestParse(t *testing.T) {
 
 		const destination = "dest.md"
 
-		spelling := []string{"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]"}
+		spelling := []string{
+			"a.md",
+			"pic.png",
+			"[reference][ref]",
+			"[ref][]",
+			"[ref]",
+			"[empty]",
+			"https://example.com",
+		}
 
-		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, ""} {
+		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, "", "https://example.com"} {
 			if page.Links[i].Target != want {
 				t.Fatal(page.Links)
 			}
@@ -64,7 +74,7 @@ func checkSpan(t *testing.T, page *kb.Page, span kb.Span, want string) {
 }
 
 func FuzzParse(f *testing.F) {
-	f.Fuzz(func(_ *testing.T, src []byte) {
+	f.Fuzz(func(t *testing.T, src []byte) {
 		page := kbmarkdown.Parse("page.md", src)
 		for _, span := range page.Fields {
 			_ = src[span.Start:span.End]
@@ -75,7 +85,10 @@ func FuzzParse(f *testing.F) {
 		}
 
 		for _, l := range page.Links {
-			_ = src[l.At.Start:l.At.End]
+			raw := string(src[l.At.Start:l.At.End])
+			if raw != l.Target && !strings.HasPrefix(raw, "[") && !strings.HasPrefix(raw, "![") {
+				t.Fatalf("link span %q does not locate %q", raw, l.Target)
+			}
 		}
 	})
 }

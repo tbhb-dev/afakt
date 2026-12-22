@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -107,15 +108,15 @@ func markdown(page *kb.Page, offset int) {
 		case *ast.Heading:
 			page.Headings = append(page.Headings, kb.Heading{
 				Level: node.Level,
-				Title: strings.TrimSpace(title(node, body)),
+				Title: strings.TrimSpace(title(node, body, page.Source[offset:])),
 				At:    headingSpan(node, body, offset),
 			})
 		case *ast.Link:
-			addLink(page, body, node.Destination, node.Reference, offset, node.Pos())
+			addLink(page, node.Destination, node.Reference, offset, node.Pos())
 		case *ast.Image:
-			addLink(page, body, node.Destination, node.Reference, offset, node.Pos())
+			addLink(page, node.Destination, node.Reference, offset, node.Pos())
 		case *ast.AutoLink:
-			addLink(page, body, node.Label, nil, offset, node.Pos())
+			addLink(page, node.Label, nil, offset, node.Pos())
 		}
 
 		return ast.WalkContinue, nil
@@ -126,14 +127,9 @@ func markdown(page *kb.Page, offset int) {
 // the HTML block parser, which consumes Markdown inside JSX.
 func mdxOptions() []parser.Option {
 	blocks := []parser.BlockParser{
-		parser.NewSetextHeadingParser(),
-		parser.NewThematicBreakParser(),
-		parser.NewListParser(),
-		parser.NewListItemParser(),
-		parser.NewCodeBlockParser(),
-		parser.NewATXHeadingParser(),
-		parser.NewFencedCodeBlockParser(),
-		parser.NewBlockquoteParser(),
+		parser.NewSetextHeadingParser(), parser.NewThematicBreakParser(), parser.NewListParser(),
+		parser.NewListItemParser(), parser.NewCodeBlockParser(), parser.NewATXHeadingParser(),
+		parser.NewFencedCodeBlockParser(), parser.NewBlockquoteParser(),
 		nil, // HTML block parser
 		parser.NewParagraphParser(),
 	}
@@ -149,11 +145,9 @@ func mdxOptions() []parser.Option {
 	}
 
 	common := parser.NewCommonMark().ParserOptions(new(parser.Config))
+	common[0] = parser.WithBlockParsers(prioritized...)
 
-	return append(
-		[]parser.Option{parser.WithDefaultParsers(false), parser.WithBlockParsers(prioritized...)},
-		common[1:]...,
-	)
+	return append([]parser.Option{parser.WithDefaultParsers(false)}, common...)
 }
 
 func headingSpan(node *ast.Heading, body []byte, offset int) kb.Span {
@@ -179,7 +173,7 @@ func headingSpan(node *ast.Heading, body []byte, offset int) kb.Span {
 	}
 }
 
-func title(node ast.Node, body []byte) string {
+func title(node ast.Node, body, original []byte) string {
 	var plain strings.Builder
 
 	_ = ast.Walk(node, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -192,7 +186,7 @@ func title(node ast.Node, body []byte) string {
 					plain.WriteByte(' ')
 				}
 			case *ast.CodeSpan:
-				plain.WriteString(value.Value.Value(body))
+				plain.WriteString(value.Value.Value(original))
 			case *ast.AutoLink:
 				plain.WriteString(value.Label.Value(body))
 			}
@@ -206,11 +200,12 @@ func title(node ast.Node, body []byte) string {
 
 func addLink(
 	page *kb.Page,
-	body []byte,
 	target text.SingleLineValue,
 	ref *ast.ReferenceLink,
 	offset, position int,
 ) {
+	body := page.Source[offset:]
+
 	index := target.Index()
 	if ref != nil {
 		indices := ref.Value.Indices()
@@ -218,37 +213,27 @@ func addLink(
 			index = text.NewIndex(position, indices[len(indices)-1].Stop+1)
 		}
 	} else if target.IsOwned() {
-		start := position
-		if i := bytes.Index(body[position:], []byte("](")); i >= 0 {
-			start = len(body) - len(bytes.TrimLeft(body[position+i+2:], " \t\r\n"))
-		}
-
+		start := position + bytes.Index(body[position:], []byte("](")) + len("](")
+		start = len(body) - len(bytes.TrimLeft(body[start:], " \t\r\n"))
 		index = text.NewIndex(start, start)
 	}
 
-	page.Links = append(
-		page.Links,
-		kb.Link{
-			Target: target.Str(page.Source[offset:]),
-			At:     kb.Span{Start: offset + index.Start, End: offset + index.Stop},
-		},
-	)
+	span := kb.Span{Start: offset + index.Start, End: offset + index.Stop}
+	page.Links = append(page.Links, kb.Link{Target: target.Str(body), At: span})
 }
 
-// maskAttributes preserves tag names and delimiters so the inline HTML parser
-// can still recognize tags. Attribute text cannot become Markdown.
+var tagAttributes = regexp.MustCompile(`<\p{L}[\p{L}0-9_.:-]*[ \t\r\n]`)
+
+// Mask attributes, leaving each tag's name and angle brackets recognizable.
 func maskAttributes(src []byte) []byte {
 	body := bytes.Clone(src)
-	for pos := 0; pos+1 < len(body); pos++ {
-		if body[pos] != '<' || !util.IsAlphaNumeric(body[pos+1]) {
-			continue
+	for pos := 0; pos < len(body); {
+		match := tagAttributes.FindIndex(body[pos:])
+		if match == nil {
+			break
 		}
 
-		start := tagNameEnd(body, pos+1)
-
-		if start == len(body) || !strings.ContainsRune(" \t\r\n/", rune(body[start])) {
-			continue
-		}
+		start := pos + match[1] - 1
 
 		pos = attributeEnd(body, start)
 		if pos == len(body) {
@@ -260,17 +245,11 @@ func maskAttributes(src []byte) []byte {
 				body[j] = ' '
 			}
 		}
+
+		pos++
 	}
 
 	return body
-}
-
-func tagNameEnd(body []byte, start int) int {
-	for start < len(body) && (util.IsAlphaNumeric(body[start]) || strings.ContainsRune("._:-", rune(body[start]))) {
-		start++
-	}
-
-	return start
 }
 
 func attributeEnd(body []byte, start int) int {
@@ -279,7 +258,7 @@ func attributeEnd(body []byte, start int) int {
 	for pos := start; pos < len(body); pos++ {
 		switch body[pos] {
 		case '\'', '"', '`':
-			pos = attributeQuoteEnd(body, pos, depth > 0)
+			pos += quotedLength(body[pos:], depth > 0, false) - 1
 		case '{':
 			depth++
 		case '}':
@@ -288,18 +267,6 @@ func attributeEnd(body []byte, start int) int {
 			if depth == 0 {
 				return pos
 			}
-		}
-	}
-
-	return len(body)
-}
-
-func attributeQuoteEnd(body []byte, start int, expression bool) int {
-	for pos := start + 1; pos < len(body); pos++ {
-		if expression && body[pos] == '\\' {
-			pos++
-		} else if body[pos] == body[start] {
-			return pos
 		}
 	}
 
@@ -357,35 +324,27 @@ func (f *fields) visit(node *yaml.Node, key string) int {
 	return end
 }
 
+var yamlPrefixes = regexp.MustCompile(`^(?:[!&][^ \t\r\n]+[ \t\r\n]*)*`)
+
 func scalarLength(src []byte, node *yaml.Node) int {
 	if node.Kind == yaml.AliasNode {
 		return min(len(src), len(node.Value)+1)
 	}
 
-	start := scalarStart(src)
+	start := yamlPrefixes.FindIndex(src)[1]
 
 	switch {
 	case node.Style&(yaml.SingleQuotedStyle|yaml.DoubleQuotedStyle) != 0:
-		return start + quotedLength(src[start:])
+		return start + quotedLength(
+			src[start:],
+			node.Style&yaml.DoubleQuotedStyle != 0,
+			node.Style&yaml.SingleQuotedStyle != 0,
+		)
 	case node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0:
-		return start + blockLength(src[start:])
+		return start + blockLength(src[start:], node.Value)
 	}
 
 	return start + plainLength(src[start:], node.Value)
-}
-
-func scalarStart(src []byte) int {
-	start := 0
-	for start < len(src) && (src[start] == '!' || src[start] == '&') {
-		end := bytes.IndexAny(src[start:], " \t\r\n")
-		if end < 0 {
-			return len(src)
-		}
-
-		start = len(src) - len(bytes.TrimLeft(src[start+end:], " \t\r\n"))
-	}
-
-	return start
 }
 
 // Plain scalars fold line breaks into whitespace.
@@ -405,19 +364,14 @@ func plainLength(src []byte, value string) int {
 	return end
 }
 
-func quotedLength(src []byte) int {
-	if len(src) == 0 {
-		return 0
-	}
-
-	quote := src[0]
+func quotedLength(src []byte, backslash, doubled bool) int {
 	for pos := 1; pos < len(src); pos++ {
 		switch {
-		case quote == '"' && src[pos] == '\\':
+		case backslash && src[pos] == '\\':
 			pos++
-		case quote == '\'' && src[pos] == quote && pos+1 < len(src) && src[pos+1] == quote:
+		case doubled && src[pos] == src[0] && pos+1 < len(src) && src[pos+1] == src[0]:
 			pos++
-		case src[pos] == quote:
+		case src[pos] == src[0]:
 			return pos + 1
 		}
 	}
@@ -425,13 +379,16 @@ func quotedLength(src []byte) int {
 	return len(src)
 }
 
-func blockLength(src []byte) int {
+func blockLength(src []byte, value string) int {
 	end := bytes.IndexByte(src, '\n') + 1
 	if end == 0 {
 		return len(src)
 	}
 
 	indent := 0
+	content := strings.TrimLeft(value, "\n")
+	leading := len(content) - len(strings.TrimLeft(content, " "))
+	empty := strings.TrimSpace(value) == ""
 
 	for line := range bytes.Lines(src[end:]) {
 		trimmed := bytes.TrimLeft(line, " ")
@@ -439,10 +396,10 @@ func blockLength(src []byte) int {
 		spaces := len(line) - len(trimmed)
 		if len(bytes.TrimSpace(trimmed)) != 0 {
 			if indent == 0 {
-				indent = spaces
+				indent = spaces - leading
 			}
 
-			if spaces == 0 || spaces < indent {
+			if empty || spaces == 0 || spaces < indent {
 				break
 			}
 		}
