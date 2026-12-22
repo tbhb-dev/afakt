@@ -124,6 +124,7 @@ GO_TARGETS = [
     "//internal/cmd/afakt/root:root_test",
     "//internal/cmd/afakt/server",
     "//internal/cmd/afakt/server/start",
+    "//internal/cmd/afakt/workload",
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",

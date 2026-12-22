@@ -20,3 +20,42 @@ stderr '^error: usage:'
 ! afakt __complete server ''
 ! stdout .
 stderr '^error: usage: shell completion is unavailable'
+
+! afakt workload create
+! stdout .
+stderr '^error: usage: --local is required; server workloads are not available yet'
+
+! afakt workload exec ID -- uname -a
+! stdout .
+stderr '^error: usage: --local is required; server workloads are not available yet'
+
+! afakt workload delete ID
+! stdout .
+stderr '^error: usage: --local is required; server workloads are not available yet'
+
+! afakt workload exec --local ID
+! stdout .
+stderr '^error: usage:'
+
+[!darwin] ! afakt workload create --local
+[!darwin] ! stdout .
+[!darwin] stderr 'local workloads require macOS'
+
+[!darwin] ! afakt workload exec --local ID -- uname -a
+[!darwin] ! stdout .
+[!darwin] stderr 'local workloads require macOS'
+
+[!darwin] ! afakt workload delete --local ID
+[!darwin] ! stdout .
+[!darwin] stderr 'local workloads require macOS'
+
+# No supervisor or signed helper is needed to report an unknown ID.
+[darwin] env AFAKT_VM_ASSETS=$WORK/assets
+
+[darwin] ! afakt workload exec --local missing -- uname -a
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "missing"'
+
+[darwin] ! afakt workload delete --local missing
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "missing"'
