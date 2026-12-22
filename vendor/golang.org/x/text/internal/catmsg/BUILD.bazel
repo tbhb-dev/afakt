@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "catmsg",
+    srcs = [
+        "catmsg.go",
+        "codec.go",
+        "varint.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/text/internal/catmsg",
+    importpath = "golang.org/x/text/internal/catmsg",
+    visibility = ["//vendor/golang.org/x/text:__subpackages__"],
+    deps = ["//vendor/golang.org/x/text/language"],
+)
