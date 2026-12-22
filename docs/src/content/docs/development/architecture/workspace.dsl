@@ -43,12 +43,12 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
             }
 
             supervisor = container "Workload supervisor" "afakt-workload, one process per workload. Holds the VM, the keys and the supervisor link, and makes every connection. Never parses guest bytes. Outlives worker restarts." "Go" {
-                vm = component "VM provider" "Boots, pauses, snapshots and destroys the workload guest with vz, cloud-hypervisor or HCS." "Go"
+                vm = component "VM provider" "Boots, pauses, snapshots and destroys the workload guest with vz, cloud-hypervisor or HCS. On Windows it asks a privileged VM service to run HCS." "Go"
                 egress = component "Egress floor and mediator" "Resolves each name, applies the fixed floor and Cedar policy, and dials the address it checked." "Go, Cedar"
                 forgeBroker = component "Forge broker" "Serves read-only fetches of one repository with a short-lived token the guest never sees." "Go"
             }
 
-            proxy = container "Workload proxy" "afakt-workload-proxy, the confined child of each workload supervisor. Reads everything the guest sends and can't open a file, a socket or a program." "Go" {
+            proxy = container "Workload proxy" "afakt-workload-proxy, the confined child of each workload supervisor. Reads everything the guest sends and can't open a file, a socket or a program. On macOS a custom sandbox profile confines it." "Go" {
                 hop = component "Hop server" "Ends the guest's TLS 1.3 session, checks its proof and serves HTTP/2: egress, control and tunnels." "Go"
                 doors = component "Doors" "Handle llm.afakt.internal and mcp.afakt.internal and pass each request to the supervisor." "Go"
             }

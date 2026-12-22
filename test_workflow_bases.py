@@ -14,7 +14,7 @@ PR_BASE = "github.event_name == 'pull_request' && format('{0}^1', github.sha)"
 QUEUE_BASE = "github.event.merge_group.base_sha"
 PUSH_BASE = "github.event.before"
 
-# All that a job holding a signing token may use and run. A new action or script
+# All that a job holding a signing token may use and run. A new action or command
 # in such a job fails until someone adds it here, having seen that it builds nothing.
 SIGNING_ACTIONS = {
     "actions/checkout",
@@ -23,13 +23,46 @@ SIGNING_ACTIONS = {
     "oras-project/setup-oras",
     "sigstore/cosign-installer",
 }
-SIGNING_SCRIPTS = {"prune_bases.py", "push-built.sh", "sign-image.sh", "version.sh"}
+# Whole lines, so that nothing hides behind a pipe, a substitution or a wrapper.
+SIGNING_LINES = {
+    'repo="ghcr.io/tbhb-dev/afakt-$IMAGE"',
+    "version=$(.github/release/version.sh | sed -n 's/^image=//p')",
+    'echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin',
+    '.github/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"',
+    "if [[ -z $DIGEST ]]; then exit 0; fi",
+    '.github/release/sign-image.sh "$repo" "$DIGEST" "$version"',
+    'python3 .github/release/prune_bases.py "$IMAGE"',
+    "if [[ -f $RUNNER_TEMP/vm-base/version ]]; then",
+    'read -r version < "$RUNNER_TEMP/vm-base/version"',
+    'echo "version=$version" >> "$GITHUB_OUTPUT"',
+    "fi",
+    "arch=${IMAGE##*-}",
+    "digest=$(",
+    'cd "$RUNNER_TEMP/vm-base/signed"',
+    (
+        "oras push --format 'go-template={{.digest}}' "
+        '"ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \\'
+    ),
+    '"$arch.tar:application/vnd.afakt.vm.v1.tar"',
+    ")",
+    (
+        '.github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" '
+        '"$digest" "$VERSION"'
+    ),
+}
+SIGNING_SCRIPTS = {
+    "prune.py",  # prune_bases.py imports it.
+    "prune_bases.py",
+    "push-built.sh",
+    "sign-image.sh",
+    "version.sh",
+}
 BUILD_COMMAND = re.compile(
     r"\b(?:bazel|bazelisk|make|cmake|ninja|gcc|clang|cargo|npm|pnpm|yarn|xcodebuild"
     r"|buildah|go (?:build|run|install|test)|docker (?:build|buildx|run))\b"
 )
-# Jobs that build while they can sign, from before tbhb-dev/afakt#534, and exactly
-# what each does that the rule forbids. Don't add to this: split the job.
+# Jobs that build while they can sign, from before tbhb-dev/afakt#534. Splitting
+# them is tbhb-dev/afakt#545. Don't add to this: split the job.
 KNOWN_BUILDERS = {
     # Signs the binaries that it builds, in the test that verifies them.
     "ci.yml:binary": {
@@ -37,12 +70,22 @@ KNOWN_BUILDERS = {
         "bazel",
         "bazel-contrib/setup-bazel",
         "hang-watchdog.ps1",
+        "macos-cgo-test.sh",
         "xcodebuild",
     },
     "release.yml:publish": {"docker buildx", "go install"},
     # Compiles a pinned OpenSSL to check the module signatures.
-    "base-images.yml:vm-base-publish": {"openssl4.sh", "prepare-vm-base.sh"},
+    "base-images.yml:vm-base-publish": {
+        'openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")',
+        (
+            "PATH=$openssl:$PATH .github/release/prepare-vm-base.sh publish "
+            '"$RUNNER_TEMP/vm-base" \\'
+        ),
+        '"$RUNNER_TEMP/signed/modules-${IMAGE##*-}"',
+    },
 }
+# These two build in too many lines to list, so only known build tools are named.
+BUILD_TOOLS_ONLY = {"ci.yml:binary", "release.yml:publish"}
 
 
 def can_sign(workflow: dict[str, Any], job: dict[str, Any]) -> bool:
@@ -52,7 +95,7 @@ def can_sign(workflow: dict[str, Any], job: dict[str, Any]) -> bool:
     return permissions.get("id-token") == "write"
 
 
-def builds(job: dict[str, Any]) -> set[str]:
+def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     """Name each thing in the job that builds, or that nobody has vetted."""
     # A job that calls a reusable workflow has no steps to read.
     found = {job["uses"]} if "uses" in job else set()
@@ -61,9 +104,16 @@ def builds(job: dict[str, Any]) -> set[str]:
         if action and action not in SIGNING_ACTIONS:
             found.add(action)
         run = re.sub(r"(?m)^\s*#.*$", "", step.get("run", ""))
-        found.update(BUILD_COMMAND.findall(run))
-        scripts = re.findall(r"[\w.-]+\.(?:sh|py|ps1)\b", run)
-        found.update(set(scripts) - SIGNING_SCRIPTS)
+        if by_line:
+            lines = {line.strip() for line in run.splitlines()}
+            found.update(lines - SIGNING_LINES - {""})
+            # A shell of the step's own choosing is a command too.
+            if "shell" in step:
+                found.add(step["shell"])
+        else:
+            found.update(BUILD_COMMAND.findall(run))
+            scripts = re.findall(r"[\w.-]+\.(?:sh|py|ps1)\b", run)
+            found.update(set(scripts) - SIGNING_SCRIPTS)
     return found
 
 
@@ -164,8 +214,10 @@ def test_no_job_that_can_sign_runs_a_build() -> None:
     for path in Path(".github/workflows").glob("*.y*ml"):
         workflow = yaml.safe_load(path.read_text())
         for name, job in workflow["jobs"].items():
-            if can_sign(workflow, job) and (names := builds(job)):
-                found[f"{path.name}:{name}"] = names
+            key = f"{path.name}:{name}"
+            by_line = key not in BUILD_TOOLS_ONLY
+            if can_sign(workflow, job) and (names := builds(job, by_line=by_line)):
+                found[key] = names
     assert found == KNOWN_BUILDERS
     for script in SIGNING_SCRIPTS:
         text = Path(".github/release", script).read_text()
@@ -180,6 +232,11 @@ def test_no_job_that_can_sign_runs_a_build() -> None:
         {"steps": [{"run": ".github/release/build.sh v1"}]},
         {"steps": [{"uses": "docker/build-push-action@abc"}]},
         {"uses": "./.github/workflows/build.yml"},
+        {"steps": [{"run": "pip install build"}]},
+        {"steps": [{"run": "just build"}]},
+        {"steps": [{"run": ".github/release/build"}]},
+        {"steps": [{"run": 'echo "version=$version" >> "$GITHUB_OUTPUT"; just'}]},
+        {"steps": [{"run": "fi", "shell": "just {0}"}]},
     ],
 )
 def test_a_build_added_to_a_signing_job_is_caught(job: dict[str, Any]) -> None:
