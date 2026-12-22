@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "objc",
+    srcs = [
+        "objc_block_darwin.go",
+        "objc_runtime_darwin.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ebitengine/purego/objc",
+    importpath = "github.com/ebitengine/purego/objc",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/ebitengine/purego",
+            "//vendor/github.com/ebitengine/purego/internal/strings",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/github.com/ebitengine/purego",
+            "//vendor/github.com/ebitengine/purego/internal/strings",
+        ],
+        "//conditions:default": [],
+    }),
+)

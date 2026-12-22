@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "objc",
+    srcs = [
+        "link_darwin.go",
+        "managed.go",
+        "objc.go",
+    ],
+    cgo = True,
+    clinkopts = select({
+        "@rules_go//go/platform:darwin": [
+            "-framework Foundation",
+        ],
+        "@rules_go//go/platform:ios": [
+            "-framework Foundation",
+        ],
+        "//conditions:default": [],
+    }),
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v4/internal/objc",
+    importpath = "github.com/Code-Hex/vz/v4/internal/objc",
+    visibility = ["//vendor/github.com/Code-Hex/vz/v4:__subpackages__"],
+)

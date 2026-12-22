@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Code-Hex/vz/v3"
+	"github.com/Code-Hex/vz/v4"
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -120,6 +120,8 @@ func Serve() error {
 	conn, err := sockets.Accept()
 
 	timer.Stop()
+	// One guest connection per boot: later dials must not reach the supervisor.
+	_ = sockets.Close()
 
 	if err != nil {
 		return errors.Join(err)
