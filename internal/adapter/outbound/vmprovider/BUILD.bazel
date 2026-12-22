@@ -78,10 +78,13 @@ go_test(
         "provider_local_darwin_test.go",
         "refusal_darwin_test.go",
         "stop_darwin_test.go",
+        "supervise_darwin_test.go",
         "vz_darwin_test.go",
     ],
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
+    # keep
+    # Only the cgo tests import vz, as in the library.
     deps = select({
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/control",
@@ -95,6 +98,9 @@ go_test(
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
         ],
+        "//conditions:default": [],
+    }) + select({
+        ":darwin_cgo": ["//vendor/github.com/Code-Hex/vz/v4:vz"],
         "//conditions:default": [],
     }),
 )

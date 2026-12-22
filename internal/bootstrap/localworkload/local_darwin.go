@@ -14,13 +14,17 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const workloadLabel = "afakt.workload"
+const (
+	workloadLabel = "afakt.workload"
+	answerWait    = 10 * time.Second // A running guest has this long to answer.
+)
 
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
 
@@ -167,6 +171,11 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 
 	if local.Booting(workloadID) {
 		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	err = vmprovider.Await(ctx, guest, answerWait)
+	if err != nil {
+		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	return guest, nil

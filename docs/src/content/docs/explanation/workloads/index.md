@@ -51,6 +51,8 @@ Between commands, the container stays up. Its main process only sleeps, and a pr
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 
+A supervisor stops its virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. Silence alone never does, because the guest holds your running work and connects only once for each boot. Instead, each command limits its own wait, and the supervisor logs that the guest doesn't answer.
+
 ## Why there's a container in the virtual machine
 
 - **The virtual machine protects your Mac.** The guest has its own kernel, and there's no shared folder or network interface between the two. To get at your files, a command has to break out of the virtual machine.

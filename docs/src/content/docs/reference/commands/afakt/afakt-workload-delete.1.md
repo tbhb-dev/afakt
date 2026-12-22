@@ -33,9 +33,9 @@ afakt workload delete --local ID
 
 ## Description
 
-Stops the workload at once, along with everything running in it, and deletes its files, including `/workspace`. It doesn't ask first, and you can't undo it. It prints nothing when it succeeds.
+Stops the workload at once, even if it doesn't answer, along with everything running in it, and deletes its files, including `/workspace`. It doesn't ask first, and you can't undo it. It prints nothing when it succeeds.
 
-A workload is lost when the program that runs its virtual machine is gone, such as after a crash, or after the workload powers itself off. Its files stay until you delete it. `delete` removes a lost workload's files after it checks that no process holds the workload's lock.
+A workload is lost when the program that runs its virtual machine is gone, such as after a crash, or after the workload powers itself off. Its files stay until you delete it. `delete` removes a lost workload's files after it checks that no process holds the workload's lock. A workload that only stops answering isn't lost, and keeps running.
 
 ## Arguments
 

@@ -39,6 +39,8 @@ const (
 	// At most 7 checks wait at once, under the guest's 16 stream slots.
 	probePeriod  = 500 * time.Millisecond
 	statePoll     = 10 * time.Millisecond
+	stateWatch    = 100 * time.Millisecond // How soon a VM that ended is seen.
+	pingEvery     = 5 * time.Second        // Between checks for a silent guest.
 )
 
 func (plan boot) machine() (*vz.VirtualMachine, error) {
@@ -244,7 +246,7 @@ func (plan *boot) run(stopping *halt, session *rpc.Session, ready chan<- struct{
 
 	close(ready)
 
-	return supervise(machine, *session, stopping)
+	return supervise(machine, *session, stopping, pingEvery, os.Stderr)
 }
 
 // stopFunc stops the guest. kill skips the guest's sync. Otherwise it writes
@@ -311,18 +313,33 @@ func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
 	return conn, errors.Join(err)
 }
 
-func supervise(machine *vz.VirtualMachine, session rpc.Session, stopping *halt) error {
-	select {
-	case <-stopping.stopped.Done():
-	case <-session.CloseChan():
+// virtualMachine is what supervision needs of a [vz.VirtualMachine].
+type virtualMachine interface {
+	State() vz.VirtualMachineState
+	Stop() error
+}
+
+// supervise ends the VM when someone asks, when the VM has ended by itself, or
+// when the guest closes its end. A silent guest only gets a line in the log.
+func supervise(
+	machine virtualMachine, session rpc.Session, stopping *halt,
+	every time.Duration, log io.Writer,
+) error {
+	watching, unwatch := context.WithCancel(context.Background())
+	defer unwatch()
+
+	go watchSilence(watching, session, every, log)
+
+	if why := awaitEnd(watching, machine, session, stopping); why != "" {
+		fmt.Fprintln(log, "ending the VM:", why)
 		stopping.force()
 	}
 
 	saved := stopping.forced.Err() == nil && pause(machine, session, stopping.forced)
 
 	var err error
-	if machine.State() != vz.VirtualMachineStateStopped {
-		fmt.Fprintln(os.Stderr, "forcing vz stop")
+	if !over(machine.State()) {
+		fmt.Fprintln(log, "forcing vz stop")
 
 		err = machine.Stop() // The hypervisor doesn't wait on the guest.
 	}
@@ -332,9 +349,60 @@ func supervise(machine *vz.VirtualMachine, session rpc.Session, stopping *halt) 
 	return errors.Join(err)
 }
 
+func over(state vz.VirtualMachineState) bool {
+	return state == vz.VirtualMachineStateStopped || state == vz.VirtualMachineStateError
+}
+
+// awaitEnd waits for a reason to end the VM. It returns "" for a request.
+func awaitEnd(
+	ctx context.Context, machine virtualMachine, session rpc.Session, stopping *halt,
+) string {
+	states := time.NewTicker(stateWatch)
+	defer states.Stop()
+
+	for ctx.Err() == nil {
+		select {
+		case <-stopping.stopped.Done():
+			return ""
+		case <-session.CloseChan():
+			return "the guest closed its connection"
+		case <-states.C:
+			if over(machine.State()) {
+				return "the VM ended by itself"
+			}
+		}
+	}
+
+	return ""
+}
+
+// watchSilence logs once when the guest stops answering pings, and once when it
+// answers again. A ping takes none of the guest's 16 call slots.
+func watchSilence(ctx context.Context, session rpc.Session, every time.Duration, log io.Writer) {
+	for silent := false; ; {
+		time.Sleep(every)
+
+		_, err := session.Ping() // It gives up on its own.
+		if ctx.Err() != nil || session.IsClosed() {
+			return
+		}
+
+		if silent == (err != nil) {
+			continue
+		}
+
+		silent = !silent
+		if silent {
+			fmt.Fprintln(log, "the guest doesn't answer: the workload keeps running")
+		} else {
+			fmt.Fprintln(log, "the guest answers again")
+		}
+	}
+}
+
 // pause asks the guest to sync and power off. It reports whether the guest
 // confirmed the sync. A forced stop ends the wait.
-func pause(machine *vz.VirtualMachine, session rpc.Session, forced context.Context) bool {
+func pause(machine virtualMachine, session rpc.Session, forced context.Context) bool {
 	if !save(session, forced) {
 		return false
 	}

@@ -53,6 +53,8 @@ Network
 
 No command lists workloads yet, so keep the ID that `create` prints.
 
+The program that runs a workload's virtual machine is its supervisor. It stops the virtual machine only when someone asks, when the virtual machine has ended, or when the guest closes its connection. A guest that doesn't answer keeps running.
+
 ## Commands
 
 [`afakt workload create`](afakt-workload-create.1.md)
