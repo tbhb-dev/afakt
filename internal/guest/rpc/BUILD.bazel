@@ -32,11 +32,6 @@ go_test(
         "frame_test.go",
     ],
     data = glob(["testdata/**"]),
-    embedsrcs = [
-        "testdata/container-create.bin",
-        "testdata/container-exited.bin",
-        "testdata/frame-v1.bin",
-    ],
     visibility = ["//:__pkg__"],
     deps = [":rpc"],
 )

@@ -5,16 +5,13 @@ package rpc_test
 
 import (
 	"bytes"
-	"embed"
 	"encoding"
+	"os"
 	"reflect"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
-
-//go:embed testdata/*.bin
-var goldens embed.FS
 
 type message interface {
 	encoding.BinaryMarshaler
@@ -24,7 +21,8 @@ type message interface {
 func golden(t *testing.T, name string) []byte {
 	t.Helper()
 
-	data, err := goldens.ReadFile("testdata/" + name + ".bin")
+	//nolint:gosec // Fixed test fixture names.
+	data, err := os.ReadFile("testdata/" + name + ".bin")
 	if err != nil {
 		t.Fatal(err)
 	}
