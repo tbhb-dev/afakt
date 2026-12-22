@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 import { defineCollection } from "astro:content"
+import { z } from "astro/zod"
 import { docsLoader } from "@astrojs/starlight/loaders"
 import { docsSchema } from "@astrojs/starlight/schema"
 import { Ajv2020 } from "ajv/dist/2020.js"
@@ -31,6 +32,16 @@ const extend = fields.superRefine((data, ctx) => {
   }
 })
 
+// The CUE schemas in docs/cue hold every rule for these types. The site checks only what it reads.
+const security = z.looseObject({
+  type: z.enum([
+    "Security Control", "Threat", "Host Guarantee", "Trust Zone",
+    "Trust Boundary", "Threat Actor", "Security Assumption", "Asset",
+  ]),
+  status: z.enum(["draft", "stable", "deprecated"]),
+  updated: z.string(),
+})
+
 export const collections = {
-  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend }) }),
+  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, extend]) }) }),
 }

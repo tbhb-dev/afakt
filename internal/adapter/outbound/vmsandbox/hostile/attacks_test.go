@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build linux
+
 //nolint:wrapcheck // The results are the raw errnos.
 package hostile_test
 

@@ -19,7 +19,10 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
-const server = "server"
+const (
+	help   = "--help"
+	server = "server"
+)
 
 func TestDiagnostics(t *testing.T) {
 	t.Parallel()
@@ -199,7 +202,7 @@ func TestHealthcheck(t *testing.T) {
 func TestHelp(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range []string{"", "--help", "server --help", "worker --help"} {
+	for _, args := range []string{"", help, "server --help", "worker --help"} {
 		var stdout, stderr strings.Builder
 
 		var deps factory.Factory
