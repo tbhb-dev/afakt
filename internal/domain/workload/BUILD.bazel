@@ -12,6 +12,7 @@ go_library(
         "id.go",
         "lease.go",
         "local.go",
+        "machine.go",
         "spec_decode.go",
         "spec_document.go",
         "spec_resolve.go",

@@ -34,8 +34,16 @@ const (
 	bpfEqual  = unix.BPF_JMP | unix.BPF_JEQ | unix.BPF_K
 	bpfAtMost = unix.BPF_JMP | unix.BPF_JGE | unix.BPF_K
 	bpfReturn = unix.BPF_RET | unix.BPF_K
+	bpfAnyOf  = unix.BPF_JMP | unix.BPF_JSET | unix.BPF_K
 	denyEPERM = unix.SECCOMP_RET_ERRNO | uint32(unix.EPERM)
+	// An unknown system call, which makes a C library fall back to an older one.
+	denyENOSYS = unix.SECCOMP_RET_ERRNO | uint32(unix.ENOSYS)
 )
+
+// The flags of clone that make a new namespace. CLONE_NEWTIME isn't one: clone
+// reads that bit as part of the exit signal.
+const namespaceFlags = unix.CLONE_NEWNS | unix.CLONE_NEWCGROUP | unix.CLONE_NEWUTS |
+	unix.CLONE_NEWIPC | unix.CLONE_NEWUSER | unix.CLONE_NEWPID | unix.CLONE_NEWNET
 
 func applySeccomp() error {
 	filter, err := seccompFilter(runtime.GOARCH, unix.Getpid())
@@ -64,15 +72,17 @@ func applySeccomp() error {
 }
 
 // seccompFilter builds the outer filter for the process pid. It refuses with
-// EPERM: sockets other than Unix sockets, io_uring, tracing, new links, and
-// signals to any other process. tkill names a thread, not a process, so
+// EPERM: sockets other than Unix sockets, io_uring, tracing, new links, new
+// namespaces, and signals to any other process. It refuses clone3 whole, as
+// unknown, because a filter can't read the flags that it takes in memory; musl
+// and glibc then make threads and processes with clone. tkill names a thread, not a process, so
 // Landlock's signal scope confines it instead; musl needs it for its threads.
 func seccompFilter(goarch string, pid int) ([]unix.SockFilter, error) {
 	denied := []uint32{
 		unix.SYS_IO_URING_SETUP, unix.SYS_IO_URING_ENTER, unix.SYS_IO_URING_REGISTER,
 		unix.SYS_PTRACE, unix.SYS_PROCESS_VM_READV, unix.SYS_PROCESS_VM_WRITEV,
 		unix.SYS_PIDFD_GETFD, unix.SYS_KCMP, unix.SYS_PIDFD_SEND_SIGNAL,
-		unix.SYS_LINKAT, unix.SYS_SYMLINKAT,
+		unix.SYS_LINKAT, unix.SYS_SYMLINKAT, unix.SYS_UNSHARE,
 	}
 
 	var arch uint32
@@ -103,6 +113,9 @@ func seccompFilter(goarch string, pid int) ([]unix.SockFilter, error) {
 		filter = append(filter, jump(bpfEqual, number, 0, 1), statement(bpfReturn, denyEPERM))
 	}
 
+	filter = append(filter, jump(bpfEqual, unix.SYS_CLONE3, 0, 1), statement(bpfReturn, denyENOSYS))
+	filter = append(filter, without(unix.SYS_CLONE, namespaceFlags)...)
+
 	self := uint32(pid) //nolint:gosec // A process ID fits in 32 bits.
 
 	filter = append(filter, onlyWith(unix.SYS_SOCKET, unix.AF_UNIX)...)
@@ -123,6 +136,19 @@ func onlyWith(number, arg0 uint32) []unix.SockFilter {
 		jump(bpfEqual, number, 0, skip),
 		statement(bpfLoad, seccompArg0),
 		jump(bpfEqual, arg0, 1, 0),
+		statement(bpfReturn, denyEPERM),
+		statement(bpfReturn, unix.SECCOMP_RET_ALLOW),
+	}
+}
+
+// without refuses the system call with any of these bits in its first argument.
+func without(number, bits uint32) []unix.SockFilter {
+	const skip = 4 // The instructions below the first one.
+
+	return []unix.SockFilter{
+		jump(bpfEqual, number, 0, skip),
+		statement(bpfLoad, seccompArg0),
+		jump(bpfAnyOf, bits, 0, 1),
 		statement(bpfReturn, denyEPERM),
 		statement(bpfReturn, unix.SECCOMP_RET_ALLOW),
 	}

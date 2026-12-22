@@ -123,6 +123,8 @@ const agentKey = "AI_AGENT"
 
 const outputKey = "AFAKT_OUTPUT"
 
+const codexKey = "CODEX_THREAD_ID"
+
 func TestOutputFlags(t *testing.T) {
 	t.Parallel()
 
@@ -139,6 +141,8 @@ func TestOutputFlags(t *testing.T) {
 		{"", map[string]string{outputKey: "human", agentKey: "1"}, false, cmdutil.ModeHuman},
 		{"", map[string]string{agentKey: "1"}, true, cmdutil.ModeJSON},
 		{"", map[string]string{"CLAUDECODE": "1"}, false, cmdutil.ModeJSON},
+		{"", map[string]string{codexKey: "test"}, false, cmdutil.ModeJSON},
+		{"", map[string]string{codexKey: ""}, false, cmdutil.ModePlain},
 		{"", map[string]string{outputKey: cmdutil.ModePlain, agentKey: "1"}, true, cmdutil.ModePlain},
 		{"--json", map[string]string{outputKey: cmdutil.ModeHuman}, true, cmdutil.ModeJSON},
 		{"--plain", nil, true, cmdutil.ModePlain},
@@ -162,7 +166,8 @@ func TestOutputFlags(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		got, err := opts.Mode(testCase.env, testCase.tty)
+		getenv := func(key string) string { return testCase.env[key] }
+		got, err := opts.Mode(getenv, testCase.tty)
 
 		_, usage := errors.AsType[*cmdutil.FlagError](err)
 		if got.Format != testCase.want || (testCase.want == "" && !usage) ||
@@ -186,7 +191,9 @@ func TestSubcommandOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := opts.Mode(map[string]string{agentKey: "1"}, false)
+	env := map[string]string{agentKey: "1"}
+	got, err := opts.Mode(func(key string) string { return env[key] }, false)
+
 	if err != nil || !got.Agent || got.Format != cmdutil.ModeHuman {
 		t.Fatalf("Mode returned %+v, %v", got, err)
 	}
@@ -197,7 +204,9 @@ func TestInvalidOutputEnvironment(t *testing.T) {
 
 	opts := cmdutil.RegisterOutputFlags(new(cobra.Command))
 
-	_, err := opts.Mode(map[string]string{outputKey: "bad"}, false)
+	env := map[string]string{outputKey: "bad"}
+	_, err := opts.Mode(func(key string) string { return env[key] }, false)
+
 	if err == nil || !strings.Contains(err.Error(), outputKey) {
 		t.Fatalf("expected %s in error, got %v", outputKey, err)
 	}

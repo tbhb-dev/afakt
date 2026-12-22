@@ -70,7 +70,7 @@ A workload folder that can't be read, or that doesn't say which workload it belo
 : Write the table as plain text.
 
 `--format FORMAT`
-: Write `human`, `plain`, or `json`. Without one of these three options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT` or `CLAUDECODE` marks, `human` in a terminal, and `plain` elsewhere.
+: Write `human`, `plain`, or `json`. Without one of these three options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` marks, `human` in a terminal, and `plain` elsewhere.
 
 ## JSON output
 
