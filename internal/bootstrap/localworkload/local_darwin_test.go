@@ -36,6 +36,7 @@ func TestMatches(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // Sets the environment.
 func TestAssetsFolder(t *testing.T) {
 	for _, test := range []struct{ assets, state, want string }{
 		{"/assets", "/state", "/assets"},

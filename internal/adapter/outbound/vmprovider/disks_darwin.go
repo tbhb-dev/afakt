@@ -25,26 +25,11 @@ const (
 	maxSocketPath = 103
 	// A workload directory is named by this many characters of a hash.
 	dirNameLength = 24
+	scanSize      = 1 << 20
 )
 
 var errDamaged = errors.New("it holds data but no ext4 superblock. " +
 	"afakt will not format it: move it aside to get an empty disk")
-
-// firstBootScript runs as PID 1 ahead of the image's own init, and formats the
-// workspace disk with the image's formatter. "guest blank" passes only for a
-// disk of zeros, so a disk that contains anything is left for init to mount or
-// refuse. The kernel command line allows no double quote in it.
-const firstBootScript = `set -eu; b=/bin/busybox
-$b mount -t devtmpfs dev /dev; $b mount -t sysfs sys /sys; $b sleep 0.2
-disk() { d=$($b grep -lx afakt-$1 /sys/block/*/serial); d=${d%/serial}; echo /dev/${d##*/}; }
-work=$(disk work)
-if /guest blank $work; then
-$b mount -t erofs -o ro $(disk base) /base
-LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q $work
-$b umount /base
-fi
-$b umount /sys; $b umount /dev
-exec /init`
 
 // CheckControlPath reports a state folder too deep to hold a control socket.
 func (p Provider) CheckControlPath() error {
@@ -63,6 +48,7 @@ func (p Provider) CheckControlPath() error {
 func PrepareDisks(dir string) error {
 	err := createDisk(filepath.Join(dir, "scratch"), false)
 	path := filepath.Join(dir, workspaceDisk)
+
 	if err == nil {
 		err = createDisk(path, true)
 	}
@@ -94,7 +80,6 @@ func createDisk(path string, format bool) error {
 	if err != nil {
 		return errors.Join(err)
 	}
-	// After the rename there is nothing left here to remove.
 	defer func() { _ = os.Remove(file.Name()) }()
 
 	err = errors.Join(file.Truncate(diskSize), file.Close())
@@ -149,7 +134,7 @@ func blank(file *os.File) (bool, error) {
 		return false, errors.Join(err)
 	}
 
-	buf, zero := make([]byte, 1<<20), make([]byte, 1<<20)
+	buf, zero := make([]byte, scanSize), make([]byte, scanSize)
 
 	for {
 		count, err := file.Read(buf)
@@ -176,24 +161,4 @@ func ext4(file io.ReaderAt) bool {
 	_, err := file.ReadAt(field[:], magicAt)
 
 	return err == nil && binary.LittleEndian.Uint16(field[:]) == magic
-}
-
-// firstBoot returns the kernel arguments that format an empty workspace disk,
-// for a disk marked new. They must end the command line.
-func (plan boot) firstBoot() (string, error) {
-	if plan.Spec.Workspace != nil {
-		return "", nil
-	}
-
-	path, err := filepath.EvalSymlinks(filepath.Join(plan.Assets, workspaceDisk))
-	if err != nil {
-		return "", errors.Join(err)
-	}
-
-	_, err = os.Stat(path + newMark)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-
-	return ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, errors.Join(err)
 }
