@@ -19,6 +19,7 @@ docs/src/content/docs/development/architecture/diagrams/*.png binary linguist-ge
 docs/src/content/docs/development/architecture/workspace.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
+internal/guest/rpc/testdata/*.bin binary
 vendor/** -text linguist-vendored
 
 # Append-only list: keep both sides when two branches add words.
