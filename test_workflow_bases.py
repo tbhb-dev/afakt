@@ -3,7 +3,9 @@
 
 """Guard the comparison base for each CI event and the boot test's signed image."""
 
+import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -11,6 +13,58 @@ import yaml
 PR_BASE = "github.event_name == 'pull_request' && format('{0}^1', github.sha)"
 QUEUE_BASE = "github.event.merge_group.base_sha"
 PUSH_BASE = "github.event.before"
+
+# All that a job holding a signing token may use and run. A new action or script
+# in such a job fails until someone adds it here, having seen that it builds nothing.
+SIGNING_ACTIONS = {
+    "actions/checkout",
+    "actions/download-artifact",
+    "actions/upload-artifact",
+    "oras-project/setup-oras",
+    "sigstore/cosign-installer",
+}
+SIGNING_SCRIPTS = {"prune_bases.py", "push-built.sh", "sign-image.sh", "version.sh"}
+BUILD_COMMAND = re.compile(
+    r"\b(?:bazel|bazelisk|make|cmake|ninja|gcc|clang|cargo|npm|pnpm|yarn|xcodebuild"
+    r"|buildah|go (?:build|run|install|test)|docker (?:build|buildx|run))\b"
+)
+# Jobs that build while they can sign, from before tbhb-dev/afakt#534, and exactly
+# what each does that the rule forbids. Don't add to this: split the job.
+KNOWN_BUILDERS = {
+    # Signs the binaries that it builds, in the test that verifies them.
+    "ci.yml:binary": {
+        "./.github/actions/remote-cache",
+        "bazel",
+        "bazel-contrib/setup-bazel",
+        "hang-watchdog.ps1",
+        "xcodebuild",
+    },
+    "release.yml:publish": {"docker buildx", "go install"},
+    # Compiles a pinned OpenSSL to check the module signatures.
+    "base-images.yml:vm-base-publish": {"openssl4.sh", "prepare-vm-base.sh"},
+}
+
+
+def can_sign(workflow: dict[str, Any], job: dict[str, Any]) -> bool:
+    permissions = job.get("permissions", workflow.get("permissions", {}))
+    if isinstance(permissions, str):
+        return permissions == "write-all"
+    return permissions.get("id-token") == "write"
+
+
+def builds(job: dict[str, Any]) -> set[str]:
+    """Name each thing in the job that builds, or that nobody has vetted."""
+    # A job that calls a reusable workflow has no steps to read.
+    found = {job["uses"]} if "uses" in job else set()
+    for step in job.get("steps", []):
+        action = step.get("uses", "").split("@")[0]
+        if action and action not in SIGNING_ACTIONS:
+            found.add(action)
+        run = re.sub(r"(?m)^\s*#.*$", "", step.get("run", ""))
+        found.update(BUILD_COMMAND.findall(run))
+        scripts = re.findall(r"[\w.-]+\.(?:sh|py|ps1)\b", run)
+        found.update(set(scripts) - SIGNING_SCRIPTS)
+    return found
 
 
 @pytest.mark.parametrize(
@@ -93,14 +147,43 @@ def test_only_main_image_publishers_can_sign() -> None:
     assert workflow[True] == {"push": {"branches": ["main"]}}
     assert workflow["permissions"] == {}
     signers = {
-        name: job
-        for name, job in workflow["jobs"].items()
-        if "id-token" in job.get("permissions", {})
+        name: job for name, job in workflow["jobs"].items() if can_sign(workflow, job)
     }
     assert set(signers) == {"publish", "vm-base-publish"}
     for job in signers.values():
         assert "github.ref == 'refs/heads/main'" in job["if"]
+        assert job["environment"] == "image-signing"
         runs = "".join(step.get("run", "") for step in job["steps"])
         # Only sign-image.sh moves latest, after it verifies.
         assert ".github/release/sign-image.sh" in runs
         assert "latest" not in runs
+
+
+def test_no_job_that_can_sign_runs_a_build() -> None:
+    found = {}
+    for path in Path(".github/workflows").glob("*.y*ml"):
+        workflow = yaml.safe_load(path.read_text())
+        for name, job in workflow["jobs"].items():
+            if can_sign(workflow, job) and (names := builds(job)):
+                found[f"{path.name}:{name}"] = names
+    assert found == KNOWN_BUILDERS
+    for script in SIGNING_SCRIPTS:
+        text = Path(".github/release", script).read_text()
+        assert not BUILD_COMMAND.findall(re.sub(r"(?m)^\s*#.*$", "", text)), script
+
+
+@pytest.mark.parametrize(
+    "job",
+    [
+        {"steps": [{"run": "bazel build //images/base-alpine:index"}]},
+        {"steps": [{"run": "make install"}]},
+        {"steps": [{"run": ".github/release/build.sh v1"}]},
+        {"steps": [{"uses": "docker/build-push-action@abc"}]},
+        {"uses": "./.github/workflows/build.yml"},
+    ],
+)
+def test_a_build_added_to_a_signing_job_is_caught(job: dict[str, Any]) -> None:
+    for permissions in ({"id-token": "write"}, "write-all"):
+        assert can_sign({}, {**job, "permissions": permissions})
+        assert can_sign({"permissions": permissions}, job)
+    assert builds(job)
