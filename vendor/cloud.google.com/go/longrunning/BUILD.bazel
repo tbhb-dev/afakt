@@ -11,6 +11,7 @@ vendored_library(
         "//vendor/cloud.google.com/go/longrunning/autogen/longrunningpb",
         "//vendor/github.com/googleapis/gax-go/v2:gax-go",
         "//vendor/github.com/googleapis/gax-go/v2/apierror",
+        "//vendor/go.opentelemetry.io/otel/trace",
         "//vendor/google.golang.org/grpc/status",
         "//vendor/google.golang.org/protobuf/proto",
         "//vendor/google.golang.org/protobuf/protoadapt",

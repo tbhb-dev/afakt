@@ -85,6 +85,7 @@ vendors:
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: github.com/jackc/pgx/v5/**}
+  migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oci_registry:
     in:
@@ -120,9 +121,11 @@ deps:
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
-  out_sqlite: {mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest], canUse: [sqlite]}
-  out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx]}
-  out_records: {mayDependOn: [domain]}
+  out_sqlite:
+    mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
+    canUse: [sqlite, migrate]
+  out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx, migrate]}
+  out_records: {mayDependOn: [domain], canUse: [migrate]}
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
