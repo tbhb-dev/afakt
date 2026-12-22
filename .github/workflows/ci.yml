@@ -177,13 +177,15 @@ jobs:
           # The fallback selects //..., which covers //cmd/. The selection
           # analyzes Linux only, has no test for //cmd/afakt-workload and never
           # selects the manual //:signature_test. So the files the binaries
-          # build from, and CI and the Bazel and Go setup, count too.
+          # build from, and CI and the Bazel and Go setup, count too. So do the
+          # sources of the macOS cgo tests, which run in the binary job.
           binary=false
           git diff --name-only "$BASE_SHA" HEAD >"$RUNNER_TEMP/changed"
           # A failed query can't rule the binaries out.
           # shellcheck disable=SC2016 # $d is a Bazel query variable.
           bazel query --config=ci --output=label \
-            'let d = deps(//cmd/afakt + //cmd/afakt-workload:signed) in
+            'let d = deps(//cmd/afakt + //cmd/afakt-workload:signed +
+              //internal/adapter/outbound/vmprovider:vmprovider_test) in
               kind("source file", $d) + buildfiles($d)' >"$RUNNER_TEMP/sources" || binary=true
           sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
           if grep -Eq '^(@@)?//(\.\.\.|cmd/)' "$TARGETS" ||
@@ -311,6 +313,13 @@ jobs:
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
           //:signature_test
+      # These need cgo but no VM. A hosted runner costs nothing to a public
+      # repository and runs on pull requests. The vz workflow's runner only
+      # boots on main. This job already has Xcode, Bazel and the cache.
+      - name: Test the provider with cgo
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        timeout-minutes: 10
+        run: bash .github/macos-cgo-test.sh --config=ci
       - name: Upload Bazel hang diagnostics
         if: ${{ always() && (runner.os == 'macOS' || runner.os == 'Windows') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
