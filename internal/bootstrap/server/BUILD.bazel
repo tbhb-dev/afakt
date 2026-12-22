@@ -59,7 +59,11 @@ go_test(
         "listeners_internal_test.go",
         "ownership_internal_test.go",
         "temporal_internal_test.go",
+<<<<<<< HEAD
         "workload_internal_test.go",
+=======
+        "workload_darwin_internal_test.go",
+>>>>>>> origin/main
     ],
     data = glob(["testdata/**"]),
     embed = [":server"],
@@ -80,5 +84,13 @@ go_test(
         "//vendor/go.temporal.io/api/serviceerror",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
-    ],
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/vmprovider",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/vmprovider",
+        ],
+        "//conditions:default": [],
+    }),
 )

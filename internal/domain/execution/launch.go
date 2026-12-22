@@ -140,6 +140,7 @@ type Workload struct {
 	LaunchIDs           []string
 	Generation          uint64
 	Releasing, Released bool
+	Lost                bool //exhaustruct:optional // Its guest is gone: never booted again.
 	Workspace           WorkspaceStatus
 }
 

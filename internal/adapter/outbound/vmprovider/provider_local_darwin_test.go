@@ -84,7 +84,7 @@ func TestRunningUnmanaged(t *testing.T) {
 	liveRecord(t, provider.State, "local", false)
 	liveRecord(t, provider.State, "worker", true)
 
-	all, err := provider.Running()
+	all, _, err := provider.Running()
 	if err != nil || len(all) != 2 {
 		t.Fatalf("running workloads: %v, %v", all, err)
 	}
