@@ -60,6 +60,8 @@ func startHost(
 				return cmd.Process.Signal(syscall.SIGTERM)
 			case workload.Interrupt:
 				return cmd.Process.Signal(os.Interrupt)
+			case "CONT":
+				return cmd.Process.Signal(syscall.SIGCONT)
 			default:
 				return workload.ErrUnsupported
 			}

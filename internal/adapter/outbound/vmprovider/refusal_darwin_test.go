@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -59,15 +60,15 @@ func TestStopNeverSignals(t *testing.T) {
 			closeAfter(listener, 1)
 		},
 		"closed after the key": func(_ *guest, listener *net.UnixListener) {
-			closeAfter(listener, keySize+1)
+			closeAfter(listener, control.KeySize+1)
 		},
 		"closed after the operation": func(_ *guest, listener *net.UnixListener) {
-			closeAfter(listener, keySize+2)
+			closeAfter(listener, control.KeySize+2)
 		},
 		"unmanaged, after the key": func(handle *guest, listener *net.UnixListener) {
 			handle.owner.Generation = 0
 
-			closeAfter(listener, keySize+1)
+			closeAfter(listener, control.KeySize+1)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

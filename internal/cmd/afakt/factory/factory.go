@@ -28,6 +28,7 @@ type LocalWorkloads interface {
 		ctx context.Context,
 		workloadID string,
 		args []string,
+		stdin io.Reader, // A nil reader gives the command an empty input.
 		stdout, stderr io.Writer,
 	) (int, error)
 	Shell(

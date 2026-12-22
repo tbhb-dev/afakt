@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workflow
+
+import (
+	"errors"
+	"time"
+
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+// WorkloadCreate provisions an independent workload on the embedded worker. A
+// failed or cancelled boot ends Lost. If the guest's destruction can't be
+// confirmed, the row stays Releasing and this workflow retries until it is. A
+// create whose row the store refuses fails without one.
+func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
+	const attempts, heartbeat, attempt, total = 3, 30 * time.Second, 3 * time.Minute, 10 * time.Minute
+
+	ctx = workflow.WithStartToCloseTimeout(ctx, attempt)
+	ctx = workflow.WithWaitForCancellation(ctx, true)
+
+	var policy temporal.RetryPolicy
+
+	policy.MaximumAttempts = attempts
+	boot := workflow.WithScheduleToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), total)
+	boot = workflow.WithHeartbeatTimeout(boot, heartbeat)
+
+	err := workflow.ExecuteActivity(boot, "CreateWorkload", resource).Get(boot, nil)
+	if err == nil {
+		return nil
+	}
+
+	// A cancel doesn't stop the cleanup, and no attempt limit abandons it.
+	cleanup, _ := workflow.NewDisconnectedContext(ctx)
+	policy.MaximumAttempts, policy.MaximumInterval = 0, time.Minute
+	cleanup = workflow.WithRetryPolicy(cleanup, policy)
+
+	destroyed := workflow.ExecuteActivity(cleanup, "DestroyWorkload", resource).Get(cleanup, nil)
+
+	return errors.Join(err, destroyed)
+}

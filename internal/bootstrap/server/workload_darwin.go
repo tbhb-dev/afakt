@@ -79,6 +79,11 @@ func adopt(
 	}
 
 	for _, spec := range specs {
+		// Independent workloads are recovered by their create activity.
+		if spec.Labels["afakt.resource"] == "true" {
+			continue
+		}
+
 		err := activities.OpenWorkload(ctx, workloads, spec, "")
 		if err != nil {
 			slog.WarnContext(ctx, "workload not adopted",

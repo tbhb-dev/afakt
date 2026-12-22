@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -34,7 +35,7 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
 	handle := new(guest)
-	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, keySize)
+	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, control.KeySize)
 	handle.owner = workload.Owner{WorkloadID: "workload", Generation: 1}
 
 	// The test's context ends before cleanup, which kills the process.
@@ -83,7 +84,7 @@ func TestStopFallback(t *testing.T) {
 			return errors.Join(err, os.WriteFile(path, append(data, '1'), privateFile))
 		},
 		"another boot": func(handle *guest, _ net.Listener) error {
-			handle.key = bytes.Repeat([]byte{1}, keySize)
+			handle.key = bytes.Repeat([]byte{1}, control.KeySize)
 
 			return nil
 		},
@@ -133,7 +134,7 @@ func answer(listener *net.UnixListener, process *os.Process) {
 	}()
 
 	var (
-		request [keySize + 2]byte // The key, 'F' and the operation.
+		request [control.KeySize + 2]byte // The key, 'F' and the operation.
 		owner   workload.Owner
 	)
 
@@ -142,7 +143,7 @@ func answer(listener *net.UnixListener, process *os.Process) {
 		return
 	}
 
-	for _, reply := range []byte{request[keySize+1], savedResult} {
+	for _, reply := range []byte{request[control.KeySize+1], savedResult} {
 		time.Sleep(400 * time.Millisecond)
 
 		_, _ = conn.Write([]byte{reply})
