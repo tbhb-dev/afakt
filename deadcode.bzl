@@ -15,6 +15,7 @@ _MESSAGES = "tbhb-dev/afakt#472 defined the guest's container messages. No side 
 _SPLIT = "The vmprovider split owns this package."
 _CGO = "Only the macOS supervisor's cgo files call it, and the check builds macOS without cgo."
 _GUEST = "Only PID 1 calls it, and the guest binary is checked as a Linux build alone."
+_MACOS = "tbhb-dev/afakt#526 added it for the macOS server, the one host that runs workloads."
 
 _EVERYWHERE = {
     _LAUNCH: [
@@ -64,9 +65,6 @@ _UNIX = {
             "ContainerCreate.MarshalBinary",
             "ContainerCreate.UnmarshalBinary",
             "ContainerCreate.decodeField",
-            "ContainerExited.MarshalBinary",
-            "ContainerExited.UnmarshalBinary",
-            "ContainerExited.decodeField",
             "ContainerSecurity.decode",
             "appendTexts",
             "decodeContainer",
@@ -113,6 +111,8 @@ _DARWIN = {
     ],
 }
 
+_NOT_DARWIN = {_MACOS: ["internal/workflow/activities/ownership.go MarkLost"]}
+
 def _merge(*groups):
     merged = {}
     for group in groups:
@@ -120,6 +120,6 @@ def _merge(*groups):
             merged[reason] = merged.get(reason, []) + entries
     return merged
 
-KNOWN_LINUX = _merge(_EVERYWHERE, _UNIX, _LINUX)
+KNOWN_LINUX = _merge(_EVERYWHERE, _UNIX, _NOT_DARWIN, _LINUX)
 KNOWN_DARWIN = _merge(_EVERYWHERE, _UNIX, _DARWIN)
-KNOWN_WINDOWS = _EVERYWHERE
+KNOWN_WINDOWS = _merge(_EVERYWHERE, _NOT_DARWIN)

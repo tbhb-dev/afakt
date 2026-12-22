@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "agentstore.go",
         "doc.go",
+        "outbox.go",
         "store.go",
         "vmprovider.go",
     ],

@@ -23,7 +23,7 @@ func Open(ctx context.Context, path string) (Store, error) {
 		separator = "&"
 	}
 
-	path += separator + "_pragma=foreign_keys(1)"
+	path += separator + "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 
 	migrations := []string{
 		createEvents,

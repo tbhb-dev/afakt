@@ -69,10 +69,6 @@ func TestContainerGoldens(t *testing.T) {
 		Security: rpc.ContainerSecurity{Root: true},
 		AddOns:   []string{"docker"},
 	})
-
-	var exited rpc.ContainerExited
-
-	roundTrip(t, "container-exited", &exited, &rpc.ContainerExited{ID: "job", Code: 7})
 }
 
 func TestPreviousFrame(t *testing.T) {
@@ -131,20 +127,5 @@ func TestInvalidContainerCreate(t *testing.T) {
 				t.Fatal("accepted invalid create")
 			}
 		})
-	}
-}
-
-func TestInvalidContainerExited(t *testing.T) {
-	t.Parallel()
-
-	for _, data := range [][]byte{
-		{24, 0}, {16, 0, 16, 0}, {16, 128}, {16, 128, 128, 128, 128, 16},
-	} {
-		var value rpc.ContainerExited
-
-		err := value.UnmarshalBinary(data)
-		if err == nil {
-			t.Fatal("accepted invalid exit event")
-		}
 	}
 }

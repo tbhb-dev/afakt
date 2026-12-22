@@ -40,8 +40,6 @@ linked_test(
     name = "linked_test",
     allowed_packages = [
         "go.tbhb.dev/afakt/internal/support/errs",
-        "go.tbhb.dev/afakt/internal/support/files",
-        "go.tbhb.dev/afakt/internal/support/process",
     ],
     allowed_prefixes = [
         "github.com/creack/pty",

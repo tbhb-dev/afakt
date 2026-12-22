@@ -55,6 +55,7 @@ go_test(
         "agents_internal_test.go",
         "listeners_internal_test.go",
         "ownership_internal_test.go",
+        "workload_darwin_internal_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":server"],
@@ -71,5 +72,13 @@ go_test(
         "//internal/workflow",
         "//internal/workflow/activities",
         "//vendor/go.temporal.io/sdk/worker",
-    ],
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/vmprovider",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/vmprovider",
+        ],
+        "//conditions:default": [],
+    }),
 )

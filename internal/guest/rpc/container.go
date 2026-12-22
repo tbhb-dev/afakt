@@ -5,7 +5,6 @@ package rpc
 
 import (
 	"errors"
-	"math"
 	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -25,7 +24,6 @@ const (
 	securityTag    = 58
 	addOnsTag      = 66
 	rootTag        = 8
-	exitCodeTag    = 16
 
 	repeatedContainerFields = (1 << (argsTag >> wireTypeBits)) |
 		(1 << (envTag >> wireTypeBits)) | (1 << (addOnsTag >> wireTypeBits))
@@ -48,12 +46,6 @@ type ContainerCreate struct {
 // ContainerSecurity controls whether the container runs as root.
 type ContainerSecurity struct {
 	Root bool
-}
-
-// ContainerExited reports a container's final exit code.
-type ContainerExited struct {
-	ID   string
-	Code int32
 }
 
 // MarshalBinary encodes the container create payload.
@@ -173,55 +165,6 @@ func (s *ContainerSecurity) decode(data []byte) (int, error) {
 	_, err := readBool(value[1:], &s.Root)
 
 	return size, err
-}
-
-// MarshalBinary encodes the container exited payload.
-func (c *ContainerExited) MarshalBinary() ([]byte, error) {
-	data, err := appendTexts(nil, containerIDTag, []string{c.ID}, false)
-	if err != nil {
-		return nil, err
-	}
-
-	if c.Code != 0 {
-		data = protowire.AppendVarint(
-			append(data, exitCodeTag),
-			protowire.EncodeZigZag(int64(c.Code)),
-		)
-	}
-
-	return data, nil
-}
-
-// UnmarshalBinary decodes a bounded container exited payload.
-func (c *ContainerExited) UnmarshalBinary(data []byte) error {
-	var value ContainerExited
-
-	err := decodeContainer(data, 0, value.decodeField)
-	if err != nil {
-		return err
-	}
-
-	*c = value
-
-	return nil
-}
-
-func (c *ContainerExited) decodeField(tag byte, data []byte) (int, error) {
-	switch tag {
-	case containerIDTag:
-		return readText(data, &c.ID)
-	case exitCodeTag:
-		value, size := protowire.ConsumeVarint(data)
-		if size < 0 || value > math.MaxUint32 || size != protowire.SizeVarint(value) {
-			return 0, errContainerField
-		}
-
-		c.Code = int32(protowire.DecodeZigZag(value)) //nolint:gosec // Bounded by MaxUint32.
-
-		return size, nil
-	default:
-		return 0, errContainerField
-	}
 }
 
 // All fields in the container schema have single-byte tags.

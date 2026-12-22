@@ -49,26 +49,13 @@ components:
   out_sqlite: {in: internal/adapter/outbound/store/sqlite/**}
   out_postgres: {in: internal/adapter/outbound/store/postgres/**}
   out_storetest: {in: internal/adapter/outbound/store/storetest/**}
-  out_secretstore: {in: internal/adapter/outbound/secretstore/**}
-  out_llmauth: {in: internal/adapter/outbound/llmauth/**}
-  out_acp: {in: internal/adapter/outbound/acp/**}
   out_nats: {in: internal/adapter/outbound/nats/**}
-  out_cedar: {in: internal/adapter/outbound/cedar/**}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_guestprobe: {in: internal/adapter/outbound/vmprovider/testdata/guestprobe}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
-  out_cow: {in: internal/adapter/outbound/cow/**}
-  out_netstack: {in: internal/adapter/outbound/netstack/**}
-  out_git: {in: internal/adapter/outbound/git/**}
-  out_github: {in: internal/adapter/outbound/github/**}
   # support, one each
   s_errs: {in: internal/support/errs}
-  s_files: {in: internal/support/files}
-  s_process: {in: internal/support/process}
-  s_telemetry: {in: internal/support/telemetry}
-  s_output: {in: internal/support/output}
   s_testkit: {in: internal/support/testkit}
-  s_tlsutil: {in: internal/support/tlsutil}
   # guest
   guest: {in: internal/guest/**}
   # composition roots
@@ -88,12 +75,10 @@ vendors:
   yamux: {in: github.com/hashicorp/yamux}
   vz: {in: github.com/Code-Hex/vz/v4}
   vsock: {in: github.com/mdlayher/vsock}
-  gvisor: {in: gvisor.dev/gvisor/**}
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: github.com/jackc/pgx/v5/**}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
-  cedar: {in: github.com/cedar-policy/cedar-go/**}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
@@ -113,42 +98,29 @@ deps:
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
-  activities: {mayDependOn: [domain, app, activities, s_telemetry], canUse: [temporal_sdk]}
+  activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml]}
 
-  in_httpapi: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
+  in_httpapi: {mayDependOn: [s_errs, domain]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
 
-  out_temporalserver: {mayDependOn: [s_errs, domain, s_process], canUse: [temporal_server]}
-  out_sqlite: {mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files], canUse: [sqlite]}
+  out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
+  out_sqlite: {mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest], canUse: [sqlite]}
   out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx]}
   out_records: {mayDependOn: [domain]}
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
-  out_secretstore: {mayDependOn: [s_errs, domain, s_files], canUse: [xsys]}
-  out_llmauth: {mayDependOn: [s_errs, domain, s_files, s_process, s_tlsutil]}
-  out_acp: {mayDependOn: [s_errs, domain]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
-  out_cedar: {mayDependOn: [s_errs, domain], canUse: [cedar]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [out_vmprovider], canUse: [vsock, xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, s_errs, domain, s_process, guest]
+    mayDependOn: [out_vmprovider, s_errs, domain, guest]
     canUse: [vz, hcsshim, vsock, xsys]
-  out_cow: {mayDependOn: [s_errs, domain], canUse: [xsys]}
-  out_netstack: {mayDependOn: [s_errs, domain], canUse: [gvisor, yamux]}
-  out_git: {mayDependOn: [s_errs, domain, s_process]}
-  out_github: {mayDependOn: [s_errs, domain]}
 
   s_errs: {mayDependOn: [s_errs]}
-  s_files: {mayDependOn: [s_errs, s_files]}
-  s_process: {mayDependOn: [s_errs, s_process], canUse: [otel, xsys]}
-  s_telemetry: {mayDependOn: [s_errs, s_telemetry], canUse: [otel]}
-  s_output: {mayDependOn: [s_errs, s_output]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
-  s_tlsutil: {mayDependOn: [s_errs, s_tlsutil, s_files]}
 
   guest:
-    mayDependOn: [s_errs, domain, guest, s_files, s_process]
+    mayDependOn: [s_errs, domain, guest]
     canUse: [grpc, netlink, xsys, yamux, vsock, pty]
 
   cmd_workload: {mayDependOn: [out_vmprovider]}
@@ -177,15 +149,12 @@ deps:
 
   boot_server:
     anyProjectDeps: false
-    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook,
-                  out_vmprovider, out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_secretstore,
-                  out_llmauth, out_acp, out_nats, out_cedar, out_github, out_git,
-                  s_telemetry, s_tlsutil]
+    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, out_vmprovider,
+                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats]
     canUse: [temporal_sdk]
   boot_localworkload: {mayDependOn: [domain, out_vmprovider, boot_localworkload], canUse: [pty, xsys, term]}
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
-    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_cow,
-                  out_netstack, out_git, out_postgres, out_nats,
-                  s_telemetry, s_process]
+    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest,
+                  out_postgres, out_nats]
     canUse: [temporal_sdk]
