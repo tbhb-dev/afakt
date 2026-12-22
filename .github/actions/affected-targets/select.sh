@@ -144,8 +144,10 @@ if [[ ${EVENT:-} == workflow_dispatch ]]; then
   BASE_SHA=$(git rev-parse --verify --end-of-options "${dispatch_base}^{commit}" 2>/dev/null) ||
     finish all "the dispatch base '$dispatch_base' is missing from the checkout (check out with fetch-depth: 0)"
 fi
-git cat-file -e "${BASE_SHA:-}^{commit}" 2>/dev/null ||
-  finish all "the base '${BASE_SHA:-}' is missing from the checkout (check out with fetch-depth: 0)"
+# Resolve the pull request merge's first parent before passing it to the tools.
+base=${BASE_SHA:-}
+BASE_SHA=$(git rev-parse --verify --end-of-options "${base}^{commit}" 2>/dev/null) ||
+  finish all "the base '$base' is missing from the checkout (check out with fetch-depth: 0)"
 git -c core.quotePath=false diff -z --raw --no-renames --no-relative --ignore-submodules=none --output="$changed" "$BASE_SHA" "$head" 2>&1 | show >&2 ||
   finish all 'git diff failed'
 

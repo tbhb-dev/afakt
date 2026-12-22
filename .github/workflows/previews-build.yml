@@ -51,7 +51,7 @@ jobs:
       - name: Decide whether the change reaches ${{ matrix.site }}
         id: affected
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ format('{0}^1', github.sha) }}
           TARGET: ${{ matrix.target }}
         run: |
           # The site's own sources and BUILD files count, and so do the

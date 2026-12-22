@@ -217,6 +217,18 @@ pytest_test(
     coverage = ["test_watchdog"],
 )
 
+pytest_test(
+    name = "workflow_bases_test",
+    srcs = [
+        ".github/actions/affected-targets/action.yml",
+        ".github/workflows/ci.yml",
+        ".github/workflows/previews-build.yml",
+        "test_workflow_bases.py",
+    ],
+    args = ["test_workflow_bases.py"],
+    coverage = ["test_workflow_bases"],
+)
+
 actionlint_test(
     name = "actionlint_test",
     srcs = glob(
