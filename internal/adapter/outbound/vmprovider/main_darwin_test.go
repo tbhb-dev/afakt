@@ -109,7 +109,7 @@ func guestSession(t *testing.T, handle rpc.Handler) rpc.Session {
 
 	go func() { _ = peer.Serve(handle) }()
 
-	return *host
+	return host
 }
 
 // A call that ends before the process does is made again from where it ended.
