@@ -36,7 +36,7 @@ A launch's state changes commit in one transaction with an agent launch event an
 ![A harness's model request is captured in the guest and carried over the hop to the door in afakt-workload-proxy. afakt-workload sends it on the supervisor link to the LLM gateway, which binds, records, checks and forwards it with the real credential](./model-request.d2)
 
 1. The harness's base URL points at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
-2. In `afakt-workload-proxy`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority of its own whose key never leaves that process. The door then checks that the `CONNECT` authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
+2. In `afakt-workload-proxy`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority of its own whose key never leaves that process. The door then checks that the `CONNECT` authority, the TLS server name, and `Host` agree, strips guest credentials and passes one `POST /v1/llm/requests` to `afakt-workload`, which sends it on the supervisor link.
 3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
 4. The gateway matches the exact target against the route table for the account's secret type, reads the body to its end and checks the account's state, the spend caps and the launch's model.
 5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes. A match before the response headers returns `502 credential-echo`, and a match after them resets the stream. Either way, the harness never gets the value. It bills the usage and completes the record when the response ends.
@@ -45,7 +45,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Tool call
 
-1. Harness calls go to `mcp.afakt.internal`, which reaches the Model Context Protocol (MCP) gateway through the supervisor's MCP door in the same way as a model request.
+1. Harness calls go to `mcp.afakt.internal`, which reaches the Model Context Protocol (MCP) gateway through the workload proxy's MCP door in the same way as a model request.
 2. At the launch's first MCP request, the gateway lists each allowed upstream with its credential and builds the launch's tool table, and stores its digest. From then on the table can narrow but never widen.
 3. For each `tools/call` the gateway maps the exposed name through the tool table and decides again with the agent's creation-time entitlements and the current policy. It writes the intent record before dispatch. With no record, there's no call.
 4. A call that needs approval waits for the writer lease holder or the profile's unattended rule. Meanwhile the gateway sends progress so the harness doesn't give up, and answers before the harness's own deadline.
