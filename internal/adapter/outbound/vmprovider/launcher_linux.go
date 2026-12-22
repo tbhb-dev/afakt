@@ -17,7 +17,8 @@ import (
 )
 
 const (
-	minimumLandlockABI = 8
+	// MinimumLandlockABI is the oldest Landlock version the launcher accepts.
+	MinimumLandlockABI = 8
 
 	// Modes of afakt-workload. The second runs only inside bubblewrap.
 	confineMode = "confine-hypervisor"
@@ -128,11 +129,11 @@ func checkLandlock() error {
 }
 
 func checkLandlockABI(abi uintptr) error {
-	if abi < minimumLandlockABI {
+	if abi < MinimumLandlockABI {
 		return fmt.Errorf(
 			"landlock: unsupported ABI %d: need at least %d: %w",
 			abi,
-			minimumLandlockABI,
+			MinimumLandlockABI,
 			unix.ENOTSUP,
 		)
 	}

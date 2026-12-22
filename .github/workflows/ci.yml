@@ -314,7 +314,7 @@ jobs:
   kernel-boot:
     name: Boot the kernel on both hypervisors
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -340,8 +340,8 @@ jobs:
           echo "$RUNNER_TEMP/busybox/usr/bin" >>"$GITHUB_PATH"
       - name: Boot the kernel
         run: >-
-          timeout -k 30s 55m .github/release/with-btf-tools.sh amd64
-          test --test_output=all --test_env=PATH //images/kernel:virtio-amd64_boot_test
+          timeout -k 30s 13m .github/release/with-btf-tools.sh amd64
+          test --nocache_test_results --test_output=all --test_env=PATH //images/kernel:virtio-amd64_boot_test
 
   conclusion:
     name: conclusion
