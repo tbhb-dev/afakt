@@ -5,5 +5,5 @@ description: Prints the output of a workload's main command.
 x-afakt-id: 01mafy08pnfkjt846vf5x3w1dh
 x-afakt-system-status: draft
 x-afakt-relations:
-  part_of:
+  part-of:
     - workload-commands.yaml

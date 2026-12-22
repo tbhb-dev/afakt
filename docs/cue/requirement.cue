@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // The types for requirements, constraints, needs and systems, as YAML files.
-// OKF's own keys keep their names. Every other key at the top is x-afakt- with dashes. The fields inside use underscores, as OKF's do.
+// OKF's own keys keep their names. Every other field name uses dashes, and starts with x-afakt- at the top level.
 package docs
 
 import (
@@ -32,7 +32,7 @@ import (
 #Expectation: {
 	method!:    "test" | "inspection" | "analysis" | "demonstration"
 	level!:     "part" | "whole"
-	platforms?: [...#OS] & list.MinItems(1)
+	platforms?: [...#OS] & list.MinItems(1) & list.UniqueItems()
 	shows!:     #Prose & !~"(?i)\\b(should|must)\\b"
 }
 
@@ -42,7 +42,7 @@ import (
 	"x-afakt-requirement-status"~(status)!: #Approval
 	"x-afakt-ears"!:                        #EARS
 	"x-afakt-reason"!:                      #Prose
-	"x-afakt-relations"!:                   {derived_from!: [#Path, ...#Path]}
+	"x-afakt-relations"!:                   {"derived-from"!: [#Path, ...#Path] & list.UniqueItems()}
 	"x-afakt-verification"?: [#Slug]: #Expectation
 	if status == "approved" {
 		"x-afakt-verification"!: struct.MinFields(1)
@@ -54,23 +54,23 @@ import (
 	type!:                        "Constraint"
 	"x-afakt-constraint-status"!: #Approval
 	"x-afakt-constraint"!: {
-		imposed_by!: #Clause & !~"(?i)^(the )?(afakt|supervisor|guest|worker)\\b"
-		fact!:       #Clause & =~"^(allows|requires|doesn't provide|forbids) " & !~"(?i)\\b(must|should|has to|needs to)\\b"
+		"imposed-by"!: #Clause & !~"(?i)^(the )?(afakt|supervisor|guest|worker)\\b"
+		fact!:         #Clause & =~"^(allows|requires|doesn't provide|forbids) " & !~"(?i)\\b(must|should|has to|needs to)\\b"
 	}
 	"x-afakt-consequence"!: #Prose
-	"x-afakt-platforms"!:   [...#OS] & list.MinItems(1)
-	"x-afakt-look-again"!:  string
+	"x-afakt-platforms"!:   [...#OS] & list.MinItems(1) & list.UniqueItems()
+	"x-afakt-look-again"!:  #OneLine
 	sources!:               _ // A fact without a source is an assumption.
 }
 
 #Need: {
 	#Record...
 	type!:                  "Need"
-	title!:                 string & strings.MaxRunes(40)
+	title!:                 #OneLine & strings.MaxRunes(40)
 	"x-afakt-need-status"!: #Approval
 	"x-afakt-need"!: {
-		who!:      "operator" | "agent"
-		needs_to!: #Clause & !~"(?i)^(be able to|need)\\b"
+		who!:        "operator" | "agent"
+		"needs-to"!: #Clause & !~"(?i)^(be able to|need)\\b"
 	}
 }
 
@@ -81,6 +81,6 @@ import (
 	title!:                   #Name                   // What requirements call it.
 	description!:             #Prose
 	"x-afakt-system-status"!: #Approval
-	"x-afakt-relations"?:     {part_of!: [#Path]}     // One parent. Only the whole has none.
+	"x-afakt-relations"?:     {"part-of"!: [#Path]}   // One parent. Only the whole has none.
 	"x-afakt-model"?:         =~"^[a-z][A-Za-z0-9]*$" // Its identifier in the architecture model.
 }

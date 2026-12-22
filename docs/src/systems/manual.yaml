@@ -5,5 +5,5 @@ description: The pages that describe each command.
 x-afakt-id: 01mafy08ppfvpvjg9bj06s8j4r
 x-afakt-system-status: draft
 x-afakt-relations:
-  part_of:
+  part-of:
     - afakt.yaml

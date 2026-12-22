@@ -5,5 +5,5 @@ description: Starts a stopped workload.
 x-afakt-id: 01mafy08pnecdv53fwwc5hk6tn
 x-afakt-system-status: draft
 x-afakt-relations:
-  part_of:
+  part-of:
     - workload-commands.yaml

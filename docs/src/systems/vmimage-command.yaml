@@ -5,5 +5,5 @@ description: Lists, removes and cleans up the VM images on the computer.
 x-afakt-id: 01mafy08pnevpvzj6kayaacat0
 x-afakt-system-status: draft
 x-afakt-relations:
-  part_of:
+  part-of:
     - command-line-tool.yaml

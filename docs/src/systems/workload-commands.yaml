@@ -5,5 +5,5 @@ description: The commands under `afakt workload`.
 x-afakt-id: 01mafy08pmf10vvh9v77g6b2t7
 x-afakt-system-status: draft
 x-afakt-relations:
-  part_of:
+  part-of:
     - command-line-tool.yaml

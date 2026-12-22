@@ -5,6 +5,6 @@ description: The commands that people and agents type.
 x-afakt-id: 01mafy08pkep0b3kzn25pd0jw4
 x-afakt-system-status: draft
 x-afakt-relations:
-  part_of:
+  part-of:
     - afakt.yaml
 x-afakt-model: cli

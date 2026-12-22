@@ -5,5 +5,5 @@ description: Shows one workload.
 x-afakt-id: 01mafy08pnf03v3e8xyzxsz7h5
 x-afakt-system-status: draft
 x-afakt-relations:
-  part_of:
+  part-of:
     - workload-commands.yaml

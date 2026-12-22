@@ -5,5 +5,5 @@ description: Opens a shell in a workload.
 x-afakt-id: 01mafy08pnenesgrhv3dvpdwt9
 x-afakt-system-status: draft
 x-afakt-relations:
-  part_of:
+  part-of:
     - workload-commands.yaml

@@ -86,10 +86,10 @@ PAGES = glob(
 
 RECORDS = glob(
     [
-        "src/constraints/*.yaml",
-        "src/needs/*.yaml",
-        "src/requirements/*.yaml",
-        "src/systems/*.yaml",
+        "src/constraints/*",
+        "src/needs/*",
+        "src/requirements/*",
+        "src/systems/*",
     ],
     allow_empty = True,
 )

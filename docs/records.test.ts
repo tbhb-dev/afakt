@@ -31,7 +31,7 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
   if (systems.length && wholes.length !== 1) found.push(`${wholes.length} systems aren't part of another, instead of one`)
 
   const origins = ["Need", "Constraint", "Requirement", "Threat", "Host Guarantee"]
-  const allowed: Record<string, string[]> = { derived_from: origins, part_of: ["System"] }
+  const allowed: Record<string, string[]> = { "derived-from": origins, "part-of": ["System"] }
   for (const [file, record] of records) {
     const id = record["x-afakt-id"]
     if (ids.has(id)) found.push(`${file}: has the ID of ${ids.get(id)}`)
@@ -55,7 +55,7 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
         break
       }
       seen.add(at)
-      const up: string | undefined = records.get(at)?.["x-afakt-relations"]?.part_of?.[0]
+      const up: string | undefined = records.get(at)?.["x-afakt-relations"]?.["part-of"]?.[0]
       at = up && normalize(join(dirname(at), up))
     }
   }
@@ -67,6 +67,7 @@ for (const [folder, type] of Object.entries(folders)) {
   const root = `docs/src/${folder}`
   if (!existsSync(root)) continue
   const files = readdirSync(root).map(name => join(root, name))
+  for (const file of files) assert.match(file, /\.yaml$/, `${file}: a record is a .yaml file`)
   vet(type, files)
   for (const file of files) records.set(file, parse(readFileSync(file, "utf8")))
 }
@@ -93,7 +94,7 @@ x-afakt-ears:
   shall: remove every file of the workload
 x-afakt-reason: Files that stay behind fill the disk.
 x-afakt-relations:
-  derived_from: [../needs/example.yaml]
+  derived-from: [../needs/example.yaml]
 x-afakt-verification:
   no-files:
     method: test
@@ -104,7 +105,7 @@ x-afakt-verification:
 const constraint = `type: Constraint
 ${id("m")}x-afakt-constraint-status: draft
 x-afakt-constraint:
-  imposed_by: macOS
+  imposed-by: macOS
   fact: allows 103 bytes for the path of a Unix socket
 x-afakt-consequence: A longer path fails.
 x-afakt-platforms: [macOS]
@@ -117,7 +118,7 @@ title: Example
 ${id("n")}x-afakt-need-status: draft
 x-afakt-need:
   who: operator
-  needs_to: stop anything at once
+  needs-to: stop anything at once
 `
 const system = `type: System
 title: delete command
@@ -136,18 +137,27 @@ for (const [source, from, to, want] of [
   [requirement, "remove every", "remove it and shall say", /shall/],
   [requirement, "method: test", "method: guess", /method/],
   [requirement, "macOS, Linux", "Plan 9", /platforms/],
-  [requirement, "../needs/example.yaml", "needs/example", /derived_from/],
-  [requirement, "[../needs/example.yaml]", "[]", /derived_from/],
+  [requirement, "../needs/example.yaml", "needs/example", /derived-from/],
+  [requirement, "[../needs/example.yaml]", "[]", /derived-from/],
+  [requirement, "derived-from", "derived_from", /derived_from.*not allowed/],
+  [requirement, "[../needs/example.yaml]", "[a.yaml, a.yaml]", /derived-from/],
+  [requirement, "  derived-from", "  part-of: [a.yaml]\n  derived-from", /part-of.*not allowed/],
+  [requirement, "[macOS, Linux]", "[macOS, macOS]", /platforms/],
   [requirement, /x-afakt-id.*\n/, "", /x-afakt-id/],
   [constraint, "", "", undefined],
   [constraint, "allows 103", "must have 103", /fact/],
-  [constraint, "imposed_by: macOS", "imposed_by: afakt", /imposed_by/],
+  [constraint, "imposed-by: macOS", "imposed-by: afakt", /imposed-by/],
   [constraint, /sources:[\s\S]*/, "", /sources/],
+  [constraint, "sources", "x-afakt-relations: {part-of: [a.yaml]}\nsources", /x-afakt-relations.*not allowed/],
+  [constraint, "[macOS]", "[macOS, macOS]", /platforms/],
   [need, "", "", undefined],
+  [need, "title: Example", 'title: ""', /title/],
+  [need, "x-afakt-need:", "x-afakt-relations: {part-of: [a.yaml]}\nx-afakt-need:", /x-afakt-relations.*not allowed/],
   [need, "who: operator", "who: director", /who/],
-  [need, "stop anything", "be able to stop", /needs_to/],
+  [need, "stop anything", "be able to stop", /needs-to/],
   [system, "", "", undefined],
   [system, "title: delete", "title: the delete", /title/],
+  [system, "x-afakt-system-status", "x-afakt-relations: {part-of: [a.yaml], derived-from: [a.yaml]}\nx-afakt-system-status", /derived-from.*not allowed/],
 ] as const) {
   const type = parse(source).type
   const changed = source.replace(from, to)
@@ -159,14 +169,14 @@ for (const [source, from, to, want] of [
 }
 
 const whole = { type: "System", title: "afakt", "x-afakt-id": "1" }
-const part = (up: string, title = "tool", key = "2") => ({ type: "System", title, "x-afakt-id": key, "x-afakt-relations": { part_of: [up] } })
-const about = (name: string, link: string, key = "3") => ({ type: "Requirement", "x-afakt-id": key, "x-afakt-ears": { system: name }, "x-afakt-relations": { derived_from: [link] } })
+const part = (up: string, title = "tool", key = "2") => ({ type: "System", title, "x-afakt-id": key, "x-afakt-relations": { "part-of": [up] } })
+const about = (name: string, link: string, key = "3") => ({ type: "Requirement", "x-afakt-id": key, "x-afakt-ears": { system: name }, "x-afakt-relations": { "derived-from": [link] } })
 const pages = (file: string) => ({ "content/threat.md": "Threat", "content/zone.md": "Trust Zone" })[file]
 const tree = { "systems/afakt.yaml": whole, "systems/tool.yaml": part("afakt.yaml") }
 for (const [more, want] of [
   [{ "requirements/a.yaml": about("tool", "../content/threat.md") }, []],
   [{ "requirements/a.yaml": about("hammer", "../content/threat.md") }, [/no system is called "hammer"/]],
-  [{ "requirements/a.yaml": about("tool", "../needs/gone.yaml") }, [/derived_from has no target/]],
+  [{ "requirements/a.yaml": about("tool", "../needs/gone.yaml") }, [/derived-from has no target/]],
   [{ "requirements/a.yaml": about("tool", "../content/zone.md") }, [/can't point to a Trust Zone/]],
   [{ "requirements/a.yaml": about("tool", "../content/threat.md", "2") }, [/has the ID of systems\/tool\.yaml/]],
   [{ "systems/afakt.yaml": part("tool.yaml", "afakt", "1") }, [/0 systems/, /is part of itself/, /is part of itself/]],
