@@ -88,14 +88,14 @@ check_change go.sum all
 check_change MODULE.bazel all
 check_change MODULE.bazel.lock all
 check_change .bazelversion all
-mkdir -p rules cmd/af internal/{cmd/af,cmdutil,support/errs,support/files}
+mkdir -p rules cmd/af internal/{cmd/af,cmdutil,support/errs,support/testkit}
 check_change rules/preset.bazelrc all
 check_change cmd/af/BUILD.bazel base-
 check_change internal/cmd/af/version.go base-
 check_change internal/cmdutil/output.go base-
 check_change internal/support/errs/doc.go base-
 check_change internal/support/errs/helper_test.go none
-check_change internal/support/files/doc.go none
+check_change internal/support/testkit/scripts.go none
 check_change cmd/af/README.md none
 check_change images/base-alpine/BUILD.bazel base-alpine
 mkdir images/base-ubuntu
