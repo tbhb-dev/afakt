@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "diskimagekit",
+    srcs = [
+        "asif.go",
+        "asif_alloc.go",
+        "asif_write.go",
+        "diskimage.go",
+        "lock_other.go",
+        "lock_unix.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v4/diskimagekit",
+    importpath = "github.com/Code-Hex/vz/v4/diskimagekit",
+    visibility = ["//visibility:public"],
+)

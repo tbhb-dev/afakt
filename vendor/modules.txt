@@ -100,15 +100,18 @@ fillmore-labs.com/errortype/internal/settings
 fillmore-labs.com/errortype/internal/settings/errortype
 fillmore-labs.com/errortype/internal/settings/errorwrapper
 fillmore-labs.com/errortype/internal/typeutil
-# github.com/Code-Hex/go-infinity-channel v1.0.0
-## explicit; go 1.18
-github.com/Code-Hex/go-infinity-channel
-# github.com/Code-Hex/vz/v3 v3.8.0
-## explicit; go 1.25.0
-github.com/Code-Hex/vz/v3
-github.com/Code-Hex/vz/v3/internal/objc
-github.com/Code-Hex/vz/v3/internal/progress
-github.com/Code-Hex/vz/v3/internal/sliceutil
+# github.com/Code-Hex/vz/v4 v4.0.0
+## explicit; go 1.26.0
+github.com/Code-Hex/vz/v4
+github.com/Code-Hex/vz/v4/diskimagekit
+github.com/Code-Hex/vz/v4/internal/macos
+github.com/Code-Hex/vz/v4/internal/nbd
+github.com/Code-Hex/vz/v4/internal/objc
+github.com/Code-Hex/vz/v4/internal/objcutil
+github.com/Code-Hex/vz/v4/internal/progress
+github.com/Code-Hex/vz/v4/internal/sliceutil
+github.com/Code-Hex/vz/v4/internal/vzbridge
+github.com/Code-Hex/vz/v4/vmnet
 # github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp v1.33.0
 ## explicit; go 1.25.0
 github.com/GoogleCloudPlatform/opentelemetry-operations-go/detectors/gcp
@@ -450,6 +453,13 @@ github.com/docker/go-metrics
 # github.com/dustin/go-humanize v1.1.0
 ## explicit; go 1.21
 github.com/dustin/go-humanize
+# github.com/ebitengine/purego v0.11.3
+## explicit; go 1.25.0
+github.com/ebitengine/purego
+github.com/ebitengine/purego/internal/cgo
+github.com/ebitengine/purego/internal/fakecgo
+github.com/ebitengine/purego/internal/strings
+github.com/ebitengine/purego/objc
 # github.com/emicklei/go-restful/v3 v3.13.0
 ## explicit; go 1.13
 github.com/emicklei/go-restful/v3
@@ -1671,7 +1681,7 @@ go.yaml.in/yaml/v2
 # go.yaml.in/yaml/v3 v3.0.5
 ## explicit; go 1.16
 go.yaml.in/yaml/v3
-# golang.org/x/crypto v0.59.0
+# golang.org/x/crypto v0.60.0
 ## explicit; go 1.26.0
 golang.org/x/crypto/bcrypt
 golang.org/x/crypto/blake2b

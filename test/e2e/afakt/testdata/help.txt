@@ -19,3 +19,9 @@ cmp stdout label
 afakt --version
 cmp stdout label
 ! stderr .
+
+afakt workload --help
+stdout '^  create +Create '
+stdout '^  exec +Run '
+stdout '^  delete +Delete '
+! stderr .
