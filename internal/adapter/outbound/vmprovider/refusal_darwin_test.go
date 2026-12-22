@@ -103,6 +103,7 @@ func TestStopEndsOwnChildNotListening(t *testing.T) {
 
 	handle, listener, process := fakeSupervisor(t)
 	handle.child = process
+
 	closeListener(listener)
 
 	err := handle.Kill(t.Context())
