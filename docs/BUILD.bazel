@@ -32,6 +32,7 @@ SITE = glob(["src/**"]) + [
     "//docs/src/content/docs/development/architecture:pages",
     "//docs/src/content/docs/development/standards:pages",
     "//docs/src/content/docs/development/design:pages",
+    "//docs/src/content/docs/development/security:pages",
 ]
 
 astro_build(
@@ -72,6 +73,7 @@ PAGES = glob(
 ) + [
     "//docs/src/content/docs/development/architecture:pages",
     "//docs/src/content/docs/development/design:pages",
+    "//docs/src/content/docs/development/security:pages",
     "//docs/src/content/docs/development/standards:pages",
 ]
 
