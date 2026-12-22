@@ -16,8 +16,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-var _ error = unix.Errno(0)
-
 // Shell opens a terminal in a live local workload.
 func (Workloads) Shell(ctx context.Context, id, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
@@ -30,7 +28,7 @@ func (Workloads) Shell(ctx context.Context, id, terminalType string,
 	return interact(ctx, guest, terminalType, stdin, stdout, stderr)
 }
 
-const loginShell = `export TERM="$1"
+const loginShell = `export TERM="${1:-dumb}"
 shell=$(awk -F: -v uid="$(id -u)" '$3 == uid {print $7; exit}' /etc/passwd)
 [ -x "$shell" ] || shell=/bin/sh
 exec "$shell" -l`
@@ -87,7 +85,14 @@ func interact(ctx context.Context, guest port.Guest, terminalType string,
 
 	cancel()
 
-	return exit.Code, errors.Join(err, <-input)
+	// A write of local input can fail because the shell has just ended. Its
+	// status stands, so an input error only explains a failed wait.
+	inputErr := <-input
+	if err != nil {
+		err = errors.Join(err, inputErr)
+	}
+
+	return exit.Code, err
 }
 
 // Poll keeps an idle terminal read interruptible when the guest exits.
@@ -101,7 +106,8 @@ func copyInput(ctx context.Context, terminalFD int, dest io.Writer) error {
 
 	for ctx.Err() == nil {
 		ready, err := unix.Poll(fds, pollMillis)
-		if errors.Is(err, unix.EINTR) || ready == 0 && err == nil {
+		//nolint:errorlint // x/sys returns the bare errno.
+		if err == unix.EINTR || ready == 0 && err == nil {
 			continue
 		}
 
@@ -110,7 +116,8 @@ func copyInput(ctx context.Context, terminalFD int, dest io.Writer) error {
 		}
 
 		count, err := unix.Read(terminalFD, buffer[:])
-		if errors.Is(err, unix.EINTR) {
+		//nolint:errorlint // x/sys returns the bare errno.
+		if err == unix.EINTR {
 			continue
 		}
 

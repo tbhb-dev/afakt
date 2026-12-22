@@ -138,3 +138,20 @@ func (test localWorkloadCase) check(t *testing.T) {
 		t.Fatalf("stdout %q, stderr %q", stdout.String(), stderr.String())
 	}
 }
+
+func TestShellHelp(t *testing.T) {
+	t.Parallel()
+
+	var stdout, stderr strings.Builder
+
+	var deps factory.Factory
+
+	deps.Stdout, deps.Stderr = &stdout, &stderr
+
+	code := root.Execute(t.Context(), root.NewCmdRoot(deps), []string{"workload", "shell", "--help"})
+	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {
+		if code != 0 || !strings.Contains(stdout.String(), want) {
+			t.Fatalf("status %d, help lacks %q: %s", code, want, stdout.String())
+		}
+	}
+}
