@@ -23,6 +23,7 @@ func NewCmdDelete(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "delete ID", "Delete a workload"
 	cmd.Args = cmdutil.WrapArgs(cobra.ExactArgs(1))
 	factory.RequireLocal(cmd)
+
 	local := deps.LocalWorkloads
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		return run(command.Context(), local, args[0])

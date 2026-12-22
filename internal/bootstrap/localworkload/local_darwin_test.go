@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload
+package localworkload //nolint:testpackage // Test the private workload matching predicate.
 
 import (
 	"strings"
@@ -14,6 +14,7 @@ func TestMatches(t *testing.T) {
 	t.Parallel()
 
 	var spec workload.WorkloadSpec
+
 	spec.Labels = map[string]string{workloadLabel: "example"}
 	if !matches(spec, "example") {
 		t.Fatal("local workload did not match")

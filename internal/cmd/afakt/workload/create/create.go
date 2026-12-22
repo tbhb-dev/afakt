@@ -25,6 +25,7 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Use, cmd.Short = "create", "Create a workload"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	factory.RequireLocal(cmd)
+
 	local := deps.LocalWorkloads
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
 		return run(command.Context(), local, command.OutOrStdout())

@@ -446,10 +446,13 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
+
 	if handle.owner.Generation == 0 {
 		// A local supervisor outlives the invoking CLI and its output pipes.
 		//nolint:gosec // The log belongs to the private workload directory.
-		log, err := os.OpenFile(filepath.Join(dir, "supervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, privateFile)
+		log, err := os.OpenFile(
+			filepath.Join(dir, "supervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, privateFile,
+		)
 		if err != nil {
 			return errors.Join(err)
 		}

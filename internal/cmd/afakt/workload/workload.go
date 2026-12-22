@@ -9,7 +9,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/create"
-	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/delete"
+	remove "go.tbhb.dev/afakt/internal/cmd/afakt/workload/delete"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/exec"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
@@ -22,7 +22,7 @@ func NewCmdWorkload(deps factory.Factory) *cobra.Command {
 	cmd.AddCommand(
 		create.NewCmdCreate(deps, create.Run),
 		exec.NewCmdExec(deps, exec.Run),
-		delete.NewCmdDelete(deps, delete.Run),
+		remove.NewCmdDelete(deps, remove.Run),
 	)
 
 	return cmd

@@ -32,8 +32,14 @@ go_library(
 
 go_test(
     name = "localworkload_test",
-    srcs = ["local_darwin_test.go"],
+    srcs = [
+        "local_darwin_test.go",
+        "local_other_test.go",
+    ],
     embed = [":localworkload"],
-    target_compatible_with = ["@platforms//os:macos"],
-    deps = ["//internal/domain/workload"],
+    deps = select({
+        "@rules_go//go/platform:darwin": ["//internal/domain/workload"],
+        "@rules_go//go/platform:ios": ["//internal/domain/workload"],
+        "//conditions:default": [],
+    }),
 )
