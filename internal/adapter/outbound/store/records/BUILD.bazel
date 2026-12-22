@@ -10,6 +10,7 @@ go_library(
     name = "records",
     srcs = [
         "agent.go",
+        "exec.go",
         "id.go",
         "outbox.go",
         "store.go",

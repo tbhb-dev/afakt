@@ -12,6 +12,7 @@ go_library(
         "agents.go",
         "contract.go",
         "doc.go",
+        "exec.go",
         "outbox.go",
         "workloads.go",
     ],
