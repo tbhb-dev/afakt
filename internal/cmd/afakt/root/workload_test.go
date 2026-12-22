@@ -187,7 +187,7 @@ func TestShellHelp(t *testing.T) {
 
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
-	args := []string{"workload", "shell", "--help"}
+	args := []string{"workload", "shell", help}
 	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
 
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {
