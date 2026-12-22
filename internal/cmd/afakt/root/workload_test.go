@@ -14,6 +14,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
@@ -60,6 +61,10 @@ func (local *localWorkloads) Delete(_ context.Context, id string) error {
 	local.id = id
 
 	return nil
+}
+
+func (local *localWorkloads) List(context.Context) ([]workload.Local, error) {
+	return []workload.Local{}, nil
 }
 
 type localWorkloadCase struct {

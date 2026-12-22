@@ -1,0 +1,103 @@
+---
+type: CLI Reference
+title: afakt-workload-list(1)
+sidebar:
+  label: afakt workload list
+  order: 6.5
+description: List the workloads on this Mac.
+tags: [afakt, cli, workloads]
+status: stable
+updated: "2026-12-22"
+generated:
+  - role: generated
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-22T21:36:08Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt-workload-list(1)
+
+## Name
+
+afakt-workload-list - list the workloads on this Mac
+
+## Synopsis
+
+```text
+afakt workload list --local [-q] [--limit N] [--json | --plain | --format FORMAT]
+```
+
+## Description
+
+Lists the local workloads, newest first. It changes nothing, starts and stops nothing, and doesn't wait for a workload to boot.
+
+The table has these columns:
+
+`ID`
+: The ID that `afakt workload create` printed.
+
+`STATE`
+: `running`, which includes a workload that's still booting, or `lost`. A workload is lost when the program that runs its virtual machine is gone. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+
+`IMAGE`
+: The name of the container image, without its digest. In a narrow terminal, a long name is cut short.
+
+`AGE`
+: The time since the workload was created, in whole seconds (`s`), minutes (`m`), hours (`h`), or days (`d`).
+
+Characters that a terminal wouldn't print appear as escapes, such as `\x1b`. When there are no workloads, the table is replaced by a note on standard error.
+
+A workload folder that can't be read, or that doesn't say which workload it belongs to, isn't listed. A warning on standard error names it.
+
+## Options
+
+`--local`
+: List the workloads on this Mac, without a server. Required.
+
+`-q`, `--quiet`
+: Print only the IDs, one on each line. It can't be combined with `--json`, `--plain`, or `--format`.
+
+`--limit N`
+: Show at most `N` workloads, newest first. The default is 30. When there are more, a note on standard error gives the total.
+
+`--json`
+: Write JSON, the same as `--format json`.
+
+`--plain`
+: Write plain text, without cutting long names.
+
+`--format FORMAT`
+: Write `human`, `plain`, or `json`. Without one of these three options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT` or `CLAUDECODE` marks, `human` in a terminal, and `plain` elsewhere.
+
+## JSON output
+
+One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. A failure is also reported as JSON, on standard error.
+
+## Exit status
+
+`0`
+: The list was written, even when it's empty.
+
+`1`
+: The workloads couldn't be listed, or an option was wrong.
+
+## Examples
+
+```sh
+afakt workload list --local
+```
+
+Delete every workload that the list shows, which also deletes their files:
+
+```sh
+for id in $(afakt workload list --local -q); do
+  afakt workload delete --local "$id"
+done
+```
+
+## See also
+
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)

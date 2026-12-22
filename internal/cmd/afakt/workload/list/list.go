@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package list shows the local workloads.
+package list
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
+	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+const (
+	defaultLimit = 30
+	cut          = "Showing %d of %d workloads. Use --limit %d to show all.\n"
+)
+
+var (
+	errQuiet = errors.New("--quiet prints only IDs: leave out --json, --plain and --format")
+	errLimit = errors.New("--limit must be at least 1")
+)
+
+// Options is one request for a listing.
+type Options struct {
+	Quiet       bool
+	Limit       int
+	Output      factory.ReadOutput
+	Out, Errors io.Writer
+}
+
+// Runner lists workloads.
+type Runner func(context.Context, factory.LocalWorkloads, Options) error
+
+// NewCmdList constructs the list command.
+func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
+	cmd := new(cobra.Command)
+	cmd.Use, cmd.Short = "list", "List workloads"
+	cmd.Long = "List the local workloads, newest first. A lost workload is one whose supervisor " +
+		"is gone: its disks remain until you delete it.\n\n" +
+		"Exit status: 0 on success or help, 1 on failure."
+	cmd.Example = "  afakt workload list --local\n  afakt workload list --local -q"
+	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
+	factory.RequireLocal(cmd)
+
+	quiet := cmd.Flags().BoolP("quiet", "q", false, "Print only the IDs, one on each line")
+	limit := cmd.Flags().Int("limit", defaultLimit, "Show at most this many workloads")
+	output := cmdutil.RegisterOutputFlags(cmd)
+
+	local := deps.LocalWorkloads
+	cmd.RunE = func(command *cobra.Command, _ []string) error {
+		flags := command.Flags()
+		if *quiet && (flags.Changed("json") || flags.Changed("plain") || flags.Changed("format")) {
+			return cmdutil.FlagErrorFunc(command, errQuiet)
+		}
+
+		if *limit < 1 {
+			return cmdutil.FlagErrorFunc(command, errLimit)
+		}
+
+		mode, err := deps.ReadOutput(output, command.OutOrStdout())
+		if err != nil {
+			return cmdutil.FlagErrorFunc(command, err)
+		}
+
+		err = run(command.Context(), local, Options{
+			Quiet: *quiet, Limit: *limit, Output: mode,
+			Out: command.OutOrStdout(), Errors: command.ErrOrStderr(),
+		})
+		if err != nil {
+			return &cmdutil.ModeError{Err: err, Mode: mode.OutputMode}
+		}
+
+		return nil
+	}
+
+	return cmd
+}
+
+// Run writes the listing, and says on standard error when the limit cut it.
+func Run(ctx context.Context, local factory.LocalWorkloads, opts Options) error {
+	found, err := local.List(ctx)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	total := len(found)
+	found = found[:min(total, opts.Limit)]
+
+	switch {
+	case opts.Quiet:
+		err = writeIDs(opts.Out, found)
+	case opts.Output.Format == cmdutil.ModeJSON:
+		err = cmdutil.WriteJSON(opts.Out, struct {
+			SchemaVersion string           `json:"schema_version"` //nolint:tagliatelle // CLI schema.
+			Workloads     []workload.Local `json:"workloads"`
+		}{"v1", append([]workload.Local{}, found...)})
+	case total == 0:
+		_, err = fmt.Fprintln(opts.Errors, "No local workloads.")
+	default:
+		err = writeTable(opts, found)
+	}
+
+	if err == nil && total > len(found) {
+		_, err = fmt.Fprintf(opts.Errors, cut, len(found), total, total)
+	}
+
+	return errors.Join(err)
+}
+
+func writeIDs(out io.Writer, found []workload.Local) error {
+	for _, item := range found {
+		_, err := fmt.Fprintln(out, cmdutil.Escape(item.ID))
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	return nil
+}
+
+func writeTable(opts Options, found []workload.Local) error {
+	const gap, image, least, mark = 2, 2, 8, "..."
+
+	rows := make([][]string, 1, 1+len(found))
+	rows[0] = []string{"ID", "STATE", "IMAGE", "AGE"}
+
+	for _, item := range found {
+		rows = append(rows, []string{
+			cmdutil.Escape(item.ID), string(item.State), cmdutil.Escape(item.Image),
+			cmdutil.Age(time.Since(item.CreatedAt)),
+		})
+	}
+
+	// Only a long image name is cut to fit a terminal, never an ID.
+	room := opts.Output.Width - gap*(len(rows[0])-1)
+
+	for column := range rows[0] {
+		widest := 0
+		for _, row := range rows {
+			widest = max(widest, len([]rune(row[column])))
+		}
+
+		if column != image {
+			room -= widest
+		}
+	}
+
+	table := tabwriter.NewWriter(opts.Out, 0, 0, gap, ' ', 0)
+
+	for _, row := range rows {
+		if name := []rune(row[image]); opts.Output.Width > 0 && len(name) > max(room, least) {
+			row[image] = string(name[:max(room, least)-len(mark)]) + mark
+		}
+
+		_, err := fmt.Fprintln(table, strings.Join(row, "\t"))
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	return errors.Join(table.Flush())
+}

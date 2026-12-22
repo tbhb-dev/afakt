@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"os"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 var errUnsupported = errors.New("local workloads require macOS")
@@ -31,6 +33,9 @@ func (Workloads) Exec(
 ) (int, error) {
 	return 0, errUnsupported
 }
+
+// List reports that local workloads are unavailable.
+func (Workloads) List(context.Context) ([]workload.Local, error) { return nil, errUnsupported }
 
 // Delete reports that local workloads are unavailable.
 func (Workloads) Delete(context.Context, string) error { return errUnsupported }
