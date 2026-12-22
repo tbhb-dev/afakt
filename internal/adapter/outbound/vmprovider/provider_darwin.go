@@ -334,6 +334,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		if err != nil {
 			return errors.Join(err)
 		}
+
 		handle.key = plan.Key
 
 		err = p.spawn(ctx, handle, lock, plan)
@@ -388,12 +389,14 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	if err != nil || json.Unmarshal(existing, &record) != nil || len(record.Key) != keySize {
 		return os.ErrExist
 	}
+
 	plan.Key = record.Key
 	//nolint:musttag // Private supervisor schema uses shared workload types.
 	spec, err := json.Marshal(plan)
 	if err != nil || !bytes.Equal(existing, spec) {
 		return os.ErrExist
 	}
+
 	handle.key = plan.Key
 
 	return nil

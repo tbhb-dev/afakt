@@ -47,11 +47,13 @@ func TestControlAuthentication(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+
 	listener := &failingListener{
 		Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: false,
 	}
 
 	key := make([]byte, keySize)
+
 	_, err := rand.Read(key)
 	if err != nil {
 		t.Fatal(err)
@@ -59,11 +61,8 @@ func TestControlAuthentication(t *testing.T) {
 
 	var log bytes.Buffer
 
-	handled := make(chan struct{}, 1)
-
 	go acceptControl(ctx, listener, key, &log,
 		func(conn net.Conn, opcode byte) {
-			handled <- struct{}{}
 			_, _ = conn.Write([]byte{opcode})
 		})
 
@@ -75,6 +74,7 @@ func TestControlAuthentication(t *testing.T) {
 	defer func() { _ = authorized.Close() }()
 
 	request := append(bytes.Clone(key), 'R')
+
 	_, err = authorized.Write(request)
 	if err != nil {
 		t.Fatal(err)
@@ -87,8 +87,6 @@ func TestControlAuthentication(t *testing.T) {
 		t.Fatal("authenticated control request failed", err)
 	}
 
-	<-handled
-
 	if !strings.Contains(log.String(), errAccept.Error()) {
 		t.Fatal("accept error was not logged")
 	}
@@ -97,13 +95,22 @@ func TestControlAuthentication(t *testing.T) {
 
 	wrong := dialControl(t, listener)
 	defer func() { _ = wrong.Close() }()
+
 	_, err = wrong.Write(request)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	for _, conn := range []net.Conn{wrong, stalled} {
-		_, err = conn.Read(reply[:])
+	requireControlClosed(t, wrong, stalled)
+}
+
+func requireControlClosed(t *testing.T, connections ...net.Conn) {
+	t.Helper()
+
+	var reply [1]byte
+
+	for _, conn := range connections {
+		_, err := conn.Read(reply[:])
 		if !errors.Is(err, io.EOF) {
 			t.Fatal("unauthenticated connection was not closed", err)
 		}
@@ -112,6 +119,7 @@ func TestControlAuthentication(t *testing.T) {
 
 func dialControl(t *testing.T, listener *failingListener) net.Conn {
 	t.Helper()
+
 	conn, server := net.Pipe()
 	select {
 	case listener.connections <- server:
@@ -136,7 +144,9 @@ func TestControlKeyAdoption(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
+
 	var plan boot
+
 	plan.Key = make([]byte, keySize)
 
 	_, err := rand.Read(plan.Key)
@@ -155,11 +165,13 @@ func TestControlKeyAdoption(t *testing.T) {
 
 		return
 	}
+
 	if info.Mode().Perm() != privateFile {
 		t.Fatal("boot record is not private")
 	}
 
 	var handle guest
+
 	request := plan
 	request.Key = nil
 

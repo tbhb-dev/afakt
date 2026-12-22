@@ -86,7 +86,7 @@ func TestTrial(t *testing.T) {
 	now := time.Now()
 	step := func(name string) { t.Log(name, time.Since(now)); now = time.Now() }
 
-	guest, err := launchWithControlCheck(t, ctx, provider, spec)
+	guest, err := launchWithControlCheck(ctx, t, provider, spec)
 	if err != nil || guest == nil {
 		t.Errorf("launch failed: %v", err)
 
@@ -140,41 +140,58 @@ func TestTrial(t *testing.T) {
 }
 
 //nolint:ireturn // The fixture uses the Guest port returned by Provider.
-func launchWithControlCheck(t *testing.T, ctx context.Context, provider vmprovider.Provider,
+func launchWithControlCheck(ctx context.Context, t *testing.T, provider vmprovider.Provider,
 	spec workload.WorkloadSpec,
 ) (port.Guest, error) {
 	t.Helper()
+
+	probeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	checked := make(chan error, 1)
-	go func() {
-		for ctx.Err() == nil {
-			paths, err := filepath.Glob(filepath.Join(provider.State, "*", "control"))
-			if err != nil || len(paths) > 1 {
-				checked <- os.ErrInvalid
-				return
-			}
-			if len(paths) == 1 {
-				conn, err := new(net.Dialer).DialContext(ctx, "unix", paths[0])
-				if err == nil {
-					defer func() { _ = conn.Close() }()
-					_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-					var reply [1]byte
-					_, err = conn.Read(reply[:])
-					checked <- err
-					return
-				}
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-		checked <- ctx.Err()
-	}()
+
+	go func() { checked <- checkControlDuringBoot(probeCtx, provider.State) }()
 
 	guest, err := provider.Launch(ctx, spec)
 	if err == nil {
-		if result := <-checked; !errors.Is(result, io.EOF) {
+		result := <-checked
+		if !errors.Is(result, io.EOF) {
 			t.Error("connection without key was not refused during boot", result)
 		}
 	}
-	return guest, err
+
+	return guest, errors.Join(err)
+}
+
+func checkControlDuringBoot(ctx context.Context, state string) error {
+	for ctx.Err() == nil {
+		paths, err := filepath.Glob(filepath.Join(state, "*", "control"))
+		if err != nil || len(paths) > 1 {
+			return os.ErrInvalid
+		}
+
+		if len(paths) == 1 {
+			conn, err := new(net.Dialer).DialContext(ctx, "unix", paths[0])
+			if err == nil {
+				defer func() { _ = conn.Close() }()
+
+				err = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+				if err != nil {
+					return errors.Join(err)
+				}
+
+				var reply [1]byte
+
+				_, err = conn.Read(reply[:])
+
+				return errors.Join(err)
+			}
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	return errors.Join(ctx.Err())
 }
 
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
