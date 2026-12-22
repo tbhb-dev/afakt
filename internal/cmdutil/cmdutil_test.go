@@ -17,6 +17,17 @@ import (
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
+var (
+	errEscape      = errors.New("\x1b")
+	errColor       = errors.New("\x1b[31mred\x1b[0m")
+	errBell        = errors.New("\a")
+	errDelete      = errors.New("\x7f")
+	errCSI         = errors.New("\u009b")
+	errTab         = errors.New("a\tb")
+	errInvalidUTF8 = errors.New("a\xffb")
+	errPlain       = errors.New("café closed")
+)
+
 var errMulti = errors.New("bad\r\ninput\nagain")
 
 var errFlag = errors.New("bad flag")
@@ -37,6 +48,14 @@ func TestExit(t *testing.T) {
 	}{
 		{nil, 0, "", ""},
 		{errMulti, 1, "error: failure: bad input again\n", ""},
+		{errEscape, 1, "error: failure: \\x1b\n", ""},
+		{errColor, 1, "error: failure: \\x1b[31mred\\x1b[0m\n", ""},
+		{errBell, 1, "error: failure: \\x07\n", ""},
+		{errDelete, 1, "error: failure: \\x7f\n", ""},
+		{errCSI, 1, "error: failure: \\u009b\n", ""},
+		{errTab, 1, "error: failure: a\\x09b\n", ""},
+		{errInvalidUTF8, 1, "error: failure: a\ufffdb\n", ""},
+		{errPlain, 1, "error: failure: café closed\n", ""},
 		{cmdutil.FlagErrorFunc(root, errFlag), 1, "error: usage: bad flag\n", "af --help"},
 		{&cmdutil.CancelError{}, 2, "error: interrupted: interrupted\n", ""},
 		{context.Canceled, 2, "error: interrupted: context canceled\n", ""},
