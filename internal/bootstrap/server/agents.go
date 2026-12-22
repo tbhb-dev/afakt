@@ -29,9 +29,13 @@ func registerAgents(conn client.Client, agents *activities.Agents) (func(), erro
 	registry.RegisterWorkflow(workflow.AgentLauncher)
 	registry.RegisterWorkflow(workflow.WorkloadRelease)
 	registry.RegisterWorkflow(workflow.WorkloadCreate)
+
 	if store, ok := agents.Workloads.Store.(port.WorkloadStore); ok {
-		registry.RegisterActivity(&activities.ResourceWorkloads{Store: store, Provider: agents.Workloads.VMProvider})
+		registry.RegisterActivity(&activities.ResourceWorkloads{
+			Store: store, Provider: agents.Workloads.VMProvider,
+		})
 	}
+
 	registry.RegisterActivity(agents)
 	registry.RegisterActivity(agents.Workloads)
 
@@ -86,15 +90,16 @@ func (c AgentClient) Release(ctx context.Context, workloadID string) error {
 
 // Create starts the single durable create for the resource ID.
 func (c AgentClient) Create(ctx context.Context, resource workload.Resource) error {
-	id, err := workload.ParseID(resource.Workload.ID)
+	workloadID, err := workload.ParseID(resource.Workload.ID)
 	if err != nil {
 		return fmt.Errorf("workload ID: %w", err)
 	}
 
-	resource.Workload.ID = id
+	resource.Workload.ID = workloadID
+
 	var opts client.StartWorkflowOptions
 
-	opts.ID, opts.TaskQueue = "workload/"+id, workflow.AgentQueue
+	opts.ID, opts.TaskQueue = "workload/"+workloadID, workflow.AgentQueue
 	opts.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
 	opts.WorkflowExecutionErrorWhenAlreadyStarted = true
 

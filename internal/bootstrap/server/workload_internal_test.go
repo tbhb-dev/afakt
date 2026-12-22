@@ -23,12 +23,15 @@ import (
 )
 
 func resource() workload.Resource {
+	var spec workload.WorkloadSpec
+
 	now := time.Now()
 
 	return workload.Resource{
 		ProjectID: typeid.New("project", now),
 		Type:      "empty",
-		Workload:  workload.NewWorkload(workload.NewID(now), "", workload.WorkloadSpec{}, 0),
+		Workload:  workload.NewWorkload(workload.NewID(now), "", spec, 0),
+		Revision:  0,
 	}
 }
 
@@ -38,29 +41,36 @@ func TestWorkloadCreate(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 
-	db, err := sqlite.Open(ctx, ":memory:")
+	store, err := sqlite.Open(ctx, ":memory:")
 	requireOK(t, err)
-	defer func() { _ = db.Close() }()
 
-	srv, err := startTemporal(ctx, config.Addresses{})
+	defer func() { _ = store.Close() }()
+
+	var addresses config.Addresses
+
+	srv, err := startTemporal(ctx, addresses)
 	requireOK(t, err)
+
 	defer srv.stop()
 
 	stop, err := registerAgents(srv.conn, &activities.Agents{
-		Workloads: &activities.Workloads{Store: db, VMProvider: vmprovidertest.NewFake(0)},
+		Workloads: &activities.Workloads{Store: store, VMProvider: vmprovidertest.NewFake(0), Leases: nil},
+		Commands:  nil,
 	})
 	requireOK(t, err)
+
 	defer stop()
 
 	request := resource()
 	api := AgentClient{Temporal: srv.conn}
 	requireOK(t, api.Create(ctx, request))
 
-	id := "workload/" + request.Workload.ID
-	requireOK(t, srv.conn.GetWorkflow(ctx, id, "").Get(ctx, nil))
+	workflowID := "workload/" + request.Workload.ID
+	requireOK(t, srv.conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil))
 
-	got, err := db.ReadWorkload(ctx, request.Workload.ID)
+	got, err := store.ReadWorkload(ctx, request.Workload.ID)
 	requireOK(t, err)
+
 	if got.Workload.State != workload.Idle || got.Workload.Generation != 1 {
 		t.Fatal(got)
 	}
@@ -69,11 +79,13 @@ func TestWorkloadCreate(t *testing.T) {
 		t.Fatal("duplicate create accepted")
 	}
 
-	events := srv.conn.GetWorkflowHistory(ctx, id, "", false, 0)
+	events := srv.conn.GetWorkflowHistory(ctx, workflowID, "", false, 0)
 	recorded := new(history.History)
+
 	for events.HasNext() {
 		event, err := events.Next()
 		requireOK(t, err)
+
 		recorded.Events = append(recorded.Events, event)
 	}
 
@@ -90,10 +102,9 @@ type bootProbe struct {
 
 func (g bootProbe) Health(ctx context.Context) error { return g.health(ctx) }
 
-type bootProvider struct {
-	guest port.Guest
-}
+type bootProvider struct{ guest port.Guest }
 
+//nolint:ireturn // Implements the provider port.
 func (p bootProvider) Launch(context.Context, workload.WorkloadSpec) (port.Guest, error) {
 	return p.guest, nil
 }
@@ -101,38 +112,40 @@ func (p bootProvider) Launch(context.Context, workload.WorkloadSpec) (port.Guest
 func TestWorkloadBootFailure(t *testing.T) {
 	t.Parallel()
 
-	for _, cancelled := range []bool{false, true} {
-		db, err := sqlite.Open(t.Context(), ":memory:")
-		requireOK(t, err)
+	store, err := sqlite.Open(t.Context(), ":memory:")
+	requireOK(t, err)
 
-		guest, err := vmprovidertest.NewFake(0).Launch(t.Context(), workload.WorkloadSpec{})
-		if err != nil || guest == nil {
-			t.Fatal(err)
-			return
-		}
+	defer func() { _ = store.Close() }()
+
+	var spec workload.WorkloadSpec
+
+	for _, cancelled := range []bool{false, true} {
+		guest, err := vmprovidertest.NewFake(0).Launch(t.Context(), spec)
+		requireOK(t, err)
 
 		ctx, cancel := context.WithCancel(t.Context())
 		probe := bootProbe{Guest: guest, health: func(ctx context.Context) error {
 			if cancelled {
 				cancel()
-				return ctx.Err()
 			}
 
-			return workload.ErrStopped
+			return errors.Join(ctx.Err(), workload.ErrStopped)
 		}}
 		request := resource()
-		a := activities.ResourceWorkloads{Store: db, Provider: bootProvider{guest: probe}}
+		a := activities.ResourceWorkloads{Store: store, Provider: bootProvider{guest: probe}}
+
 		if a.CreateWorkload(ctx, request) == nil {
 			t.Fatal("boot succeeded")
 		}
 
 		cancel()
-		got, err := db.ReadWorkload(t.Context(), request.Workload.ID)
+
+		got, err := store.ReadWorkload(t.Context(), request.Workload.ID)
 		requireOK(t, err)
-		if got.Workload.State != workload.Lost || !errors.Is(guest.Health(t.Context()), workload.ErrStopped) {
+
+		if got.Workload.State != workload.Lost ||
+			!errors.Is(guest.Health(t.Context()), workload.ErrStopped) {
 			t.Fatal("failed workload retained its guest", got)
 		}
-
-		requireOK(t, db.Close())
 	}
 }

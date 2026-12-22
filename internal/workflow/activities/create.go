@@ -38,25 +38,27 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 		return err
 	}
 
-	w := record.Workload
-	if w.State == workload.Idle {
+	stored := record.Workload
+	if stored.State == workload.Idle {
 		return nil
 	}
 
-	if w.State != workload.WorkloadProvisioning {
-		return temporal.NewNonRetryableApplicationError("workload cannot be created", string(w.State), nil)
+	if stored.State != workload.WorkloadProvisioning {
+		return errors.Join(temporal.NewNonRetryableApplicationError(
+			"workload cannot be created", string(stored.State), nil,
+		))
 	}
 
-	// Each attempt claims a new generation. The provider adopts a matching live
-	// supervisor when the previous activity did not finish.
-	previous := w.Owner()
-	w.Generation++
-	err = a.Store.UpdateWorkloadState(context.WithoutCancel(ctx), previous, w.State, w.State, w.Generation)
+	previous := stored.Owner()
+	stored.Generation++
+	err = a.Store.UpdateWorkloadState(
+		context.WithoutCancel(ctx), previous, stored.State, stored.State, stored.Generation,
+	)
 	if err != nil {
 		return fmt.Errorf("claim workload: %w", err)
 	}
 
-	return a.boot(ctx, w)
+	return a.boot(ctx, stored)
 }
 
 func (a ResourceWorkloads) ensure(ctx context.Context, request workload.Resource) (workload.Resource, error) {
@@ -65,16 +67,13 @@ func (a ResourceWorkloads) ensure(ctx context.Context, request workload.Resource
 		return record, errors.Join(err)
 	}
 
-	w := &request.Workload
-	w.State, w.Generation = workload.WorkloadProvisioning, 0
-	w.Spec.Owner = workload.Owner{}
-	w.Spec.Labels = maps.Clone(w.Spec.Labels)
-	if w.Spec.Labels == nil {
-		w.Spec.Labels = make(map[string]string)
-	}
+	stored := &request.Workload
+	stored.State, stored.Generation = workload.WorkloadProvisioning, 0
 
-	w.Spec.Labels["afakt.workload"] = w.ID
-	w.Spec.Labels["afakt.resource"] = "true"
+	labels := map[string]string{}
+	maps.Copy(labels, stored.Spec.Labels)
+	labels["afakt.workload"], labels["afakt.resource"] = stored.ID, "true"
+	stored.Spec.Labels = labels
 
 	err = a.Store.InsertWorkload(ctx, request)
 	if err != nil {
@@ -84,22 +83,20 @@ func (a ResourceWorkloads) ensure(ctx context.Context, request workload.Resource
 	return request, nil
 }
 
-func (a ResourceWorkloads) boot(ctx context.Context, w workload.Workload) error {
-	w.Spec.Owner = w.Owner()
+func (a ResourceWorkloads) boot(ctx context.Context, stored workload.Workload) error {
+	stored.Spec.Owner = stored.Owner()
 
-	var guest port.Guest
-
-	var err error = workload.ErrUnsupported
-	if a.Provider != nil {
-		guest, err = a.Provider.Launch(ctx, w.Spec)
+	if a.Provider == nil {
+		return a.fail(context.WithoutCancel(ctx), stored, nil, workload.ErrUnsupported)
 	}
 
-	if guest == nil && err == nil {
-		err = workload.ErrStopped
-	}
-
-	if guest != nil && err == nil {
-		err = guest.Health(ctx)
+	guest, err := a.Provider.Launch(ctx, stored.Spec)
+	if err == nil {
+		if guest == nil {
+			err = workload.ErrStopped
+		} else {
+			err = guest.Health(ctx)
+		}
 	}
 
 	if err == nil {
@@ -107,18 +104,18 @@ func (a ResourceWorkloads) boot(ctx context.Context, w workload.Workload) error 
 	}
 
 	if err == nil {
-		err = a.Store.UpdateWorkloadState(ctx, w.Owner(), w.State, workload.Idle, w.Generation)
+		err = a.Store.UpdateWorkloadState(ctx, stored.Owner(), stored.State, workload.Idle, stored.Generation)
 		if err == nil {
 			return nil
 		}
 	}
 
-	return a.fail(context.WithoutCancel(ctx), w, guest, err)
+	return a.fail(context.WithoutCancel(ctx), stored, guest, err)
 }
 
-func (a ResourceWorkloads) fail(ctx context.Context, w workload.Workload, guest port.Guest, cause error) error {
-	current, err := a.Store.ReadWorkload(ctx, w.ID)
-	if err != nil || current.Workload.Owner() != w.Owner() || current.Workload.State != w.State {
+func (a ResourceWorkloads) fail(ctx context.Context, stored workload.Workload, guest port.Guest, cause error) error {
+	current, err := a.Store.ReadWorkload(ctx, stored.ID)
+	if err != nil || current.Workload.Owner() != stored.Owner() || current.Workload.State != stored.State {
 		return errors.Join(cause, err, workload.ErrStaleGeneration)
 	}
 
@@ -129,12 +126,12 @@ func (a ResourceWorkloads) fail(ctx context.Context, w workload.Workload, guest 
 		}
 	}
 
-	err = a.Store.UpdateWorkloadState(ctx, w.Owner(), w.State, workload.Lost, w.Generation)
+	err = a.Store.UpdateWorkloadState(ctx, stored.Owner(), stored.State, workload.Lost, stored.Generation)
 	if err != nil {
 		return errors.Join(cause, err)
 	}
 
-	return temporal.NewNonRetryableApplicationError("workload boot failed", "boot-failed", cause)
+	return errors.Join(temporal.NewNonRetryableApplicationError("workload boot failed", "boot-failed", cause))
 }
 
 func createHeartbeat(ctx context.Context) {
