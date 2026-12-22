@@ -18,6 +18,7 @@ go_library(
     srcs = [
         "confine_linux.go",
         "control_darwin.go",
+        "disks_darwin.go",
         "doc.go",
         "guest_darwin.go",
         "images.go",
@@ -71,11 +72,13 @@ go_test(
     name = "vmprovider_test",
     srcs = [
         "control_darwin_test.go",
+        "disks_darwin_test.go",
         "images_darwin_test.go",
         "images_test.go",
         "launcher_linux_test.go",
         "provider_darwin_test.go",
         "provider_local_darwin_test.go",
+        "stop_darwin_test.go",
         "vz_darwin_test.go",
     ],
     embed = [":vmprovider"],

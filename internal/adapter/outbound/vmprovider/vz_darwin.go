@@ -49,7 +49,10 @@ func (plan boot) machine() (*vz.VirtualMachine, error) {
 		return nil, err
 	}
 
-	args += diskArgs
+	args, err = plan.firstBoot(args + diskArgs)
+	if err != nil {
+		return nil, err
+	}
 
 	loader, err := vz.NewLinuxBootLoader(
 		filepath.Join(plan.Assets, "kernel"),
@@ -93,10 +96,16 @@ func Serve() error {
 
 	go func() { <-signals; stopping.request(true, nil) }()
 
+	// Recorded here, so a worker that dies right after the start leaves it behind.
+	err := recordProcess(".", os.Getpid())
+	if err != nil {
+		return err
+	}
+
 	var plan boot
 
 	//nolint:musttag // Private supervisor schema uses shared workload types.
-	err := json.NewDecoder(os.Stdin).Decode(&plan)
+	err = json.NewDecoder(os.Stdin).Decode(&plan)
 	if err != nil {
 		return errors.Join(err)
 	}

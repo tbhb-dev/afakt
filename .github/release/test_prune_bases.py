@@ -25,6 +25,17 @@ def test_only_old_unshared_indexes_expire() -> None:
     assert not expired(versions[3:])
 
 
+def test_signatures_outlive_their_image() -> None:
+    # ghcr lists a signature as an untagged manifest, found through an index
+    # tagged with the signed digest.
+    tags = [[f"v0.1.0-dev.{count}_abcdef0"] for count in range(1, 12)]
+    tags += [["sha256-" + "0" * 64], []]
+    versions = [
+        {"id": i, "metadata": {"container": {"tags": t}}} for i, t in enumerate(tags)
+    ]
+    assert expired(versions) == [0]
+
+
 def test_main_lists_pages_and_deletes_expired() -> None:
     path = "/orgs/tbhb-dev/packages/container/afakt-base-alpine/versions"
     versions = [
@@ -54,4 +65,5 @@ def test_main_lists_pages_and_deletes_expired() -> None:
 
 if __name__ == "__main__":
     test_only_old_unshared_indexes_expire()
+    test_signatures_outlive_their_image()
     test_main_lists_pages_and_deletes_expired()

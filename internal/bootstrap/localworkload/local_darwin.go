@@ -23,17 +23,54 @@ const workloadLabel = "afakt.workload"
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
+// assetsFolder is AFAKT_VM_ASSETS, or else a folder of the user's state.
+func assetsFolder() (string, error) {
+	if assets := os.Getenv("AFAKT_VM_ASSETS"); assets != "" {
+		path, err := filepath.Abs(assets)
+
+		return path, errors.Join(err)
+	}
+
+	base := os.Getenv("XDG_STATE_HOME")
+	if !filepath.IsAbs(base) {
+		home := os.Getenv("HOME")
+		if !filepath.IsAbs(home) {
+			return "", fmt.Errorf("no absolute HOME or XDG_STATE_HOME: %w", os.ErrInvalid)
+		}
+
+		base = filepath.Join(home, ".local", "state")
+	}
+
+	return filepath.Join(base, "afakt", "workloads"), nil
+}
+
+// prepare makes the folder and the disks that a new workload needs.
+func prepare(local vmprovider.Provider) error {
+	err := local.CheckControlPath()
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if os.Getenv("AFAKT_VM_ASSETS") == "" {
+		const private = 0o700
+
+		// A folder that was already there may be open to others.
+		//nolint:gosec // A folder needs the search bit.
+		err = errors.Join(os.MkdirAll(local.Assets, private), os.Chmod(local.Assets, private))
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	return errors.Join(vmprovider.PrepareDisks(local.Assets))
+}
+
 func provider() (vmprovider.Provider, error) {
 	var local vmprovider.Provider
 
-	assets := os.Getenv("AFAKT_VM_ASSETS")
-	if assets == "" {
-		return local, fmt.Errorf("AFAKT_VM_ASSETS must be set: %w", os.ErrInvalid)
-	}
-
-	assets, err := filepath.Abs(assets)
+	assets, err := assetsFolder()
 	if err != nil {
-		return local, errors.Join(err)
+		return local, err
 	}
 
 	exe, err := os.Executable()
@@ -55,6 +92,11 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 		return "", err
 	}
 
+	err = prepare(local)
+	if err != nil {
+		return "", err
+	}
+
 	workloadID := rand.Text()
 
 	var spec workload.WorkloadSpec
@@ -71,6 +113,12 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 	}
 
 	_, err = local.Launch(ctx, spec)
+	if errors.Is(err, workload.ErrStopped) {
+		// The guest's console is lost, so name the likely cause.
+		return "", fmt.Errorf("stopped while booting: the image may lack a tool, or check %s: %w",
+			filepath.Join(local.Assets, "workspace.ext4"), err)
+	}
+
 	if err != nil {
 		return "", errors.Join(err)
 	}

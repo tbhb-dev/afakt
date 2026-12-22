@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package workload models guest resources, leases and execution.
+// Package workload models guest resources, leases and execution. A decoded
+// caller specification isn't checked for meaning.
 package workload
 
 import "time"
@@ -141,4 +142,5 @@ const (
 	ErrStopped         Error = "workload stopped"
 	ErrArchiveTooLarge Error = "archive exceeds byte limit"
 	ErrUnsupported     Error = "unsupported workload operation"
+	ErrUnsaved         Error = "guest stopped before it saved its disks: unwritten data is lost"
 )

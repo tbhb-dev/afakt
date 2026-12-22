@@ -360,7 +360,7 @@ func (g *guest) Start(
 		defer func() { _ = conn.Close() }()
 
 		proc.exit, proc.err = readOutput(conn.Conn, out, stderr)
-		if proc.err != nil && g.stopping.Load() {
+		if proc.err != nil && g.stops.Load() > 0 {
 			proc.exit.Code = 137
 			proc.err = nil
 		}

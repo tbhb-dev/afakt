@@ -21,7 +21,7 @@ type: Architecture Overview
 
 | Goal | Approach |
 | --- | --- |
-| Isolate | Each workload gets its own Linux microVM, with no network device. Its one path out is the hop to its own supervisor. A confined child, `afakt-workload-proxy`, reads everything the guest sends. `afakt-workload` applies a fixed egress floor and Cedar policy and makes every connection itself. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
+| Isolate | Each workload gets its own Linux microVM, with one or more containers in it and no network device. Its one path out is the hop to its own supervisor. A confined child, `afakt-workload-proxy`, reads everything the guest sends. `afakt-workload` applies a fixed egress floor and Cedar policy and makes every connection itself. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
 | Own once | Workflows own each launch from request to cleanup. Every handover of authority raises a fencing token. Sessions use owner epochs and clients use writer epochs. Workloads and workspaces use generations. The store and the peers refuse stale holders. |
 | Record | Every store write appends an outbox row in the same transaction. The gateways write a request or call record before anything goes upstream. Records, spans, logs, and errors share one W3C trace ID. |
 | End | A launch's end commits first, and then afakt cuts its model access, tool calls, and streams. Quarantine severs a misbehaving workload's connections and revokes its authority. |
