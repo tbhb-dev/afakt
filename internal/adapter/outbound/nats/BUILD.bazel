@@ -23,5 +23,6 @@ go_library(
 go_test(
     name = "nats_test",
     srcs = ["bus_test.go"],
+    visibility = ["//:__pkg__"],
     deps = [":nats"],
 )
