@@ -456,7 +456,10 @@ nogo(
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
-    srcs = GO_TARGETS,
+    srcs = GO_TARGETS + select({
+        "@platforms//os:linux": ["//internal/adapter/outbound/vmprovider/hostile:hostile_test"],
+        "//conditions:default": [],
+    }),
     config = ".go-arch-lint.yml",
     go_mod = "go.mod",
 )
@@ -464,7 +467,10 @@ go_arch_lint_test(
 golangci_lint_test(
     name = "golangci_lint_test",
     # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
-    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"],
+    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + select({
+        "@platforms//os:linux": ["//internal/adapter/outbound/vmprovider/hostile:hostile_test"],
+        "//conditions:default": [],
+    }),
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
     expect_linted_exclude = ["third_party/analyzers.go"],
