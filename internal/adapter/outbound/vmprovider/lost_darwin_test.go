@@ -97,8 +97,8 @@ func TestDiscardRefused(t *testing.T) {
 		marker bool
 		want   error
 	}{
-		"managed record":  {`{"Managed":true}`, false, errManaged},
-		"managed marker":  {`unreadable`, true, errManaged},
+		"managed record":   {`{"Managed":true}`, false, errManaged},
+		"managed marker":   {`unreadable`, true, errManaged},
 		"mismatched label": {`{"Spec":{"Labels":{"afakt.workload":"two"}}}`, false, os.ErrNotExist},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -187,8 +187,7 @@ func checkAdopted(t *testing.T, stop bool) {
 	provider, end := localFolder(t)
 	dir := provider.Folder("one")
 
-	listener, err := net.ListenUnix("unix",
-		&net.UnixAddr{Name: filepath.Join(dir, "control"), Net: "unix"})
+	listener, err := controlSocket(dir)
 	if err != nil || listener == nil {
 		t.Fatal(err)
 
@@ -224,4 +223,16 @@ func checkAdopted(t *testing.T, stop bool) {
 	if errors.Is(statErr, os.ErrNotExist) != stop || !errors.Is(again, workload.ErrStopped) {
 		t.Fatalf("folder: %v, adopt again: %v", statErr, again)
 	}
+}
+
+// controlSocket listens where a supervisor does.
+func controlSocket(dir string) (*net.UnixListener, error) {
+	address, err := net.ResolveUnixAddr("unix", filepath.Join(dir, "control"))
+	if err != nil || address == nil {
+		return nil, errors.Join(os.ErrInvalid, err)
+	}
+
+	listener, err := net.ListenUnix(address.Net, address)
+
+	return listener, errors.Join(err)
 }

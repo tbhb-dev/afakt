@@ -18,7 +18,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -255,7 +254,7 @@ func TestHeldLock(t *testing.T) {
 
 			if test.booting {
 				_, err := workloads.Exec(
-					t.Context(), "held", []string{"true"}, nil, io.Discard, io.Discard,
+					t.Context(), "held", []string{"ls"}, nil, io.Discard, io.Discard,
 				)
 				if !errors.Is(err, errBooting) {
 					t.Fatalf("exec: %v", err)
@@ -283,7 +282,7 @@ func heldFolder(t *testing.T, mode int) string {
 	}
 
 	dir := local.Folder("held")
-	record := `{"Key":"` + base64.StdEncoding.EncodeToString(make([]byte, control.KeySize)) +
+	record := `{"Key":"` + base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32))) +
 		`","Spec":{"Labels":{"afakt.workload":"held"}}}`
 
 	err = errors.Join(
