@@ -9,14 +9,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Identity tells a process apart from a later one with the same ID.
-func Identity(pid int) (string, error) {
-	info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+// SZOMB in <sys/proc.h>: ended, and not yet collected by its parent.
+const zombie = 5
+
+func identity(pid int) (string, error) {
+	// The slice form answers a missing process with no entry. The single form
+	// answers EIO, which other failures share.
+	found, err := unix.SysctlKinfoProcSlice("kern.proc.pid", pid)
 	if err != nil {
 		return "", fmt.Errorf("process %d: %w", pid, err)
 	}
 
-	start := info.Proc.P_starttime
+	if len(found) == 0 || found[0].Proc.P_stat == zombie {
+		return "", fmt.Errorf("process %d: %w", pid, ErrGone)
+	}
 
-	return fmt.Sprintf("%d %d.%06d", pid, start.Sec, start.Usec), nil
+	return fmt.Sprintf("%d %d.%06d", pid,
+		found[0].Proc.P_starttime.Sec, found[0].Proc.P_starttime.Usec), nil
 }

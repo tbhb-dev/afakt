@@ -5,24 +5,32 @@ package process
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"syscall"
 )
 
 // Fields of /proc/PID/stat, counted from the one after the program's name.
-const startTime = 19
+const state, threads, startTime = 0, 17, 19
 
-// Identity tells a process apart from a later one with the same ID. The start
-// time counts from the boot, so the identity names the boot too.
-func Identity(pid int) (string, error) {
-	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+// The start time counts from the boot, so the identity names the boot too.
+func identity(pid int) (string, error) {
+	// Read this first: without /proc it fails, rather than every process
+	// looking gone.
+	boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
 	if err != nil {
 		return "", fmt.Errorf("process %d: %w", pid, err)
 	}
 
-	boot, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
+		// /proc can hide another user's process, so ask the kernel too.
+		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+			err = ErrGone
+		}
+
 		return "", fmt.Errorf("process %d: %w", pid, err)
 	}
 
@@ -30,6 +38,12 @@ func Identity(pid int) (string, error) {
 	fields := bytes.Fields(stat[bytes.LastIndexByte(stat, ')')+1:])
 	if len(fields) <= startTime {
 		return "", fmt.Errorf("process %d: short stat: %w", pid, os.ErrInvalid)
+	}
+
+	// An ended process keeps its file until its parent collects it. A zombie
+	// with other threads is still running them.
+	if s := string(fields[state]); s == "X" || s == "Z" && string(fields[threads]) == "1" {
+		return "", fmt.Errorf("process %d: %w", pid, ErrGone)
 	}
 
 	return fmt.Sprintf("%d %s %s", pid, fields[startTime], strings.TrimSpace(string(boot))), nil

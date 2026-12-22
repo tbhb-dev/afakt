@@ -18,13 +18,17 @@ var _ error = syscall.Errno(0)
 // Detach makes command outlive this process and its terminal. Call it before
 // the start.
 func Detach(command *exec.Cmd) {
-	attributes(command).Setsid = true
+	attrs := attributes(command)
+	attrs.Setsid = true
+	// The new session leads its own group, and setpgid on it fails.
+	attrs.Setpgid = false
 }
 
 // Group makes a cancelled command take its children along. Call it before the
 // start of a command that has a context.
 func Group(command *exec.Cmd) {
-	attributes(command).Setpgid = true
+	attrs := attributes(command)
+	attrs.Setpgid = !attrs.Setsid
 	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
 }
 

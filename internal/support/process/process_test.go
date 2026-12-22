@@ -4,61 +4,147 @@
 package process_test
 
 import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/support/process"
 )
 
-// TestMain is also the child: it waits until something ends it.
+const (
+	roleKey = "AFAKT_TEST_CHILD"
+	sleeper = "sleep"    // Waits until something ends it.
+	parent  = "parent"   // Starts a sleeper, and prints its ID or why it can't.
+	detach  = "detacher" // The same, with the sleeper detached.
+	denied  = "denied"   // The job forbids a detached start.
+)
+
+// TestMain is also the child.
 func TestMain(m *testing.M) {
-	if os.Getenv("AFAKT_TEST_CHILD") == "1" {
-		// An empty select would end at once: Go calls it a deadlock.
-		time.Sleep(time.Hour)
+	role := os.Getenv(roleKey)
+	if role == "" {
+		os.Exit(m.Run())
 	}
 
-	os.Exit(m.Run())
+	if role != sleeper {
+		startSleeper(role == detach)
+	}
+
+	// An empty select would end at once: Go calls it a deadlock.
+	time.Sleep(time.Hour)
+}
+
+func startSleeper(detached bool) {
+	// Wait for the input to close: the test may have to put this process in a job.
+	_, _ = io.ReadAll(os.Stdin)
+
+	//nolint:gosec,noctx // This test's own program, which has to outlive this one.
+	child := exec.Command(os.Args[0])
+	child.Env = []string{roleKey + "=" + sleeper}
+
+	if detached {
+		process.Detach(child)
+	}
+
+	if errors.Is(child.Start(), os.ErrPermission) {
+		fmt.Println(denied)
+	} else if child.Process != nil {
+		fmt.Println(child.Process.Pid)
+	}
+}
+
+func command(t *testing.T, role string) *exec.Cmd {
+	t.Helper()
+
+	//nolint:gosec // This test's own program.
+	child := exec.CommandContext(t.Context(), os.Args[0])
+	child.Env = []string{roleKey + "=" + role}
+
+	// The test's context ends first, which kills the process.
+	t.Cleanup(func() { _ = child.Wait() })
+
+	return child
+}
+
+// startParent starts the child and returns a function that lets it go on and
+// reads the line that it answers.
+func startParent(t *testing.T, child *exec.Cmd) func() string {
+	t.Helper()
+
+	input, err := child.StdinPipe()
+	check(t, err)
+
+	output, err := child.StdoutPipe()
+	check(t, err)
+	check(t, child.Start())
+
+	return func() string {
+		check(t, input.Close())
+
+		answer, _ := bufio.NewReader(output).ReadString('\n')
+
+		return strings.TrimSpace(answer)
+	}
+}
+
+func check(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// waitGone fails the test unless the process is soon gone.
+func waitGone(t *testing.T, pid int) {
+	t.Helper()
+
+	var err error
+
+	for end := time.Now().Add(10 * time.Second); !errors.Is(err, process.ErrGone); {
+		if time.Now().After(end) {
+			t.Fatalf("process %d isn't gone: %v", pid, err)
+		}
+
+		time.Sleep(10 * time.Millisecond)
+
+		_, err = process.Identity(pid)
+	}
 }
 
 func TestIdentityAndTerminate(t *testing.T) {
 	t.Parallel()
 
-	//nolint:gosec // This test's own program.
-	child := exec.CommandContext(t.Context(), os.Args[0])
-	child.Env = []string{"AFAKT_TEST_CHILD=1"}
-	process.Detach(child)
-
-	err := child.Start()
-	if err != nil {
-		t.Fatal(err)
-	}
+	child := command(t, sleeper)
+	check(t, child.Start())
 
 	first, err := process.Identity(child.Process.Pid)
-	if err != nil {
-		t.Fatal(err)
+	check(t, err)
+
+	again, _ := process.Identity(child.Process.Pid)
+
+	other, _ := process.Identity(os.Getpid())
+	if again != first || other == "" || other == first {
+		t.Errorf("identities %q, then %q; this process has %q", first, again, other)
 	}
 
-	again, err := process.Identity(child.Process.Pid)
-	if err != nil || again != first {
-		t.Errorf("a second look gave %q, %v; want %q", again, err, first)
+	// An ID that can't be looked up is a failure, and not a process that's gone.
+	_, err = process.Identity(0)
+	if err == nil || errors.Is(err, process.ErrGone) {
+		t.Errorf("process 0 gave %v; want a failure other than gone", err)
 	}
 
-	other, err := process.Identity(os.Getpid())
-	if err != nil || other == first {
-		t.Errorf("this process has the child's identity %q: %v", other, err)
-	}
-
-	err = process.Terminate(child.Process)
-	if err != nil {
-		t.Fatal(err)
-	}
+	check(t, process.Terminate(child.Process))
+	// Gone before this process, its parent, collects it, and after.
+	waitGone(t, child.Process.Pid)
 
 	_ = child.Wait()
 
-	after, err := process.Identity(child.Process.Pid)
-	if err == nil && after == first {
-		t.Error("an ended process still has its identity")
-	}
+	waitGone(t, child.Process.Pid)
 }
