@@ -20,6 +20,7 @@ import (
 const (
 	slotsPerPeer = 16
 	pingPeriod   = 5 * time.Second
+	doneKind     = "done" // The reply to a call that succeeded.
 )
 
 // SaveLimit is the longest a guest that answers has to sync its disks.
@@ -163,7 +164,7 @@ func serveStream(conn net.Conn, handle Handler) {
 
 	var reply Frame
 
-	reply.Kind = "done"
+	reply.Kind = doneKind
 	if err != nil {
 		reply.Kind = "error"
 		reply.Data = []byte(err.Error())
@@ -174,7 +175,7 @@ func serveStream(conn net.Conn, handle Handler) {
 
 // Answer reports success, then gives the caller 1 second to close the stream.
 func Answer(conn net.Conn) {
-	_ = Send(conn, Frame{Kind: "done", Data: nil, Offset: 0})
+	_ = Send(conn, Frame{Kind: doneKind, Data: nil, Offset: 0})
 	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
 	_, _ = io.Copy(io.Discard, conn)
 }
@@ -205,7 +206,7 @@ func (s Session) Shutdown(limit time.Duration) error {
 		return err
 	}
 
-	if reply.Kind != "done" {
+	if reply.Kind != doneKind {
 		return errShutdown
 	}
 

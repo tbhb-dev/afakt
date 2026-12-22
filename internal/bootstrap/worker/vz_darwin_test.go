@@ -754,8 +754,6 @@ func TestShutdownWhileWriting(t *testing.T) {
 	const script = `i=0; while :; do i=$((i+1))
 dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 && echo; done`
 
-	var slowest time.Duration
-
 	for run := 1; run <= runs; run++ {
 		guest, err := provider.Launch(t.Context(), spec)
 		if err != nil || guest == nil {
@@ -784,10 +782,7 @@ dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 && echo; done`
 		check(t, guest.Shutdown(t.Context()))
 
 		took := time.Since(start)
-		slowest = max(slowest, took)
 		t.Logf("run %d/%d: save confirmed in %v", run, runs, took.Round(time.Millisecond))
 		checkEmptyState(t, provider)
 	}
-
-	t.Logf("%d/%d saves confirmed, slowest %v", runs, runs, slowest.Round(time.Millisecond))
 }

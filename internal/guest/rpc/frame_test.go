@@ -193,6 +193,7 @@ func TestAnswer(t *testing.T) {
 	}
 
 	_ = caller.Close()
+
 	<-returned
 }
 
