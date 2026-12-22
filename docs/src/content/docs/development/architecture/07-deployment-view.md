@@ -16,7 +16,7 @@ type: Architecture Overview
 
 ## Embedded mode
 
-One machine runs one `afakt server`. It runs a worker in process and embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. A workload supervisor runs beside it for each workload. Embedded mode is always one server.
+One machine runs one `afakt server`. It runs a worker in process, which enrolls like any remote worker, and embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. A workload supervisor runs beside it for each workload. Embedded mode is always one server.
 
 ## Hosted mode
 

@@ -25,12 +25,13 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 
 | Container | Responsibility |
 | --- | --- |
-| Command-line tool | The `afakt` client commands. They call the API over the local socket or through the ingress gateway. |
+| Command-line tool | The `afakt` client commands. They call the API over the local socket or through the ingress gateway. As a direction, `afakt workload` commands also take `--local`, which runs a workload on this machine without the server, a worker, or Temporal. |
 | Web UI | The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
 | Server | `afakt server`, the control plane. It serves the API and the web UI and ends the worker and supervisor links. It manages sessions and runs the LLM and Model Context Protocol (MCP) gateways. It admits every operation with Cedar. It runs a worker in process unless started with `--no-worker`. |
-| Worker | `afakt worker`, on each machine that runs workloads. It runs agent launcher activities and keeps the artifact cache and warm guests. It also starts and adopts workload supervisors. |
+| Worker | `afakt worker`, on each machine that runs workloads. The server's in-process worker enrolls the same way as a remote one. It runs agent launcher activities and keeps the artifact cache and warm guests. It also starts and adopts workload supervisors. |
 | Workload supervisor | `afakt-workload`, one process per workload, separate from the worker so it keeps running through worker restarts. It manages the VM and every path in and out of it. Its confined child, `afakt-workload-proxy`, reads what the guest sends. |
-| Workload guest | The workload's Linux microVM. It's untrusted. |
+| Workload guest | The workload's Linux microVM. It holds the workload's containers and is untrusted. |
+| Inference server | Direction, with its design open: a component that runs local models on GPU compute. Only the server calls it, over gRPC, behind the server's model APIs. |
 | Temporal | Workflow histories and task queues. |
 | NATS JetStream | The event stream, the session transcripts, a key-value store, and an object store for launch content. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
@@ -92,7 +93,7 @@ The supervisor runs as two processes. `afakt-workload` holds the VM, the keys, a
 | --- | --- |
 | s6 | Init process, with process ID 1. Orders and supervises containerd and `afakt-guest-agent`. Loads the eBPF hooks, reaps, and shuts down. |
 | `afakt-guest-agent` | Dials the hop and mounts the workspace. Captures network traffic in full and answers DNS. Drives containerd. |
-| `afakt-container-init` | Process ID 1 of the one long-lived workload container. Spawns each harness and exec under Landlock and writes task logs. Sweeps a launch's processes. |
+| `afakt-container-init` | Process ID 1 of each workload container. Spawns each harness and exec under Landlock and writes task logs. Sweeps a launch's processes. |
 | Agent harness | Claude Code, Codex, or Antigravity. It runs headless or through its ACP adapter. Untrusted, like everything in the guest. |
 
 ## Packages (level 3)
