@@ -92,7 +92,7 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 
 | Term | Meaning |
 | --- | --- |
-| hop | A workload guest's one authenticated connection to its workload supervisor, ended in `afakt-workload-proxy`: TLS 1.3 over the VM socket, a Hash-based Message Authentication Code (HMAC) proof, and then HTTP/2. Egress, control, and tunnels run over it. |
+| hop | A workload guest's one authenticated connection to its workload supervisor, which ends in `afakt-workload-proxy`: TLS 1.3 over the VM socket, a Hash-based Message Authentication Code (HMAC) proof, and then HTTP/2. Egress, control, and tunnels run over it. |
 | supervisor link | The mutually authenticated HTTP/2 connection from a workload supervisor to the server. Control, tunnels, and gateway requests run over it. |
 | link generation | A counter in the link registry that each link's hello raises. The server holding the older count closes its copy (proposed). |
 | worker link | The mutually authenticated gRPC connection from a worker to the server. Enrollment, the version handshake, and certificate renewal run over it. |
