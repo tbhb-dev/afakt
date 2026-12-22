@@ -19,7 +19,9 @@ var errAccept = errors.New("injected accept error")
 
 type failingListener struct {
 	net.Listener
-	failed bool
+	ctx         context.Context
+	connections chan net.Conn
+	failed      bool
 }
 
 func (l *failingListener) Accept() (net.Conn, error) {
@@ -27,27 +29,28 @@ func (l *failingListener) Accept() (net.Conn, error) {
 		l.failed = true
 		return nil, errAccept
 	}
-	return l.Listener.Accept()
+	select {
+	case conn := <-l.connections:
+		return conn, nil
+	case <-l.ctx.Done():
+		return nil, errors.Join(l.ctx.Err())
+	}
 }
 
 func TestControlAuthentication(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
-	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
-	if err != nil {
-		cancel()
-		t.Fatal(err)
-	}
-	defer func() { cancel(); _ = listener.Close() }()
+	defer cancel()
+	listener := &failingListener{ctx: ctx, connections: make(chan net.Conn)}
 
 	key := make([]byte, keySize)
-	_, err = rand.Read(key)
+	_, err := rand.Read(key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var log bytes.Buffer
 	handled := make(chan struct{}, 1)
-	go acceptControl(ctx, &failingListener{Listener: listener, failed: false}, key, &log,
+	go acceptControl(ctx, listener, key, &log,
 		func(conn net.Conn, opcode byte) {
 			handled <- struct{}{}
 			_, _ = conn.Write([]byte{opcode})
@@ -89,13 +92,17 @@ func TestControlAuthentication(t *testing.T) {
 	}
 }
 
-func dialControl(t *testing.T, listener net.Listener) net.Conn {
+func dialControl(t *testing.T, listener *failingListener) net.Conn {
 	t.Helper()
-	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
+	conn, server := net.Pipe()
+	select {
+	case listener.connections <- server:
+	case <-time.After(500 * time.Millisecond):
+		_ = conn.Close()
+		_ = server.Close()
+		t.Fatal("control listener did not accept the next connection")
 	}
-	err = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	err := conn.SetDeadline(time.Now().Add(3 * time.Second))
 	if err != nil {
 		_ = conn.Close()
 		t.Fatal(err)
