@@ -135,12 +135,7 @@ func (a ResourceWorkloads) ensure(
 	labels["afakt.workload"], labels["afakt.resource"] = item.ID, "true"
 	item.Spec.Labels = labels
 
-	err = a.Store.InsertWorkload(ctx, request)
-	if err != nil {
-		return request, fmt.Errorf("insert workload: %w", err)
-	}
-
-	return request, nil
+	return request, errors.Join(a.Store.InsertWorkload(ctx, request))
 }
 
 // boot never destroys a guest: the next attempt adopts it, or DestroyWorkload ends it.
@@ -174,13 +169,11 @@ func final(cause error) error {
 }
 
 func createHeartbeat(ctx context.Context) {
-	const interval = 5 * time.Second
-
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(interval):
+		case <-time.After(5 * time.Second): //nolint:mnd // Well inside the heartbeat timeout.
 			activity.RecordHeartbeat(ctx)
 		}
 	}

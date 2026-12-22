@@ -75,6 +75,7 @@ func (f *faults) Discard(ctx context.Context, spec workload.WorkloadSpec) error 
 // probe replaces the guest's health check.
 type probe struct {
 	port.Guest
+
 	health func() error
 }
 
@@ -115,10 +116,9 @@ func TestWorkloadCreate(t *testing.T) {
 		"unsupported": {&faults{launch: workload.ErrUnsupported}, 1, workload.Lost},
 		"cancel":      {&faults{booting: make(chan struct{})}, 1, workload.Lost},
 	} {
-		provider := test.provider
-		provider.VMProvider = vmprovidertest.NewFake(0)
+		test.provider.VMProvider = vmprovidertest.NewFake(0)
 		stop, err := registerAgents(srv.conn, &activities.Agents{
-			Workloads: &activities.Workloads{Store: store, VMProvider: provider, Leases: nil},
+			Workloads: &activities.Workloads{Store: store, VMProvider: test.provider, Leases: nil},
 			Commands:  nil,
 		})
 		requireOK(t, err)
@@ -129,8 +129,8 @@ func TestWorkloadCreate(t *testing.T) {
 
 		workflowID := "workload/" + request.Workload.ID
 
-		if provider.booting != nil {
-			<-provider.booting
+		if test.provider.booting != nil {
+			<-test.provider.booting
 
 			requireOK(t, srv.conn.CancelWorkflow(ctx, workflowID, ""))
 		}
@@ -147,12 +147,11 @@ func TestWorkloadCreate(t *testing.T) {
 		got, err := store.ReadWorkload(ctx, request.Workload.ID)
 		requireOK(t, err)
 
-		lost := test.want == workload.Lost
-		gone := errors.Is(provider.guest.Health(ctx), workload.ErrStopped)
-
-		if got.Workload.State != test.want || gone != lost || (result != nil) != lost ||
-			provider.launches != test.launches {
-			t.Fatal(name, got, gone, result, provider.launches)
+		lost, health := test.want == workload.Lost, test.provider.guest.Health(ctx)
+		if got.Workload.State != test.want || errors.Is(health, workload.ErrStopped) != lost ||
+			(result != nil) != lost ||
+			test.provider.launches != test.launches {
+			t.Fatal(name, got, health, result, test.provider.launches)
 		}
 	}
 
@@ -172,6 +171,7 @@ func TestWorkloadCreate(t *testing.T) {
 
 	guest := provider.guest
 	provider.health = nil
+
 	requireOK(t, worker.CreateWorkload(ctx, request))
 
 	if provider.guest != guest {

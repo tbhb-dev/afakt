@@ -5,6 +5,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -108,9 +109,6 @@ func (c AgentClient) Create(ctx context.Context, resource workload.Resource) err
 	opts.WorkflowExecutionErrorWhenAlreadyStarted = true
 
 	_, err = c.Temporal.ExecuteWorkflow(ctx, opts, workflow.WorkloadCreate, resource)
-	if err != nil {
-		return fmt.Errorf("create workload: %w", err)
-	}
 
-	return nil
+	return errors.Join(err)
 }
