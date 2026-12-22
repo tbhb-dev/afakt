@@ -362,13 +362,16 @@ func (c *Config) setAssets(section *storage, source string, committed bool) erro
 	}
 
 	if committed || !linuxFolders {
-		return fmt.Errorf("config file (%s): storage needs private Linux config: %w", source, os.ErrInvalid)
+		return fmt.Errorf("%s: storage needs private Linux config: %w", source, os.ErrInvalid)
 	}
+
 	if assets := section.Assets; assets != nil {
 		if !filepath.IsAbs(*assets) {
-			return fmt.Errorf("config file (%s): storage.assets must be absolute: %w", source, os.ErrInvalid)
+			return fmt.Errorf("%s: storage.assets must be absolute: %w", source, os.ErrInvalid)
 		}
+
 		c.Folders.Assets = *assets
 	}
+
 	return nil
 }

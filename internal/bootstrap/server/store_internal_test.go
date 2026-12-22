@@ -16,7 +16,7 @@ func TestStoreDirectory(t *testing.T) {
 	t.Parallel()
 
 	state := t.TempDir()
-	requireOK(t, os.Chmod(state, 0o755))
+	requireOK(t, os.Chmod(state, 0o755)) // #nosec G302 -- Exercise the permission repair.
 	store, err := openStore(t.Context(), state)
 	requireOK(t, err)
 	requireOK(t, store.Close())
@@ -32,11 +32,14 @@ func TestStoreDirectory(t *testing.T) {
 
 func TestForeignStoreDirectory(t *testing.T) {
 	t.Parallel()
+
 	if os.Geteuid() == 0 {
 		t.Skip("root owns /proc")
 	}
+
 	_, err := openStore(t.Context(), "/proc")
-	if err == nil || !strings.Contains(err.Error(), "/proc") || !strings.Contains(err.Error(), "current user") {
+	if err == nil || !strings.Contains(err.Error(), "/proc") ||
+		!strings.Contains(err.Error(), "current user") {
 		t.Errorf("foreign directory: %v", err)
 	}
 }

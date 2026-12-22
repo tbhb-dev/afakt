@@ -19,24 +19,30 @@ type Folders struct {
 
 // ResolveFolders applies environment overrides to the configured assets path.
 func ResolveFolders(lookup func(string) (string, bool), assets string) Folders {
-	var f Folders
+	var folders Folders
+
 	if override, _ := lookup("AFAKT_VM_ASSETS"); override != "" {
 		assets = override
 	}
+
 	if assets != "" {
-		f.Assets, f.Store = assets, filepath.Join(assets, "run")
+		folders.Assets, folders.Store = assets, filepath.Join(assets, "run")
 	}
-	f.platform(lookup)
-	return f
+
+	folders.platform(lookup)
+
+	return folders
 }
 
 const privateMode = 0o700
 
 // PrepareDirectory creates a private directory and checks existing Linux directories.
 func PrepareDirectory(path string) error {
-	if err := os.MkdirAll(path, privateMode); err != nil {
+	err := os.MkdirAll(path, privateMode)
+	if err != nil {
 		return fmt.Errorf("create directory: %w", err)
 	}
+
 	return checkDirectory(path)
 }
 

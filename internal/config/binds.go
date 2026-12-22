@@ -32,10 +32,6 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w: socket %q", ErrBind, s.Socket)
 	}
 
-	if err := checkSocket(s.Socket); err != nil {
-		return err
-	}
-
 	api, err := netip.ParseAddr(s.API)
 	if err != nil || !s.allowed(api) {
 		return fmt.Errorf("%w: API %q", ErrBind, s.API)
@@ -52,7 +48,7 @@ func (s Server) Validate() error {
 		}
 	}
 
-	return nil
+	return checkSocket(s.Socket)
 }
 
 func (s Server) allowed(host netip.Addr) bool {

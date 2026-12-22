@@ -17,6 +17,7 @@ const relativeDir = "relative"
 
 func requireOK(t *testing.T, err error) {
 	t.Helper()
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,8 +115,10 @@ func TestLinuxSystemFiles(t *testing.T) {
 	if got := loadLinux(t, env); got.Port != 3 {
 		t.Errorf("user fallback: %+v", got)
 	}
+
 	path := filepath.Join(write("custom", "[storage]\nassets='/custom'"), "afakt/config.toml")
 	env[configEnv], env["STATE_DIRECTORY"] = path, "/unit"
+
 	got = loadLinux(t, env)
 	if got.Port != 8080 || got.Folders.Assets != "/custom" || got.Folders.Store != "/custom/run" {
 		t.Errorf("replacement: %+v", got)
@@ -131,46 +134,64 @@ func TestLinuxSystemFiles(t *testing.T) {
 
 //nolint:paralleltest // Captures the process's standard error.
 func TestLinuxRuntime(t *testing.T) {
-	state, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Bazel paths can exceed the socket limit.
+	state, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
 	requireOK(t, err)
-	defer os.RemoveAll(state)
 
-	f := loadLinux(t, map[string]string{"STATE_DIRECTORY": state, "AFAKT_NO_USER_CONFIG": "true"}).Folders
-	if f.State != state || f.Logs != state || f.Store != state || f.Runtime != filepath.Join(state, "run") {
-		t.Fatalf("state only: %+v", f)
+	defer func() { _ = os.RemoveAll(state) }()
+
+	env := map[string]string{"STATE_DIRECTORY": state, "AFAKT_NO_USER_CONFIG": "1"}
+
+	folders := loadLinux(t, env).Folders
+	if folders.State != state || folders.Logs != state || folders.Store != state {
+		t.Fatalf("state only: %+v", folders)
 	}
+
 	warnings, err := os.CreateTemp(t.TempDir(), "warnings")
 	requireOK(t, err)
+
 	original := os.Stderr
+
 	os.Stderr = warnings
 	defer func() { os.Stderr = original; _ = warnings.Close() }()
 
-	requireOK(t, os.Chmod(state, 0o755))
+	requireOK(t, os.Chmod(state, 0o755)) // #nosec G302 -- Exercise the permission repair.
+
 	for range 2 {
-		path, err := f.SocketPath("control")
-		if err != nil || path != filepath.Join(state, "run", "control") {
-			t.Fatalf("%q: %v", path, err)
+		path, err := folders.SocketPath("control")
+		requireOK(t, err)
+
+		if path != filepath.Join(state, "run", "control") {
+			t.Fatalf("unexpected socket %q", path)
 		}
 	}
+
 	data, err := os.ReadFile(warnings.Name())
-	if err != nil || strings.Count(string(data), "0700") != 1 || strings.Count(string(data), "XDG_RUNTIME_DIR") != 1 {
-		t.Errorf("warnings: %q, %v", data, err)
+	requireOK(t, err)
+
+	if strings.Count(string(data), "0700") != 1 ||
+		strings.Count(string(data), "XDG_RUNTIME_DIR") != 1 {
+		t.Errorf("warnings: %q", data)
 	}
-	for _, dir := range []string{state, f.Runtime} {
+
+	for _, dir := range []string{state, folders.Runtime} {
 		info, err := os.Stat(dir)
-		if err != nil || info.Mode().Perm() != 0o700 {
-			t.Errorf("%s: %v, %v", dir, info, err)
+		requireOK(t, err)
+
+		if info.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v", dir, info)
 		}
 	}
 }
 
 func TestLinuxSocketLimit(t *testing.T) {
 	t.Parallel()
-	server := loadLinux(t, map[string]string{"AFAKT_NO_USER_CONFIG": "true"}).Server
+	server := loadLinux(t, nil).Server
 	server.Socket = "/" + strings.Repeat("é", 53)
 	requireOK(t, server.Validate())
 	server.Socket += "x"
-	if err := server.Validate(); err == nil || !strings.Contains(err.Error(), "107 bytes") {
+
+	err := server.Validate()
+	if err == nil || !strings.Contains(err.Error(), "107 bytes") {
 		t.Errorf("long socket: %v", err)
 	}
 }

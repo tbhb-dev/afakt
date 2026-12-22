@@ -32,7 +32,9 @@ func assetsFolder() (string, error) {
 	if assets == "" {
 		return "", fmt.Errorf("no absolute HOME or XDG_STATE_HOME: %w", os.ErrInvalid)
 	}
+
 	path, err := filepath.Abs(assets)
+
 	return path, errors.Join(err)
 }
 
