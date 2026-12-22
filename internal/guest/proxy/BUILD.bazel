@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "proxy",
+    srcs = ["message.go"],
+    importpath = "go.tbhb.dev/afakt/internal/guest/proxy",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "proxy_test",
+    srcs = ["message_test.go"],
+    data = glob(["testdata/**"]),
+    visibility = ["//:__pkg__"],
+    deps = [":proxy"],
+)
