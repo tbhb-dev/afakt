@@ -227,7 +227,8 @@ func bootKey(t *testing.T, assets string) []byte {
 	return record.Key
 }
 
-// A folder without a lock is a lost workload. No supervisor or helper is needed.
+// A folder without a lock is a lost workload, even with an exit record. No
+// supervisor or helper is needed.
 func TestLostWorkload(t *testing.T) {
 	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
 
@@ -242,6 +243,7 @@ func TestLostWorkload(t *testing.T) {
 		os.MkdirAll(dir, 0o700),
 		os.WriteFile(filepath.Join(dir, "spec"),
 			[]byte(`{"Spec":{"Labels":{"afakt.workload":"gone"}}}`), 0o600),
+		os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
 	)
 	if err != nil {
 		t.Fatal(err)

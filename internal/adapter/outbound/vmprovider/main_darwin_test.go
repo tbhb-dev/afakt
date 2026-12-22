@@ -146,8 +146,10 @@ func TestFollow(t *testing.T) {
 	var req rpc.Request
 
 	job, err := host.Call("RunContainer", req, stopLimit)
-	if err != nil {
+	if err != nil || job == nil {
 		t.Fatal(err)
+
+		return
 	}
 
 	follow(host, req, job, folder)
@@ -169,8 +171,10 @@ func TestFollowFailsGuest(t *testing.T) {
 	var req rpc.Request
 
 	job, err := host.Call("RunContainer", req, stopLimit)
-	if err != nil {
+	if err != nil || job == nil {
 		t.Fatal(err)
+
+		return
 	}
 
 	follow(host, req, job, folder)
