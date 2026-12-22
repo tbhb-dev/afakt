@@ -1,0 +1,39 @@
+---
+type: Threat
+title: "Misleading terminal output from a guest (R3)"
+sidebar:
+  order: 3
+description: "Guest output controls the user's terminal."
+tags: [afakt, security, threat-model]
+status: draft
+updated: "2026-12-22"
+x-afakt-id: 01mafc4gsnfxfr1bq44y90esk9
+x-afakt-label: R3
+x-afakt-threat-severity: medium
+x-afakt-threat-likelihood: likely
+x-afakt-threat-risk: high
+x-afakt-layers: [L4, L7]
+x-afakt-asi: [T15]
+x-afakt-relations:
+  actors:
+    - ../actors/hostile-guest-code.md
+    - ../actors/image-publisher.md
+---
+
+# Misleading terminal output from a guest (R3)
+
+| Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
+| --- | --- | --- | --- | --- | --- |
+| Medium | `Likely` | High | L4, L7 | T15 | [TA1](../actors/hostile-guest-code.md), [TA2](../actors/image-publisher.md) |
+
+## Attack
+
+A program in the guest sends control sequences in its output. `exec` and `shell` write that output to the user's terminal unchanged, and error messages from the guest get there the same way. The effect depends on the terminal. Some terminals let a sequence write to the clipboard, and most let one hide or rewrite text on the screen. The user then pastes a command they didn't copy, or believes false output.
+
+## Controls
+
+None. An interactive shell needs control sequences to work, so `shell` has to pass them. `exec` passes them too, even for a command that has no terminal of its own.
+
+## Residual
+
+What an attacker can do depends on the user's terminal and its settings.
