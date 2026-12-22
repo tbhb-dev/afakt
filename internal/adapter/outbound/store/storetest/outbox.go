@@ -4,11 +4,12 @@
 package storetest
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,19 +20,16 @@ import (
 
 // OutboxStore is the contract for transactional event delivery.
 type OutboxStore interface {
-	WorkloadStore
-	WithOutbox(
-		ctx context.Context, message port.OutboxMessage, change func(port.OutboxTx) error,
-	) error
-	ClaimOutbox(ctx context.Context, now time.Time, limit int) ([]port.OutboxClaim, error)
-	FinishOutbox(ctx context.Context, claim port.OutboxClaim, now time.Time) error
+	WithOutbox(ctx context.Context, message port.OutboxMessage, change func(port.OutboxTx) error) error
+	ClaimOutbox(ctx context.Context, limit int) ([]port.OutboxClaim, error)
+	FinishOutbox(ctx context.Context, claim port.OutboxClaim) error
 }
 
 const (
 	allClaims = 10
-	lockWait  = allClaims * time.Second
-	written   = 2
-	lockRow   = "SELECT id FROM outbox_messages WHERE id=$1 FOR UPDATE"
+	written   = 3
+	races     = 50
+	lapse     = "-61 seconds"
 )
 
 // Outbox checks the shared transaction, competing claims and lapsed claims.
@@ -39,54 +37,119 @@ const (
 func Outbox(t *testing.T, store, writer OutboxStore, database *sql.DB, postgres bool) {
 	t.Helper()
 
-	ctx, messages, now := t.Context(), writeOutbox(t, store), time.Now()
+	ctx, messages := t.Context(), writeOutbox(t, store)
+	// age moves the rows back, as if that much database time had passed.
+	age := func(by string) {
+		moved := "strftime('%%Y-%%m-%%dT%%H:%%M:%%S', %[1]s, $1) || substr(%[1]s, 20)"
+		if postgres {
+			moved = "%[1]s+CAST($1 AS interval)"
+		}
+
+		query := "UPDATE outbox_messages SET created_at=" + fmt.Sprintf(moved, "created_at") +
+			", updated_at=" + fmt.Sprintf(moved, "updated_at")
+		_, err := database.ExecContext(ctx, query, by)
+		must(t, err)
+	}
+	claim := func(limit, want int) []port.OutboxClaim {
+		claims, err := writer.ClaimOutbox(ctx, limit)
+		must(t, err)
+
+		if len(claims) != want {
+			t.Fatalf("claimed %+v, want %d messages", claims, want)
+		}
+
+		return claims
+	}
+	lost := func(claim port.OutboxClaim) {
+		err := store.FinishOutbox(ctx, claim)
+		if !errors.Is(err, port.ErrOutboxClaimLost) {
+			t.Fatalf("marked %+v without a live claim: %v", claim, err)
+		}
+	}
 
 	if postgres {
-		checkLockedClaim(t, writer, database, messages, now)
-		now = now.Add(time.Hour) // Lapse that claim.
+		// Hold the first row as an uncommitted claim would. A claim skips it.
+		transaction, err := database.BeginTx(ctx, nil)
+		must(t, err)
+		key, err := typeid.UUID("outbox_message", messages[0].ID)
+		must(t, err)
+		_, err = transaction.ExecContext(ctx, "SELECT id FROM outbox_messages WHERE id=$1 FOR UPDATE", key)
+		must(t, err)
+		claim(allClaims, written-1)
+		must(t, transaction.Rollback())
+		age(lapse)
 	}
 
-	claims := competeForOutbox(t, store, writer, now)
-	if !slices.Equal(claimedMessages(claims), messages) {
-		t.Fatalf("claimed %+v, want each of %+v once", claims, messages)
-	}
-
-	early, err := writer.ClaimOutbox(ctx, now.Add(time.Minute-time.Second), allClaims)
-	must(t, err)
-
-	later := now.Add(time.Minute)
-	again, err := writer.ClaimOutbox(ctx, later, allClaims)
-	must(t, err)
-
-	if len(early) != 0 || !slices.Equal(claimedMessages(again), messages) {
-		t.Fatalf("lapsed claims: early %+v, later %+v", early, again)
-	}
-
-	for _, claim := range claims {
-		err = store.FinishOutbox(ctx, claim, later)
-		if !errors.Is(err, port.ErrOutboxClaimLost) {
-			t.Fatalf("stale publisher marked the message: %v", err)
+	for _, limit := range []int{0, -1} {
+		claims, err := store.ClaimOutbox(ctx, limit)
+		if err == nil {
+			t.Fatalf("limit %d claimed %+v", limit, claims)
 		}
 	}
 
-	for _, claim := range again {
-		must(t, writer.FinishOutbox(ctx, claim, later))
+	// Two publishers, released together, each get their own message.
+	for range races {
+		var ready sync.WaitGroup
 
-		err = writer.FinishOutbox(ctx, claim, later)
-		if !errors.Is(err, port.ErrOutboxClaimLost) {
-			t.Fatalf("published twice: %v", err)
+		results := make(chan []port.OutboxClaim)
+
+		ready.Add(2)
+
+		for _, competitor := range []OutboxStore{store, writer} {
+			go func() {
+				ready.Done()
+				ready.Wait()
+
+				claims, err := competitor.ClaimOutbox(ctx, 1)
+				if err != nil {
+					t.Error(err)
+				}
+
+				results <- claims
+			}()
 		}
+
+		claims := slices.Concat(<-results, <-results)
+		if len(claims) != 2 || claims[0].ID == claims[1].ID {
+			t.Fatalf("competing claims: %+v", claims)
+		}
+
+		age(lapse)
 	}
 
-	left, err := store.ClaimOutbox(ctx, later.Add(time.Hour), allClaims)
-	must(t, err)
+	old := claim(allClaims, written)
 
-	if len(left) != 0 {
-		t.Fatalf("published messages claimed again: %+v", left)
+	age("-30 seconds")
+	claim(allClaims, 0)
+	age("-31 seconds")
+	lost(old[0]) // It lapsed, though nobody has taken it yet.
+
+	live := claim(allClaims, written)
+	lost(old[0])
+
+	// A publisher whose clock is an hour ahead can't put its time in a claim.
+	live[0].Token = time.Now().Add(time.Hour).UTC().Format("2006-01-02T15:04:05.000000Z")
+	lost(live[0])
+	age(lapse)
+
+	// The first message always fails, and the others still get through.
+	for range written {
+		next := claim(1, 1)[0]
+		if next.ID != messages[0].ID {
+			must(t, store.FinishOutbox(ctx, next))
+			lost(next)
+		}
+
+		age(lapse)
+	}
+
+	left := claim(allClaims, 1)
+	if left[0].OutboxMessage != messages[0] {
+		t.Fatalf("left %+v", left)
 	}
 }
 
-// writeOutbox commits two messages after checking that failed writes leave none.
+// writeOutbox commits some messages after checking that failed writes leave none.
 func writeOutbox(t *testing.T, store OutboxStore) []port.OutboxMessage {
 	t.Helper()
 
@@ -115,9 +178,7 @@ func writeOutbox(t *testing.T, store OutboxStore) []port.OutboxMessage {
 			owner := resource.Workload.Owner()
 			owner.Generation++
 
-			return writes.UpdateWorkloadState(
-				ctx, owner, workload.WorkloadProvisioning, workload.Created, owner.Generation,
-			)
+			return writes.UpdateWorkloadState(ctx, owner, workload.WorkloadProvisioning, workload.Created, owner.Generation)
 		})
 		if !errors.Is(err, workload.ErrStaleGeneration) {
 			t.Fatalf("stale change: %v", err)
@@ -126,78 +187,13 @@ func writeOutbox(t *testing.T, store OutboxStore) []port.OutboxMessage {
 		invalid := message
 		invalid.Subject = "*"
 
-		err = store.WithOutbox(ctx, invalid, insert)
-		if err == nil {
+		if store.WithOutbox(ctx, invalid, insert) == nil {
 			t.Fatal("invalid message committed")
 		}
 
 		// The insert succeeds only if both failures rolled it back.
 		must(t, store.WithOutbox(ctx, message, insert))
 		messages = append(messages, message)
-	}
-
-	return messages
-}
-
-// checkLockedClaim holds the first row as an uncommitted claim would.
-func checkLockedClaim(
-	t *testing.T, store OutboxStore, database *sql.DB, messages []port.OutboxMessage, now time.Time,
-) {
-	t.Helper()
-
-	transaction, err := database.BeginTx(t.Context(), nil)
-	must(t, err)
-
-	defer func() { must(t, transaction.Rollback()) }()
-
-	key, err := typeid.UUID("outbox_message", messages[0].ID)
-	must(t, err)
-	_, err = transaction.ExecContext(t.Context(), lockRow, key)
-	must(t, err)
-
-	// A claim that waits for the lock hits this deadline.
-	ctx, cancel := context.WithTimeout(t.Context(), lockWait)
-	defer cancel()
-
-	claims, err := store.ClaimOutbox(ctx, now, allClaims)
-	must(t, err)
-
-	if !slices.Equal(claimedMessages(claims), messages[1:]) {
-		t.Fatalf("claim beside a locked row: %+v", claims)
-	}
-}
-
-func competeForOutbox(t *testing.T, store, writer OutboxStore, now time.Time) []port.OutboxClaim {
-	t.Helper()
-
-	start := make(chan struct{})
-	results := make(chan []port.OutboxClaim, written)
-
-	for _, competitor := range []OutboxStore{store, writer} {
-		go func() {
-			<-start
-
-			claims, err := competitor.ClaimOutbox(t.Context(), now, 1)
-			if err != nil {
-				t.Error(err)
-			}
-
-			results <- claims
-		}()
-	}
-
-	close(start)
-
-	claims := slices.Concat(<-results, <-results)
-	slices.SortFunc(claims, func(a, b port.OutboxClaim) int { return cmp.Compare(a.ID, b.ID) })
-
-	return claims
-}
-
-func claimedMessages(claims []port.OutboxClaim) []port.OutboxMessage {
-	messages := make([]port.OutboxMessage, 0, len(claims))
-	for _, claim := range claims {
-		messages = append(messages, claim.OutboxMessage)
 	}
 
 	return messages
