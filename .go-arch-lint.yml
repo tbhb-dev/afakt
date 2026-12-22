@@ -115,7 +115,7 @@ deps:
   app: {mayDependOn: [domain, app]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain, config], canUse: [toml]}
+  config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}

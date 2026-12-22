@@ -45,6 +45,8 @@ An unknown key is an error, and so is a value of the wrong type.
 
 ## Files
 
+On Windows, the first two files below are `%ProgramData%\afakt\config.toml` and `%APPDATA%\afakt\config.toml`, in that order. The second file follows your roaming profile. `afakt` asks Windows for both locations, so changing or clearing those environment variables has no effect. Windows also ignores `XDG_CONFIG_DIRS` and `XDG_CONFIG_HOME`.
+
 `/etc/xdg/afakt/config.toml`
 : The system file. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
 

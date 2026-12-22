@@ -116,7 +116,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
-: Where to find the system and user configuration files. See [afakt.toml(5)](afakt.toml.5.md#files).
+: Where to find the system and user configuration files on Linux and macOS. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
 
 `AFAKT_GITHUB_WEBHOOK_SECRET`
 : The secret that signs GitHub webhooks sent to `/webhooks/github`. Without it, the server rejects every webhook with status 401.

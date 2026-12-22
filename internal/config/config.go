@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -256,39 +255,6 @@ func configReadError(source string, err error) error {
 	}
 
 	return fmt.Errorf("could not read config file (%s): %w", source, err)
-}
-
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	system := "/etc/xdg"
-
-	for dir := range strings.SplitSeq(dirs, ":") {
-		if filepath.IsAbs(dir) {
-			system = dir
-
-			break
-		}
-	}
-
-	err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-	if err != nil {
-		return err
-	}
-
-	user, _ := lookup("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(user) {
-		home, _ := lookup("HOME")
-		user = filepath.Join(home, ".config")
-	}
-
-	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 // Addresses selects external services. Empty addresses preserve local startup.

@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -80,7 +81,7 @@ func TestConfigReadErrorOmitsPath(t *testing.T) {
 
 	lookup := func(key string) (string, bool) {
 		if key == configEnv {
-			return "postgres://u:SECRET@db", true
+			return filepath.Join("missing", "SECRET"), true
 		}
 
 		return "", false
@@ -168,6 +169,10 @@ func TestLoadFlagsCredentials(t *testing.T) {
 }
 
 func TestLoadFlagsUserConfig(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows ignores XDG configuration paths")
+	}
+
 	const (
 		enabled  = "true"
 		disabled = "false"
@@ -285,13 +290,19 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	for index, name := range []string{
+	paths := []string{
 		"system/afakt/config.toml",
 		"user/afakt/config.toml",
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",
-	} {
+	}
+	if runtime.GOOS == "windows" {
+		env["AFAKT_NO_USER_CONFIG"] = "true"
+		paths = paths[2:]
+	}
+
+	for index, name := range paths {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 
@@ -335,7 +346,8 @@ func TestServerBinds(t *testing.T) {
 
 		return cfg.Server
 	}
-	defaults := load("[server]\nsocket='/tmp/api.sock'")
+	socket := filepath.Join(t.TempDir(), "api.sock")
+	defaults := load("[server]\nsocket='" + socket + "'")
 
 	checkListeners(t, defaults)
 
@@ -351,7 +363,7 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 		t.Fatal(err)
 	}
 
-	custom.Socket = "/tmp/api.sock"
+	custom.Socket = socket
 	if !errors.Is(custom.Validate(), config.ErrBind) {
 		t.Error("accepted unlisted socket")
 	}
