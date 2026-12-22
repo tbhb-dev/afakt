@@ -132,7 +132,13 @@ func checkFence(t *testing.T, store, writer WorkloadStore, resource workload.Res
 	owner = resource.Workload.Owner()
 	must(
 		t,
-		store.UpdateWorkloadState(ctx, owner, workload.WorkloadProvisioning, workload.Busy, owner.Generation),
+		store.UpdateWorkloadState(
+			ctx,
+			owner,
+			workload.WorkloadProvisioning,
+			workload.Busy,
+			owner.Generation,
+		),
 	)
 	resource.Workload.State = workload.Busy
 	resource.Revision++
@@ -152,7 +158,13 @@ func checkClaims(t *testing.T, store, writer WorkloadStore, resource workload.Re
 	owner := resource.Workload.Owner()
 	must(
 		t,
-		store.UpdateWorkloadState(ctx, owner, workload.WorkloadProvisioning, workload.Created, owner.Generation),
+		store.UpdateWorkloadState(
+			ctx,
+			owner,
+			workload.WorkloadProvisioning,
+			workload.Created,
+			owner.Generation,
+		),
 	)
 	resource.Workload.State = workload.Created
 	resource.Revision++
@@ -164,7 +176,10 @@ func checkClaims(t *testing.T, store, writer WorkloadStore, resource workload.Re
 
 	checkResource(t, store, resource)
 
-	must(t, store.UpdateWorkloadState(ctx, owner, workload.Created, workload.Idle, owner.Generation+1))
+	must(
+		t,
+		store.UpdateWorkloadState(ctx, owner, workload.Created, workload.Idle, owner.Generation+1),
+	)
 	resource.Workload.State = workload.Idle
 	resource.Workload.Generation++
 	resource.Revision++
