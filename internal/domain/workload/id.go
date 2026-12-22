@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package workload
+
+import (
+	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/typeid"
+)
+
+const (
+	workloadPrefix  = "wl"
+	workspacePrefix = "workspace"
+)
+
+// ErrID indicates an invalid ID or a mismatched prefix.
+var ErrID = typeid.ErrID
+
+// NewID creates a workload TypeID over UUIDv7 at the supplied time.
+func NewID(now time.Time) string { return typeid.New(workloadPrefix, now) }
+
+// NewWorkspaceID creates a workspace TypeID over UUIDv7.
+func NewWorkspaceID(now time.Time) string { return typeid.New(workspacePrefix, now) }
+
+// ParseID accepts a workload TypeID or its unprefixed suffix.
+func ParseID(value string) (string, error) {
+	//nolint:wrapcheck // Preserve the shared ErrID sentinel.
+	return typeid.Parse(workloadPrefix, value)
+}
+
+// ParseWorkspaceID accepts a workspace TypeID or its unprefixed suffix.
+func ParseWorkspaceID(value string) (string, error) {
+	//nolint:wrapcheck // Preserve the shared ErrID sentinel.
+	return typeid.Parse(workspacePrefix, value)
+}

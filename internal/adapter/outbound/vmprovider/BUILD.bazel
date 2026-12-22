@@ -53,7 +53,7 @@ go_library(
         ],
         "//conditions:default": [],
     }) + select({
-        ":darwin_cgo": ["//vendor/github.com/Code-Hex/vz/v3:vz"],
+        ":darwin_cgo": ["//vendor/github.com/Code-Hex/vz/v4:vz"],
         "//conditions:default": [],
     }),
 )
@@ -65,6 +65,7 @@ go_test(
         "images_test.go",
         "provider_darwin_test.go",
         "provider_local_darwin_test.go",
+        "vz_darwin_test.go",
     ],
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],

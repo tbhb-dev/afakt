@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Code-Hex/vz/v3"
+	"github.com/Code-Hex/vz/v4"
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -142,11 +142,7 @@ func Serve() error {
 	}
 	defer func() { _ = sockets.Close() }()
 
-	timer := time.AfterFunc(bootLimit, func() { _ = sockets.Close() })
-	conn, err := sockets.Accept()
-
-	timer.Stop()
-
+	conn, err := acceptGuest(sockets, bootLimit)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -167,6 +163,18 @@ func Serve() error {
 
 	close(ready)
 	return supervise(machine, session, stop)
+}
+
+// acceptGuest closes the boot port before handing over its one connection,
+// so later guest dials never reach the supervisor.
+func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
+	closeListener := sync.OnceFunc(func() { _ = listener.Close() })
+	timer := time.AfterFunc(limit, closeListener)
+	conn, err := listener.Accept()
+	timer.Stop()
+	closeListener()
+
+	return conn, errors.Join(err)
 }
 
 func supervise(machine *vz.VirtualMachine, session rpc.Session, stop <-chan bool) error {
