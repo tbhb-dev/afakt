@@ -25,6 +25,8 @@ import (
 
 const workloadLabel = "afakt.workload"
 
+var errBooting = errors.New("still booting: wait for it to start, then run the command again")
+
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
@@ -165,11 +167,11 @@ func checkCommand(command []string) error {
 	return nil
 }
 
-// enter finds a workload that can still take a command.
+// enter finds a live workload whose main process hasn't ended.
 //
 //nolint:ireturn // The provider returns the Guest port.
 func enter(ctx context.Context, workloadID string) (port.Guest, error) {
-	guest, err := find(ctx, workloadID)
+	guest, err := live(ctx, workloadID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,29 +195,64 @@ func enter(ctx context.Context, workloadID string) (port.Guest, error) {
 }
 
 //nolint:ireturn // The provider returns the Guest port.
-func find(ctx context.Context, workloadID string) (port.Guest, error) {
+func find(_ context.Context, workloadID string) (port.Guest, error) {
+	local, lost, err := lookup(workloadID)
+	if err != nil {
+		return nil, err
+	}
+
+	if lost {
+		return nil, fmt.Errorf("workload %q is lost: its supervisor is gone: run "+
+			"'afakt workload delete --local %s' to delete it and its data: %w",
+			workloadID, workloadID, workload.ErrStopped)
+	}
+
+	guest, err := local.Adopt(workloadID)
+	if err != nil {
+		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
+	}
+
+	return guest, nil
+}
+
+// live finds a workload that can take a command.
+//
+//nolint:ireturn // The provider returns the Guest port.
+func live(ctx context.Context, workloadID string) (port.Guest, error) {
+	guest, err := find(ctx, workloadID)
+	if err != nil {
+		return nil, err
+	}
+
 	local, err := provider()
 	if err != nil {
 		return nil, err
 	}
 
-	specs, err := local.RunningUnmanaged()
+	if local.Booting(workloadID) {
+		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	return guest, nil
+}
+
+// lookup says whether the workload with this ID is lost.
+func lookup(workloadID string) (vmprovider.Provider, bool, error) {
+	local, err := provider()
 	if err != nil {
-		return nil, errors.Join(err)
+		return local, false, err
 	}
 
-	for _, spec := range specs {
-		if matches(spec, workloadID) {
-			guest, err := local.Launch(ctx, spec)
-			if err != nil {
-				return nil, fmt.Errorf("workload %q: %w", workloadID, err)
-			}
-
-			return guest, nil
-		}
+	lost, err := local.Lost(workloadID)
+	if errors.Is(err, os.ErrNotExist) {
+		return local, false, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
 	}
 
-	return nil, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+	if err != nil {
+		return local, false, fmt.Errorf("workload %q: %w", workloadID, err)
+	}
+
+	return local, lost, nil
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
@@ -238,16 +275,33 @@ func (Workloads) Exec(
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }
 
-// Delete stops a live local workload and releases its state.
+// Delete stops a running local workload, or discards a lost one. Either way,
+// its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
+	local, lost, err := lookup(workloadID)
+	if err != nil {
+		return err
+	}
+
+	if lost {
+		err = local.DiscardLost(workloadID)
+		if err != nil {
+			return fmt.Errorf("delete lost workload %q: %w", workloadID, err)
+		}
+
+		return nil
+	}
+
 	guest, err := find(ctx, workloadID)
 	if err != nil {
 		return err
 	}
 
-	return errors.Join(guest.Kill(ctx))
-}
+	err = guest.Kill(ctx)
+	if err != nil {
+		return fmt.Errorf("delete workload %q: its supervisor holds its lock and didn't stop, "+
+			"so its folder is kept: wait a moment and run the command again: %w", workloadID, err)
+	}
 
-func matches(spec workload.WorkloadSpec, workloadID string) bool {
-	return spec.Owner.Generation == 0 && spec.Labels[workloadLabel] == workloadID
+	return nil
 }

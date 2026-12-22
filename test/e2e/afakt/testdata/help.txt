@@ -27,6 +27,10 @@ stdout '^  delete +Delete '
 stdout '^  shell +Open '
 ! stderr .
 
+afakt workload delete --help
+stdout 'This deletes the data'
+! stderr .
+
 afakt workload shell --help
 stdout 'Window resizing is not supported'
 ! stderr .

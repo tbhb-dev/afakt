@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+//go:build darwin || linux
+
+package vmimage_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+)
+
+const content = "the content of a layer"
+
+func blob() vmimage.Blob {
+	var want vmimage.Blob
+
+	want.Digest = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(content)))
+	want.Size = int64(len(content))
+
+	return want
+}
+
+// serve sends data from any offset and counts the calls.
+func serve(data string, calls *atomic.Int32) vmimage.Source {
+	return func(_ context.Context, offset int64) (io.ReadCloser, int64, error) {
+		calls.Add(1)
+		time.Sleep(lockHold)
+
+		return io.NopCloser(strings.NewReader(data[offset:])), offset, nil
+	}
+}
+
+const lockHold = 200 * time.Millisecond
+
+func place(ctx context.Context, t *testing.T, cache vmimage.Cache, source vmimage.Source) error {
+	t.Helper()
+
+	dest := filepath.Join(t.TempDir(), "blob")
+
+	err := cache.Place(ctx, blob(), dest, source)
+	if err != nil {
+		return fmt.Errorf("place: %w", err)
+	}
+
+	got, err := os.ReadFile(dest) //nolint:gosec // Inside the test directory.
+	if err != nil || string(got) != content {
+		t.Fatalf("placed %q: %v", got, err)
+	}
+
+	return nil
+}
+
+func write(t *testing.T, cache vmimage.Cache, folder, data string) string {
+	t.Helper()
+
+	path := filepath.Join(cache.Dir, folder, strings.TrimPrefix(blob().Digest, "sha256:"))
+
+	err := os.MkdirAll(filepath.Dir(path), 0o700)
+	if err == nil {
+		err = os.WriteFile(path, []byte(data), 0o600)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return path
+}
+
+// Callers at once fetch a blob once, and later callers not at all.
+func TestOneFetch(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	results := make(chan error)
+
+	for range 2 {
+		go func() { results <- place(t.Context(), t, cache, serve(content, &calls)) }()
+	}
+
+	err := errors.Join(<-results, <-results, place(t.Context(), t, cache, serve(content, &calls)))
+	if err != nil || calls.Load() != 1 {
+		t.Fatalf("%d fetches: %v", calls.Load(), err)
+	}
+}
+
+// Damaged content in the cache is fetched again.
+func TestDamaged(t *testing.T) {
+	t.Parallel()
+
+	for folder, data := range map[string]string{
+		"blobs":   "damaged",
+		"partial": "damaged bytes",
+	} {
+		var calls atomic.Int32
+
+		cache := vmimage.Cache{Dir: t.TempDir()}
+		write(t, cache, folder, data)
+
+		err := place(t.Context(), t, cache, serve(content, &calls))
+		if err != nil {
+			t.Fatalf("%s: %v", folder, err)
+		}
+	}
+}
+
+func TestWrongContent(t *testing.T) {
+	t.Parallel()
+
+	for _, data := range []string{strings.ToUpper(content), content + "more"} {
+		var calls atomic.Int32
+
+		cache := vmimage.Cache{Dir: t.TempDir()}
+
+		err := place(t.Context(), t, cache, serve(data, &calls))
+		if !errors.Is(err, vmimage.ErrMismatch) {
+			t.Fatalf("accepted %q: %v", data, err)
+		}
+
+		kept, err := filepath.Glob(filepath.Join(cache.Dir, "*", "*"))
+		if err != nil || len(kept) != 0 {
+			t.Fatalf("kept %v: %v", kept, err)
+		}
+	}
+}
+
+// A link or a pipe in place of an entry is replaced by a fetch.
+func TestNotAFile(t *testing.T) {
+	t.Parallel()
+
+	outside := write(t, vmimage.Cache{Dir: t.TempDir()}, "outside", content)
+
+	for kind, replace := range map[string]func(string) error{
+		"link": func(entry string) error { return os.Symlink(outside, entry) },
+		"pipe": func(entry string) error { return syscall.Mkfifo(entry, 0o600) },
+	} {
+		var calls atomic.Int32
+
+		cache := vmimage.Cache{Dir: t.TempDir()}
+		entry := write(t, cache, "blobs", "")
+
+		err := errors.Join(os.Remove(entry), replace(entry))
+		if err == nil {
+			err = place(t.Context(), t, cache, serve(content, &calls))
+		}
+
+		if err != nil || calls.Load() != 1 {
+			t.Fatalf("%s: %d fetches: %v", kind, calls.Load(), err)
+		}
+	}
+}
+
+// A transfer that stops halfway resumes where it stopped.
+func TestResume(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	half := len(content) / 2
+
+	err := place(t.Context(), t, cache, serve(content[:half], &calls))
+	if !errors.Is(err, vmimage.ErrShort) {
+		t.Fatalf("half: %v", err)
+	}
+
+	var asked int64
+
+	err = place(
+		t.Context(),
+		t,
+		cache,
+		func(ctx context.Context, offset int64) (io.ReadCloser, int64, error) {
+			asked = offset
+
+			return serve(content, &calls)(ctx, offset)
+		},
+	)
+	if err != nil || asked != int64(half) {
+		t.Fatalf("resumed at %d: %v", asked, err)
+	}
+}
+
+// A caller that waits for another one stops with its context.
+func TestWaitEnds(t *testing.T) {
+	t.Parallel()
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	started, release := make(chan struct{}), make(chan struct{})
+	first := make(chan error)
+
+	go func() {
+		first <- place(t.Context(), t, cache, func(context.Context, int64) (io.ReadCloser, int64, error) {
+			close(started)
+			<-release
+
+			return io.NopCloser(strings.NewReader(content)), 0, nil
+		})
+	}()
+
+	<-started
+
+	ctx, cancel := context.WithTimeout(t.Context(), lockHold)
+	defer cancel()
+
+	var calls atomic.Int32
+
+	err := place(ctx, t, cache, serve(content, &calls))
+
+	close(release)
+
+	if !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 0 || <-first != nil {
+		t.Fatalf("waiting caller: %v", err)
+	}
+}
+
+func holdsContent(t *testing.T, paths ...string) {
+	t.Helper()
+
+	for _, path := range paths {
+		got, err := os.ReadFile(path) //nolint:gosec // Inside the test directories.
+		if err != nil || string(got) != content {
+			t.Fatalf("%s holds %q: %v", path, got, err)
+		}
+	}
+}
+
+// A write to one caller's file changes neither the entry nor another one's.
+func TestOwnFile(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	folder := t.TempDir()
+	first, second := filepath.Join(folder, "first"), filepath.Join(folder, "second")
+	entry := filepath.Join(cache.Dir, "blobs", strings.TrimPrefix(blob().Digest, "sha256:"))
+
+	err := errors.Join(
+		cache.Place(t.Context(), blob(), first, serve(content, &calls)),
+		cache.Place(t.Context(), blob(), second, serve(content, &calls)),
+	)
+	if err == nil {
+		err = os.WriteFile(first, []byte("written by a workload"), 0o600)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	holdsContent(t, entry, second)
+
+	info, err := os.Stat(entry)
+	if err != nil || info.Mode().Perm() != 0o400 {
+		t.Fatalf("entry mode: %v %v", info, err)
+	}
+
+	left, err := os.ReadDir(folder)
+	if err != nil || len(left) != 2 || calls.Load() != 1 {
+		t.Fatalf("%d fetches, left %v: %v", calls.Load(), left, err)
+	}
+}
+
+// The caller's old file stays when there's no new one.
+func TestKeepsOld(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	dest := write(t, vmimage.Cache{Dir: t.TempDir()}, "caller", "old")
+	cache := vmimage.Cache{Dir: t.TempDir()}
+
+	err := cache.Place(t.Context(), blob(), dest, serve(strings.ToUpper(content), &calls))
+
+	got, readErr := os.ReadFile(dest) //nolint:gosec // Inside the test directory.
+	if !errors.Is(err, vmimage.ErrMismatch) || readErr != nil || string(got) != "old" {
+		t.Fatalf("holds %q: %v, %v", got, err, readErr)
+	}
+}
+
+// An ended context stops the check of an entry, without a fetch.
+func TestCanceled(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	write(t, cache, "blobs", content)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	err := place(ctx, t, cache, serve(content, &calls))
+	if !errors.Is(err, context.Canceled) || calls.Load() != 0 {
+		t.Fatalf("%d fetches: %v", calls.Load(), err)
+	}
+}
+
+// A context that ends during a transfer stops it, even when the source goes on.
+func TestCanceledTransfer(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	source := func(context.Context, int64) (io.ReadCloser, int64, error) {
+		cancel()
+
+		return io.NopCloser(strings.NewReader(content)), 0, nil
+	}
+
+	err := place(ctx, t, vmimage.Cache{Dir: t.TempDir()}, source)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+// A waiting caller takes over when the one that fetches is canceled.
+func TestTakeOver(t *testing.T) {
+	t.Parallel()
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	half := len(content) / 2
+	started := make(chan struct{})
+	first, second := make(chan error), make(chan error)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	go func() {
+		first <- place(ctx, t, cache, func(ctx context.Context, _ int64) (io.ReadCloser, int64, error) {
+			reader, writer := io.Pipe()
+
+			go func() {
+				_, _ = io.WriteString(writer, content[:half])
+
+				close(started)
+				<-ctx.Done()
+				writer.CloseWithError(ctx.Err())
+			}()
+
+			return reader, 0, nil
+		})
+	}()
+
+	<-started
+
+	var asked atomic.Int64
+
+	go func() {
+		var calls atomic.Int32
+
+		second <- place(t.Context(), t, cache,
+			func(ctx context.Context, offset int64) (io.ReadCloser, int64, error) {
+				asked.Store(offset)
+
+				return serve(content, &calls)(ctx, offset)
+			})
+	}()
+
+	// Let the second caller reach the lock.
+	time.Sleep(lockHold)
+	cancel()
+
+	firstErr, secondErr := <-first, <-second
+	if !errors.Is(firstErr, context.Canceled) || secondErr != nil || asked.Load() != int64(half) {
+		t.Fatalf("first %v, second %v at %d", firstErr, secondErr, asked.Load())
+	}
+}
+
+// A link or a pipe in place of the partial file is refused and left alone.
+func TestPartialNotAFile(t *testing.T) {
+	t.Parallel()
+
+	outside := write(t, vmimage.Cache{Dir: t.TempDir()}, "outside", "outside")
+
+	for kind, replace := range map[string]func(string) error{
+		"link": func(partial string) error { return os.Symlink(outside, partial) },
+		"pipe": func(partial string) error { return syscall.Mkfifo(partial, 0o600) },
+	} {
+		var calls atomic.Int32
+
+		cache := vmimage.Cache{Dir: t.TempDir()}
+		partial := write(t, cache, "partial", "")
+
+		err := errors.Join(os.Remove(partial), replace(partial))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = place(t.Context(), t, cache, serve(content, &calls))
+
+		got, readErr := os.ReadFile(outside) //nolint:gosec // Inside the test directory.
+		if err == nil || calls.Load() != 0 || readErr != nil || string(got) != "outside" {
+			t.Fatalf("%s: %d fetches, outside %q: %v", kind, calls.Load(), got, err)
+		}
+	}
+}
+
+func TestNoFolder(t *testing.T) {
+	t.Parallel()
+
+	var (
+		cache vmimage.Cache
+		calls atomic.Int32
+	)
+
+	err := place(t.Context(), t, cache, serve(content, &calls))
+	if err == nil || calls.Load() != 0 {
+		t.Fatalf("%d fetches: %v", calls.Load(), err)
+	}
+}
+
+// A digest never becomes a path before it's checked.
+func TestInvalidDigest(t *testing.T) {
+	t.Parallel()
+
+	var bad vmimage.Blob
+
+	bad.Digest = "sha256:../../escape"
+
+	err := vmimage.Cache{Dir: t.TempDir()}.Place(t.Context(), bad, "unused", nil)
+	if err == nil {
+		t.Fatal("accepted")
+	}
+}

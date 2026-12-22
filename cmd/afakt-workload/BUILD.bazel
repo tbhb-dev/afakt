@@ -6,6 +6,11 @@ load("@rules_go//go:def.bzl", "go_binary", "go_library")
 
 repo_files()
 
+exports_files(
+    ["sign.sh"],
+    visibility = ["//test/e2e/bundle:__pkg__"],
+)
+
 go_library(
     name = "afakt-workload_lib",
     srcs = ["main.go"],
