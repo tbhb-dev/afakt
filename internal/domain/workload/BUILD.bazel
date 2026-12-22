@@ -9,7 +9,6 @@ repo_files()
 go_library(
     name = "workload",
     srcs = [
-        "exec.go",
         "id.go",
         "lease.go",
         "state.go",

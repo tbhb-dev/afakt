@@ -37,7 +37,7 @@ func (s Store) InsertWorkload(ctx context.Context, record workload.Resource) err
 		(id, project_id, type, state, workspace_id, lease_generation, spec_document, status_document)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,'{}')`
 
-	_, err = s.connection().ExecContext(ctx, query,
+	_, err = s.db.ExecContext(ctx, query,
 		key, project, record.Type, resource.State, workspace, resource.Generation, string(spec),
 	)
 
@@ -62,7 +62,7 @@ func (s Store) ReadWorkload(ctx context.Context, identifier string) (workload.Re
 
 	resource := &record.Workload
 
-	err = s.connection().QueryRowContext(ctx, query, key).Scan(
+	err = s.db.QueryRowContext(ctx, query, key).Scan(
 		&storedID, &project, &record.Type, &resource.State, &workspace, &resource.Generation, &spec, &record.Revision,
 	)
 	if err != nil {
@@ -107,7 +107,10 @@ func (s Store) UpdateWorkloadState(
 		return err
 	}
 
-	now := s.now()
+	now := "strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')"
+	if s.postgres {
+		now = "now()"
+	}
 
 	query := `UPDATE workloads SET state=$1, lease_generation=$2, revision=revision+1,
 		updated_at=` + now + `, released_at=CASE WHEN $1='released' THEN ` + now + ` ELSE released_at END
@@ -116,7 +119,7 @@ func (s Store) UpdateWorkloadState(
 
 	var revision int64
 
-	err = s.connection().QueryRowContext(ctx, query, next, generation, key, owner.Generation, from).
+	err = s.db.QueryRowContext(ctx, query, next, generation, key, owner.Generation, from).
 		Scan(&revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return workload.ErrStaleGeneration

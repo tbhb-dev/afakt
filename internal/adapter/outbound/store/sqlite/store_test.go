@@ -23,9 +23,6 @@ func TestStore(t *testing.T) {
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
 	storetest.Workloads(t, store, openStore(t, path), database, false)
-	storetest.Outbox(t, store, openStore(t, path))
-	storetest.Execs(t, store, openStore(t, path))
-	storetest.Idempotency(t, store, openStore(t, path))
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {
