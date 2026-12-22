@@ -29,20 +29,18 @@ go_library(
         "//internal/adapter/outbound/temporalserver",
         "//internal/config",
         "//internal/domain/port",
+        "//internal/domain/workload",
         "//internal/workflow",
         "//internal/workflow/activities",
+        "//vendor/go.temporal.io/api/enums/v1:enums",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
     ] + select({
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/domain/execution",
-            "//internal/domain/workload",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/domain/execution",
-            "//internal/domain/workload",
         ],
         "//conditions:default": [],
     }),
@@ -52,10 +50,8 @@ go_library(
 go_test(
     name = "server_test",
     srcs = [
-        "agents_internal_test.go",
         "listeners_internal_test.go",
-        "ownership_internal_test.go",
-        "workload_darwin_internal_test.go",
+        "workload_internal_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":server"],
@@ -66,19 +62,11 @@ go_test(
         "//internal/adapter/outbound/store/sqlite",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/config",
-        "//internal/domain/execution",
-        "//internal/domain/llm",
+        "//internal/domain/port",
         "//internal/domain/workload",
         "//internal/workflow",
         "//internal/workflow/activities",
+        "//vendor/go.temporal.io/api/serviceerror",
         "//vendor/go.temporal.io/sdk/worker",
-    ] + select({
-        "@rules_go//go/platform:darwin": [
-            "//internal/adapter/outbound/vmprovider",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//internal/adapter/outbound/vmprovider",
-        ],
-        "//conditions:default": [],
-    }),
+    ],
 )

@@ -8,21 +8,18 @@ fails the check, so delete it with the code it names or when a binary starts
 to call the function.
 """
 
-_LAUNCH = "tbhb-dev/afakt#549 deletes the agent launch path. No route calls the API's client."
+_CREATE = "tbhb-dev/afakt#518 added the create workflow, and no API route calls its client yet. No open issue adds the route. tbhb-dev/afakt#511, the specification a create takes, is the closest one and removes this."
 _SPEC = "tbhb-dev/afakt#511 defined workload specifications. No API or command takes one yet."
 _LIFECYCLE = "tbhb-dev/afakt#456 defined the workload lifecycle and IDs. Nothing creates a record yet."
 _MESSAGES = "tbhb-dev/afakt#472 defined the guest's container messages. No side sends one yet."
 _SPLIT = "The vmprovider split owns this package."
 _CGO = "Only the macOS supervisor's cgo files call it, and the check builds macOS without cgo."
 _GUEST = "Only PID 1 calls it, and the guest binary is checked as a Linux build alone."
-_MACOS = "tbhb-dev/afakt#526 added it for the macOS server, the one host that runs workloads."
+_MACOS = "Only the macOS local commands call it, since local workloads run on macOS alone."
+_LEASE = "tbhb-dev/afakt#595 deleted the agent launch path, whose activities were the lease's one caller. internal/app/workload still uses it, but no binary links that package. tbhb-dev/afakt#550 tracks unused code."
 
 _EVERYWHERE = {
-    _LAUNCH: [
-        "internal/bootstrap/server/agents.go AgentClient.Dispatch",
-        "internal/bootstrap/server/agents.go AgentClient.Kill",
-        "internal/bootstrap/server/agents.go AgentClient.Release",
-    ],
+    _CREATE: ["internal/bootstrap/server/agents.go AgentClient.Create"],
     _SPEC: [
         "internal/domain/workload/spec_decode.go DecodeSpecDocument",
         "internal/domain/workload/spec_decode.go checkListLimits",
@@ -48,12 +45,22 @@ _EVERYWHERE = {
         "internal/domain/workload/spec_resolve.go validSpecPath",
     ],
     _LIFECYCLE: [
+        "internal/domain/typeid/id.go New",
         "internal/domain/workload/id.go NewID",
         "internal/domain/workload/id.go NewWorkspaceID",
         "internal/domain/workload/id.go ParseID",
         "internal/domain/workload/id.go ParseWorkspaceID",
         "internal/domain/workload/state.go States",
         "internal/domain/workload/workload.go NewWorkload",
+    ],
+    _LEASE: [
+        "internal/domain/workload/lease.go " + name
+        for name in [
+            "InvalidTransitionError.Error",
+            "Lease.Transition",
+            "Lease.ends",
+            "LeaseState.active",
+        ]
     ],
 }
 
@@ -93,8 +100,8 @@ _LINUX = {
 
 _DARWIN = {
     _CGO: [
-        "internal/adapter/outbound/vmprovider/control_darwin.go acceptControl",
-        "internal/adapter/outbound/vmprovider/control_darwin.go authenticate",
+        "internal/adapter/control/control.go Accept",
+        "internal/adapter/control/control.go Authenticate",
         "internal/adapter/outbound/vmprovider/disks_darwin.go boot.firstBoot",
         "internal/adapter/outbound/vmprovider/guest_darwin.go boot.ownWorkspace",
         "internal/adapter/outbound/vmprovider/images.go boot.stageImages",
@@ -111,7 +118,20 @@ _DARWIN = {
     ],
 }
 
-_NOT_DARWIN = {_MACOS: ["internal/workflow/activities/ownership.go MarkLost"]}
+_NOT_DARWIN = {
+    _MACOS: [
+        "internal/bootstrap/localworkload/exec.go " + name
+        for name in [
+            "await",
+            "execute",
+            "feed",
+            "inputReader.Read",
+            "interrupt",
+            "interruption.Error",
+            "interruption.Is",
+        ]
+    ],
+}
 
 def _merge(*groups):
     merged = {}

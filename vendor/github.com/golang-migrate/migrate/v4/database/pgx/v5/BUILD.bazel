@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pgx",
+    srcs = ["pgx.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/golang-migrate/migrate/v4/database/pgx/v5",
+    importpath = "github.com/golang-migrate/migrate/v4/database/pgx/v5",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/golang-migrate/migrate/v4:migrate",
+        "//vendor/github.com/golang-migrate/migrate/v4/database",
+        "//vendor/github.com/golang-migrate/migrate/v4/database/multistmt",
+        "//vendor/github.com/jackc/pgerrcode",
+        "//vendor/github.com/jackc/pgx/v5/pgconn",
+        "//vendor/github.com/jackc/pgx/v5/stdlib",
+    ],
+)

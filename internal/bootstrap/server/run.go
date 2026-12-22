@@ -17,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 // Run starts the server with its resolved configuration.
@@ -45,12 +44,7 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 }
 
 func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
-	agents := &activities.Agents{
-		Workloads: &activities.Workloads{Store: sql, VMProvider: nil, Leases: nil},
-		Commands:  nil,
-	}
-
-	err := configureWorkloads(ctx, agents)
+	provider, err := configureWorkloads(ctx)
 	if err != nil {
 		return err
 	}
@@ -61,7 +55,7 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql pos
 	}
 	defer srv.stop()
 
-	stopAgents, err := registerAgents(srv.conn, agents)
+	stopAgents, err := registerAgents(srv.conn, sql, provider)
 	if err != nil {
 		return err
 	}

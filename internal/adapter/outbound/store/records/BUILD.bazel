@@ -9,8 +9,8 @@ repo_files()
 go_library(
     name = "records",
     srcs = [
-        "agent.go",
         "id.go",
+        "migrate.go",
         "outbox.go",
         "store.go",
         "workload.go",
@@ -18,10 +18,11 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/records",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/execution",
-        "//internal/domain/llm",
         "//internal/domain/port",
         "//internal/domain/typeid",
         "//internal/domain/workload",
+        "//vendor/github.com/golang-migrate/migrate/v4:migrate",
+        "//vendor/github.com/golang-migrate/migrate/v4/database",
+        "//vendor/github.com/golang-migrate/migrate/v4/source/iofs",
     ],
 )

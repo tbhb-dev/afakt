@@ -15,7 +15,7 @@ The updater verifies the release workflow signature and checks the embedded vers
 
 ## Prepare macOS VM launches
 
-Put the ORAS CLI and `jq` on the `PATH` of the worker and give it read access to the image packages in GHCR. For `afakt workload --local`, the `afakt` command needs the same. It fetches and verifies the images before it starts the workload supervisor, which starts no program for them. Without `AFAKT_VM_ASSETS`, `afakt workload --local` keeps its images, disks and state in `$XDG_STATE_HOME/afakt/workloads`, or `~/.local/state/afakt/workloads`, and makes the disks on first use. The embedded worker uses `AFAKT_VM_ASSETS` for private state and writable disk templates. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
+Put the ORAS CLI and `jq` on the `PATH` of the worker and give it read access to the image packages in GHCR. For `afakt workload --local`, the `afakt` command needs the same. It fetches and verifies the images before it starts the workload supervisor, which starts no program for them. Without `AFAKT_VM_ASSETS`, `afakt workload --local` keeps its images, disks and state in `$XDG_STATE_HOME/afakt/workloads`, or `~/.local/state/afakt/workloads`, and makes the disks on first use. With `AFAKT_VM_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
 
 Each new managed VM pulls `ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest` on Apple silicon. An empty workspace image selects Alpine. Use `alpine` or `ubuntu` to select the latest published base for that distribution. The worker resolves the platform digest before boot. Running guests keep their own files. Custom digest references use the local `oci/` layout.
 

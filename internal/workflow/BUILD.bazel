@@ -9,13 +9,13 @@ repo_files()
 go_library(
     name = "workflow",
     srcs = [
-        "agent.go",
         "doc.go",
+        "workload.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/workflow",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/execution",
+        "//internal/domain/workload",
         "//vendor/go.temporal.io/sdk/temporal",
         "//vendor/go.temporal.io/sdk/workflow",
     ],

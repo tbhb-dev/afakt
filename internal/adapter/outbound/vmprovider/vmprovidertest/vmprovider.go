@@ -17,9 +17,11 @@ import (
 
 const eventBuffer = 2
 
-// VMProvider simulates a single guest. Tests inject port observations through Events.
+// VMProvider simulates a guest per workload. Tests inject port observations through Events.
 type VMProvider struct {
 	Events chan workload.PortEvent
+	mu     sync.Mutex        //exhaustruct:optional
+	guests map[string]*guest //exhaustruct:optional
 	start  func(context.Context, workload.Command, io.Writer, io.Writer) (*process, error)
 }
 
@@ -81,21 +83,51 @@ type guest struct {
 	workers sync.WaitGroup
 }
 
-// Launch creates a guest whose lifetime is independent of the launch call.
+// Launch creates a guest whose lifetime is independent of the launch call. As the
+// macOS provider does, it adopts the live guest of a labelled workload.
 //
 //nolint:ireturn // VMProvider returns the guest port.
-func (d *VMProvider) Launch(ctx context.Context, _ workload.WorkloadSpec) (port.Guest, error) {
+func (d *VMProvider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
 	err := ctx.Err()
 	if err != nil {
 		return nil, fmt.Errorf("launch: %w", err)
 	}
 
-	return &guest{
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	workloadID := spec.Labels["afakt.workload"]
+	if old := d.guests[workloadID]; old != nil && old.Health(ctx) == nil {
+		return old, nil
+	}
+
+	created := &guest{
 		VMProvider: d,
 		done:       make(chan struct{}),
 		mu:         sync.Mutex{},
 		workers:    sync.WaitGroup{},
-	}, nil
+	}
+	if workloadID != "" {
+		if d.guests == nil {
+			d.guests = map[string]*guest{}
+		}
+
+		d.guests[workloadID] = created
+	}
+
+	return created, nil
+}
+
+// Discard kills the guest of a labelled workload, if it has one.
+func (d *VMProvider) Discard(ctx context.Context, spec workload.WorkloadSpec) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if old := d.guests[spec.Labels["afakt.workload"]]; old != nil {
+		return old.Kill(ctx)
+	}
+
+	return nil
 }
 
 func (g *guest) Health(ctx context.Context) error {

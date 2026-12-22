@@ -9,17 +9,12 @@ repo_files()
 go_library(
     name = "port",
     srcs = [
-        "agentstore.go",
         "doc.go",
         "outbox.go",
-        "store.go",
         "vmprovider.go",
+        "workloadstore.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
-    deps = [
-        "//internal/domain/execution",
-        "//internal/domain/llm",
-        "//internal/domain/workload",
-    ],
+    deps = ["//internal/domain/workload"],
 )

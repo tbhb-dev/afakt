@@ -445,7 +445,10 @@ if sign_image latest; then exit 1; fi
 
 # The publish job pushes only the bytes the build job digested.
 mkdir -p layout/blobs/sha256
-echo index >blob
+echo config >blob
+config=$(sha256sum blob | cut -d' ' -f1)
+cp blob "layout/blobs/sha256/$config"
+printf '{"config":{"digest":"sha256:%s"}}' "$config" >blob
 built=$(sha256sum blob | cut -d' ' -f1)
 cp blob "layout/blobs/sha256/$built"
 push_built() {
@@ -454,7 +457,10 @@ push_built() {
 }
 case_name="push the image the build digested"
 push_built "sha256:$built"
-grep -qx "oras cp --from-oci-layout $dir/layout@sha256:$built $repo:v1" calls
+diff -u - calls <<EXPECTED
+oras blob push $repo@sha256:$config $dir/layout/blobs/sha256/$config
+oras manifest push $repo:v1 $dir/layout/blobs/sha256/$built
+EXPECTED
 for digest in "" "$index"; do
   case_name="refuse an artifact without the build's digest ('$digest')"
   if push_built "$digest"; then exit 1; fi

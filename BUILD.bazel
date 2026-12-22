@@ -85,6 +85,7 @@ GO_TARGETS = [
     "//cmd/afakt-guest-init",
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
+    "//internal/adapter/control:control_test",
     "//internal/adapter/inbound/httpapi",
     "//internal/adapter/inbound/webhook",
     "//internal/adapter/inbound/webhook:webhook_test",
@@ -97,7 +98,6 @@ GO_TARGETS = [
     "//internal/adapter/outbound/vmprovider:vmprovider_test",
     "//internal/adapter/outbound/vmprovider/testdata/guestprobe:guestprobe_lib",
     "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
-    "//internal/app",
     "//internal/app/workload",
     "//internal/bootstrap/localworkload:localworkload_test",
     "//internal/bootstrap/server:server_test",
@@ -109,6 +109,8 @@ GO_TARGETS = [
     "//internal/cmd/af/root:root_test",
     "//internal/cmd/af/version",
     "//internal/cmd/afakt/afakt:afakt_test",
+    "//internal/cmd/afakt/config/check:check_test",
+    "//internal/cmd/afakt/config/show:show_test",
     "//internal/cmd/afakt/factory",
     "//internal/cmd/afakt/root:root_test",
     "//internal/cmd/afakt/server",
@@ -117,8 +119,6 @@ GO_TARGETS = [
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
-    "//internal/domain/execution:execution_test",
-    "//internal/domain/llm",
     "//internal/domain/port",
     "//internal/domain/typeid",
     "//internal/domain/workload:workload_test",
@@ -142,25 +142,8 @@ go_fix_test(
     timeout = "eternal",
     srcs = GO_TARGETS,
     data = [
-        "//internal/adapter/outbound/store/postgres:migrations/0003_workspaces.up.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/0004_workloads.up.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/0005_projects.up.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/0006_workers.up.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/0007_workload_execs.up.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/0008_outbox_messages.up.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/0009_idempotency_keys.up.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/0010_project_foreign_keys.up.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/001_events.sql",
-        "//internal/adapter/outbound/store/postgres:migrations/002_agent.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/0003_workspaces.up.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/0004_workloads.up.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/0005_projects.up.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/0006_workers.up.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/0007_workload_execs.up.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/0008_outbox_messages.up.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/0009_idempotency_keys.up.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/001_events.sql",
-        "//internal/adapter/outbound/store/sqlite:migrations/002_agent.sql",
+        "//internal/adapter/outbound/store/postgres:embed_files",
+        "//internal/adapter/outbound/store/sqlite:embed_files",
         "//internal/adapter/outbound/vmprovider:images.sh",
         "//test/e2e/af:testdata/usage.txt",
         "//test/e2e/af:testdata/version.txt",
@@ -232,6 +215,30 @@ pytest_test(
     ),
     args = ["test_workflow_bases.py"],
     coverage = ["test_workflow_bases"],
+)
+
+genrule(
+    name = "oras",
+    testonly = True,
+    srcs = select({
+        "@platforms//cpu:arm64": ["@oras_linux_arm64//:oras"],
+        "//conditions:default": ["@oras_linux_amd64//:oras"],
+    }),
+    outs = ["third_party_tools/oras"],
+    cmd = "cp $< $@",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "push_built_test",
+    srcs = [
+        ".github/release/push-built.sh",
+        "test_push_built.py",
+        ":oras",
+    ],
+    args = ["test_push_built.py"],
+    coverage = ["test_push_built"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 actionlint_test(
