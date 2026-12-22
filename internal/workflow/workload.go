@@ -13,6 +13,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+// AgentQueue serves the embedded worker.
+const AgentQueue = "agents"
+
 // WorkloadCreate provisions an independent workload on the embedded worker. A
 // failed or cancelled boot ends Lost. If the guest's destruction can't be
 // confirmed, the row stays Releasing and this workflow retries until it is. A
