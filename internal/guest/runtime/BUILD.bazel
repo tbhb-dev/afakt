@@ -25,6 +25,7 @@ go_test(
     name = "runtime_test",
     srcs = ["stop_test.go"],
     embed = [":runtime"],
+    visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:aix": [
             "//internal/guest/rpc",

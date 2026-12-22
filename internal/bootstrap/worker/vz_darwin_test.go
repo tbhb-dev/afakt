@@ -768,8 +768,10 @@ func (p *progress) read() (int, int) {
 }
 
 // TestShutdownWhileWriting shuts down a guest in the middle of writing a lot of
-// data. Each save must be confirmed, and a file the workload never synced must
-// be on the disk afterward. AFAKT_SAVE_RUNS sets the number of runs.
+// data, while a command appends to a file without a pause. Each save must be
+// confirmed, and the file the workload never synced must be on the disk
+// afterward without a zero byte. Every second run ignores TERM.
+// AFAKT_SAVE_RUNS sets the number of runs.
 //
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
 func TestShutdownWhileWriting(t *testing.T) {
@@ -779,16 +781,22 @@ func TestShutdownWhileWriting(t *testing.T) {
 	check(t, err)
 
 	for run := 1; run <= runs; run++ {
-		saveWhileWriting(t, provider, spec, fmt.Sprintf("run %d/%d", run, runs))
+		trap := ""
+		if run%2 == 0 {
+			trap = `trap "" TERM; `
+		}
+
+		saveWhileWriting(t, provider, spec, fmt.Sprintf("run %d/%d %s", run, runs, trap), trap)
 	}
 }
 
 func saveWhileWriting(
-	t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec, name string,
+	t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec, name, trap string,
 ) {
 	t.Helper()
 
-	const script = `(n=0; while :; do n=$((n+1)); echo $n >>/workspace/saved; echo $n; sleep 0.1; done) &
+	const script = `(n=0; while :; do n=$((n+1)); echo $n >>/workspace/saved; done) &
+(while :; do tail -n 1 /workspace/saved; sleep 0.1; done) &
 i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 && echo written; done`
 
 	guest, err := provider.Launch(t.Context(), spec)
@@ -802,7 +810,7 @@ i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 &&
 
 	var written progress
 
-	_, err = guest.Start(t.Context(), shell(script), &written, io.Discard)
+	_, err = guest.Start(t.Context(), shell(trap+script), &written, io.Discard)
 	check(t, err)
 
 	waitForWrites(t, &written)
@@ -872,12 +880,13 @@ func waitForWrites(t *testing.T, written *progress) {
 	}
 }
 
-// lastSaved boots a guest on the kept disk and reads the last number in it.
+// lastSaved boots a guest on the kept disk, fails on a zero byte in the saved
+// file and reads the last number in it.
 func lastSaved(t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec) int {
 	t.Helper()
 
-	// What's written after the sync can be left as zeros, so skip such a line.
-	const wholeLines = "grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1"
+	const read = `tr -dc '\000' </workspace/saved | wc -c
+grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1`
 
 	var space workload.Workspace
 
@@ -895,13 +904,104 @@ func lastSaved(t *testing.T, provider vmprovider.Provider, spec workload.Workloa
 
 	var out bytes.Buffer
 
-	exit, err := guest.Exec(t.Context(), shell(wholeLines), nil, &out, os.Stderr)
+	exit, err := guest.Exec(t.Context(), shell(read), nil, &out, os.Stderr)
 	check(t, err)
 
-	found, err := strconv.Atoi(strings.TrimSpace(out.String()))
+	var zeros, found int
+
+	_, err = fmt.Sscan(out.String(), &zeros, &found)
 	if exit.Code != 0 || err != nil {
 		t.Errorf("read the saved file: exit %d, %q", exit.Code, out.String())
 	}
 
+	if zeros != 0 {
+		t.Errorf("the saved file holds %d zero bytes", zeros)
+	}
+
 	return found
+}
+
+// TestEmptyInput ends each command's input at once and sends no signal, as a
+// host without a workaround does. Every command must end.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestEmptyInput(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	for _, managed := range []bool{false, true} {
+		if managed {
+			spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
+		}
+
+		guest, err := provider.Launch(t.Context(), spec)
+		if err != nil || guest == nil {
+			t.Fatalf("launch: %v", err)
+
+			return
+		}
+
+		defer func() { _ = guest.Kill(context.Background()) }()
+
+		start := time.Now()
+
+		var slowest time.Duration
+
+		for run := range 100 {
+			took, err := catNothing(t.Context(), guest)
+			if err != nil {
+				t.Fatalf("managed %v, run %d: %v", managed, run+1, err)
+			}
+
+			slowest = max(slowest, took)
+		}
+
+		t.Logf("managed %v: 100 ended in %v, slowest %v", managed, time.Since(start), slowest)
+
+		// The main command holds one of the guest's 16 calls.
+		const together = 15
+
+		results := make(chan error, together)
+		for range together {
+			go func() { _, err := catNothing(t.Context(), guest); results <- err }()
+		}
+
+		for range together {
+			check(t, <-results)
+		}
+
+		t.Logf("managed %v: %d started together ended", managed, together)
+		check(t, guest.Shutdown(t.Context()))
+	}
+}
+
+func catNothing(ctx context.Context, guest port.Guest) (time.Duration, error) {
+	start := time.Now()
+
+	proc, err := guest.Start(ctx, shell("exec cat"), io.Discard, io.Discard)
+	if err != nil {
+		return 0, errors.Join(err)
+	}
+
+	err = proc.Stdin().Close()
+	if err != nil {
+		return 0, errors.Join(err)
+	}
+
+	ended := make(chan error, 1)
+
+	go func() {
+		exit, err := proc.Wait()
+		if err == nil && exit.Code != 0 {
+			err = fmt.Errorf("exit status %d: %w", exit.Code, os.ErrInvalid)
+		}
+
+		ended <- err
+	}()
+
+	select {
+	case err = <-ended:
+		return time.Since(start), errors.Join(err)
+	case <-time.After(10 * time.Second):
+		return 0, fmt.Errorf("still running: %w", context.DeadlineExceeded)
+	}
 }

@@ -70,7 +70,7 @@ func members(root string) []int {
 		}
 
 		data, _ := os.ReadFile(path) //nolint:gosec // A file in the cgroup file system.
-		for _, field := range strings.Fields(string(data)) {
+		for field := range strings.FieldsSeq(string(data)) {
 			pid, err := strconv.Atoi(field)
 			if err == nil && pid > 1 {
 				pids = append(pids, pid)

@@ -76,6 +76,7 @@ func TestStopContainersTerminatesThenKills(t *testing.T) {
 		t.Fatal("expected TERM, got", cmd.ProcessState)
 	}
 
+	//nolint:gosec // Inside the test's own folder.
 	killed, err := os.ReadFile(filepath.Join(root, "default", "cgroup.kill"))
 	if err != nil || string(killed) != "1" {
 		t.Fatalf("leftover cgroup wasn't killed: %q, %v", killed, err)
@@ -107,7 +108,11 @@ func TestStopContainersSparesRootCgroup(t *testing.T) {
 
 type closed chan struct{}
 
-func (c closed) Close() error { close(c); return nil }
+func (c closed) Close() error {
+	close(c)
+
+	return nil
+}
 
 // fakeCtr puts a ctr on PATH that finds the process once the returned file
 // exists.
@@ -129,6 +134,7 @@ func fakeCtr(t *testing.T) string {
 	return started
 }
 
+//nolint:paralleltest // Sets PATH.
 func TestCloseInputWaitsForStart(t *testing.T) {
 	started := fakeCtr(t)
 	input := make(closed)
@@ -168,6 +174,8 @@ func TestCloseInputWaitsForStart(t *testing.T) {
 }
 
 // A command that ends before it can be signaled must not leave a waiter.
+//
+//nolint:paralleltest // Sets PATH.
 func TestCloseInputAfterExit(t *testing.T) {
 	fakeCtr(t)
 
