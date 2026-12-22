@@ -472,13 +472,9 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return workload.ErrStopped
 	}
 
-	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
-		_ = os.Remove(filepath.Join(dir, name))
-	}
-
-	err = writeBoot(dir, plan)
+	err = handle.reset(dir, plan)
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
 	//nolint:gosec // Operator-selected sibling executable.
@@ -523,6 +519,23 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	go handle.reap(cmd, dir, lock)
 
 	return nil
+}
+
+// reset replaces a previous boot's files with this boot's records, which name a
+// managed guest's first owner.
+func (handle *guest) reset(dir string, plan boot) error {
+	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+
+	if handle.owner.Generation != 0 {
+		err := writeFence(filepath.Join(dir, fenceRecord), handle.owner)
+		if err != nil {
+			return err
+		}
+	}
+
+	return writeBoot(dir, plan)
 }
 
 func writeBoot(dir string, plan boot) error {

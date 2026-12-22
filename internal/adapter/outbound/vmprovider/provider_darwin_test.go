@@ -34,7 +34,9 @@ func TestOwnerProtocol(t *testing.T) {
 
 	fence := new(authority)
 	fence.owner = workload.Owner{WorkloadID: "workload", Generation: 1}
-	stop := make(chan bool, 1)
+	var stops int
+
+	stop := func(bool, net.Conn) { stops++ }
 
 	handle := new(guest)
 	handle.dir = dir
@@ -78,7 +80,7 @@ func TestOwnerProtocol(t *testing.T) {
 		}
 	}
 
-	if fence.owner != handle.owner || fence.stopping || len(stop) != 0 {
+	if fence.owner != handle.owner || fence.stopping || stops != 0 {
 		t.Fatal("wrong workload changed supervisor authority")
 	}
 }
