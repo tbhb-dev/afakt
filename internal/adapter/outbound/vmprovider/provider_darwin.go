@@ -472,10 +472,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return workload.ErrStopped
 	}
 
-	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
-		_ = os.Remove(filepath.Join(dir, name))
-	}
-
 	err = handle.stageBoot(ctx, dir, plan)
 	if err != nil {
 		return err
@@ -525,10 +521,28 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	return nil
 }
 
-// stageBoot writes the launch record and fetches the images for a new supervisor.
+// reset removes a previous boot's files and names a managed guest's first
+// owner.
+func (handle *guest) reset(dir string) error {
+	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+
+	if handle.owner.Generation == 0 {
+		return nil
+	}
+
+	return writeFence(filepath.Join(dir, fenceRecord), handle.owner)
+}
+
+// stageBoot replaces the last boot's records and fetches the images for a new supervisor.
 func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error {
+	err := handle.reset(dir)
 	// The record precedes the fetch: the owner lock already reads as live.
-	err := writeBoot(dir, plan)
+	if err == nil {
+		err = writeBoot(dir, plan)
+	}
+
 	if err != nil {
 		return errors.Join(err)
 	}
