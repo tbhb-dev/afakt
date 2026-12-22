@@ -229,6 +229,7 @@ pytest_test(
         ".github/actions/affected-targets/action.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/previews-build.yml",
+        ".github/workflows/vz.yml",
         "test_workflow_bases.py",
     ],
     args = ["test_workflow_bases.py"],
