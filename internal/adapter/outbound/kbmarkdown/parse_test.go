@@ -16,7 +16,7 @@ func TestParse(t *testing.T) {
 
 	src := "---\nmeta: {é: 'it''s', next: \"a\\nb\"}\nitems:\n  - file: path.go\nsummary: |\n  line\n---\n" +
 		"import Thing from './thing'\n\n<Thing>\n\n## A *title*\n\n#literal\n-----------\n\n" +
-		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref]\n\n[ref]: dest.md\n\n" +
+		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty]\n\n[ref]: dest.md\n[empty]: <>\n\n" +
 		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
 	for _, ending := range []string{"\n", "\r\n"} {
 		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(src, "\n", ending)))
@@ -27,11 +27,12 @@ func TestParse(t *testing.T) {
 		for k, want := range map[string]string{
 			"meta.é": "'it''s'", "meta.next": "\"a\\nb\"", "items[0].file": "path.go",
 			"meta": "{é: 'it''s', next: \"a\\nb\"}", "summary": "|" + ending + "  line" + ending,
+			"items": "- file: path.go", "items[0]": "file: path.go",
 		} {
 			checkSpan(t, page, page.Fields[k], want)
 		}
 
-		if len(page.Headings) != 2 || len(page.Links) != 5 {
+		if len(page.Headings) != 2 || len(page.Links) != 6 {
 			t.Fatalf("headings=%v links=%v", page.Headings, page.Links)
 		}
 
@@ -43,12 +44,16 @@ func TestParse(t *testing.T) {
 		checkSpan(t, page, page.Headings[1].At, "#literal"+ending+"-----------")
 
 		const destination = "dest.md"
-		for i, want := range []string{"a.md", "pic.png", destination, destination, destination} {
+		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, ""} {
 			if page.Links[i].Target != want {
 				t.Fatal(page.Links)
 			}
 
 			checkSpan(t, page, page.Links[i].At, want)
+		}
+
+		if page.Links[5].At.Start != strings.Index(string(page.Source), "<>")+1 {
+			t.Fatal("empty reference destination is misplaced")
 		}
 	}
 }

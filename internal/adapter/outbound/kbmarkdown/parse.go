@@ -147,8 +147,8 @@ func title(node ast.Node, body []byte) string {
 			)
 		}
 
-		if value.SoftLineBreak() || value.HardLineBreak() {
-			return string(raw) + " "
+		if value.SoftLineBreak() || value.HardLineBreak() || bytes.HasSuffix(raw, []byte("\n")) {
+			return strings.TrimRight(string(raw), "\r\n") + " "
 		}
 
 		return string(raw)
@@ -171,9 +171,9 @@ func title(node ast.Node, body []byte) string {
 // for reference links. Locate that particular occurrence of the destination.
 func addLink(page *kb.Page, body, target []byte, offset, position int) {
 	start := min(max(position, 0), len(body))
-	if len(target) > 0 {
+	if cap(target) > 0 {
 		for index := range body {
-			if &body[index] == &target[0] {
+			if &body[index] == &target[:1][0] {
 				start = index
 
 				break
