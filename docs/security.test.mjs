@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, posix } from "node:path"
 import { parse } from "yaml"
 
-const folder = "development/security"
+const folder = "knowledge/security"
 const prefixes = {
   "Security Control": "C", "Threat": "R", "Host Guarantee": "G", "Trust Zone": "Z",
   "Trust Boundary": "TB", "Threat Actor": "TA", "Security Assumption": "A", "Asset": "AF",
@@ -143,12 +143,12 @@ assert.deepEqual([...files].filter(([path]) => path.startsWith(`${folder}/contro
 // Each broken copy of two related pages and their overviews gives its own message.
 const item = (type, short, id, relations, body) => `---\ntype: ${type}\nx-afakt-id: ${id}\nx-afakt-label: ${short}\n${relations}---\n${body}\n`
 const control = `${folder}/controls/limit.md`
-const threat = `${folder}/threat-model/threats/takeover.md`
-const overview = `${folder}/threat-model/threats/index.md`
+const threat = `${folder}/threats/takeover.md`
+const overview = `${folder}/threats/index.md`
 const good = new Map([
-  [control, item("Security Control", "C1", "a", "x-afakt-relations:\n  mitigates: [../threat-model/threats/takeover.md]\n", "Mitigates [R1](../threat-model/threats/takeover.md).")],
-  [threat, item("Threat", "R1", "b", "", "See [C1](../../controls/limit.md).")],
-  [overview, "---\ntype: Threat Model\n---\n| [R1](takeover.md) | Takeover | [C1](../../controls/limit.md) |\n"],
+  [control, item("Security Control", "C1", "a", "x-afakt-relations:\n  mitigates: [../threats/takeover.md]\n", "Mitigates [R1](../threats/takeover.md).")],
+  [threat, item("Threat", "R1", "b", "", "See [C1](../controls/limit.md).")],
+  [overview, "---\ntype: Threat Model\n---\n| [R1](takeover.md) | Takeover | [C1](../controls/limit.md) |\n"],
 ])
 assert.deepEqual(check(good), [])
 const broken = (path, from, to) => {
@@ -158,13 +158,13 @@ const broken = (path, from, to) => {
 }
 assert.match(broken(threat, "x-afakt-id: b", "x-afakt-id: a"), /has the same x-afakt-id/)
 assert.match(broken(threat, "label: R1", "label: R2"), /R2: number the R pages from 1/)
-assert.match(broken(control, "mitigates: [../threat-model/threats/takeover.md]", "mitigates: [gone.md]"), /gone\.md isn't a security page/)
-assert.match(broken(threat, "[C1](../../controls/limit.md)", "C1"), /takeover\.md: link C1 to its page/)
-assert.match(broken(threat, "See [C1](../../controls/limit.md).", ""), /takeover\.md: link C1, which it's related to/)
+assert.match(broken(control, "mitigates: [../threats/takeover.md]", "mitigates: [gone.md]"), /gone\.md isn't a security page/)
+assert.match(broken(threat, "[C1](../controls/limit.md)", "C1"), /takeover\.md: link C1 to its page/)
+assert.match(broken(threat, "See [C1](../controls/limit.md).", ""), /takeover\.md: link C1, which it's related to/)
 assert.match(broken(control, "[R1]", "[C1]"), /C1 links to .*, which is R1/)
-assert.match(broken(overview, "[C1](../../controls/limit.md)", "None [R1](takeover.md)"), /the row for R1 names R1/)
-assert.match(broken(overview, "| [R1](takeover.md) | Takeover | [C1](../../controls/limit.md) |", ""), /add a row for R1/)
-assert.match(check(new Map(good).set("other/page.md", good.get(threat).replace("R1", "R2"))).join("\n"), /only pages in development\/security/)
+assert.match(broken(overview, "[C1](../controls/limit.md)", "None [R1](takeover.md)"), /the row for R1 names R1/)
+assert.match(broken(overview, "| [R1](takeover.md) | Takeover | [C1](../controls/limit.md) |", ""), /add a row for R1/)
+assert.match(check(new Map(good).set("other/page.md", good.get(threat).replace("R1", "R2"))).join("\n"), /only pages in knowledge\/security/)
 
 // A control with one tested requirement and one gap.
 const tested = `---

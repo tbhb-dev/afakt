@@ -38,18 +38,16 @@ const standardsItems = [
     .map(({ item }) => item),
 ]
 
-// The threat model's sets of pages, in reading order. Starlight would label each with its folder name.
-const threatModel = "development/security/threat-model"
-const threatModelItems = [
-  { slug: threatModel },
-  { slug: `${threatModel}/01-business-context` },
-  { slug: `${threatModel}/02-architecture` },
-  { slug: `${threatModel}/04-trust-boundaries` },
+// The security pages, in reading order. Starlight would label each set with its folder name.
+const security = "knowledge/security"
+const securityItems = [
+  { label: "Overview", slug: security },
+  { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: `${security}/threat-model` } }] },
   ...[
-    ["Threat actors", "actors"], ["Trust zones", "zones"], ["Boundaries", "boundaries"], ["Host guarantees", "guarantees"],
-    ["Assumptions", "assumptions"], ["Assets", "assets"], ["Threats", "threats"],
+    ["Threats", "threats"], ["Controls", "controls"], ["Host guarantees", "guarantees"], ["Boundaries", "boundaries"],
+    ["Trust zones", "zones"], ["Threat actors", "actors"], ["Assumptions", "assumptions"], ["Assets", "assets"],
   ].map(([label, name]) => ({
-    label, collapsed: true, items: [{ autogenerate: { directory: `${threatModel}/${name}`, collapsed: true } }],
+    label, collapsed: true, items: [{ autogenerate: { directory: `${security}/${name}`, collapsed: true } }],
   })),
 ]
 
@@ -88,15 +86,6 @@ export default {
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "development/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: standardsItems },
           {
-            label: "Security",
-            collapsed: true,
-            items: [
-              { label: "Overview", slug: "development/security" },
-              { label: "Threat model", collapsed: true, items: threatModelItems },
-              { label: "Controls", collapsed: true, items: [{ autogenerate: { directory: "development/security/controls", collapsed: true } }] },
-            ],
-          },
-          {
             label: "Design",
             collapsed: true,
             items: [
@@ -109,6 +98,11 @@ export default {
             ],
           },
         ],
+      },
+      {
+        label: "Knowledge",
+        collapsed: true,
+        items: [{ label: "Security", collapsed: true, items: securityItems }],
       },
       {
         label: "Reference",
