@@ -1,9 +1,0 @@
-load("//:vendor.bzl", "vendored_library")
-
-vendored_library(
-    name = "compress",
-    srcs = ["compressible.go"],
-    importmap = "go.tbhb.dev/afakt/vendor/github.com/klauspost/compress",
-    importpath = "github.com/klauspost/compress",
-    visibility = ["//visibility:public"],
-)

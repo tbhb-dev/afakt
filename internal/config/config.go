@@ -43,8 +43,6 @@ func defaults(defaultPort uint16) Config {
 		Source: "default",
 		Server: Server{
 			Socket:               "",
-			Gateway:              "",
-			Preview:              "",
 			API:                  "127.0.0.1",
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
 		},

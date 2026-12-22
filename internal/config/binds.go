@@ -13,12 +13,10 @@ import (
 	"strings"
 )
 
-// Server uses the service port for API and literal IP:port pairs for optional services.
+// Server holds the API listeners. The API uses the service port.
 type Server struct {
 	API                  string   `toml:"api_address"`
 	Socket               string   `toml:"socket"`
-	Gateway              string   `toml:"gateway_address"`
-	Preview              string   `toml:"preview_address"`
 	UnauthenticatedBinds []string `toml:"unauthenticated_binds"`
 }
 
@@ -35,17 +33,6 @@ func (s Server) Validate() error {
 	api, err := netip.ParseAddr(s.API)
 	if err != nil || !s.allowed(api) {
 		return fmt.Errorf("%w: API %q", ErrBind, s.API)
-	}
-
-	for name, address := range map[string]string{"gateway": s.Gateway, "preview": s.Preview} {
-		if address == "" {
-			continue
-		}
-
-		endpoint, err := netip.ParseAddrPort(address)
-		if err != nil || !s.allowed(endpoint.Addr()) {
-			return fmt.Errorf("%w: %s %q", ErrBind, name, address)
-		}
 	}
 
 	return nil

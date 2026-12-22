@@ -22,11 +22,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
-        "//internal/adapter/inbound/otlp",
         "//internal/adapter/inbound/webhook",
-        "//internal/adapter/outbound/egress",
         "//internal/adapter/outbound/nats",
-        "//internal/adapter/outbound/oci",
         "//internal/adapter/outbound/store/postgres",
         "//internal/adapter/outbound/store/sqlite",
         "//internal/adapter/outbound/temporalserver",
@@ -58,7 +55,6 @@ go_test(
         "agents_internal_test.go",
         "listeners_internal_test.go",
         "ownership_internal_test.go",
-        "temporal_internal_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":server"],
@@ -74,7 +70,6 @@ go_test(
         "//internal/domain/workload",
         "//internal/workflow",
         "//internal/workflow/activities",
-        "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
     ],
 )

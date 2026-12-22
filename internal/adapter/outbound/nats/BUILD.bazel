@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library")
 
 repo_files()
 
@@ -15,15 +15,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/nats",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/port",
         "//vendor/github.com/nats-io/nats.go:nats_go",
         "//vendor/github.com/nats-io/nats-server/v2/server",
     ],
-)
-
-go_test(
-    name = "nats_test",
-    srcs = ["bus_test.go"],
-    visibility = ["//:__pkg__"],
-    deps = [":nats"],
 )

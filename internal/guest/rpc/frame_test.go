@@ -25,19 +25,6 @@ func TestLimits(t *testing.T) {
 	if !errors.Is(err, rpc.ErrSize) {
 		t.Fatal(err)
 	}
-
-	console := rpc.Console{Destination: io.Discard}
-	for range 8 {
-		_, err = console.Write(header[:])
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	_, err = console.Write(header[:])
-	if !errors.Is(err, rpc.ErrFlood) {
-		t.Fatal(err)
-	}
 }
 
 func sessions(t *testing.T) (rpc.Session, rpc.Session) {

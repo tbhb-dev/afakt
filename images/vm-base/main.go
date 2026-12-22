@@ -108,19 +108,13 @@ func check(err error) {
 }
 
 type worker struct {
-	session  rpc.Session
-	listener net.Listener
+	session rpc.Session
 }
 
 func (host worker) incoming(conn net.Conn, operation string, _ rpc.Request) error {
 	switch operation {
 	case "Mirror":
 		mirror(conn)
-	case "Relay":
-		dest := must(
-			new(net.Dialer).DialContext(context.Background(), "tcp", host.listener.Addr().String()),
-		)
-		rpc.Bridge(conn, dest)
 	case "Fetch", "Push":
 		service := "upload-pack"
 		if operation == "Push" {
@@ -191,21 +185,6 @@ func verifyArchive(data []byte) {
 	fmt.Println("archive bytes", len(data))
 }
 
-func (host worker) relay() {
-	conn := must(host.listener.Accept())
-	defer func() { _ = conn.Close() }()
-
-	req := must(http.ReadRequest(bufio.NewReader(conn)))
-	defer func() { _ = req.Body.Close() }()
-
-	must(
-		io.WriteString(
-			conn,
-			"HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nrelay-ok\n",
-		),
-	)
-}
-
 func (host worker) run(id, script, input string, wants ...string) {
 	var req rpc.Request
 
@@ -223,11 +202,7 @@ func (host worker) run(id, script, input string, wants ...string) {
 }
 
 func serve(conn io.ReadWriteCloser, started time.Time, stop func()) {
-	host := worker{
-		session:  must(rpc.New(conn, false)),
-		listener: must(new(net.ListenConfig).Listen(context.Background(), "tcp4", "127.0.0.1:0")),
-	}
-	defer func() { _ = host.listener.Close() }()
+	host := worker{session: must(rpc.New(conn, false))}
 
 	go func() { _ = host.session.Serve(host.incoming) }()
 
@@ -272,12 +247,9 @@ func (host worker) verifyRoot() {
 }
 
 func (host worker) verifyUser() {
-	go host.relay()
-
 	var req rpc.Request
 
 	req.Image = goImage
-	req.Relay = "127.0.0.1:29200"
 	req.Command.Args = []string{"sh", shellFlags, "id -u; exec sleep 300"}
 
 	job := must(host.session.Call("RunContainer", req, time.Minute))
@@ -290,11 +262,10 @@ func (host worker) verifyUser() {
 
 	host.run(
 		"echo",
-		"read x; echo $x; echo err >&2; id -u > /result/user; wget -qO- http://127.0.0.1:29200",
+		"read x; echo $x; echo err >&2; id -u > /result/user",
 		"hello\n",
 		"stdout=hello",
 		"stderr=err",
-		"relay-ok",
 		"exit=0",
 	)
 	host.run("root", "id -u", "", "stdout=0")

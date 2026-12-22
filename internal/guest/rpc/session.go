@@ -30,7 +30,6 @@ type Request struct {
 	Image   string           `json:"image,omitempty"`
 	ID      string           `json:"id,omitempty"`
 	Ref     string           `json:"ref,omitempty"`
-	Relay   string           `json:"relay,omitempty"`
 	Root    bool             `json:"root,omitempty"`
 	TTY     bool             `json:"tty,omitempty"`
 	Docker  bool             `json:"docker,omitempty"`
@@ -67,7 +66,7 @@ func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 // Streams and the operations that drive bulk transfers can outlast a control call.
 func operationTimeout(operation string) time.Duration {
 	switch operation {
-	case "RunContainer", "Exec", "DialPort", "WatchPorts", "Relay",
+	case "RunContainer", "Exec", "DialPort", "WatchPorts",
 		"PrepareWorkspace", "ExtractChanges", "Fetch", "Push", "EnsureImage", "Mirror":
 		return time.Hour
 	default:
@@ -151,7 +150,7 @@ func serveStream(conn net.Conn, handle Handler) {
 
 	err = handle(conn, operation, req)
 	switch operation {
-	case "Mirror", "Fetch", "Push", "Relay":
+	case "Mirror", "Fetch", "Push":
 		return
 	}
 

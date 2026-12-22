@@ -12,7 +12,6 @@ go_library(
         "container.go",
         "doc.go",
         "frame.go",
-        "limits.go",
         "ports.go",
         "session.go",
     ],
