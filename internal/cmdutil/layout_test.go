@@ -155,7 +155,7 @@ type violation struct {
 func streamPackage(name string) bool {
 	dir := path.Dir(name)
 
-	return dir == "cmdutil" || dir == "support/output"
+	return dir == "cmdutil"
 }
 
 // Resolve concrete method selections against internal sources only. Bazel
@@ -544,7 +544,7 @@ func TestStreamViolations(t *testing.T) {
 func TestStreamPackages(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"cmdutil/new.go", "support/output/new.go"} {
+	for _, name := range []string{"cmdutil/new.go"} {
 		positions := token.NewFileSet()
 		file := parseLayout(t, positions, name, `package helper
 			import "fmt"
