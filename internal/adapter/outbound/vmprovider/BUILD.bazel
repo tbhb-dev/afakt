@@ -15,6 +15,7 @@ config_setting(
 go_library(
     name = "vmprovider",
     srcs = [
+        "control_darwin.go",
         "doc.go",
         "guest_darwin.go",
         "images.go",
@@ -59,7 +60,10 @@ go_library(
 
 go_test(
     name = "vmprovider_test",
-    srcs = ["images_test.go"],
+    srcs = [
+        "control_darwin_test.go",
+        "images_test.go",
+    ],
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
 )

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider //nolint:testpackage // Exercise the private control protocol.
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"io"
+	"net"
+	"strings"
+	"testing"
+	"time"
+)
+
+var errAccept = errors.New("injected accept error")
+
+type failingListener struct {
+	net.Listener
+	failed bool
+}
+
+func (l *failingListener) Accept() (net.Conn, error) {
+	if !l.failed {
+		l.failed = true
+		return nil, errAccept
+	}
+	return l.Listener.Accept()
+}
+
+func TestControlAuthentication(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	defer func() { cancel(); _ = listener.Close() }()
+
+	key := make([]byte, keySize)
+	_, err = rand.Read(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	handled := make(chan struct{}, 1)
+	go acceptControl(ctx, &failingListener{Listener: listener, failed: false}, key, &log,
+		func(conn net.Conn, opcode byte) {
+			handled <- struct{}{}
+			_, _ = conn.Write([]byte{opcode})
+		})
+
+	// An incomplete request must not delay the authenticated connection.
+	stalled := dialControl(t, listener)
+	defer func() { _ = stalled.Close() }()
+
+	authorized := dialControl(t, listener)
+	defer func() { _ = authorized.Close() }()
+	request := append(bytes.Clone(key), 'R')
+	_, err = authorized.Write(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reply [1]byte
+	_, err = io.ReadFull(authorized, reply[:])
+	if err != nil || reply[0] != 'R' {
+		t.Fatal("authenticated control request failed", err)
+	}
+	<-handled
+	if !strings.Contains(log.String(), errAccept.Error()) {
+		t.Fatal("accept error was not logged")
+	}
+
+	request[0] ^= 1
+	wrong := dialControl(t, listener)
+	defer func() { _ = wrong.Close() }()
+	_, err = wrong.Write(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, conn := range []net.Conn{wrong, stalled} {
+		_, err = conn.Read(reply[:])
+		if !errors.Is(err, io.EOF) {
+			t.Fatal("unauthenticated connection was not closed", err)
+		}
+	}
+}
+
+func dialControl(t *testing.T, listener net.Listener) net.Conn {
+	t.Helper()
+	conn, err := new(net.Dialer).DialContext(t.Context(), "tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if err != nil {
+		_ = conn.Close()
+		t.Fatal(err)
+	}
+	return conn
+}

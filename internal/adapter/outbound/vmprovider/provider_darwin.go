@@ -6,6 +6,7 @@ package vmprovider
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -46,6 +47,7 @@ type guest struct {
 	stopping atomic.Bool
 	child    *os.Process
 	dir      string
+	key      []byte
 	done     chan struct{}
 }
 
@@ -204,6 +206,10 @@ func (handle *guest) ready(ctx context.Context) error {
 }
 
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
+	if len(handle.key) != keySize {
+		return nil, workload.ErrStopped
+	}
+
 	select {
 	case <-handle.done:
 		return nil, workload.ErrStopped
@@ -215,7 +221,10 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 		return nil, workload.ErrStopped
 	}
 
-	_, err = conn.Write([]byte{operation})
+	request := make([]byte, keySize+1)
+	copy(request, handle.key)
+	request[keySize] = operation
+	_, err = conn.Write(request)
 	if err != nil {
 		_ = conn.Close()
 
@@ -302,18 +311,12 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	//nolint:musttag // Private supervisor schema uses shared workload types.
-	data, err := json.Marshal(
-		boot{spec.Owner.Generation != 0, p.Assets, spec},
-	)
-	if err != nil {
-		return errors.Join(err)
-	}
+	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
 	case errors.Is(err, unix.EWOULDBLOCK):
-		err = handle.adopt(dir, data)
+		err = handle.adopt(dir, plan)
 		if err != nil {
 			return err
 		}
@@ -324,7 +327,13 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	case err != nil:
 		return errors.Join(err)
 	default:
-		err = p.spawn(ctx, handle, lock, data)
+		plan.Key = make([]byte, keySize)
+		_, err = rand.Read(plan.Key)
+		if err != nil {
+			return errors.Join(err)
+		}
+		handle.key = plan.Key
+		err = p.spawn(ctx, handle, lock, plan)
 		if err != nil {
 			return err
 		}
@@ -366,12 +375,21 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
 	close(handle.done)
 }
 
-func (handle *guest) adopt(dir string, spec []byte) error {
+func (handle *guest) adopt(dir string, plan boot) error {
 	//nolint:gosec // Same private directory as the owner lock.
 	existing, err := os.ReadFile(filepath.Join(dir, "spec"))
+	var record boot
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	if err != nil || json.Unmarshal(existing, &record) != nil || len(record.Key) != keySize {
+		return os.ErrExist
+	}
+	plan.Key = record.Key
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	spec, err := json.Marshal(plan)
 	if err != nil || !bytes.Equal(existing, spec) {
 		return os.ErrExist
 	}
+	handle.key = plan.Key
 
 	if handle.owner.Generation != 0 {
 		return nil
@@ -398,7 +416,7 @@ func (handle *guest) adopt(dir string, spec []byte) error {
 	return errors.Join(err)
 }
 
-func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data []byte) error {
+func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan boot) error {
 	dir := handle.dir
 
 	err := os.RemoveAll(filepath.Join(dir, bootDir))
@@ -415,7 +433,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 
-	err = os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
+	err = writeBoot(dir, plan)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -452,6 +470,26 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 	go handle.reap(cmd, dir, lock)
 
 	return nil
+}
+
+func writeBoot(dir string, plan boot) error {
+	file, err := os.CreateTemp(dir, "spec-*")
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = file.Close(); _ = os.Remove(file.Name()) }()
+
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	data, err := json.Marshal(plan)
+	if err != nil {
+		return errors.Join(err)
+	}
+	_, err = file.Write(data)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return errors.Join(os.Rename(file.Name(), filepath.Join(dir, "spec")))
 }
 
 func (handle *guest) stopManaged(ctx context.Context, operation byte) error {

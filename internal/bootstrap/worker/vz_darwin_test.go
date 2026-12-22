@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -85,7 +86,7 @@ func TestTrial(t *testing.T) {
 	now := time.Now()
 	step := func(name string) { t.Log(name, time.Since(now)); now = time.Now() }
 
-	guest, err := provider.Launch(ctx, spec)
+	guest, err := launchWithControlCheck(t, ctx, provider, spec)
 	if err != nil || guest == nil {
 		t.Errorf("launch failed: %v", err)
 
@@ -136,6 +137,44 @@ func TestTrial(t *testing.T) {
 	step("extract")
 	check(t, guest.Shutdown(ctx))
 	step("shutdown")
+}
+
+//nolint:ireturn // The fixture uses the Guest port returned by Provider.
+func launchWithControlCheck(t *testing.T, ctx context.Context, provider vmprovider.Provider,
+	spec workload.WorkloadSpec,
+) (port.Guest, error) {
+	t.Helper()
+	checked := make(chan error, 1)
+	go func() {
+		for ctx.Err() == nil {
+			paths, err := filepath.Glob(filepath.Join(provider.State, "*", "control"))
+			if err != nil || len(paths) > 1 {
+				checked <- os.ErrInvalid
+				return
+			}
+			if len(paths) == 1 {
+				conn, err := new(net.Dialer).DialContext(ctx, "unix", paths[0])
+				if err == nil {
+					defer func() { _ = conn.Close() }()
+					_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+					var reply [1]byte
+					_, err = conn.Read(reply[:])
+					checked <- err
+					return
+				}
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		checked <- ctx.Err()
+	}()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err == nil {
+		if result := <-checked; !errors.Is(result, io.EOF) {
+			t.Error("connection without key was not refused during boot", result)
+		}
+	}
+	return guest, err
 }
 
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
