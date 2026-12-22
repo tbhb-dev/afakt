@@ -29,7 +29,7 @@ afakt-workload - create, use, and delete workloads
 
 ```text
 afakt workload create --local [-- COMMAND [ARG...]]
-afakt workload run --local [-i] [--rm] -- COMMAND [ARG...]
+afakt workload run --local [--rm] -- COMMAND [ARG...]
 afakt workload exec --local ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload delete --local ID

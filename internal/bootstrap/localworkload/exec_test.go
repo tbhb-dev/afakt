@@ -251,7 +251,7 @@ func TestWait(t *testing.T) {
 	t.Parallel()
 
 	for script, want := range map[string]error{
-		`trap 'cat; exit 130' INT; echo; while :; do sleep 0.05; done`: nil,
+		`trap 'exit 130' INT; echo; while :; do sleep 0.05; done`: nil,
 		`trap '' INT; echo; exec sleep 30`:                             context.Canceled,
 	} {
 		t.Run(script, func(t *testing.T) {
@@ -284,7 +284,7 @@ func TestWait(t *testing.T) {
 
 			defer func() { _ = proc.Signal(workload.Kill) }()
 
-			code, err := wait(proc, strings.NewReader("input"), signals)
+			code, err := wait(proc, signals)
 			if !errors.Is(err, want) || want == nil && code != 130 {
 				t.Fatal(code, err)
 			}

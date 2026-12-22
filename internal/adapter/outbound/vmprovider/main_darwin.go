@@ -38,17 +38,15 @@ func mainProcess(command []string) []string {
 	return append([]string{"/bin/sh", "-c", gate, "sh"}, command...)
 }
 
-// attachment is the supervisor's end of the pipes to the command that started
-// it. The zero value is that of a supervisor that no command waits for.
+// attachment is the supervisor's end of the command that started it. The zero
+// value is that of a supervisor that no command waits for.
 type attachment struct {
-	input  io.Reader
 	gone   <-chan struct{} // Closes when that command is gone, however it went.
 	remove func()          // Deletes the workload, if the command asked for that.
 }
 
-// attach watches life, which ends when the command does, apart from the input,
-// which can wait on a main process that doesn't read it.
-func attach(input, life io.Reader, remove func()) attachment {
+// attach watches life, a pipe that ends when the command does.
+func attach(life io.Reader, remove func()) attachment {
 	gone := make(chan struct{})
 
 	go func() {
@@ -57,7 +55,7 @@ func attach(input, life io.Reader, remove func()) attachment {
 		close(gone)
 	}()
 
-	return attachment{input: input, gone: gone, remove: remove}
+	return attachment{gone: gone, remove: remove}
 }
 
 func (a attachment) left() bool {
@@ -66,19 +64,6 @@ func (a attachment) left() bool {
 		return true
 	default:
 		return false
-	}
-}
-
-// relay passes the command's input on to job.
-func (a attachment) relay(job io.Writer) {
-	for {
-		frame, err := rpc.Read(a.input)
-		if err != nil {
-			return
-		}
-
-		// This fails once the main process has ended, which drops the rest.
-		_ = rpc.Send(job, frame)
 	}
 }
 
@@ -106,12 +91,12 @@ func (a attachment) abandon(session rpc.Session, ended <-chan struct{}, grace ti
 	}
 }
 
-// release opens the gate if start is set, and ends the command's input if no
-// more follows. A gate that only sees the end never starts its command.
-func release(job net.Conn, start, input bool) error {
+// release opens the gate if start is set, and ends the command's input. A gate
+// that only sees the end never starts its command.
+func release(job net.Conn, start bool) error {
 	if start {
 		err := rpc.Send(job, rpc.Frame{Offset: 0, Kind: "stdin", Data: []byte("\n")})
-		if err != nil || input {
+		if err != nil {
 			return errors.Join(err)
 		}
 	}

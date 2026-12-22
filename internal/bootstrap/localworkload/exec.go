@@ -104,9 +104,15 @@ func execute(
 	}
 }
 
+// mainProcess is what waiting for a main process needs of it.
+type mainProcess interface {
+	Signal(sig workload.Signal) error
+	Wait() (workload.Exit, error)
+}
+
 // wait sees a main process to its end. A first signal goes to it, and a second
 // one stops waiting. TERM asks afakt to end, so a kill follows it in time.
-func wait(proc port.Process, stdin io.Reader, signals <-chan os.Signal) (int, error) {
+func wait(proc mainProcess, signals <-chan os.Signal) (int, error) {
 	var (
 		exit workload.Exit
 		err  error
@@ -119,12 +125,6 @@ func wait(proc port.Process, stdin io.Reader, signals <-chan os.Signal) (int, er
 
 		exit, err = proc.Wait()
 	}()
-
-	unreadable := make(chan error, 1)
-	// Without stdin, the supervisor has already ended the input.
-	if stdin != nil {
-		go feed(proc, stdin, done, unreadable)
-	}
 
 	for interrupted := false; ; interrupted = true {
 		select {
@@ -141,11 +141,6 @@ func wait(proc port.Process, stdin io.Reader, signals <-chan os.Signal) (int, er
 			if sig == syscall.SIGTERM {
 				time.AfterFunc(termGrace, func() { _ = proc.Signal(workload.Kill) })
 			}
-		case inputErr := <-unreadable:
-			// The command must not take a part of the input for all of it.
-			killErr := proc.Signal(workload.Kill)
-
-			return 0, errors.Join(fmt.Errorf("read standard input: %w", inputErr), killErr)
 		}
 	}
 }

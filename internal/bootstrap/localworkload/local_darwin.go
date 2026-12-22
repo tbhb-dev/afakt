@@ -102,11 +102,10 @@ func (Workloads) Create(ctx context.Context, command []string) (string, error) {
 	})
 }
 
-// Run boots a workload with command as its main process and waits for it. A nil
-// stdin gives it an empty input. remove deletes the workload afterwards.
-// Without it, the new ID goes to stderr.
+// Run boots a workload with command as its main process and waits for it.
+// remove deletes the workload afterwards. Without it, the new ID goes to stderr.
 func (Workloads) Run(ctx context.Context, command []string, remove bool,
-	stdin io.Reader, stdout, stderr io.Writer,
+	stdout, stderr io.Writer,
 ) (_ int, err error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
 
@@ -118,8 +117,7 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 	// The same signals cancel ctx, and a canceled launch leaves no workload.
 	workloadID, err := create(command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) (err error) {
-			client := vmprovider.Client{Input: stdin != nil, Remove: remove}
-			attached, err = local.Run(ctx, spec, client)
+			attached, err = local.Run(ctx, spec, vmprovider.Client{Remove: remove})
 
 			return errors.Join(err)
 		})
@@ -152,7 +150,7 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 
 	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
 
-	return wait(attached, stdin, signals)
+	return wait(attached, signals)
 }
 
 // create prepares a new workload that runs command, and launch boots it.

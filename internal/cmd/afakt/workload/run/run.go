@@ -18,7 +18,7 @@ import (
 var errCommand = errors.New("give a command, and put -- before it")
 
 // Runner runs a command in a new workload.
-type Runner func(context.Context, factory.LocalWorkloads, []string, bool, io.Reader, io.Writer, io.Writer) error
+type Runner func(context.Context, factory.LocalWorkloads, []string, bool, io.Writer, io.Writer) error
 
 // NewCmdRun constructs the run command.
 func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
@@ -27,13 +27,9 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.Long = "Create a local workload with the command as its main process, and wait for it. " +
 		"The exit status is the command's own, or 125 when afakt fails. " +
 		"A first interrupt goes to the command, and a second one stops waiting for it."
-	cmd.Example = "  afakt workload run --local --rm -- make test\n" +
-		"  echo hello | afakt workload run --local --rm -i -- cat"
+	cmd.Example = "  afakt workload run --local --rm -- make test"
 	factory.RequireLocal(cmd)
 
-	interactive := cmd.Flags().BoolP(
-		"interactive", "i", false, "Pass standard input to the command",
-	)
 	remove := cmd.Flags().Bool("rm", false, "Delete the workload afterwards")
 
 	// A usage error is afakt's own failure too, or it would read as the command's.
@@ -50,12 +46,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	})
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {
-		var stdin io.Reader
-		if *interactive {
-			stdin = command.InOrStdin()
-		}
-
-		return run(command.Context(), deps.LocalWorkloads, args, *remove, stdin,
+		return run(command.Context(), deps.LocalWorkloads, args, *remove,
 			command.OutOrStdout(), command.ErrOrStderr())
 	}
 
@@ -76,10 +67,9 @@ func Run(
 	local factory.LocalWorkloads,
 	args []string,
 	remove bool,
-	stdin io.Reader,
 	stdout, stderr io.Writer,
 ) error {
-	code, err := local.Run(ctx, args, remove, stdin, stdout, stderr)
+	code, err := local.Run(ctx, args, remove, stdout, stderr)
 
 	switch {
 	case errors.Is(err, context.Canceled):

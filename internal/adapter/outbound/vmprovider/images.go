@@ -44,7 +44,6 @@ type boot struct {
 // Client says what a supervisor owes the command that started it and waits for
 // the main process.
 type Client struct {
-	Input  bool // The command sends the main process's input.
 	Remove bool // The workload goes when the command does.
 }
 

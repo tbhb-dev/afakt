@@ -209,17 +209,12 @@ func (s *stream) Write(data []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	return sendInput(s.Conn, data)
-}
-
-// sendInput writes data as input frames, none over the frame limit.
-func sendInput(dest io.Writer, data []byte) (int, error) {
 	count := 0
 
 	for len(data) > 0 {
 		size := min(len(data), chunkSize)
 
-		err := rpc.Send(dest, rpc.Frame{Offset: 0, Kind: "stdin", Data: data[:size]})
+		err := rpc.Send(s.Conn, rpc.Frame{Offset: 0, Kind: "stdin", Data: data[:size]})
 		if err != nil {
 			return count, errors.Join(err)
 		}

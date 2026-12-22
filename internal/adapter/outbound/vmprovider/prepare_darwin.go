@@ -137,7 +137,7 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 
 	// The command must find the workspace already its own.
 	if len(b.Spec.Command) > 0 {
-		err = release(job, !attached.left(), b.Client != nil && b.Client.Input)
+		err = release(job, !attached.left())
 		if err != nil {
 			return err
 		}
@@ -146,7 +146,6 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 	ended := make(chan struct{})
 
 	if b.Client != nil {
-		go attached.relay(job)
 		go attached.abandon(session, ended, disconnectGrace)
 	}
 

@@ -129,8 +129,8 @@ func Serve() error {
 			defer removeFolder()
 		}
 
-		// The first two files after the owner lock.
-		attached = attach(os.NewFile(4, "input"), os.NewFile(5, "life"), remove)
+		// The first file after the owner lock.
+		attached = attach(os.NewFile(4, "life"), remove)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

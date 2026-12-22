@@ -84,7 +84,7 @@ func TestRelease(t *testing.T) {
 	defer func() { _ = host.Close(); _ = peer.Close() }()
 
 	released := make(chan error, 1)
-	go func() { released <- release(host, true, false) }()
+	go func() { released <- release(host, true) }()
 
 	line, lineErr := rpc.Read(peer)
 	end, endErr := rpc.Read(peer)
@@ -96,14 +96,11 @@ func TestRelease(t *testing.T) {
 	}
 }
 
-// Input reaches the main process as sent. The end of the command that sends it
-// is seen while the process reads nothing, and gets it TERM, then KILL.
+// The end of the command that waits gets the main process TERM, then KILL.
 func TestDisconnect(t *testing.T) {
 	t.Parallel()
 
-	input, inputEnd := io.Pipe()
 	life, lifeEnd := io.Pipe()
-	job, peer := net.Pipe()
 	signals, removed := make(chan workload.Signal, 2), make(chan struct{})
 	host := guestSession(t, func(_ net.Conn, _ string, req rpc.Request) error {
 		signals <- req.Signal
@@ -111,21 +108,12 @@ func TestDisconnect(t *testing.T) {
 		return nil
 	})
 
-	defer func() { _ = job.Close(); _ = peer.Close(); _ = inputEnd.Close() }()
-
-	attached := attach(input, life, func() { close(removed) })
-	go attached.relay(job)
+	attached := attach(life, func() { close(removed) })
 	go attached.abandon(host, nil, time.Millisecond)
 
-	go func() { _ = rpc.Send(inputEnd, rpc.Frame{Offset: 0, Kind: "eof", Data: nil}) }()
-
-	frame, err := rpc.Read(peer)
-	if err != nil || frame.Kind != "eof" || attached.left() {
-		t.Fatal(frame, err)
+	if attached.left() {
+		t.Fatal("gone before it went")
 	}
-
-	// Nobody reads this frame.
-	go func() { _ = rpc.Send(inputEnd, rpc.Frame{Offset: 0, Kind: "stdin", Data: nil}) }()
 
 	_ = lifeEnd.Close()
 	<-removed

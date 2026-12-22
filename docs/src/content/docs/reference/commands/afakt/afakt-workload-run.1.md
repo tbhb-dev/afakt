@@ -28,7 +28,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [-i] [--rm] -- COMMAND [ARG...]
+afakt workload run --local [--rm] -- COMMAND [ARG...]
 ```
 
 ## Description
@@ -39,7 +39,7 @@ Without `--rm`, the workload's ID goes to standard error before the command's ou
 
 With `--rm`, `run` deletes the workload after the command ends, however it ended.
 
-`run` doesn't give the command a terminal.
+The command reads an empty input, and it has no terminal. `run` has no `-i` or `-t` yet.
 
 ### Interrupts and disconnects
 
@@ -58,9 +58,6 @@ If `run` is gone before the command ends, the command is stopped. That happens w
 
 `--local`
 : Run the workload on this Mac, without a server. Required.
-
-`-i`, `--interactive`
-: Pass your standard input to the command. The command's input ends when yours does. Without it, the command reads an empty input.
 
 `--rm`
 : Delete the workload and its files after the command ends.
@@ -84,7 +81,6 @@ If `run` is gone before the command ends, the command is stopped. That happens w
 ## Known limits
 
 - The workload keeps everything that the command prints in its memory. A command that prints without end fills it, and the workload fails. No command limits or reads this log yet.
-- With `-i`, input stops reaching the command after 1 hour.
 - If you kill `afakt` before the virtual machine's program starts, for example while the images download, the workload's folder stays, even with `--rm`.
 
 ## Examples
@@ -95,10 +91,10 @@ Run a command and keep nothing:
 afakt workload run --local --rm -- sh -c 'echo hi; exit 7'
 ```
 
-Send a file to a command:
+Keep the workload, and its ID, to look at what the command left:
 
 ```sh
-afakt workload run --local --rm -i -- sha256sum <notes.txt
+afakt workload run --local -- sh -c 'echo done > /workspace/result'
 ```
 
 ## See also

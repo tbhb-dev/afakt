@@ -36,9 +36,9 @@ func (local *localWorkloads) Create(_ context.Context, command []string) (string
 }
 
 func (local *localWorkloads) Run(
-	ctx context.Context, command []string, _ bool, stdin io.Reader, stdout, stderr io.Writer,
+	ctx context.Context, command []string, _ bool, stdout, stderr io.Writer,
 ) (int, error) {
-	return local.Exec(ctx, exampleID, command, stdin, stdout, stderr)
+	return local.Exec(ctx, exampleID, command, nil, stdout, stderr)
 }
 
 func (local *localWorkloads) Exec(
@@ -112,7 +112,7 @@ func TestLocalWorkloads(t *testing.T) {
 			diagnostic: "diagnostic\n",
 		},
 		{
-			args:       []string{"run", "--rm", "-i", localFlag, "--", "cat"},
+			args:       []string{"run", "--rm", localFlag, "--", "cat"},
 			command:    []string{"cat"},
 			id:         exampleID,
 			code:       7,
