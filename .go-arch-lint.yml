@@ -142,8 +142,7 @@ deps:
     canUse: [vz, hcsshim, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
-    mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, guest]
-    canUse: [xsys]
+    mayDependOn: [out_cloudhypervisor, domain]
 
   s_errs: {mayDependOn: [s_errs]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}

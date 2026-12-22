@@ -150,7 +150,6 @@ GO_TARGETS = [
 LINUX_GO_TARGETS = select({
     "@platforms//os:linux": [
         "//internal/adapter/outbound/cloudhypervisor:cloudhypervisor_test",
-        "//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test",
         "//internal/adapter/outbound/vmsandbox:vmsandbox_test",
         "//internal/adapter/outbound/vmsandbox/hostile:hostile_test",
         "//internal/adapter/outbound/vmsandbox/testdata/guestprobe:guestprobe_lib",
@@ -483,7 +482,6 @@ go_arch_lint_test(
     # Check the Linux packages' imports on every platform.
     files = [
         "//internal/adapter/outbound/cloudhypervisor:repo_files",
-        "//internal/adapter/outbound/cloudhypervisor/boottest:repo_files",
         "//internal/adapter/outbound/vmsandbox:repo_files",
     ],
     go_mod = "go.mod",
@@ -499,14 +497,9 @@ golangci_lint_test(
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
-            "internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go",
-            "internal/adapter/outbound/cloudhypervisor/console_linux.go",
             "internal/adapter/outbound/cloudhypervisor/doc.go",
-            "internal/adapter/outbound/cloudhypervisor/driver_linux.go",
-            "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux.go",
-            "internal/adapter/outbound/cloudhypervisor/host_linux.go",
-            "internal/adapter/outbound/cloudhypervisor/vm_linux.go",
+            "internal/adapter/outbound/cloudhypervisor/folder_linux_test.go",
             "internal/adapter/outbound/vmsandbox/confine.go",
             "internal/adapter/outbound/vmsandbox/doc.go",
             "internal/adapter/outbound/vmsandbox/hostile/attacks_test.go",
