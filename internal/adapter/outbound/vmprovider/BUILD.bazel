@@ -18,6 +18,7 @@ go_library(
     srcs = [
         "confine_linux.go",
         "control_darwin.go",
+        "discover_darwin.go",
         "disks_darwin.go",
         "doc.go",
         "guest_darwin.go",

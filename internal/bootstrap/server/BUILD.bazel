@@ -59,6 +59,7 @@ go_test(
         "listeners_internal_test.go",
         "ownership_internal_test.go",
         "temporal_internal_test.go",
+        "workload_darwin_internal_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":server"],
@@ -67,6 +68,7 @@ go_test(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/outbound/store/sqlite",
+        "//internal/adapter/outbound/vmprovider",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/config",
         "//internal/domain/execution",

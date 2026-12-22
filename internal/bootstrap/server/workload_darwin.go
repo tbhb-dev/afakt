@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -44,15 +45,47 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 	}
 	agents.Commands = imageCommands{}
 
-	specs, err := provider.Running()
+	specs, stranded, err := provider.Running()
 	if err != nil {
 		return fmt.Errorf("discover workloads: %w", err)
 	}
 
-	for _, spec := range specs {
-		err = activities.OpenWorkload(ctx, agents.Workloads, spec, "")
+	return adopt(ctx, agents.Workloads, provider.Folder, specs, stranded)
+}
+
+// adopt serves the live workloads and reports the others: none stops the worker.
+func adopt(
+	ctx context.Context,
+	workloads *activities.Workloads,
+	folder func(workloadID string) string,
+	specs []workload.WorkloadSpec,
+	stranded []vmprovider.Stranded,
+) error {
+	for _, left := range stranded {
+		slog.WarnContext(ctx, "workload not adopted: its disks are kept",
+			"folder", left.Dir, "reason", left.Reason)
+
+		if !left.Dead {
+			continue
+		}
+
+		lost := func(id string) bool { return folder(id) == left.Dir }
+
+		err := activities.MarkLost(ctx, workloads, lost)
 		if err != nil {
-			return fmt.Errorf("adopt workload: %w", err)
+			return fmt.Errorf("mark workload lost: %w", err)
+		}
+	}
+
+	for _, spec := range specs {
+		err := activities.OpenWorkload(ctx, workloads, spec, "")
+		if ctx.Err() != nil {
+			return errors.Join(ctx.Err(), err)
+		}
+
+		if err != nil {
+			slog.WarnContext(ctx, "workload not adopted",
+				"workload", spec.Labels["afakt.workload"], "reason", err)
 		}
 	}
 

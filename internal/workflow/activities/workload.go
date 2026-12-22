@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/app/workload"
@@ -74,6 +75,12 @@ func OpenWorkload(
 	workloadID := spec.Labels["afakt.workload"]
 
 	err := workloads.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+		if slices.ContainsFunc(snapshot.Workloads, func(w execution.Workload) bool {
+			return w.ID == workloadID && w.Lost
+		}) {
+			return errLost
+		}
+
 		return claim(ctx, snapshot, workloadID, expected, &spec)
 	})
 	if err != nil {
