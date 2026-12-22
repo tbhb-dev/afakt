@@ -134,7 +134,7 @@ func (f folder) link(machine workload.Machine) error {
 func (f folder) remove() error { return removeAll([]string{f.images, f.disks, f.run}) }
 
 func removeAll(paths []string) error {
-	var failures []error
+	failures := make([]error, 0, len(paths))
 
 	for _, path := range paths {
 		failures = append(failures, os.RemoveAll(path))

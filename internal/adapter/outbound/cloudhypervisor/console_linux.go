@@ -31,6 +31,7 @@ type console struct {
 func openConsole(path string) (*console, error) {
 	const private = 0o600
 
+	//nolint:gosec // The caller's folder for this VM.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|unix.O_NOFOLLOW, private)
 	if err != nil {
 		return nil, fmt.Errorf("open the console file: %w", err)
@@ -55,13 +56,6 @@ func (c *console) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func (c *console) tail() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return strings.TrimSpace(string(c.last))
-}
-
 // Close closes the file. The tail stays readable.
 func (c *console) Close() error {
 	c.mu.Lock()
@@ -77,4 +71,11 @@ func (c *console) Close() error {
 	}
 
 	return nil
+}
+
+func (c *console) tail() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return strings.TrimSpace(string(c.last))
 }

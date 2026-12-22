@@ -67,7 +67,7 @@ func (d *Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, 
 		return nil, err
 	}
 
-	running, err := d.launch(files, machine)
+	running, err := d.launch(ctx, files, machine)
 	if err != nil {
 		return nil, errors.Join(err, files.remove())
 	}
@@ -82,11 +82,11 @@ func (d *Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, 
 
 // launch listens where the guest connects and then starts the launcher. A
 // failure leaves no process.
-func (d *Driver) launch(files folder, machine workload.Machine) (*vm, error) {
+func (d *Driver) launch(ctx context.Context, files folder, machine workload.Machine) (*vm, error) {
 	// Cloud Hypervisor forwards the guest's connection to this socket.
 	path := fmt.Sprintf("%s_%d", filepath.Join(files.run, vsockName), machine.GuestPort)
 
-	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", path)
+	listener, err := new(net.ListenConfig).Listen(ctx, "unix", path)
 	if err != nil {
 		return nil, fmt.Errorf("listen for the guest at %q (%d bytes, limit 107): %w",
 			path, len(path), err)
@@ -97,15 +97,18 @@ func (d *Driver) launch(files folder, machine workload.Machine) (*vm, error) {
 		return nil, errors.Join(err, listener.Close())
 	}
 
-	args := []string{"launch-hypervisor", d.program, files.images, files.disks, files.run}
+	args := append(
+		[]string{"launch-hypervisor", d.program, files.images, files.disks, files.run},
+		hypervisorArgs(machine)...,
+	)
 
 	//nolint:gosec,noctx // Trusted paths. The VM outlives the context of Start.
-	cmd := exec.Command(d.launcher, append(args, hypervisorArgs(machine)...)...)
+	cmd := exec.Command(d.launcher, args...)
 	// The launcher finds bwrap here. The hypervisor gets an empty environment.
 	cmd.Env = []string{"PATH=" + filepath.Dir(d.host.bwrap)}
 	cmd.Stdout, cmd.Stderr = output, output
-	//nolint:exhaustruct // Only the parent-death signal.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	cmd.SysProcAttr = new(syscall.SysProcAttr)
+	cmd.SysProcAttr.Pdeathsig = syscall.SIGKILL
 
 	running := newVM(files, listener, output)
 
@@ -125,6 +128,7 @@ func (v *vm) awaitRunning(ctx context.Context) error {
 	defer cancel()
 
 	for {
+		//nolint:gosec // The caller's folder for this VM.
 		_, err := os.Lstat(filepath.Join(v.files.run, apiName))
 		if err == nil {
 			// Held from now, so that the end of the VM can wait for it.

@@ -81,9 +81,9 @@ func (v *vm) Destroy(ctx context.Context) error {
 	}
 }
 
-// start runs cmd on a thread of its own. The kernel sends the parent-death
-// signal when the thread that started a process ends, so that thread lives as
-// long as the process.
+// start runs cmd on a goroutine that holds one thread until the process has
+// ended. Linux ties the parent-death signal to the starting thread, so a thread
+// that ended early would take the VM with it.
 func (v *vm) start(cmd *exec.Cmd) error {
 	started := make(chan error, 1)
 
@@ -135,7 +135,7 @@ func (v *vm) holdChildren() error {
 			continue
 		}
 
-		fd, err := unix.PidfdOpen(pid, 0)
+		pidfd, err := unix.PidfdOpen(pid, 0)
 		if errors.Is(err, unix.ESRCH) {
 			continue
 		}
@@ -144,7 +144,7 @@ func (v *vm) holdChildren() error {
 			return fmt.Errorf("open process %d: %w", pid, err)
 		}
 
-		opened[pid] = fd
+		opened[pid] = pidfd
 	}
 
 	// Once the parent is reaped, its ID and the list may be another process's.
@@ -192,7 +192,7 @@ func (v *vm) finish(state *os.ProcessState) {
 	v.mu.Lock()
 
 	for _, fd := range v.children {
-		// bubblewrap's outer process exits before its child has.
+		// The process that was started can end while its child is still exiting.
 		_ = unix.PidfdSendSignal(fd, unix.SIGKILL, nil, 0)
 		awaitExit(fd)
 		_ = unix.Close(fd)
@@ -266,7 +266,7 @@ func childrenOf(pid int) ([]int, error) {
 			return nil, fmt.Errorf("list the children of %d: %w", pid, err)
 		}
 
-		for _, field := range strings.Fields(string(data)) {
+		for field := range strings.FieldsSeq(string(data)) {
 			child, err := strconv.Atoi(field)
 			if err != nil {
 				return nil, fmt.Errorf("list the children of %d: %w", pid, err)

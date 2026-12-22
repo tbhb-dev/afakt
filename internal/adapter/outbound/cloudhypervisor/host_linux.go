@@ -51,7 +51,7 @@ func (h host) check(program, launcher string) error {
 		return missing("install your distribution's bubblewrap package", err)
 	}
 
-	fd, err := unix.Open(h.kvm, unix.O_RDWR|unix.O_CLOEXEC, 0)
+	device, err := unix.Open(h.kvm, unix.O_RDWR|unix.O_CLOEXEC, 0)
 
 	switch {
 	case errors.Is(err, fs.ErrPermission):
@@ -62,7 +62,7 @@ func (h host) check(program, launcher string) error {
 			"nested virtualization for a VM, and load the kvm module", err)
 	}
 
-	err = unix.Close(fd)
+	err = unix.Close(device)
 	if err != nil {
 		return fmt.Errorf("close %s: %w", h.kvm, err)
 	}
@@ -73,7 +73,7 @@ func (h host) check(program, launcher string) error {
 func checkProgram(path string) error {
 	const executable = 0o111
 
-	info, err := os.Stat(path)
+	info, err := os.Stat(path) //nolint:gosec // A configured program.
 	if err != nil {
 		return fmt.Errorf("find the program: %w", err)
 	}

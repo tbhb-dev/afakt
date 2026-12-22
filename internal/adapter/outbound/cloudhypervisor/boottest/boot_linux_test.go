@@ -44,229 +44,250 @@ const (
 	workSize    = 1 << 28
 )
 
-func TestMain(m *testing.M) {
-	if dir := os.Getenv(starterDir); dir != "" {
-		err := starter(dir)
-		fmt.Println(err)
-		os.Exit(1)
-	}
-
-	os.Exit(m.Run())
-}
-
 // The errortype analyzer needs this to know how unix.Errno is used.
 var _ error = unix.Errno(0)
 
-// input reads a setting. A missing one fails the test.
-func input(name string) (string, error) {
-	value := os.Getenv(name)
-	if value == "" {
-		return "", fmt.Errorf("set %s", name)
-	}
+var errCall = errors.New("the guest refused")
 
-	return filepath.Abs(value)
-}
-
-type machineFiles struct {
+type bed struct {
 	dir, oci, image string
 	driver          *cloudhypervisor.Driver
 	machine         workload.Machine
 }
 
-func copyFile(source, dest string) error {
-	in, err := os.Open(source)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
+// input reads a setting. A missing one fails the test.
+func input(t *testing.T, name string) string {
+	t.Helper()
 
-	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
+	value := os.Getenv(name)
+	if value == "" {
+		t.Fatalf("set %s", name)
 	}
 
-	_, err = io.Copy(out, in)
+	path, err := filepath.Abs(value)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	return errors.Join(err, out.Close())
+	return path
 }
 
-func sparse(path string, size int64) error {
-	file, err := os.Create(path)
+func copyFile(t *testing.T, source, dest string) {
+	t.Helper()
+
+	data, err := os.ReadFile(source) //nolint:gosec // The published guest, as given.
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
 
-	return errors.Join(file.Truncate(size), file.Close())
+	//nolint:gosec // The test's own folder.
+	err = os.WriteFile(dest, data, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func sparse(t *testing.T, path string, size int64) {
+	t.Helper()
+
+	err := os.WriteFile(path, nil, 0o600) //nolint:gosec // The test's own folder.
+	if err == nil {
+		err = os.Truncate(path, size)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func imageRef(t *testing.T, layout string) string {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Join(layout, "index.json")) //nolint:gosec // As given.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var index struct {
+		Manifests []struct {
+			Digest string `json:"digest"`
+		} `json:"manifests"`
+	}
+
+	err = json.Unmarshal(data, &index)
+	if err != nil || len(index.Manifests) != 1 {
+		t.Fatalf("the image layout needs one manifest: %v", err)
+	}
+
+	return "alpine@" + index.Manifests[0].Digest
 }
 
 // prepare copies the published files and makes fresh disks in dir.
-func prepare(dir string) (machineFiles, error) {
-	files := machineFiles{dir: dir}
-	paths := map[string]string{}
+func prepare(t *testing.T, dir string) bed {
+	t.Helper()
 
-	for _, name := range []string{
-		"AFAKT_CLOUD_HYPERVISOR", "AFAKT_LAUNCHER", "AFAKT_VM_BASE", "AFAKT_OCI",
-	} {
-		value, err := input(name)
-		if err != nil {
-			return files, err
-		}
-
-		paths[name] = value
-	}
-
-	files.oci = paths["AFAKT_OCI"]
-
-	index, err := os.ReadFile(filepath.Join(files.oci, "index.json"))
-	if err != nil {
-		return files, err
-	}
-
-	var layout struct {
-		Manifests []struct{ Digest string }
-	}
-
-	err = json.Unmarshal(index, &layout)
-	if err != nil || len(layout.Manifests) != 1 {
-		return files, fmt.Errorf("the image layout needs one manifest: %w", err)
-	}
-
-	files.image = "alpine@" + layout.Manifests[0].Digest
-
+	published, layout := input(t, "AFAKT_VM_BASE"), input(t, "AFAKT_OCI")
 	for _, name := range []string{"kernel", "initrd", "base"} {
-		err = copyFile(filepath.Join(paths["AFAKT_VM_BASE"], name), filepath.Join(dir, name))
-		if err != nil {
-			return files, err
-		}
+		copyFile(t, filepath.Join(published, name), filepath.Join(dir, name))
 	}
 
+	base := filepath.Join(dir, "base")
 	scratch, work := filepath.Join(dir, "scratch"), filepath.Join(dir, "workspace")
+	sparse(t, scratch, scratchSize)
+	sparse(t, work, workSize)
 
-	err = errors.Join(sparse(scratch, scratchSize), sparse(work, workSize))
+	//nolint:gosec // A file in the test's own folder.
+	output, err := exec.CommandContext(t.Context(), "/usr/sbin/mkfs.ext4", "-qF", work).
+		CombinedOutput()
 	if err != nil {
-		return files, err
+		t.Fatalf("mkfs.ext4: %s: %v", output, err)
 	}
 
-	output, err := exec.Command("/usr/sbin/mkfs.ext4", "-qF", work).CombinedOutput()
-	if err != nil {
-		return files, fmt.Errorf("mkfs.ext4: %s: %w", output, err)
+	info, err := os.Stat(base) //nolint:gosec // The test's own folder.
+	if err != nil || info == nil {
+		// A panic, because nilaway doesn't know that t.Fatal ends the test.
+		panic(fmt.Sprint("measure the base disk: ", err))
 	}
 
-	info, err := os.Stat(filepath.Join(dir, "base"))
-	if err != nil {
-		return files, err
-	}
-
-	files.driver = cloudhypervisor.New(
-		paths["AFAKT_CLOUD_HYPERVISOR"], paths["AFAKT_LAUNCHER"], dir)
-	files.machine = workload.Machine{
-		Kernel: filepath.Join(dir, "kernel"), Initrd: filepath.Join(dir, "initrd"),
-		CommandLine: fmt.Sprintf("panic=1 afakt.base=%d afakt.scratch=%d afakt.work=%d",
-			info.Size(), scratchSize, workSize),
-		VCPUs: 2, MemoryBytes: memory, GuestPort: guestPort,
-		Disks: []workload.Disk{
-			{Name: "base", Path: filepath.Join(dir, "base"), ReadOnly: true},
-			{Name: "scratch", Path: scratch},
-			{Name: "work", Path: work},
+	return bed{
+		dir: dir, oci: layout, image: imageRef(t, layout),
+		driver: cloudhypervisor.New(
+			input(t, "AFAKT_CLOUD_HYPERVISOR"), input(t, "AFAKT_LAUNCHER"), dir,
+		),
+		machine: workload.Machine{
+			Kernel: filepath.Join(dir, "kernel"), Initrd: filepath.Join(dir, "initrd"),
+			CommandLine: fmt.Sprintf("panic=1 afakt.base=%d afakt.scratch=%d afakt.work=%d",
+				info.Size(), scratchSize, workSize),
+			VCPUs: 2, MemoryBytes: memory, GuestPort: guestPort,
+			Disks: []workload.Disk{
+				{Name: "base", Path: base, ReadOnly: true},
+				{Name: "scratch", Path: scratch, ReadOnly: false},
+				{Name: "work", Path: work, ReadOnly: false},
+			},
 		},
 	}
-
-	return files, nil
 }
 
 // mirror serves the image layout to the guest, as the supervisor does.
-func (f machineFiles) mirror(conn net.Conn, operation string, _ rpc.Request) error {
+func (b bed) mirror(conn net.Conn, operation string, _ rpc.Request) error {
 	if operation != "Mirror" {
 		return workload.ErrUnsupported
 	}
 
 	req, err := http.ReadRequest(bufio.NewReader(conn))
 	if err != nil {
-		return err
+		return fmt.Errorf("read the request: %w", err)
 	}
 	defer func() { _ = req.Body.Close() }()
 
-	response := &http.Response{
-		StatusCode: http.StatusOK, ProtoMajor: 1, ProtoMinor: 1, Close: true,
-		Header: http.Header{}, Request: req, Body: io.NopCloser(strings.NewReader("{}")),
-		ContentLength: 2,
+	const head = "HTTP/1.1 200 OK\r\nConnection: close\r\n"
+
+	if req.URL.Path == "/v2/" {
+		_, err = io.WriteString(conn, head+"Content-Length: 2\r\n\r\n{}")
+		if err != nil {
+			return fmt.Errorf("answer: %w", err)
+		}
+
+		return nil
 	}
 
-	if req.URL.Path != "/v2/" {
-		hash := filepath.Base(req.URL.Path)
+	return b.sendBlob(conn, req)
+}
 
-		blob, openErr := os.Open(filepath.Join(f.oci, "blobs/sha256", strings.TrimPrefix(hash, "sha256:")))
-		if openErr != nil {
-			return openErr
-		}
-		defer func() { _ = blob.Close() }()
+// sendBlob answers a request for one blob of the layout.
+func (b bed) sendBlob(conn net.Conn, req *http.Request) error {
+	const head = "HTTP/1.1 200 OK\r\nConnection: close\r\n"
 
-		info, statErr := blob.Stat()
-		if statErr != nil {
-			return statErr
-		}
+	hash := filepath.Base(req.URL.Path)
 
-		kind := "application/octet-stream"
-		if strings.Contains(req.URL.Path, "/manifests/") {
-			kind = "application/vnd.oci.image.manifest.v1+json"
-		}
+	blob, err := os.Open(filepath.Join(b.oci, "blobs/sha256", strings.TrimPrefix(hash, "sha256:")))
+	if err != nil {
+		return fmt.Errorf("open a blob: %w", err)
+	}
+	defer func() { _ = blob.Close() }()
 
-		response.Header.Set("Content-Type", kind)
-		response.Header.Set("Docker-Content-Digest", hash)
-		response.Body, response.ContentLength = blob, info.Size()
+	info, err := blob.Stat()
+	if err != nil {
+		return fmt.Errorf("measure a blob: %w", err)
 	}
 
-	return response.Write(conn)
+	kind := "application/octet-stream"
+	if strings.Contains(req.URL.Path, "/manifests/") {
+		kind = "application/vnd.oci.image.manifest.v1+json"
+	}
+
+	_, err = fmt.Fprintf(conn, "%sContent-Type: %s\r\nDocker-Content-Digest: %s\r\n"+
+		"Content-Length: %d\r\n\r\n", head, kind, hash, info.Size())
+	if err == nil && req.Method != http.MethodHead {
+		_, err = io.Copy(conn, blob)
+	}
+
+	if err != nil {
+		return fmt.Errorf("send a blob: %w", err)
+	}
+
+	return nil
 }
 
 // boot starts the VM and returns once the guest has answered its first call.
-func (f machineFiles) boot(ctx context.Context) (port.VM, rpc.Session, error) {
-	var session rpc.Session
+//
+//nolint:ireturn // The driver returns the VM port.
+func (b bed) boot(t *testing.T) (port.VM, rpc.Session) {
+	t.Helper()
 
-	vm, err := f.driver.Start(ctx, f.machine)
-	if err != nil || vm == nil {
-		return nil, session, err
+	running, err := b.driver.Start(t.Context(), b.machine)
+	if err != nil || running == nil {
+		// A panic, because nilaway doesn't know that t.Fatal ends the test.
+		panic(fmt.Sprint("start: ", err))
 	}
 
-	fail := func(err error) (port.VM, rpc.Session, error) {
-		return nil, session, errors.Join(err, vm.Destroy(ctx))
-	}
+	t.Cleanup(func() { _ = running.Destroy(context.Background()) })
 
-	listener, ok := vm.Guest().(*net.UnixListener)
+	// The console says why a guest failed.
+	t.Cleanup(func() {
+		if t.Failed() {
+			data, _ := os.ReadFile(filepath.Join(b.dir, "console")) //nolint:gosec // Ours.
+			t.Logf("console:\n%s", data)
+		}
+	})
+
+	listener, ok := running.Guest().(*net.UnixListener)
 	if !ok {
-		return fail(errors.New("not a Unix listener"))
+		t.Fatal("not a Unix listener")
 	}
 
 	err = listener.SetDeadline(time.Now().Add(bootLimit))
 	if err != nil {
-		return fail(err)
+		t.Fatal(err)
 	}
 
 	conn, err := listener.Accept()
 	if err != nil {
-		return fail(fmt.Errorf("the guest didn't connect: %w", err))
+		t.Fatalf("the guest didn't connect: %v", err)
 	}
 
-	session, err = rpc.New(conn, false)
+	session, err := rpc.New(conn, false)
 	if err != nil {
-		return fail(err)
+		t.Fatal(err)
 	}
 
-	go func() { _ = session.Serve(f.mirror) }()
+	go func() { _ = session.Serve(b.mirror) }()
 
-	_, err = call(session, "Health", rpc.Request{})
+	var empty rpc.Request
+
+	_, err = call(session, "Health", empty)
 	if err != nil {
-		return fail(err)
+		t.Fatal(err)
 	}
 
-	return vm, session, nil
+	return running, session
 }
 
 // call sends one request and collects the output until the guest is done.
 func call(session rpc.Session, operation string, req rpc.Request) (string, error) {
 	conn, err := session.Call(operation, req, bootLimit)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%s: %w", operation, err)
 	}
 	defer func() { _ = conn.Close() }()
 
@@ -278,31 +299,29 @@ func call(session rpc.Session, operation string, req rpc.Request) (string, error
 			return output.String(), fmt.Errorf("%s: %w", operation, err)
 		}
 
-		switch frame.Kind {
-		case "done":
+		switch {
+		case frame.Kind == "done", frame.Kind == "exit" && string(frame.Data) == "0":
 			return output.String(), nil
-		case "exit":
-			if string(frame.Data) != "0" {
-				return output.String(), fmt.Errorf("%s: exit %s", operation, frame.Data)
-			}
-
-			return output.String(), nil
-		case "stdout", "stderr":
+		case frame.Kind == "stdout", frame.Kind == "stderr":
 			output.Write(frame.Data)
 		default:
-			return output.String(), fmt.Errorf("%s: %s: %s", operation, frame.Kind, frame.Data)
+			return output.String(), fmt.Errorf("%w %s: %s: %s",
+				errCall, operation, frame.Kind, frame.Data)
 		}
 	}
 }
 
-// command runs one command in the guest's container.
-func (f machineFiles) command(session rpc.Session) (string, error) {
-	req := rpc.Request{Image: f.image, Unix: time.Now().Unix()}
+// command runs one command in a container in the guest.
+func (b bed) command(t *testing.T, session rpc.Session) string {
+	t.Helper()
 
+	var req rpc.Request
+
+	req.Image, req.Unix = b.image, time.Now().Unix()
 	for _, operation := range []string{"SyncClock", "EnsureImage"} {
 		_, err := call(session, operation, req)
 		if err != nil {
-			return "", err
+			t.Fatal(err)
 		}
 	}
 
@@ -310,24 +329,30 @@ func (f machineFiles) command(session rpc.Session) (string, error) {
 
 	job, err := session.Call("RunContainer", req, time.Hour)
 	if err != nil {
-		return "", err
+		t.Fatal(err)
 	}
 
 	go func() { _, _ = io.Copy(io.Discard, job); _ = job.Close() }()
 
+	// The container starts after RunContainer returns, so retry.
 	for i := range 200 {
-		probe := rpc.Request{ID: "run-" + strconv.Itoa(i)}
-		probe.Command.Args = []string{"uname", "-r"}
+		var probe rpc.Request
 
-		output, err := call(session, "Exec", probe)
+		probe.ID, probe.Command.Args = "run-"+strconv.Itoa(i), []string{"uname", "-r"}
+
+		var output string
+
+		output, err = call(session, "Exec", probe)
 		if err == nil {
-			return strings.TrimSpace(output), nil
+			return strings.TrimSpace(output)
 		}
 
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	return "", errors.New("the container didn't start")
+	t.Fatalf("the container didn't start: %v", err)
+
+	return ""
 }
 
 // processes lists the running descendants of pid.
@@ -337,8 +362,8 @@ func processes(pid int) []int {
 	var found []int
 
 	for _, list := range lists {
-		data, _ := os.ReadFile(list)
-		for _, field := range strings.Fields(string(data)) {
+		data, _ := os.ReadFile(list) //nolint:gosec // A proc file.
+		for field := range strings.FieldsSeq(string(data)) {
 			child, err := strconv.Atoi(field)
 			if err == nil {
 				found = append(append(found, child), processes(child)...)
@@ -350,33 +375,34 @@ func processes(pid int) []int {
 }
 
 // hold opens a pidfd for each process, which stays valid if its ID is reused.
-func hold(t *testing.T, pids []int) []int {
+func hold(t *testing.T, pids []int) []unix.PollFd {
 	t.Helper()
 
-	var held []int
+	held := make([]unix.PollFd, 0, len(pids))
 
 	for _, pid := range pids {
-		fd, err := unix.PidfdOpen(pid, 0)
+		pidfd, err := unix.PidfdOpen(pid, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		t.Cleanup(func() { _ = unix.Close(fd) })
-		held = append(held, fd)
+		t.Cleanup(func() { _ = unix.Close(pidfd) })
+		//nolint:gosec // A descriptor fits in 32 bits.
+		held = append(held, unix.PollFd{Fd: int32(pidfd), Events: unix.POLLIN, Revents: 0})
 	}
 
 	return held
 }
 
-// exited waits up to limit for every process.
-func exited(held []int, limit time.Duration) bool {
+// exited waits up to limit for every process. There must be at least one.
+func exited(held []unix.PollFd, limit time.Duration) bool {
 	deadline := time.Now().Add(limit)
 
-	for _, fd := range held {
-		poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-
+	for i := range held {
 		for {
-			count, err := unix.Poll(poll, int(max(0, time.Until(deadline).Milliseconds())))
+			wait := int(max(0, time.Until(deadline).Milliseconds()))
+
+			count, err := unix.Poll(held[i:i+1], wait)
 			if errors.Is(err, unix.EINTR) {
 				continue
 			}
@@ -389,179 +415,169 @@ func exited(held []int, limit time.Duration) bool {
 		}
 	}
 
-	return true
+	return len(held) > 0
 }
 
 func noSockets(t *testing.T, dir string) {
 	t.Helper()
 
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && entry.Type()&fs.ModeSocket != 0 {
+		if err != nil {
+			return fmt.Errorf("walk: %w", err)
+		}
+
+		if entry.Type()&fs.ModeSocket != 0 {
 			t.Errorf("socket left: %s", path)
 		}
 
-		return err
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
-type times map[string][]time.Duration
+type times []time.Duration
 
-func (s times) report(t *testing.T) {
+func (s times) report(t *testing.T, name string) {
 	t.Helper()
 
-	for name, values := range s {
-		slices.Sort(values)
-		t.Logf("%s: %d runs, min %v, median %v, max %v", name, len(values),
-			values[0].Round(time.Millisecond), values[len(values)/2].Round(time.Millisecond),
-			values[len(values)-1].Round(time.Millisecond))
+	if len(s) == 0 {
+		return
 	}
+
+	slices.Sort(s)
+	t.Logf("%s: %d runs, min %v, median %v, max %v", name, len(s),
+		s[0].Round(time.Millisecond), s[len(s)/2].Round(time.Millisecond),
+		s[len(s)-1].Round(time.Millisecond))
 }
 
-func newMachine(t *testing.T) machineFiles {
+// testDir has a short path, because Unix socket paths are limited.
+func testDir(t *testing.T) string {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "ch-boot")
+	dir, err := os.MkdirTemp("/tmp", "ch-boot") //nolint:usetesting // t.TempDir is too long.
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	files, err := prepare(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return files
+	return dir
 }
 
-// booted boots a VM and fails the test with its console if it can't.
-func booted(t *testing.T, files machineFiles) (port.VM, rpc.Session) {
-	t.Helper()
-
-	vm, session, err := files.boot(t.Context())
-	if err != nil || vm == nil {
-		console, _ := os.ReadFile(filepath.Join(files.dir, "console"))
-		t.Fatalf("boot: %v\n%s", err, console)
-		panic("unreachable") // nilaway doesn't know that Fatalf ends the test.
-	}
-
-	t.Cleanup(func() { _ = vm.Destroy(context.Background()) })
-
-	return vm, session
-}
-
+//nolint:paralleltest // Timed boots run one at a time.
 func TestRunAndPowerOff(t *testing.T) {
-	took := times{}
-	defer took.report(t)
+	boots, commands, poweroffs := make(times, 0, runs), make(times, 0, runs), make(times, 0, runs)
 
 	for run := range runs {
-		files := newMachine(t)
+		host := prepare(t, testDir(t))
 		began := time.Now()
-		vm, session := booted(t, files)
-		took["start to first answer"] = append(took["start to first answer"], time.Since(began))
+		running, session := host.boot(t)
+
+		boots = append(boots, time.Since(began))
 		held := hold(t, processes(os.Getpid()))
 
 		began = time.Now()
 
-		release, err := files.command(session)
-		if err != nil || !strings.HasSuffix(release, "-afakt-virtio-amd64") {
-			t.Fatalf("run %d: uname -r = %q, %v", run, release, err)
+		release := host.command(t, session)
+		if !strings.HasSuffix(release, "-afakt-virtio-amd64") {
+			t.Fatalf("run %d: uname -r = %q", run, release)
 		}
 
-		took["image and command"] = append(took["image and command"], time.Since(began))
+		commands = append(commands, time.Since(began))
 		began = time.Now()
 
 		// The guest syncs its disks and powers itself off.
-		err = session.Shutdown(func() {})
+		err := session.Shutdown(func() {})
 		if err != nil {
 			t.Fatalf("run %d: shutdown: %v", run, err)
 		}
 
 		select {
-		case exit := <-vm.Exited():
-			if exit != (workload.VMExit{Status: 0, Reason: workload.VMStopped}) {
+		case exit := <-running.Exited():
+			want := workload.VMExit{Status: 0, Reason: workload.VMStopped}
+			if exit != want {
 				t.Fatalf("run %d: exit = %+v", run, exit)
 			}
 		case <-time.After(bootLimit):
 			t.Fatalf("run %d: the VM didn't end", run)
 		}
 
-		took["poweroff to end"] = append(took["poweroff to end"], time.Since(began))
+		poweroffs = append(poweroffs, time.Since(began))
 
-		if len(held) == 0 || !exited(held, 0) {
+		if !exited(held, 0) {
 			t.Fatalf("run %d: %d processes held, not all ended", run, len(held))
 		}
 
-		noSockets(t, files.dir)
-		t.Logf("run %d: %s", run, release)
+		noSockets(t, host.dir)
+		t.Logf("run %d: the command said %s", run, release)
 	}
+
+	boots.report(t, "start to the guest's first answer")
+	commands.report(t, "image and command")
+	poweroffs.report(t, "poweroff to the VM's end")
 }
 
+//nolint:paralleltest // Timed boots run one at a time.
 func TestDestroyRunning(t *testing.T) {
-	took := times{}
-	defer took.report(t)
+	destroys := make(times, 0, runs)
 
 	for run := range runs {
-		files := newMachine(t)
-		vm, _ := booted(t, files)
+		host := prepare(t, testDir(t))
+		running, _ := host.boot(t)
 		held := hold(t, processes(os.Getpid()))
 		began := time.Now()
 
-		err := vm.Destroy(t.Context())
+		err := running.Destroy(t.Context())
 		if err != nil {
 			t.Fatalf("run %d: %v", run, err)
 		}
 
-		took["destroy"] = append(took["destroy"], time.Since(began))
+		destroys = append(destroys, time.Since(began))
 
-		if len(held) == 0 || !exited(held, 0) {
+		if !exited(held, 0) {
 			t.Fatalf("run %d: %d processes held, not all ended", run, len(held))
 		}
 
-		if exit := <-vm.Exited(); exit.Reason != workload.VMDestroyed {
+		if exit := <-running.Exited(); exit.Reason != workload.VMDestroyed {
 			t.Fatalf("run %d: exit = %+v", run, exit)
 		}
 
-		noSockets(t, files.dir)
+		noSockets(t, host.dir)
 	}
+
+	destroys.report(t, "destroy")
 }
 
-// starter boots a VM, says so and waits to be killed.
-func starter(dir string) error {
-	files, err := prepare(dir)
-	if err != nil {
-		return err
+// TestStarter is the program that TestKillStarter kills.
+//
+//nolint:paralleltest // It runs alone in its own process.
+func TestStarter(t *testing.T) {
+	dir := os.Getenv(starterDir)
+	if dir == "" {
+		return
 	}
 
-	_, _, err = files.boot(context.Background())
+	host := prepare(t, dir)
+	host.boot(t)
+
+	_, err := fmt.Println("ready") // The parent reads it.
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
 
-	fmt.Println("ready")
 	time.Sleep(time.Hour)
-
-	return errors.New("not killed")
 }
 
+//nolint:paralleltest // Timed boots run one at a time.
 func TestKillStarter(t *testing.T) {
-	took := times{}
-	defer took.report(t)
+	kills := make(times, 0, runs)
 
 	for run := range runs {
-		dir, err := os.MkdirTemp("/tmp", "ch-boot")
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-		child := exec.CommandContext(t.Context(), os.Args[0])
-		child.Env = append(os.Environ(), starterDir+"="+dir)
+		//nolint:gosec // This test binary.
+		child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStarter$")
+		child.Env = append(os.Environ(), starterDir+"="+testDir(t))
 
 		out, err := child.StdoutPipe()
 		if err != nil {
@@ -586,13 +602,14 @@ func TestKillStarter(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if len(held) < 2 || !exited(held, 10*time.Second) {
+		// bubblewrap, its first process in the namespace and Cloud Hypervisor.
+		if len(held) < 3 || !exited(held, 10*time.Second) {
 			t.Fatalf("run %d: %d processes held, not all ended", run, len(held))
 		}
 
-		took["kill of the starter to VM gone"] = append(
-			took["kill of the starter to VM gone"], time.Since(began))
-
+		kills = append(kills, time.Since(began))
 		_ = child.Wait()
 	}
+
+	kills.report(t, "kill of the starter to every process gone")
 }

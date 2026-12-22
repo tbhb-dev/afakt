@@ -34,6 +34,9 @@ const (
 	waitLimit  = 10 * time.Second
 )
 
+// The errortype analyzer needs this to know how exec.ExitError is used.
+var _ error = (*exec.ExitError)(nil)
+
 // TestMain also plays the launcher: the outer mode stands for bubblewrap, and
 // the inner one for Cloud Hypervisor below it.
 func TestMain(m *testing.M) {
@@ -52,14 +55,15 @@ func TestMain(m *testing.M) {
 func fakeSandbox(args []string) int {
 	runtime.LockOSThread()
 
+	//nolint:gosec,noctx // This test binary, for as long as its parent.
 	child := exec.Command(os.Args[0], append([]string{"confine-hypervisor"}, args...)...)
 	child.Stdout, child.Stderr = os.Stdout, os.Stderr
-	child.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	child.SysProcAttr = new(syscall.SysProcAttr)
+	child.SysProcAttr.Pdeathsig = syscall.SIGKILL
 
 	err := child.Run()
 
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exit.ExitCode()
 	}
 
@@ -85,17 +89,21 @@ func fakeHypervisor(args []string) int {
 		time.Sleep(time.Hour)
 	}
 
-	api, err := net.Listen("unix", filepath.Join(run, apiName))
+	socket := filepath.Join(run, apiName)
+
+	api, err := new(net.ListenConfig).Listen(context.Background(), "unix", socket)
 	if err != nil {
 		return 71
 	}
 	defer func() { _ = api.Close() }()
 
+	//nolint:gosec // The test's own folder.
 	err = os.WriteFile(filepath.Join(run, "pid"), []byte(strconv.Itoa(os.Getpid())), 0o600)
 	if err != nil {
 		return 72
 	}
 
+	//nolint:gosec,noctx // The socket in the test's own folder.
 	conn, err := net.Dial("unix", fmt.Sprintf("%s_%d", filepath.Join(run, vsockName), guestPort))
 	if err != nil {
 		return 73
@@ -117,14 +125,14 @@ func fakeHypervisor(args []string) int {
 func starter(dir string) int {
 	driver := testDriver(dir)
 
-	vm, err := driver.Start(context.Background(), testMachine(dir, "wait"))
-	if err != nil || vm == nil {
+	running, err := driver.Start(context.Background(), testMachine(dir, "wait"))
+	if err != nil || running == nil {
 		fmt.Println(err)
 
 		return 1
 	}
 
-	_, pid, err := greeting(vm, dir)
+	_, pid, err := greeting(running, dir)
 	if err != nil {
 		fmt.Println(err)
 
@@ -164,7 +172,8 @@ func testMachine(dir, mode string) workload.Machine {
 func testDir(t *testing.T) string {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "ch") //nolint:usetesting // t.TempDir is too long for a socket.
+	// t.TempDir is too long for a socket.
+	dir, err := os.MkdirTemp("/tmp", "ch") //nolint:usetesting // See above.
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,10 +191,10 @@ func testDir(t *testing.T) string {
 }
 
 // greeting accepts the fake guest and returns its connection and process ID.
-func greeting(vm port.VM, dir string) (net.Conn, int, error) {
-	conn, err := vm.Guest().Accept()
+func greeting(running port.VM, dir string) (net.Conn, int, error) {
+	conn, err := running.Guest().Accept()
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("accept: %w", err)
 	}
 
 	line, err := bufio.NewReader(conn).ReadString('\n')
@@ -193,45 +202,50 @@ func greeting(vm port.VM, dir string) (net.Conn, int, error) {
 		return nil, 0, fmt.Errorf("greeting %q: %w", line, err)
 	}
 
+	//nolint:gosec // This test's own folder.
 	data, err := os.ReadFile(filepath.Join(dir, "run", "pid"))
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("read the process ID: %w", err)
 	}
 
 	pid, err := strconv.Atoi(string(data))
+	if err != nil {
+		return nil, 0, fmt.Errorf("process ID: %w", err)
+	}
 
-	return conn, pid, err
+	return conn, pid, nil
 }
 
+//nolint:ireturn // The driver returns the VM port.
 func start(t *testing.T, dir string) (port.VM, net.Conn, int) {
 	t.Helper()
 
-	vm, err := testDriver(dir).Start(t.Context(), testMachine(dir, "wait"))
-	if err != nil || vm == nil {
-		t.Fatal(vm, err)
-		panic("unreachable") // nilaway doesn't know that Fatal ends the test.
+	running, err := testDriver(dir).Start(t.Context(), testMachine(dir, "wait"))
+	if err != nil || running == nil {
+		// A panic, because nilaway doesn't know that t.Fatal ends the test.
+		panic(fmt.Sprint("start: ", err))
 	}
 
-	t.Cleanup(func() { _ = vm.Destroy(context.Background()) })
+	t.Cleanup(func() { _ = running.Destroy(context.Background()) })
 
-	conn, pid, err := greeting(vm, dir)
+	conn, pid, err := greeting(running, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return vm, conn, pid
+	return running, conn, pid
 }
 
-func exitOf(t *testing.T, vm port.VM) workload.VMExit {
+func exitOf(t *testing.T, running port.VM) workload.VMExit {
 	t.Helper()
 
 	select {
-	case exit := <-vm.Exited():
+	case exit := <-running.Exited():
 		return exit
 	case <-time.After(waitLimit):
 		t.Fatal("no exit")
 
-		return workload.VMExit{}
+		return workload.VMExit{Status: 0, Reason: ""}
 	}
 }
 
@@ -262,6 +276,7 @@ func checkGone(t *testing.T, dir string, pid int) {
 		}
 	}
 
+	//nolint:gosec // This test's own folder.
 	data, err := os.ReadFile(filepath.Join(dir, "work.img"))
 	if err != nil || string(data) != "work.img" {
 		t.Errorf("the disk's source = %q, %v", data, err)
@@ -276,29 +291,29 @@ func TestEndOfVM(t *testing.T) {
 		"9\n": {Status: 9, Reason: workload.VMFailed},
 	} {
 		dir := testDir(t)
-		vm, conn, pid := start(t, dir)
+		running, conn, pid := start(t, dir)
 
 		_, err := io.WriteString(conn, send)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		got := exitOf(t, vm)
+		got := exitOf(t, running)
 		if got != want {
 			t.Errorf("exit = %+v; want %+v", got, want)
 		}
 
 		checkGone(t, dir, pid)
 
-		_, err = vm.Guest().Accept()
+		_, err = running.Guest().Accept()
 		if !errors.Is(err, net.ErrClosed) {
 			t.Errorf("Accept after the end: %v", err)
 		}
 
 		// Destroying an ended VM is safe, and reports no second end.
-		err = vm.Destroy(t.Context())
-		if err != nil || len(vm.Exited()) != 0 {
-			t.Errorf("Destroy = %v, %d more exits", err, len(vm.Exited()))
+		err = running.Destroy(t.Context())
+		if err != nil || len(running.Exited()) != 0 {
+			t.Errorf("Destroy = %v, %d more exits", err, len(running.Exited()))
 		}
 	}
 }
@@ -307,9 +322,9 @@ func TestDestroy(t *testing.T) {
 	t.Parallel()
 
 	dir := testDir(t)
-	vm, _, pid := start(t, dir)
+	running, _, pid := start(t, dir)
 
-	err := vm.Destroy(t.Context())
+	err := running.Destroy(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +332,7 @@ func TestDestroy(t *testing.T) {
 	checkGone(t, dir, pid)
 
 	want := workload.VMExit{Status: 128 + int(unix.SIGKILL), Reason: workload.VMDestroyed}
-	if got := exitOf(t, vm); got != want {
+	if got := exitOf(t, running); got != want {
 		t.Errorf("exit = %+v; want %+v", got, want)
 	}
 
@@ -334,7 +349,7 @@ func TestDeathOfStarterEndsVM(t *testing.T) {
 	t.Parallel()
 
 	dir := testDir(t)
-	child := exec.CommandContext(t.Context(), os.Args[0])
+	child := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // This test binary.
 	child.Env = []string{starterDir + "=" + dir}
 
 	out, err := child.StdoutPipe()
@@ -389,11 +404,14 @@ func TestStartFailures(t *testing.T) {
 			ctx, cancel = short()
 		}
 
-		vm, err := testDriver(dir).Start(ctx, testMachine(dir, mode))
+		running, err := testDriver(dir).Start(ctx, testMachine(dir, mode))
+
 		cancel()
 
-		if vm != nil || !errors.Is(err, want) || !strings.Contains(err.Error(), "console says") {
-			t.Errorf("%s: Start = %v, %v; want %v with the console's words", mode, vm, err, want)
+		said := err != nil && strings.Contains(err.Error(), "console says")
+		if running != nil || !errors.Is(err, want) || !said {
+			t.Errorf("%s: Start = %v, %v; want %v with the console's words",
+				mode, running, err, want)
 		}
 
 		checkGone(t, dir, 0)
@@ -433,9 +451,9 @@ func TestBadMachine(t *testing.T) {
 		machine := testMachine(dir, "wait")
 		change(&machine)
 
-		vm, err := testDriver(dir).Start(t.Context(), machine)
-		if vm != nil || err == nil {
-			t.Errorf("%s: Start = %v, %v", name, vm, err)
+		running, err := testDriver(dir).Start(t.Context(), machine)
+		if running != nil || err == nil {
+			t.Errorf("%s: Start = %v, %v", name, running, err)
 		}
 
 		checkGone(t, dir, 0)
@@ -513,9 +531,7 @@ func TestConsoleLimit(t *testing.T) {
 
 	output, err := openConsole(path)
 	if err != nil || output == nil {
-		t.Fatal(output, err)
-
-		return
+		panic(fmt.Sprint("open the console: ", err))
 	}
 
 	for range 3 {
@@ -526,18 +542,25 @@ func TestConsoleLimit(t *testing.T) {
 	}
 
 	_, _ = output.Write([]byte("last words\n"))
+	defer func() {
+		closeErr := output.Close()
+		if closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 
-	data, err := os.ReadFile(path)
-	if err != nil || len(data) != consoleLimit {
-		t.Errorf("console file: %d bytes, %v", len(data), err)
-	}
+	checkSize(t, path, consoleLimit)
 
 	if tail := output.tail(); len(tail) > tailLimit || !strings.HasSuffix(tail, "last words") {
 		t.Errorf("tail of %d bytes: %q", len(tail), tail[max(0, len(tail)-20):])
 	}
+}
 
-	err = output.Close()
-	if err != nil {
-		t.Fatal(err)
+func checkSize(t *testing.T, path string, want int) {
+	t.Helper()
+
+	data, err := os.ReadFile(path) //nolint:gosec // The test's own folder.
+	if err != nil || len(data) != want {
+		t.Errorf("console file: %d bytes, %v", len(data), err)
 	}
 }
