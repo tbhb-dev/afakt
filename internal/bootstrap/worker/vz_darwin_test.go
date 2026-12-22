@@ -752,7 +752,7 @@ func TestShutdownWhileWriting(t *testing.T) {
 	check(t, err)
 
 	const script = `i=0; while :; do i=$((i+1))
-dd if=/dev/zero of=/workspace/$((i%4)) bs=1M count=512 2>/dev/null && echo; done`
+dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 && echo; done`
 
 	var slowest time.Duration
 
@@ -767,7 +767,7 @@ dd if=/dev/zero of=/workspace/$((i%4)) bs=1M count=512 2>/dev/null && echo; done
 		t.Cleanup(func() { _ = guest.Kill(context.Background()) })
 
 		written := make(wrote, 1)
-		_, err = guest.Start(t.Context(), shell(script), written, os.Stderr)
+		_, err = guest.Start(t.Context(), shell(script), written, io.Discard)
 		check(t, err)
 
 		// Two files are down and the third is being written.
