@@ -303,14 +303,15 @@ func (proc *process) Wait() (workload.Exit, error) {
 func (proc *process) Signal(sig workload.Signal) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	// The exec stream opens before ctr has registered the process.
+	// The exec stream opens before ctr has started the process. Until then ctr
+	// reports it as missing, or as added but not created.
 	for {
 		var req rpc.Request
 
 		req.ID, req.Signal = proc.execID, sig
 
 		err := proc.g.request(ctx, "Signal", req, io.Discard)
-		if err == nil || !strings.Contains(err.Error(), "process does not exist") {
+		if err == nil || !unstarted(err) {
 			return errors.Join(err)
 		}
 
@@ -322,6 +323,11 @@ func (proc *process) Signal(sig workload.Signal) error {
 		case <-time.After(retryDelay):
 		}
 	}
+}
+
+func unstarted(err error) bool {
+	return strings.Contains(err.Error(), "process does not exist") ||
+		strings.Contains(err.Error(), "process not created")
 }
 
 //nolint:ireturn // Guest.Start returns the process port.
