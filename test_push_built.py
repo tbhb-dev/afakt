@@ -190,14 +190,20 @@ def layout(tmp_path: Path) -> Layout:
     return Layout(tmp_path / "layout")
 
 
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    """Give one test a home with the pinned oras and no stored credentials."""
+    # Copied once: an oras that has just run can still be busy to overwrite.
+    (tmp_path / "bin").mkdir()
+    shutil.copyfile("third_party_tools/oras", tmp_path / "bin" / "oras")
+    (tmp_path / "bin" / "oras").chmod(0o755)
+    return tmp_path
+
+
 def push(
     registry: Registry, layout: Layout, home: Path
 ) -> subprocess.CompletedProcess[str]:
-    """Run push-built.sh with the pinned oras and no stored credentials."""
-    tools = home / "bin"
-    tools.mkdir(exist_ok=True)
-    shutil.copyfile("third_party_tools/oras", tools / "oras")
-    (tools / "oras").chmod(0o755)
+    """Run push-built.sh as the publish job does."""
     return subprocess.run(
         [
             "/usr/bin/env",
@@ -207,7 +213,7 @@ def push(
             layout.digest,
             f"localhost:{registry.server_port}/afakt:v1",
         ],
-        env={"HOME": str(home), "PATH": f"{tools}:{os.environ['PATH']}"},
+        env={"HOME": str(home), "PATH": f"{home / 'bin'}:{os.environ['PATH']}"},
         capture_output=True,
         text=True,
         check=False,
@@ -240,38 +246,38 @@ def test_registry_hides_a_new_manifest_once(registry: Registry) -> None:
 
 
 def test_pushes_exactly_the_index(
-    registry: Registry, layout: Layout, tmp_path: Path
+    registry: Registry, layout: Layout, home: Path
 ) -> None:
     """Both platforms arrive, and a second run has nothing left to do."""
     for _ in range(2):
-        result = push(registry, layout, tmp_path)
+        result = push(registry, layout, home)
         assert result.returncode == 0, result.stderr
         assert_published(registry, layout)
 
 
 @pytest.mark.parametrize("refused", ["second platform", "version tag"])
 def test_next_run_finishes_a_failed_push(
-    registry: Registry, layout: Layout, tmp_path: Path, refused: str
+    registry: Registry, layout: Layout, home: Path, refused: str
 ) -> None:
     """A failed push moves no tag, and running it again completes it."""
     registry.refused = {"second platform": layout.children[1], "version tag": "v1"}[
         refused
     ]
-    result = push(registry, layout, tmp_path)
+    result = push(registry, layout, home)
     assert result.returncode != 0
     assert registry.tags == {"latest": digest_of(BEFORE)}
-    result = push(registry, layout, tmp_path)
+    result = push(registry, layout, home)
     assert result.returncode == 0, result.stderr
     assert_published(registry, layout)
 
 
 def test_refuses_a_name_that_is_no_digest(
-    registry: Registry, layout: Layout, tmp_path: Path
+    registry: Registry, layout: Layout, home: Path
 ) -> None:
     """A manifest cannot send the script to a file outside the layout."""
     child = {"mediaType": MANIFEST_TYPE, "digest": "sha256:../../secret", "size": 1}
     layout.digest = layout.manifest(INDEX_TYPE, manifests=[child])["digest"]
-    result = push(registry, layout, tmp_path)
+    result = push(registry, layout, home)
     assert result.returncode != 0
     assert "Not a digest" in result.stdout
     assert registry.blobs == {}
