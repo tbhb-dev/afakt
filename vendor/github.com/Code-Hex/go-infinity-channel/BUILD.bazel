@@ -1,9 +1,0 @@
-load("//:vendor.bzl", "vendored_library")
-
-vendored_library(
-    name = "go-infinity-channel",
-    srcs = ["channel.go"],
-    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/go-infinity-channel",
-    importpath = "github.com/Code-Hex/go-infinity-channel",
-    visibility = ["//visibility:public"],
-)
