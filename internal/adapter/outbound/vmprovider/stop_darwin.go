@@ -25,12 +25,12 @@ func (p Provider) Discard(ctx context.Context, spec workload.WorkloadSpec) error
 	}
 
 	live, err := liveSupervisor(p.dir(workloadID))
-	if !live {
-		// ErrStopped reports a dead supervisor that left its disk behind.
-		if errors.Is(err, workload.ErrStopped) {
-			return nil
-		}
+	// ErrStopped reports a dead supervisor that left its disk behind.
+	if errors.Is(err, workload.ErrStopped) {
+		return nil
+	}
 
+	if !live {
 		return err
 	}
 

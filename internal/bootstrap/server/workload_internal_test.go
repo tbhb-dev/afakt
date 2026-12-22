@@ -85,9 +85,7 @@ func TestWorkloadCreate(t *testing.T) {
 
 	defer func() { _ = store.Close() }()
 
-	var addresses config.Addresses
-
-	srv, err := startTemporal(ctx, addresses)
+	srv, err := startTemporal(ctx, config.Addresses{})
 	requireOK(t, err)
 
 	defer srv.stop()
