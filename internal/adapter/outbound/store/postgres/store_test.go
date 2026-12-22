@@ -57,4 +57,5 @@ func TestStore(t *testing.T) {
 	database := storetest.OpenSQL(t, "pgx", path)
 
 	storetest.Workloads(t, store, store, database, true)
+	storetest.Outbox(t, store, store)
 }
