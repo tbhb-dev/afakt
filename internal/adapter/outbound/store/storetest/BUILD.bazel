@@ -12,6 +12,7 @@ go_library(
         "agents.go",
         "contract.go",
         "doc.go",
+        "outbox.go",
         "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest",
