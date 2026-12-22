@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "objcutil",
+    srcs = [
+        "error.go",
+        "native_darwin.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v4/internal/objcutil",
+    importpath = "github.com/Code-Hex/vz/v4/internal/objcutil",
+    visibility = ["//vendor/github.com/Code-Hex/vz/v4:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+            "//vendor/github.com/Code-Hex/vz/v4/internal/vzbridge",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+            "//vendor/github.com/Code-Hex/vz/v4/internal/vzbridge",
+        ],
+        "//conditions:default": [],
+    }),
+)

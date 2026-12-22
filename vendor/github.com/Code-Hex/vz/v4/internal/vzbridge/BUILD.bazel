@@ -1,0 +1,93 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "vzbridge",
+    srcs = [
+        "Window.m",
+        "custom_virtio.go",
+        "custom_virtio.h",
+        "custom_virtio.m",
+        "direct_adapters.go",
+        "direct_adapters_arm64.go",
+        "direct_private.go",
+        "direct_runtime.go",
+        "efi_secure_boot.m",
+        "graphics_display.go",
+        "native.go",
+        "native.h",
+        "native.m",
+        "native_bindings.go",
+        "private_generated_amd64.go",
+        "private_generated_arm64.go",
+        "sdk_generated_amd64.go",
+        "sdk_generated_arm64.go",
+        "sdk_runtime.go",
+        "virtual_machine_view.go",
+        "virtual_machine_view.h",
+        "virtual_machine_view.m",
+        "virtualization_view.h",
+        "virtualization_view.m",
+        "vmnet.m",
+        "vmnet_interface.m",
+        "vmnet_sharing.m",
+    ],
+    cgo = True,
+    clinkopts = select({
+        "@rules_go//go/platform:darwin": [
+            "-framework Foundation -framework Virtualization -framework Cocoa -framework vmnet -framework Security",
+        ],
+        "@rules_go//go/platform:ios": [
+            "-framework Foundation -framework Virtualization -framework Cocoa -framework vmnet -framework Security",
+        ],
+        "//conditions:default": [],
+    }),
+    copts = select({
+        "@rules_go//go/platform:darwin": [
+            "-flto -mmacosx-version-min=11 -x objective-c -fno-objc-arc",
+        ],
+        "@rules_go//go/platform:ios": [
+            "-flto -mmacosx-version-min=11 -x objective-c -fno-objc-arc",
+        ],
+        "//conditions:default": [],
+    }),
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v4/internal/vzbridge",
+    importpath = "github.com/Code-Hex/vz/v4/internal/vzbridge",
+    visibility = ["//vendor/github.com/Code-Hex/vz/v4:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/ebitengine/purego",
+            "//vendor/golang.org/x/mod/semver",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/github.com/ebitengine/purego",
+            "//vendor/golang.org/x/mod/semver",
+        ],
+        "//conditions:default": [],
+    }) + select({
+        "@rules_go//go/platform:darwin_386": [
+            "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+            "//vendor/github.com/ebitengine/purego/objc",
+        ],
+        "@rules_go//go/platform:darwin_amd64": [
+            "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+            "//vendor/github.com/ebitengine/purego/objc",
+        ],
+        "@rules_go//go/platform:darwin_arm": [
+            "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+            "//vendor/github.com/ebitengine/purego/objc",
+        ],
+        "@rules_go//go/platform:darwin_arm64": [
+            "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+            "//vendor/github.com/ebitengine/purego/objc",
+        ],
+        "@rules_go//go/platform:ios_amd64": [
+            "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+            "//vendor/github.com/ebitengine/purego/objc",
+        ],
+        "@rules_go//go/platform:ios_arm64": [
+            "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+            "//vendor/github.com/ebitengine/purego/objc",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -73,6 +73,7 @@ components:
   boot_server: {in: internal/bootstrap/server}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
+  boot_worker_dial: {in: internal/bootstrap/worker/testdata/dial}
 
 
 vendors:
@@ -83,7 +84,7 @@ vendors:
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   pty: {in: github.com/creack/pty}
   yamux: {in: github.com/hashicorp/yamux}
-  vz: {in: github.com/Code-Hex/vz/v3}
+  vz: {in: github.com/Code-Hex/vz/v4}
   vsock: {in: github.com/mdlayher/vsock}
   gvisor: {in: gvisor.dev/gvisor/**}
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
@@ -180,6 +181,7 @@ deps:
                   s_telemetry, s_tlsutil]
     canUse: [temporal_sdk]
   boot_localworkload: {mayDependOn: [domain, out_vmprovider, boot_localworkload]}
+  boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
     mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_cow,
                   out_netstack, out_git, out_oci, out_postgres, out_nats,
