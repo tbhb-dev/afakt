@@ -20,7 +20,7 @@ var errUnsupported = errors.New("local workloads require macOS")
 type Workloads struct{}
 
 // Create reports that local workloads are unavailable.
-func (Workloads) Create(context.Context) (string, error) { return "", errUnsupported }
+func (Workloads) Create(context.Context, []string) (string, error) { return "", errUnsupported }
 
 // Exec reports that local workloads are unavailable.
 func (Workloads) Exec(

@@ -20,7 +20,7 @@ import (
 func (Workloads) Shell(ctx context.Context, id, terminalType string,
 	stdin *os.File, stdout, stderr io.Writer,
 ) (int, error) {
-	guest, err := live(ctx, id)
+	guest, err := enter(ctx, id)
 	if err != nil {
 		return 0, err
 	}
