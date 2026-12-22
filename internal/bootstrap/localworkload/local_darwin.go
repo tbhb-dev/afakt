@@ -16,6 +16,7 @@ import (
 	"syscall"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -25,25 +26,32 @@ const workloadLabel = "afakt.workload"
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
-// assetsFolder is AFAKT_VM_ASSETS, or else a folder of the user's state.
-func assetsFolder() (string, error) {
-	if assets := os.Getenv("AFAKT_VM_ASSETS"); assets != "" {
-		path, err := filepath.Abs(assets)
+func folders() (vmprovider.Provider, error) {
+	var local vmprovider.Provider
 
-		return path, errors.Join(err)
+	assets, err := config.LocalAssets(os.LookupEnv)
+	if err != nil {
+		return local, err
+	}
+	if assets != "" {
+		local.Assets, err = filepath.Abs(assets)
+		local.State = filepath.Join(local.Assets, "local")
+
+		return local, errors.Join(err)
 	}
 
-	base := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(base) {
-		home := os.Getenv("HOME")
-		if !filepath.IsAbs(home) {
-			return "", fmt.Errorf("no absolute HOME or XDG_STATE_HOME: %w", os.ErrInvalid)
-		}
-
-		base = filepath.Join(home, ".local", "state")
+	home := os.Getenv("HOME")
+	if !filepath.IsAbs(home) {
+		return local, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
 	}
 
-	return filepath.Join(base, "afakt", "workloads"), nil
+	support := config.MacSupport(home)
+	local.Assets = filepath.Join(support, "workloads")
+	local.State = filepath.Join(support, "state")
+	local.Logs = filepath.Join(home, "Library", "Logs", "dev.afakt")
+	local.Cache = filepath.Join(home, "Library", "Caches", "dev.afakt")
+
+	return local, nil
 }
 
 // prepare makes the folder and the disks that a new workload needs.
@@ -53,24 +61,33 @@ func prepare(local vmprovider.Provider) error {
 		return errors.Join(err)
 	}
 
-	if os.Getenv("AFAKT_VM_ASSETS") == "" {
-		const private = 0o700
-
-		// A folder that was already there may be open to others.
-		//nolint:gosec // A folder needs the search bit.
-		err = errors.Join(os.MkdirAll(local.Assets, private), os.Chmod(local.Assets, private))
+	if local.Cache != "" {
+		err = prepareFolders(local)
 		if err != nil {
-			return errors.Join(err)
+			return err
 		}
 	}
 
 	return errors.Join(vmprovider.PrepareDisks(local.Assets))
 }
 
-func provider() (vmprovider.Provider, error) {
-	var local vmprovider.Provider
+func prepareFolders(local vmprovider.Provider) error {
+	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
+		const private = 0o700
 
-	assets, err := assetsFolder()
+		// A folder that was already there may be open to others.
+		//nolint:gosec // A folder needs the search bit.
+		err := errors.Join(os.MkdirAll(folder, private), os.Chmod(folder, private))
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	return nil
+}
+
+func provider() (vmprovider.Provider, error) {
+	local, err := folders()
 	if err != nil {
 		return local, err
 	}
@@ -80,8 +97,6 @@ func provider() (vmprovider.Provider, error) {
 		return local, errors.Join(err)
 	}
 
-	local.Assets = assets
-	local.State = filepath.Join(assets, "local")
 	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
 
 	return local, nil

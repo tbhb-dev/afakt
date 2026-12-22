@@ -38,24 +38,50 @@ func TestMatches(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // Sets the environment.
-func TestAssetsFolder(t *testing.T) {
-	for _, test := range []struct{ assets, state, home, want string }{
-		{"/assets", "/state", "/h", "/assets"},
-		{"", "/state", "/h", "/state/afakt/workloads"},
-		{"", "relative", "/h", "/h/.local/state/afakt/workloads"},
-		{"", "", "/h", "/h/.local/state/afakt/workloads"},
-		{"", "", "", ""},
-		{"", "", "relative", ""},
-	} {
-		t.Setenv("HOME", test.home)
-		t.Setenv("AFAKT_VM_ASSETS", test.assets)
-		t.Setenv("XDG_STATE_HOME", test.state)
+func TestFolders(t *testing.T) {
+	t.Setenv("HOME", "/h")
+	t.Setenv("AFAKT_VM_ASSETS", "")
+	t.Setenv("AFAKT_CONFIG", "")
+	t.Setenv("AFAKT_NO_USER_CONFIG", "true")
+	t.Chdir(t.TempDir())
+	for _, key := range []string{"XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"} {
+		t.Setenv(key, "/ignored")
+	}
 
-		got, err := assetsFolder()
-		if got != test.want || (err != nil) != (test.want == "") {
-			t.Fatalf("%+v: %q, %v", test, got, err)
-		}
+	const support = "/h/Library/Application Support/dev.afakt"
+
+	local, err := folders()
+	if err != nil || local.Assets != support+"/workloads" || local.State != support+"/state" ||
+		local.Logs != "/h/Library/Logs/dev.afakt" || local.Cache != "/h/Library/Caches/dev.afakt" {
+		t.Fatal(local, err)
+	}
+
+	t.Setenv("HOME", "relative")
+	if _, err = folders(); !errors.Is(err, os.ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func TestFolderOverrides(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.toml")
+	err := os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("AFAKT_CONFIG", file)
+	t.Setenv("AFAKT_VM_ASSETS", "")
+
+	local, err := folders()
+	if err != nil || local.Assets != "/custom" || local.State != "/custom/local" {
+		t.Fatal(local, err)
+	}
+
+	t.Setenv("AFAKT_VM_ASSETS", "/assets")
+
+	local, err = folders()
+	if err != nil || local.Assets != "/assets" || local.State != "/assets/local" {
+		t.Fatal(local, err)
 	}
 }
 
@@ -65,11 +91,15 @@ func TestPrepare(t *testing.T) {
 
 	var local vmprovider.Provider
 
-	local.Assets, local.State = t.TempDir(), "/"+strings.Repeat("a", 69)
+	local.Assets, local.Cache, local.Logs = t.TempDir(), t.TempDir(), t.TempDir()
+	local.State = "/" + strings.Repeat("a", 69)
+
+	err := local.CheckControlPath()
+	local.State = local.Assets
 	//nolint:gosec // The folder starts open to others.
-	err := errors.Join(os.Chmod(local.Assets, 0o755), prepare(local))
+	err = errors.Join(err, os.Chmod(local.Assets, 0o755), prepareFolders(local))
 	info, statErr := os.Stat(local.Assets)
-	local.State += "a"
+	local.State = "/" + strings.Repeat("a", 70)
 
 	deep := prepare(local)
 	if errors.Join(err, statErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||

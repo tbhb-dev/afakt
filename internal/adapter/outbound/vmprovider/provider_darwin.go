@@ -42,6 +42,7 @@ var _ error = syscall.Errno(0)
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
 	Binary, Assets, State string
+	Cache, Logs           string
 }
 type guest struct {
 	owner    workload.Owner
@@ -50,6 +51,7 @@ type guest struct {
 	shutdown func() error // The shutdown in progress.
 	child    *os.Process  // Set only for a supervisor this worker started.
 	dir      string
+	logPath  string
 	key      []byte
 	done     chan struct{}
 	dialed   func() // Set only by tests, to delay a request.
@@ -77,6 +79,11 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	handle := new(guest)
 	handle.dir = dir
+
+	if p.Logs != "" {
+		handle.logPath = filepath.Join(p.Logs, filepath.Base(dir)+".log")
+	}
+
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
@@ -435,7 +442,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil}
+	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache, Spec: spec, Key: nil}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
@@ -473,6 +480,10 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
+	if handle.logPath != "" {
+		_ = os.Remove(handle.logPath)
+	}
+
 	if handle.owner.Generation != 0 {
 		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
 		dir = filepath.Join(dir, bootDir)
@@ -578,6 +589,10 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	err = cmd.Start()
 	if err != nil {
+		if handle.logPath != "" {
+			_ = os.Remove(handle.logPath)
+		}
+
 		_ = os.RemoveAll(dir)
 
 		return errors.Join(err)
@@ -646,8 +661,11 @@ func writeBoot(dir string, plan boot) error {
 
 // A local supervisor outlives the invoking CLI and its output pipes.
 func (handle *guest) openSupervisorLog() (*os.File, error) {
-	path := filepath.Join(handle.dir, "supervisor.log")
-	//nolint:gosec // The log belongs to the private workload directory.
+	path := handle.logPath
+	if path == "" {
+		path = filepath.Join(handle.dir, "supervisor.log")
+	}
+	//nolint:gosec // The log belongs to a private directory.
 	output, err := os.OpenFile(
 		path,
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND|unix.O_NOFOLLOW,

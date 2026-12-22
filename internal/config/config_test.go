@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -176,17 +177,26 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 
-	err := os.Mkdir("afakt", 0o700)
+	dir := "afakt"
+	if runtime.GOOS == "darwin" {
+		dir = "Library/Application Support/dev.afakt"
+		if config.MacSystemConfig != "/Library/Application Support/dev.afakt/config.toml" {
+			t.Fatal(config.MacSystemConfig)
+		}
+	}
+
+	err := os.MkdirAll(dir, 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = os.WriteFile("afakt/config.toml", []byte("port=42"), 0o600)
+	err = os.WriteFile(filepath.Join(dir, "config.toml"), []byte("port=42"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	env := map[string]string{
+		"HOME":            root,
 		"XDG_CONFIG_HOME": root,
 		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
 	}
@@ -285,13 +295,19 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	for index, name := range []string{
-		"system/afakt/config.toml",
-		"user/afakt/config.toml",
+	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
+	if runtime.GOOS == "darwin" {
+		env["HOME"] = root
+		write("system/afakt/config.toml", "invalid")
+		write("user/afakt/config.toml", "invalid")
+		files = []string{"Library/Application Support/dev.afakt/config.toml"}
+	}
+
+	for index, name := range append(files,
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",
-	} {
+	) {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 

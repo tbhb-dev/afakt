@@ -20,7 +20,7 @@ This phase follows MAESTRO's asset flow analysis (playbook 06, phase 5). Zones (
 | AF3 | Workspace disk and scratch disk of a workload | Internal | The workload's folder, not encrypted by afakt | TB1 | With the workload. After a crash, the next `exec`, `shell`, or `delete` removes them | C3 |
 | AF4 | Commands, input, and output | Internal | Guest memory and the scratch disk | TB2, TB3 | With the workload | C6 limits the size of each frame |
 | AF5 | Guest kernel, system disk, and container image | Internal, integrity-critical | The registry, the image cache, and the workload's folder | TB5 | The workload's copy goes with it. The cache stays | C10 |
-| AF6 | Supervisor log | Internal | The workload's folder | None | With the workload | The folder is private to the user (C7) |
+| AF6 | Supervisor log | Internal | `~/Library/Logs/dev.afakt/` or the workload's folder when the user selects a custom location | None | With the workload | The folder is private to the user (C7) |
 
 ---
 

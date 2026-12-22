@@ -21,7 +21,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | `afakt-workload`, the supervisor | The user's account, without a sandbox | Owns one virtual machine from its start to its stop. Serves the control socket and the guest's one connection |
 | Apple's virtual machine process | The user's account, in a macOS sandbox | Runs the guest and emulates its devices |
 | Guest | Its own Linux kernel | Runs containerd and one Alpine container. The user's commands run in that container |
-| State folder | Files of the user's account | Contains the image cache, and a private folder for each workload |
+| State folder | Files of the user's account | Contains a private folder for each workload. By default, macOS keeps the image cache and logs in separate folders |
 | GitHub's container registry | GitHub | Serves the guest's kernel, system disk, and container image |
 
 The virtual machine has three disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.

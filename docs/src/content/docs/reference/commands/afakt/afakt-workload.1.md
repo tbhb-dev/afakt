@@ -81,13 +81,24 @@ afakt workload delete --local "$id"
 `AFAKT_VM_ASSETS`
 : The folder for images, disks, and the state of running workloads. Use the same value for every command on a workload.
 
-`XDG_STATE_HOME`
-: When `AFAKT_VM_ASSETS` isn't set, an absolute path here replaces `~/.local/state`.
+`AFAKT_CONFIG`
+: Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_VM_ASSETS` is empty.
 
 ## Files
 
-`~/.local/state/afakt/workloads/`
-: The images, disks, and state of local workloads.
+By default, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks and cache there and puts state and logs under its `local/` subfolder.
+
+`~/Library/Application Support/dev.afakt/workloads/`
+: Disk templates for local workloads.
+
+`~/Library/Application Support/dev.afakt/state/`
+: Each workload's disks, control socket, and boot records.
+
+`~/Library/Logs/dev.afakt/`
+: Supervisor logs.
+
+`~/Library/Caches/dev.afakt/`
+: Downloaded images.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.

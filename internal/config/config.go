@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -22,9 +23,10 @@ import (
 type Config struct {
 	Addresses
 
-	Port   uint16
-	Source string
-	Server Server
+	Port    uint16
+	Source  string
+	Server  Server
+	Storage Storage
 
 	PostgresPasswordFile, NATSCredsFile string
 }
@@ -39,8 +41,9 @@ func defaults(defaultPort uint16) Config {
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
 
-		Port:   defaultPort,
-		Source: "default",
+		Storage: Storage{Assets: ""},
+		Port:    defaultPort,
+		Source:  "default",
 		Server: Server{
 			Socket:               "",
 			Gateway:              "",
@@ -222,13 +225,15 @@ func (c *Config) read(path, source string, committed bool) error {
 	var file struct {
 		*Addresses
 
-		Server *Server `toml:"server"`
-		Port   *uint16 `toml:"port"`
+		Storage *Storage `toml:"storage"`
+		Server  *Server  `toml:"server"`
+		Port    *uint16  `toml:"port"`
 	}
 
 	if !committed {
 		file.Addresses = &c.Addresses
 		file.Server = &c.Server
+		file.Storage = &c.Storage
 	}
 
 	err = toml.NewDecoder(bytes.NewReader(data)).
@@ -240,6 +245,10 @@ func (c *Config) read(path, source string, committed bool) error {
 
 	if committed && (file.Server != nil || file.Addresses != nil) {
 		return fmt.Errorf("config file (%s): %w", source, errCommittedServer)
+	}
+
+	if committed && file.Storage != nil {
+		return fmt.Errorf("config file (%s): committed config cannot set storage: %w", source, os.ErrInvalid)
 	}
 
 	if file.Port != nil {
@@ -259,6 +268,17 @@ func configReadError(source string, err error) error {
 }
 
 func (c *Config) host(lookup func(string) (string, bool)) error {
+	if runtime.GOOS == "darwin" {
+		home, _ := lookup("HOME")
+
+		err := c.read(MacSystemConfig, "host", false)
+		if err != nil || !filepath.IsAbs(home) {
+			return err
+		}
+
+		return c.read(filepath.Join(MacSupport(home), "config.toml"), "host", false)
+	}
+
 	dirs, _ := lookup("XDG_CONFIG_DIRS")
 	system := "/etc/xdg"
 

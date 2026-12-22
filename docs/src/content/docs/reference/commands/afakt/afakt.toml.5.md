@@ -23,11 +23,13 @@ generated:
 
 ## Name
 
-afakt.toml - configuration files for the afakt server and worker
+afakt.toml - configuration files for afakt
 
 ## Synopsis
 
 ```text
+/Library/Application Support/dev.afakt/config.toml
+~/Library/Application Support/dev.afakt/config.toml
 /etc/xdg/afakt/config.toml
 ~/.config/afakt/config.toml
 .afakt/config.toml
@@ -45,11 +47,17 @@ An unknown key is an error, and so is a value of the wrong type.
 
 ## Files
 
+`/Library/Application Support/dev.afakt/config.toml`
+: The system file on macOS.
+
+`~/Library/Application Support/dev.afakt/config.toml`
+: The user file on macOS. On a Mac, afakt ignores all `XDG_*` variables.
+
 `/etc/xdg/afakt/config.toml`
-: The system file. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
+: The system file outside macOS. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
 
 `~/.config/afakt/config.toml`
-: The user file. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
+: The user file outside macOS. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
 
 `.afakt/config.toml`
 : The file at the root of the current Git repository, for settings to commit. It can set only `port`.
@@ -75,6 +83,11 @@ An unknown key is an error, and so is a value of the wrong type.
 
 `nats_url`
 : Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDS_FILE` keeps them out of this file.
+
+## The storage table
+
+`assets`
+: The folder for local workloads on macOS. You can set it in a private file. `AFAKT_VM_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files).
 
 ## The server table
 

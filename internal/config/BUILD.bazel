@@ -13,6 +13,7 @@ go_library(
         "config.go",
         "doc.go",
         "repository.go",
+        "storage.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/config",
     visibility = ["//:__subpackages__"],

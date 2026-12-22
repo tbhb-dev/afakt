@@ -106,7 +106,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
-: Where to find the system and user configuration files. See [afakt.toml(5)](afakt.toml.5.md#files).
+: Where to find the system and user configuration files outside macOS. See [afakt.toml(5)](afakt.toml.5.md#files).
 
 `AFAKT_LINK_ADDRESS`
 : The address of the server's worker link. When you set it, the worker connects there as it starts. The worker then also needs the three files below.
