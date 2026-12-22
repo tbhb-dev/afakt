@@ -42,12 +42,15 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
                 pool = component "Warm pool" "Keeps booted single-use guests ready to claim." "Go"
             }
 
-            supervisor = container "Workload supervisor" "afakt-workload, one process per workload. Owns the VM, serves the hop, mediates every connection and holds the supervisor link. Outlives worker restarts." "Go" {
-                vm = component "VM provider" "Boots, pauses, snapshots and destroys the workload guest with vz, HCS or the Linux VM provider." "Go"
-                hop = component "Hop server" "Ends the guest's TLS 1.3 session, checks its proof and serves HTTP/2: egress, control and tunnels." "Go"
-                egress = component "Egress proxy and mediator" "Applies the fixed floor and Cedar policy to every connection and resolves names for the guest." "Go, Cedar"
-                doors = component "Doors" "Handle llm.afakt.internal and mcp.afakt.internal in process and send each request to the server." "Go"
+            supervisor = container "Workload supervisor" "afakt-workload, one process per workload. Holds the VM, the keys and the supervisor link, and makes every connection. Never parses guest bytes. Outlives worker restarts." "Go" {
+                vm = component "VM provider" "Boots, pauses, snapshots and destroys the workload guest with vz, cloud-hypervisor or HCS." "Go"
+                egress = component "Egress floor and mediator" "Resolves each name, applies the fixed floor and Cedar policy, and dials the address it checked." "Go, Cedar"
                 forgeBroker = component "Forge broker" "Serves read-only fetches of one repository with a short-lived token the guest never sees." "Go"
+            }
+
+            proxy = container "Workload proxy" "afakt-workload-proxy, the confined child of each workload supervisor. Reads everything the guest sends and can't open a file, a socket or a program." "Go" {
+                hop = component "Hop server" "Ends the guest's TLS 1.3 session, checks its proof and serves HTTP/2: egress, control and tunnels." "Go"
+                doors = component "Doors" "Handle llm.afakt.internal and mcp.afakt.internal and pass each request to the supervisor." "Go"
             }
 
             guest = container "Workload guest" "The workload's Linux microVM, with no network device. s6 is PID 1 and supervises containerd and afakt-guest-agent." "Linux" "Guest" {
@@ -99,11 +102,12 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.worker.pool -> afakt.supervisor "Claims warm guests" "Unix socket"
         afakt.supervisor -> afakt.server.linkEnds "Control, tunnels and gateway requests" "Supervisor link: HTTP/2, mTLS"
         afakt.supervisor.vm -> afakt.guest "Boots and attaches disks" "VM provider API"
-        afakt.guest.guestAgent -> afakt.supervisor.hop "Dials" "Hop: TLS 1.3, HTTP/2 over the VM socket"
-        afakt.supervisor.hop -> afakt.supervisor.egress "Hands each connection" "In process"
-        afakt.supervisor.egress -> afakt.supervisor.doors "Dispatches reserved names" "In process"
+        afakt.supervisor -> afakt.proxy "Starts, confines and copies bytes for" "Local pipe"
+        afakt.guest.guestAgent -> afakt.proxy.hop "Dials" "Hop: TLS 1.3, HTTP/2 over the VM socket"
+        afakt.proxy.hop -> afakt.proxy.doors "Dispatches reserved names" "In process"
+        afakt.proxy.hop -> afakt.supervisor.egress "Passes each name, port and protocol" "Local pipe"
+        afakt.proxy.doors -> afakt.supervisor "Sends model and tool requests on" "Local pipe"
         afakt.supervisor.egress -> afakt.supervisor.forgeBroker "Routes repository fetches (open)" "In process"
-        afakt.supervisor.doors -> afakt.server.linkEnds "Sends model and tool requests" "Supervisor link"
         afakt.guest.s6 -> afakt.guest.guestAgent "Supervises" "Process"
         afakt.guest.guestAgent -> afakt.guest.containerInit "Starts processes" "Unix socket"
         afakt.guest.containerInit -> afakt.guest.harness "Spawns" "Process"
@@ -132,6 +136,11 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         }
 
         component afakt.supervisor "supervisor" "The components of a workload supervisor, afakt-workload." {
+            include *
+            autoLayout lr
+        }
+
+        component afakt.proxy "proxy" "The components of a workload proxy, afakt-workload-proxy." {
             include *
             autoLayout lr
         }
