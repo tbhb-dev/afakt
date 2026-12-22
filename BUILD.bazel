@@ -93,6 +93,7 @@ GO_TARGETS = [
     "//internal/adapter/inbound/webhook:webhook_test",
     "//internal/adapter/outbound/egress",
     "//internal/adapter/outbound/egress:egress_test",
+    "//internal/adapter/outbound/gitsnapshot:gitsnapshot_test",
     "//internal/adapter/outbound/nats",
     "//internal/adapter/outbound/nats:nats_test",
     "//internal/adapter/outbound/oci:oci_test",

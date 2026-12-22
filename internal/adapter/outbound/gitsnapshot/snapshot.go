@@ -110,8 +110,8 @@ func open(ctx context.Context, root, prefix string, args ...string) (*Snapshot, 
 		}
 		if prefix == "" {
 			// Git may list a tracked file that has since been deleted.
-			_, err := os.Lstat(filepath.Join(root, name))
-			if errors.Is(err, fs.ErrNotExist) {
+			info, err := os.Lstat(filepath.Join(root, name))
+			if errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()) {
 				continue
 			}
 			if err != nil {
@@ -143,10 +143,7 @@ func (s *Snapshot) List(ctx context.Context, prefix string) ([]string, error) {
 		}
 	}
 	slices.Sort(names)
-	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("list files: %w", err)
-	}
-	return names, nil
+	return names, ctx.Err()
 }
 
 // ReadAll retrieves the contents of each requested repository-relative file.
