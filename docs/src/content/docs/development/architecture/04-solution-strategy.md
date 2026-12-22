@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T06:17:29Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Solution strategy
 type: Architecture Overview
@@ -21,7 +21,7 @@ type: Architecture Overview
 
 | Goal | Approach |
 | --- | --- |
-| Isolate | Each workload gets its own Linux microVM, with no network device. Its one path out is the hop to its own `afakt-workload` process, which applies a fixed egress floor and Cedar policy to every connection. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
+| Isolate | Each workload gets its own Linux microVM, with no network device. Its one path out is the hop to its own supervisor. A confined child, `afakt-workload-proxy`, reads everything the guest sends. `afakt-workload` applies a fixed egress floor and Cedar policy and makes every connection itself. Guests hold inert placeholders. Real credentials stay in the server's LLM and Model Context Protocol (MCP) gateways. |
 | Own once | Workflows own each launch from request to cleanup. Every handover of authority raises a fencing token. Sessions use owner epochs and clients use writer epochs. Workloads and workspaces use generations. The store and the peers refuse stale holders. |
 | Record | Every store write appends an outbox row in the same transaction. The gateways write a request or call record before anything goes upstream. Records, spans, logs, and errors share one W3C trace ID. |
 | End | A launch's end commits first, and then afakt cuts its model access, tool calls, and streams. Quarantine severs a misbehaving workload's connections and revokes its authority. |
@@ -29,7 +29,7 @@ type: Architecture Overview
 
 ## Structure
 
-- **One binary, three roles.** `afakt` runs as the client, `afakt server` or `afakt worker`. The server runs a worker in process by default. `afakt-workload` is a separate binary, one process per workload.
+- **One binary, three roles.** `afakt` runs as the client, `afakt server` or `afakt worker`. The server runs a worker in process by default. `afakt-workload` is a separate binary, one process per workload, with its confined child `afakt-workload-proxy`.
 - **Control plane and data plane.** The server decides and orchestrates. Workers, guests and workload supervisors run the work and enforce the server's decisions.
 - **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part.
 - **Hexagonal layers.** The domain defines ports, adapters provide them, and four composition roots wire the processes. Contract suites require every adapter of a port to behave the same way.
@@ -43,7 +43,7 @@ type: Architecture Overview
 | Workflow engine | Temporal |
 | Store | SQLite for embedded mode, PostgreSQL for hosted mode, with one schema |
 | Events, transcripts, and content | NATS JetStream, with an event stream fed by the outbox and one capped stream per session transcript. Key-value and object stores keep content |
-| Policy | Cedar, at the egress proxy, and at API admission |
+| Policy | Cedar, at the egress floor in `afakt-workload`, and at API admission |
 | Identity | afakt's own certificate authority issuing SPIFFE X.509 SVIDs |
 | Guest | s6 as Process Identifier (PID) 1, containerd, one long-lived workload container |
 | Links | Transport Layer Security (TLS) 1.3 and HTTP/2 streams carrying JSON-RPC 2.0 control and one stream per tunnel |

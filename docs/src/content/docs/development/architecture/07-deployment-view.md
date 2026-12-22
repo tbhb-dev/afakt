@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -39,16 +39,16 @@ Workers run directly on their hosts, not in containers, because they start light
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | Architecture | arm64 | amd64 | amd64 |
-| VM provider | vz, inside `afakt-workload` | Open. The recommendation is Firecracker. | Host Compute Service |
-| Disk hot-attach | USB mass storage | Depends on the VM provider | Small Computer System Interface (SCSI) |
-| Guest socket | vsock | Depends on the VM provider | hvsock |
+| VM provider | vz, inside `afakt-workload` | `cloud-hypervisor`, started without root | Host Compute Service, through a privileged VM service |
+| Disk hot-attach | USB mass storage | VirtIO block, added over the API socket | Small Computer System Interface (SCSI) |
+| Guest socket | vsock | vsock, through a Unix socket | hvsock |
 | Copy-on-write clone | `clonefile` | `FICLONE`, falling back to `copy_file_range` | ReFS block clone |
 | Secret store | Keychain | Secret Service. A file store for daemons is open. | Credential Manager |
 | Service manager | launchd | systemd | Windows service manager |
 
 A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It enrolls with a single-use join token, then keeps an enrollment key and renews its certificate over the worker link.
 
-The Firecracker amd64 guest kernel uses Advanced Configuration and Power Interface (ACPI) for hardware discovery and Peripheral Component Interconnect (PCI) for VirtIO devices. Start Firecracker with `--enable-pci`. PCI Express hot-plug support is built in. On December 21, 2026, a comparison of Linux 7.3.9 builds with LLVM 23.1.8 measured a kernel image size increase from 27,066,328 to 29,589,464 bytes (9.32%) from the legacy boot mode. See [issue #445](https://github.com/tbhb-dev/afakt/issues/445) and the [Firecracker v1.19.0 kernel policy](https://github.com/firecracker-microvm/firecracker/blob/v1.19.0/docs/kernel-policy.md#booting-with-acpi-x86_64-only).
+On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
 
 ## Environments
 

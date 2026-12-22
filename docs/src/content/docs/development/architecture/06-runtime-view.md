@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Runtime view
 type: Architecture Overview
@@ -36,7 +36,7 @@ A launch's state changes commit in one transaction with an agent launch event an
 ![A harness's model request is captured in the guest, carried over the hop to the door in afakt-workload, sent on the supervisor link to the LLM gateway, which binds, records, checks and forwards it with the real credential](./model-request.d2)
 
 1. The harness's base URL points at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
-2. In `afakt-workload`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority of its own whose key never leaves `afakt-workload`. The door then checks that the `CONNECT` authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
+2. In `afakt-workload-proxy`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority made for each boot whose key never leaves that process. The door then checks that the `CONNECT` authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
 3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
 4. The gateway matches the exact target against the route table for the account's secret type, reads the body to its end and checks the account's state, the spend caps and the launch's model.
 5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes. A match before the response headers returns `502 credential-echo`, and a match after them resets the stream. Either way, the harness never gets the value. It bills the usage and completes the record when the response ends.
