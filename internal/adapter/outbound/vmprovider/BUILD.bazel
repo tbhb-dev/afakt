@@ -76,6 +76,7 @@ go_test(
         "launcher_linux_test.go",
         "provider_darwin_test.go",
         "provider_local_darwin_test.go",
+        "stop_darwin_test.go",
         "vz_darwin_test.go",
     ],
     embed = [":vmprovider"],

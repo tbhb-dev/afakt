@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -45,7 +44,6 @@ type Provider struct {
 type guest struct {
 	owner    workload.Owner
 	stopping atomic.Bool
-	child    *os.Process
 	dir      string
 	key      []byte
 	done     chan struct{}
@@ -264,17 +262,37 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 // authorize uses only the private host socket. A rejected or unanswered
 // request must never fall back to a signal against a managed supervisor.
 func (handle *guest) authorize(ctx context.Context, operation byte) error {
-	conn, err := handle.connect(ctx, 'F')
+	conn, err := handle.ask(ctx, operation, stopLimit)
 	if err != nil {
-		return err
+		if ctx.Err() != nil { // A cancelled launch still ends its guest.
+			_ = handle.Kill(context.WithoutCancel(ctx))
+		}
+
+		return workload.ErrStopped
 	}
-	defer func() { _ = conn.Close() }()
 
-	_ = conn.SetDeadline(time.Now().Add(stopLimit))
+	return errors.Join(conn.Close())
+}
 
-	_, err = conn.Write([]byte{operation})
-	if err == nil {
-		err = json.NewEncoder(conn).Encode(handle.owner)
+// ask sends one operation. The supervisor has until limit to accept it.
+func (handle *guest) ask(ctx context.Context, kind byte, limit time.Duration) (net.Conn, error) {
+	opcode := kind
+	if handle.owner.Generation != 0 {
+		opcode = 'F'
+	}
+
+	conn, err := handle.connect(ctx, opcode)
+	if err != nil {
+		return nil, err
+	}
+
+	_ = conn.SetDeadline(time.Now().Add(limit))
+
+	if handle.owner.Generation != 0 {
+		_, err = conn.Write([]byte{kind})
+		if err == nil {
+			err = json.NewEncoder(conn).Encode(handle.owner)
+		}
 	}
 
 	var ack [1]byte
@@ -282,13 +300,20 @@ func (handle *guest) authorize(ctx context.Context, operation byte) error {
 		_, err = io.ReadFull(conn, ack[:])
 	}
 
-	if err != nil || ack[0] != operation {
-		return workload.ErrStopped
+	if !errors.Is(err, os.ErrDeadlineExceeded) && (err != nil || ack[0] != kind) {
+		err = errRefused
 	}
 
-	return nil
+	if err != nil {
+		_ = conn.Close()
+
+		return nil, err
+	}
+
+	return conn, nil
 }
 
+// stop ends the guest. An unconfirmed shutdown is [workload.ErrUnsaved] and keeps disks.
 func (handle *guest) stop(ctx context.Context, operation byte) error {
 	select {
 	case <-handle.done:
@@ -296,32 +321,55 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	default:
 	}
 
-	if handle.owner.Generation != 0 {
-		return handle.stopManaged(ctx, operation)
-	}
-
 	handle.stopping.Store(true)
 
-	conn, err := handle.connect(ctx, operation)
+	var result [1]byte
+
+	conn, err := handle.ask(ctx, operation, answerLimit)
 	if err == nil {
-		_ = conn.Close()
+		defer func() { _ = conn.Close() }()
+
+		if operation == 'S' {
+			defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
+
+			_ = conn.SetDeadline(time.Now().Add(stopLimit))
+			_, _ = io.ReadFull(conn, result[:])
+		}
 	}
 
-	select {
-	case <-handle.done:
-		return nil
-	case <-ctx.Done():
+	err = handle.await(ctx, err)
+
+	switch {
+	case err != nil:
+		return err
+	case operation == 'S' && result[0] != savedResult:
+		return workload.ErrUnsaved
+	case handle.owner.Generation != 0:
+		return errors.Join(os.RemoveAll(handle.dir))
+	}
+
+	return nil
+}
+
+// await waits for the guest to end, and ends a supervisor that's silent or slow.
+func (handle *guest) await(ctx context.Context, asked error) error {
+	switch {
+	case ctx.Err() != nil:
 		return errors.Join(ctx.Err())
-	case <-time.After(stopLimit):
-		e := handle.child.Kill()
-		if e != nil && !errors.Is(e, os.ErrProcessDone) {
-			return errors.Join(e)
+	case errors.Is(asked, errRefused) && handle.owner.Generation != 0:
+		// Never signal a managed supervisor that answered and said no.
+		if handle.exited(answerLimit) {
+			return nil
 		}
 
-		<-handle.done
+		handle.stopping.Store(false)
 
-		return nil
+		return workload.ErrStopped
+	case asked != nil || !handle.exited(stopLimit):
+		return handle.end()
 	}
+
+	return nil
 }
 
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
@@ -343,7 +391,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
 	case errors.Is(err, unix.EWOULDBLOCK):
-		err = handle.adopt(dir, plan)
+		err = handle.adoptKey(dir, plan)
 		if err != nil {
 			return err
 		}
@@ -377,6 +425,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
 	if handle.owner.Generation != 0 {
+		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
 		dir = filepath.Join(dir, bootDir)
 	}
 
@@ -426,37 +475,6 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	handle.key = plan.Key
 
 	return nil
-}
-
-func (handle *guest) adopt(dir string, plan boot) error {
-	err := handle.adoptKey(dir, plan)
-	if err != nil {
-		return err
-	}
-
-	if handle.owner.Generation != 0 {
-		return nil
-	}
-	//nolint:gosec // Written by the supervisor under the private owner lock.
-	data, err := os.ReadFile(filepath.Join(dir, "pid"))
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	pid, err := strconv.Atoi(string(data))
-	if err != nil || pid <= 1 {
-		return os.ErrInvalid
-	}
-
-	// spawn starts a new session. Never signal an unrelated process group.
-	sid, err := unix.Getsid(pid)
-	if err != nil || sid != pid {
-		return workload.ErrStopped
-	}
-
-	handle.child, err = os.FindProcess(pid)
-
-	return errors.Join(err)
 }
 
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan boot) error {
@@ -515,10 +533,15 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return errors.Join(err)
 	}
 
-	handle.child = cmd.Process
+	// Reaping hasn't started, so this process ID still names our child.
+	err = recordProcess(dir, cmd.Process.Pid)
+	if err != nil {
+		_ = cmd.Process.Kill()
+	}
+
 	go handle.reap(cmd, dir, lock)
 
-	return nil
+	return err
 }
 
 // reset removes a previous boot's files and names a managed guest's first
@@ -587,22 +610,4 @@ func (handle *guest) openSupervisorLog() (*os.File, error) {
 	)
 
 	return output, errors.Join(err)
-}
-
-func (handle *guest) stopManaged(ctx context.Context, operation byte) error {
-	err := handle.authorize(ctx, operation)
-	if err != nil {
-		return err
-	}
-
-	handle.stopping.Store(true)
-
-	select {
-	case <-handle.done:
-		return errors.Join(os.RemoveAll(handle.dir))
-	case <-ctx.Done():
-		return errors.Join(ctx.Err())
-	case <-time.After(stopLimit):
-		return context.DeadlineExceeded
-	}
 }

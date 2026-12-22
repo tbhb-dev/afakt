@@ -4,17 +4,118 @@
 package vmprovider
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const (
-	fenceRecord = "fence" // The managed guest's current owner.
-	savedResult = 's'
+	answerLimit   = time.Second            // A supervisor accepts a stop within this.
+	termLimit     = 500 * time.Millisecond // Then SIGTERM gets this long.
+	processRecord = "process"              // The supervisor's ID and start time.
+	fenceRecord   = "fence"                // The managed guest's current owner.
+	savedResult   = 's'
 )
+
+var errRefused = errors.New("supervisor refused the request")
+
+func (handle *guest) exited(limit time.Duration) bool {
+	select {
+	case <-handle.done:
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
+// end signals the supervisor. It owns the VM and starts no process, so both go.
+func (handle *guest) end() error {
+	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
+		pid, err := handle.supervisorPID()
+		if err != nil {
+			if handle.exited(termLimit) {
+				return nil
+			}
+
+			return fmt.Errorf("end the supervisor: %w", err)
+		}
+
+		_ = syscall.Kill(pid, signal)
+
+		if handle.exited(termLimit) {
+			return nil
+		}
+	}
+
+	if !handle.exited(stopLimit) {
+		return fmt.Errorf("end the supervisor: %w", os.ErrDeadlineExceeded)
+	}
+
+	return nil
+}
+
+// supervisorPID returns the recorded ID only while it names this guest's supervisor.
+func (handle *guest) supervisorPID() (int, error) {
+	var record boot
+
+	data, _ := os.ReadFile(filepath.Join(handle.dir, "spec"))
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	err := json.Unmarshal(data, &record) // A missing file fails here too.
+	if err != nil || !bytes.Equal(record.Key, handle.key) {
+		return 0, workload.ErrStopped
+	}
+
+	if handle.owner.Generation != 0 {
+		fence, _ := os.ReadFile(filepath.Join(handle.dir, fenceRecord))
+
+		owner, err := json.Marshal(handle.owner) // As writeFence wrote it.
+		if err != nil || !bytes.Equal(fence, owner) {
+			return 0, workload.ErrStopped
+		}
+	}
+
+	var pid int
+
+	data, _ = os.ReadFile(filepath.Join(handle.dir, processRecord))
+	_, _ = fmt.Sscan(string(data), &pid) // A bad record leaves no usable ID.
+
+	current, err := processIdentity(pid)
+	if err != nil || pid <= 1 || current != string(data) {
+		return 0, workload.ErrStopped
+	}
+
+	return pid, nil
+}
+
+// processIdentity tells a process apart from a later one with the same ID.
+func processIdentity(pid int) (string, error) {
+	info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil {
+		return "", errors.Join(err)
+	}
+
+	start := info.Proc.P_starttime
+
+	return fmt.Sprintf("%d %d.%06d", pid, start.Sec, start.Usec), nil
+}
+
+func recordProcess(dir string, pid int) error {
+	record, err := processIdentity(pid)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, processRecord), []byte(record), privateFile)
+	}
+
+	return errors.Join(err)
+}
 
 func writeFence(path string, owner workload.Owner) error {
 	data, err := json.Marshal(owner)
