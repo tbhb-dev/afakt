@@ -25,7 +25,10 @@ func Open(ctx context.Context, path string) (Store, error) {
 
 	path += separator + "_pragma=foreign_keys(1)"
 
-	migrations := []string{createEvents, createAgent, createWorkspaces, createWorkloads, createProjects, createWorkers, createWorkloadExecs, createOutboxMessages, createIdempotencyKeys}
+	migrations := []string{
+		createEvents, createAgent, createWorkspaces, createWorkloads,
+		createProjects, createWorkers, createWorkloadExecs, createOutboxMessages, createIdempotencyKeys,
+	}
 
 	store, err := records.Open(ctx, "sqlite", path, migrations...)
 	if err != nil {
