@@ -117,7 +117,7 @@ In the table, the ASI column gives each threat's number in the Agentic Security 
 
 **Controls.** The workload proxy tests its own confinement at each start, and exits if a forbidden action works. A hostile program runs the full list of attacks on each macOS version before a worker may use it. If either test fails, workloads stop on that Mac. afakt doesn't fall back to a weaker mode (C34).
 
-**Residual.** The self-check covers a few actions, and the full list runs in CI alone. If Apple removes the interface, workloads stop on that Mac.
+**Residual.** The self-check covers part of the list, and the full list runs in CI alone. If Apple removes the interface, workloads stop on that Mac.
 
 ### R12: Stop or quarantine that fails
 
