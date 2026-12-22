@@ -177,8 +177,7 @@ func final(cause error) error {
 }
 
 func createHeartbeat(ctx context.Context) {
-	for ctx.Err() == nil {
+	for ; ctx.Err() == nil; time.Sleep(5 * time.Second) { //nolint:mnd // Within the heartbeat timeout.
 		activity.RecordHeartbeat(ctx)
-		time.Sleep(5 * time.Second) //nolint:mnd // Well inside the heartbeat timeout.
 	}
 }

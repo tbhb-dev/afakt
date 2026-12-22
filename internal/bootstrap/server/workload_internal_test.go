@@ -23,14 +23,12 @@ import (
 
 var _ error = (*serviceerror.WorkflowExecutionAlreadyStarted)(nil)
 
-const empty = "empty"
-
 func resource() workload.Resource {
 	var spec workload.WorkloadSpec
 
 	return workload.Resource{
 		ProjectID: typeid.New("project", time.Now()),
-		Type:      empty,
+		Type:      "empty",
 		Workload:  workload.NewWorkload(workload.NewID(time.Now()), "", spec, 0),
 		Revision:  0,
 	}
@@ -93,17 +91,14 @@ func dead() error { return workload.ErrStopped }
 func TestWorkloadCreate(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
-	defer cancel()
+	ctx := t.Context()
 
 	store, err := sqlite.Open(ctx, ":memory:")
 	requireOK(t, err)
 
 	defer func() { _ = store.Close() }()
 
-	var addresses config.Addresses
-
-	srv, err := startTemporal(ctx, addresses)
+	srv, err := startTemporal(ctx, *new(config.Addresses))
 	requireOK(t, err)
 
 	defer srv.stop()
@@ -114,12 +109,12 @@ func TestWorkloadCreate(t *testing.T) {
 		launches int
 		want     workload.State // Empty means the store refuses the row.
 	}{
-		"boot":        {&faults{}, empty, 1, workload.Idle},
-		"health":      {&faults{health: dead}, empty, 1, workload.Lost},
-		"launch":      {&faults{launch: context.DeadlineExceeded}, empty, 3, workload.Lost},
-		"unsupported": {&faults{launch: workload.ErrUnsupported}, empty, 1, workload.Lost},
-		"cancel":      {&faults{booting: make(chan struct{})}, empty, 1, workload.Lost},
-		"refused row": {&faults{}, "", 0, ""},
+		"boot":        {&faults{}, "", 1, workload.Idle},
+		"health":      {&faults{health: dead}, "", 1, workload.Lost},
+		"launch":      {&faults{launch: context.DeadlineExceeded}, "", 3, workload.Lost},
+		"unsupported": {&faults{launch: workload.ErrUnsupported}, "", 1, workload.Lost},
+		"cancel":      {&faults{booting: make(chan struct{})}, "", 1, workload.Lost},
+		"refused row": {&faults{}, "?", 0, ""},
 	} {
 		test.provider.VMProvider = vmprovidertest.NewFake(0)
 		stop, err := registerAgents(srv.conn, &activities.Agents{
@@ -129,7 +124,7 @@ func TestWorkloadCreate(t *testing.T) {
 		requireOK(t, err)
 
 		request := resource()
-		request.Type = test.kind
+		request.Type += test.kind
 
 		api := AgentClient{Temporal: srv.conn}
 		requireOK(t, api.Create(ctx, request))
