@@ -19,9 +19,7 @@ var _ error = (*exec.ExitError)(nil)
 
 // NewProcessVMProvider runs trusted test commands directly on the host without isolation.
 func NewProcessVMProvider() *VMProvider {
-	return &VMProvider{
-		Events: make(chan workload.PortEvent, eventBuffer), guests: map[string]*guest{}, start: startHost,
-	}
+	return &VMProvider{Events: make(chan workload.PortEvent, eventBuffer), start: startHost}
 }
 
 func startHost(

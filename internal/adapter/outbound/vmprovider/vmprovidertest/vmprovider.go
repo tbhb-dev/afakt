@@ -21,7 +21,7 @@ const eventBuffer = 2
 type VMProvider struct {
 	Events chan workload.PortEvent
 	mu     sync.Mutex        //exhaustruct:optional
-	guests map[string]*guest
+	guests map[string]*guest //exhaustruct:optional
 	start  func(context.Context, workload.Command, io.Writer, io.Writer) (*process, error)
 }
 
@@ -29,7 +29,6 @@ type VMProvider struct {
 func NewFake(code int) *VMProvider {
 	return &VMProvider{
 		Events: make(chan workload.PortEvent, eventBuffer),
-		guests: map[string]*guest{},
 		start: func(ctx context.Context, _ workload.Command, out, _ io.Writer) (*process, error) {
 			reader, writer := io.Pipe()
 			proc := &process{
@@ -109,6 +108,10 @@ func (d *VMProvider) Launch(ctx context.Context, spec workload.WorkloadSpec) (po
 		workers:    sync.WaitGroup{},
 	}
 	if workloadID != "" {
+		if d.guests == nil {
+			d.guests = map[string]*guest{}
+		}
+
 		d.guests[workloadID] = created
 	}
 

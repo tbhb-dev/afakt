@@ -27,9 +27,6 @@ type ResourceWorkloads struct {
 
 // CreateWorkload provisions or adopts a supervisor on this worker.
 func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.Resource) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
 	if activity.IsActivity(ctx) {
 		go createHeartbeat(ctx)
 	}
@@ -136,12 +133,11 @@ func (a ResourceWorkloads) ensure(
 	}
 
 	item := &request.Workload
-	item.State, item.Generation = workload.WorkloadProvisioning, 0
 
 	labels := map[string]string{}
 	maps.Copy(labels, item.Spec.Labels)
 	labels["afakt.workload"], labels["afakt.resource"] = item.ID, "true"
-	item.Spec.Labels = labels
+	item.State, item.Generation, item.Spec.Labels = workload.WorkloadProvisioning, 0, labels
 
 	return request, errors.Join(a.Store.InsertWorkload(ctx, request))
 }
