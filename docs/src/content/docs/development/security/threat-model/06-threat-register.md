@@ -53,7 +53,7 @@ This phase follows MAESTRO's threat identification (playbook 06, phase 6). The A
 
 **Controls.** `afakt` resolves `latest` to a digest. It then checks each part of what it downloads against that digest, and checks the cached copy again before each boot (C10).
 
-**Residual.** The digest comes from the same registry as the image. It shows that the download is complete, and doesn't show who published it. CI signs the images, and `afakt` doesn't check the signature. The image controls the guest and nothing on the Mac. To get out, the attacker still needs R1, R2, or R3.
+**Residual.** The digest comes from the same registry as the image. It shows that the download is complete, and doesn't show who published it. CI signs the images, and `afakt` doesn't check the signature. The image controls the guest. To get from there to the Mac, the attacker still needs R1, R2, or R3. A shorter way is a bug in `oras`, `jq`, or `tar`, which read the publisher's files with the user's rights.
 
 ## R5: Workload controlled from another account
 
@@ -67,7 +67,7 @@ This phase follows MAESTRO's threat identification (playbook 06, phase 6). The A
 
 **Controls.** Each virtual machine has a fixed size (C11). It gets 4 processors and 6 GiB of memory, and its two writable disks have 2 GiB each.
 
-**Residual.** afakt doesn't limit the number of workloads or how long they run. A workload runs until the user deletes it or the Mac shuts down. No command lists the workloads that are running.
+**Residual.** afakt doesn't limit the number of workloads or how long they run. A workload runs until the user deletes it or the Mac shuts down. No command lists the workloads that are running. The image cache grows with each new image, because afakt doesn't delete old ones.
 
 A hostile image can also make the supervisor's memory grow while it boots. The supervisor collects a list of open ports until the guest stops adding to it, and the list has no size limit. `afakt` stops the boot after 90 seconds.
 
@@ -78,6 +78,8 @@ A hostile image can also make the supervisor's memory grow while it boots. The s
 **Controls.** A stop doesn't depend on the guest, because the supervisor stops the virtual machine itself. `afakt` ends a supervisor that doesn't answer, and the virtual machine ends with it (C9).
 
 **Residual.** Before it stops a workload, `delete` waits up to 90 seconds for the guest to pass a health check. It then stops the guest and reports an error, although the workload is gone.
+
+`shell` sends each key to the guest, including the interrupt key. If the guest stops answering, the user has to close the terminal or delete the workload from another one, because `shell` doesn't have a key of its own that ends the session.
 
 ## Not registered
 

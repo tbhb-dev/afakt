@@ -52,7 +52,7 @@ These are true whatever the guest does, unless it takes over a process on the Ma
 
 | ID | Assumption | Relied on by |
 | --- | --- | --- |
-| IT1 | Apple's virtual machine process stays in its sandbox. A check on macOS 27.2 found it sandboxed, and afakt doesn't check it at launch | TB1 |
+| IT1 | Apple's virtual machine process stays in its sandbox. A manual check on macOS 27.2 called `sandbox_check` on two running processes and found both sandboxed. No test repeats it, and afakt doesn't check at launch | TB1 |
 | IT2 | The user's `PATH` leads to the real `oras`, `jq`, and `shasum` | TB5 |
 | IT3 | A control sequence from a guest can't run code through the user's terminal | TB3 |
 

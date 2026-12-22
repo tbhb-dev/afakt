@@ -29,7 +29,7 @@ The Tested column says whether an automated test checks the control. **Real gues
 | ID | Control | Upholds | Answers | Tested |
 | --- | --- | --- | --- | --- |
 | C4 | **The supervisor answers one kind of guest request:** for a part of the container image, named by its SHA-256 digest. It doesn't open connections for the guest | G1 | R1 | No |
-| C5 | **One connection for each boot.** The supervisor closes the guest's port after the first connection, or after a minute without one | | R1 | Yes, real guest |
+| C5 | **One connection for each boot.** The supervisor closes the guest's port after the first connection, or after a minute without one | | R1 | In part: with a stand-in for the guest. The test with a real guest shows that the supervisor keeps working when a guest tries to connect again |
 | C6 | **Limits on what the guest sends.** A frame has at most 64 KiB, checked before the host allocates memory. The guest gets 16 open requests at a time. It has one second to send the first message of each, and a request for an image part has at most 16 KiB. A frame with an unknown field ends its stream | | R1 | In part: the frame size and the one-second limit |
 
 ## Host processes
@@ -44,7 +44,7 @@ The Tested column says whether an automated test checks the control. **Real gues
 
 | ID | Control | Upholds | Answers | Tested |
 | --- | --- | --- | --- | --- |
-| C10 | **Digests on each image.** `afakt` resolves the tag once and fetches by digest from then on. It checks the manifest, the archive, and each file in the archive before the boot. It checks a cached archive again each time, and deletes it if the check fails | | R4 | In part: the archive with the kernel and system disk |
+| C10 | **Digests on each image.** `afakt` resolves the tag once and fetches by digest from then on. It checks the manifest, the archive, and each file in the archive before the boot. It checks a cached archive again each time, and deletes it if the check fails. A file named `digest` in the image folder turns these checks off, for tests that prepare their own images | | R4 | In part: the archive with the kernel and system disk |
 
 ## Limits
 
