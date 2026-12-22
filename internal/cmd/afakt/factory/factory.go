@@ -6,6 +6,7 @@ package factory
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -19,12 +20,25 @@ import (
 // Runner starts a configured service.
 type Runner func(context.Context, *slog.Logger, config.Config) error
 
+// LocalWorkloads performs workload operations without a service.
+type LocalWorkloads interface {
+	Create(ctx context.Context) (string, error)
+	Exec(
+		ctx context.Context,
+		workloadID string,
+		args []string,
+		stdout, stderr io.Writer,
+	) (int, error)
+	Delete(ctx context.Context, workloadID string) error
+}
+
 // Factory holds dependencies for one invocation.
 type Factory struct {
 	Stdout, Stderr       io.Writer
 	LookupEnv            func(string) (string, bool)
 	Version              string
 	ServerRun, WorkerRun Runner
+	LocalWorkloads       LocalWorkloads
 }
 
 // ServerPort is the default for server startup.
@@ -69,4 +83,18 @@ func (deps Factory) Start(service string, port uint16, run Runner) *cobra.Comman
 	}
 
 	return cmd
+}
+
+var errLocal = errors.New("--local is required; server workloads are not available yet")
+
+// RequireLocal registers the local flag and refuses the unavailable server path.
+func RequireLocal(cmd *cobra.Command) {
+	local := cmd.Flags().Bool("local", false, "Use the local macOS workload supervisor")
+	cmd.PreRunE = func(command *cobra.Command, _ []string) error {
+		if !*local {
+			return cmdutil.FlagErrorFunc(command, errLocal)
+		}
+
+		return nil
+	}
 }

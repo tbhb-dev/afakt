@@ -16,6 +16,7 @@ go_library(
         "//internal/cmd/afakt/server",
         "//internal/cmd/afakt/version",
         "//internal/cmd/afakt/worker",
+        "//internal/cmd/afakt/workload",
         "//internal/cmdutil",
         "//internal/config",
         "//vendor/github.com/spf13/cobra",
@@ -24,7 +25,10 @@ go_library(
 
 go_test(
     name = "root_test",
-    srcs = ["root_test.go"],
+    srcs = [
+        "root_test.go",
+        "workload_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":root",

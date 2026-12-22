@@ -44,8 +44,8 @@ func CheckTree(t *testing.T, cmd *cobra.Command) {
 // go-cli-007 allows one or two nouns followed by a verb. Keep the
 // vocabulary explicit so adding a word requires reviewing its role.
 const (
-	noun = "(server|worker)"
-	verb = "(start|healthcheck)"
+	noun = "(server|worker|workload)"
+	verb = "(start|healthcheck|create|exec|delete)"
 )
 
 var (

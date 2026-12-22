@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package root_test
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
+)
+
+const (
+	exampleID       = "example"
+	localFlag       = "--local"
+	guestCompletion = "__complete"
+)
+
+type localWorkloads struct {
+	id   string
+	args []string
+}
+
+func (local *localWorkloads) Create(context.Context) (string, error) {
+	local.id = exampleID
+
+	return local.id, nil
+}
+
+func (local *localWorkloads) Exec(
+	_ context.Context, id string, args []string, stdout, stderr io.Writer,
+) (int, error) {
+	local.id, local.args = id, args
+
+	_, _ = fmt.Fprintln(stdout, "output")
+	_, _ = fmt.Fprintln(stderr, "diagnostic")
+
+	return 7, nil
+}
+
+func (local *localWorkloads) Delete(_ context.Context, id string) error {
+	local.id = id
+
+	return nil
+}
+
+type localWorkloadCase struct {
+	args, command          []string
+	id, output, diagnostic string
+	code                   int
+}
+
+func TestLocalWorkloads(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []localWorkloadCase{
+		{
+			args:       []string{"create"},
+			command:    nil,
+			id:         "",
+			output:     "",
+			diagnostic: "error: usage: --local is required; server workloads are not available yet\n",
+			code:       1,
+		},
+		{
+			args:       []string{"create", localFlag},
+			command:    nil,
+			id:         exampleID,
+			output:     exampleID + "\n",
+			diagnostic: "",
+			code:       0,
+		},
+		{
+			args:       []string{"exec", localFlag, exampleID, "--", "uname", "-a", guestCompletion},
+			command:    []string{"uname", "-a", guestCompletion},
+			id:         exampleID,
+			code:       7,
+			output:     "output\n",
+			diagnostic: "diagnostic\n",
+		},
+		{
+			args:       []string{"delete", localFlag, exampleID},
+			command:    nil,
+			id:         exampleID,
+			output:     "",
+			diagnostic: "",
+			code:       0,
+		},
+	} {
+		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
+			t.Parallel()
+
+			test.check(t)
+		})
+	}
+}
+
+func (test localWorkloadCase) check(t *testing.T) {
+	t.Helper()
+
+	var local localWorkloads
+
+	var stdout, stderr strings.Builder
+
+	var deps factory.Factory
+
+	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
+
+	args := append([]string{"workload"}, test.args...)
+	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+
+	if code != test.code || local.id != test.id {
+		t.Fatalf("status %d, ID %q", code, local.id)
+	}
+
+	if !slices.Equal(local.args, test.command) {
+		t.Fatalf("args %v", local.args)
+	}
+
+	if stdout.String() != test.output || stderr.String() != test.diagnostic {
+		t.Fatalf("stdout %q, stderr %q", stdout.String(), stderr.String())
+	}
+}
