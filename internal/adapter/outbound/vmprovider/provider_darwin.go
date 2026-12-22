@@ -51,6 +51,7 @@ type guest struct {
 	dir      string
 	key      []byte
 	done     chan struct{}
+	dialed   func() // Set only by tests, to delay a request.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
@@ -270,7 +271,17 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 
 	conn, err := new(net.Dialer).DialContext(ctx, "unix", filepath.Join(handle.dir, "control"))
 	if err != nil {
-		return nil, workload.ErrStopped
+		// Our own child that isn't listening yet is silent: a cancelled launch ends it.
+		if handle.child != nil &&
+			(errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)) {
+			return nil, errors.Join(workload.ErrStopped, os.ErrDeadlineExceeded)
+		}
+
+		return nil, workload.ErrStopped // Nobody listens.
+	}
+
+	if handle.dialed != nil {
+		handle.dialed()
 	}
 
 	request := make([]byte, keySize+1)
@@ -281,7 +292,8 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	if err != nil {
 		_ = conn.Close()
 
-		return nil, errors.Join(err)
+		// The supervisor closed or reset the connection, which refuses the request.
+		return nil, errors.Join(errRefused, err)
 	}
 
 	return conn, nil
@@ -388,20 +400,18 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 }
 
 // await waits for the guest to end, and ends a supervisor that's silent or slow.
+// It never signals one that refused, or one that nobody can reach.
 func (handle *guest) await(asked error) error {
 	switch {
-	case errors.Is(asked, errRefused) && handle.owner.Generation != 0:
-		// Never signal a managed supervisor that answered and said no.
-		if handle.exited(answerLimit) {
-			return nil
-		}
-
-		return workload.ErrStopped
-	case asked != nil || !handle.exited(stopLimit):
+	case asked == nil && handle.exited(stopLimit):
+		return nil
+	case asked == nil || errors.Is(asked, os.ErrDeadlineExceeded):
 		return handle.end()
+	case handle.exited(answerLimit):
+		return nil
 	}
 
-	return nil
+	return workload.ErrStopped
 }
 
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
