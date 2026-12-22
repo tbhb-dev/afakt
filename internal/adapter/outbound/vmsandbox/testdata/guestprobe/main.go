@@ -22,7 +22,7 @@ import (
 	"github.com/mdlayher/vsock"
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"
 )
 
 const (
@@ -80,9 +80,9 @@ func guest(port uint32, out io.Writer) error {
 	}
 
 	_, _ = fmt.Fprintf(out, "landlock: guest ABI %d, launcher needs %d\n",
-		abi, vmprovider.MinimumLandlockABI)
+		abi, vmsandbox.MinimumLandlockABI)
 
-	if abi < vmprovider.MinimumLandlockABI {
+	if abi < vmsandbox.MinimumLandlockABI {
 		return errOldKernel
 	}
 

@@ -66,3 +66,15 @@ grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/ad
 grep -q "Component af_version shouldn't depend on go.tbhb.dev/afakt/internal/cmd/afakt/server/start" result
 grep -q "Component afakt_healthcheck shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/server" result
 grep -q "Component afakt_worker_start shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/worker" result
+
+# The worker's code must not reach the Linux sandbox.
+rm internal/cmd/*/*/fixture.go internal/cmd/*/*/*/fixture.go
+"$tool" check --output-color=false
+echo "package worker" >internal/bootstrap/worker/violation.go
+echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"' >>internal/bootstrap/worker/violation.go
+if "$tool" check --output-color=false >result 2>&1; then
+  echo "the worker imported the sandbox without a violation" >&2
+  exit 1
+fi
+cat result
+grep -q "Component boot_worker shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox" result
