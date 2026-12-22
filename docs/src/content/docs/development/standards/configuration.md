@@ -128,6 +128,7 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | – | `AFAKT_ALLOW_ELEVATED` | Command override | Client | Permission to run with elevated privileges | No |
 | `AI_AGENT` | `AI_AGENT` | Command override | `af` client | Agent output mode | No |
 | `CLAUDECODE` | `CLAUDECODE` | Command override | `af` client | Agent output mode | No |
+| `CODEX_THREAD_ID` | `CODEX_THREAD_ID` | Command override | `af` client | Agent output mode | No |
 | `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
 | – | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
 | – | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
