@@ -31,7 +31,7 @@ This standard applies to all source, configuration, build, test, and documentati
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `security-001` | `must` | Store a credential as a reference (a secret-manager URI or an environment variable name), never as its value, in source, configuration, fixtures, logs, and documentation. | Reviewers can read a committed reference without seeing the secret. | `//:gitleaks_test` and pull request review |
+| `security-001` | `must` | Store a credential as a reference (a secret file path or a `secret:NAME` store reference), never as its value, in source, configuration, fixtures, logs, and documentation. | Reviewers can read a committed reference without seeing the secret. | `//:gitleaks_test` and pull request review |
 | `security-002` | `must` | Resolve a credential reference where the code uses it, and keep the resolved value in memory. | A secret kept out of files and logs can't leak from them. | Pull request review |
 | `security-003` | `must` | Mask a credential in every report, error message, and log line, including a debug line. | Output travels to places that the secret's owner doesn't control. | Pull request review |
 | `security-004` | `must` | Scan every text file in each commit with gitleaks, using the repository's `.gitleaks.toml`, and fail the change on a finding. | One text path catches a secret before it enters history. | `//:gitleaks_test` |
