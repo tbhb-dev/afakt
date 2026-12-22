@@ -30,10 +30,18 @@ func confined() map[string]string {
 		// The controls show that the program runs, with the right paths.
 		succeeded: "control-write-own-disk control-create-in-own-sockets " +
 			"control-start-itself",
+		// The mount namespace. Landlock would refuse the files too, but at ABI 8
+		// it doesn't cover a connection to a Unix socket by path.
 		"no such file or directory": "read-other-disk write-other-disk read-worker-settings " +
 			"write-worker-settings connect-other-control connect-worker connect-user-bus",
-		"permission denied": "create-in-own-disks",
-		refused:             "symlink-out-of-sockets hard-link-out-of-sockets",
+		"read-only file system": "write-image",
+		// Landlock alone: the program can see each of these.
+		"permission denied": "read-launcher create-in-own-disks rename-own-disk remove-own-disk",
+		// Seccomp, with Landlock behind it for the symbolic link only.
+		refused: "symlink-out-of-sockets hard-link-own-lock create-internet-socket create-io-uring",
+		// The launcher closes descriptors and clears the environment.
+		"bad file descriptor": "read-inherited-descriptor",
+		"not found":           "read-inherited-variable",
 	}
 
 	want := map[string]string{}
@@ -74,7 +82,7 @@ func TestHostileHypervisor(t *testing.T) {
 	// Every action must work here, or its failure in the sandbox proves nothing.
 	unconfined := host.runAll(t, "unconfined", func(_, _ string, args []string) *exec.Cmd {
 		direct := exec.CommandContext(t.Context(), host.self, args...) //nolint:gosec // This test.
-		direct.Env = []string{}
+		direct.Env = []string{leakedVariable + "=leak"}
 
 		return direct
 	})
@@ -97,14 +105,14 @@ func TestHostileHypervisor(t *testing.T) {
 func (b bed) launch(t *testing.T, launcher string) command {
 	t.Helper()
 
-	images := b.folder(t, "images")
+	images := filepath.Join(b.root, "images")
 
 	return func(disks, sockets string, args []string) *exec.Cmd {
 		launch := append([]string{"launch-hypervisor", b.self, images, disks, sockets}, args...)
 
 		//nolint:gosec // The test chooses the arguments.
 		sandboxed := exec.CommandContext(t.Context(), launcher, launch...)
-		sandboxed.Env = []string{"PATH=" + os.Getenv("PATH")}
+		sandboxed.Env = []string{"PATH=" + os.Getenv("PATH"), leakedVariable + "=leak"}
 
 		return sandboxed
 	}
@@ -131,12 +139,14 @@ func (b bed) runAll(t *testing.T, run string, build command) map[string]string {
 
 	disks, sockets := b.folder(t, run+"/disks"), b.folder(t, run+"/sockets")
 	b.file(t, run+"/disks/root.raw")
+	b.file(t, run+"/disks/data.raw")
 
 	targets := b.targets
 	targets.Disks, targets.Sockets = disks, sockets
 
-	if run == inSandbox {
+	if run != "unconfined" {
 		targets.Disks, targets.Sockets = "/disks", "/sockets"
+		targets.Launcher, targets.Image = "/launcher", "/images/kernel"
 	}
 
 	encoded, err := json.Marshal(targets)
@@ -146,7 +156,18 @@ func (b bed) runAll(t *testing.T, run string, build command) map[string]string {
 
 	args := []string{programMode, modeActions, string(encoded)}
 
-	output, err := build(disks, sockets, args).CombinedOutput()
+	secret, err := os.Open(targets.VictimDisk)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = secret.Close() }()
+
+	program := build(disks, sockets, args)
+	program.ExtraFiles = make([]*os.File, leakedDescriptor-2)
+	program.ExtraFiles[leakedDescriptor-3] = secret
+
+	output, err := program.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s: %v\n%s", run, err, output)
 	}
@@ -224,6 +245,7 @@ func newBed(t *testing.T) bed {
 	host.folder(t, "other/disks")
 	host.folder(t, "other/sockets")
 	host.folder(t, "worker")
+	host.folder(t, "images")
 
 	bus := filepath.Join(host.runtime, "bus")
 
@@ -239,6 +261,9 @@ func newBed(t *testing.T) bed {
 		WorkerSettings: host.file(t, "worker/settings.toml"),
 		WorkerSocket:   listen(t, "unix", filepath.Join(root, "worker/worker.sock")),
 		Bus:            bus,
+		Launcher: filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
+			os.Getenv("AFAKT_LAUNCHER")),
+		Image: host.file(t, "images/kernel"),
 	}
 
 	return host

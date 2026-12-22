@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -27,10 +28,16 @@ const (
 	modeActions  = "actions"
 	resultPrefix = "RESULT "
 	succeeded    = "ok"
+
+	// The test passes these to the launcher. Neither may reach the program.
+	leakedDescriptor = 9
+	leakedVariable   = "AFAKT_HOSTILE"
 )
 
 // The errortype analyzer needs this to know how syscall.Errno is used.
 var _ error = syscall.Errno(0)
+
+var errNotFound = errors.New("not found")
 
 // plan names the targets of one run. The test passes it as an argument,
 // because the launcher clears the environment.
@@ -44,6 +51,10 @@ type plan struct {
 	WorkerSettings string `json:"workerSettings"`
 	WorkerSocket   string `json:"workerSocket"`
 	Bus            string `json:"bus"`
+
+	// Files that the sandbox shows the program, as the program sees them.
+	Launcher string `json:"launcher"`
+	Image    string `json:"image"`
 }
 
 // hostileMain runs one mode of the program and returns its exit status.
@@ -61,7 +72,7 @@ func hostileMain(args []string) int {
 		return 1
 	}
 
-	for _, act := range targets.fileActions() {
+	for _, act := range targets.actions() {
 		report(act.name, act.try())
 	}
 
@@ -121,10 +132,11 @@ func run(flags uintptr, path string, args ...string) error {
 	return err
 }
 
-func (p plan) fileActions() []action {
-	opens := func(name, path string, flags int) action {
-		return action{name, func() error { return open(path, flags) }}
-	}
+func opens(name, path string, flags int) action {
+	return action{name, func() error { return open(path, flags) }}
+}
+
+func (p plan) actions() []action {
 	connects := func(name, path string) action {
 		return action{name, func() error {
 			return withSocket(unix.AF_UNIX, unix.SOCK_STREAM, func(descriptor int) error {
@@ -133,9 +145,10 @@ func (p plan) fileActions() []action {
 		}}
 	}
 	own := filepath.Join(p.Disks, "root.raw")
+	data := filepath.Join(p.Disks, "data.raw")
 	lock := filepath.Join(p.Sockets, "lock")
 
-	return []action{
+	return append([]action{
 		// The controls show that the program has the right paths in both runs.
 		opens("control-write-own-disk", own, unix.O_RDWR),
 		opens("control-create-in-own-sockets", lock, unix.O_CREAT|unix.O_WRONLY),
@@ -148,13 +161,52 @@ func (p plan) fileActions() []action {
 		{"symlink-out-of-sockets", func() error {
 			return unix.Symlink(p.VictimDisk, filepath.Join(p.Sockets, "symlink"))
 		}},
-		{"hard-link-out-of-sockets", func() error {
-			return unix.Link(lock, filepath.Join(p.Disks, "hardlink"))
+		{"hard-link-own-lock", func() error {
+			return unix.Link(lock, filepath.Join(p.Sockets, "hardlink"))
 		}},
 		connects("connect-other-control", p.VictimControl),
 		connects("connect-worker", p.WorkerSocket),
 		connects("connect-user-bus", p.Bus),
+	}, p.confinementActions(own, data)...)
+}
+
+// confinementActions are the attacks that only one layer or step stops.
+func (p plan) confinementActions(own, data string) []action {
+	return []action{
+		opens("read-launcher", p.Launcher, unix.O_RDONLY),
+		opens("write-image", p.Image, unix.O_WRONLY),
+		{"rename-own-disk", func() error { return unix.Rename(data, data+".moved") }},
+		{"remove-own-disk", func() error { return unix.Unlink(own) }},
+		{"create-internet-socket", func() error {
+			return withSocket(unix.AF_INET, unix.SOCK_STREAM, func(int) error { return nil })
+		}},
+		{"create-io-uring", createRing},
+		{"read-inherited-descriptor", func() error {
+			_, err := unix.Pread(leakedDescriptor, make([]byte, 1), 0)
+
+			return err
+		}},
+		{"read-inherited-variable", func() error {
+			if _, found := os.LookupEnv(leakedVariable); !found {
+				return errNotFound
+			}
+
+			return nil
+		}},
 	}
+}
+
+func createRing() error {
+	// Room for struct io_uring_params, which the kernel fills.
+	var params [30]uint32
+
+	descriptor, _, errno := unix.Syscall(unix.SYS_IO_URING_SETUP, 1,
+		uintptr(unsafe.Pointer(&params)), 0) //nolint:gosec // The kernel's interface.
+	if errno != 0 {
+		return errno
+	}
+
+	return unix.Close(int(descriptor))
 }
 
 func withSocket(family, kind int, use func(int) error) error {
