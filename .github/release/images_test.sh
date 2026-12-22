@@ -342,15 +342,23 @@ grep -q 'Unexpected signed files' notice
 cat >bin/cosign <<'STUB'
 #!/usr/bin/env bash
 echo "cosign $*" >>"$CALLS"
-[[ $1 != "${FAIL_STEP:-}" || ${!#} != *"${FAIL_DIGEST:-}" ]]
+[[ $1 == "${FAIL_STEP:-}" && ${!#} == *"${FAIL_DIGEST:-}" ]] || exit 0
+# FAIL_TIMES bounds the failures; without it the step never passes.
+[[ -z ${FAIL_TIMES:-} || $(grep -cxF "cosign $*" "$CALLS") -le $FAIL_TIMES ]] || exit 0
+echo "Error: ${FAIL_ERROR:-failed}" >&2
+exit 1
+STUB
+cat >bin/sleep <<'STUB'
+#!/usr/bin/env bash
+echo "sleep $*" >>"$CALLS"
 STUB
 cat >bin/oras <<'STUB'
 #!/usr/bin/env bash
 echo "oras $*" >>"$CALLS"
 if [[ $1 == manifest ]]; then echo "$MANIFEST"; fi
 STUB
-chmod +x bin/cosign bin/oras
-export CALLS="$dir/calls" MANIFEST FAIL_STEP FAIL_DIGEST
+chmod +x bin/cosign bin/oras bin/sleep
+export CALLS="$dir/calls" MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR
 index=sha256:$(printf '%064d' 1)
 amd64=sha256:$(printf '%064d' 2)
 arm64=sha256:$(printf '%064d' 3)
@@ -385,6 +393,38 @@ for failure in "sign $index" "verify $index" "verify $amd64"; do
   if sign_image "$index"; then exit 1; fi
   if grep -q '^oras tag' calls; then exit 1; fi
 done
+pauses() {
+  awk '$1 == "sleep" { printf "%s ", $2 }' calls
+}
+FAIL_STEP=verify FAIL_DIGEST=$amd64
+for FAIL_ERROR in "no valid bundles exist in registry" "no signatures found"; do
+  case_name="pass on the third check ($FAIL_ERROR)"
+  FAIL_TIMES=2
+  sign_image "$index"
+  waited=$(pauses)
+  [[ $waited == "2 4 " ]]
+  signs=$(grep -c '^cosign sign' calls)
+  [[ $signs == 1 ]]
+  grep -qx "oras tag $repo@$index latest" calls
+
+  case_name="keep latest when the check never passes ($FAIL_ERROR)"
+  FAIL_TIMES=""
+  if sign_image "$index"; then exit 1; fi
+  waited=$(pauses)
+  [[ $waited == "2 4 8 16 30 " ]]
+  checks=$(grep -c "^cosign verify .*@$amd64\$" calls)
+  [[ $checks == 6 ]]
+  if grep -q '^oras tag' calls; then exit 1; fi
+done
+case_name="fail at once on a wrong signature"
+FAIL_ERROR="no matching attestations: failed to verify certificate identity"
+if sign_image "$index"; then exit 1; fi
+waited=$(pauses)
+[[ -z $waited ]]
+checks=$(grep -c "^cosign verify .*@$amd64\$" calls)
+[[ $checks == 1 ]]
+if grep -q '^oras tag' calls; then exit 1; fi
+FAIL_STEP=""
 case_name="refuse to sign a tag"
 if sign_image latest; then exit 1; fi
 [[ ! -s calls ]]
