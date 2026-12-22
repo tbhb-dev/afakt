@@ -16,6 +16,7 @@ import (
 	"syscall"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -27,23 +28,12 @@ type Workloads struct{}
 
 // assetsFolder is AFAKT_VM_ASSETS, or else a folder of the user's state.
 func assetsFolder() (string, error) {
-	if assets := os.Getenv("AFAKT_VM_ASSETS"); assets != "" {
-		path, err := filepath.Abs(assets)
-
-		return path, errors.Join(err)
+	assets := config.ResolveFolders(os.LookupEnv, "").Assets
+	if assets == "" {
+		return "", fmt.Errorf("no absolute HOME or XDG_STATE_HOME: %w", os.ErrInvalid)
 	}
-
-	base := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(base) {
-		home := os.Getenv("HOME")
-		if !filepath.IsAbs(home) {
-			return "", fmt.Errorf("no absolute HOME or XDG_STATE_HOME: %w", os.ErrInvalid)
-		}
-
-		base = filepath.Join(home, ".local", "state")
-	}
-
-	return filepath.Join(base, "afakt", "workloads"), nil
+	path, err := filepath.Abs(assets)
+	return path, errors.Join(err)
 }
 
 // prepare makes the folder and the disks that a new workload needs.

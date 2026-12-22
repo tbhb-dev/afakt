@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -94,7 +93,7 @@ func (c *Config) load(
 		return Config{}, err
 	}
 
-	c.resolveFolders(lookup)
+	c.Folders = ResolveFolders(lookup, c.Folders.Assets)
 
 	raw, present := lookup("AFAKT_PORT")
 
@@ -338,7 +337,7 @@ func systemDirs(raw string) []string {
 		if filepath.IsAbs(dir) {
 			dirs = append(dirs, dir)
 
-			if runtime.GOOS != linuxOS {
+			if !linuxFolders {
 				break
 			}
 		}
@@ -362,25 +361,14 @@ func (c *Config) setAssets(section *storage, source string, committed bool) erro
 		return nil
 	}
 
-	if committed || runtime.GOOS != linuxOS {
-		return fmt.Errorf(
-			"config file (%s): storage requires a private Linux configuration: %w",
-			source,
-			os.ErrInvalid,
-		)
+	if committed || !linuxFolders {
+		return fmt.Errorf("config file (%s): storage needs private Linux config: %w", source, os.ErrInvalid)
 	}
-
 	if assets := section.Assets; assets != nil {
 		if !filepath.IsAbs(*assets) {
-			return fmt.Errorf(
-				"config file (%s): storage.assets requires an absolute path: %w",
-				source,
-				os.ErrInvalid,
-			)
+			return fmt.Errorf("config file (%s): storage.assets must be absolute: %w", source, os.ErrInvalid)
 		}
-
 		c.Folders.Assets = *assets
 	}
-
 	return nil
 }

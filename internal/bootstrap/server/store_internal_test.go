@@ -8,13 +8,15 @@ package server
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestStoreDirectory(t *testing.T) {
 	t.Parallel()
 
-	state := filepath.Join(t.TempDir(), "unit", "state")
+	state := t.TempDir()
+	requireOK(t, os.Chmod(state, 0o755))
 	store, err := openStore(t.Context(), state)
 	requireOK(t, err)
 	requireOK(t, store.Close())
@@ -26,4 +28,15 @@ func TestStoreDirectory(t *testing.T) {
 
 	_, err = os.Stat(filepath.Join(state, "server.db"))
 	requireOK(t, err)
+}
+
+func TestForeignStoreDirectory(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root owns /proc")
+	}
+	_, err := openStore(t.Context(), "/proc")
+	if err == nil || !strings.Contains(err.Error(), "/proc") || !strings.Contains(err.Error(), "current user") {
+		t.Errorf("foreign directory: %v", err)
+	}
 }

@@ -7,12 +7,20 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/config"
 )
 
 const relativeDir = "relative"
+
+func requireOK(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func loadLinux(t *testing.T, env map[string]string) config.Config {
 	t.Helper()
@@ -24,9 +32,7 @@ func loadLinux(t *testing.T, env map[string]string) config.Config {
 	}
 
 	cfg, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireOK(t, err)
 
 	return cfg
 }
@@ -35,21 +41,16 @@ func TestLinuxFolders(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	env := map[string]string{
-		"HOME":                 "/home/user",
-		"XDG_DATA_HOME":        relativeDir,
-		"XDG_STATE_HOME":       relativeDir,
-		"XDG_CACHE_HOME":       relativeDir,
-		"XDG_RUNTIME_DIR":      relativeDir,
-		"AFAKT_NO_USER_CONFIG": "true",
+		"HOME": "/home/user", "AFAKT_NO_USER_CONFIG": "true",
+		"XDG_DATA_HOME": relativeDir, "XDG_STATE_HOME": relativeDir,
+		"XDG_CACHE_HOME": relativeDir, "XDG_RUNTIME_DIR": relativeDir,
 	}
 
 	want := config.Folders{
-		Assets:  "/home/user/.local/share/afakt/workloads",
-		State:   "/home/user/.local/state/afakt",
-		Logs:    "/home/user/.local/state/afakt",
-		Cache:   "/home/user/.cache/afakt",
-		Store:   "",
-		Runtime: "",
+		Assets: "/home/user/.local/share/afakt/workloads",
+		State:  "/home/user/.local/state/afakt", Logs: "/home/user/.local/state/afakt",
+		Cache: "/home/user/.cache/afakt", Store: "",
+		Runtime: "/home/user/.local/state/afakt/run",
 	}
 	if got := loadLinux(t, env).Folders; got != want {
 		t.Errorf("relative paths: got %+v, want %+v", got, want)
@@ -88,15 +89,8 @@ func TestLinuxSystemFiles(t *testing.T) {
 		base := filepath.Join(root, dir)
 		path := filepath.Join(base, "afakt", "config.toml")
 
-		err := os.MkdirAll(filepath.Dir(path), 0o700)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = os.WriteFile(path, []byte(body), 0o600)
-		if err != nil {
-			t.Fatal(err)
-		}
+		requireOK(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		requireOK(t, os.WriteFile(path, []byte(body), 0o600))
 
 		return base
 	}
@@ -120,21 +114,9 @@ func TestLinuxSystemFiles(t *testing.T) {
 	if got := loadLinux(t, env); got.Port != 3 {
 		t.Errorf("user fallback: %+v", got)
 	}
-}
-
-func TestLinuxStorage(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "config.toml")
-
-	err := os.WriteFile(path, []byte("[storage]\nassets='/custom'"), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	env := map[string]string{configEnv: path, "STATE_DIRECTORY": "/unit"}
-
-	got := loadLinux(t, env)
+	path := filepath.Join(write("custom", "[storage]\nassets='/custom'"), "afakt/config.toml")
+	env[configEnv], env["STATE_DIRECTORY"] = path, "/unit"
+	got = loadLinux(t, env)
 	if got.Port != 8080 || got.Folders.Assets != "/custom" || got.Folders.Store != "/custom/run" {
 		t.Errorf("replacement: %+v", got)
 	}
@@ -144,5 +126,51 @@ func TestLinuxStorage(t *testing.T) {
 	got = loadLinux(t, env)
 	if got.Folders.Assets != "/override" || got.Folders.Store != "/override/run" {
 		t.Errorf("environment: %+v", got)
+	}
+}
+
+//nolint:paralleltest // Captures the process's standard error.
+func TestLinuxRuntime(t *testing.T) {
+	state, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Bazel paths can exceed the socket limit.
+	requireOK(t, err)
+	defer os.RemoveAll(state)
+
+	f := loadLinux(t, map[string]string{"STATE_DIRECTORY": state, "AFAKT_NO_USER_CONFIG": "true"}).Folders
+	if f.State != state || f.Logs != state || f.Store != state || f.Runtime != filepath.Join(state, "run") {
+		t.Fatalf("state only: %+v", f)
+	}
+	warnings, err := os.CreateTemp(t.TempDir(), "warnings")
+	requireOK(t, err)
+	original := os.Stderr
+	os.Stderr = warnings
+	defer func() { os.Stderr = original; _ = warnings.Close() }()
+
+	requireOK(t, os.Chmod(state, 0o755))
+	for range 2 {
+		path, err := f.SocketPath("control")
+		if err != nil || path != filepath.Join(state, "run", "control") {
+			t.Fatalf("%q: %v", path, err)
+		}
+	}
+	data, err := os.ReadFile(warnings.Name())
+	if err != nil || strings.Count(string(data), "0700") != 1 || strings.Count(string(data), "XDG_RUNTIME_DIR") != 1 {
+		t.Errorf("warnings: %q, %v", data, err)
+	}
+	for _, dir := range []string{state, f.Runtime} {
+		info, err := os.Stat(dir)
+		if err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v, %v", dir, info, err)
+		}
+	}
+}
+
+func TestLinuxSocketLimit(t *testing.T) {
+	t.Parallel()
+	server := loadLinux(t, map[string]string{"AFAKT_NO_USER_CONFIG": "true"}).Server
+	server.Socket = "/" + strings.Repeat("é", 53)
+	requireOK(t, server.Validate())
+	server.Socket += "x"
+	if err := server.Validate(); err == nil || !strings.Contains(err.Error(), "107 bytes") {
+		t.Errorf("long socket: %v", err)
 	}
 }
