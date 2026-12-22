@@ -125,17 +125,30 @@ func TestLockedServiceDirectory(t *testing.T) {
 
 	var cfg Config
 
-	if err := cfg.readHost(Folders{SystemConfig: file}, nil); err != nil || cfg.Port != 41 {
+	paths := Folders{SystemConfig: file, UserConfig: filepath.Join(t.TempDir(), "config.toml")}
+	if err := cfg.readHost(paths, nil); err != nil || cfg.Port != 41 {
 		t.Fatalf("system file: port %d, error %v", cfg.Port, err)
+	}
+
+	if err := os.WriteFile(paths.UserConfig, []byte("port=42"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cfg.readHost(paths, nil); err != nil || cfg.Port != 42 {
+		t.Fatalf("user override: port %d, error %v", cfg.Port, err)
 	}
 }
 
 func TestProfilePermissions(t *testing.T) {
 	var cfg Config
 
-	root := t.TempDir()
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	paths, err := cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
-		return root, nil
+		return t.TempDir(), nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -145,13 +158,16 @@ func TestProfilePermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, path := range []string{paths.Assets, paths.State, paths.Logs, paths.Cache} {
+	for _, path := range []string{filepath.Dir(paths.UserConfig), paths.Assets, paths.State, paths.Logs, paths.Cache} {
 		sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if acl := sd.String(); !strings.HasPrefix(acl, "D:P") || strings.Count(acl, "(A;") != 3 {
+		acl := sd.String()
+		if !strings.HasPrefix(acl, "D:P") || strings.Count(acl, "(") != 3 ||
+			!strings.Contains(acl, "(A;OICI;FA;;;SY)") || !strings.Contains(acl, "(A;OICI;FA;;;BA)") ||
+			!strings.Contains(acl, "(A;OICI;FA;;;"+user.User.Sid.String()+")") {
 			t.Errorf("unexpected permissions on %s: %s", path, acl)
 		}
 	}
