@@ -25,6 +25,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+var _ error = syscall.Errno(0)
+
 func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 	t.Helper()
 
@@ -481,6 +483,86 @@ func TestReleaseFence(t *testing.T) {
 
 	check(t, next.Shutdown(ctx))
 	checkEmptyState(t, provider)
+}
+
+// TestKeylessKill sends a kill to a running guest with no key and with a wrong
+// one. Both connections get nothing back, and the guest keeps running.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestKeylessKill(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	child := supervisor(t, provider)
+
+	sockets, err := filepath.Glob(filepath.Join(provider.State, "*", "control"))
+	check(t, err)
+
+	if sockets == nil || len(sockets) != 1 {
+		t.Errorf("expected one control socket, got %v", sockets)
+
+		return
+	}
+
+	// The wrong key is as long as a real one, so the supervisor compares it.
+	requests := []struct {
+		name string
+		data []byte
+	}{
+		{name: "no key", data: []byte("K")},
+		{name: "wrong key", data: append(bytes.Repeat([]byte{'x'}, 32), 'K')},
+	}
+	for _, request := range requests {
+		reply, err := sendControl(ctx, sockets[0], request.data)
+		// Closing with unread bytes can reset the connection instead of ending it.
+		if len(reply) != 0 || (err != nil && !errors.Is(err, syscall.ECONNRESET)) {
+			t.Fatalf("%s: got %q, %v", request.name, reply, err)
+		}
+
+		t.Logf("%s: closed with %d reply bytes, error %v", request.name, len(reply), err)
+	}
+
+	check(t, guest.Health(ctx))
+
+	if supervisor(t, provider).Pid != child.Pid {
+		t.Fatal("supervisor replaced")
+	}
+
+	t.Log("guest still healthy under supervisor", child.Pid)
+	check(t, guest.Shutdown(ctx))
+	checkEmptyState(t, provider)
+}
+
+func sendControl(ctx context.Context, socket string, request []byte) ([]byte, error) {
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", socket)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	err = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if err == nil {
+		_, err = conn.Write(request)
+	}
+
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	reply, err := io.ReadAll(conn)
+
+	return reply, errors.Join(err)
 }
 
 // TestRepeatedDial covers a workload that dials the host port over and over.

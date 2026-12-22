@@ -104,6 +104,62 @@ func TestControlAuthentication(t *testing.T) {
 	requireControlClosed(t, wrong, stalled)
 }
 
+// Connections without a key can hold only pendingLimit slots, and each slot
+// comes free at the read deadline.
+func TestControlPendingLimit(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	listener := &failingListener{
+		Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: true,
+	}
+	key := make([]byte, keySize)
+
+	go acceptControl(ctx, listener, key, io.Discard,
+		func(conn net.Conn, opcode byte) {
+			_, _ = conn.Write([]byte{opcode})
+		})
+
+	start := time.Now()
+
+	// One more than the limit: the listener holds it while it waits for a slot.
+	for range pendingLimit + 1 {
+		stalled := dialControl(t, listener)
+		defer func() { _ = stalled.Close() }()
+	}
+
+	client, server := net.Pipe()
+	defer func() { _ = client.Close() }()
+	defer func() { _ = server.Close() }()
+
+	select {
+	case listener.connections <- server:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no slot came free")
+	}
+
+	if time.Since(start) < time.Second {
+		t.Fatal("accepted beyond the pending limit")
+	}
+
+	err := client.SetDeadline(time.Now().Add(3 * time.Second))
+	if err == nil {
+		_, err = client.Write(append(bytes.Clone(key), 'R'))
+	}
+
+	var reply [1]byte
+
+	if err == nil {
+		_, err = io.ReadFull(client, reply[:])
+	}
+
+	if err != nil || reply[0] != 'R' {
+		t.Fatal("authenticated control request failed", err)
+	}
+}
+
 func requireControlClosed(t *testing.T, connections ...net.Conn) {
 	t.Helper()
 

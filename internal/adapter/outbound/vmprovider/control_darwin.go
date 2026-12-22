@@ -9,14 +9,22 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sync"
 	"time"
 )
 
-const keySize = 32
+const (
+	keySize = 32
+	// pendingLimit bounds the connections that haven't sent their key yet.
+	// Each holds a slot for at most a second.
+	pendingLimit = 64
+)
 
 func acceptControl(ctx context.Context, listener net.Listener, key []byte, log io.Writer,
 	handle func(net.Conn, byte),
 ) {
+	pending := make(chan struct{}, pendingLimit)
+
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -34,7 +42,25 @@ func acceptControl(ctx context.Context, listener net.Listener, key []byte, log i
 			}
 		}
 
-		go authenticate(conn, key, handle)
+		// Further clients wait in the socket backlog.
+		select {
+		case pending <- struct{}{}:
+		case <-ctx.Done():
+			_ = conn.Close()
+
+			return
+		}
+
+		release := sync.OnceFunc(func() { <-pending })
+
+		go func() {
+			defer release()
+
+			authenticate(conn, key, func(conn net.Conn, opcode byte) {
+				release()
+				handle(conn, opcode)
+			})
+		}()
 	}
 }
 
