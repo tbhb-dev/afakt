@@ -122,13 +122,13 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The secret that signs GitHub webhooks sent to `/webhooks/github`. Without it, the server rejects every webhook with status 401.
 
 `AFAKT_VM_ASSETS`
-: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`.
+: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. On a Mac, the variable also turns on the server's support for workloads.
 
 `STATE_DIRECTORY`
 : On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_VM_ASSETS` or `storage.assets`.
 
 `AFAKT_LINK_STUB`
-: The address of a service that receives the worker's outbound connections. Setting it makes the server listen for a worker on a free port of `127.0.0.1`. The log shows the address. The server then also needs the three files below.
+: The address of a service that receives the worker's outbound connections to `pass.test`. The server drops connections to any other name. Setting it makes the server listen for a worker on a free port of `127.0.0.1`. The log shows the address. The server then also needs the three files below.
 
 `AFAKT_LINK_CERT`, `AFAKT_LINK_KEY`
 : The server's certificate and private key, for Transport Layer Security (TLS).

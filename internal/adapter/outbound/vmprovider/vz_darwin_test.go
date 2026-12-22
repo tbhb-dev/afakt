@@ -6,12 +6,16 @@
 package vmprovider //nolint:testpackage // Exercise the private boot listener.
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 func TestAcceptGuest(t *testing.T) {
@@ -131,5 +135,125 @@ func TestHaltReportsTheSync(t *testing.T) {
 
 		_ = local.Close()
 		_ = remote.Close()
+	}
+}
+
+// savingGuest answers shutdown and health calls over a real session.
+func savingGuest(t *testing.T, handle func(operation string)) rpc.Session {
+	t.Helper()
+
+	local, remote := net.Pipe()
+	host, err := rpc.New(local, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	guest, err := rpc.New(remote, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = host.Close(); _ = guest.Close() })
+
+	go func() {
+		_ = guest.Serve(func(_ net.Conn, operation string, _ rpc.Request) error {
+			handle(operation)
+
+			return nil
+		})
+	}()
+
+	return host
+}
+
+// A guest that answers has [rpc.SaveLimit] to save. One that stops answering
+// doesn't.
+func TestSave(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		saves, silent   time.Duration // Zero is never.
+		slow, kill      time.Duration // Each check's delay, and a kill's time.
+		saved           bool
+		atLeast, atMost time.Duration
+	}{
+		"every answer slow": {
+			saves: 5 * time.Second, slow: 1500 * time.Millisecond, saved: true,
+			atLeast: 5 * time.Second, atMost: 6 * time.Second,
+		},
+		"endless save": {atLeast: rpc.SaveLimit, atMost: rpc.SaveLimit + time.Second},
+		"silent midway": {
+			silent: 2 * time.Second, atLeast: 4 * time.Second, atMost: 6 * time.Second,
+		},
+		"killed midway": {kill: time.Second, atLeast: time.Second, atMost: 2 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			over := t.Context().Done()
+			start := time.Now()
+			session := savingGuest(t, func(operation string) {
+				if operation == "Health" {
+					time.Sleep(test.slow)
+				}
+
+				switch {
+				case operation == "Shutdown" && test.saves != 0:
+					time.Sleep(test.saves)
+				case operation == "Shutdown",
+					test.silent != 0 && time.Since(start) >= test.silent:
+					<-over
+				}
+			})
+
+			forced, force := context.WithCancel(t.Context())
+			defer force()
+
+			if test.kill != 0 {
+				time.AfterFunc(test.kill, force)
+			}
+
+			saved := save(session, forced)
+
+			took := time.Since(start)
+			if saved != test.saved || took < test.atLeast || took > test.atMost {
+				t.Fatalf("saved %v after %v", saved, took)
+			}
+		})
+	}
+}
+
+// A managed shutdown's command arrives under a deadline that the save outlasts.
+func TestSaveOutlastsTheCommand(t *testing.T) {
+	t.Parallel()
+
+	owner := workload.Owner{WorkloadID: "workload", Generation: 1}
+	fence := &authority{owner: owner}
+	stopping := newHalt()
+	local, remote := net.Pipe()
+
+	t.Cleanup(func() { _ = local.Close(); _ = remote.Close() })
+
+	go fence.command(local, stopping.request)
+
+	_ = remote.SetDeadline(time.Now().Add(resultLimit))
+	_, err := remote.Write([]byte{'S'})
+	if err == nil {
+		err = json.NewEncoder(remote).Encode(owner)
+	}
+
+	var reply [2]byte
+	if err == nil {
+		_, err = io.ReadFull(remote, reply[:1])
+	}
+
+	time.AfterFunc(stopLimit+time.Second, func() { stopping.settle(true) })
+
+	if err == nil {
+		_, err = io.ReadFull(remote, reply[1:])
+	}
+
+	if err != nil || reply != [2]byte{'S', savedResult} {
+		t.Fatalf("reply %q: %v", reply, err)
 	}
 }

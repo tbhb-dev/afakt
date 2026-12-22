@@ -27,14 +27,17 @@ go_library(
 go_test(
     name = "root_test",
     srcs = [
+        "pages_test.go",
         "root_test.go",
         "workload_test.go",
     ],
+    data = ["//docs:command_pages"],
     visibility = ["//:__pkg__"],
     deps = [
         ":root",
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil/cmdutiltest",
         "//internal/config",
+        "//vendor/github.com/spf13/cobra",
     ],
 )
