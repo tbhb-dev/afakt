@@ -67,14 +67,14 @@ A workload folder that can't be read, or that doesn't say which workload it belo
 : Write JSON, the same as `--format json`.
 
 `--plain`
-: Write plain text, without cutting long names.
+: Write the table as plain text.
 
 `--format FORMAT`
 : Write `human`, `plain`, or `json`. Without one of these three options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT` or `CLAUDECODE` marks, `human` in a terminal, and `plain` elsewhere.
 
 ## JSON output
 
-One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. A failure is also reported as JSON, on standard error.
+One object with `schema_version`, which is `v1`, and `workloads`, a list in the same order as the table. Each workload has `id`, `state`, `image`, and `created_at`, a time in UTC. A failure to list the workloads is also reported as JSON, on standard error.
 
 ## Exit status
 
