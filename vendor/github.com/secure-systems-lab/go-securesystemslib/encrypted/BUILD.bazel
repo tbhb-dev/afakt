@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "encrypted",
+    srcs = ["encrypted.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/secure-systems-lab/go-securesystemslib/encrypted",
+    importpath = "github.com/secure-systems-lab/go-securesystemslib/encrypted",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/crypto/nacl/secretbox",
+        "//vendor/golang.org/x/crypto/scrypt",
+    ],
+)

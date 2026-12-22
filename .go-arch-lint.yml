@@ -65,6 +65,7 @@ components:
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
+  out_releaselist: {in: internal/adapter/outbound/releaselist}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_testkit: {in: internal/support/testkit}
@@ -101,6 +102,7 @@ vendors:
       - github.com/distribution/distribution/v3/**
       - github.com/opencontainers/image-spec/**
       - github.com/sirupsen/logrus
+  tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
@@ -140,6 +142,7 @@ deps:
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
+  out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_vmimage: {mayDependOn: [out_vmimage], canUse: [xsys]}

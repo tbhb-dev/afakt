@@ -96,6 +96,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/nats",
     "//internal/adapter/outbound/nats:nats_test",
     "//internal/adapter/outbound/oci:oci_test",
+    "//internal/adapter/outbound/releaselist:releaselist_test",
     "//internal/adapter/outbound/store/postgres:postgres_test",
     "//internal/adapter/outbound/store/records",
     "//internal/adapter/outbound/store/sqlite:sqlite_test",
