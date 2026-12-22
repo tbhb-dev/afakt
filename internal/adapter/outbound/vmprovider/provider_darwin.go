@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -123,20 +122,9 @@ func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 }
 
 // Running reads the boot records held by live supervisors after a worker restart.
-// It marks each folder whose supervisor is gone as lost.
+// It marks each folder whose supervisor is gone as lost. It fails only when it
+// can't read the state folder, not a workload's.
 func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
-	return p.running(false)
-}
-
-// RunningUnmanaged discovers only supervisors launched without worker ownership.
-func (p Provider) RunningUnmanaged() ([]workload.WorkloadSpec, error) {
-	specs, _, err := p.running(true)
-
-	return specs, err
-}
-
-// running fails only when it can't read the state folder, not a workload's.
-func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Stranded, error) {
 	entries, err := os.ReadDir(p.State)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, nil, errors.Join(err)
@@ -153,16 +141,12 @@ func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Strand
 
 		record, left := inspect(filepath.Join(p.State, entry.Name()))
 		if left != nil {
-			if unmanagedOnly { // Local IDs are never reused, so nothing is marked.
-				slog.Warn("local workload folder kept", "folder", left.Dir, "reason", left.Reason)
-			} else {
-				left.mark()
-			}
+			left.mark()
 
 			stranded = append(stranded, *left)
 		}
 
-		if record != nil && (!unmanagedOnly || !record.Managed) {
+		if record != nil {
 			specs = append(specs, record.Spec)
 		}
 	}

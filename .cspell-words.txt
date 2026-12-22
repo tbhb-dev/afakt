@@ -13,6 +13,7 @@ AKIA
 akia
 allowusers
 apfs
+apigen
 APIVFS
 argjson
 argvs
