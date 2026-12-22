@@ -24,8 +24,7 @@ func TestMatches(t *testing.T) {
 		t.Fatal("unrelated workload matched")
 	}
 
-	spec.Owner.WorkloadID = "example"
-	spec.Owner.Generation = 1
+	spec.Owner = workload.Owner{WorkloadID: "example", Generation: 1}
 	if matches(spec, "example") {
 		t.Fatal("managed workload matched")
 	}
