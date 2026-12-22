@@ -113,17 +113,12 @@ func TestUnitState(t *testing.T) {
 
 	const state = "/proc/self/cwd/state"
 
-	env := environment{"STATE_DIRECTORY": state}
-
 	var warnings strings.Builder
 
-	folders := config.ResolveFolders(env.lookup, "", &warnings)
-	if folders.State != state || folders.Logs != state || folders.Store != state {
-		t.Fatal(folders)
-	}
-
-	if strings.Count(warnings.String(), "XDG_RUNTIME_DIR") != 1 {
-		t.Fatal(warnings.String())
+	folders := config.ResolveFolders(environment{"STATE_DIRECTORY": state}.lookup, "", &warnings)
+	if folders.State != state || folders.Logs != state || folders.Store != state ||
+		strings.Count(warnings.String(), "XDG_RUNTIME_DIR") != 1 {
+		t.Fatal(folders, warnings.String())
 	}
 
 	path, err := folders.SocketPath("control", slog.Default())

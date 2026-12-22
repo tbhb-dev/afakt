@@ -6,6 +6,7 @@ package healthcheck
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -27,7 +28,7 @@ func NewCmdHealthcheck(deps factory.Factory, run Probe) *cobra.Command {
 	cmd.Use, cmd.Short, cmd.Hidden = "healthcheck", "Check server readiness", true
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		cfg, err := config.LoadFlags(nil, deps.LookupEnv, factory.ServerPort, deps.Stderr)
+		cfg, err := config.LoadFlags(nil, deps.LookupEnv, factory.ServerPort, io.Discard)
 		if err != nil {
 			return cmd.FlagErrorFunc()(cmd, err)
 		}
