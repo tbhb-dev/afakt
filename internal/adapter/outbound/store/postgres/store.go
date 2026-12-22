@@ -21,7 +21,7 @@ type Store = records.Store
 
 // Open opens the database and applies its migrations.
 func Open(ctx context.Context, path string) (Store, error) {
-	migrations := []string{createEvents, createAgent, createWorkspaces, createWorkloads}
+	migrations := []string{createEvents, createAgent, createWorkspaces, createWorkloads, createProjects, createWorkers, createWorkloadExecs, createOutboxMessages, createIdempotencyKeys}
 
 	store, err := records.Open(ctx, "pgx", path, migrations...)
 	if err != nil {
