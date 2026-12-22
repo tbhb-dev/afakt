@@ -16,20 +16,26 @@ func TestAcceptGuest(t *testing.T) {
 	t.Parallel()
 
 	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || listener == nil {
+		t.Fatalf("listen: %v", err)
+
+		return
 	}
 	defer func() { _ = listener.Close() }()
 
 	client, err := new(net.Dialer).DialContext(t.Context(), "tcp4", listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || client == nil {
+		t.Fatalf("dial: %v", err)
+
+		return
 	}
 	defer func() { _ = client.Close() }()
 
 	conn, err := acceptGuest(listener, time.Second)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || conn == nil {
+		t.Fatalf("accept: %v", err)
+
+		return
 	}
 	defer func() { _ = conn.Close() }()
 
@@ -56,8 +62,10 @@ func TestAcceptGuestTimeout(t *testing.T) {
 	t.Parallel()
 
 	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || listener == nil {
+		t.Fatalf("listen: %v", err)
+
+		return
 	}
 	defer func() { _ = listener.Close() }()
 
