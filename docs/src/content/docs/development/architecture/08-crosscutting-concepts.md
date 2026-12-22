@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Cross-cutting concepts
 type: Architecture Overview
@@ -17,7 +17,7 @@ type: Architecture Overview
 
 # 8. Cross-cutting concepts
 
-Threats and the controls against them get their own pages under Development, next to this architecture.
+The [threat model](../security/threat-model/index.md) covers who attacks afakt and how. The [security controls](../security/controls/index.md) say which control answers each threat. Both describe the same destination design as these pages.
 
 ## Ports and adapters
 
