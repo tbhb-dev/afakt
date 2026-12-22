@@ -107,8 +107,10 @@ func TestRestoreControlSocket(t *testing.T) {
 	defer cancel()
 
 	conn, err := handle.askStop(ctx, 'K')
-	if err != nil {
+	if err != nil || conn == nil {
 		t.Fatal(err)
+
+		return
 	}
 
 	_ = conn.Close()
