@@ -71,7 +71,7 @@ func TestOwnerProtocol(t *testing.T) {
 		}
 
 		authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
-			control(conn, opcode, rpc.Session{}, stop, fence)
+			handleRequest(conn, opcode, rpc.Session{}, stop, fence)
 		})
 
 		err = <-result

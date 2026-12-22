@@ -145,7 +145,7 @@ func Serve() error {
 			}
 		}
 
-		control(conn, opcode, stream, stopping.request, fence)
+		handleRequest(conn, opcode, stream, stopping.request, fence)
 	})
 
 	ended := make(chan error, 1)
@@ -397,7 +397,9 @@ func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {
 	return disks, diskArgs.String(), nil
 }
 
-func control(conn net.Conn, opcode byte, session rpc.Session, stop stopFunc, fence *authority) {
+func handleRequest(
+	conn net.Conn, opcode byte, session rpc.Session, stop stopFunc, fence *authority,
+) {
 	switch opcode {
 	case 'F':
 		if fence != nil {
