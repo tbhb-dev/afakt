@@ -22,9 +22,7 @@ func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
 	ctx = workflow.WithStartToCloseTimeout(ctx, attempt)
 	ctx = workflow.WithWaitForCancellation(ctx, true)
 
-	var policy temporal.RetryPolicy
-
-	policy.MaximumAttempts = attempts
+	policy := temporal.RetryPolicy{MaximumAttempts: attempts}
 	boot := workflow.WithScheduleToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), total)
 	boot = workflow.WithHeartbeatTimeout(boot, heartbeat)
 

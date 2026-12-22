@@ -28,6 +28,7 @@ type VMProvider struct {
 // NewFake echoes stdin and returns the configured exit code without running commands.
 func NewFake(code int) *VMProvider {
 	return &VMProvider{
+		guests: map[string]*guest{},
 		Events: make(chan workload.PortEvent, eventBuffer),
 		start: func(ctx context.Context, _ workload.Command, out, _ io.Writer) (*process, error) {
 			reader, writer := io.Pipe()
@@ -108,10 +109,6 @@ func (d *VMProvider) Launch(ctx context.Context, spec workload.WorkloadSpec) (po
 		workers:    sync.WaitGroup{},
 	}
 	if id != "" {
-		if d.guests == nil {
-			d.guests = map[string]*guest{}
-		}
-
 		d.guests[id] = created
 	}
 
