@@ -130,7 +130,7 @@ func recordProcess(dir string, pid int) error {
 // Discard destroys the live supervisor of spec.Owner's workload, and boots none.
 func (p Provider) Discard(ctx context.Context, spec workload.WorkloadSpec) error {
 	handle := new(guest)
-	handle.dir = p.dir(spec.Owner.WorkloadID)
+	handle.dir = p.Folder(spec.Owner.WorkloadID)
 	handle.owner, handle.done = spec.Owner, make(chan struct{})
 
 	live, err := liveSupervisor(handle.dir)
