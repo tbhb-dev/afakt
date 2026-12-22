@@ -18,6 +18,7 @@ import (
 
 const (
 	exampleID       = "example"
+	createCommand   = "create"
 	localFlag       = "--local"
 	guestCompletion = "__complete"
 )
@@ -28,8 +29,8 @@ type localWorkloads struct {
 	input bool
 }
 
-func (local *localWorkloads) Create(context.Context) (string, error) {
-	local.id = exampleID
+func (local *localWorkloads) Create(_ context.Context, command []string) (string, error) {
+	local.id, local.args = exampleID, command
 
 	return local.id, nil
 }
@@ -73,7 +74,7 @@ func TestLocalWorkloads(t *testing.T) {
 
 	for _, test := range []localWorkloadCase{
 		{
-			args:       []string{"create"},
+			args:       []string{createCommand},
 			command:    nil,
 			id:         "",
 			output:     "",
@@ -81,7 +82,7 @@ func TestLocalWorkloads(t *testing.T) {
 			code:       1,
 		},
 		{
-			args:       []string{"create", localFlag},
+			args:       []string{createCommand, localFlag},
 			command:    nil,
 			id:         exampleID,
 			output:     exampleID + "\n",
@@ -111,6 +112,35 @@ func TestLocalWorkloads(t *testing.T) {
 			output:     "",
 			diagnostic: "",
 			code:       0,
+		},
+	} {
+		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
+			t.Parallel()
+
+			test.check(t)
+		})
+	}
+}
+
+func TestCreateCommand(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []localWorkloadCase{
+		{
+			args:       []string{createCommand, localFlag, "--", "make", "-j", guestCompletion},
+			command:    []string{"make", "-j", guestCompletion},
+			id:         exampleID,
+			output:     exampleID + "\n",
+			diagnostic: "",
+			code:       0,
+		},
+		{
+			args:       []string{createCommand, localFlag, "alpine"},
+			command:    nil,
+			id:         "",
+			output:     "",
+			diagnostic: "error: usage: put -- before the command\n",
+			code:       1,
 		},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
