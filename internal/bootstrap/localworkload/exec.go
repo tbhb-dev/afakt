@@ -26,12 +26,10 @@ const (
 	// ends sooner costs no probe, and each probe takes one of the guest's few
 	// calls from commands that start at the same time.
 	startWait = 100 * time.Millisecond
-)
 
-// resume does nothing to a running command, and reaches it only once it runs.
-const resume = workload.Signal("CONT")
+	// resume does nothing to a running command, and reaches it only once it runs.
+	resume = workload.Signal("CONT")
 
-const (
 	notStarted   = "no command was started in the workload"
 	commandEnded = "the command in the workload ended"
 	commandKill  = "killed the command in the workload"
@@ -197,32 +195,32 @@ func interrupt(
 	// interrupt.
 	go func() { _ = proc.Signal(guestSignal) }()
 
+	wait := killGrace
+
 	select {
 	case <-done:
 		return interruption(commandEnded)
 	case <-signals:
-		// Return once the kill has been sent. Signal bounds its own wait.
-		if proc.Signal(workload.Kill) != nil {
-			return interruption(stillRunning)
-		}
-
-		return interruption(commandKill)
+		wait = 0 // Return as soon as the kill is sent.
 	case <-time.After(interruptGrace):
 	}
 
-	killed := make(chan error, 1)
-	go func() { killed <- proc.Signal(workload.Kill) }()
+	// Signal bounds its own wait.
+	err := proc.Signal(workload.Kill)
 
 	select {
 	case <-done:
 		return interruption(commandKill)
 	case <-signals:
-		if <-killed != nil {
+	case <-time.After(wait):
+		if wait > 0 {
 			return interruption(stillRunning)
 		}
+	}
 
-		return interruption(commandKill)
-	case <-time.After(killGrace):
+	if err != nil {
 		return interruption(stillRunning)
 	}
+
+	return interruption(commandKill)
 }

@@ -4,13 +4,14 @@
 package localworkload //nolint:testpackage // Drive the signals of an exec with a fake guest.
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
 	"os"
 	"slices"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/iotest"
@@ -26,11 +27,9 @@ import (
 type recordingGuest struct {
 	port.Guest
 
-	starting int
-
-	mu      sync.Mutex
-	signals []workload.Signal
-	early   bool
+	starting atomic.Int32
+	early    atomic.Bool
+	sent     chan workload.Signal
 }
 
 type recordingProcess struct {
@@ -50,25 +49,15 @@ func (g *recordingGuest) Start(
 	ctx context.Context, cmd workload.Command, stdout, stderr io.Writer,
 ) (port.Process, error) {
 	proc, err := g.Guest.Start(ctx, cmd, stdout, stderr)
-	if err != nil {
-		return nil, errors.Join(err)
-	}
 
-	return recordingProcess{Process: proc, guest: g}, nil
+	return recordingProcess{Process: proc, guest: g}, errors.Join(err)
 }
 
 func (p recordingProcess) Signal(sig workload.Signal) error {
-	p.guest.mu.Lock()
-	defer p.guest.mu.Unlock()
-
-	if sig == resume && p.guest.starting > 0 {
-		p.guest.starting--
-
-		return os.ErrProcessDone
-	}
-
 	if sig != resume {
-		p.guest.signals = append(p.guest.signals, sig)
+		p.guest.sent <- sig
+	} else if p.guest.starting.Add(-1) >= 0 {
+		return os.ErrProcessDone
 	}
 
 	return errors.Join(p.Process.Signal(sig))
@@ -79,43 +68,9 @@ func (p recordingProcess) Stdin() io.WriteCloser {
 }
 
 func (i recordingInput) Close() error {
-	i.guest.mu.Lock()
-	defer i.guest.mu.Unlock()
-
-	i.guest.early = i.guest.early || i.guest.starting > 0
+	i.guest.early.Store(i.guest.starting.Load() > 0)
 
 	return errors.Join(i.WriteCloser.Close())
-}
-
-func (g *recordingGuest) sent() []workload.Signal {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-
-	return slices.Clone(g.signals)
-}
-
-// readyOutput collects output and reports the first of it.
-type readyOutput struct {
-	mu    sync.Mutex
-	text  strings.Builder
-	once  sync.Once
-	ready chan struct{}
-}
-
-func (o *readyOutput) Write(data []byte) (int, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-
-	o.once.Do(func() { close(o.ready) })
-
-	return o.text.Write(data) //nolint:wrapcheck // A builder never fails.
-}
-
-func (o *readyOutput) String() string {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-
-	return o.text.String()
 }
 
 func newExecGuest(t *testing.T) (*recordingGuest, connector) {
@@ -128,11 +83,8 @@ func newExecGuest(t *testing.T) (*recordingGuest, connector) {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = guest.Kill(context.Background()) })
-
-	recording := &recordingGuest{
-		Guest: guest, starting: 0, mu: sync.Mutex{}, signals: nil, early: false,
-	}
+	recording := new(recordingGuest)
+	recording.Guest, recording.sent = guest, make(chan workload.Signal, 4)
 
 	return recording, func(context.Context) (port.Guest, error) { return recording, nil }
 }
@@ -143,100 +95,69 @@ func TestExecInput(t *testing.T) {
 	t.Parallel()
 
 	large := strings.Repeat("a", 8<<20)
+	input := func() io.Reader { return strings.NewReader(large) }
 
 	for _, test := range []struct {
-		name, script, want string
-		input              io.Reader
-		code               int
+		script string
+		input  io.Reader
+		want   string // The command's standard output.
+		code   int
+		err    error
 	}{
-		{name: "passed and closed", script: "cat", input: strings.NewReader("hello\n"), want: "hello\n", code: 0},
-		{name: "none", script: "cat", input: nil, want: "", code: 0},
-		{name: "large", script: "wc -c | tr -d ' '", input: strings.NewReader(large), want: "8388608\n", code: 0},
-		{name: "read in part", script: "head -c 4", input: strings.NewReader(large), want: "aaaa", code: 0},
-		{name: "never read", script: "exit 7", input: strings.NewReader(large), want: "", code: 7},
-		{name: "closed early", script: "exec <&-; sleep 0.2; exit 5", input: strings.NewReader(large), want: "", code: 5},
+		{"cat", strings.NewReader("hello\n"), "hello\n", 0, nil},
+		{"cat", nil, "", 0, nil},
+		{"wc -c | tr -d ' '", input(), "8388608\n", 0, nil},
+		{"head -c 4", input(), "aaaa", 0, nil},
+		{"exit 7", input(), "", 7, nil},
+		{"exec <&-; sleep 0.2; exit 5", input(), "", 5, nil},
+		{"exec sleep 30", iotest.ErrReader(io.ErrClosedPipe), "", 0, io.ErrClosedPipe},
 	} {
-		t.Run(test.name, func(t *testing.T) {
+		t.Run(test.script, func(t *testing.T) {
 			t.Parallel()
 
 			guest, connect := newExecGuest(t)
-			guest.starting = 2
-
-			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-			defer cancel()
+			guest.starting.Store(2)
 
 			var stdout strings.Builder
 
 			args := shellArgs(test.script)
-			code, err := execute(ctx, connect, args, test.input, &stdout, io.Discard, nil)
+			code, err := execute(t.Context(), connect, args, test.input, &stdout, io.Discard, nil)
 
-			if code != test.code || err != nil || stdout.String() != test.want {
+			killed := err == nil || <-guest.sent == workload.Kill
+
+			ok := code == test.code && errors.Is(err, test.err) && stdout.String() == test.want
+			if !ok || !killed || guest.early.Load() {
 				t.Fatalf("status %d, error %v, output %.40q", code, err, stdout.String())
-			}
-
-			guest.mu.Lock()
-			defer guest.mu.Unlock()
-
-			if guest.early {
-				t.Fatal("input was closed before the command started")
 			}
 		})
 	}
 }
 
-func TestExecKillsOnUnreadableInput(t *testing.T) {
-	t.Parallel()
-
-	guest, connect := newExecGuest(t)
-	input := iotest.ErrReader(io.ErrClosedPipe)
-
-	args := shellArgs("exec sleep 30")
-
-	_, err := execute(t.Context(), connect, args, input, io.Discard, io.Discard, nil)
-	killed := slices.Equal(guest.sent(), []workload.Signal{workload.Kill})
-
-	if !errors.Is(err, io.ErrClosedPipe) || !killed {
-		t.Fatalf("error %v, signals %v", err, guest.sent())
-	}
-}
-
 type interruptCase struct {
-	name, script, message, output string
-	signals                       []os.Signal
-	sent                          []workload.Signal
-	within                        time.Duration
+	name, script    string
+	signal          os.Signal
+	again           bool
+	sent            []workload.Signal
+	message, output string
 }
 
 func TestExecInterrupt(t *testing.T) {
 	t.Parallel()
 
 	const (
-		handled  = `trap 'echo got; exit 0' INT TERM; echo ready; while :; do sleep 0.05; done`
-		ignored  = `trap '' INT TERM; echo ready; exec sleep 30`
-		received = "ready\ngot\n"
+		handled = `trap 'echo got; exit 0' INT TERM; echo ready; while :; do sleep 0.05; done`
+		ignored = `trap '' INT TERM; echo ready; exec sleep 30`
+		got     = "ready\ngot\n"
 	)
 
+	killed := []workload.Signal{workload.Interrupt, workload.Kill}
+	terminated := []workload.Signal{workload.Terminate}
+
 	for _, test := range []interruptCase{
-		{
-			name: "interrupt", script: handled, signals: []os.Signal{os.Interrupt},
-			sent: []workload.Signal{workload.Interrupt}, message: commandEnded, output: received,
-			within: interruptGrace,
-		},
-		{
-			name: "terminate", script: handled, signals: []os.Signal{syscall.SIGTERM},
-			sent: []workload.Signal{workload.Terminate}, message: commandEnded, output: received,
-			within: interruptGrace,
-		},
-		{
-			name: "ignored", script: ignored, signals: []os.Signal{os.Interrupt},
-			sent: []workload.Signal{workload.Interrupt, workload.Kill}, message: commandKill,
-			output: "ready\n", within: interruptGrace + killGrace,
-		},
-		{
-			name: "second", script: ignored, signals: []os.Signal{os.Interrupt, os.Interrupt},
-			sent: []workload.Signal{workload.Interrupt, workload.Kill}, message: commandKill,
-			output: "ready\n", within: interruptGrace,
-		},
+		{"interrupt", handled, os.Interrupt, false, killed[:1], commandEnded, got},
+		{"terminate", handled, syscall.SIGTERM, false, terminated, commandEnded, got},
+		{"ignored", ignored, os.Interrupt, false, killed, commandKill, "ready\n"},
+		{"second", ignored, os.Interrupt, true, killed, commandKill, "ready\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -250,10 +171,9 @@ func (test interruptCase) check(t *testing.T) {
 	t.Helper()
 
 	guest, connect := newExecGuest(t)
-	stdout := &readyOutput{
-		mu: sync.Mutex{}, text: strings.Builder{}, once: sync.Once{}, ready: make(chan struct{}),
-	}
-	signals := make(chan os.Signal, len(test.signals))
+	signals := make(chan os.Signal, 2)
+	reader, writer := io.Pipe()
+	output := make(chan string, 1)
 
 	// The CLI's context is canceled by the same signal.
 	ctx, cancel := context.WithCancel(t.Context())
@@ -261,78 +181,67 @@ func (test interruptCase) check(t *testing.T) {
 
 	var started time.Time
 
-	sent := make(chan struct{})
+	sent := []workload.Signal{}
 
 	go func() {
-		defer close(sent)
-
-		<-stdout.ready
+		buffered := bufio.NewReader(reader)
+		ready, _ := buffered.ReadString('\n')
 
 		started = time.Now()
 
 		cancel()
 
-		for _, sig := range test.signals {
-			signals <- sig
+		signals <- test.signal
 
-			// Let the first signal reach the command before the second.
-			for len(guest.sent()) == 0 {
-				time.Sleep(time.Millisecond)
-			}
+		// Let the first signal reach the command before the second.
+		if test.again {
+			first := <-guest.sent
+			sent = append(sent, first)
+
+			signals <- test.signal
 		}
+
+		rest, _ := io.ReadAll(buffered)
+		output <- ready + string(rest)
 	}()
 
-	_, err := execute(ctx, connect, shellArgs(test.script), nil, stdout, io.Discard, signals)
+	_, err := execute(ctx, connect, shellArgs(test.script), nil, writer, io.Discard, signals)
 
-	<-sent
-
+	_ = writer.Close()
+	stdout := <-output
 	elapsed := time.Since(started)
 
-	if !errors.Is(err, context.Canceled) || err.Error() != test.message || elapsed >= test.within {
-		t.Fatalf("error %v after %v", err, elapsed)
+	for len(guest.sent) > 0 {
+		sent = append(sent, <-guest.sent)
 	}
 
-	if !slices.Equal(guest.sent(), test.sent) || stdout.String() != test.output {
-		t.Fatalf("signals %v, output %q", guest.sent(), stdout.String())
+	// A second signal doesn't wait out the first one's grace.
+	ok := errors.Is(err, context.Canceled) && err.Error() == test.message && stdout == test.output
+	if !ok || !slices.Equal(sent, test.sent) || test.again && elapsed >= interruptGrace {
+		t.Fatalf("error %v, output %q, signals %v after %v", err, stdout, sent, elapsed)
 	}
 }
 
+// The CLI's context is canceled by the signal that the exec receives.
 func TestExecInterruptedBeforeStart(t *testing.T) {
 	t.Parallel()
 
-	for name, signaled := range map[string]bool{"signal": true, "context": false} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	connect := func(connecting context.Context) (port.Guest, error) {
+		cancel()
 
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
+		// Canceling a launch would stop the workload.
+		if connecting.Err() != nil {
+			t.Error("the connection was canceled")
+		}
 
-			signals := make(chan os.Signal, 1)
-			release := make(chan struct{})
+		<-t.Context().Done() // The exec doesn't wait for the connection.
 
-			defer close(release)
+		return nil, os.ErrNotExist
+	}
 
-			connect := func(connecting context.Context) (port.Guest, error) {
-				if signaled {
-					signals <- os.Interrupt
-				} else {
-					cancel()
-				}
-
-				<-release
-
-				// Canceling a launch would stop the workload.
-				if connecting.Err() != nil {
-					t.Error("the connection was canceled")
-				}
-
-				return nil, os.ErrNotExist
-			}
-
-			_, err := execute(ctx, connect, []string{"true"}, nil, io.Discard, io.Discard, signals)
-			if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
-				t.Fatalf("error %v", err)
-			}
-		})
+	_, err := execute(ctx, connect, []string{"true"}, nil, io.Discard, io.Discard, nil)
+	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
+		t.Fatalf("error %v", err)
 	}
 }

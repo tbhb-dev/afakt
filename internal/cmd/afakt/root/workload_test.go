@@ -66,7 +66,6 @@ type localWorkloadCase struct {
 	args, command          []string
 	id, output, diagnostic string
 	code                   int
-	input                  bool
 }
 
 func TestLocalWorkloads(t *testing.T) {
@@ -80,7 +79,6 @@ func TestLocalWorkloads(t *testing.T) {
 			output:     "",
 			diagnostic: "error: usage: --local is required; server workloads are not available yet\n",
 			code:       1,
-			input:      false,
 		},
 		{
 			args:       []string{"create", localFlag},
@@ -89,7 +87,6 @@ func TestLocalWorkloads(t *testing.T) {
 			output:     exampleID + "\n",
 			diagnostic: "",
 			code:       0,
-			input:      false,
 		},
 		{
 			args:       []string{"exec", localFlag, exampleID, "--", "uname", "-a", guestCompletion},
@@ -98,7 +95,6 @@ func TestLocalWorkloads(t *testing.T) {
 			code:       7,
 			output:     "output\n",
 			diagnostic: "diagnostic\n",
-			input:      false,
 		},
 		{
 			args:       []string{"exec", "-i", localFlag, exampleID, "--", "cat"},
@@ -107,7 +103,6 @@ func TestLocalWorkloads(t *testing.T) {
 			code:       7,
 			output:     "output\n",
 			diagnostic: "diagnostic\n",
-			input:      true,
 		},
 		{
 			args:       []string{"delete", localFlag, exampleID},
@@ -116,7 +111,6 @@ func TestLocalWorkloads(t *testing.T) {
 			output:     "",
 			diagnostic: "",
 			code:       0,
-			input:      false,
 		},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
@@ -145,7 +139,7 @@ func (test localWorkloadCase) check(t *testing.T) {
 		t.Fatalf("status %d, ID %q", code, local.id)
 	}
 
-	if !slices.Equal(local.args, test.command) || local.input != test.input {
+	if !slices.Equal(local.args, test.command) || local.input != slices.Contains(test.args, "-i") {
 		t.Fatalf("args %v, input %t", local.args, local.input)
 	}
 
