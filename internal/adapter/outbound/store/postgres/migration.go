@@ -16,3 +16,21 @@ var createWorkspaces string
 
 //go:embed migrations/0004_workloads.up.sql
 var createWorkloads string
+
+//go:embed migrations/0005_projects.up.sql
+var createProjects string
+
+//go:embed migrations/0006_workers.up.sql
+var createWorkers string
+
+//go:embed migrations/0007_workload_execs.up.sql
+var createWorkloadExecs string
+
+//go:embed migrations/0008_outbox_messages.up.sql
+var createOutboxMessages string
+
+//go:embed migrations/0009_idempotency_keys.up.sql
+var createIdempotencyKeys string
+
+//go:embed migrations/0010_project_foreign_keys.up.sql
+var addProjectForeignKeys string
