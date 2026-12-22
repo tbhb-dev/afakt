@@ -3,7 +3,7 @@ type: Security Control
 title: "Stop without the guest (C9)"
 sidebar:
   order: 9
-description: "The host stops a virtual machine without help from its guest."
+description: "The host can stop a virtual machine without help from its guest."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-22"
@@ -39,7 +39,7 @@ x-afakt-requirements:
       - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLocalControlKey
         shows: real-guest
   - id: silent-guest
-    text: A stop works when the guest doesn't answer.
+    text: Deleting a workload stops it even if its guest doesn't answer.
     evidence: []
 ---
 
@@ -51,7 +51,7 @@ x-afakt-requirements:
 
 ## How it works
 
-The supervisor stops the virtual machine without asking the guest. `afakt` gives the supervisor one second to answer, then ends it. The virtual machine ends with its supervisor.
+The supervisor stops the virtual machine itself when the user runs `delete`, and doesn't ask the guest to shut down. After a second without an answer from the supervisor, `afakt` ends it. The virtual machine then ends too.
 
 Before `afakt` ends a supervisor, it compares the process ID and start time with its record. It doesn't signal a later process that has the same ID.
 
@@ -62,7 +62,7 @@ Before `afakt` ends a supervisor, it compares the process ID and start time with
 | The command ends a supervisor that doesn't answer a stop. | `TestStopFallback`, `TestStopRunsToItsEnd` |
 | The command doesn't signal a later process that has the same process ID. | `TestStopFallback` |
 | Deleting a running workload stops it. | `TestLocalControlKey` |
-| A stop works when the guest doesn't answer. | None |
+| Deleting a workload stops it even if its guest doesn't answer. | None |
 
 ## Limits
 

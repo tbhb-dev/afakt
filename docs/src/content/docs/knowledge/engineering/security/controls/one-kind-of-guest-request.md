@@ -3,7 +3,7 @@ type: Security Control
 title: "One kind of guest request (C4)"
 sidebar:
   order: 4
-description: "The supervisor answers guest requests for parts of the container image, and refuses all others."
+description: "The supervisor accepts requests for the guest's container image, and refuses all others."
 tags: [afakt, security, controls]
 status: draft
 updated: "2026-12-22"
@@ -20,7 +20,7 @@ x-afakt-code:
     names: [incoming, digest]
 x-afakt-requirements:
   - id: image-parts-only
-    text: The supervisor refuses each request that isn't for an image part.
+    text: The supervisor refuses each request except one for an image part or the version check.
     evidence: []
   - id: digest-form
     text: The supervisor refuses a request for a part if the name isn't a SHA-256 digest.
@@ -35,7 +35,7 @@ x-afakt-requirements:
 
 ## How it works
 
-During the boot, the guest requests the parts of its container image from the supervisor. Each request has the SHA-256 digest of one part. The supervisor checks the form of the digest before it uses it as a filename, and refuses every other kind of request.
+During the boot, the guest gets its container image from the supervisor. It requests each part by its SHA-256 digest, and the supervisor checks the form of the digest before it uses it as a filename. Image tools send a version check first, and that gets a fixed reply. The supervisor refuses everything else.
 
 It doesn't open connections for the guest.
 
@@ -43,7 +43,7 @@ It doesn't open connections for the guest.
 
 | What must be true | Tests |
 | --- | --- |
-| The supervisor refuses each request that isn't for an image part. | None |
+| The supervisor refuses each request except one for an image part or the version check. | None |
 | The supervisor refuses a request for a part if the name isn't a SHA-256 digest. | None |
 
 ## Limits

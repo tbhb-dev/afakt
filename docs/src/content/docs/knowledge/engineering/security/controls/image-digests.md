@@ -48,6 +48,8 @@ x-afakt-requirements:
 
 It checks a cached archive again each time, and deletes it if the check fails.
 
+For the container image, `afakt` relies on the `oras` program to check what it downloads.
+
 ## Requirements
 
 | What must be true | Tests |
@@ -62,7 +64,7 @@ It checks a cached archive again each time, and deletes it if the check fails.
 - The digest comes from the same registry as the image. It doesn't show who published the image.
 - A file named `digest` in the folder where `afakt` keeps its images turns these checks off. Tests that prepare their own images use it.
 - CI signs the images, and `afakt` doesn't check the signature.
-- Tests check the archive with the kernel and system disk. No test checks the container image.
+- Tests check the archive with the kernel and system disk. No test checks that `oras` refuses a container image that doesn't match.
 
 ## Source files
 

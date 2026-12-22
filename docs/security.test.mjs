@@ -17,6 +17,26 @@ const prefixes = {
 const listsBack = { R: ["C"], G: ["C"], Z: ["TB"], TA: ["R"] }
 const kindOf = short => short.replace(/\d+$/, "")
 
+// The frontmatter fields that a page's table and its overview show, by column.
+const word = value => value[0].toUpperCase() + value.slice(1)
+const columns = {
+  "Tested": ["x-afakt-tested", value => ({ none: "No", partial: "In part", automated: "Yes", "real-guest": "Yes, real guest" })[value]],
+  "Severity": ["x-afakt-threat-severity", word],
+  "Likelihood": ["x-afakt-threat-likelihood", value => `\`${word(value)}\``],
+  "Risk": ["x-afakt-threat-risk", word],
+  "Priority": ["x-afakt-threat-actor-priority", word],
+  "Class": ["x-afakt-asset-class", word],
+}
+const cells = line => line.split("|").slice(1, -1).map(cell => cell.trim())
+// The columns of a row that don't show the page's own values.
+function wrongCells(header, row, data) {
+  const names = cells(header)
+  return cells(row).flatMap((cell, i) => {
+    const [field, show] = columns[names[i]] ?? []
+    return field && data[field] && show(data[field]) !== cell ? [`${names[i]} is ${cell}, and ${field} is ${data[field]}`] : []
+  })
+}
+
 export function check(files) {
   const problems = []
   const items = new Map()
@@ -27,7 +47,7 @@ export function check(files) {
     if (path.startsWith(folder + "/")) bodies.set(path, body)
     if (!Object.hasOwn(prefixes, data.type)) continue
     if (!path.startsWith(folder + "/")) problems.push(`${path}: only pages in ${folder} have the type ${data.type}`)
-    items.set(path, { short: data["x-afakt-label"], id: data["x-afakt-id"], type: data.type, relations: data["x-afakt-relations"] ?? {} })
+    items.set(path, { data, short: data["x-afakt-label"], id: data["x-afakt-id"], type: data.type, relations: data["x-afakt-relations"] ?? {} })
   }
 
   const ids = new Map()
@@ -73,11 +93,23 @@ export function check(files) {
       for (const short of wanted) if (!linked.has(short)) problems.push(`${path}: link ${short}, which it's related to`)
     }
 
+    // The table at the top of a page shows its frontmatter.
+    const top = /^(\|.*\|)\n\| ---.*\n(\|.*\|)$/m.exec(body)
+    if (self && top) for (const wrong of wrongCells(top[1], top[2], items.get(path).data)) problems.push(`${path}: ${wrong}`)
+
     // An overview has one row for each page in its folder, and each row matches the frontmatter.
     if (!path.endsWith("/index.md")) continue
     const here = [...items].filter(([p]) => posix.dirname(p) === posix.dirname(path)).map(([, item]) => item.short)
     const rows = new Map([...body.matchAll(/^\| \[([A-Z]+\d+)\]\([^)]*\) \|(.*)$/gm)].map(([, short, rest]) => [short, new Set(linksIn(rest))]))
     for (const short of here) if (!rows.has(short)) problems.push(`${path}: add a row for ${short}`)
+    for (const [table] of body.matchAll(/^\|.*\|$(?:\n\|.*\|$)*/gm)) {
+      const [header, , ...lines] = table.split("\n")
+      for (const line of lines) {
+        const [, short, target] = /^\| \[([A-Z]+\d+)\]\(([^)]*)\)/.exec(line) ?? []
+        const item = target && items.get(posix.join(posix.dirname(path), target))
+        if (item) for (const wrong of wrongCells(header, line, item.data)) problems.push(`${path}: in the row for ${short}, ${wrong}`)
+      }
+    }
     const shown = new Set([...rows.values()].flatMap(row => [...row].map(kindOf)))
     for (const [short, row] of rows) {
       if (!own.has(short)) continue
@@ -147,8 +179,8 @@ const threat = `${folder}/threats/takeover.md`
 const overview = `${folder}/threats/index.md`
 const good = new Map([
   [control, item("Security Control", "C1", "a", "x-afakt-relations:\n  mitigates: [../threats/takeover.md]\n", "Mitigates [R1](../threats/takeover.md).")],
-  [threat, item("Threat", "R1", "b", "", "See [C1](../controls/limit.md).")],
-  [overview, "---\ntype: Threat Model\n---\n| [R1](takeover.md) | Takeover | [C1](../controls/limit.md) |\n"],
+  [threat, item("Threat", "R1", "b", "x-afakt-threat-risk: high\n", "| Risk |\n| --- |\n| High |\n\nSee [C1](../controls/limit.md).")],
+  [overview, "---\ntype: Threat Model\n---\n| ID | Threat | Risk | Controls |\n| --- | --- | --- | --- |\n| [R1](takeover.md) | Takeover | High | [C1](../controls/limit.md) |\n"],
 ])
 assert.deepEqual(check(good), [])
 const broken = (path, from, to) => {
@@ -163,7 +195,9 @@ assert.match(broken(threat, "[C1](../controls/limit.md)", "C1"), /takeover\.md: 
 assert.match(broken(threat, "See [C1](../controls/limit.md).", ""), /takeover\.md: link C1, which it's related to/)
 assert.match(broken(control, "[R1]", "[C1]"), /C1 links to .*, which is R1/)
 assert.match(broken(overview, "[C1](../controls/limit.md)", "None [R1](takeover.md)"), /the row for R1 names R1/)
-assert.match(broken(overview, "| [R1](takeover.md) | Takeover | [C1](../controls/limit.md) |", ""), /add a row for R1/)
+assert.match(broken(overview, "High", "Low"), /in the row for R1, Risk is Low/)
+assert.match(broken(threat, "| High |", "| Low |"), /takeover\.md: Risk is Low/)
+assert.match(broken(overview, "| [R1](takeover.md) | Takeover | High | [C1](../controls/limit.md) |", ""), /add a row for R1/)
 assert.match(check(new Map(good).set("other/page.md", good.get(threat).replace("R1", "R2"))).join("\n"), /only pages in knowledge\/engineering\/security/)
 
 // A control with one tested requirement and one gap.
