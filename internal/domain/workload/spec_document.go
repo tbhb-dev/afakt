@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//nolint:tagliatelle // The workload specification uses snake case JSON fields.
 package workload
+
+import "cmp"
 
 // SpecDocument describes a workload as submitted by a caller.
 type SpecDocument struct {
@@ -19,9 +22,9 @@ type SpecDocument struct {
 
 // SpecResources selects the VM capacity.
 type SpecResources struct {
-	VCPUs  *int   `json:"vcpus,omitempty"`
-	Memory string `json:"memory,omitempty"`
-	Arch   string `json:"arch,omitempty"`
+	ContainerLimits
+
+	Arch string `json:"arch,omitempty"`
 }
 
 // SpecLease sets workload lifetime limits.
@@ -33,6 +36,7 @@ type SpecLease struct {
 // RestartPolicy controls process restarts.
 type RestartPolicy string
 
+// Supported process restart policies.
 const (
 	RestartNever     RestartPolicy = "never"
 	RestartOnFailure RestartPolicy = "on-failure"
@@ -43,8 +47,8 @@ const (
 type ContainerSpec struct {
 	Name           string           `json:"name"`
 	Image          string           `json:"image,omitempty"`
-	Command        []string         `json:"command,omitempty"`
-	Args           []string         `json:"args,omitempty"`
+	Command        []string         `json:"command,omitzero"`
+	Args           []string         `json:"args,omitzero"`
 	Hold           bool             `json:"hold,omitempty"`
 	Env            []string         `json:"env,omitempty"`
 	WorkingDir     string           `json:"working_dir,omitempty"`
@@ -93,36 +97,37 @@ type MountSpec struct {
 
 // ProbeSpec selects one process or TCP health check.
 type ProbeSpec struct {
-	Exec []string `json:"exec,omitempty"`
+	Exec []string `json:"exec,omitzero"`
 	TCP  *int     `json:"tcp,omitempty"`
+}
+
+//nolint:gochecknoglobals // The fixed table defines the workload types and their defaults.
+var defaultRestartPolicies = map[string]RestartPolicy{
+	"empty": "", "agent": "", "job": RestartNever, "app": RestartAlways, "worker": RestartAlways,
 }
 
 // Resolve fills in missing type-specific defaults without modifying the input.
 func (s SpecDocument) Resolve() SpecDocument {
-	switch s.Type {
-	case "empty", "agent":
-		s.Containers = append([]ContainerSpec(nil), s.Containers...)
-		if len(s.Containers) == 0 {
-			s.Containers = []ContainerSpec{{Name: "main"}}
-		}
+	if s.holding() && len(s.Containers) <= 1 {
+		var main ContainerSpec
+
+		main.Name = "main"
 		if len(s.Containers) == 1 {
-			s.Containers[0].Hold = true
+			main = s.Containers[0]
 		}
-	case "job":
-		if s.RestartPolicy == "" {
-			s.RestartPolicy = RestartNever
-		}
-	case "app", "worker":
-		if s.RestartPolicy == "" {
-			s.RestartPolicy = RestartAlways
-		}
+
+		main.Hold = true
+		s.Containers = []ContainerSpec{main}
 	}
-	if s.TerminationGrace == "" {
-		s.TerminationGrace = "10s"
-	}
+
+	s.RestartPolicy = cmp.Or(s.RestartPolicy, defaultRestartPolicies[s.Type])
+	s.TerminationGrace = cmp.Or(s.TerminationGrace, "10s")
+
 	if s.DefaultContainer == "" && len(s.Containers) > 0 {
 		s.DefaultContainer = s.Containers[0].Name
 	}
 
 	return s
 }
+
+func (s SpecDocument) holding() bool { return s.Type == "empty" || s.Type == "agent" }
