@@ -472,11 +472,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return workload.ErrStopped
 	}
 
-	err = handle.reset(dir)
-	if err != nil {
-		return err
-	}
-
 	err = handle.stageBoot(ctx, dir, plan)
 	if err != nil {
 		return err
@@ -540,10 +535,14 @@ func (handle *guest) reset(dir string) error {
 	return writeFence(filepath.Join(dir, fenceRecord), handle.owner)
 }
 
-// stageBoot writes the launch record and fetches the images for a new supervisor.
+// stageBoot replaces the last boot's records and fetches the images for a new supervisor.
 func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error {
+	err := handle.reset(dir)
 	// The record precedes the fetch: the owner lock already reads as live.
-	err := writeBoot(dir, plan)
+	if err == nil {
+		err = writeBoot(dir, plan)
+	}
+
 	if err != nil {
 		return errors.Join(err)
 	}
