@@ -35,7 +35,7 @@ afakt workload create --local
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-The command gets its images from `ghcr.io`, so it needs network access each time. It keeps the virtual machine image for later workloads. It also needs the `oras` and `jq` programs on your `PATH`.
+The command gets its images from `ghcr.io`, so it needs network access each time. It keeps the virtual machine image for later workloads, and [`afakt vmimage list`](afakt-vmimage-list.1.md) shows the images that it kept. It also needs the `oras` and `jq` programs on your `PATH`.
 
 ## Options
 

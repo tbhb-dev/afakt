@@ -15,6 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/server"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/version"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/vmimage"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -47,6 +48,7 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd.AddCommand(worker.NewCmdWorker(deps))
 	cmd.AddCommand(configcmd.NewCmdConfig(deps))
 	cmd.AddCommand(workload.NewCmdWorkload(deps))
+	cmd.AddCommand(vmimage.NewCmdVMImage(deps))
 	cmd.AddCommand(version.NewCmdVersion(deps, version.Run))
 
 	return cmd

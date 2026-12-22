@@ -793,6 +793,7 @@ virtnodedevd
 virtqemud
 virtstoraged
 vitest
+vmimage
 vmprovider
 vmsandbox
 waitpid

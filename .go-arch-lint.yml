@@ -36,6 +36,9 @@ components:
   afakt_worker: {in: internal/cmd/afakt/worker}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
+  afakt_vmimage: {in: internal/cmd/afakt/vmimage}
+  afakt_vmimage_list: {in: internal/cmd/afakt/vmimage/list}
+  afakt_vmimage_view: {in: internal/cmd/afakt/vmimage/view}
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
@@ -142,7 +145,8 @@ deps:
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
-  out_vmimage: {mayDependOn: [out_vmimage], canUse: [xsys]}
+  # The local store reads files into the domain's images. It knows no command.
+  out_vmimage: {mayDependOn: [out_vmimage, domain], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, hcsshim, vsock, xsys]
@@ -163,9 +167,9 @@ deps:
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
-                  afakt_root, config, cmdutil, cmdutiltest]
+                  afakt_vmimage, afakt_root, config, cmdutil, cmdutiltest]
     canUse: [cobra]
-  afakt_factory: {mayDependOn: [config, cmdutil], canUse: [cobra]}
+  afakt_factory: {mayDependOn: [app, config, cmdutil], canUse: [cobra]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
@@ -177,6 +181,12 @@ deps:
   afakt_workload_delete: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_exec: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
+  # VM image commands reach images only through the application code.
+  afakt_vmimage:
+    mayDependOn: [afakt_factory, cmdutil, afakt_vmimage_list, afakt_vmimage_view]
+    canUse: [cobra]
+  afakt_vmimage_list: {mayDependOn: [app, afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_vmimage_view: {mayDependOn: [app, afakt_factory, cmdutil], canUse: [cobra]}
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
@@ -191,7 +201,9 @@ deps:
                   out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress]
     canUse: [temporal_sdk]
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
-  boot_localworkload: {mayDependOn: [domain, out_vmprovider, boot_localworkload], canUse: [pty, xsys, term]}
+  boot_localworkload:
+    mayDependOn: [app, domain, out_vmimage, out_vmprovider, boot_localworkload]
+    canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
     mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_oci,

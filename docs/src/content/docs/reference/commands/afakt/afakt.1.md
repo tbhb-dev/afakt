@@ -49,6 +49,9 @@ Without a command, `afakt` prints its help and exits with status 0.
 [`afakt version`](afakt-version.1.md)
 : Print the version.
 
+[`afakt vmimage`](afakt-vmimage.1.md)
+: Manage the VM images on this machine.
+
 [`afakt worker`](afakt-worker.1.md)
 : Start the afakt worker.
 
@@ -90,4 +93,4 @@ afakt workload delete --local "$id"
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-server(1)](afakt-server.1.md), [afakt-worker(1)](afakt-worker.1.md), [afakt.toml(5)](afakt.toml.5.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-vmimage(1)](afakt-vmimage.1.md), [afakt-server(1)](afakt-server.1.md), [afakt-worker(1)](afakt-worker.1.md), [afakt.toml(5)](afakt.toml.5.md)

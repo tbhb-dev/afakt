@@ -12,10 +12,13 @@ go_library(
         "cache.go",
         "clone_darwin.go",
         "clone_linux.go",
+        "store.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmimage",
     visibility = ["//:__subpackages__"],
-    deps = select({
+    deps = [
+        "//internal/domain/vmimage",
+    ] + select({
         "@rules_go//go/platform:android": [
             "//vendor/golang.org/x/sys/unix",
         ],

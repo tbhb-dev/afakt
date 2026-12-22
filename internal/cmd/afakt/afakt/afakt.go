@@ -25,7 +25,7 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
 		Version: cmp.Or(build.Version, "dev"), ServerRun: server.Run, WorkerRun: worker.Run,
-		LocalWorkloads: localworkload.Workloads{},
+		LocalWorkloads: localworkload.Workloads{}, VMImages: localworkload.VMImages(),
 	})
 
 	return root.Execute(ctx, cmd, args)

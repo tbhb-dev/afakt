@@ -36,6 +36,11 @@ func TestCachedArchiveVerification(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	used, err := os.ReadFile(filepath.Join(first, "vm-image")) //nolint:gosec // A test folder.
+	if err != nil || string(used) != digest+"\n" {
+		t.Fatalf("recorded image %q: %v", used, err)
+	}
+
 	corruptCache(t, dir)
 
 	second := t.TempDir()
@@ -153,7 +158,7 @@ func prepareTogether(t *testing.T, plan boot, workloads []string) {
 		}
 
 		entries, err := os.ReadDir(workload)
-		if err != nil || len(entries) != 1 {
+		if err != nil || len(entries) != 2 { // The boot folder and vm-image.
 			t.Fatalf("leftover folders: %v, %v", entries, err)
 		}
 	}

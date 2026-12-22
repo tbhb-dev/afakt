@@ -16,6 +16,7 @@ go_library(
         "//internal/cmd/afakt/factory",
         "//internal/cmd/afakt/server",
         "//internal/cmd/afakt/version",
+        "//internal/cmd/afakt/vmimage",
         "//internal/cmd/afakt/worker",
         "//internal/cmd/afakt/workload",
         "//internal/cmdutil",

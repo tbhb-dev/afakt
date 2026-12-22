@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/app/vmimage"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -47,6 +48,7 @@ type Factory struct {
 	Version              string
 	ServerRun, WorkerRun Runner
 	LocalWorkloads       LocalWorkloads
+	VMImages             vmimage.Service
 }
 
 // ServerPort is the default for server startup.

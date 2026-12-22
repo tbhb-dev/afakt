@@ -27,27 +27,6 @@ var errBooting = errors.New("still booting: wait for it to start, then run the c
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
-// assetsFolder is AFAKT_VM_ASSETS, or else a folder of the user's state.
-func assetsFolder() (string, error) {
-	if assets := os.Getenv("AFAKT_VM_ASSETS"); assets != "" {
-		path, err := filepath.Abs(assets)
-
-		return path, errors.Join(err)
-	}
-
-	base := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(base) {
-		home := os.Getenv("HOME")
-		if !filepath.IsAbs(home) {
-			return "", fmt.Errorf("no absolute HOME or XDG_STATE_HOME: %w", os.ErrInvalid)
-		}
-
-		base = filepath.Join(home, ".local", "state")
-	}
-
-	return filepath.Join(base, "afakt", "workloads"), nil
-}
-
 // prepare makes the folder and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
 	err := local.CheckControlPath()

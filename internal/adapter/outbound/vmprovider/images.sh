@@ -21,6 +21,8 @@ if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
   fail "Invalid VM manifest digest for $vm"
 fi
 cache="$assets/$arch-${digest#sha256:}.tar"
+# "afakt vmimage" reads which image the workload uses, one folder up.
+echo "$digest" >../vm-image
 if ! oras manifest fetch --output manifest.json "$vm@$digest" >&2; then
   fail "VM manifest fetch failed for $digest"
 fi
