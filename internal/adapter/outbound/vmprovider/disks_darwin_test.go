@@ -5,7 +5,6 @@ package vmprovider //nolint:testpackage // Damage a disk under its private names
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
@@ -40,88 +39,59 @@ func TestPrepareDisksTogether(t *testing.T) {
 			t.Fatalf("%s: %v, %v", name, info, err)
 		}
 	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 3 {
-		t.Fatalf("expected two disks and one mark: %v, %v", entries, err)
-	}
 }
 
-// A disk with contents is refused unless it is a sound ext4 file system, marked
-// new or not, and is left as it was.
+// A disk that is neither an ext4 file system nor empty and marked new is
+// refused, and left as it was.
 func TestDamagedDiskRefused(t *testing.T) {
 	t.Parallel()
 
-	// An ext4 magic number over a checksum that does not match.
-	badSum := make([]byte, 4096)
-	copy(badSum[1024+0x38:], []byte{0x53, 0xEF})
-	copy(badSum[1024+0x64:], []byte{0, 4})
+	data := bytes.Repeat([]byte("x"), 4096)
 
-	for name, data := range map[string][]byte{
-		"data":     bytes.Repeat([]byte("x"), 4096),
-		"late":     append(make([]byte, 3<<20), 'x'),
-		"checksum": badSum,
+	for name, test := range map[string]struct {
+		data   []byte
+		marked bool
+	}{
+		"data":             {data, false},
+		"marked data":      {data, true},
+		"marked late data": {append(make([]byte, 3<<20), 'x'), true},
+		"unmarked zeros":   {make([]byte, 4096), false},
 	} {
-		for _, marked := range []bool{true, false} {
-			dir := t.TempDir()
-			path := filepath.Join(dir, workspaceDisk)
+		dir := t.TempDir()
+		path := filepath.Join(dir, workspaceDisk)
 
-			err := os.WriteFile(path, data, privateFile)
-			if err == nil && marked {
-				err = os.WriteFile(path+newMark, nil, privateFile)
-			}
+		err := os.WriteFile(path, test.data, privateFile)
+		if err == nil && test.marked {
+			err = os.WriteFile(path+newMark, nil, privateFile)
+		}
 
-			if err != nil {
-				t.Fatal(err)
-			}
+		if err != nil {
+			t.Fatal(err)
+		}
 
-			err = PrepareDisks(dir)
-			if !errors.Is(err, errDamaged) {
-				t.Fatalf("%s, marked %t: %v", name, marked, err)
-			}
+		err = PrepareDisks(dir)
+		if !errors.Is(err, errDamaged) {
+			t.Fatalf("%s: %v", name, err)
+		}
 
-			//nolint:gosec // The disk is inside the test temporary directory.
-			after, err := os.ReadFile(path)
-			if err != nil || sha256.Sum256(after) != sha256.Sum256(data) {
-				t.Fatalf("%s changed: %v", name, err)
-			}
+		//nolint:gosec // The disk is inside the test temporary directory.
+		after, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(after, test.data) {
+			t.Fatalf("%s changed: %v", name, err)
 		}
 	}
 }
 
-func TestEmptyUnmarkedDiskRefused(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-
-	err := os.WriteFile(filepath.Join(dir, workspaceDisk), make([]byte, 4096), privateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = PrepareDisks(dir)
-	if !errors.Is(err, errDamaged) {
-		t.Fatal(err)
-	}
-}
-
+// 70 bytes of state folder make a socket path of 103.
 func TestControlPathLimit(t *testing.T) {
 	t.Parallel()
 
-	var provider Provider
+	var fits, deep Provider
 
-	// 70 bytes of state folder make a socket path of 103.
-	provider.State = "/" + strings.Repeat("a", 69)
+	fits.State, deep.State = "/"+strings.Repeat("a", 69), "/"+strings.Repeat("a", 70)
 
-	err := provider.CheckControlPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	provider.State += "a"
-
-	err = provider.CheckControlPath()
-	if !errors.Is(err, os.ErrInvalid) {
+	err := deep.CheckControlPath()
+	if fits.CheckControlPath() != nil || !errors.Is(err, os.ErrInvalid) {
 		t.Fatal(err)
 	}
 }

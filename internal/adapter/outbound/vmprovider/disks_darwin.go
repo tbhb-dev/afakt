@@ -8,10 +8,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"hash/crc32"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -27,7 +27,7 @@ const (
 	dirNameLength = 24
 )
 
-var errDamaged = errors.New("it holds data but no sound ext4 superblock. " +
+var errDamaged = errors.New("it holds data but no ext4 superblock. " +
 	"afakt will not format it: move it aside to get an empty disk")
 
 // firstBootScript runs as PID 1 ahead of the image's own init, and formats the
@@ -48,9 +48,7 @@ exec /init`
 
 // CheckControlPath reports a state folder too deep to hold a control socket.
 func (p Provider) CheckControlPath() error {
-	const separators = 2
-
-	length := len(p.State) + dirNameLength + len("control") + separators
+	length := len(filepath.Join(p.State, strings.Repeat("x", dirNameLength), "control"))
 	if length > maxSocketPath {
 		return fmt.Errorf("state folder %s is too deep: the control socket path "+
 			"would be %d bytes and macOS allows %d: %w",
@@ -64,13 +62,11 @@ func (p Provider) CheckControlPath() error {
 // disk. It never changes a disk that exists.
 func PrepareDisks(dir string) error {
 	err := createDisk(filepath.Join(dir, "scratch"), false)
-	if err != nil {
-		return err
+	path := filepath.Join(dir, workspaceDisk)
+	if err == nil {
+		err = createDisk(path, true)
 	}
 
-	path := filepath.Join(dir, workspaceDisk)
-
-	err = createDisk(path, true)
 	if err != nil {
 		return err
 	}
@@ -171,30 +167,15 @@ func blank(file *os.File) (bool, error) {
 	}
 }
 
-// ext4 reports whether the superblock has the ext4 magic number and, on a file
-// system that keeps one, a matching checksum.
+// ext4 reports whether the superblock has the ext4 magic number.
 func ext4(file io.ReaderAt) bool {
-	const (
-		offset, size      = 1024, 1024
-		magicAt, magic    = 0x38, 0xEF53
-		featuresAt, csums = 0x64, 0x400
-		checksumAt        = 0x3FC
-	)
+	const magicAt, magic = 1024 + 0x38, 0xEF53
 
-	block := make([]byte, size)
+	var field [2]byte
 
-	_, err := file.ReadAt(block, offset)
-	if err != nil || binary.LittleEndian.Uint16(block[magicAt:]) != magic {
-		return false
-	}
+	_, err := file.ReadAt(field[:], magicAt)
 
-	if binary.LittleEndian.Uint32(block[featuresAt:])&csums == 0 {
-		return true
-	}
-	// ext4 stores a CRC-32C without the final inversion.
-	sum := crc32.Checksum(block[:checksumAt], crc32.MakeTable(crc32.Castagnoli))
-
-	return binary.LittleEndian.Uint32(block[checksumAt:]) == ^sum
+	return err == nil && binary.LittleEndian.Uint16(field[:]) == magic
 }
 
 // firstBoot returns the kernel arguments that format an empty workspace disk,
@@ -214,9 +195,5 @@ func (plan boot) firstBoot() (string, error) {
 		return "", nil
 	}
 
-	if err != nil {
-		return "", errors.Join(err)
-	}
-
-	return ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, nil
+	return ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, errors.Join(err)
 }

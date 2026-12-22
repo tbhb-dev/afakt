@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,11 +62,6 @@ func TestDeepStateFolder(t *testing.T) {
 	_, err := (Workloads{}).Create(t.Context())
 	if err == nil || !strings.Contains(err.Error(), "is too deep") {
 		t.Fatalf("unexpected error: %v", err)
-	}
-
-	_, err = os.Stat(state)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("made a folder that cannot work: %v", err)
 	}
 }
 

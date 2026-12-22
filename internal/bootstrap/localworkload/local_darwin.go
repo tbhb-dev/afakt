@@ -117,6 +117,12 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 	}
 
 	_, err = local.Launch(ctx, spec)
+	if errors.Is(err, workload.ErrStopped) {
+		// The guest's console is lost, so name the likely cause.
+		return "", fmt.Errorf("stopped while booting, check the file system on %s: %w",
+			filepath.Join(local.Assets, "workspace.ext4"), err)
+	}
+
 	if err != nil {
 		return "", errors.Join(err)
 	}
