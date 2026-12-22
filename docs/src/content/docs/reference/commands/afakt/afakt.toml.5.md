@@ -81,7 +81,7 @@ On Windows, the first two files below are `%ProgramData%\afakt\config.toml` and 
 ## The storage table on Windows
 
 `assets`
-: A folder for workload data. It overrides the default `%LOCALAPPDATA%\afakt`. This setting leaves the server database location unchanged.
+: The loader accepts a folder for workload data. No Windows command uses this setting yet.
 
 ## The server table
 

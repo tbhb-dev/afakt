@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package config
+
+import (
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/windows"
+)
+
+func TestWindowsFolders(t *testing.T) {
+	known := func(id *windows.KNOWNFOLDERID) string {
+		t.Helper()
+
+		path, err := windows.KnownFolderPath(id, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return filepath.Join(path, "afakt")
+	}
+	system := known(windows.FOLDERID_ProgramData)
+	user := known(windows.FOLDERID_RoamingAppData)
+	local := known(windows.FOLDERID_LocalAppData)
+
+	for _, key := range []string{
+		"XDG_CONFIG_HOME", "XDG_CONFIG_DIRS", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
+		"XDG_RUNTIME_DIR", "LOCALAPPDATA", "ProgramData", "HOME",
+	} {
+		t.Setenv(key, t.TempDir())
+	}
+
+	t.Setenv("APPDATA", "")
+	var cfg Config
+
+	got, err := cfg.Folders(nil)
+	want := Folders{
+		SystemConfig: filepath.Join(system, "config.toml"),
+		UserConfig:   filepath.Join(user, "config.toml"),
+		ServiceState: filepath.Join(system, "state"),
+		ServiceLogs:  filepath.Join(system, "logs"),
+		Assets:       local,
+		State:        filepath.Join(local, "state"),
+		Cache:        filepath.Join(local, "cache"),
+		Logs:         filepath.Join(local, "logs"),
+	}
+	if err != nil || got != want {
+		t.Errorf("folders: got %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func TestWindowsAssetsOverride(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "replacement.toml")
+	assets := filepath.Join(root, "disks")
+	body := "[storage]\nassets='" + assets + "'"
+
+	err := os.WriteFile(path, []byte(body), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lookup := func(name string) (string, bool) { return path, name == configEnv }
+
+	cfg, err := LoadFlags(nil, lookup, 8080, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := cfg.Folders(nil)
+	if err != nil || got.Assets != assets {
+		t.Errorf("assets: got %q, %v, want %q", got.Assets, err, assets)
+	}
+}
+
+func TestKnownFolderFailure(t *testing.T) {
+	var cfg Config
+
+	paths, err := cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
+		return "", os.ErrPermission
+	})
+	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "ProgramData") || paths != (Folders{}) {
+		t.Fatalf("failed lookup returned usable paths: %+v, %v", paths, err)
+	}
+}
+
+func TestLockedServiceDirectory(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "config.toml")
+	if err := os.WriteFile(file, []byte("port=41"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	acl := func(path, action, rule string) {
+		t.Helper()
+
+		if out, err := exec.Command("icacls.exe", path, action, rule).CombinedOutput(); err != nil {
+			t.Fatalf("icacls: %v: %s", err, out)
+		}
+	}
+	acl(file, "/grant:r", "*S-1-5-32-545:R")
+	acl(root, "/deny", "*S-1-1-0:(RD)")
+	t.Cleanup(func() { acl(root, "/remove:d", "*S-1-1-0") })
+
+	if _, err := os.ReadDir(root); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("expected directory access denied, got %v", err)
+	}
+
+	var cfg Config
+	if err := cfg.readHost(Folders{SystemConfig: file}); err != nil || cfg.Port != 41 {
+		t.Fatalf("system file: port %d, error %v", cfg.Port, err)
+	}
+}
+
+func TestProfilePermissions(t *testing.T) {
+	var cfg Config
+	root := t.TempDir()
+	paths, err := cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
+		return root, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := paths.CreateUserDirs(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{paths.Assets, paths.State, paths.Logs, paths.Cache} {
+		sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if acl := sd.String(); !strings.HasPrefix(acl, "D:P") || strings.Count(acl, "(A;") != 3 {
+			t.Errorf("unexpected permissions on %s: %s", path, acl)
+		}
+	}
+}

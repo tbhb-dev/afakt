@@ -13,7 +13,7 @@ import (
 // PlatformSettings holds file keys specific to this operating system.
 type PlatformSettings struct{}
 
-func (c *Config) host(lookup func(string) (string, bool)) error {
+func configFiles(lookup func(string) (string, bool)) Folders {
 	dirs, _ := lookup("XDG_CONFIG_DIRS")
 	system := "/etc/xdg"
 
@@ -25,10 +25,9 @@ func (c *Config) host(lookup func(string) (string, bool)) error {
 		}
 	}
 
-	err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-	if err != nil {
-		return err
-	}
+	var paths Folders
+
+	paths.SystemConfig = filepath.Join(system, "afakt", "config.toml")
 
 	user, _ := lookup("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(user) {
@@ -37,11 +36,8 @@ func (c *Config) host(lookup func(string) (string, bool)) error {
 	}
 
 	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
+		paths.UserConfig = filepath.Join(user, "afakt", "config.toml")
 	}
 
-	return nil
+	return paths
 }
