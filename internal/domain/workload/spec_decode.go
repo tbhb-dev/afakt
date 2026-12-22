@@ -47,7 +47,7 @@ func DecodeSpecDocument(data []byte) (SpecDocument, error) {
 }
 
 func (s SpecDocument) checkListLimits() error {
-	var problems specProblems
+	problems := specProblems{}
 	problems.listLimit(len(s.Volumes), "volumes")
 
 	for _, group := range []struct {
@@ -102,7 +102,7 @@ func (p *specProblems) require(valid bool, field, message string) {
 
 // Validate reports all semantic problems in a resolved specification.
 func (s SpecDocument) Validate() error {
-	var problems specProblems
+	problems := specProblems{}
 
 	holding := s.holding()
 	_, known := defaultRestartPolicies[s.Type]
