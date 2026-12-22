@@ -283,6 +283,13 @@ generated:
       harness: codex
       model: openai:gpt-6.3-astra
       at: "2026-12-22T19:00:00Z"
+    - role: assisted
+      agent: agent_01maf7ecn2erj8sr8ez3xdmwka
+      launch: agent_launch_01maf7ecn2erj8sr8ez3xdmwka
+      for: Example
+      harness: codex
+      model: openai:gpt-6.3-astra
+      at: "2026-12-22T19:00:00Z"
 sources:
   - resource: index.md
 verified:
@@ -302,9 +309,10 @@ for (const type of ["Process", "Procedure", "Rules"]) {
     vet("doc.md", page)
     const lines = page.split("\n")
     lines.forEach((line, i) => {
-      const next = /^( +(?:- )?)\w/.exec(lines[i + 1] ?? "")
-      if (!/^ *[\w-]+:$/.test(line) || !next) return
-      const bad = lines.with(i + 1, `${next[1]}zzz: 1\n${lines[i + 1].replace("- ", "  ")}`).join("\n")
+      // The first key of each list item and each nested mapping.
+      const start = /^( +- )\w/.exec(line) ?? (/^ *[\w-]+:$/.test(lines[i - 1] ?? "") && /^( +)\w/.exec(line))
+      if (!start) return
+      const bad = lines.with(i, `${start[1]}zzz: 1\n${line.replace("- ", "  ")}`).join("\n")
       assert.throws(() => vet("doc.md", bad), /zzz.*not allowed/, `${type} by ${by}: ${line.trim()}`)
     })
   }

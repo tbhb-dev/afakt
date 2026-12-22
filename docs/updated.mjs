@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A docs page whose content changes must move its frontmatter `updated` date
-// forward. A pure rename keeps its date.
+// A docs page whose content changes must move its date forward. The date is
+// `updated`, or `generated.at` on a page with the knowledge base's fields.
+// A rename keeps its date, and so does a change that touches only link targets.
 
-/** The page's `updated` date, or undefined when its frontmatter has none. */
+import { parse } from "yaml"
+
+/** The date of the page's last change, or undefined when its frontmatter has none. */
 export function updated(text) {
   const head = /^---\n([\s\S]*?)\n---/.exec(text)
-  return head && /^updated:\s*["']?(\d{4}-\d{2}-\d{2})["']?\s*$/m.exec(head[1])?.[1]
+  const data = head && parse(head[1])
+  return /^\d{4}-\d{2}-\d{2}/.exec(data?.updated ?? data?.generated?.at ?? "")?.[0]
 }
+
+/** The page without the targets of its links, images, imports and frontmatter paths. */
+const words = text => text
+  .replace(/(\]\(|^\[[^\]]+\]:\s*|\b(?:href|src|from|import)\s*=?\s*["'])[^\s"')]+/gm, "$1")
+  .replace(/^---\n[\s\S]*?\n---/, head => head.replace(/[\w./-]+\.mdx?\b/g, ""))
 
 /** The UTC date one day before a YYYY-MM-DD date. */
 const dayBefore = day => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toISOString().slice(0, 10)
@@ -26,7 +35,7 @@ const dayBefore = day => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toI
 export function stale(changes, today) {
   const failures = []
   for (const { status, path, before, after } of changes) {
-    if (status === "R100") continue
+    if (status !== "A" && words(before) === words(after)) continue
     const now = updated(after)
     const was = updated(before) ?? ""
     if (!now) failures.push(`${path}: set updated: "YYYY-MM-DD"`)
