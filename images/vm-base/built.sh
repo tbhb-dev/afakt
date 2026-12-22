@@ -4,7 +4,8 @@
 # Build targets and print the file each one produced, one path per line in
 # argument order. The paths come from the build's own event stream. A later
 # `cquery` also reads the `test` options, so it can name another configuration.
-# Arguments that start with `-` are build flags. Targets are absolute labels.
+# Targets are absolute labels, which start with `//` or `@`. Other arguments are
+# build flags and their values, so `--jobs 2` works as well as `--jobs=2`.
 set -euo pipefail
 
 events=$(mktemp)
@@ -12,7 +13,7 @@ trap 'rm -f "$events"' EXIT
 bazelisk build --build_event_json_file="$events" "$@" >&2
 
 for label in "$@"; do
-  [[ $label == -* ]] && continue
+  [[ $label == //* || $label == @* ]] || continue
   jq -ers --arg label "$label" '
     (map(select(.id.namedSet) | {(.id.namedSet.id): .namedSetOfFiles.files}) | add) as $sets
     | [.[] | select(.id.targetCompleted.label == $label) | .completed.outputGroup[]
