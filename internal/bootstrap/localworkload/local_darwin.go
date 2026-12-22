@@ -28,7 +28,7 @@ func provider() (vmprovider.Provider, error) {
 
 	assets := os.Getenv("AFAKT_VM_ASSETS")
 	if assets == "" {
-		return local, fmt.Errorf("AFAKT_VM_ASSETS: %w", os.ErrInvalid)
+		return local, fmt.Errorf("AFAKT_VM_ASSETS must be set: %w", os.ErrInvalid)
 	}
 
 	assets, err := filepath.Abs(assets)
@@ -85,20 +85,24 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 		return nil, err
 	}
 
-	specs, err := local.Running()
+	specs, err := local.RunningUnmanaged()
 	if err != nil {
 		return nil, errors.Join(err)
 	}
 
 	for _, spec := range specs {
-		if spec.Labels[workloadLabel] == workloadID {
+		if matches(spec, workloadID) {
 			guest, err := local.Launch(ctx, spec)
 
-			return guest, errors.Join(err)
+			if err != nil {
+				return nil, fmt.Errorf("workload %q: %w", workloadID, err)
+			}
+
+			return guest, nil
 		}
 	}
 
-	return nil, workload.ErrStopped
+	return nil, fmt.Errorf("workload %q: %w", workloadID, workload.ErrStopped)
 }
 
 // Exec runs argv in a live local workload.
@@ -126,4 +130,8 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	}
 
 	return errors.Join(guest.Kill(ctx))
+}
+
+func matches(spec workload.WorkloadSpec, workloadID string) bool {
+	return spec.Owner.Generation == 0 && spec.Labels[workloadLabel] == workloadID
 }

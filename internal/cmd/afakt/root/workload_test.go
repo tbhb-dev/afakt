@@ -64,7 +64,7 @@ func TestLocalWorkloads(t *testing.T) {
 			command:    nil,
 			id:         "",
 			output:     "",
-			diagnostic: "error: usage: --local is required\n",
+			diagnostic: "error: usage: --local is required; server workloads are not available yet\n",
 			code:       1,
 		},
 		{

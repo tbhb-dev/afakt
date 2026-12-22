@@ -6,6 +6,7 @@ package factory
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -82,4 +83,18 @@ func (deps Factory) Start(service string, port uint16, run Runner) *cobra.Comman
 	}
 
 	return cmd
+}
+
+var errLocal = errors.New("--local is required; server workloads are not available yet")
+
+// RequireLocal registers the local flag and refuses the unavailable server path.
+func RequireLocal(cmd *cobra.Command) {
+	local := cmd.Flags().Bool("local", false, "Use the local macOS workload supervisor")
+	cmd.PreRunE = func(command *cobra.Command, _ []string) error {
+		if !*local {
+			return cmdutil.FlagErrorFunc(command, errLocal)
+		}
+
+		return nil
+	}
 }

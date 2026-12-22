@@ -98,6 +98,15 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 // Running reads the launch records held by live supervisors after a worker restart.
 func (p Provider) Running() ([]workload.WorkloadSpec, error) {
+	return p.running(false)
+}
+
+// RunningUnmanaged discovers only supervisors launched without worker ownership.
+func (p Provider) RunningUnmanaged() ([]workload.WorkloadSpec, error) {
+	return p.running(true)
+}
+
+func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, error) {
 	paths, err := filepath.Glob(filepath.Join(p.State, "*", "owner"))
 	if err != nil {
 		return nil, errors.Join(err)
@@ -125,6 +134,10 @@ func (p Provider) Running() ([]workload.WorkloadSpec, error) {
 
 		if err != nil {
 			return nil, fmt.Errorf("live supervisor %s: %w", path, err)
+		}
+
+		if unmanagedOnly && record.Managed {
+			continue
 		}
 
 		specs = append(specs, record.Spec)
@@ -433,6 +446,17 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
+	if handle.owner.Generation == 0 {
+		// A local supervisor outlives the invoking CLI and its output pipes.
+		//nolint:gosec // The log belongs to the private workload directory.
+		log, err := os.OpenFile(filepath.Join(dir, "supervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, privateFile)
+		if err != nil {
+			return errors.Join(err)
+		}
+		defer func() { _ = log.Close() }()
+
+		cmd.Stdout, cmd.Stderr = log, log
+	}
 	cmd.ExtraFiles = []*os.File{lock}
 
 	cmd.SysProcAttr = new(syscall.SysProcAttr)
