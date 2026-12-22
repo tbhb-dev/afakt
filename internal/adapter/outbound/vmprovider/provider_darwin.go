@@ -476,9 +476,9 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 
-	err = writeBoot(dir, plan)
+	err = handle.stageBoot(ctx, dir, plan)
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
 	//nolint:gosec // Operator-selected sibling executable.
@@ -486,7 +486,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		context.WithoutCancel(ctx),
 		p.Binary,
 	)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, supervisorEnv()
 	// Pass an inherited file. A pipe writer dies with the worker at Start.
 	//nolint:gosec // Private boot record just written under the owner lock.
 	spec, err := os.Open(filepath.Join(dir, "spec"))
@@ -523,6 +523,22 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	go handle.reap(cmd, dir, lock)
 
 	return nil
+}
+
+// stageBoot writes the launch record and fetches the images for a new supervisor.
+func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error {
+	// The record precedes the fetch: the owner lock already reads as live.
+	err := writeBoot(dir, plan)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = provision(ctx, dir, plan)
+	if err != nil {
+		handle.release(dir)
+	}
+
+	return err
 }
 
 func writeBoot(dir string, plan boot) error {

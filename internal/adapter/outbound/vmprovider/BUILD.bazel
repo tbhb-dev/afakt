@@ -21,6 +21,7 @@ go_library(
         "doc.go",
         "guest_darwin.go",
         "images.go",
+        "launch_darwin.go",
         "launcher_linux.go",
         "launcher_other.go",
         "prepare_darwin.go",
@@ -69,6 +70,7 @@ go_test(
     name = "vmprovider_test",
     srcs = [
         "control_darwin_test.go",
+        "images_darwin_test.go",
         "images_test.go",
         "launcher_linux_test.go",
         "provider_darwin_test.go",
