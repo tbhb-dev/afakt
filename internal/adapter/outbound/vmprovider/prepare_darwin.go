@@ -59,22 +59,37 @@ func (b boot) prepare(session rpc.Session) error {
 		return err
 	}
 
-	req.Command.Args = []string{"sleep", "infinity"}
+	req.Command.Args = mainProcess(b.Spec.Command)
 
 	job, err := session.Call("RunContainer", req, time.Hour)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	err = waitForJob(session, job)
+	err = waitForJob(session)
 	if err != nil {
 		return err
 	}
 
-	return b.ownWorkspace(session)
+	err = b.ownWorkspace(session)
+	if err != nil {
+		return err
+	}
+
+	// The command must find the workspace already its own.
+	if len(b.Spec.Command) > 0 {
+		err = release(job)
+		if err != nil {
+			return err
+		}
+	}
+
+	go follow(session, req, job, ".")
+
+	return nil
 }
 
-func waitForJob(session rpc.Session, job net.Conn) error {
+func waitForJob(session rpc.Session) error {
 	// ctr starts asynchronously. Verify that exec can enter the job.
 	for i := range 100 {
 		var ready rpc.Request
@@ -91,8 +106,6 @@ func waitForJob(session rpc.Session, job net.Conn) error {
 		_ = probe.Close()
 
 		if err == nil && exit.Code == 0 {
-			go func() { defer func() { _ = job.Close() }(); _, _ = io.Copy(io.Discard, job) }()
-
 			return nil
 		}
 

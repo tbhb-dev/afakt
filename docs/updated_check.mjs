@@ -19,16 +19,18 @@ const show = (sha, path) => git("show", `${sha}:${path}`)
 const pages = /^docs\/src\/content\/docs\/.+\.mdx?$/
 
 const changes = []
+const moved = new Map()
 for (const line of git("diff", "--name-status", "-M", base, head, "--", "docs/src/content/docs").split("\n")) {
   const [status, from, to] = line.split("\t")
   const path = to ?? from
+  if (to) moved.set(from, to)
   if (!status || status === "D" || !pages.test(path)) continue
-  changes.push({ status, path, before: status === "A" ? "" : show(base, from), after: show(head, path) })
+  changes.push({ status, path, from, before: status === "A" ? "" : show(base, from), after: show(head, path) })
 }
 
 // The head commit's UTC date is the day of this change.
 const today = new Date(Number(git("log", "-1", "--format=%ct", head).trim()) * 1000).toISOString().slice(0, 10)
-const failures = stale(changes, today)
+const failures = stale(changes, today, moved)
 if (failures.length > 0) {
   console.error(failures.join("\n"))
   process.exit(1)

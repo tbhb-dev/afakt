@@ -9,8 +9,8 @@ frontmatter: {
 	description!: string & =~"\\S"
 }
 
-// A term has a status key of its own. term.cue checks it.
-if frontmatter.type != "Term" && frontmatter.type != "Term Alias" {
+// These types have a status key of their own, and their own files check it.
+if frontmatter.type !~ "^(Term|Term Alias|Process|Procedure|Rules)$" {
 	frontmatter: status!: string
 }
 outline: {
