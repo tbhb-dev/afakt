@@ -4,6 +4,7 @@
 package vmprovider //nolint:testpackage // Exercise the private stop fallback.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -83,7 +84,7 @@ func TestStopFallback(t *testing.T) {
 			return errors.Join(err, os.WriteFile(path, append(data, '1'), privateFile))
 		},
 		"another boot": func(handle *guest, _ net.Listener) error {
-			handle.key = make([]byte, control.KeySize+1)
+			handle.key = bytes.Repeat([]byte{1}, control.KeySize)
 
 			return nil
 		},
@@ -92,16 +93,6 @@ func TestStopFallback(t *testing.T) {
 			newer.Generation++
 
 			return writeFence(filepath.Join(handle.dir, fenceRecord), newer)
-		},
-		"refused": func(_ *guest, listener net.Listener) error {
-			go func() {
-				conn, err := listener.Accept()
-				if err == nil {
-					_ = conn.Close()
-				}
-			}()
-
-			return nil
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

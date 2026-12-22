@@ -52,6 +52,7 @@ type guest struct {
 	dir      string
 	key      []byte
 	done     chan struct{}
+	dialed   func() // Set only by tests, to delay a request.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
@@ -271,7 +272,13 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 
 	conn, err := new(net.Dialer).DialContext(ctx, "unix", filepath.Join(handle.dir, "control"))
 	if err != nil {
-		return nil, workload.ErrStopped
+		// Only a free owner lock, which closes done, means gone. A live
+		// supervisor that doesn't listen is silent.
+		return nil, errors.Join(workload.ErrStopped, errUnheard)
+	}
+
+	if handle.dialed != nil {
+		handle.dialed()
 	}
 
 	request := make([]byte, control.KeySize+1)
@@ -282,7 +289,8 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	if err != nil {
 		_ = conn.Close()
 
-		return nil, errors.Join(err)
+		// The supervisor closed or reset the connection, which refuses the request.
+		return nil, errors.Join(errRefused, err)
 	}
 
 	return conn, nil
@@ -364,7 +372,7 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	own, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerLimit)
 	defer cancel()
 
-	conn, err := handle.ask(own, operation, answerLimit)
+	conn, err := handle.askStop(own, operation)
 	if err == nil {
 		defer func() { _ = conn.Close() }()
 
@@ -388,21 +396,29 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	return nil
 }
 
+// askStop redials until ctx ends, because a queue can be full for a moment.
+func (handle *guest) askStop(ctx context.Context, operation byte) (net.Conn, error) {
+	for {
+		conn, err := handle.ask(ctx, operation, answerLimit)
+		if !errors.Is(err, errUnheard) || ctx.Err() != nil || handle.exited(retryDelay) {
+			return conn, err
+		}
+	}
+}
+
 // await waits for the guest to end, and ends a supervisor that's silent or slow.
+// It never signals one that refused.
 func (handle *guest) await(asked error) error {
 	switch {
-	case errors.Is(asked, errRefused) && handle.owner.Generation != 0:
-		// Never signal a managed supervisor that answered and said no.
-		if handle.exited(answerLimit) {
-			return nil
-		}
-
-		return workload.ErrStopped
-	case asked != nil || !handle.exited(stopLimit):
+	case asked == nil && handle.exited(stopLimit):
+		return nil
+	case asked == nil || errors.Is(asked, os.ErrDeadlineExceeded):
 		return handle.end()
+	case handle.exited(answerLimit):
+		return nil
 	}
 
-	return nil
+	return workload.ErrStopped
 }
 
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {

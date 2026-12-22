@@ -17,8 +17,8 @@ vm-base-*)
   ;;
 *) set -- "images/$IMAGE" ;;
 esac
-# A change to signing republishes every image, so latest carries a signature.
-set -- "$@" .github/release/sign-image.sh
+# A change to publishing or signing republishes every image, so latest carries a signature.
+set -- "$@" .github/release/{push-built,sign-image}.sh
 # Only a version carrying latest completed publication. A digest can carry
 # several development tags when rebuilding produced identical bytes.
 path="/orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions"
