@@ -164,8 +164,12 @@ go_fix_test(
     timeout = "eternal",
     srcs = GO_TARGETS,
     data = [
+        "//internal/adapter/outbound/store/postgres:migrations/0003_workspaces.up.sql",
+        "//internal/adapter/outbound/store/postgres:migrations/0004_workloads.up.sql",
         "//internal/adapter/outbound/store/postgres:migrations/001_events.sql",
         "//internal/adapter/outbound/store/postgres:migrations/002_agent.sql",
+        "//internal/adapter/outbound/store/sqlite:migrations/0003_workspaces.up.sql",
+        "//internal/adapter/outbound/store/sqlite:migrations/0004_workloads.up.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/001_events.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/002_agent.sql",
         "//internal/adapter/outbound/vmprovider:images.sh",

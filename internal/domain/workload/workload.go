@@ -14,6 +14,13 @@ type Workload struct {
 	Generation      uint64
 }
 
+// Resource holds a workload and its persistent resource identity.
+type Resource struct {
+	Workload        Workload
+	ProjectID, Type string
+	Revision        int64
+}
+
 // NewWorkload constructs a workload in its initial created state.
 func NewWorkload(id, workspaceID string, spec WorkloadSpec, generation uint64) Workload {
 	return Workload{

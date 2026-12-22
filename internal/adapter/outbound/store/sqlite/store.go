@@ -6,6 +6,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	_ "modernc.org/sqlite" // Register the database/sql driver.
 
@@ -17,7 +18,16 @@ type Store = records.Store
 
 // Open opens the database and applies its migrations.
 func Open(ctx context.Context, path string) (Store, error) {
-	store, err := records.Open(ctx, "sqlite", path, createEvents, createAgent)
+	separator := "?"
+	if strings.Contains(path, "?") {
+		separator = "&"
+	}
+
+	path += separator + "_pragma=foreign_keys(1)"
+
+	migrations := []string{createEvents, createAgent, createWorkspaces, createWorkloads}
+
+	store, err := records.Open(ctx, "sqlite", path, migrations...)
 	if err != nil {
 		return Store{}, fmt.Errorf("open sqlite: %w", err)
 	}

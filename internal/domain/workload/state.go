@@ -5,6 +5,7 @@ package workload
 
 import (
 	"errors"
+	"maps"
 	"slices"
 )
 
@@ -35,6 +36,9 @@ var transitions = map[State][]State{ //nolint:gochecknoglobals // Allowed worklo
 	Released:             {},
 	Lost:                 {},
 }
+
+// States returns the closed set of workload states in lexical order.
+func States() []State { return slices.Sorted(maps.Keys(transitions)) }
 
 // ErrTransition indicates a rejected workload state change.
 var ErrTransition = errors.New("invalid workload state transition")
