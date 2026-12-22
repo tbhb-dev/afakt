@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.afakt.dev/lint.json",
   "title": "Rules for the schema files under api/",
-  "description": "Requires bounded values, closed objects and a description on each definition and field.",
+  "description": "Allows only the shapes and keywords named here: bounded values, closed objects and a description on each definition and field.",
   "type": "object",
   "additionalProperties": false,
   "required": ["$schema", "$id", "title", "$defs"],
@@ -20,105 +20,103 @@
   "$defs": {
     "schema": {
       "type": "object",
-      "anyOf": [{"required": ["$ref"]}, {"required": ["type"]}],
-      "allOf": [
-        {"if": {"required": ["$ref"]}, "then": {"$ref": "#/$defs/ref"}},
-        {
-          "if": {"required": ["type"], "properties": {"type": {"const": "string"}}},
-          "then": {"$ref": "#/$defs/string"}
-        },
-        {
-          "if": {"required": ["type"], "properties": {"type": {"const": "integer"}}},
-          "then": {"$ref": "#/$defs/integer"}
-        },
-        {
-          "if": {"required": ["type"], "properties": {"type": {"const": "boolean"}}},
-          "then": {"$ref": "#/$defs/boolean"}
-        },
-        {"if": {"required": ["type"], "properties": {"type": {"const": "array"}}}, "then": {"$ref": "#/$defs/array"}},
-        {
-          "if": {
-            "required": ["type"],
-            "properties": {"type": {"const": "object"}},
-            "not": {"required": ["type", "x-go-type"]}
+      "if": {"required": ["$ref"]},
+      "then": {"$ref": "#/$defs/ref"},
+      "else": {
+        "required": ["type"],
+        "properties": {"type": {"enum": ["string", "integer", "boolean", "array", "object"]}},
+        "allOf": [
+          {
+            "if": {"required": ["type"], "properties": {"type": {"const": "string"}}},
+            "then": {"$ref": "#/$defs/string"}
           },
-          "then": {"$ref": "#/$defs/object"}
-        },
-        {"if": {"required": ["type", "x-go-type"]}, "then": {"$ref": "#/$defs/raw"}}
-      ]
+          {
+            "if": {"required": ["type"], "properties": {"type": {"const": "integer"}}},
+            "then": {"$ref": "#/$defs/integer"}
+          },
+          {
+            "if": {"required": ["type"], "properties": {"type": {"const": "boolean"}}},
+            "then": {"$ref": "#/$defs/boolean"}
+          },
+          {"if": {"required": ["type"], "properties": {"type": {"const": "array"}}}, "then": {"$ref": "#/$defs/array"}},
+          {
+            "if": {"required": ["type"], "properties": {"type": {"const": "object"}}},
+            "then": {
+              "if": {"required": ["additionalProperties"], "properties": {"additionalProperties": {"const": true}}},
+              "then": {"$ref": "#/$defs/raw"},
+              "else": {"$ref": "#/$defs/object"}
+            }
+          }
+        ]
+      }
     },
     "field": {
       "allOf": [{"$ref": "#/$defs/schema"}, {"anyOf": [{"required": ["description"]}, {"required": ["$ref"]}]}]
     },
+    "length": {"type": "integer", "minimum": 0, "maximum": 1048576},
+    "count": {"type": "integer", "minimum": 0, "maximum": 10000},
+    "int64": {"type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
     "notes": {
       "properties": {
         "description": {"type": "string", "minLength": 1},
         "default": true,
-        "examples": {"type": "array", "minItems": 1},
-        "x-go-name": {"type": "string"},
-        "x-afakt-capability": {"type": "string"},
-        "type": {"enum": ["string", "integer", "boolean", "array", "object"]},
-        "x-enum-varnames": {"type": "array", "items": {"type": "string"}}
+        "examples": {"type": "array", "minItems": 1}
       }
     },
     "ref": {
       "$ref": "#/$defs/notes",
-      "required": ["$ref"],
       "properties": {"$ref": {"type": "string", "pattern": "^([a-z.]+\\.json)?#/\\$defs/[A-Za-z0-9]+$"}},
       "unevaluatedProperties": false
     },
     "string": {
       "$ref": "#/$defs/notes",
-      "required": ["type"],
       "anyOf": [{"required": ["maxLength"]}, {"required": ["enum"]}],
       "properties": {
-        "type": {"const": "string"},
+        "type": true,
         "enum": {"type": "array", "minItems": 1, "items": {"type": "string"}},
-        "minLength": {"type": "integer"},
-        "maxLength": {"type": "integer"},
+        "minLength": {"$ref": "#/$defs/length"},
+        "maxLength": {"$ref": "#/$defs/length"},
         "pattern": {"type": "string", "pattern": "^\\^"}
       },
       "unevaluatedProperties": false
     },
     "integer": {
       "$ref": "#/$defs/notes",
-      "required": ["type"],
       "anyOf": [{"required": ["minimum", "maximum"]}, {"required": ["enum"]}],
       "properties": {
-        "type": {"const": "integer"},
-        "enum": {"type": "array", "minItems": 1, "items": {"type": "integer"}},
-        "minimum": {"type": "integer"},
-        "maximum": {"type": "integer"}
+        "type": true,
+        "enum": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/int64"}},
+        "minimum": {"$ref": "#/$defs/int64"},
+        "maximum": {"$ref": "#/$defs/int64"}
       },
       "unevaluatedProperties": false
     },
     "boolean": {
       "$ref": "#/$defs/notes",
-      "required": ["type"],
-      "properties": {"type": {"const": "boolean"}},
+      "properties": {"type": true},
       "unevaluatedProperties": false
     },
     "array": {
       "$ref": "#/$defs/notes",
-      "required": ["type", "items", "maxItems"],
+      "required": ["items", "maxItems"],
       "properties": {
-        "type": {"const": "array"},
+        "type": true,
         "items": {"$ref": "#/$defs/schema"},
-        "minItems": {"type": "integer"},
-        "maxItems": {"type": "integer"},
+        "minItems": {"$ref": "#/$defs/count"},
+        "maxItems": {"$ref": "#/$defs/count"},
         "uniqueItems": {"type": "boolean"}
       },
       "unevaluatedProperties": false
     },
     "object": {
       "$ref": "#/$defs/notes",
-      "required": ["type", "additionalProperties", "properties"],
+      "required": ["additionalProperties", "properties"],
       "properties": {
-        "type": {"const": "object"},
+        "type": true,
         "additionalProperties": {"const": false},
         "required": {"type": "array", "items": {"type": "string"}},
-        "minProperties": {"type": "integer"},
-        "maxProperties": {"type": "integer"},
+        "minProperties": {"$ref": "#/$defs/count"},
+        "maxProperties": {"$ref": "#/$defs/count"},
         "properties": {
           "type": "object",
           "propertyNames": {"pattern": "^_?[a-z][a-z0-9_]*$"},
@@ -129,13 +127,13 @@
     },
     "raw": {
       "$ref": "#/$defs/notes",
-      "description": "A JSON object that a different schema validates.",
-      "required": ["type", "additionalProperties", "x-go-type"],
+      "description": "A JSON object that a different schema validates. maxProperties caps its members. Their values stay unchecked here, so that schema has to bound them, and the reader has to cap the input size before parsing.",
+      "required": ["maxProperties"],
       "properties": {
-        "type": {"const": "object"},
-        "additionalProperties": {"const": true},
-        "x-go-type": {"const": "jsontext.Value"},
-        "x-go-type-import": {"type": "object"}
+        "type": true,
+        "additionalProperties": true,
+        "minProperties": {"$ref": "#/$defs/count"},
+        "maxProperties": {"$ref": "#/$defs/count"}
       },
       "unevaluatedProperties": false
     }

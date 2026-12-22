@@ -6,6 +6,7 @@
 package apigen
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -15,6 +16,8 @@ import (
 	"slices"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	legacy "encoding/json" // The validator knows exact numbers only as this package's Number.
 )
 
 const (
@@ -24,10 +27,11 @@ const (
 
 var errRefused = errors.New("schema refused")
 
-// Definitions lints and merges the schema files of one folder, such as core/v1, and returns each definition under its
-// name. Every $ref in the result starts with prefix. A file that breaks lint.json, a duplicate name and a reference
-// with no target are errors.
-func Definitions(api fs.FS, folder, prefix string) (map[string]any, error) {
+// Definitions lints and merges the schema files of one folder, such as core/v1, and returns one JSON document that
+// holds each definition under its name in $defs. The same files give the same bytes, and numbers stay as written.
+// A file that breaks lint.json, a duplicate name, a reference with no target, a type that contains itself and a
+// required name with no property are errors.
+func Definitions(api fs.FS, folder string) ([]byte, error) {
 	compiler, rules, err := linter(api)
 	if err != nil {
 		return nil, err
@@ -38,6 +42,31 @@ func Definitions(api fs.FS, folder, prefix string) (map[string]any, error) {
 		return nil, fmt.Errorf("%w: no schemas in %s", errRefused, folder)
 	}
 
+	all, err := collect(api, compiler, rules, files)
+	if err != nil {
+		return nil, err
+	}
+
+	err = join(all)
+	if err != nil {
+		return nil, err
+	}
+
+	merged, err := json.Marshal(map[string]any{"$defs": all}, json.Deterministic(true))
+	if err != nil {
+		return nil, fmt.Errorf("merge %s: %w", folder, err)
+	}
+
+	return merged, nil
+}
+
+// collect lints the files, merges their definitions and compiles each one.
+func collect(
+	api fs.FS,
+	compiler *jsonschema.Compiler,
+	rules *jsonschema.Schema,
+	files []string,
+) (map[string]any, error) {
 	all, places := map[string]any{}, []string{}
 
 	for _, file := range files {
@@ -51,7 +80,7 @@ func Definitions(api fs.FS, folder, prefix string) (map[string]any, error) {
 				return nil, fmt.Errorf("%w: two files define %s", errRefused, name)
 			}
 
-			all[name] = point(found[name], prefix)
+			all[name] = found[name]
 			places = append(places, host+file+defs+name)
 		}
 	}
@@ -64,6 +93,76 @@ func Definitions(api fs.FS, folder, prefix string) (map[string]any, error) {
 	}
 
 	return all, nil
+}
+
+// join checks what lint.json can't state, and points each reference at the merged definitions. A type that contains
+// itself has no depth limit, so join refuses it.
+func join(all map[string]any) error {
+	done := map[string]bool{} // False while the walk is inside the definition.
+
+	var visit func(name string) error
+
+	visit = func(name string) error {
+		finished, seen := done[name]
+		if seen && !finished {
+			return fmt.Errorf("%w: %s contains itself", errRefused, name)
+		}
+
+		if seen {
+			return nil
+		}
+
+		done[name] = false
+
+		err := walk(all[name], visit)
+		done[name] = true
+
+		return err
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		err := visit(name)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// walk visits one linted schema and the schemas inside it. It leaves default and examples alone, as they hold data.
+func walk(node any, visit func(name string) error) error {
+	schema, _ := node.(map[string]any) // lint.json requires an object.
+
+	if ref, ok := schema["$ref"].(string); ok {
+		name := path.Base(ref)
+		schema["$ref"] = defs + name
+
+		return visit(name)
+	}
+
+	properties, _ := schema["properties"].(map[string]any)
+	required, _ := schema["required"].([]any)
+
+	for _, name := range required {
+		key, _ := name.(string)
+		if _, ok := properties[key]; !ok {
+			return fmt.Errorf("%w: required name %q isn't in properties", errRefused, key)
+		}
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(properties)) {
+		err := walk(properties[key], visit)
+		if err != nil {
+			return err
+		}
+	}
+
+	if items, ok := schema["items"]; ok {
+		return walk(items, visit)
+	}
+
+	return nil
 }
 
 // linter returns a compiler that reads nothing outside api/, and the compiled rules of lint.json.
@@ -118,7 +217,7 @@ func read(api fs.FS, file string) (map[string]any, error) {
 
 	data, err := fs.ReadFile(api, file)
 	if err == nil {
-		err = json.Unmarshal(data, &document)
+		err = json.Unmarshal(data, &document, json.WithUnmarshalers(json.UnmarshalFromFunc(number)))
 	}
 
 	if err != nil {
@@ -143,22 +242,18 @@ func load(api fs.FS, compiler *jsonschema.Compiler, file string) error {
 	return nil
 }
 
-// point retargets each $ref under node at the merged definitions.
-func point(node any, prefix string) any {
-	switch node := node.(type) {
-	case map[string]any:
-		for key, child := range node {
-			if text, ok := child.(string); ok && key == "$ref" {
-				node[key] = prefix + path.Base(text)
-			} else {
-				node[key] = point(child, prefix)
-			}
-		}
-	case []any:
-		for i, child := range node {
-			node[i] = point(child, prefix)
-		}
+// number keeps a number as its text, because a float64 rounds large integers.
+func number(decoder *jsontext.Decoder, value *any) error {
+	if decoder.PeekKind() != jsontext.KindNumber {
+		return errors.ErrUnsupported // Decode every other value as usual.
 	}
 
-	return node
+	text, err := decoder.ReadValue()
+	if err != nil {
+		return fmt.Errorf("read a number: %w", err)
+	}
+
+	*value = legacy.Number(text)
+
+	return nil
 }

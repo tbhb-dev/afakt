@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/core/v1/a.json",
+  "title": "Every shape that lint.json allows, with the largest limits",
+  "$defs": {
+    "Big": {"description": "d", "type": "integer", "minimum": -9223372036854775808, "maximum": 9223372036854775807},
+    "Flag": {"description": "d", "type": "boolean", "default": true, "examples": [false]},
+    "List": {"description": "d", "type": "array", "minItems": 0, "maxItems": 10000, "uniqueItems": true, "items": {"type": "string", "enum": ["a"]}},
+    "Map": {"description": "d", "type": "object", "additionalProperties": true, "maxProperties": 10000, "default": {"$ref": "b.json", "required": ["x"]}},
+    "Spec": {
+      "description": "d",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["a", "b"],
+      "properties": {
+        "a": {"$ref": "#/$defs/Big"},
+        "b": {"$ref": "#/$defs/Big"},
+        "c": {"description": "d", "type": "integer", "enum": [9223372036854775807]},
+        "d": {"description": "d", "type": "string", "minLength": 1, "maxLength": 1048576, "pattern": "^a"}
+      }
+    }
+  }
+}
