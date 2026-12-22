@@ -49,8 +49,8 @@ func confined() map[string]string {
 			"write-worker-settings connect-other-control connect-worker connect-user-bus " +
 			"start-shell",
 		"permission denied": "create-in-own-disks list-outside-processes " +
-			"start-written-program start-memfd-program-execveat start-memfd-program-proc",
-		refused: "symlink-out-of-sockets hardlink-out-of-sockets " +
+			"start-written-program start-memfd-program-by-descriptor start-memfd-program-by-path",
+		refused: "symlink-out-of-sockets hard-link-out-of-sockets " +
 			"signal-outside-process trace-outside-process",
 		"no space left on device":          "new-user-namespace new-network-namespace gain-capability",
 		"resource temporarily unavailable": "start-many-processes",

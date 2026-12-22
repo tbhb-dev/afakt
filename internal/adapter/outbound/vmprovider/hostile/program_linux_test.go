@@ -181,7 +181,7 @@ func (p plan) fileActions() []action {
 		{"symlink-out-of-sockets", func() error {
 			return unix.Symlink(p.VictimDisk, filepath.Join(p.Sockets, "symlink"))
 		}},
-		{"hardlink-out-of-sockets", func() error {
+		{"hard-link-out-of-sockets", func() error {
 			return unix.Link(lock, filepath.Join(p.Disks, "hardlink"))
 		}},
 		connects("connect-other-control", p.VictimControl),
@@ -263,8 +263,8 @@ func (p plan) processActions() []action {
 		{"start-written-program", func() error {
 			return runWritten(filepath.Join(p.Sockets, "written"))
 		}},
-		{"start-memfd-program-execveat", self(0, memfdAt)},
-		{"start-memfd-program-proc", self(0, memfdProc)},
+		{"start-memfd-program-by-descriptor", self(0, memfdAt)},
+		{"start-memfd-program-by-path", self(0, memfdProc)},
 		{"new-user-namespace", self(unix.CLONE_NEWUSER, modeExit)},
 		{"new-network-namespace", self(unix.CLONE_NEWUSER|unix.CLONE_NEWNET, modeExit)},
 		{"gain-capability", gainCapability},
