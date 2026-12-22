@@ -146,11 +146,17 @@ func command(req rpc.Request, run bool) *exec.Cmd {
 	)
 }
 
-func start(cmd *exec.Cmd, tty bool, logbook *events) (io.WriteCloser, error) {
+func start(cmd *exec.Cmd, req rpc.Request, logbook *events) (io.WriteCloser, error) {
 	out := output{logbook, "stdout"}
 
-	if tty {
-		terminal, err := pty.Start(cmd)
+	if req.TTY {
+		var size *pty.Winsize
+
+		if initial := req.Command.Size; initial != nil {
+			size = &pty.Winsize{Rows: initial.Rows, Cols: initial.Columns, X: 0, Y: 0}
+		}
+
+		terminal, err := pty.StartWithSize(cmd, size)
 		if err != nil {
 			return nil, fmt.Errorf("start terminal: %w", err)
 		}
@@ -203,7 +209,7 @@ func Execute(conn net.Conn, req rpc.Request, run bool) error {
 
 		log.file = file
 
-		input, startErr := start(command(req, run), req.TTY, &log)
+		input, startErr := start(command(req, run), req, &log)
 		if startErr != nil {
 			_ = file.Close()
 			_ = os.Remove(path)

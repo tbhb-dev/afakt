@@ -146,7 +146,7 @@ func (g *guest) ExtractGit(ctx context.Context, ref string, dest io.Writer) erro
 	exit, err := g.Exec(
 		ctx,
 		workload.Command{
-			TTY: false, Env: nil, Dir: "",
+			TTY: false, Size: nil, Env: nil, Dir: "",
 			Args: []string{
 				"git",
 				"-C",

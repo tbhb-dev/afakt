@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -41,6 +42,17 @@ func (local *localWorkloads) Exec(
 	_, _ = fmt.Fprintln(stderr, "diagnostic")
 
 	return 7, nil
+}
+
+func (local *localWorkloads) Shell(
+	context.Context,
+	string,
+	string,
+	*os.File,
+	io.Writer,
+	io.Writer,
+) (int, error) {
+	return 3, nil
 }
 
 func (local *localWorkloads) Delete(_ context.Context, id string) error {

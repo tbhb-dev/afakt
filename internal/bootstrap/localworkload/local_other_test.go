@@ -20,9 +20,10 @@ func TestUnsupported(t *testing.T) {
 
 	_, createErr := local.Create(t.Context())
 	_, execErr := local.Exec(t.Context(), "example", []string{"uname"}, io.Discard, io.Discard)
+	_, shellErr := local.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
 	deleteErr := local.Delete(t.Context(), "example")
 
-	for _, err := range []error{createErr, execErr, deleteErr} {
+	for _, err := range []error{createErr, execErr, shellErr, deleteErr} {
 		if err == nil || !strings.Contains(err.Error(), "local workloads require macOS") {
 			t.Fatalf("unexpected error: %v", err)
 		}

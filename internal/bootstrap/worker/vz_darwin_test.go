@@ -52,7 +52,13 @@ func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 }
 
 func shell(spec string) workload.Command {
-	return workload.Command{TTY: false, Env: nil, Dir: "", Args: []string{"sh", "-c", spec}}
+	return workload.Command{
+		TTY:  false,
+		Size: nil,
+		Env:  nil,
+		Dir:  "",
+		Args: []string{"sh", "-c", spec},
+	}
 }
 
 func TestOpenEgressUnsupported(t *testing.T) {
