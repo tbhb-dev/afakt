@@ -31,7 +31,6 @@ go_library(
         "//internal/adapter/outbound/store/sqlite",
         "//internal/adapter/outbound/temporalserver",
         "//internal/config",
-        "//internal/domain/port",
         "//internal/workflow",
         "//internal/workflow/activities",
         "//vendor/go.temporal.io/sdk/client",
@@ -39,12 +38,10 @@ go_library(
     ] + select({
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/domain/execution",
             "//internal/domain/workload",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/domain/execution",
             "//internal/domain/workload",
         ],
         "//conditions:default": [],
@@ -58,7 +55,6 @@ go_test(
         "agents_internal_test.go",
         "listeners_internal_test.go",
         "ownership_internal_test.go",
-        "temporal_internal_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":server"],
@@ -70,11 +66,9 @@ go_test(
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/config",
         "//internal/domain/execution",
-        "//internal/domain/llm",
         "//internal/domain/workload",
         "//internal/workflow",
         "//internal/workflow/activities",
-        "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
     ],
 )

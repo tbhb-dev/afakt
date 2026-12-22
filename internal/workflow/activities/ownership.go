@@ -13,24 +13,6 @@ import (
 	model "go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// Charge from both directions. A legacy crash can leave just the workload link.
-func available(snapshot port.Ownership, launchID string) bool {
-	for _, other := range snapshot.Launches {
-		if other.ID != launchID && other.Phase != execution.Queued &&
-			other.Phase != execution.Ended {
-			return false
-		}
-	}
-
-	for _, w := range snapshot.Workloads {
-		if w.Workspace.Busy && current(w) != launchID {
-			return false
-		}
-	}
-
-	return true
-}
-
 func current(w execution.Workload) string {
 	if len(w.LaunchIDs) == 0 {
 		return ""
@@ -43,15 +25,7 @@ func owner(w execution.Workload) model.Owner {
 	return model.Owner{WorkloadID: w.ID, Generation: w.Generation}
 }
 
-func twin(snapshot port.Ownership, key string) bool {
-	for _, other := range snapshot.Launches {
-		if key != "" && other.Phase != execution.Ended && other.Spec.WorkKey == key {
-			return true
-		}
-	}
-
-	return false
-}
+var errBusy = errors.New("workload busy")
 
 func claim(
 	ctx context.Context,
@@ -84,40 +58,4 @@ func claim(
 	_, err = snapshot.Store.SaveWorkload(ctx, record)
 
 	return errors.Join(err)
-}
-
-func recoverLink(snapshot port.Ownership, launch *execution.AgentLaunch) error {
-	for _, record := range snapshot.Workloads {
-		if current(record) == launch.ID && record.Workspace.Busy {
-			if launch.WorkloadID != "" && launch.WorkloadID != record.ID {
-				return errBusy
-			}
-
-			launch.WorkloadID = record.ID
-		}
-	}
-
-	return nil
-}
-
-func (a *Agents) idle(ctx context.Context, snapshot port.Ownership, launchID string) error {
-	for _, record := range snapshot.Workloads {
-		if current(record) != launchID || !record.Workspace.Busy {
-			continue
-		}
-
-		session := a.Workloads.session(record.ID)
-		if session != nil && session.Owner() != owner(record) {
-			return errBusy
-		}
-
-		record.Workspace.Busy = false
-
-		_, err := snapshot.Store.SaveWorkload(ctx, record)
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
-	return nil
 }

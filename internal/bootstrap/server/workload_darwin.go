@@ -13,7 +13,6 @@ import (
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -42,7 +41,6 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 		mu:   sync.Mutex{},
 		path: filepath.Join(state, "leases.jsonl"),
 	}
-	agents.Commands = imageCommands{}
 
 	specs, err := provider.Running()
 	if err != nil {
@@ -87,37 +85,4 @@ func (j *leaseJournal) RecordLease(
 	}{lease, action})
 
 	return errors.Join(err)
-}
-
-// The workload image supplies the harness. Never interpolate launch data into shell source.
-type imageCommands struct{}
-
-func (imageCommands) Prepare(_ execution.LaunchSpec) workload.Command {
-	return workload.Command{
-		TTY:  false,
-		Size: nil,
-		Env:  nil,
-		Dir:  "",
-		Args: []string{"test", "-w", "/workspace"},
-	}
-}
-
-func (imageCommands) Harness(s execution.LaunchSpec) workload.Command {
-	return workload.Command{
-		TTY:  false,
-		Size: nil,
-		Env:  nil,
-		Args: []string{s.Harness},
-		Dir:  "/workspace",
-	}
-}
-
-func (imageCommands) Collect(_ execution.LaunchSpec) workload.Command {
-	return workload.Command{
-		TTY:  false,
-		Size: nil,
-		Env:  nil,
-		Dir:  "",
-		Args: []string{"test", "-d", "/result"},
-	}
 }

@@ -23,7 +23,7 @@ Each new managed VM pulls `ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest` on Apple
 
 Create `~/.config/afakt/worker.env` (mode 600) or `$env:ProgramData\afakt\worker.env` on Windows after the preparation step below. Use UTF-8 with LF endings, one literal `NAME=value` per line, without quotes, shell expansion or `export`. Get values from the deployment inventory for this environment. Set `AFAKT_LINK_ADDRESS` to the address where the server accepts secure links in `host:port` form. The link also requires three absolute paths to PEM files readable by the service account. Set `AFAKT_LINK_CERT` to the client certificate, `AFAKT_LINK_KEY` to its private key and `AFAKT_LINK_CA` to the CA bundle that verifies the server. Protect the private key. These four link settings come only from the environment.
 
-Set the Temporal endpoint and namespace to poll the compute queue. PostgreSQL and NATS are optional. Explicit flags after `afakt worker` override environment variables, which override TOML settings.
+All four settings are optional. The worker doesn't connect to Temporal yet, so it ignores the endpoint and namespace. Explicit flags after `afakt worker` override environment variables, which override TOML settings.
 
 | Variable | Flag | Value |
 | --- | --- | --- |

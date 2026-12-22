@@ -11,18 +11,15 @@ go_library(
     srcs = [
         "agent.go",
         "doc.go",
-        "hello.go",
         "ownership.go",
         "workload.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/workflow/activities",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/app",
         "//internal/app/workload",
         "//internal/domain/execution",
         "//internal/domain/port",
         "//internal/domain/workload",
-        "//vendor/go.temporal.io/sdk/activity",
     ],
 )

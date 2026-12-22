@@ -22,10 +22,7 @@ func registerAgents(conn client.Client, agents *activities.Agents) (func(), erro
 
 	opts.MaxHeartbeatThrottleInterval = heartbeat
 	registry := worker.New(conn, workflow.AgentQueue, opts)
-	registry.RegisterWorkflow(workflow.AgentDispatcher)
-	registry.RegisterWorkflow(workflow.AgentLauncher)
 	registry.RegisterWorkflow(workflow.WorkloadRelease)
-	registry.RegisterActivity(agents)
 	registry.RegisterActivity(agents.Workloads)
 
 	err := registry.Start()
@@ -36,32 +33,8 @@ func registerAgents(conn client.Client, agents *activities.Agents) (func(), erro
 	return registry.Stop, nil
 }
 
-// AgentClient starts and cancels workflows for the API without holding guest handles.
+// AgentClient starts workflows for the API without holding guest handles.
 type AgentClient struct{ Temporal client.Client }
-
-// Dispatch starts admission for a persisted request.
-func (c AgentClient) Dispatch(ctx context.Context, requestID string) error {
-	var opts client.StartWorkflowOptions
-
-	opts.ID, opts.TaskQueue = "agent-launch-request/"+requestID, workflow.AgentQueue
-
-	_, err := c.Temporal.ExecuteWorkflow(ctx, opts, workflow.AgentDispatcher, requestID)
-	if err != nil {
-		return fmt.Errorf("dispatch: %w", err)
-	}
-
-	return nil
-}
-
-// Kill requests cancellation of a placed launch.
-func (c AgentClient) Kill(ctx context.Context, launchID string) error {
-	err := c.Temporal.CancelWorkflow(ctx, "agent-launch/"+launchID, "")
-	if err != nil {
-		return fmt.Errorf("cancel: %w", err)
-	}
-
-	return nil
-}
 
 // Release requests explicit workload termination.
 func (c AgentClient) Release(ctx context.Context, workloadID string) error {

@@ -57,7 +57,6 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
 	agents := &activities.Agents{
 		Workloads: &activities.Workloads{Store: sql, VMProvider: nil, Leases: nil},
-		Commands:  nil,
 	}
 
 	err := configureWorkloads(ctx, agents)
@@ -91,20 +90,6 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql pos
 
 	log = log.With("service", "server", "source", cfg.Source, "registry", addr)
 	log = log.With("temporal", srv.address, "namespace", srv.namespace)
-
-	echoCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		runEcho(echoCtx, log, srv.conn)
-	}()
-
-	defer func() {
-		cancel()
-		<-done
-	}()
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 

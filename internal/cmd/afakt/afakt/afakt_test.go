@@ -33,15 +33,12 @@ func TestVersion(t *testing.T) {
 }
 
 type serviceLog struct {
-	Service   string `json:"service"`
-	Source    string `json:"source"`
-	Address   string `json:"address"`
-	Temporal  string `json:"temporal"`
-	Namespace string `json:"namespace"`
-	Result    string `json:"result"`
+	Service string `json:"service"`
+	Source  string `json:"source"`
+	Address string `json:"address"`
 }
 
-func startService(ctx context.Context, t *testing.T, service string) (serviceLog, *json.Decoder) {
+func startService(ctx context.Context, t *testing.T, service string) serviceLog {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -82,7 +79,7 @@ func startService(ctx context.Context, t *testing.T, service string) (serviceLog
 
 	checkEndpoint(ctx, t, entry.Address+"/healthz", "")
 
-	return entry, logs
+	return entry
 }
 
 func TestServices(t *testing.T) {
@@ -98,7 +95,7 @@ func TestServices(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
 
-	entry, logs := startService(ctx, t, "server")
+	entry := startService(ctx, t, "server")
 	checkEndpoint(ctx, t, entry.Address+"/api/v1/version", `{"version":"v1"}`)
 	checkEndpoint(ctx, t, entry.Address+"/api/v1/health", `{"status":"ok"}`)
 
@@ -116,16 +113,7 @@ func TestServices(t *testing.T) {
 		t.Fatalf("healthcheck exit %d", code)
 	}
 
-	t.Setenv("AFAKT_TEMPORAL_ADDRESS", entry.Temporal)
-	t.Setenv("AFAKT_TEMPORAL_NAMESPACE", entry.Namespace)
 	startService(ctx, t, "worker")
-
-	var completion serviceLog
-
-	err = logs.Decode(&completion)
-	if err != nil || completion.Result != "hello" {
-		t.Fatalf("echo: %+v, %v", completion, err)
-	}
 }
 
 func checkEndpoint(ctx context.Context, t *testing.T, endpoint, want string) {

@@ -5,12 +5,10 @@ package activities
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	model "go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -25,46 +23,7 @@ type Workloads struct {
 	sessions map[string]*workload.Session
 }
 
-// ProvisionWorkload records both links before any guest can start.
-func (a *Workloads) ProvisionWorkload(
-	ctx context.Context,
-	launchID string,
-) (execution.AgentLaunch, error) {
-	var launch execution.AgentLaunch
-	if a.VMProvider == nil {
-		return launch, model.ErrUnsupported
-	}
-
-	err := a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
-		var err error
-
-		launch, err = link(ctx, snapshot, launchID)
-
-		return err
-	})
-	if err != nil {
-		return launch, fmt.Errorf("link: %w", err)
-	}
-
-	session := a.session(launch.WorkloadID)
-	if session != nil {
-		record, err := a.Store.Workload(ctx, launch.WorkloadID)
-		if err != nil || session.Owner() != owner(record) {
-			return launch, errors.Join(errBusy, err)
-		}
-
-		return launch, nil
-	}
-
-	var spec model.WorkloadSpec
-
-	spec.Labels = map[string]string{"afakt.workload": launch.WorkloadID}
-	spec.ImageRef, spec.Resources, spec.Egress = launch.Spec.Image, launch.Spec.Resources, model.EgressDenied
-
-	return launch, OpenWorkload(ctx, a, spec, launchID)
-}
-
-// OpenWorkload binds a newly provisioned or recovered supervisor to the embedded worker.
+// OpenWorkload binds a recovered supervisor to the embedded worker.
 func OpenWorkload(
 	ctx context.Context,
 	workloads *Workloads,
