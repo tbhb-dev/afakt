@@ -72,7 +72,7 @@ func TestDecodeSpecDocument(t *testing.T) {
 		{`{"template":{}}`, "template"},
 		{`{"workspace":{"repository":"owner/name"}}`, "workspace"},
 		{`{"containers":[{"security":{}}]}`, "security"},
-		{`{"volumes":[{"scratch":{"unknown":true}}]}`, "unknown"},
+		{`{"volumes":[{"scratch":{"surprise":true}}]}`, "surprise"},
 		{`{} {}`, ""},
 		{`null`, "object"},
 		{strings.Repeat(" ", workload.MaxSpecDocumentBytes+1), "byte limit"},
