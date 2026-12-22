@@ -37,7 +37,9 @@ func registerAgents(conn client.Client, agents *activities.Agents) (func(), erro
 		return nil, fmt.Errorf("workload store: %w", workload.ErrUnsupported)
 	}
 
-	registry.RegisterActivity(&activities.ResourceWorkloads{Store: store, Provider: agents.Workloads.VMProvider})
+	registry.RegisterActivity(&activities.ResourceWorkloads{
+		Store: store, Provider: agents.Workloads.VMProvider,
+	})
 
 	registry.RegisterActivity(agents)
 	registry.RegisterActivity(agents.Workloads)
