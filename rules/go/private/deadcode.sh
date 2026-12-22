@@ -66,6 +66,8 @@ awk '
   FILENAME == ARGV[1] { sub(/\r$/, ""); if ($0 != "") known[$0] = 0; next }
   match($0, /:[0-9]+:[0-9]+: unreachable func: /) {
     key = substr($0, 1, RSTART - 1) " " substr($0, RSTART + RLENGTH)
+    # A repository that is not the root one has its files under external/.
+    sub(/^external\/[^\/]+\//, "", key)
     if (key in known) { known[key] = 1; next }
   }
   { print }

@@ -103,6 +103,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, checks http
 	if cfg.Server.Socket != "" {
 		endpoints = append(endpoints, endpoint{"unix", cfg.Server.Socket, mux})
 	}
+
 	return serveAll(ctx, log, endpoints, checks)
 }
 
