@@ -184,7 +184,7 @@ func TestStopRedialsFullQueue(t *testing.T) {
 			}
 		}
 
-		answer(listener, process)
+		answer(listener, process, 0)
 	})
 
 	err := handle.Shutdown(t.Context())
