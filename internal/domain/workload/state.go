@@ -5,6 +5,7 @@ package workload
 
 import (
 	"errors"
+	"maps"
 	"slices"
 )
 
@@ -13,8 +14,8 @@ type State string
 
 // Workload states.
 const (
-	Created              State = "created" // The workload holds a lease and awaits startup.
-	WorkloadProvisioning State = "provisioning"
+	WorkloadProvisioning State = "provisioning" // The VM is being claimed and booted.
+	Created              State = "created"      // The VM is up and its containers await startup.
 	Idle                 State = "idle"
 	Busy                 State = "busy"
 	Exited               State = "exited" // Main containers have finished and the lease remains held.
@@ -26,15 +27,18 @@ const (
 // transitions lists every permitted change of workload state. Released and
 // Lost are terminal. Created and Exited retain their lease until release.
 var transitions = map[State][]State{ //nolint:gochecknoglobals // Allowed workload transitions.
-	Created:              {WorkloadProvisioning, Releasing, Lost},
-	WorkloadProvisioning: {Idle, Releasing, Lost},
+	WorkloadProvisioning: {Created, Idle, Busy, Releasing, Lost},
+	Created:              {Idle, Releasing, Lost},
 	Idle:                 {Busy, Exited, Releasing, Lost},
 	Busy:                 {Idle, Exited, Releasing, Lost},
-	Exited:               {Releasing, Lost},
+	Exited:               {Idle, Releasing, Lost},
 	Releasing:            {Released, Lost},
 	Released:             {},
 	Lost:                 {},
 }
+
+// States returns the closed set of workload states in lexical order.
+func States() []State { return slices.Sorted(maps.Keys(transitions)) }
 
 // ErrTransition indicates a rejected workload state change.
 var ErrTransition = errors.New("invalid workload state transition")

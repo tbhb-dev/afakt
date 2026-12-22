@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	workloadPrefix  = "wl"
+	workloadPrefix  = "workload"
 	workspacePrefix = "workspace"
 )
 
