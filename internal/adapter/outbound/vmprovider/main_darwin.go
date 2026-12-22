@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build cgo
+
 package vmprovider
 
 import (
@@ -9,14 +11,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 const (
-	exitedRecord = "exited" // Holds the status of a main process that ended.
 	followDelay  = time.Second
 	// gate holds a command until a line arrives, then becomes it. The shell
 	// gives 127 for a command that isn't found and 126 for one it can't run.
@@ -95,22 +95,4 @@ func recordExit(dir, status string) error {
 	}
 
 	return errors.Join(os.Rename(path+".new", path))
-}
-
-// Exited reports whether the main process of a workload has ended, and if so
-// its exit status.
-func (p Provider) Exited(workloadID string) (int, bool, error) {
-	//nolint:gosec // The folder name is a hash under the state root.
-	data, err := os.ReadFile(filepath.Join(p.Folder(workloadID), exitedRecord))
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, false, nil
-	}
-
-	if err != nil {
-		return 0, false, errors.Join(err)
-	}
-
-	status, err := strconv.Atoi(string(data))
-
-	return status, err == nil, errors.Join(err)
 }
