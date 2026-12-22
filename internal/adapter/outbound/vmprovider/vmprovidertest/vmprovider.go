@@ -20,15 +20,14 @@ const eventBuffer = 2
 // VMProvider simulates a guest per workload. Tests inject port observations through Events.
 type VMProvider struct {
 	Events chan workload.PortEvent
-	mu     sync.Mutex
-	guests map[string]*guest
+	mu     sync.Mutex        //exhaustruct:optional
+	guests map[string]*guest //exhaustruct:optional
 	start  func(context.Context, workload.Command, io.Writer, io.Writer) (*process, error)
 }
 
 // NewFake echoes stdin and returns the configured exit code without running commands.
 func NewFake(code int) *VMProvider {
 	return &VMProvider{
-		guests: map[string]*guest{},
 		Events: make(chan workload.PortEvent, eventBuffer),
 		start: func(ctx context.Context, _ workload.Command, out, _ io.Writer) (*process, error) {
 			reader, writer := io.Pipe()
@@ -97,8 +96,8 @@ func (d *VMProvider) Launch(ctx context.Context, spec workload.WorkloadSpec) (po
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	id := spec.Labels["afakt.workload"]
-	if old := d.guests[id]; old != nil && old.Health(ctx) == nil {
+	workloadID := spec.Labels["afakt.workload"]
+	if old := d.guests[workloadID]; old != nil && old.Health(ctx) == nil {
 		return old, nil
 	}
 
@@ -108,8 +107,12 @@ func (d *VMProvider) Launch(ctx context.Context, spec workload.WorkloadSpec) (po
 		mu:         sync.Mutex{},
 		workers:    sync.WaitGroup{},
 	}
-	if id != "" {
-		d.guests[id] = created
+	if workloadID != "" {
+		if d.guests == nil {
+			d.guests = map[string]*guest{}
+		}
+
+		d.guests[workloadID] = created
 	}
 
 	return created, nil

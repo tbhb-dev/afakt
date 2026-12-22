@@ -45,7 +45,7 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 	}
 
 	if item.State != workload.WorkloadProvisioning {
-		return final(fmt.Errorf("cannot create a %s workload", item.State))
+		return final(workload.ErrTransition)
 	}
 
 	if a.Provider == nil {
@@ -91,7 +91,7 @@ func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload
 		}
 	}
 
-	return errors.Join(a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Lost, item.Generation))
+	return a.move(ctx, item, workload.Lost)
 }
 
 // claim advances the lease generation, so an earlier attempt can't write the row.
@@ -102,7 +102,20 @@ func (a ResourceWorkloads) claim(
 	item.State, item.Generation = next, item.Generation+1
 	item.Spec.Owner = item.Owner()
 
-	return item, errors.Join(a.Store.UpdateWorkloadState(ctx, previous, from, next, item.Generation))
+	err := a.Store.UpdateWorkloadState(ctx, previous, from, next, item.Generation)
+
+	return item, errors.Join(err)
+}
+
+// move changes the item's state under its current lease generation.
+func (a ResourceWorkloads) move(
+	ctx context.Context,
+	item workload.Workload,
+	next workload.State,
+) error {
+	return errors.Join(
+		a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, next, item.Generation),
+	)
 }
 
 func (a ResourceWorkloads) ensure(
@@ -148,7 +161,7 @@ func (a ResourceWorkloads) boot(ctx context.Context, item workload.Workload) err
 	}
 
 	if err == nil {
-		err = a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Idle, item.Generation)
+		err = a.move(ctx, item, workload.Idle)
 	}
 
 	return errors.Join(err)
