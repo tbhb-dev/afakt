@@ -3,61 +3,22 @@
 
 direction: right
 
-internet: Z0 Internet and forge\n(untrusted) {
-  web: Web and package hosts
-  forge: Forge
+guest: Z1 Guest\n(untrusted, root included)
+
+mac: The user's Mac {
+  vm: Z2 Apple's virtual machine process\n(sandboxed by macOS)
+  user: Z3 The user's account\n(no sandbox) {
+    supervisor: afakt-workload\n(one for each workload)
+    cli: afakt
+    terminal: Terminal
+    cli -> supervisor: TB4 control socket, key for each workload
+    cli -> terminal: guest output, unfiltered
+  }
 }
 
-clients: Z8 Operator clients\n(authenticated principals) {
-  cli: CLI and workflows
-  browser: Browser
-}
+registry: Z4 GitHub's container registry\n(external)
 
-guest: Z1 Guest microVM\n(untrusted, guest root included) {
-  harness: Harness and ACP adapter\n(no real credential)
-  init: afakt-guest-agent and afakt-container-init\n(Landlock: hygiene, not a boundary)
-  harness -> init: local sockets, ACP stdio
-}
-
-worker_host: Worker host {
-  proxy: Z12 afakt-workload-proxy\n(reads all guest data, confined, no rights)
-  supervisor: Z3 afakt-workload\n(keys, deny list, every connection)
-  vmm: Z13 Virtual machine monitor\n(confined to its workload's files)
-  vmservice: Z14 Windows VM service\n(privileged, Windows hosts only)
-  worker: Z4 Worker\n(caps, disk packing, OCI cache)
-  proxy -> supervisor: TB26 private pipe, bytes copied, no sockets passed
-  worker -> supervisor: TB14 control socket, key per workload, fenced epoch
-  supervisor -> vmm: starts and kills (Linux and macOS)
-  supervisor -> vmservice: TB28 verb, workload ID, memory size
-  vmservice -> vmm: creates, pauses, destroys
-}
-
-server_host: Server host {
-  server: Z5 afakt server\n(API, gateways, session owner, committer, CA)
-  secrets: Z6 Secret store and CA keys
-  backing: Z7 Temporal, Postgres, NATS
-  server -> secrets: in process
-  server -> backing: TB20 authenticated
-}
-
-providers: Z10 Model providers, MCP upstreams, image registry\n(external)
-
-ci: Z11 CI and release
-
-inference: Z15 Inference servers\n(no provider key, no authority)
-
-guest.init -> worker_host.proxy: TB1 guest link: one connection at a time, dials limited, TLS 1.3, per-boot proof
-guest -> worker_host.vmm: TB27 virtual devices
-worker_host.supervisor -> internet.web: TB2 and TB3 egress and DNS, Cedar per connection
-worker_host.supervisor -> internet.forge: TB7 forge broker, one repository, time-limited
-worker_host.supervisor -> server_host.server: TB13 supervisor link, boot's agent bound
-worker_host.worker -> server_host.server: TB12 worker link
-server_host.server -> providers: TB4 and TB21 real credentials added here
-server_host.server -> inference: TB29 model calls, mutual TLS
-clients.cli -> server_host.server: TB11 API, authenticated, Cedar
-clients.browser -> server_host.server: TB19 previews and editor
-internet.forge -> server_host.server: TB17 webhook, HMAC
-server_host.server -> internet.forge: TB9 committer push
-providers -> worker_host.worker: TB18 signed image pulls
-internet.forge -> ci: merge to main
-ci -> server_host.server: TB22 signed release, verified update
+guest -> mac.vm: TB1 virtual devices
+guest -> mac.user.supervisor: TB2 one connection for each boot
+guest -> mac.user.cli: TB3 output, errors, exit status
+registry -> mac.user.cli: TB5 images, checked by digest

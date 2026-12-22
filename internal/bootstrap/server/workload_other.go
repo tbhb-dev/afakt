@@ -8,7 +8,10 @@ package server
 import (
 	"context"
 
-	"go.tbhb.dev/afakt/internal/workflow/activities"
+	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-func configureWorkloads(context.Context, *activities.Agents) error { return nil }
+//nolint:ireturn // The worker takes the provider port.
+func configureWorkloads(context.Context) (port.VMProvider, error) {
+	return nil, nil //nolint:nilnil // This platform runs no guests.
+}

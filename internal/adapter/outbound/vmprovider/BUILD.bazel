@@ -3,7 +3,6 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
 
@@ -16,19 +15,15 @@ config_setting(
 go_library(
     name = "vmprovider",
     srcs = [
-        "confine_linux.go",
         "discover_darwin.go",
         "disks_darwin.go",
         "doc.go",
         "guest_darwin.go",
         "images.go",
         "launch_darwin.go",
-        "launcher_linux.go",
-        "launcher_other.go",
         "lost_darwin.go",
         "prepare_darwin.go",
         "provider_darwin.go",
-        "seccomp_linux.go",
         "stop_darwin.go",
         "unsupported.go",
         "vz_darwin.go",
@@ -77,7 +72,6 @@ go_test(
         "disks_darwin_test.go",
         "images_darwin_test.go",
         "images_test.go",
-        "launcher_linux_test.go",
         "lost_darwin_test.go",
         "owner_darwin_test.go",
         "provider_darwin_test.go",
@@ -89,9 +83,6 @@ go_test(
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
     deps = select({
-        "@rules_go//go/platform:android": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/control",
             "//internal/domain/workload",
@@ -104,25 +95,8 @@ go_test(
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
         ],
-        "@rules_go//go/platform:linux": [
-            "//vendor/golang.org/x/sys/unix",
-        ],
         "//conditions:default": [],
     }),
-)
-
-# Run by hand: it needs bubblewrap, /dev/kvm and a Cloud Hypervisor, which CI
-# doesn't provide.
-sh_test(
-    name = "launcher_smoke_test",
-    srcs = ["launcher_smoke.sh"],
-    args = ["$(rootpath //cmd/afakt-workload)"],
-    data = ["//cmd/afakt-workload"],
-    tags = [
-        "local",
-        "manual",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 exports_files(
