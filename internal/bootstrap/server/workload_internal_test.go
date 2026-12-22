@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"go.temporal.io/api/serviceerror"
-	"go.temporal.io/sdk/client"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
@@ -21,8 +20,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
-
-var _ error = (*serviceerror.WorkflowExecutionAlreadyStarted)(nil)
 
 func resource() workload.Resource {
 	var spec workload.WorkloadSpec
@@ -117,6 +114,7 @@ func TestWorkloadCreate(t *testing.T) {
 		"launch":      {&faults{launch: context.DeadlineExceeded}, 3, workload.Lost},
 		"unsupported": {&faults{launch: workload.ErrUnsupported}, 1, workload.Lost},
 		"cancel":      {&faults{booting: make(chan struct{})}, 1, workload.Lost},
+		"refused row": {&faults{}, 0, ""}, // The store never accepts the row.
 	} {
 		test.provider.VMProvider = vmprovidertest.NewFake(0)
 		stop, err := registerAgents(srv.conn, &activities.Agents{
@@ -126,6 +124,10 @@ func TestWorkloadCreate(t *testing.T) {
 		requireOK(t, err)
 
 		request := resource()
+		if test.want == "" {
+			request.Type = ""
+		}
+
 		api := AgentClient{Temporal: srv.conn}
 		requireOK(t, api.Create(ctx, request))
 
@@ -147,6 +149,10 @@ func TestWorkloadCreate(t *testing.T) {
 		stop()
 
 		got, err := store.ReadWorkload(ctx, request.Workload.ID)
+		if test.want == "" && errors.Is(err, sql.ErrNoRows) && result != nil {
+			continue
+		}
+
 		requireOK(t, err)
 
 		lost, health := test.want == workload.Lost, test.provider.guest.Health(ctx)
@@ -156,8 +162,6 @@ func TestWorkloadCreate(t *testing.T) {
 			t.Fatal(name, got, health, result, test.provider.launches)
 		}
 	}
-
-	refusedRowEndsCreate(ctx, t, srv.conn, store)
 
 	// A cancel during the health check fails the write of idle after the boot.
 	attempt, abandon := context.WithCancel(ctx)
@@ -194,36 +198,4 @@ func TestWorkloadCreate(t *testing.T) {
 	provider.discard = nil
 
 	requireOK(t, worker.DestroyWorkload(ctx, request))
-}
-
-type stores interface {
-	port.AgentStore
-	port.WorkloadStore
-}
-
-// refusedRowEndsCreate covers a row the store never accepts: the create fails.
-func refusedRowEndsCreate(ctx context.Context, t *testing.T, conn client.Client, store stores) {
-	t.Helper()
-
-	stop, err := registerAgents(conn, &activities.Agents{
-		Workloads: &activities.Workloads{Store: store, VMProvider: &faults{}, Leases: nil},
-		Commands:  nil,
-	})
-	requireOK(t, err)
-
-	defer stop()
-
-	request := resource()
-	request.Type = ""
-
-	requireOK(t, AgentClient{Temporal: conn}.Create(ctx, request))
-
-	if conn.GetWorkflow(ctx, "workload/"+request.Workload.ID, "").Get(ctx, nil) == nil {
-		t.Fatal("refused row accepted")
-	}
-
-	_, err = store.ReadWorkload(ctx, request.Workload.ID)
-	if !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal(err)
-	}
 }

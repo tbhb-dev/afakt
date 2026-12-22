@@ -98,11 +98,9 @@ func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload
 // abandon ends the cleanup of a create whose row the store keeps refusing. A
 // launch needs the row, so no row means no guest.
 func (a ResourceWorkloads) abandon(ctx context.Context, id string, cause error) error {
-	const attempts = 3
-
 	_, err := a.Store.ReadWorkload(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) && activity.IsActivity(ctx) &&
-		activity.GetInfo(ctx).Attempt >= attempts {
+		activity.GetInfo(ctx).Attempt > 2 { //nolint:mnd // Two tries ride out a blip.
 		return nil
 	}
 
