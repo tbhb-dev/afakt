@@ -54,12 +54,13 @@ func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	cfg.EnableKeepAlive = true
 	cfg.KeepAliveInterval = pingPeriod
 	cfg.ConnectionWriteTimeout = pingPeriod
-	cfg.StreamOpenTimeout = time.Second
+	// A late stream acknowledgement closes the session, so the host waits longer.
+	cfg.StreamOpenTimeout = pingPeriod
 	cfg.LogOutput = io.Discard
 
 	start := yamux.Server
 	if guest {
-		start = yamux.Client
+		start, cfg.StreamOpenTimeout = yamux.Client, time.Second
 	}
 
 	s, err := start(conn, cfg)
@@ -169,6 +170,13 @@ func serveStream(conn net.Conn, handle Handler) {
 	}
 
 	_ = Send(conn, reply)
+}
+
+// Answer reports success, then gives the caller 1 second to close the stream.
+func Answer(conn net.Conn) {
+	_ = Send(conn, Frame{Kind: "done", Data: nil, Offset: 0})
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	_, _ = io.Copy(io.Discard, conn)
 }
 
 // Bridge copies raw streams in both directions until either endpoint closes.

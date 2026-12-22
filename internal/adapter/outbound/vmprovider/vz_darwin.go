@@ -33,10 +33,10 @@ const (
 	bootLimit     = time.Minute
 	abortLimit    = time.Second // Time for a stopped boot to unwind.
 	powerLimit    = time.Second
-	// A guest is silent once a health check goes unanswered this long. It's
-	// under the check's own 1 second deadline, so this limit decides.
-	silenceLimit = 900 * time.Millisecond
-	probePeriod  = 200 * time.Millisecond
+	// A guest that answers no health check for this long is stuck.
+	silenceLimit = 3 * time.Second
+	// At most 7 checks wait at once, under the guest's 16 stream slots.
+	probePeriod  = 500 * time.Millisecond
 	statePoll     = 10 * time.Millisecond
 )
 
@@ -374,7 +374,7 @@ func save(session rpc.Session, forced context.Context) bool {
 		case err := <-acked:
 			return confirmed(err)
 		default:
-			fmt.Fprintln(os.Stderr, "save: a health check went unanswered for", silenceLimit)
+			fmt.Fprintln(os.Stderr, "save: the guest answered no health check for", silenceLimit)
 		}
 	}
 
@@ -389,44 +389,59 @@ func confirmed(err error) bool {
 	return err == nil
 }
 
-// silence closes the channel it returns once the guest leaves a health check
-// unanswered. A refused check is an answer. A dead session fails the shutdown.
+// silence closes the channel it returns once the guest has answered no health
+// check for [silenceLimit]. Checks overlap, so one slow answer doesn't count.
 func silence(ctx context.Context, session rpc.Session) <-chan struct{} {
-	silent := make(chan struct{})
+	silent, answered := make(chan struct{}), make(chan struct{}, 1)
 
 	go func() {
-		for ctx.Err() == nil {
-			answered := make(chan struct{})
-			go func() {
-				defer close(answered)
+		limit := time.NewTimer(silenceLimit) // Each answer restarts it.
+		probes := time.NewTicker(probePeriod)
 
-				var empty rpc.Request
+		defer probes.Stop()
 
-				conn, err := session.Call("Health", empty, time.Second)
-				if err == nil {
-					_, _ = rpc.Read(conn)
-					_ = conn.Close()
-				}
-			}()
+		go probe(session, answered)
 
+		for {
 			select {
 			case <-answered:
-			case <-time.After(silenceLimit):
+				limit.Reset(silenceLimit)
+			case <-probes.C:
+				go probe(session, answered)
+			case <-limit.C:
 				close(silent)
 
 				return
 			case <-ctx.Done():
 				return
 			}
-
-			select {
-			case <-time.After(probePeriod):
-			case <-ctx.Done():
-			}
 		}
 	}()
 
 	return silent
+}
+
+// probe reports an answer to one health check. A refused check is an answer.
+func probe(session rpc.Session, answered chan<- struct{}) {
+	var empty rpc.Request
+
+	conn, err := session.Call("Health", empty, time.Second)
+	if err != nil {
+		return
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	// An answer may take longer than the call's own 1 second deadline.
+	_ = conn.SetReadDeadline(time.Now().Add(silenceLimit))
+
+	_, err = rpc.Read(conn)
+	if err == nil || errors.Is(err, io.EOF) {
+		select {
+		case answered <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"sync"
 	"testing"
 	"time"
 
@@ -174,21 +173,17 @@ func TestSave(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		saves, silent   time.Duration // Zero is never.
-		slow, kill      time.Duration // The first check's delay, and a kill's time.
+		slow, kill      time.Duration // Each check's delay, and a kill's time.
 		saved           bool
 		atLeast, atMost time.Duration
 	}{
-		"slow save": {
-			saves: 3 * time.Second, saved: true,
-			atLeast: 3 * time.Second, atMost: 4 * time.Second,
-		},
-		"one slow answer": {
-			saves: 3 * time.Second, slow: 600 * time.Millisecond, saved: true,
-			atLeast: 3 * time.Second, atMost: 4 * time.Second,
+		"every answer slow": {
+			saves: 5 * time.Second, slow: 1500 * time.Millisecond, saved: true,
+			atLeast: 5 * time.Second, atMost: 6 * time.Second,
 		},
 		"endless save": {atLeast: rpc.SaveLimit, atMost: rpc.SaveLimit + time.Second},
 		"silent midway": {
-			silent: 2 * time.Second, atLeast: 2 * time.Second, atMost: 4 * time.Second,
+			silent: 2 * time.Second, atLeast: 4 * time.Second, atMost: 6 * time.Second,
 		},
 		"killed midway": {kill: time.Second, atLeast: time.Second, atMost: 2 * time.Second},
 	} {
@@ -197,10 +192,9 @@ func TestSave(t *testing.T) {
 
 			over := t.Context().Done()
 			start := time.Now()
-			first := sync.OnceFunc(func() { time.Sleep(test.slow) })
 			session := fakeGuest(t, func(operation string) {
 				if operation == "Health" {
-					first()
+					time.Sleep(test.slow)
 				}
 
 				switch {

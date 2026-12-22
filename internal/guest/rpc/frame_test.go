@@ -172,6 +172,30 @@ func TestWatchdog(t *testing.T) {
 	}
 }
 
+// A guest powers off after [rpc.Answer] returns, so it waits for the caller.
+func TestAnswer(t *testing.T) {
+	t.Parallel()
+
+	caller, stream := net.Pipe()
+	returned := make(chan struct{})
+
+	go func() { rpc.Answer(stream); close(returned) }()
+
+	reply, err := rpc.Read(caller)
+	if err != nil || reply.Kind != "done" {
+		t.Fatal(reply.Kind, err)
+	}
+
+	select {
+	case <-returned:
+		t.Fatal("returned before the caller closed")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	_ = caller.Close()
+	<-returned
+}
+
 func TestLongExec(t *testing.T) {
 	t.Parallel()
 
