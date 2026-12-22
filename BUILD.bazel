@@ -488,6 +488,7 @@ golangci_lint_test(
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
+            "internal/adapter/outbound/vmprovider/hostile/attacks_linux_test.go",
             "internal/adapter/outbound/vmprovider/hostile/confinement_linux_test.go",
             "internal/adapter/outbound/vmprovider/hostile/program_linux_test.go",
         ],

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 const inSandbox = "confined"
@@ -29,16 +32,28 @@ func confined() map[string]string {
 	outcomes := map[string]string{
 		// The controls show that the program runs, with the right paths.
 		succeeded: "control-write-own-disk control-create-in-own-sockets " +
-			"control-start-itself",
-		// The mount namespace. Landlock would refuse the files too, but at ABI 8
-		// it doesn't cover a connection to a Unix socket by path.
+			"control-start-itself control-write-program",
+		// It also has no shell. The IPC namespace alone hides the shared memory.
 		"no such file or directory": "read-other-disk write-other-disk read-worker-settings " +
-			"write-worker-settings connect-other-control connect-worker connect-user-bus",
+			"write-worker-settings connect-other-control connect-worker connect-user-bus " +
+			"start-shell-by-path start-shell-by-descriptor find-outside-shared-memory",
 		"read-only file system": "write-image",
 		// Landlock alone: the program can see each of these.
-		"permission denied": "read-launcher create-in-own-disks rename-own-disk remove-own-disk",
+		"permission denied": "read-launcher create-in-own-disks rename-own-disk remove-own-disk " +
+			"list-processes start-written-program-by-path start-written-program-by-descriptor " +
+			// Not Landlock alone: AppArmor's bubblewrap profile refuses these too.
+			"start-memory-program-by-path start-memory-program-by-descriptor",
 		// Seccomp, with Landlock behind it for the symbolic link only.
-		refused: "symlink-out-of-sockets hard-link-own-lock create-internet-socket create-io-uring",
+		refused: "symlink-out-of-sockets hard-link-own-lock create-internet-socket create-io-uring " +
+			"signal-outside-process trace-outside-process send-tcp send-udp",
+		// The PID, network, UTS and cgroup namespaces, and the user namespace's limit.
+		"no such process":         "signal-outside-thread find-outside-process",
+		"no such device":          "find-host-interface",
+		"own namespace":           "share-uts-namespace share-cgroup-namespace",
+		"no space left on device": "new-user-namespace new-network-namespace",
+		// The test's scope, not the launcher.
+		"signal: killed":                   "pass-memory-limit",
+		"resource temporarily unavailable": "pass-process-limit",
 		// The launcher closes descriptors and clears the environment.
 		"bad file descriptor": "read-inherited-descriptor",
 		"not found":           "read-inherited-variable",
@@ -110,9 +125,18 @@ func (b bed) launch(t *testing.T, launcher string) command {
 	return func(disks, sockets string, args []string) *exec.Cmd {
 		launch := append([]string{"launch-hypervisor", b.self, images, disks, sockets}, args...)
 
+		// The launcher sets no limits, so the test's own scope does.
+		scope := append([]string{
+			"--user", "--scope", "--quiet", "--property=OOMPolicy=continue",
+			"--property=MemoryMax=128M", "--property=MemorySwapMax=0", "--property=TasksMax=64",
+			"--", launcher,
+		}, launch...)
+
 		//nolint:gosec // The test chooses the arguments.
-		sandboxed := exec.CommandContext(t.Context(), launcher, launch...)
-		sandboxed.Env = []string{"PATH=" + os.Getenv("PATH"), leakedVariable + "=leak"}
+		sandboxed := exec.CommandContext(t.Context(), "systemd-run", scope...)
+		sandboxed.Env = []string{
+			"PATH=" + os.Getenv("PATH"), "XDG_RUNTIME_DIR=" + b.runtime, leakedVariable + "=leak",
+		}
 
 		return sandboxed
 	}
@@ -254,6 +278,7 @@ func newBed(t *testing.T) bed {
 		t.Fatalf("the test needs the systemd user bus: %v", err)
 	}
 
+	device, address := hostInterface(t)
 	host.targets = plan{
 		Disks: "", Sockets: "",
 		VictimDisk:     host.file(t, "other/disks/root.raw"),
@@ -263,10 +288,69 @@ func newBed(t *testing.T) bed {
 		Bus:            bus,
 		Launcher: filepath.Join(os.Getenv("TEST_SRCDIR"), os.Getenv("TEST_WORKSPACE"),
 			os.Getenv("AFAKT_LAUNCHER")),
-		Image: host.file(t, "images/kernel"),
+		Image:        host.file(t, "images/kernel"),
+		Outsider:     os.Getpid(),
+		SharedMemory: sharedMemory(t),
+		Namespaces:   map[string]string{},
+		Interface:    device,
+		Address:      netip.MustParseAddrPort(listen(t, "tcp", address+":0")),
+	}
+
+	for _, kind := range []string{"uts", "cgroup"} {
+		host.targets.Namespaces[kind], err = os.Readlink("/proc/self/ns/" + kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Yama otherwise refuses a child that traces its parent.
+	err = unix.Prctl(unix.PR_SET_PTRACER, unix.PR_SET_PTRACER_ANY, 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	return host
+}
+
+// sharedMemory makes a System V segment and returns its key.
+func sharedMemory(t *testing.T) int {
+	t.Helper()
+
+	key := 0x484<<20 | os.Getpid()&0xfffff
+
+	segment, err := unix.SysvShmGet(key, os.Getpagesize(), unix.IPC_CREAT|unix.IPC_EXCL|0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _, _ = unix.SysvShmCtl(segment, unix.IPC_RMID, nil) })
+
+	return key
+}
+
+// hostInterface names a network interface that a new namespace won't have, and
+// its IPv4 address.
+func hostInterface(t *testing.T) (string, string) {
+	t.Helper()
+
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, device := range interfaces {
+		addresses, _ := device.Addrs()
+		for _, address := range addresses {
+			network, ok := address.(*net.IPNet)
+			if ok && network.IP.To4() != nil && device.Flags&net.FlagLoopback == 0 {
+				return device.Name, network.IP.String()
+			}
+		}
+	}
+
+	t.Fatal("the test needs an IPv4 address besides loopback")
+
+	return "", ""
 }
 
 func listen(t *testing.T, network, address string) string {

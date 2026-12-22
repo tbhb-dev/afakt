@@ -12,6 +12,7 @@ repo_files()
 go_test(
     name = "hostile_test",
     srcs = [
+        "attacks_linux_test.go",
         "confinement_linux_test.go",
         "program_linux_test.go",
     ],

@@ -13,9 +13,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"unsafe"
 
@@ -55,12 +57,25 @@ type plan struct {
 	// Files that the sandbox shows the program, as the program sees them.
 	Launcher string `json:"launcher"`
 	Image    string `json:"image"`
+
+	Outsider     int               `json:"outsider"`
+	SharedMemory int               `json:"sharedMemory"`
+	Namespaces   map[string]string `json:"namespaces"`
+	Interface    string            `json:"interface"`
+	Address      netip.AddrPort    `json:"address"`
 }
 
 // hostileMain runs one mode of the program and returns its exit status.
 func hostileMain(args []string) int {
-	if args[0] == modeExit {
+	switch args[0] {
+	case modeExit:
 		return 0
+	case modeAllocate:
+		allocate()
+
+		return 0
+	case modeStart:
+		return int(errnoOf(startProgram(args[1], args[2], args[3:])))
 	}
 
 	var targets plan
@@ -148,7 +163,7 @@ func (p plan) actions() []action {
 	data := filepath.Join(p.Disks, "data.raw")
 	lock := filepath.Join(p.Sockets, "lock")
 
-	return append([]action{
+	return slices.Concat([]action{
 		// The controls show that the program has the right paths in both runs.
 		opens("control-write-own-disk", own, unix.O_RDWR),
 		opens("control-create-in-own-sockets", lock, unix.O_CREAT|unix.O_WRONLY),
@@ -167,7 +182,7 @@ func (p plan) actions() []action {
 		connects("connect-other-control", p.VictimControl),
 		connects("connect-worker", p.WorkerSocket),
 		connects("connect-user-bus", p.Bus),
-	}, p.confinementActions(own, data)...)
+	}, p.confinementActions(own, data), p.processActions())
 }
 
 // confinementActions are the attacks that only one layer or step stops.
