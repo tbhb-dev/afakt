@@ -35,7 +35,7 @@ function exportPage(file: string, source: string) {
 }
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "process"].map(name => `docs/cue/${name}.cue`)
 
 function vet(file: string, source: string) {
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-"], {
@@ -224,3 +224,46 @@ for (const [source, want] of [
   [alias("former-name", "x-afakt-term-alias-status: retired\n"), /superseded_by/],
   [alias("initialism", "x-afakt-term-alias-status: approved\n") + "\nMore.\n", /preamble/],
 ] as const) assert.throws(() => vet("term.md", source), want)
+
+const validation = `x-afakt-validation:
+  by: codex/gpt-6.3-astra
+  at: "2026-12-30T15:00:00Z"
+  evidence: https://github.com/tbhb-dev/afakt/pull/700
+`
+const partOf = "x-afakt-relations: {part_of: [index.md]}\n"
+const doc = (type: string, state: string, more = "") => `---
+type: ${type}
+title: Example
+description: A sample page.
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwka
+x-afakt-${type.toLowerCase()}-status: ${state}
+generated: {by: claude-code/claude-opus-5-6, at: "2026-12-22T19:00:00Z"}
+${more}---
+# Example
+`
+for (const type of ["Process", "Procedure", "Rules"]) {
+  for (const state of ["wip", "draft", "retired"]) vet("doc.md", doc(type, state))
+  vet("doc.md", doc(type, "approved", partOf + validation))
+}
+vet("doc.md", doc("Rules", "approved"))
+vet("doc.md", doc("Procedure", "draft", "x-other-key: 1\n"))
+const agent = doc("Process", "approved", validation).replace("claude-code/claude-opus-5-6", "agent:agent_1")
+vet("doc.md", agent)
+for (const [source, want] of [
+  [doc("Procedure", "approved", partOf), /x-afakt-validation.*required/],
+  [doc("Process", "approved"), /x-afakt-validation.*required/],
+  [doc("Rules", "approved", partOf), /x-afakt-validation.*required/],
+  [doc("Procedure", "draft", validation), /x-afakt-validation/],
+  [doc("Procedure", "wip", validation), /x-afakt-validation/],
+  [doc("Procedure", "validated"), /x-afakt-procedure-status/],
+  [agent.replace("codex/gpt-6.3-astra", "agent:agent_1"), /validation"?\.by/],
+  [doc("Process", "approved", validation.replace("codex/gpt-6.3-astra", "human:tony")), /validation"?\.by/],
+  [doc("Process", "approved", validation.replace("https://", "http://")), /evidence/],
+  [doc("Process", "draft", "status: draft\n"), /status.*not allowed/],
+  [doc("Process", "draft", "stale_afer: 1\n"), /stale_afer.*not allowed/],
+  [doc("Process", "draft", "x-afakt-generated-from: {source: a, digest: \"sha256:" + "0".repeat(64) + "\"}\n"), /generated\.by/],
+  [doc("Process", "draft").replace(/x-afakt-id.*\n/, ""), /required.*x-afakt-id|x-afakt-id.*required/],
+  [doc("Process", "draft").replace(/generated.*\n/, ""), /required.*generated|generated.*required/],
+  [doc("Process", "draft").replace("T19:00:00Z", ""), /generated\.at/],
+  [doc("Process", "draft", "tags: [a, a]\n"), /tags/],
+] as const) assert.throws(() => vet("doc.md", source), want)
