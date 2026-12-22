@@ -191,7 +191,7 @@ jobs:
           if grep -Eq '^(@@)?//(\.\.\.|cmd/)' "$TARGETS" ||
             grep -Fxqf "$RUNNER_TEMP/paths" "$RUNNER_TEMP/changed" ||
             ! git diff --quiet "$BASE_SHA" HEAD -- .github cmd BUILD.bazel MODULE.bazel \
-              .bazelrc .bazelversion go.mod go.sum; then
+              .bazelrc .bazelversion go.mod go.sum deadcode.bzl rules/go/private; then
             binary=true
           fi
           echo "binary=$binary" | tee -a "$GITHUB_OUTPUT"
@@ -274,6 +274,8 @@ jobs:
           bazel test --config=ci
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
+      # The checks job runs //:deadcode_test on Linux. These runners run it
+      # for their own files.
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -283,7 +285,7 @@ jobs:
           .github/hang-watchdog.ps1 -Minutes 10 -OutDir "$env:RUNNER_TEMP/bazel-hang/test" --
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           //cmd/afakt:afakt_test //internal/cmdutil/...
-          //test/e2e/af:af_test //test/e2e/afakt:afakt_test
+          //test/e2e/af:af_test //test/e2e/afakt:afakt_test //:deadcode_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt

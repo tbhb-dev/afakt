@@ -14,7 +14,7 @@ go_library(
         "main_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-guest-init",
-    visibility = ["//visibility:private"],
+    visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
             "//internal/guest/pid1",

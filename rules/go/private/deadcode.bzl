@@ -86,6 +86,12 @@ def _go_deadcode_test_impl(ctx):
     driver_config(ctx, config, pkg_info, roots, stdlib, test_main = ctx.attr.test)
 
     report = ctx.actions.declare_file(ctx.label.name + ".deadcode.txt")
+    known = ctx.actions.declare_file(ctx.label.name + ".known.txt")
+    ctx.actions.write(known, "".join([
+        entry + "\n"
+        for entries in ctx.attr.known.values()
+        for entry in entries
+    ]))
 
     # The filter holds shell metacharacters, and the runner's Windows launcher
     # passes its arguments through `bash -c`; a params file carries them
@@ -98,6 +104,7 @@ def _go_deadcode_test_impl(ctx):
     args.add(config)
     args.add(ctx.toolchains[GO_TOOLCHAIN].sdk.go)
     args.add(report)
+    args.add(known)
     if ctx.attr.test:
         args.add("-test")
     args.add("-filter=" + filter)
@@ -105,7 +112,7 @@ def _go_deadcode_test_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._runner,
         arguments = [args],
-        inputs = depset([config], transitive = [driver_inputs(ctx, pkg_info, stdlib)]),
+        inputs = depset([config, known], transitive = [driver_inputs(ctx, pkg_info, stdlib)]),
         outputs = [report],
         tools = [ctx.executable._deadcode, ctx.executable._driver],
         mnemonic = "GoDeadcode",
@@ -134,11 +141,19 @@ entry points are the `main` packages among them and, with `test`, the test
 main of every go_test among them, so a function only tests call is live.
 List the binaries and tests.
 
+`known` excepts findings, grouped under the reason they stay. Each entry is
+"path Name", as a finding spells them, without the line and column, which
+move. An entry that no finding matches fails the test, so the list can't go
+stale.
+
 deadcode reports only functions in the packages `filter` matches; by
 default, exactly the main-repository packages of the program.""",
     attrs = SHELL_ATTRS | {
         "deadcode_args": attr.string_list(doc = "Extra deadcode flags, such as `-generated`."),
         "filter": attr.string(doc = "deadcode's `-filter`: a regular expression of the import paths to report on."),
+        "known": attr.string_list_dict(
+            doc = "Excepted findings: reason to a list of \"path Name\".",
+        ),
         "srcs": attr.label_list(
             aspects = [go_pkg_info_aspect, _roots_aspect],
             mandatory = True,

@@ -18,6 +18,13 @@ go_deadcode_test(
     ],
 )
 
+# dead.Dead is reached by nothing, and excepted.
+go_deadcode_test(
+    name = "known_test",
+    srcs = [FIXTURE + "/deadapp"],
+    known = {"The proof's own dead function.": ["tests/deadcode/fixture/dead/dead.go Dead"]},
+)
+
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
 PROOF_TAGS = ["manual"]
 
@@ -35,7 +42,19 @@ go_deadcode_test(
     tags = PROOF_TAGS,
 )
 
+# dead.Live is reached, so its exception matches no finding.
+go_deadcode_test(
+    name = "proof_stale_exception",
+    srcs = [FIXTURE + "/deadapp"],
+    known = {"Stale.": [
+        "tests/deadcode/fixture/dead/dead.go Dead",
+        "tests/deadcode/fixture/dead/dead.go Live",
+    ]},
+    tags = PROOF_TAGS,
+)
+
 PROOF_REASONS = {
+    "proof_stale_exception": "stale exception, remove it: tests/deadcode/fixture/dead/dead.go Live",
     "proof_dead_function": "tests/deadcode/fixture/dead/dead.go:[0-9]+:[0-9]+: unreachable func: Dead",
     "proof_without_tests": "unreachable func: OnlyTests",
 }

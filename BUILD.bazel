@@ -6,7 +6,7 @@ load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
-load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
@@ -17,6 +17,7 @@ load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_in
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
+load(":deadcode.bzl", "KNOWN_DARWIN", "KNOWN_LINUX", "KNOWN_WINDOWS")
 load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
 
@@ -455,6 +456,28 @@ nogo(
         "//vendor/go.temporal.io/sdk/contrib/tools/workflowcheck/analyzer",
         "//vendor/go.uber.org/nilaway",
     ],
+)
+
+# Fails on a function that none of the four binaries calls. Tests don't count
+# as callers. CI runs it on Linux, macOS and Windows, since each builds other
+# files. The libraries stand for the binaries: a go_binary's own platform and
+# cgo settings would not reach the check.
+go_deadcode_test(
+    name = "deadcode_test",
+    srcs = [
+        "//cmd/af:af_lib",
+        "//cmd/afakt:afakt_lib",
+        "//cmd/afakt-guest-init:afakt-guest-init_lib",
+        "//cmd/afakt-workload:afakt-workload_lib",
+    ],
+    filter = "^go\\.tbhb\\.dev/afakt/",
+    known = select({
+        "@platforms//os:macos": KNOWN_DARWIN,
+        "@platforms//os:windows": KNOWN_WINDOWS,
+        "//conditions:default": KNOWN_LINUX,
+    }),
+    tags = ["no-remote-cache-upload"],
+    test = False,
 )
 
 go_arch_lint_test(
