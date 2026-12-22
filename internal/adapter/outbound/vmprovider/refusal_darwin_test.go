@@ -12,16 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
-
-// closeListener also waits, because a child that another test is starting holds
-// a copy of the descriptor until it execs.
-func closeListener(listener *net.UnixListener) {
-	_ = listener.Close()
-
-	time.Sleep(50 * time.Millisecond)
-}
 
 // closeAfter accepts one connection, reads count bytes of it and ends it. Go can
 // leak an accepted descriptor on macOS to a child that another test starts, so
@@ -51,18 +45,15 @@ func beforeWrite(handle *guest, listener *net.UnixListener) {
 	}
 }
 
-// A supervisor that refuses, or that nobody can reach, is never signalled.
+// A supervisor that refuses is never signalled.
 func TestStopNeverSignals(t *testing.T) {
 	t.Parallel()
 
 	for name, change := range map[string]func(*guest, *net.UnixListener){
 		"closed before the write": beforeWrite,
-		"unmanaged": func(handle *guest, listener *net.UnixListener) {
+		"unmanaged, before the write": func(handle *guest, listener *net.UnixListener) {
 			handle.owner.Generation = 0
 			beforeWrite(handle, listener)
-		},
-		"closed before accepting": func(handle *guest, listener *net.UnixListener) {
-			handle.dialed = func() { closeListener(listener) }
 		},
 		"closed with the request unread": func(_ *guest, listener *net.UnixListener) {
 			closeAfter(listener, 1)
@@ -73,12 +64,9 @@ func TestStopNeverSignals(t *testing.T) {
 		"closed after the operation": func(_ *guest, listener *net.UnixListener) {
 			closeAfter(listener, keySize+2)
 		},
-		"nobody listens": func(_ *guest, listener *net.UnixListener) {
-			listener.SetUnlinkOnClose(false) // Connecting gets ECONNREFUSED.
-			closeListener(listener)
-		},
-		"no socket": func(_ *guest, listener *net.UnixListener) {
-			closeListener(listener) // Connecting gets ENOENT.
+		"unmanaged, after the key": func(handle *guest, listener *net.UnixListener) {
+			handle.owner.Generation = 0
+			closeAfter(listener, keySize+1)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -97,17 +85,103 @@ func TestStopNeverSignals(t *testing.T) {
 	}
 }
 
-// A launch can be cancelled before our own supervisor listens.
-func TestStopEndsOwnChildNotListening(t *testing.T) {
+// fillQueue connects until the listener's queue refuses, and reports how many
+// connections wait in it.
+func fillQueue(t *testing.T, listener *net.UnixListener) int {
+	t.Helper()
+
+	raw, err := listener.SyscallConn()
+	if err == nil {
+		err = raw.Control(func(fd uintptr) {
+			_ = unix.Listen(int(fd), 1) //nolint:gosec // A descriptor fits an int.
+		})
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for count := range 1024 {
+		conn, err := net.DialUnix("unix", nil, &net.UnixAddr{
+			Name: listener.Addr().String(), Net: "unix",
+		})
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return count
+		}
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Cleanup(func() { _ = conn.Close() })
+	}
+
+	t.Fatal("the queue never filled")
+
+	return 0
+}
+
+// A live supervisor that doesn't listen is silent, whoever started it.
+func TestStopSignalsNotListening(t *testing.T) {
+	t.Parallel()
+
+	full := func(t *testing.T, listener *net.UnixListener) { fillQueue(t, listener) }
+	missing := func(t *testing.T, listener *net.UnixListener) {
+		err := os.Remove(listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for name, test := range map[string]struct {
+		unhear func(*testing.T, *net.UnixListener)
+		child  bool
+	}{
+		"adopted, queue full": {full, false},
+		"adopted, no socket":  {missing, false},
+		"child, queue full":   {full, true},
+		"child, no socket":    {missing, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle, listener, process := fakeSupervisor(t)
+			if test.child {
+				handle.child = process
+			}
+
+			test.unhear(t, listener)
+
+			err := handle.Shutdown(t.Context())
+
+			_, statErr := os.Stat(handle.dir + "/" + workDisk)
+			if !errors.Is(err, workload.ErrUnsaved) || statErr != nil || !handle.exited(0) {
+				t.Fatalf("shutdown: %v, disk: %v", err, statErr)
+			}
+		})
+	}
+}
+
+// A queue that's full only for a moment costs the supervisor nothing.
+func TestStopRedialsFullQueue(t *testing.T) {
 	t.Parallel()
 
 	handle, listener, process := fakeSupervisor(t)
-	handle.child = process
+	waiting := fillQueue(t, listener)
 
-	closeListener(listener)
+	time.AfterFunc(200*time.Millisecond, func() {
+		for range waiting {
+			conn, err := listener.Accept()
+			if err == nil {
+				_ = conn.Close()
+			}
+		}
 
-	err := handle.Kill(t.Context())
-	if err != nil || !handle.exited(0) {
-		t.Fatalf("kill: %v", err)
+		answer(listener, process)
+	})
+
+	err := handle.Shutdown(t.Context())
+	if err != nil {
+		t.Fatalf("shutdown: %v", err)
 	}
 }

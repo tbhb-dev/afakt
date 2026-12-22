@@ -271,13 +271,9 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 
 	conn, err := new(net.Dialer).DialContext(ctx, "unix", filepath.Join(handle.dir, "control"))
 	if err != nil {
-		// Our own child that isn't listening yet is silent: a cancelled launch ends it.
-		if handle.child != nil &&
-			(errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)) {
-			return nil, errors.Join(workload.ErrStopped, os.ErrDeadlineExceeded)
-		}
-
-		return nil, workload.ErrStopped // Nobody listens.
+		// Only a free owner lock, which closes done, means gone. A live
+		// supervisor that doesn't listen is silent.
+		return nil, errors.Join(workload.ErrStopped, errUnheard)
 	}
 
 	if handle.dialed != nil {
@@ -375,7 +371,7 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	own, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerLimit)
 	defer cancel()
 
-	conn, err := handle.ask(own, operation, answerLimit)
+	conn, err := handle.askStop(own, operation)
 	if err == nil {
 		defer func() { _ = conn.Close() }()
 
@@ -399,8 +395,18 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	return nil
 }
 
+// askStop redials until ctx ends, because a queue can be full for a moment.
+func (handle *guest) askStop(ctx context.Context, operation byte) (net.Conn, error) {
+	for {
+		conn, err := handle.ask(ctx, operation, answerLimit)
+		if !errors.Is(err, errUnheard) || ctx.Err() != nil || handle.exited(retryDelay) {
+			return conn, err
+		}
+	}
+}
+
 // await waits for the guest to end, and ends a supervisor that's silent or slow.
-// It never signals one that refused, or one that nobody can reach.
+// It never signals one that refused.
 func (handle *guest) await(asked error) error {
 	switch {
 	case asked == nil && handle.exited(stopLimit):
