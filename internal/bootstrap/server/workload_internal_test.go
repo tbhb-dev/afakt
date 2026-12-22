@@ -130,10 +130,9 @@ func TestWorkloadCreate(t *testing.T) {
 		got, err := store.ReadWorkload(ctx, request.Workload.ID)
 		requireOK(t, err)
 
-		lost, health := test.want == workload.Lost, provider.guest.Health(ctx)
-		if got.Workload.State != test.want || errors.Is(health, workload.ErrStopped) != lost || (result != nil) != lost ||
-			provider.launches != test.launches {
-			t.Fatal(name, got, health, result, provider.launches)
+		if lost := test.want == workload.Lost; got.Workload.State != test.want || (result != nil) != lost ||
+			errors.Is(provider.guest.Health(ctx), workload.ErrStopped) != lost || provider.launches != test.launches {
+			t.Fatal(name, got, result, provider.launches)
 		}
 	}
 }
