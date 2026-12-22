@@ -51,24 +51,34 @@ func TestFolders(t *testing.T) {
 
 	const support = "/h/Library/Application Support/dev.afakt"
 
-	local, err := folders()
+	local, err := folders(t.Context())
 	if err != nil || local.Assets != support+"/workloads" || local.State != support+"/state" ||
 		local.Logs != "/h/Library/Logs/dev.afakt" || local.Cache != "/h/Library/Caches/dev.afakt" {
 		t.Fatal(local, err)
 	}
 
-	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
-	t.Setenv("TMPDIR", "/ignored")
-
-	long, err := folders()
-	if err != nil || long.Sockets == "" || long.Sockets != local.Sockets || long.CheckControlPath() != nil {
-		t.Fatal(long, err)
-	}
+	checkLongHome(t, local.Sockets)
 
 	t.Setenv("HOME", "relative")
 
-	_, err = folders()
+	_, err = folders(t.Context())
 	if !errors.Is(err, os.ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func checkLongHome(t *testing.T, sockets string) {
+	t.Helper()
+	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
+	t.Setenv("TMPDIR", "/ignored")
+
+	long, err := folders(t.Context())
+	if err != nil || sockets == "" || long.Sockets != sockets {
+		t.Fatal(long, err)
+	}
+
+	err = long.CheckControlPath()
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -84,14 +94,14 @@ func TestFolderOverrides(t *testing.T) {
 	t.Setenv("AFAKT_CONFIG", file)
 	t.Setenv("AFAKT_VM_ASSETS", "")
 
-	local, err := folders()
+	local, err := folders(t.Context())
 	if err != nil || local.Assets != "/custom" || local.State != "/custom/local" {
 		t.Fatal(local, err)
 	}
 
 	t.Setenv("AFAKT_VM_ASSETS", "/assets")
 
-	local, err = folders()
+	local, err = folders(t.Context())
 	if err != nil || local.Assets != "/assets" || local.State != "/assets/local" {
 		t.Fatal(local, err)
 	}

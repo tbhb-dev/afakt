@@ -27,7 +27,6 @@ func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 	}
 
 	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", path)
-
 	if err != nil {
 		return nil, errors.Join(err)
 	}

@@ -27,7 +27,7 @@ const workloadLabel = "afakt.workload"
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
-func folders() (vmprovider.Provider, error) {
+func folders(ctx context.Context) (vmprovider.Provider, error) {
 	var local vmprovider.Provider
 
 	assets, err := config.LocalAssets(os.LookupEnv)
@@ -37,7 +37,7 @@ func folders() (vmprovider.Provider, error) {
 
 	// The CLI is pure Go. getconf calls confstr(_CS_DARWIN_USER_TEMP_DIR)
 	// even when the invoking shell supplies a different TMPDIR.
-	temp, err := exec.CommandContext(context.Background(), "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
+	temp, err := exec.CommandContext(ctx, "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
 	if err != nil {
 		return local, fmt.Errorf("get user temporary directory: %w", err)
 	}
@@ -100,8 +100,8 @@ func prepareFolders(local vmprovider.Provider) error {
 	return nil
 }
 
-func provider() (vmprovider.Provider, error) {
-	local, err := folders()
+func provider(ctx context.Context) (vmprovider.Provider, error) {
+	local, err := folders(ctx)
 	if err != nil {
 		return local, err
 	}
@@ -118,7 +118,7 @@ func provider() (vmprovider.Provider, error) {
 
 // Create boots a new unmanaged workload and returns its ID.
 func (Workloads) Create(ctx context.Context) (string, error) {
-	local, err := provider()
+	local, err := provider(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -159,7 +159,7 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 
 //nolint:ireturn // The provider returns the Guest port.
 func find(ctx context.Context, workloadID string) (port.Guest, error) {
-	local, err := provider()
+	local, err := provider(ctx)
 	if err != nil {
 		return nil, err
 	}

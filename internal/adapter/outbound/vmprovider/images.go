@@ -37,7 +37,7 @@ type boot struct {
 	Managed bool
 	Assets  string
 	Cache   string `json:"-"`
-	Socket  string `json:",omitempty"`
+	Socket  string `json:"socket,omitempty"`
 	Spec    workload.WorkloadSpec
 	Key     []byte
 }

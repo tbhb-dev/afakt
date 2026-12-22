@@ -170,6 +170,7 @@ func TestRestoreControlSocket(t *testing.T) {
 	var handle guest
 
 	handle.socket, handle.key = plan.Socket, plan.Key
+
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
