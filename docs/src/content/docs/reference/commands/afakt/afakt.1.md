@@ -40,6 +40,9 @@ Without a command, `afakt` prints its help and exits with status 0.
 
 ## Commands
 
+[`afakt config`](afakt-config.1.md)
+: Inspect the configuration.
+
 [`afakt server`](afakt-server.1.md)
 : Start the afakt server.
 
