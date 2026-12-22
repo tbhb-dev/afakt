@@ -108,7 +108,7 @@ states: {
 #Validated: {
 	#status:               string
 	#needed:               bool | *true
-	generated!:            {by!: _, ...}
+	generated!:            {by!: _}
 	"x-afakt-validation"?: #Validation @rule("validation.wrong")
 	// Only an ID names one agent. Two runs of the same model have the same name otherwise, so the reviewer checks those.
 	if generated.by =~ "^agent:" {"x-afakt-validation"?: {by: !=generated.by, ...}}

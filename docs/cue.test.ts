@@ -265,5 +265,7 @@ for (const [source, want] of [
   [doc("Process", "draft").replace(/x-afakt-id.*\n/, ""), /required.*x-afakt-id|x-afakt-id.*required/],
   [doc("Process", "draft").replace(/generated.*\n/, ""), /required.*generated|generated.*required/],
   [doc("Process", "draft").replace("T19:00:00Z", ""), /generated\.at/],
+  ...["Process", "Procedure", "Rules"].map(type =>
+    [doc(type, "draft").replace("generated: {", "generated: {zzz: 1, "), /generated\.zzz.*not allowed/] as const),
   [doc("Process", "draft", "tags: [a, a]\n"), /tags/],
 ] as const) assert.throws(() => vet("doc.md", source), want)
