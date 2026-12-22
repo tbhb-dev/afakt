@@ -137,6 +137,7 @@ GO_TARGETS = [
     "//internal/guest/rpc",
     "//internal/guest/rpc:rpc_test",
     "//internal/guest/runtime",
+    "//internal/guest/runtime:runtime_test",
     "//internal/guest/tun",
     "//internal/guest/workspace",
     "//internal/support/errs",

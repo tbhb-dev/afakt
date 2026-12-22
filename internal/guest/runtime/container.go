@@ -26,6 +26,7 @@ const mirror = "127.0.0.1:29174/"
 const (
 	socketPoll = 50 * time.Millisecond
 	eventPoll  = 10 * time.Millisecond
+	startPoll  = 50 * time.Millisecond
 	private    = 0o600
 )
 
@@ -146,7 +147,10 @@ func command(req rpc.Request, run bool) *exec.Cmd {
 	)
 }
 
-func start(cmd *exec.Cmd, req rpc.Request, logbook *events) (io.WriteCloser, error) {
+// start runs cmd and logs its events. done closes once cmd has ended.
+func start(
+	cmd *exec.Cmd, req rpc.Request, logbook *events, done chan<- struct{},
+) (io.WriteCloser, error) {
 	out := output{logbook, "stdout"}
 
 	if req.TTY {
@@ -161,7 +165,7 @@ func start(cmd *exec.Cmd, req rpc.Request, logbook *events) (io.WriteCloser, err
 			return nil, fmt.Errorf("start terminal: %w", err)
 		}
 
-		go func() { _, _ = io.Copy(out, terminal); _ = terminal.Close(); finish(cmd, logbook) }()
+		go func() { _, _ = io.Copy(out, terminal); _ = terminal.Close(); finish(cmd, logbook, done) }()
 
 		return terminal, nil
 	}
@@ -179,15 +183,40 @@ func start(cmd *exec.Cmd, req rpc.Request, logbook *events) (io.WriteCloser, err
 		return nil, fmt.Errorf("start task: %w", err)
 	}
 
-	go finish(cmd, logbook)
+	go finish(cmd, logbook, done)
 
 	return stdin, nil
 }
 
-func finish(cmd *exec.Cmd, logbook *events) {
+func finish(cmd *exec.Cmd, logbook *events, done chan<- struct{}) {
+	defer close(done)
+
 	_ = cmd.Wait()
 	_, _ = output{logbook, "exit"}.Write([]byte(strconv.Itoa(cmd.ProcessState.ExitCode())))
 	_ = logbook.file.Close()
+}
+
+// closeInput ends a command's input once the command has started, because ctr
+// drops an end that arrives earlier. CONT does nothing to a running command,
+// and ctr can deliver it only once the command exists. done closes if ctr ends
+// first.
+func closeInput(input io.Closer, req rpc.Request, run bool, done <-chan struct{}) {
+	req.Signal = "CONT"
+	if run {
+		req.ID = "" // The main task has no exec ID.
+	}
+
+	for Signal(req) != nil {
+		select {
+		case <-done:
+			_ = input.Close()
+
+			return
+		case <-time.After(startPoll):
+		}
+	}
+
+	_ = input.Close()
 }
 
 // Execute starts a task once and replays its log from the requested offset.
@@ -208,8 +237,9 @@ func Execute(conn net.Conn, req rpc.Request, run bool) error {
 		var log events
 
 		log.file = file
+		done := make(chan struct{})
 
-		input, startErr := start(command(req, run), req, &log)
+		input, startErr := start(command(req, run), req, &log, done)
 		if startErr != nil {
 			_ = file.Close()
 			_ = os.Remove(path)
@@ -221,7 +251,7 @@ func Execute(conn net.Conn, req rpc.Request, run bool) error {
 			rpc.Input(conn, input)
 
 			if !req.TTY {
-				_ = input.Close()
+				closeInput(input, req, run, done)
 			}
 		}()
 	case !errors.Is(err, os.ErrExist):
