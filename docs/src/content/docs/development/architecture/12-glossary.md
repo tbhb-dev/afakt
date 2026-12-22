@@ -112,7 +112,7 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | door | The handler in `afakt-workload-proxy` for a reserved internal name, such as `llm.afakt.internal` or `mcp.afakt.internal`. It ends the harness's TLS and passes each request to `afakt-workload`, which sends it to the server on the supervisor link. |
 | door CA | Each workload's own certificate authority for its doors. `afakt-workload-proxy` keeps its key in memory and never sends it anywhere. |
 | LLM gateway | The server component that passes harness model traffic to providers. It holds the real credential, forwards requests and bodies unchanged apart from credential fields, and never starts provider traffic of its own. |
-| inference server | Direction, with its design open: an afakt component that runs models on GPU compute. Only the server calls it, over gRPC, and the server's model APIs hide whether a local model or a remote provider answers. |
+| inference server | Direction, with its design open: an afakt component that runs models on GPU compute. Only the server calls it, over gRPC, and the server's model APIs hide whether this pool or a remote provider answers. |
 | MCP gateway | afakt's single MCP endpoint for each launch's harness. It stores every upstream credential and decides and records each tool call. It keeps calls that need approval pending. |
 | tool table | The MCP gateway's map, for one launch, from each tool name it shows the harness to the upstream server and tool. It's fixed at the launch's first MCP request and can narrow but never widen. |
 | tool approval | Permission for one tool call on the MCP gateway that's still pending, from a profile rule or from the holder of the session's writer lease. |

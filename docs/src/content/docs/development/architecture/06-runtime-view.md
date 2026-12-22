@@ -26,7 +26,7 @@ type: Architecture Overview
 3. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
 4. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. The design proposes fetching forward through the forge broker when the image is older.
 5. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
-6. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the container, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
+6. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the workload's containers, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
 7. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
 
 A launch's state changes commit in one transaction with an agent launch event and an outbox row. A guarded update refuses a change from a state the launch has left.
