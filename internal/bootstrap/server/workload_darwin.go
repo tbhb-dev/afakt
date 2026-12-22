@@ -35,6 +35,8 @@ func configureWorkloads(ctx context.Context) (port.VMProvider, error) {
 		Binary: filepath.Join(filepath.Dir(exe), "afakt-workload"),
 		Assets: assets,
 		State:  filepath.Join(assets, "run"),
+		// Nobody waits at the worker's terminal for one fetch.
+		Progress: nil,
 	}
 
 	// A create adopts its own live supervisor, so only report the others.

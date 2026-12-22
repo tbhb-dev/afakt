@@ -4,33 +4,36 @@
 package vmprovider //nolint:testpackage // Share the cached archive fixture.
 
 import (
+	"bytes"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// A corrupted cached archive fails the launch before the supervisor, and so any
-// guest, starts.
-//
-//nolint:paralleltest // Sets PATH for the fake registry client.
-func TestCorruptCacheStopsLaunch(t *testing.T) {
-	dir, _ := cachedArchiveFixture(t)
-	corruptCache(t, dir)
+// A wrong digest fails the launch before the supervisor, and so any guest,
+// starts.
+func TestWrongDigestStopsLaunch(t *testing.T) {
+	t.Parallel()
 
-	started := filepath.Join(dir, "started")
-	provider := standInProvider(t, dir, "touch '"+started+"'")
+	reg := newFixtureRegistry(t)
+	reg.Intercept = wrongContent
+
+	started := filepath.Join(t.TempDir(), "started")
+	provider := standInProvider(t, reg, "touch '"+started+"'")
 
 	var spec workload.WorkloadSpec
 
 	spec.ImageRef = fixtureImage
 
 	guest, err := provider.Launch(t.Context(), spec)
-	if guest != nil || err == nil {
-		t.Fatalf("launched from a corrupted archive: %v", err)
+	if guest != nil || err == nil || !strings.Contains(err.Error(), "doesn't match its digest") {
+		t.Fatalf("launched from wrong content: %v", err)
 	}
 
 	_, err = os.Stat(started)
@@ -46,14 +49,14 @@ func TestCorruptCacheStopsLaunch(t *testing.T) {
 
 // A failed fetch leaves a managed workload free to launch again: it has no disk
 // yet.
-//
-//nolint:paralleltest // Sets PATH for the fake registry client.
-func TestCorruptCacheManagedRetry(t *testing.T) {
-	dir, _ := cachedArchiveFixture(t)
-	corruptCache(t, dir)
+func TestFailedFetchManagedRetry(t *testing.T) {
+	t.Parallel()
 
-	started := filepath.Join(dir, "started")
-	provider := standInProvider(t, dir, "test -f boot/image && touch '"+started+"'")
+	reg := newFixtureRegistry(t)
+	reg.Intercept = wrongContent
+
+	started := filepath.Join(t.TempDir(), "started")
+	provider := standInProvider(t, reg, "test -f boot/image && touch '"+started+"'")
 
 	var spec workload.WorkloadSpec
 
@@ -62,8 +65,8 @@ func TestCorruptCacheManagedRetry(t *testing.T) {
 	spec.Owner = workload.Owner{WorkloadID: t.Name(), Generation: 1}
 
 	guest, err := provider.Launch(t.Context(), spec)
-	if guest != nil || err == nil || !strings.Contains(err.Error(), "failed verification") {
-		t.Fatalf("launched from a corrupted archive: %v", err)
+	if guest != nil || err == nil {
+		t.Fatalf("launched from wrong content: %v", err)
 	}
 
 	for _, name := range []string{"managed", bootDir + "*"} {
@@ -72,6 +75,8 @@ func TestCorruptCacheManagedRetry(t *testing.T) {
 			t.Fatalf("failed launch left %s: %v, %v", name, found, err)
 		}
 	}
+
+	reg.Intercept = nil
 
 	// The stand-in exits at once, so the launch stops after it starts.
 	_, err = provider.Launch(t.Context(), spec)
@@ -85,10 +90,22 @@ func TestCorruptCacheManagedRetry(t *testing.T) {
 	}
 }
 
+// wrongContent answers for every blob with bytes of the right length.
+func wrongContent(writer http.ResponseWriter, r *http.Request, content []byte) bool {
+	if !strings.Contains(r.URL.Path, "/blobs/") {
+		return false
+	}
+
+	writer.Header().Set("Content-Length", strconv.Itoa(len(content)))
+	_, _ = writer.Write(bytes.Repeat([]byte("x"), len(content)))
+
+	return true
+}
+
 func TestSupervisorEnvironment(t *testing.T) {
-	dir, _ := cachedArchiveFixture(t)
+	dir := t.TempDir()
 	seen := filepath.Join(dir, "environment")
-	provider := standInProvider(t, dir, "/usr/bin/env >'"+seen+"'")
+	provider := standInProvider(t, newFixtureRegistry(t), "/usr/bin/env >'"+seen+"'")
 
 	t.Setenv("GITHUB_TOKEN", "registry-secret")
 	t.Setenv("HOME", dir)
@@ -111,9 +128,10 @@ func TestSupervisorEnvironment(t *testing.T) {
 }
 
 // standInProvider replaces the supervisor with a shell script.
-func standInProvider(t *testing.T, dir, script string) Provider {
+func standInProvider(t *testing.T, reg *fixtureRegistry, script string) Provider {
 	t.Helper()
 
+	dir := t.TempDir()
 	binary := filepath.Join(dir, "supervisor")
 
 	//nolint:gosec // A stand-in supervisor in the test directory.
@@ -122,7 +140,10 @@ func standInProvider(t *testing.T, dir, script string) Provider {
 		t.Fatal(err)
 	}
 
-	assets, state := filepath.Join(dir, "assets"), filepath.Join(dir, "run")
+	var provider Provider
 
-	return Provider{Binary: binary, Assets: assets, State: state}
+	provider.Binary, provider.Assets, provider.State = binary, reg.assets, filepath.Join(dir, "run")
+	provider.images = reg.from
+
+	return provider
 }
