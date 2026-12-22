@@ -116,13 +116,7 @@ func Serve() error {
 	}
 	defer func() { _ = sockets.Close() }()
 
-	timer := time.AfterFunc(bootLimit, func() { _ = sockets.Close() })
-	conn, err := sockets.Accept()
-
-	timer.Stop()
-	// One guest connection per boot: later dials must not reach the supervisor.
-	_ = sockets.Close()
-
+	conn, err := acceptGuest(sockets, bootLimit)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -142,6 +136,18 @@ func Serve() error {
 	}
 
 	return supervise(machine, session, plan)
+}
+
+// acceptGuest closes the boot port before handing over its one connection,
+// so later guest dials never reach the supervisor.
+func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
+	closeListener := sync.OnceFunc(func() { _ = listener.Close() })
+	timer := time.AfterFunc(limit, closeListener)
+	conn, err := listener.Accept()
+	timer.Stop()
+	closeListener()
+
+	return conn, errors.Join(err)
 }
 
 func supervise(machine *vz.VirtualMachine, session rpc.Session, plan boot) error {

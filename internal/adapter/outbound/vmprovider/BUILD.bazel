@@ -63,6 +63,7 @@ go_test(
         "images_test.go",
         "provider_darwin_test.go",
         "provider_local_darwin_test.go",
+        "vz_darwin_test.go",
     ],
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
