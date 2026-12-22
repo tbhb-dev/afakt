@@ -1795,18 +1795,6 @@
       }
     },
     {
-      "name": "type Architecture",
-      "frontmatter": {
-        "type": "Architecture",
-        "title": "T",
-        "description": "D",
-        "tags": [
-          "docs"
-        ],
-        "status": "draft"
-      }
-    },
-    {
       "name": "type Design Review Template",
       "frontmatter": {
         "type": "Design Review Template",

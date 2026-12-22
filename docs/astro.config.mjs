@@ -97,6 +97,17 @@ export default {
         ],
       },
       {
+        label: "Knowledge",
+        collapsed: true,
+        items: [
+          { label: "Engineering", collapsed: true, items: [
+            { label: "Architecture", collapsed: true, items: [
+              { label: "Workloads", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/architecture/workloads" } }] },
+            ] },
+          ] },
+        ],
+      },
+      {
         label: "Explanation",
         collapsed: true,
         items: [

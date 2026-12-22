@@ -43,7 +43,10 @@ export const statuses = {
   Rules: process,
   Term: term,
   "Term Alias": term,
-  Architecture: architecture,
+  Architecture: {
+    ...process,
+    draft: { ...process.draft, meaning: "This page is finished, but nobody has approved it. Check it against the code." },
+  },
   "Architecture Overview": architecture,
   "Design Draft": design,
   "Design Appendix": design,
