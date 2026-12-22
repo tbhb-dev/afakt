@@ -54,6 +54,11 @@ loader.commandLine = try "console=hvc0 panic=1 afakt.base=\(bytes("base")) afakt
 config.bootLoader = loader
 config.cpuCount = 4
 config.memorySize = 6 << 30
+// The guest console says why a boot failed. Stderr keeps it out of the timing log.
+let console = VZVirtioConsoleDeviceSerialPortConfiguration()
+console.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil,
+                                                      fileHandleForWriting: FileHandle.standardError)
+config.serialPorts = [console]
 config.socketDevices = [VZVirtioSocketDeviceConfiguration()]
 config.entropyDevices = [VZVirtioEntropyDeviceConfiguration()]
 config.storageDevices = try [disk("workspace.ext4", "work"), disk("base", "base"), disk("scratch", "scratch")]
