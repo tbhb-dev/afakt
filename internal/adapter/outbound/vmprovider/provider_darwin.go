@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -115,15 +116,17 @@ func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 	return workloadID, nil
 }
 
-// Running reads the boot records held by live supervisors after a worker
-// restart, and marks each folder whose supervisor is gone as lost.
+// Running reads the boot records held by live supervisors after a worker restart.
+// It marks each folder whose supervisor is gone as lost.
 func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
 	return p.running(false)
 }
 
 // RunningUnmanaged discovers only supervisors launched without worker ownership.
-func (p Provider) RunningUnmanaged() ([]workload.WorkloadSpec, []Stranded, error) {
-	return p.running(true)
+func (p Provider) RunningUnmanaged() ([]workload.WorkloadSpec, error) {
+	specs, _, err := p.running(true)
+
+	return specs, err
 }
 
 // running fails only when it can't read the state folder, not a workload's.
@@ -133,10 +136,9 @@ func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Strand
 		return nil, nil, errors.Join(err)
 	}
 
-	var (
-		specs    []workload.WorkloadSpec
-		stranded []Stranded
-	)
+	var specs []workload.WorkloadSpec
+
+	var stranded []Stranded
 
 	for _, entry := range entries {
 		if !entry.IsDir() {
@@ -145,7 +147,9 @@ func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Strand
 
 		record, left := inspect(filepath.Join(p.State, entry.Name()))
 		if left != nil {
-			if !unmanagedOnly { // Local IDs are never reused.
+			if unmanagedOnly { // Local IDs are never reused, so nothing is marked.
+				slog.Warn("local workload folder kept", "folder", left.Dir, "reason", left.Reason)
+			} else {
 				left.mark()
 			}
 
@@ -188,8 +192,7 @@ func liveSupervisor(dir string) (bool, error) {
 		return false, errors.Join(err)
 	}
 
-	// A managed disk may be the only copy after an unexpected exit. A folder
-	// with no readable record may be a managed one.
+	// A managed disk may be the only copy. So may one with an unreadable record.
 	record, recordErr := readBoot(dir)
 
 	_, err = os.Lstat(filepath.Join(dir, "managed"))

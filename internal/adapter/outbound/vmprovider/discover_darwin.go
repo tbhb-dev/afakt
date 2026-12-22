@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -35,6 +37,12 @@ func (p Provider) Folder(workloadID string) string {
 
 // inspect reads one workload folder. It returns neither value for a released one.
 func inspect(dir string) (*boot, *Stranded) {
+	// A launch locks owner just after making its folder: let a new one do that.
+	info, statErr := os.Stat(dir)
+	if statErr == nil {
+		time.Sleep(min(time.Second, time.Until(info.ModTime().Add(time.Second))))
+	}
+
 	_, err := os.Lstat(filepath.Join(dir, "owner"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, &Stranded{Dir: dir, Reason: errNoOwner, Dead: true}
@@ -46,12 +54,10 @@ func inspect(dir string) (*boot, *Stranded) {
 	switch {
 	case errors.Is(err, workload.ErrStopped):
 		return nil, &Stranded{Dir: dir, Reason: errors.Join(errCrashed, recordErr), Dead: true}
-	case err != nil: // The lock can't be tested, so a supervisor may hold it.
-		return nil, &Stranded{Dir: dir, Reason: err, Dead: false}
+	case err != nil || live && recordErr != nil: // Never lost: a supervisor may hold the lock.
+		return nil, &Stranded{Dir: dir, Reason: errors.Join(err, recordErr), Dead: false}
 	case !live:
 		return nil, nil
-	case recordErr != nil: // A live supervisor is never lost.
-		return nil, &Stranded{Dir: dir, Reason: recordErr, Dead: false}
 	}
 
 	return &record, nil
@@ -77,8 +83,10 @@ func readBoot(dir string) (boot, error) {
 // mark adds one file that keeps a dead folder from being booted again.
 func (s *Stranded) mark() {
 	if s.Dead {
-		path := filepath.Join(s.Dir, lostRecord)
-		s.Reason = errors.Join(s.Reason, os.WriteFile(path, nil, privateFile))
+		err := os.WriteFile(filepath.Join(s.Dir, lostRecord), nil, privateFile)
+		if err != nil {
+			slog.Error("lost file not written", "folder", s.Dir, "reason", err)
+		}
 	}
 }
 

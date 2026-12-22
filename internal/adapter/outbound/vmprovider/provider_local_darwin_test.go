@@ -89,7 +89,7 @@ func TestRunningUnmanaged(t *testing.T) {
 		t.Fatalf("running workloads: %v, %v", all, err)
 	}
 
-	local, _, err := provider.RunningUnmanaged()
+	local, err := provider.RunningUnmanaged()
 	if err != nil || len(local) != 1 || local[0].Labels["afakt.workload"] != "local" {
 		t.Fatalf("unmanaged workloads: %v, %v", local, err)
 	}

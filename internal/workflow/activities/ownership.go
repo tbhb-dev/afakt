@@ -15,12 +15,11 @@ import (
 
 var errLost = fmt.Errorf("lost, with its disks kept: %w", model.ErrStopped)
 
-// MarkLost records in the journal and the store that the matched workloads are
-// gone. Mark the rows of independent workloads (#510) here once they're written.
+// MarkLost journals and saves the loss. Mark #510's rows here once written.
 func MarkLost(ctx context.Context, workloads *Workloads, lost func(id string) bool) error {
 	err := workloads.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
 		for _, record := range snapshot.Workloads {
-			if record.Lost || record.Released || !lost(record.ID) {
+			if !lost(record.ID) || record.Lost || record.Released {
 				continue
 			}
 
@@ -28,14 +27,13 @@ func MarkLost(ctx context.Context, workloads *Workloads, lost func(id string) bo
 
 			lease.ID, lease.Generation, lease.State = record.ID, record.Generation, model.Terminated
 
-			err := workloads.Leases.RecordLease(ctx, lease, model.Crash)
-			if err != nil {
-				return errors.Join(err)
-			}
-
 			record.Lost = true
 
-			_, err = snapshot.Store.SaveWorkload(ctx, record)
+			err := workloads.Leases.RecordLease(ctx, lease, model.Crash)
+			if err == nil {
+				_, err = snapshot.Store.SaveWorkload(ctx, record)
+			}
+
 			if err != nil {
 				return errors.Join(err)
 			}

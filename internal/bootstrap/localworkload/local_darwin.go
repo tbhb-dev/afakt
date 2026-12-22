@@ -133,7 +133,7 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 		return nil, err
 	}
 
-	specs, _, err := local.RunningUnmanaged()
+	specs, err := local.RunningUnmanaged()
 	if err != nil {
 		return nil, errors.Join(err)
 	}

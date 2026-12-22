@@ -55,41 +55,38 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 
 // adopt serves the live workloads and reports the others: none stops the worker.
 func adopt(
-	ctx context.Context,
-	workloads *activities.Workloads,
-	folder func(workloadID string) string,
-	specs []workload.WorkloadSpec,
-	stranded []vmprovider.Stranded,
+	ctx context.Context, workloads *activities.Workloads, folder func(workloadID string) string,
+	specs []workload.WorkloadSpec, stranded []vmprovider.Stranded,
 ) error {
 	for _, left := range stranded {
+		var workloadID string
+
+		if left.Dead {
+			err := activities.MarkLost(ctx, workloads, func(id string) bool {
+				if folder(id) == left.Dir {
+					workloadID = id
+				}
+
+				return id == workloadID
+			})
+			if err != nil {
+				return fmt.Errorf("mark workload %q lost: %w", workloadID, err)
+			}
+		}
+
 		slog.WarnContext(ctx, "workload not adopted: its disks are kept",
-			"folder", left.Dir, "reason", left.Reason)
-
-		if !left.Dead {
-			continue
-		}
-
-		lost := func(id string) bool { return folder(id) == left.Dir }
-
-		err := activities.MarkLost(ctx, workloads, lost)
-		if err != nil {
-			return fmt.Errorf("mark workload lost: %w", err)
-		}
+			"workload", workloadID, "folder", left.Dir, "reason", left.Reason)
 	}
 
 	for _, spec := range specs {
 		err := activities.OpenWorkload(ctx, workloads, spec, "")
-		if ctx.Err() != nil {
-			return errors.Join(ctx.Err(), err)
-		}
-
 		if err != nil {
 			slog.WarnContext(ctx, "workload not adopted",
 				"workload", spec.Labels["afakt.workload"], "reason", err)
 		}
 	}
 
-	return nil
+	return errors.Join(ctx.Err())
 }
 
 type leaseJournal struct {
