@@ -67,14 +67,17 @@ AFAKT_VZ_TEST=$dir "$dir/worker_test" -test.v -test.timeout=12m \
   -test.run="^($pattern)\$" >"$dir/test.log" 2>&1 &
 status=0
 wait "$!" || status=$?
+# Show the log ahead of the verdicts below, and keep cleanup from repeating it.
+cat "$dir/test.log"
+mv "$dir/test.log" "$dir/done.log"
 
 # `go test` exits 0 after a skip, or when a name matches no test.
-if grep -q -e '--- SKIP:' "$dir/test.log"; then
+if grep -q -e '--- SKIP:' "$dir/done.log"; then
   echo 'a supervisor test was skipped' >&2
   status=1
 fi
 for name in "${names[@]}"; do
-  if ! grep -q -e "^--- PASS: $name " "$dir/test.log"; then
+  if ! grep -q -e "^--- PASS: $name " "$dir/done.log"; then
     echo "$name did not pass" >&2
     status=1
   fi

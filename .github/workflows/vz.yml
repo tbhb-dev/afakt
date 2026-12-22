@@ -118,6 +118,6 @@ jobs:
             echo '| Boot | Socket (s) | Health |'
             echo '| --- | --- | --- |'
             awk '$1 == "Socket" && $2 != "" {s[++i] = $2} $1 == "Health" && $2 != "" {h[++j] = $2}
-              END {for (n = 1; n <= i; n++) printf "| %s | %s | %s |\n", n == 1 ? "user" : "root", s[n], h[n]}' \
+              END {for (n = 1; n <= i; n++) printf "| %s | %s | %s |\n", (n == 1 ? "user" : "root"), s[n], h[n]}' \
               "$RUNNER_TEMP/boot.log"
           } >> "$GITHUB_STEP_SUMMARY"
