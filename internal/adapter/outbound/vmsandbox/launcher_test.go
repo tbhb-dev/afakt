@@ -68,7 +68,7 @@ func probeConfinement(root string) error {
 
 	var failures []error
 
-	for _, probe := range append(fileProbes(root), systemProbes()...) {
+	for _, probe := range slices.Concat(fileProbes(root), systemProbes(), namespaceProbes()) {
 		got := probe.try()
 		if !errors.Is(got, probe.want) {
 			failure := fmt.Errorf("%w: %s: got %w, want %w", errProbe, probe.name, got, probe.want)
@@ -160,6 +160,39 @@ func systemProbes() []confinementProbe {
 			return errno
 		}},
 	}
+}
+
+// namespaceProbes try each way to a new namespace without ever making one. The
+// kernel alone allows unshare of nothing, answers clone3 without arguments with
+// EINVAL, and refuses a thread without shared signal handlers with EINVAL,
+// whatever other flags come with it.
+func namespaceProbes() []confinementProbe {
+	clone := func(flags uintptr) func() error {
+		return func() error {
+			_, _, errno := unix.RawSyscall6(unix.SYS_CLONE, flags|unix.CLONE_THREAD, 0, 0, 0, 0, 0)
+
+			return errno
+		}
+	}
+	probes := []confinementProbe{
+		{"unshare", unix.EPERM, func() error { return unix.Unshare(0) }},
+		{"clone3", unix.ENOSYS, func() error {
+			_, _, errno := unix.Syscall(unix.SYS_CLONE3, 0, 0, 0)
+
+			return errno
+		}},
+		{"clone without a namespace", unix.EINVAL, clone(0)},
+	}
+
+	for name, flag := range map[string]uintptr{
+		"mount": unix.CLONE_NEWNS, "cgroup": unix.CLONE_NEWCGROUP, "UTS": unix.CLONE_NEWUTS,
+		"IPC": unix.CLONE_NEWIPC, "user": unix.CLONE_NEWUSER, "PID": unix.CLONE_NEWPID,
+		"network": unix.CLONE_NEWNET,
+	} {
+		probes = append(probes, confinementProbe{"new " + name + " namespace", unix.EPERM, clone(flag)})
+	}
+
+	return probes
 }
 
 func TestConfinement(t *testing.T) {
@@ -315,11 +348,36 @@ func TestMinimumLandlockABI(t *testing.T) {
 	}
 }
 
-func TestLauncherMissingBubblewrap(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
+func TestUntrustedBubblewrap(t *testing.T) {
+	t.Parallel()
 
-	err := checkHypervisorLauncher(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "bubblewrap") {
-		t.Fatalf("expected bubblewrap prerequisite error, got %v", err)
+	dir := t.TempDir()
+
+	err := checkBubblewrap(filepath.Join(dir, "bwrap"))
+	if err == nil || !errors.Is(err, unix.ENOENT) ||
+		!strings.Contains(err.Error(), "apt-get install") {
+		t.Errorf("missing bubblewrap: error = %v", err)
+	}
+
+	err = checkBubblewrap(dir)
+	if err == nil || !errors.Is(err, errUntrusted) ||
+		!strings.Contains(err.Error(), "apt-get install") {
+		t.Errorf("a directory for bubblewrap: error = %v", err)
+	}
+
+	for name, file := range map[string]struct {
+		mode, owner uint32
+		want        error
+	}{
+		"as installed":      {unix.S_IFREG | 0o755, 0, nil},
+		"setuid":            {unix.S_IFREG | unix.S_ISUID | 0o755, 0, nil},
+		"another owner":     {unix.S_IFREG | 0o755, 1000, errUntrusted},
+		"writable by group": {unix.S_IFREG | 0o775, 0, errUntrusted},
+		"writable by all":   {unix.S_IFREG | 0o757, 0, errUntrusted},
+	} {
+		got := checkRootProgram(file.mode, file.owner)
+		if !errors.Is(got, file.want) {
+			t.Errorf("%s: error = %v, want %v", name, got, file.want)
+		}
 	}
 }
