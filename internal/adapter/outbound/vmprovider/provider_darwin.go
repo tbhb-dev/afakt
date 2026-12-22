@@ -446,21 +446,17 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
+	cmd.ExtraFiles = []*os.File{lock}
 
 	if handle.owner.Generation == 0 {
-		// A local supervisor outlives the invoking CLI and its output pipes.
-		//nolint:gosec // The log belongs to the private workload directory.
-		log, err := os.OpenFile(
-			filepath.Join(dir, "supervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, privateFile,
-		)
+		output, err := handle.openSupervisorLog()
 		if err != nil {
-			return errors.Join(err)
+			return err
 		}
-		defer func() { _ = log.Close() }()
+		defer func() { _ = output.Close() }()
 
-		cmd.Stdout, cmd.Stderr = log, log
+		cmd.Stdout, cmd.Stderr = output, output
 	}
-	cmd.ExtraFiles = []*os.File{lock}
 
 	cmd.SysProcAttr = new(syscall.SysProcAttr)
 	cmd.SysProcAttr.Setsid = true
@@ -476,6 +472,15 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 	go handle.reap(cmd, dir, lock)
 
 	return nil
+}
+
+// A local supervisor outlives the invoking CLI and its output pipes.
+func (handle *guest) openSupervisorLog() (*os.File, error) {
+	path := filepath.Join(handle.dir, "supervisor.log")
+	//nolint:gosec // The log belongs to the private workload directory.
+	output, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, privateFile)
+
+	return output, errors.Join(err)
 }
 
 func (handle *guest) stopManaged(ctx context.Context, operation byte) error {

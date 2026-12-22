@@ -93,7 +93,6 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	for _, spec := range specs {
 		if matches(spec, workloadID) {
 			guest, err := local.Launch(ctx, spec)
-
 			if err != nil {
 				return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 			}
