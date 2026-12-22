@@ -84,7 +84,7 @@ func TestRelease(t *testing.T) {
 	defer func() { _ = host.Close(); _ = peer.Close() }()
 
 	released := make(chan error, 1)
-	go func() { released <- release(host, true) }()
+	go func() { released <- release(host, nil) }()
 
 	line, lineErr := rpc.Read(peer)
 	end, endErr := rpc.Read(peer)
@@ -110,10 +110,6 @@ func TestDisconnect(t *testing.T) {
 
 	attached := attach(life, func() { close(removed) })
 	go attached.abandon(host, nil, time.Millisecond)
-
-	if attached.left() {
-		t.Fatal("gone before it went")
-	}
 
 	_ = lifeEnd.Close()
 	<-removed

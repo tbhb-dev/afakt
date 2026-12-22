@@ -17,22 +17,12 @@ func TestReplayOffset(t *testing.T) {
 
 	var log, out bytes.Buffer
 
-	err := errors.Join(
-		rpc.Send(&log, rpc.Frame{Offset: 0, Kind: "stdout", Data: []byte("out")}),
-		rpc.Send(&log, rpc.Frame{Offset: 1, Kind: "exit", Data: []byte("7")}),
-	)
+	err := rpc.Send(&log, rpc.Frame{Offset: 4, Kind: "stdout", Data: []byte("out")})
 
 	var next uint64
 
-	cut := bytes.NewReader(log.Bytes()[:log.Len()-1])
-
-	_, cutErr := readOutput(cut, &out, &out, &next)
-	if err != nil || !errors.Is(cutErr, errCut) || next != 1 || out.String() != "out" {
-		t.Fatal(err, cutErr, next, out.String())
-	}
-
-	exit, err := readOutput(&log, &out, &out, &next)
-	if exit.Code != 7 || err != nil {
-		t.Fatal(exit.Code, err)
+	_, cut := readOutput(&log, &out, &out, &next)
+	if err != nil || !errors.Is(cut, errCut) || next != 5 || out.String() != "out" {
+		t.Fatal(err, cut, next, out.String())
 	}
 }

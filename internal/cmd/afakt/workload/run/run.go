@@ -25,8 +25,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "run -- COMMAND [ARG...]", "Run a command in a new workload"
 	cmd.Long = "Create a local workload with the command as its main process, and wait for it. " +
-		"The exit status is the command's own, or 125 when afakt fails. " +
-		"A first interrupt goes to the command, and a second one stops waiting for it."
+		"The exit status is the command's own, or 125 when afakt fails."
 	cmd.Example = "  afakt workload run --local --rm -- make test"
 	factory.RequireLocal(cmd)
 
@@ -35,11 +34,12 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	// A usage error is afakt's own failure too, or it would read as the command's.
 	requireLocal := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
+		err := requireLocal(command, args)
 		if len(args) == 0 || command.ArgsLenAtDash() != 0 {
-			return tool(cmdutil.FlagErrorFunc(command, errCommand))
+			err = cmdutil.FlagErrorFunc(command, errCommand)
 		}
 
-		return tool(requireLocal(command, args))
+		return tool(err)
 	}
 	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
 		return tool(cmdutil.FlagErrorFunc(command, err))

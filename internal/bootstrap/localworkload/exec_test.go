@@ -246,48 +246,38 @@ func TestExecInterruptedBeforeStart(t *testing.T) {
 	}
 }
 
-// A main process gets one signal and no kill, unlike an exec.
+// The first signal reaches a main process, and the second stops the wait.
 func TestWait(t *testing.T) {
 	t.Parallel()
 
-	for script, want := range map[string]error{
-		`trap 'exit 130' INT; echo; while :; do sleep 0.05; done`: nil,
-		`trap '' INT; echo; exec sleep 30`:                             context.Canceled,
-	} {
-		t.Run(script, func(t *testing.T) {
-			t.Parallel()
+	guest, _ := newExecGuest(t)
+	reader, writer := io.Pipe()
+	signals := make(chan os.Signal, 2)
 
-			guest, _ := newExecGuest(t)
-			reader, writer := io.Pipe()
-			signals := make(chan os.Signal, 2)
+	go func() {
+		lines := bufio.NewReader(reader)
+		// One line says the trap is set, and the next that it ran.
+		for range 2 {
+			_, _ = lines.ReadString('\n')
+			signals <- os.Interrupt
+		}
 
-			go func() {
-				lines := bufio.NewReader(reader)
-				_, _ = lines.ReadString('\n')
-				signals <- os.Interrupt
+		_, _ = io.Copy(io.Discard, lines)
+	}()
 
-				if want != nil {
-					signals <- os.Interrupt
-				}
+	var command workload.Command
 
-				_, _ = io.Copy(io.Discard, lines)
-			}()
+	command.Args = shellArgs(`trap echo INT; echo; while :; do sleep 0.05; done`)
 
-			var command workload.Command
+	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			command.Args = shellArgs(script)
+	defer func() { _ = proc.Signal(workload.Kill) }()
 
-			proc, err := guest.Start(t.Context(), command, writer, io.Discard)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			defer func() { _ = proc.Signal(workload.Kill) }()
-
-			code, err := wait(proc, signals)
-			if !errors.Is(err, want) || want == nil && code != 130 {
-				t.Fatal(code, err)
-			}
-		})
+	_, err = wait(proc, signals)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

@@ -58,15 +58,6 @@ func attach(life io.Reader, remove func()) attachment {
 	return attachment{gone: gone, remove: remove}
 }
 
-func (a attachment) left() bool {
-	select {
-	case <-a.gone:
-		return true
-	default:
-		return false
-	}
-}
-
 // abandon waits for the command to go. A main process that still runs then gets
 // TERM, and KILL after grace. ended closes when the process has ended.
 func (a attachment) abandon(session rpc.Session, ended <-chan struct{}, grace time.Duration) {
@@ -91,10 +82,12 @@ func (a attachment) abandon(session rpc.Session, ended <-chan struct{}, grace ti
 	}
 }
 
-// release opens the gate if start is set, and ends the command's input. A gate
-// that only sees the end never starts its command.
-func release(job net.Conn, start bool) error {
-	if start {
+// release ends the command's input, and opens the gate unless the command that
+// waits is gone. A gate that only sees the end never starts its command.
+func release(job net.Conn, gone <-chan struct{}) error {
+	select {
+	case <-gone:
+	default:
 		err := rpc.Send(job, rpc.Frame{Offset: 0, Kind: "stdin", Data: []byte("\n")})
 		if err != nil {
 			return errors.Join(err)

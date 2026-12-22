@@ -137,7 +137,7 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 
 	// The command must find the workspace already its own.
 	if len(b.Spec.Command) > 0 {
-		err = release(job, !attached.left())
+		err = release(job, attached.gone)
 		if err != nil {
 			return err
 		}
