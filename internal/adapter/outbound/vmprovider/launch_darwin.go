@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package vmprovider
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// provision readies dir for a new supervisor. The caller holds the owner lock.
+func provision(ctx context.Context, dir string, plan boot) error {
+	// A caller that died while fetching leaves its partial folder behind.
+	partial, err := filepath.Glob(filepath.Join(dir, bootDir+"-*"))
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	for _, path := range partial {
+		err = os.RemoveAll(path)
+		if err != nil {
+			return errors.Join(err)
+		}
+	}
+
+	err = prepareAssets(ctx, dir, plan, imagesScript)
+	if err != nil {
+		return err
+	}
+
+	// Report an incomplete folder here: a local supervisor's log doesn't last.
+	_, err = plan.finished(dir)
+
+	return err
+}
+
+// supervisorEnv is the whole environment of a supervisor. It fetches nothing and
+// runs no program, so the caller's other variables, such as a registry token,
+// stay with the caller. The list is never nil: a nil one would inherit them all.
+func supervisorEnv() []string {
+	return []string{"HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR")}
+}
