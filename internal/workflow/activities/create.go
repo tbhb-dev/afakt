@@ -27,8 +27,12 @@ type ResourceWorkloads struct {
 
 // CreateWorkload provisions or adopts a supervisor on this worker.
 func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.Resource) error {
-	ctx, cancel := heartbeating(ctx)
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+
+	if activity.IsActivity(ctx) {
+		go createHeartbeat(ctx)
+	}
 
 	record, err := a.ensure(context.WithoutCancel(ctx), request)
 	if err != nil {
@@ -60,9 +64,6 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 // when no guest can be running: none was ever launched, or the provider confirmed
 // its destruction. Until then the row stays Releasing and the workflow retries.
 func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload.Resource) error {
-	ctx, cancel := heartbeating(ctx)
-	defer cancel()
-
 	record, err := a.ensure(ctx, request)
 	if err != nil {
 		return err
@@ -90,12 +91,7 @@ func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload
 		}
 	}
 
-	err = a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Lost, item.Generation)
-	if err != nil {
-		return fmt.Errorf("record loss: %w", err)
-	}
-
-	return nil
+	return errors.Join(a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Lost, item.Generation))
 }
 
 // claim advances the lease generation, so an earlier attempt can't write the row.
@@ -106,12 +102,7 @@ func (a ResourceWorkloads) claim(
 	item.State, item.Generation = next, item.Generation+1
 	item.Spec.Owner = item.Owner()
 
-	err := a.Store.UpdateWorkloadState(ctx, previous, from, next, item.Generation)
-	if err != nil {
-		return item, fmt.Errorf("claim workload: %w", err)
-	}
-
-	return item, nil
+	return item, errors.Join(a.Store.UpdateWorkloadState(ctx, previous, from, next, item.Generation))
 }
 
 func (a ResourceWorkloads) ensure(
@@ -156,16 +147,11 @@ func (a ResourceWorkloads) boot(ctx context.Context, item workload.Workload) err
 		return final(err)
 	}
 
-	if err != nil {
-		return fmt.Errorf("health: %w", err)
+	if err == nil {
+		err = a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Idle, item.Generation)
 	}
 
-	err = a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Idle, item.Generation)
-	if err != nil {
-		return fmt.Errorf("record boot: %w", err)
-	}
-
-	return nil
+	return errors.Join(err)
 }
 
 // final marks a failure that another attempt can't fix.
@@ -174,23 +160,15 @@ func final(cause error) error {
 	return temporal.NewNonRetryableApplicationError("workload boot failed", "boot-failed", cause)
 }
 
-// heartbeating reports progress, so that a cancel reaches a running activity.
-func heartbeating(ctx context.Context) (context.Context, context.CancelFunc) {
+func createHeartbeat(ctx context.Context) {
 	const interval = 5 * time.Second
 
-	ctx, cancel := context.WithCancel(ctx)
-	if activity.IsActivity(ctx) {
-		go func() {
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(interval):
-					activity.RecordHeartbeat(ctx)
-				}
-			}
-		}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+			activity.RecordHeartbeat(ctx)
+		}
 	}
-
-	return ctx, cancel
 }

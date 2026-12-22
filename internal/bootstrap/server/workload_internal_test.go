@@ -134,9 +134,7 @@ func TestWorkloadCreate(t *testing.T) {
 		requireOK(t, err)
 
 		gone := errors.Is(provider.guest.Health(ctx), workload.ErrStopped)
-		lost := test.want == workload.Lost
-
-		if got.Workload.State != test.want || gone != lost || (result != nil) != lost ||
+		if lost := test.want == workload.Lost; got.Workload.State != test.want || gone != lost || (result != nil) != lost ||
 			provider.launches != test.launches {
 			t.Fatal(name, got, gone, result, provider.launches)
 		}

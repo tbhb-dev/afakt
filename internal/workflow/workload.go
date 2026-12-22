@@ -20,13 +20,13 @@ func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
 	const attempts, heartbeat, attempt, total = 3, 30 * time.Second, 3 * time.Minute, 10 * time.Minute
 
 	ctx = workflow.WithStartToCloseTimeout(ctx, attempt)
-	ctx = workflow.WithHeartbeatTimeout(ctx, heartbeat)
 	ctx = workflow.WithWaitForCancellation(ctx, true)
 
 	var policy temporal.RetryPolicy
 
 	policy.MaximumAttempts = attempts
 	boot := workflow.WithScheduleToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), total)
+	boot = workflow.WithHeartbeatTimeout(boot, heartbeat)
 
 	err := workflow.ExecuteActivity(boot, "CreateWorkload", resource).Get(boot, nil)
 	if err == nil {

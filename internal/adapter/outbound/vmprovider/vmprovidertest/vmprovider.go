@@ -125,12 +125,11 @@ func (d *VMProvider) Discard(ctx context.Context, spec workload.WorkloadSpec) er
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	old := d.guests[spec.Labels["afakt.workload"]]
-	if old == nil {
-		return nil
+	if old := d.guests[spec.Labels["afakt.workload"]]; old != nil {
+		return old.Kill(ctx)
 	}
 
-	return old.Kill(ctx)
+	return nil
 }
 
 func (g *guest) Health(ctx context.Context) error {
