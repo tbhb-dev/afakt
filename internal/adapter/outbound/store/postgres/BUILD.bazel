@@ -16,6 +16,7 @@ go_library(
     name = "postgres",
     srcs = [
         "doc.go",
+        "migrate.go",
         "migration.go",
         "store.go",
     ],
@@ -33,17 +34,21 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
-        "//vendor/github.com/golang-migrate/migrate/v4/database/pgx/v5:pgx",
+        "//vendor/github.com/jackc/pgx/v5:pgx",
         "//vendor/github.com/jackc/pgx/v5/stdlib",
     ],
 )
 
 go_test(
     name = "postgres_test",
-    srcs = ["store_test.go"],
+    srcs = [
+        "await_test.go",
+        "store_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":postgres",
+        "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
     ],
 )

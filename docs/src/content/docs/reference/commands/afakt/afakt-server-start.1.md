@@ -39,6 +39,8 @@ Starts the server and runs it in the foreground until you interrupt it or it get
 
 You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_VM_ASSETS`.
 
+With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It waits up to one minute for the database, or for another server that's updating it, and then exits. It also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
+
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
 `GET /readyz` returns status 200 when the server is ready.
