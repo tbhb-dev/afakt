@@ -1,7 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Executed in a fresh private directory by the workload supervisor.
+# Executed in a fresh private directory by the supervisor's caller: the worker
+# or the command line.
 set -euo pipefail
 assets=$1
 arch=$2

@@ -116,7 +116,7 @@ func Serve() error {
 		}
 	})
 
-	err = plan.stageImages(context.Background(), imagesScript)
+	err = plan.stageImages()
 	if err != nil {
 		return err
 	}
@@ -241,23 +241,6 @@ func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {
 	return disks, diskArgs.String(), nil
 }
 
-func (plan boot) template(serial string) (string, error) {
-	name := serial
-	if serial == workDisk {
-		name = "workspace.ext4"
-
-		w := plan.Spec.Workspace
-		if w != nil {
-			name = filepath.Join("workspaces", w.ArtifactDigest+".ext4")
-			if filepath.Base(w.ArtifactDigest) != w.ArtifactDigest {
-				return "", os.ErrInvalid
-			}
-		}
-	}
-
-	return name, nil
-}
-
 func control(conn net.Conn, opcode byte, session rpc.Session, stop chan<- bool, fence *authority) {
 	switch opcode {
 	case 'F':
@@ -310,9 +293,15 @@ func (plan boot) configuration(
 }
 
 func (plan boot) clone(serial string) (string, error) {
-	name, err := plan.template(serial)
-	if err != nil {
-		return "", err
+	name := serial
+
+	if serial == workDisk {
+		var err error
+
+		name, err = plan.workTemplate()
+		if err != nil {
+			return "", err
+		}
 	}
 
 	path := filepath.Join(plan.Assets, name)

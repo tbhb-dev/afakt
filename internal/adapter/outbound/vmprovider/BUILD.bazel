@@ -69,6 +69,7 @@ go_test(
     name = "vmprovider_test",
     srcs = [
         "control_darwin_test.go",
+        "images_darwin_test.go",
         "images_test.go",
         "launcher_linux_test.go",
         "provider_darwin_test.go",

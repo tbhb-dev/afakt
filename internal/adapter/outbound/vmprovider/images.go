@@ -27,6 +27,7 @@ const (
 	privateFile = 0o600
 	privateDir  = 0o700
 	bootDir     = "boot"
+	imageFile   = "image"
 	fetchLimit  = 45 * time.Second
 )
 
@@ -40,28 +41,15 @@ type boot struct {
 //go:embed images.sh
 var imagesScript string
 
-func (plan *boot) stageImages(ctx context.Context, script string) error {
+// stageImages runs in the supervisor, in the workload directory. The caller has
+// already fetched the images, so it starts no program.
+func (plan *boot) stageImages() error {
 	err := os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	// Unmanaged digest fixtures supply their own complete offline assets.
-	if !plan.Managed && strings.Contains(plan.Spec.ImageRef, "@sha256:") {
-		return nil
-	}
-
-	dir, err := filepath.Abs(bootDir)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	err = os.Mkdir(dir, privateDir)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	err = plan.fetchImages(ctx, dir, script)
+	*plan, err = plan.finished(".")
 	if err != nil || !plan.Managed {
 		return err
 	}
@@ -70,7 +58,94 @@ func (plan *boot) stageImages(ctx context.Context, script string) error {
 	return errors.Join(os.WriteFile("managed", nil, privateFile))
 }
 
-func (plan *boot) fetchImages(parent context.Context, dir, script string) error {
+// Unmanaged digest fixtures supply their own complete offline assets.
+func (plan boot) offline() bool {
+	return !plan.Managed && strings.Contains(plan.Spec.ImageRef, "@sha256:")
+}
+
+// prepareAssets fetches and verifies the images for the workload directory dir.
+// The caller of the supervisor runs it: the worker or the command line. The
+// folder is built beside its final place and renamed, so it is never half
+// written.
+func prepareAssets(ctx context.Context, dir string, plan boot, script string) error {
+	if plan.offline() {
+		return nil
+	}
+
+	partial, err := os.MkdirTemp(dir, bootDir+"-*")
+	if err != nil {
+		return errors.Join(err)
+	}
+	// After the rename there is nothing left here to remove.
+	defer func() { _ = os.RemoveAll(partial) }()
+
+	ref, err := plan.fetchImages(ctx, partial, script)
+	if err != nil {
+		return err
+	}
+
+	err = os.WriteFile(filepath.Join(partial, imageFile), []byte(ref), privateFile)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = os.Rename(partial, filepath.Join(dir, bootDir))
+	// Another caller renamed its complete folder into place first.
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+
+	return errors.Join(err)
+}
+
+// finished returns the plan that boots from the workload directory dir. It
+// refuses an assets folder that lacks a file.
+func (plan boot) finished(dir string) (boot, error) {
+	if !plan.offline() {
+		assets, err := filepath.Abs(filepath.Join(dir, bootDir))
+		if err != nil {
+			return plan, errors.Join(err)
+		}
+
+		//nolint:gosec // Written by the caller in the private workload directory.
+		ref, err := os.ReadFile(filepath.Join(assets, imageFile))
+		if err != nil {
+			return plan, fmt.Errorf("assets folder %s is not finished: %w", assets, err)
+		}
+
+		plan.Assets, plan.Spec.ImageRef = assets, string(ref)
+	}
+
+	work, err := plan.workTemplate()
+	if err != nil {
+		return plan, err
+	}
+
+	for _, name := range []string{"kernel", "initrd", "base", "scratch", work, "oci/blobs"} {
+		_, err = os.Stat(filepath.Join(plan.Assets, name))
+		if err != nil {
+			return plan, fmt.Errorf("assets folder %s is missing %s: %w", plan.Assets, name, err)
+		}
+	}
+
+	return plan, nil
+}
+
+// workTemplate names the disk that the workspace disk is cloned from.
+func (plan boot) workTemplate() (string, error) {
+	w := plan.Spec.Workspace
+	if w == nil {
+		return "workspace.ext4", nil
+	}
+
+	if filepath.Base(w.ArtifactDigest) != w.ArtifactDigest {
+		return "", os.ErrInvalid
+	}
+
+	return filepath.Join("workspaces", w.ArtifactDigest+".ext4"), nil
+}
+
+func (plan boot) fetchImages(parent context.Context, dir, script string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, fetchLimit)
 	defer cancel()
 
@@ -88,11 +163,8 @@ func (plan *boot) fetchImages(parent context.Context, dir, script string) error 
 
 	ref, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("fetch workload images: %w", err)
+		return "", fmt.Errorf("fetch workload images: %w", err)
 	}
 
-	plan.Assets = dir
-	plan.Spec.ImageRef = strings.TrimSpace(string(ref))
-
-	return nil
+	return strings.TrimSpace(string(ref)), nil
 }
