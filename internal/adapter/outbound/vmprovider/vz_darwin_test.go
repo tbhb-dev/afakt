@@ -10,6 +10,8 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func TestAcceptGuest(t *testing.T) {
@@ -72,5 +74,62 @@ func TestAcceptGuestTimeout(t *testing.T) {
 	conn, err := acceptGuest(listener, time.Millisecond)
 	if conn != nil || !errors.Is(err, net.ErrClosed) {
 		t.Fatalf("boot timeout: %v, %v", conn, err)
+	}
+}
+
+// The launching owner can stop a boot it hasn't adopted. A shutdown that's
+// waiting on the guest doesn't block a kill.
+func TestAuthorityDuringBoot(t *testing.T) {
+	t.Parallel()
+
+	owner := workload.Owner{WorkloadID: "workload", Generation: 1}
+	fence := &authority{owner: owner}
+	local, remote := net.Pipe()
+
+	t.Cleanup(func() { _ = local.Close(); _ = remote.Close() })
+
+	go func() {
+		var reply [1]byte
+		for {
+			if _, err := remote.Read(reply[:]); err != nil {
+				return
+			}
+		}
+	}()
+
+	if !fence.apply(local, [1]byte{'S'}, owner) || !fence.apply(local, [1]byte{'K'}, owner) {
+		t.Fatal("the launching owner couldn't stop the boot")
+	}
+
+	adopting := &authority{owner: owner}
+	adopting.apply(local, [1]byte{'B'}, owner)
+
+	if !adopting.adopted {
+		t.Fatal("the launching owner couldn't adopt")
+	}
+}
+
+func TestHaltReportsTheSync(t *testing.T) {
+	t.Parallel()
+
+	for saved, want := range map[bool]byte{true: savedResult, false: 'u'} {
+		stopping := newHalt()
+		local, remote := net.Pipe()
+
+		go stopping.request(false, local)
+
+		<-stopping.stopped.Done()
+
+		go stopping.settle(saved)
+
+		var reply [1]byte
+
+		_, err := remote.Read(reply[:])
+		if err != nil || reply[0] != want || stopping.forced.Err() != nil {
+			t.Fatalf("saved %v: %q, %v", saved, reply, err)
+		}
+
+		_ = local.Close()
+		_ = remote.Close()
 	}
 }
