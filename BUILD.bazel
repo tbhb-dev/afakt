@@ -243,12 +243,19 @@ pytest_test(
     name = "workflow_bases_test",
     srcs = [
         ".github/actions/affected-targets/action.yml",
-        ".github/workflows/base-images.yml",
-        ".github/workflows/ci.yml",
-        ".github/workflows/previews-build.yml",
-        ".github/workflows/vz.yml",
+        ".github/release/prune.py",
+        ".github/release/prune_bases.py",
+        ".github/release/push-built.sh",
+        ".github/release/sign-image.sh",
+        ".github/release/version.sh",
         "test_workflow_bases.py",
-    ],
+    ] + glob(
+        [
+            ".github/workflows/*.yml",
+            ".github/workflows/*.yaml",
+        ],
+        allow_empty = True,
+    ),
     args = ["test_workflow_bases.py"],
     coverage = ["test_workflow_bases"],
 )
