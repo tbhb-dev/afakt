@@ -87,7 +87,7 @@ The `[server]` table sets where the server listens.
 : An IP address for the API, `127.0.0.1` by default.
 
 `socket`
-: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket.
+: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket. On Linux the path can take at most 107 bytes.
 
 `gateway_address`, `preview_address`
 : More addresses to listen on, such as `127.0.0.1:9091`. Requests to them get status 404.

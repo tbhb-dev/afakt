@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/config"
 )
 
 func openStore(ctx context.Context, state string) (sqlite.Store, error) {
@@ -20,9 +21,7 @@ func openStore(ctx context.Context, state string) (sqlite.Store, error) {
 			return sqlite.Store{}, fmt.Errorf("AFAKT_VM_ASSETS: %w", os.ErrInvalid)
 		}
 
-		const dirMode = 0o700
-
-		err := os.MkdirAll(state, dirMode)
+		err := config.PrepareDirectory(state)
 		if err != nil {
 			return sqlite.Store{}, fmt.Errorf("create workload state: %w", err)
 		}
