@@ -122,11 +122,12 @@ while IFS= read -r -d '' path; do
     fi
   done
   ((exempt)) && continue
-  # A repository exempts its own paths with -pr-size in .gitattributes.
-  attributes=$("$git" check-attr linguist-generated linguist-vendored pr-size -- "$path")
-  if awk -F': ' '
-    $(NF-1) == "pr-size" ? $NF == "unset" : $NF == "set" || $NF == "true" {found=1}
-    END {exit !found}' <<<"$attributes"; then continue; fi
+  attributes=$("$git" check-attr linguist-generated linguist-vendored -- "$path")
+  if awk -F': ' '$NF == "set" || $NF == "true" {found=1} END {exit !found}' <<<"$attributes"; then continue; fi
+  # A repository exempts its own paths with -pr-size in .gitattributes. The
+  # base's file decides, so a pull request can't exempt itself.
+  attributes=$("$git" check-attr --source="$policy_base" pr-size -- "$path")
+  if [[ $attributes == *': pr-size: unset' ]]; then continue; fi
   specs=("$path")
   [[ -z $old ]] || specs=("$old" "$path")
   stat=$("$git" --literal-pathspecs diff -M --no-ext-diff --no-textconv --numstat "$base...$head" -- "${specs[@]}")

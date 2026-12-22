@@ -189,6 +189,11 @@ base=$("$git" rev-parse HEAD)
 lines 401 'x = 1' >local/counted.py
 commit
 check 1 401 401
+new_repo self_exempt
+printf '*.py -pr-size\n' >.gitattributes
+lines 401 'x = 1' >source.py
+commit
+check 1 401 402
 for path in BUILD BUILD.bazel MODULE.bazel tool.bzl; do
   new_repo "$path"
   lines 401 'x = 1' >"$path"
