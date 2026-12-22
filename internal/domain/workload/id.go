@@ -58,7 +58,8 @@ func parseID(prefix, value string) (string, error) {
 		return "", ErrID
 	}
 
-	if _, err := base32.NewEncoding(alphabet).DecodeString(padding + suffix); err != nil {
+	_, err := base32.NewEncoding(alphabet).DecodeString(padding + suffix)
+	if err != nil {
 		return "", ErrID
 	}
 

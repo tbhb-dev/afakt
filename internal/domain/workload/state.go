@@ -10,10 +10,10 @@ import (
 
 // Workload states. Provisioning is shared with the lease lifecycle.
 const (
-	Created   State = "created"
+	Created   State = "created" // The workload holds a lease and awaits startup.
 	Idle      State = "idle"
 	Busy      State = "busy"
-	Exited    State = "exited"
+	Exited    State = "exited" // Main containers have finished and the lease remains held.
 	Releasing State = "releasing"
 	Released  State = "released"
 	Lost      State = "lost"
@@ -21,7 +21,7 @@ const (
 
 // transitions lists every permitted change of workload state. Released and
 // Lost are terminal. Created and Exited retain their lease until release.
-var transitions = map[State][]State{ //nolint:gochecknoglobals // The lifecycle and its tests share this table.
+var transitions = map[State][]State{ //nolint:gochecknoglobals,exhaustive // Tests share the workload state table.
 	Created:      {Provisioning, Releasing, Lost},
 	Provisioning: {Idle, Releasing, Lost},
 	Idle:         {Busy, Exited, Releasing, Lost},
