@@ -37,6 +37,7 @@ go_test(
         "local_other_test.go",
     ],
     embed = [":localworkload"],
+    visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
             "//internal/domain/workload",
