@@ -65,6 +65,7 @@ func Workloads(t *testing.T, store, writer WorkloadStore, database *sql.DB, post
 	must(t, err)
 
 	checkStates(t, database, postgres)
+	checkDefaultProject(t, database, postgres)
 
 	var spec workload.WorkloadSpec
 
@@ -98,32 +99,15 @@ func checkFence(t *testing.T, store, writer WorkloadStore, resource workload.Res
 
 	ctx := t.Context()
 	owner := resource.Workload.Owner()
-	start := make(chan struct{})
-
-	const competitors = 2
-
-	results := make(chan error, competitors)
-
-	for _, competitor := range []WorkloadStore{store, writer} {
-		go func() {
-			<-start
-
-			results <- competitor.UpdateWorkloadState(
-				ctx, owner, workload.WorkloadProvisioning, workload.WorkloadProvisioning, owner.Generation+1,
-			)
-		}()
-	}
-
-	close(start)
-
-	first, second := <-results, <-results
-	if first == nil {
-		first, second = second, first
-	}
-
-	if second != nil || !errors.Is(first, workload.ErrStaleGeneration) {
-		t.Fatalf("competing writes: %v, %v", first, second)
-	}
+	competeWorkloadState(
+		t,
+		store,
+		writer,
+		owner,
+		workload.WorkloadProvisioning,
+		workload.WorkloadProvisioning,
+		owner.Generation+1,
+	)
 
 	resource.Workload.Generation++
 	resource.Revision++
@@ -192,13 +176,35 @@ func checkClaims(t *testing.T, store, writer WorkloadStore, resource workload.Re
 	checkResource(t, store, resource)
 
 	owner = resource.Workload.Owner()
+	competeWorkloadState(t, store, writer, owner, workload.Idle, workload.Busy, owner.Generation)
+
+	resource.Workload.State = workload.Busy
+	resource.Revision++
+
+	checkResource(t, store, resource)
+}
+
+func competeWorkloadState(
+	t *testing.T,
+	store, writer WorkloadStore,
+	owner workload.Owner,
+	from, next workload.State,
+	generation uint64,
+) {
+	t.Helper()
+
+	ctx := t.Context()
 	start := make(chan struct{})
-	results := make(chan error, 2)
+
+	const competitors = 2
+
+	results := make(chan error, competitors)
 
 	for _, competitor := range []WorkloadStore{store, writer} {
 		go func() {
 			<-start
-			results <- competitor.UpdateWorkloadState(ctx, owner, workload.Idle, workload.Busy, owner.Generation)
+
+			results <- competitor.UpdateWorkloadState(ctx, owner, from, next, generation)
 		}()
 	}
 
@@ -210,13 +216,8 @@ func checkClaims(t *testing.T, store, writer WorkloadStore, resource workload.Re
 	}
 
 	if second != nil || !errors.Is(first, workload.ErrStaleGeneration) {
-		t.Fatalf("competing claims: %v, %v", first, second)
+		t.Fatalf("competing writes: %v, %v", first, second)
 	}
-
-	resource.Workload.State = workload.Busy
-	resource.Revision++
-
-	checkResource(t, store, resource)
 }
 
 func checkResource(t *testing.T, store WorkloadStore, want workload.Resource) {
@@ -227,6 +228,29 @@ func checkResource(t *testing.T, store WorkloadStore, want workload.Resource) {
 
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("workload: got %+v, want %+v", got, want)
+	}
+}
+
+func checkDefaultProject(t *testing.T, database *sql.DB, postgres bool) {
+	t.Helper()
+
+	var identifier string
+
+	must(
+		t,
+		database.QueryRowContext(t.Context(), "SELECT id FROM projects WHERE name='default'").
+			Scan(&identifier),
+	)
+
+	if postgres {
+		var err error
+
+		identifier, err = typeid.FromUUID("project", identifier)
+		must(t, err)
+	}
+
+	if identifier != "project_01kc000000e008000000000001" {
+		t.Fatalf("unexpected default project ID: %s", identifier)
 	}
 }
 
