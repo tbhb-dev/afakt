@@ -17,6 +17,7 @@ components:
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
+  bundle_e2e: {in: test/e2e/bundle}
   cmdutil: {in: internal/cmdutil}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
