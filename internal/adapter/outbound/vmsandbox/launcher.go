@@ -68,7 +68,7 @@ func LaunchHypervisor(ctx context.Context, paths HypervisorPaths, args []string)
 
 	paths.launcher = self
 
-	err = CheckHypervisorLauncher(ctx)
+	err = checkHypervisorLauncher(ctx)
 	if err != nil {
 		return err
 	}
@@ -97,10 +97,10 @@ func LaunchHypervisor(ctx context.Context, paths HypervisorPaths, args []string)
 	return fmt.Errorf("bubblewrap: execute: %w", err)
 }
 
-// CheckHypervisorLauncher checks that bubblewrap can create a user namespace
+// checkHypervisorLauncher checks that bubblewrap can create a user namespace
 // and that the kernel's Landlock is new enough. A successful check does not
 // imply that the confinement layers are applied.
-func CheckHypervisorLauncher(ctx context.Context) error {
+func checkHypervisorLauncher(ctx context.Context) error {
 	bwrap, err := exec.LookPath("bwrap")
 	if err != nil {
 		return fmt.Errorf("bubblewrap: %w", err)

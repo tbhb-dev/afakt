@@ -318,7 +318,7 @@ func TestMinimumLandlockABI(t *testing.T) {
 func TestLauncherMissingBubblewrap(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
-	err := CheckHypervisorLauncher(t.Context())
+	err := checkHypervisorLauncher(t.Context())
 	if err == nil || !strings.Contains(err.Error(), "bubblewrap") {
 		t.Fatalf("expected bubblewrap prerequisite error, got %v", err)
 	}
