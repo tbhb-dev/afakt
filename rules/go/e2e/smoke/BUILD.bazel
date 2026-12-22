@@ -243,6 +243,23 @@ expect_failure_test(
     ]
 ]
 
+# go-arch-lint: a contract broken by a file that only `files` names, as for a
+# package that the platform running the test can't build.
+go_arch_lint_test(
+    name = "proof_arch_files",
+    srcs = CLEAN,
+    config = ".go-arch-lint.yml",
+    files = ["//internal/platform:planted_leaf.go"],
+    go_mod = "go.mod",
+    tags = PROOF_TAGS,
+)
+
+expect_failure_test(
+    name = "proof_arch_files_fails",
+    pattern = "Component platform shouldn't depend on example.com/smoke/internal/core",
+    test = ":proof_arch_files",
+)
+
 # go-arch-lint: a config that leaves deep scanning on is rejected.
 go_arch_lint_test(
     name = "proof_arch_deepscan",

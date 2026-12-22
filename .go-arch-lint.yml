@@ -17,6 +17,7 @@ components:
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
+  bundle_e2e: {in: test/e2e/bundle}
   cmdutil: {in: internal/cmdutil}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
@@ -43,6 +44,7 @@ components:
   workflow: {in: internal/workflow}
   activities: {in: internal/workflow/activities}
   config: {in: internal/config}
+  apigen: {in: internal/apigen/**}
   control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
@@ -57,9 +59,11 @@ components:
   out_nats: {in: internal/adapter/outbound/nats/**}
   out_oci: {in: internal/adapter/outbound/oci/**}
   out_egress: {in: internal/adapter/outbound/egress/**}
+  out_vmimage: {in: internal/adapter/outbound/vmimage/**}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
-  out_guestprobe: {in: internal/adapter/outbound/vmprovider/testdata/guestprobe}
+  out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
+  out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_testkit: {in: internal/support/testkit}
@@ -70,6 +74,7 @@ components:
   boot_server: {in: internal/bootstrap/server}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
+  boot_workload: {in: internal/bootstrap/workload}
   boot_worker_dial: {in: internal/bootstrap/worker/testdata/dial}
 
 
@@ -99,6 +104,7 @@ vendors:
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
   toml: {in: github.com/pelletier/go-toml/v2}
+  jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
@@ -116,6 +122,7 @@ deps:
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
+  apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
@@ -133,10 +140,12 @@ deps:
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
-  out_guestprobe: {mayDependOn: [out_vmprovider], canUse: [vsock, xsys]}
+  out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
+  out_vmimage: {mayDependOn: [out_vmimage], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, hcsshim, vsock, xsys]
+  out_vmsandbox: {canUse: [xsys]}
 
   s_errs: {mayDependOn: [s_errs]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
@@ -146,7 +155,7 @@ deps:
     mayDependOn: [s_errs, domain, guest, s_muxconn]
     canUse: [grpc, netlink, xsys, yamux, vsock, pty]
 
-  cmd_workload: {mayDependOn: [out_vmprovider]}
+  cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
   afakt_root:
@@ -178,6 +187,7 @@ deps:
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp, out_vmprovider,
                   out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress]
     canUse: [temporal_sdk]
+  boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload: {mayDependOn: [domain, out_vmprovider, boot_localworkload], canUse: [pty, xsys, term]}
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:

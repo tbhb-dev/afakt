@@ -13,6 +13,7 @@ AKIA
 akia
 allowusers
 apfs
+apigen
 APIVFS
 argjson
 argvs
@@ -793,6 +794,7 @@ virtqemud
 virtstoraged
 vitest
 vmprovider
+vmsandbox
 waitpid
 WCAG
 wfile

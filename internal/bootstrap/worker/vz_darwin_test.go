@@ -5,8 +5,10 @@ package worker_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -725,4 +728,180 @@ func TestSandboxedSupervisor(t *testing.T) {
 	t.Logf("guest under supervisor %d:\n%s", supervisor(t, provider).Pid, out.String())
 	check(t, guest.Shutdown(t.Context()))
 	checkEmptyState(t, provider)
+}
+
+// progress keeps what a workload has printed.
+type progress struct {
+	mu  sync.Mutex
+	out bytes.Buffer
+}
+
+func (p *progress) Write(data []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	n, err := p.out.Write(data)
+
+	return n, errors.Join(err)
+}
+
+// read returns the number of big files written and the last number saved.
+func (p *progress) read() (int, int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	var files, saved int
+
+	for line := range strings.Lines(p.out.String()) {
+		number, err := strconv.Atoi(strings.TrimSpace(line))
+
+		switch {
+		case !strings.HasSuffix(line, "\n"):
+		case err == nil:
+			saved = number
+		default:
+			files++
+		}
+	}
+
+	return files, saved
+}
+
+// TestShutdownWhileWriting shuts down a guest in the middle of writing a lot of
+// data. Each save must be confirmed, and a file the workload never synced must
+// be on the disk afterward. AFAKT_SAVE_RUNS sets the number of runs.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestShutdownWhileWriting(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	runs, err := strconv.Atoi(cmp.Or(os.Getenv("AFAKT_SAVE_RUNS"), "1"))
+	check(t, err)
+
+	for run := 1; run <= runs; run++ {
+		saveWhileWriting(t, provider, spec, fmt.Sprintf("run %d/%d", run, runs))
+	}
+}
+
+func saveWhileWriting(
+	t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec, name string,
+) {
+	t.Helper()
+
+	const script = `(n=0; while :; do n=$((n+1)); echo $n >>/workspace/saved; echo $n; sleep 0.1; done) &
+i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 && echo written; done`
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Fatalf("launch: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	var written progress
+
+	_, err = guest.Start(t.Context(), shell(script), &written, io.Discard)
+	check(t, err)
+
+	waitForWrites(t, &written)
+
+	log := keep(t, provider)
+
+	_, saved := written.read()
+	start := time.Now()
+	err = guest.Shutdown(t.Context())
+	took := time.Since(start).Round(time.Millisecond)
+
+	if err != nil {
+		output, readErr := io.ReadAll(log)
+		check(t, readErr)
+		t.Errorf("%s: %v after %v, supervisor log:\n%s", name, err, took, output)
+		check(t, guest.Kill(context.Background()))
+	}
+
+	found := lastSaved(t, provider, spec)
+	if found < saved {
+		t.Errorf("%s: the saved file ends at %d, not %d", name, found, saved)
+	} else if err == nil {
+		t.Logf("%s: save confirmed in %v, file read back to %d of %d", name, took, found, saved)
+	}
+
+	checkEmptyState(t, provider)
+}
+
+// keep links the workspace disk and opens the supervisor's log. Both outlast the
+// folder that a shutdown removes.
+func keep(t *testing.T, provider vmprovider.Provider) *os.File {
+	t.Helper()
+
+	disks, err := filepath.Glob(filepath.Join(provider.State, "*", "work"))
+	check(t, err)
+
+	if disks == nil || len(disks) != 1 {
+		t.Fatalf("workspace disks: %v", disks)
+
+		return nil
+	}
+
+	kept := filepath.Join(provider.Assets, "workspaces", "kept.ext4")
+	_ = os.Remove(kept) // The last run's.
+	check(t, os.Link(disks[0], kept))
+	t.Cleanup(func() { _ = os.Remove(kept) })
+
+	log, err := os.Open(filepath.Join(filepath.Dir(disks[0]), "supervisor.log"))
+	check(t, err)
+	t.Cleanup(func() { _ = log.Close() })
+
+	return log
+}
+
+// waitForWrites waits until two big files are down, so a third is being written.
+func waitForWrites(t *testing.T, written *progress) {
+	t.Helper()
+
+	deadline := time.Now().Add(time.Minute)
+
+	for files, saved := written.read(); files < 2 || saved == 0; files, saved = written.read() {
+		if time.Now().After(deadline) {
+			t.Fatal("the workload wrote nothing")
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// lastSaved boots a guest on the kept disk and reads the last number in it.
+func lastSaved(t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec) int {
+	t.Helper()
+
+	// What's written after the sync can be left as zeros, so skip such a line.
+	const wholeLines = "grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1"
+
+	var space workload.Workspace
+
+	space.ArtifactDigest = "kept"
+	spec.Workspace = &space
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Fatalf("launch on the kept disk: %v", err)
+
+		return 0
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	var out bytes.Buffer
+
+	exit, err := guest.Exec(t.Context(), shell(wholeLines), nil, &out, os.Stderr)
+	check(t, err)
+
+	found, err := strconv.Atoi(strings.TrimSpace(out.String()))
+	if exit.Code != 0 || err != nil {
+		t.Errorf("read the saved file: exit %d, %q", exit.Code, out.String())
+	}
+
+	return found
 }

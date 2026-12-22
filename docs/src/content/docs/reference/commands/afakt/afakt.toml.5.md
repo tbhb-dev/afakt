@@ -54,7 +54,7 @@ On Windows, the first two files below are `%ProgramData%\afakt\config.toml` and 
 : The user file. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
 
 `.afakt/config.toml`
-: The file at the root of the current Git repository, for settings to commit. It can set only `port`.
+: The file at the root of the current Git repository, for settings to commit. It can set only `port`. The server and worker refuse to start if this file or its folder is a symbolic link.
 
 `.git/afakt/config.toml`
 : Settings for the repository on this computer, shared by its worktrees.

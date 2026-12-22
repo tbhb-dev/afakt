@@ -35,7 +35,7 @@ function exportPage(file: string, source: string) {
 }
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["shared", "page", "standard", "index"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term"].map(name => `docs/cue/${name}.cue`)
 
 function vet(file: string, source: string) {
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-"], {
@@ -126,3 +126,101 @@ assert.throws(
   () => vet("label.mdx", index.replace("Overview", "Other") + "- Example"),
   /label\.mdx: frontmatter.sidebar.label/,
 )
+
+const threat = `---
+type: Threat
+title: "Example (R1)"
+description: A sample threat.
+tags: [security]
+status: draft
+updated: "2026-12-22"
+sidebar:
+  order: 1
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwka
+x-afakt-label: R1
+x-afakt-threat-severity: critical
+x-afakt-threat-likelihood: unlikely
+x-afakt-threat-risk: high
+x-afakt-layers: [L4]
+x-afakt-asi: [T11]
+x-afakt-relations:
+  actors: [../actors/example.md]
+---
+# Example (R1)
+
+A summary.
+
+## Attack
+
+## Controls
+
+## Residual
+`
+vet("threat.md", threat)
+for (const [from, to, message] of [
+  ["x-afakt-threat-risk: high", "x-afakt-threat-risk: low", /x-afakt-threat-risk/],
+  ["x-afakt-threat-risk: high\n", "", /x-afakt-threat-risk.*required/],
+  ["x-afakt-threat-risk", "x-afakt-threat-risk-level", /risk-level.*not allowed/],
+  ["order: 1", "order: 2", /sidebar\.order/],
+  ['(R1)"', '(R2)"', /frontmatter\.title/],
+  ["# Example", "# Other", /headings\.0\.title/],
+  ["## Controls\n", "", /outline\.sections/],
+  ["../actors/example.md", "../assets/example.md", /relations"\.actors/],
+] as const) {
+  assert.ok(threat.includes(from))
+  assert.throws(() => vet("bad-threat.md", threat.replace(from, to)), message)
+}
+
+const term = (more = "", description = "One thing.", state = "approved") => `---
+type: Term
+title: one
+x-afakt-id: 01kd3wqvh8e7j9m2n4p6r8t0va
+description: ${description}
+x-afakt-term-status: ${state}
+tags: [agents]
+updated: "2026-12-22"
+${more}---
+`
+const alias = (kind: string, more: string) => `---
+type: Term Alias
+title: O
+x-afakt-id: 01kd3wqvh8e7j9m2n4p6r8t0vb
+description: O is short for one.
+updated: "2026-12-22"
+x-afakt-alias-kind: ${kind}
+x-afakt-alias-of: one.md
+${more}---
+O is short for [one](one.md).
+`
+vet("term.md", term())
+vet("term.md", term("superseded_by: two.md\n", "One thing.", "retired"))
+vet("alias.md", alias("initialism", "x-afakt-term-alias-status: approved\n"))
+vet("alias.md", alias("former-name", "x-afakt-term-alias-status: retired\nsuperseded_by: one.md\n"))
+vet("alias.md", alias("initialism", "x-afakt-term-alias-status: retired\n"))
+vet("term.md", term("", "The stream AFAKT_EVENTS and its dry_run flag."))
+for (const [source, want] of [
+  [term("", "One thing. It runs."), /description/],
+  [term("", "One thing. afakt runs it."), /description/],
+  [term("", "One thing"), /description/],
+  [term("", "One `thing`."), /description/],
+  [term().replace("[agents]", "[unknown]"), /tags/],
+  [term().replace("01kd3", "term_01kd3"), /x-afakt-id/],
+  [term().replace("h8e7j9", "h847j9"), /x-afakt-id/],
+  [term("", "One *thing*."), /description/],
+  [term("", "One _thing_."), /description/],
+  [term("", "\"One thing.\\tIt runs.\""), /description/],
+  [term("", "One [thing][1]."), /description/],
+  [term("generated: {by: Claude, at: \"2026-12-22T00:00:00Z\"}\n"), /generated/],
+  [term("x-afakt-synonyms: [{label: uno, status: admitted, note: \"A **note**.\"}]\n"), /note/],
+  [term("x-afakt-synonym: one\n"), /x-afakt-synonym/],
+  [term("superseded_by: two.md\n"), /only to a retired term/],
+  [term("sources: [{resource: \"http://example.org\", title: A}]\n"), /resource/],
+  [term("sources: [{resource: \"https://\", title: A}]\n"), /resource/],
+  [term() + "# One\n", /headings/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\nsuperseded_by: one.md\n"), /only a former-name alias/],
+  [term("status: draft\n"), /status/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-id.*\n/, ""), /x-afakt-id/],
+  [alias("former-name", "x-afakt-term-alias-status: retired\nsuperseded_by: two.md\n"), /superseded_by/],
+  [alias("former-name", "x-afakt-term-alias-status: retired\n"), /superseded_by/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n") + "\nMore.\n", /preamble/],
+] as const) assert.throws(() => vet("term.md", source), want)
