@@ -9,8 +9,8 @@ cp -RL cmd internal test "$TEST_TMPDIR/"
 cp go.mod .go-arch-lint.yml "$TEST_TMPDIR/"
 cd "$TEST_TMPDIR"
 "$tool" check --output-color=false
-echo "package work" >internal/domain/work/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/support/errs"' >>internal/domain/work/violation.go
+echo "package workload" >internal/domain/workload/violation.go
+echo 'import _ "go.tbhb.dev/afakt/internal/support/errs"' >>internal/domain/workload/violation.go
 if "$tool" check --output-color=false >result 2>&1; then
   echo "domain imported support without a violation" >&2
   exit 1
@@ -18,15 +18,15 @@ fi
 cat result
 grep -q "Component domain shouldn't depend on go.tbhb.dev/afakt/internal/support/errs" result
 
-rm internal/domain/work/violation.go
+rm internal/domain/workload/violation.go
 echo "package cmdutil" >internal/cmdutil/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/git"' >>internal/cmdutil/violation.go
+echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/oci"' >>internal/cmdutil/violation.go
 if "$tool" check --output-color=false >result 2>&1; then
   echo "cmdutil imported an adapter without a violation" >&2
   exit 1
 fi
 cat result
-grep -q "Component cmdutil shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/git" result
+grep -q "Component cmdutil shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/oci" result
 
 rm internal/cmdutil/violation.go
 echo "package root" >internal/cmd/af/root/violation.go
@@ -56,13 +56,13 @@ fixture afakt/server/start cmd/af/version
 fixture afakt/worker/start bootstrap/worker
 fixture afakt/server/healthcheck bootstrap/server
 fixture af/version cmd/afakt/server/start
-echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/git"' >>internal/cmd/afakt/server/start/fixture.go
+echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/oci"' >>internal/cmd/afakt/server/start/fixture.go
 if "$tool" check --output-color=false >result 2>&1; then
   exit 1
 fi
 cat result
 grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/version" result
-grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/git" result
+grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/oci" result
 grep -q "Component af_version shouldn't depend on go.tbhb.dev/afakt/internal/cmd/afakt/server/start" result
 grep -q "Component afakt_healthcheck shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/server" result
 grep -q "Component afakt_worker_start shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/worker" result

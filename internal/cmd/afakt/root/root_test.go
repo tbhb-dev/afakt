@@ -212,7 +212,7 @@ func TestHelp(t *testing.T) {
 			t.Fatalf("%q: %s %s", args, &stdout, &stderr)
 		}
 
-		want := []string{server, "worker", "version"}
+		want := []string{"config", server, "worker", "version"}
 		if strings.Contains(args, " ") {
 			want = []string{
 				"start", "--port", "--no-user-config", "--postgres-url (AFAKT_POSTGRES_URL)",

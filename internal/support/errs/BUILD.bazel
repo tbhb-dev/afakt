@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "errs",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "errs.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/support/errs",
     visibility = ["//:__subpackages__"],
 )
