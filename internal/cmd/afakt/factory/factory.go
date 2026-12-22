@@ -23,7 +23,8 @@ type Runner func(context.Context, *slog.Logger, config.Config) error
 
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
-	Create(ctx context.Context) (string, error)
+	// Create runs command as the main process. An empty one never ends.
+	Create(ctx context.Context, command []string) (string, error)
 	Exec(
 		ctx context.Context,
 		workloadID string,

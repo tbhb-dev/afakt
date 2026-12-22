@@ -26,21 +26,21 @@ func socketDirectory(path string) error {
 		return fmt.Errorf("create socket directory: %w", err)
 	}
 
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	dir, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return fmt.Errorf("open socket directory %q: %w", path, err)
 	}
-	defer func() { _ = unix.Close(fd) }()
+	defer func() { _ = unix.Close(dir) }()
 
 	var stat unix.Stat_t
 
-	err = unix.Fstat(fd, &stat)
+	err = unix.Fstat(dir, &stat)
 	if err != nil {
 		return fmt.Errorf("inspect socket directory %q: %w", path, err)
 	}
 
 	if int(stat.Uid) != os.Geteuid() || os.FileMode(stat.Mode).Perm() != privateDir {
-		return fmt.Errorf("socket directory %q must belong to you and have mode 0700: %w", path, os.ErrPermission)
+		return fmt.Errorf("%q must belong to you and have mode 0700: %w", path, os.ErrPermission)
 	}
 
 	return nil

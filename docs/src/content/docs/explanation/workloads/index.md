@@ -43,7 +43,7 @@ Suppose that you run `afakt workload exec --local ID -- ls`. The first three ste
 3. There, the guest init has containerd start `ls` in the container, as user 1000.
 4. The output and the exit status come back the same way. `afakt` prints the output and exits with that status.
 
-Between commands, the container stays up. Its main process only sleeps, and a process that you leave in the background keeps running after `exec` returns.
+Between commands, the container stays up. Its main process only sleeps, unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) a command. A process that you leave in the background keeps running after `exec` returns.
 
 ## Why there's a supervisor for each workload
 

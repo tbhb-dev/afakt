@@ -10,5 +10,5 @@ type PlatformSettings struct{}
 
 // Folders preserves the existing configuration search outside macOS.
 func (*Config) Folders(lookup func(string) (string, bool)) (Folders, error) {
-	return configFiles(lookup), nil
+	return XDGConfigFiles(lookup), nil
 }

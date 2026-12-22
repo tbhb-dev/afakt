@@ -607,7 +607,9 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 // reset removes a previous boot's files and names a managed guest's first
 // owner.
 func (handle *guest) reset(dir string) error {
-	for _, name := range []string{workDisk, "scratch", "control", "pid", processRecord} {
+	for _, name := range []string{
+		workDisk, "scratch", "control", "pid", processRecord, exitedRecord,
+	} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 

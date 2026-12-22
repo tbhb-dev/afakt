@@ -182,6 +182,11 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	dir := "afakt"
 	if runtime.GOOS == macOS {
 		dir = macUserDir
+
+		paths, err := new(config.Config).Folders(os.LookupEnv)
+		if err != nil || paths.SystemConfig != "/"+macUserDir+"/config.toml" {
+			t.Fatal(paths, err)
+		}
 	}
 
 	err := os.MkdirAll(dir, 0o700)
@@ -304,12 +309,8 @@ func TestFileLayers(t *testing.T) {
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",
 	}
-	if runtime.GOOS == macOS {
-		paths, err := new(config.Config).Folders(lookup)
-		if err != nil || paths.SystemConfig != "/Library/Application Support/dev.afakt/config.toml" {
-			t.Fatal(paths, err)
-		}
 
+	if runtime.GOOS == macOS {
 		write(files[0], "invalid")
 		write(files[1], "invalid")
 		files = append([]string{macUserDir + "/config.toml"}, files[2:]...)

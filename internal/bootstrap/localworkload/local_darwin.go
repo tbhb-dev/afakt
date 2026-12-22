@@ -6,14 +6,17 @@ package localworkload
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/config"
@@ -35,16 +38,18 @@ func prepare(local vmprovider.Provider) error {
 		return errors.Join(err)
 	}
 
-	if local.Cache != "" {
-		for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
-			const private = 0o700
+	if local.Cache == "" {
+		return errors.Join(vmprovider.PrepareDisks(local.Assets))
+	}
 
-			// A folder that was already there may be open to others.
-			//nolint:gosec // A folder needs the search bit.
-			err = errors.Join(os.MkdirAll(folder, private), os.Chmod(folder, private))
-			if err != nil {
-				return errors.Join(err)
-			}
+	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
+		const private = 0o700
+
+		// A folder that was already there may be open to others.
+		//nolint:gosec // A folder needs the search bit.
+		err = errors.Join(os.MkdirAll(folder, private), os.Chmod(folder, private))
+		if err != nil {
+			return errors.Join(err)
 		}
 	}
 
@@ -72,8 +77,14 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	return local, nil
 }
 
-// Create boots a new unmanaged workload and returns its ID.
-func (Workloads) Create(ctx context.Context) (string, error) {
+// Create boots a new unmanaged workload and returns its ID. A command becomes
+// its main process.
+func (Workloads) Create(ctx context.Context, command []string) (string, error) {
+	err := checkCommand(command)
+	if err != nil {
+		return "", err
+	}
+
 	local, err := provider(ctx)
 	if err != nil {
 		return "", err
@@ -90,6 +101,7 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 
 	spec.Labels = map[string]string{workloadLabel: workloadID}
 	spec.ImageRef = "alpine"
+	spec.Command = command
 
 	// A prepared offline fixture contains the digest of its Alpine image.
 	data, err := os.ReadFile(filepath.Join(local.Assets, "digest"))
@@ -111,6 +123,60 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 	}
 
 	return workloadID, nil
+}
+
+// checkCommand refuses a command that wouldn't reach the guest as written. The
+// error never repeats it.
+func checkCommand(command []string) error {
+	// A guest request is one frame of 64 KiB, and escaping can grow the text.
+	const limit = 32 << 10
+
+	// The guest's shell hands the first word to exec, which takes a leading -
+	// for an option.
+	if len(command) > 0 && strings.HasPrefix(command[0], "-") {
+		return fmt.Errorf("the command's first word can't start with -, "+
+			"which the guest's shell reads as an option: %w", os.ErrInvalid)
+	}
+
+	data, err := json.Marshal(command)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if len(data) > limit || slices.ContainsFunc(command, func(arg string) bool {
+		return !utf8.ValidString(arg)
+	}) {
+		return fmt.Errorf("the command must be UTF-8 and at most 32 KiB: %w", os.ErrInvalid)
+	}
+
+	return nil
+}
+
+// enter finds a live workload whose main process hasn't ended.
+//
+//nolint:ireturn // The provider returns the Guest port.
+func enter(ctx context.Context, workloadID string) (port.Guest, error) {
+	guest, err := live(ctx, workloadID)
+	if err != nil {
+		return nil, err
+	}
+
+	local, err := provider(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	status, ended, err := local.Exited(workloadID)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	if ended {
+		return nil, fmt.Errorf("workload %q: its main process has ended with status %d: %w",
+			workloadID, status, workload.ErrStopped)
+	}
+
+	return guest, nil
 }
 
 //nolint:ireturn // The provider returns the Guest port.
@@ -189,7 +255,7 @@ func (Workloads) Exec(
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	connect := func(ctx context.Context) (port.Guest, error) { return live(ctx, workloadID) }
+	connect := func(ctx context.Context) (port.Guest, error) { return enter(ctx, workloadID) }
 
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }

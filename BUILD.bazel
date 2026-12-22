@@ -141,6 +141,7 @@ GO_TARGETS = [
     "//internal/guest/tun",
     "//internal/guest/workspace",
     "//internal/support/errs",
+    "//internal/support/files:files_test",
     "//internal/support/muxconn",
     "//internal/support/testkit",
     "//internal/workflow",

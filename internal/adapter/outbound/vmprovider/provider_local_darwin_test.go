@@ -85,8 +85,7 @@ func TestRestoreControlSocket(t *testing.T) {
 
 	var plan boot
 
-	plan.Socket = filepath.Join(t.TempDir(), "afakt", "id", "control")
-	plan.Key = make([]byte, control.KeySize)
+	plan.Socket, plan.Key = filepath.Join(t.TempDir(), "run/id/control"), make([]byte, control.KeySize)
 
 	stop, err := plan.listen(func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) })
 	if err != nil {
@@ -120,6 +119,7 @@ func TestSocketDirectory(t *testing.T) {
 	t.Parallel()
 
 	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
+
 	err := errors.Join(socketDirectory(dir), os.Symlink(dir, link))
 	if err != nil || socketDirectory(link) == nil {
 		t.Fatal("expected refusal of a symbolic link", err)

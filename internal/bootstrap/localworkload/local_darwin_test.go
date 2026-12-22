@@ -30,28 +30,31 @@ func TestFolders(t *testing.T) {
 	t.Setenv("AFAKT_CONFIG", file)
 
 	err := os.WriteFile(file, nil, 0o600)
-	local, loadErr := provider(t.Context())
+	local, load := provider(t.Context())
 	lib := os.Getenv("HOME") + "/Library/"
 	data := lib + "Application Support/dev.afakt"
 
-	if errors.Join(err, loadErr, local.CheckControlPath()) != nil || local.Sockets == "" ||
-		local.Assets != data || local.State != data+"/state" ||
-		local.Logs != lib+"Logs/dev.afakt" || local.Cache != lib+"Caches/dev.afakt" {
-		t.Fatal(local, err, loadErr)
+	got := [...]string{local.Assets, local.State, local.Logs, local.Cache}
+	want := [...]string{data, data + "/state", lib + "Logs/dev.afakt", lib + "Caches/dev.afakt"}
+
+	if errors.Join(err, load, local.CheckControlPath()) != nil || local.Sockets == "" || got != want {
+		t.Fatal(local, err, load)
 	}
 
 	t.Setenv("TMPDIR", "/ignored")
 
 	err = os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
-	alt, loadErr := provider(t.Context())
+	alt, load := provider(t.Context())
 
-	if errors.Join(err, loadErr) != nil || alt.Assets != "/custom" || alt.Sockets != local.Sockets {
-		t.Fatal(alt, err, loadErr)
+	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != local.Sockets {
+		t.Fatal(alt, err, load)
 	}
+}
 
+func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_VM_ASSETS", "/assets")
 
-	local, err = provider(t.Context())
+	local, err := provider(t.Context())
 	if err != nil || local.State != "/assets/local" {
 		t.Fatal(local, err)
 	}
@@ -97,6 +100,35 @@ func TestUnknownWorkload(t *testing.T) {
 	}
 }
 
+func TestCreateRefusesCommand(t *testing.T) {
+	t.Parallel()
+
+	// JSON would alter the first, and the second doesn't fit in a guest request.
+	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
+		_, err := (Workloads{}).Create(t.Context(), []string{"echo", arg})
+		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+}
+
+func TestCreateRefusesOption(t *testing.T) {
+	t.Parallel()
+
+	for _, first := range []string{"-x", "--", "-"} {
+		_, err := (Workloads{}).Create(t.Context(), []string{first, "make"})
+		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
+			t.Fatalf("%q: unexpected error: %v", first, err)
+		}
+	}
+
+	// Only the first word goes to the shell's exec as a name or an option.
+	err := checkCommand([]string{"printf", "-n", "--"})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestLocalControlKey boots a real guest. Exec and Delete each find the live
 // supervisor again and must recover its control key from the boot record.
 func TestLocalControlKey(t *testing.T) {
@@ -113,7 +145,7 @@ func TestLocalControlKey(t *testing.T) {
 
 	var workloads Workloads
 
-	workloadID, err := workloads.Create(ctx)
+	workloadID, err := workloads.Create(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +256,8 @@ func bootKey(t *testing.T, assets string) []byte {
 	return record.Key
 }
 
-// A folder without a lock is a lost workload. No supervisor or helper is needed.
+// A folder without a lock is a lost workload, even with an exit record. No
+// supervisor or helper is needed.
 func TestLostWorkload(t *testing.T) {
 	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
 
@@ -239,6 +272,7 @@ func TestLostWorkload(t *testing.T) {
 		os.MkdirAll(dir, 0o700),
 		os.WriteFile(filepath.Join(dir, "spec"),
 			[]byte(`{"Spec":{"Labels":{"afakt.workload":"gone"}}}`), 0o600),
+		os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
 	)
 	if err != nil {
 		t.Fatal(err)

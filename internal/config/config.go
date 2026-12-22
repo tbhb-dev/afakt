@@ -194,7 +194,9 @@ func (c *Config) addressSettings() []addressSetting {
 
 const configEnv = "AFAKT_CONFIG"
 
-func (c *Config) files(lookup func(string) (string, bool), skip bool, host func() (Folders, error)) error {
+type hostFiles func() (Folders, error)
+
+func (c *Config) files(lookup func(string) (string, bool), skip bool, host hostFiles) error {
 	if path, _ := lookup(configEnv); path != "" {
 		return c.read(path, configEnv, false)
 	}
@@ -283,12 +285,12 @@ func configReadError(source string, err error) error {
 // Folders lists configuration files and directories for the current platform.
 // Empty fields have no applicable default.
 type Folders struct {
-	SystemConfig, UserConfig            string
-	Assets, State, Logs, Cache, Runtime string
-	ServiceState, ServiceLogs           string
+	SystemConfig, UserConfig                                       string
+	Assets, State, Logs, Cache, Runtime, ServiceState, ServiceLogs string
 }
 
-func configFiles(lookup func(string) (string, bool)) Folders {
+// XDGConfigFiles resolves the existing system and user search paths outside macOS.
+func XDGConfigFiles(lookup func(string) (string, bool)) Folders {
 	dirs, _ := lookup("XDG_CONFIG_DIRS")
 	system := "/etc/xdg"
 
