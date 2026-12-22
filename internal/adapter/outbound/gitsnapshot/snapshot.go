@@ -38,10 +38,10 @@ func git(ctx context.Context, dir, input string, args ...string) ([]byte, error)
 	cmd.Stderr = &stderr
 	data, err := cmd.Output()
 	if ctx.Err() != nil {
-		return nil, fmt.Errorf("git %s: %w", args[0], ctx.Err())
+		return nil, fmt.Errorf("git: %w", ctx.Err())
 	}
 	if err != nil {
-		return nil, fmt.Errorf("git %s: %s: %w", args[0], strings.TrimSpace(stderr.String()), err)
+		return nil, fmt.Errorf("git: %s: %w", strings.TrimSpace(stderr.String()), err)
 	}
 	return data, nil
 }
@@ -143,7 +143,7 @@ func (s *Snapshot) List(ctx context.Context, prefix string) ([]string, error) {
 		}
 	}
 	slices.Sort(names)
-	return names, ctx.Err()
+	return names, errors.Join(ctx.Err())
 }
 
 // ReadAll retrieves the contents of each requested repository-relative file.

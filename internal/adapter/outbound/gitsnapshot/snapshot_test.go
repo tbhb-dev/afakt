@@ -82,16 +82,19 @@ func TestSources(t *testing.T) {
 
 	ctx := t.Context()
 	disk, err := gitsnapshot.OpenWorktree(ctx, root)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || disk == nil {
+		t.Errorf("open disk: %v", err)
+		return
 	}
 	index, err := gitsnapshot.OpenIndex(ctx, root)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || index == nil {
+		t.Errorf("open index: %v", err)
+		return
 	}
 	commit, err := gitsnapshot.OpenCommit(ctx, root, "HEAD")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || commit == nil {
+		t.Errorf("open commit: %v", err)
+		return
 	}
 	checkView(t, disk, []string{".gitignore", name, "untracked"}, name, "Disk", "untracked")
 	checkView(t, index, []string{".gitignore", "gone", name}, name, "Staged", "gone")
