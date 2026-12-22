@@ -33,6 +33,7 @@ func folders() (vmprovider.Provider, error) {
 	if err != nil {
 		return local, err
 	}
+
 	if assets != "" {
 		local.Assets, err = filepath.Abs(assets)
 		local.State = filepath.Join(local.Assets, "local")

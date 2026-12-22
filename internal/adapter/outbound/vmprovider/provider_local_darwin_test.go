@@ -19,6 +19,7 @@ func TestSupervisorLog(t *testing.T) {
 	var handle guest
 
 	handle.dir = t.TempDir()
+	handle.logPath = filepath.Join(handle.dir, "supervisor.log")
 
 	for _, message := range []string{"first\n", "second\n"} {
 		log, err := handle.openSupervisorLog()
@@ -53,6 +54,7 @@ func TestSupervisorLogRefusesSymlink(t *testing.T) {
 	var handle guest
 
 	handle.dir = t.TempDir()
+	handle.logPath = filepath.Join(handle.dir, "supervisor.log")
 	target := filepath.Join(t.TempDir(), "target")
 
 	err := os.WriteFile(target, nil, privateFile)

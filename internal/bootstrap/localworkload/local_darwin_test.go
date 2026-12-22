@@ -44,6 +44,7 @@ func TestFolders(t *testing.T) {
 	t.Setenv("AFAKT_CONFIG", "")
 	t.Setenv("AFAKT_NO_USER_CONFIG", "true")
 	t.Chdir(t.TempDir())
+
 	for _, key := range []string{"XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"} {
 		t.Setenv(key, "/ignored")
 	}
@@ -64,6 +65,7 @@ func TestFolders(t *testing.T) {
 
 func TestFolderOverrides(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.toml")
+
 	err := os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +97,7 @@ func TestPrepare(t *testing.T) {
 	local.State = "/" + strings.Repeat("a", 69)
 
 	err := local.CheckControlPath()
+
 	local.State = local.Assets
 	//nolint:gosec // The folder starts open to others.
 	err = errors.Join(err, os.Chmod(local.Assets, 0o755), prepareFolders(local))

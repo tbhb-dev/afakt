@@ -36,7 +36,7 @@ func (p Provider) Folder(workloadID string) string {
 }
 
 // inspect reads one workload folder. It returns neither value for a released one.
-func inspect(dir string) (*boot, *Stranded) {
+func inspect(dir, logPath string) (*boot, *Stranded) {
 	// A launch locks owner just after making its folder: let a new one do that.
 	info, statErr := os.Stat(dir)
 	if statErr == nil {
@@ -48,7 +48,7 @@ func inspect(dir string) (*boot, *Stranded) {
 		return nil, &Stranded{Dir: dir, Reason: errNoOwner, Dead: true}
 	}
 
-	live, err := liveSupervisor(dir)
+	live, err := liveSupervisor(dir, logPath)
 	record, recordErr := readBoot(dir)
 
 	switch {

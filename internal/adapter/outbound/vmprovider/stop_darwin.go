@@ -137,7 +137,7 @@ func (p Provider) Discard(ctx context.Context, spec workload.WorkloadSpec) error
 	handle.dir = p.Folder(spec.Owner.WorkloadID)
 	handle.owner, handle.done = spec.Owner, make(chan struct{})
 
-	live, err := liveSupervisor(handle.dir)
+	live, err := liveSupervisor(handle.dir, p.supervisorLog(handle.dir))
 	// ErrStopped reports a dead supervisor that left its disk behind.
 	if errors.Is(err, workload.ErrStopped) {
 		return nil

@@ -80,9 +80,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	handle := new(guest)
 	handle.dir = dir
 
-	if p.Logs != "" {
-		handle.logPath = filepath.Join(p.Logs, filepath.Base(dir)+".log")
-	}
+	handle.logPath = p.supervisorLog(dir)
 
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
@@ -154,7 +152,8 @@ func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Strand
 			continue
 		}
 
-		record, left := inspect(filepath.Join(p.State, entry.Name()))
+		dir := filepath.Join(p.State, entry.Name())
+		record, left := inspect(dir, p.supervisorLog(dir))
 		if left != nil {
 			if unmanagedOnly { // Local IDs are never reused, so nothing is marked.
 				slog.Warn("local workload folder kept", "folder", left.Dir, "reason", left.Reason)
@@ -173,7 +172,15 @@ func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Strand
 	return specs, stranded, nil
 }
 
-func liveSupervisor(dir string) (bool, error) {
+func (p Provider) supervisorLog(dir string) string {
+	if p.Logs == "" {
+		return filepath.Join(dir, "supervisor.log")
+	}
+
+	return filepath.Join(p.Logs, filepath.Base(dir)+".log")
+}
+
+func liveSupervisor(dir, logPath string) (bool, error) {
 	//nolint:gosec // The owner lock lives beside its launch record.
 	lock, err := os.Open(filepath.Join(dir, "owner"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -209,6 +216,10 @@ func liveSupervisor(dir string) (bool, error) {
 		return false, workload.ErrStopped
 	}
 	// Keep the exclusive lock until the abandoned disks are gone.
+	if logPath != "" {
+		_ = os.Remove(logPath)
+	}
+
 	return false, errors.Join(os.RemoveAll(dir))
 }
 
@@ -480,11 +491,9 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
-	if handle.logPath != "" {
+	if handle.owner.Generation == 0 {
 		_ = os.Remove(handle.logPath)
-	}
-
-	if handle.owner.Generation != 0 {
+	} else {
 		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
 		dir = filepath.Join(dir, bootDir)
 	}
@@ -589,9 +598,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	err = cmd.Start()
 	if err != nil {
-		if handle.logPath != "" {
-			_ = os.Remove(handle.logPath)
-		}
+		_ = os.Remove(handle.logPath)
 
 		_ = os.RemoveAll(dir)
 
@@ -661,13 +668,9 @@ func writeBoot(dir string, plan boot) error {
 
 // A local supervisor outlives the invoking CLI and its output pipes.
 func (handle *guest) openSupervisorLog() (*os.File, error) {
-	path := handle.logPath
-	if path == "" {
-		path = filepath.Join(handle.dir, "supervisor.log")
-	}
 	//nolint:gosec // The log belongs to a private directory.
 	output, err := os.OpenFile(
-		path,
+		handle.logPath,
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND|unix.O_NOFOLLOW,
 		privateFile,
 	)
