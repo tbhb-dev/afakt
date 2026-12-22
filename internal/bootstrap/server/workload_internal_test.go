@@ -157,11 +157,10 @@ func TestWorkloadCreate(t *testing.T) {
 
 	// A cancel during the health check fails the write of idle after the boot.
 	attempt, abandon := context.WithCancel(ctx)
-	provider := &faults{VMProvider: vmprovidertest.NewFake(0), health: func() error {
-		abandon()
-
-		return nil
-	}}
+	provider := &faults{
+		VMProvider: vmprovidertest.NewFake(0),
+		health:     func() error { abandon(); return nil },
+	}
 	worker := activities.ResourceWorkloads{Store: store, Provider: provider}
 	request := resource()
 
