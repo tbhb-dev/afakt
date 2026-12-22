@@ -23,19 +23,7 @@ func TestCorruptCacheStopsLaunch(t *testing.T) {
 	corruptCache(t, dir)
 
 	started := filepath.Join(dir, "started")
-	binary := filepath.Join(dir, "supervisor")
-
-	//nolint:gosec // A stand-in supervisor in the test directory.
-	err := os.WriteFile(binary, []byte("#!/bin/sh\ntouch '"+started+"'\n"), 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	provider := Provider{
-		Binary: binary,
-		Assets: filepath.Join(dir, "assets"),
-		State:  filepath.Join(dir, "run"),
-	}
+	provider := standInProvider(t, dir, "touch '"+started+"'")
 
 	var spec workload.WorkloadSpec
 

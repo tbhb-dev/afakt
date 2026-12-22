@@ -16,9 +16,7 @@ fail() {
   printf '%s\n' "$1" >reason
   exit 1
 }
-if ! digest=$(oras resolve "$vm:latest"); then
-  fail "VM manifest resolve failed for $vm"
-fi
+digest=$(oras resolve "$vm:latest") || fail "VM manifest resolve failed for $vm"
 if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
   echo "Registry digest: $digest" >&2
   fail "Invalid VM manifest digest for $vm"
@@ -82,10 +80,6 @@ ubuntu | base-ubuntu | "$registry-base-ubuntu:latest") base=ubuntu ;;
 esac
 
 repo=$registry-base-$base
-if ! digest=$(oras resolve --platform "linux/$arch" "$repo:latest"); then
-  fail "Base image resolve failed for $repo"
-fi
-if ! oras cp --to-oci-layout "$repo@$digest" oci:base >&2; then
-  fail "Base image copy failed for $repo"
-fi
+digest=$(oras resolve --platform "linux/$arch" "$repo:latest") || fail "Base image resolve failed for $repo"
+oras cp --to-oci-layout "$repo@$digest" oci:base >&2 || fail "Base image copy failed for $repo"
 printf '%s@%s\n' "$base" "$digest"

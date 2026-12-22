@@ -40,14 +40,5 @@ func provision(ctx context.Context, dir string, plan boot) error {
 // runs no program, so the caller's other variables, such as a registry token,
 // stay with the caller. The list is never nil: a nil one would inherit them all.
 func supervisorEnv() []string {
-	env := []string{}
-
-	for _, name := range []string{"HOME", "TMPDIR"} {
-		value, ok := os.LookupEnv(name)
-		if ok {
-			env = append(env, name+"="+value)
-		}
-	}
-
-	return env
+	return []string{"HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR")}
 }

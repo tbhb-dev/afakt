@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -177,16 +176,10 @@ func (plan boot) fetchImages(parent context.Context, dir, script string) (string
 // carry a credential.
 func scriptReason(dir string) string {
 	//nolint:gosec // Written by the script in the private partial folder.
-	file, err := os.Open(filepath.Join(dir, reasonFile))
+	data, err := os.ReadFile(filepath.Join(dir, reasonFile))
 	if err != nil {
 		return ""
 	}
-	defer func() { _ = file.Close() }()
 
-	data, err := io.ReadAll(io.LimitReader(file, reasonLimit))
-	if err != nil || len(data) == 0 {
-		return ""
-	}
-
-	return ": " + strings.TrimSpace(string(data))
+	return ": " + strings.TrimSpace(string(data[:min(len(data), reasonLimit)]))
 }
