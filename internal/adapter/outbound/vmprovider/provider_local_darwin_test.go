@@ -4,13 +4,18 @@
 package vmprovider //nolint:testpackage // Exercise private supervisor state.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/adapter/control"
 )
 
 func TestSupervisorLog(t *testing.T) {
@@ -139,5 +144,56 @@ func liveRecord(t *testing.T, state, workloadID string, managed bool) {
 	err = os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRestoreControlSocket(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // Keep the test path short under Bazel.
+
+	var plan boot
+
+	plan.Socket = filepath.Join(t.TempDir(), "id", "control")
+	plan.Key = make([]byte, control.KeySize)
+	got := make(chan byte, 1)
+
+	stop, err := plan.listen(func(_ net.Conn, op byte) { got <- op })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	err = os.RemoveAll(filepath.Dir(plan.Socket))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var handle guest
+
+	handle.socket, handle.key = plan.Socket, plan.Key
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	for {
+		conn, err := handle.connect(ctx, 'R')
+		if err == nil {
+			defer func() { _ = conn.Close() }()
+
+			break
+		}
+
+		if ctx.Err() != nil {
+			t.Fatal(err)
+		}
+
+		time.Sleep(retryDelay)
+	}
+
+	select {
+	case op := <-got:
+		if op != 'R' {
+			t.Fatal(op)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
 	}
 }

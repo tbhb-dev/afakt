@@ -272,6 +272,29 @@ func TestMacSystemConfig(t *testing.T) {
 	}
 }
 
+func TestMacInvalidHome(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS user file")
+	}
+
+	for _, home := range []string{"", "relative"} {
+		lookup := func(key string) (string, bool) {
+			if key == "HOME" {
+				return home, home != ""
+			}
+
+			return "", false
+		}
+
+		_, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
+		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "HOME") {
+			t.Errorf("HOME %q: %v", home, err)
+		}
+	}
+}
+
 func hostFiles(write func(string, string)) []string {
 	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
 	if runtime.GOOS != "darwin" {

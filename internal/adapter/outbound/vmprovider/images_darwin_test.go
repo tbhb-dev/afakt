@@ -124,5 +124,5 @@ func standInProvider(t *testing.T, dir, script string) Provider {
 
 	assets, state := filepath.Join(dir, "assets"), filepath.Join(dir, "run")
 
-	return Provider{Cache: "", Logs: "", Binary: binary, Assets: assets, State: state}
+	return Provider{Cache: "", Logs: "", Sockets: "", Binary: binary, Assets: assets, State: state}
 }

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -32,6 +33,18 @@ func folders() (vmprovider.Provider, error) {
 	assets, err := config.LocalAssets(os.LookupEnv)
 	if err != nil {
 		return local, errors.Join(err)
+	}
+
+	// The CLI is pure Go. getconf calls confstr(_CS_DARWIN_USER_TEMP_DIR)
+	// even when the invoking shell supplies a different TMPDIR.
+	temp, err := exec.CommandContext(context.Background(), "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
+	if err != nil {
+		return local, fmt.Errorf("get user temporary directory: %w", err)
+	}
+
+	local.Sockets = filepath.Join(strings.TrimSuffix(string(temp), "\n"), "afakt")
+	if !filepath.IsAbs(local.Sockets) {
+		return local, fmt.Errorf("no absolute user temporary directory: %w", os.ErrInvalid)
 	}
 
 	if assets != "" {

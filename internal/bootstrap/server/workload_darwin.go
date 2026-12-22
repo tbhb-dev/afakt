@@ -32,7 +32,7 @@ func configureWorkloads(ctx context.Context) (port.VMProvider, error) {
 	}
 
 	provider := vmprovider.Provider{
-		Cache: "", Logs: "",
+		Cache: "", Logs: "", Sockets: "",
 		Binary: filepath.Join(filepath.Dir(exe), "afakt-workload"),
 		Assets: assets,
 		State:  filepath.Join(assets, "run"),

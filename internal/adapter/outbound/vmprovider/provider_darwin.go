@@ -42,7 +42,7 @@ var _ error = syscall.Errno(0)
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
 	Binary, Assets, State string
-	Cache, Logs           string
+	Cache, Logs, Sockets  string
 }
 type guest struct {
 	owner    workload.Owner
@@ -52,6 +52,7 @@ type guest struct {
 	child    *os.Process  // Set only for a supervisor this worker started.
 	dir      string
 	logPath  string
+	socket   string
 	key      []byte
 	done     chan struct{}
 	dialed   func() // Set only by tests, to delay a request.
@@ -287,7 +288,12 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	default:
 	}
 
-	conn, err := new(net.Dialer).DialContext(ctx, "unix", filepath.Join(handle.dir, "control"))
+	path := handle.socket
+	if path == "" {
+		path = filepath.Join(handle.dir, "control")
+	}
+
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", path)
 	if err != nil {
 		// Only a free owner lock, which closes done, means gone. A live
 		// supervisor that doesn't listen is silent.
@@ -456,8 +462,14 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		Managed: spec.Owner.Generation != 0,
 		Assets:  p.Assets,
 		Cache:   p.Cache,
+		Socket:  "",
 		Spec:    spec,
 		Key:     nil,
+	}
+
+	if p.Sockets != "" {
+		handle.socket = filepath.Join(p.Sockets, filepath.Base(dir), "control")
+		plan.Socket = handle.socket
 	}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
@@ -497,6 +509,11 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
 	if handle.owner.Generation == 0 {
+		if handle.socket != "" {
+			_ = os.Remove(handle.socket)
+			_ = os.Remove(filepath.Dir(handle.socket))
+		}
+
 		_ = os.Remove(handle.logPath)
 	} else {
 		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
@@ -538,6 +555,11 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	if err != nil || json.Unmarshal(existing, &record) != nil ||
 		len(record.Key) != control.KeySize {
 		return os.ErrExist
+	}
+
+	if record.Socket == "" { // A supervisor started before sockets moved.
+		plan.Socket = ""
+		handle.socket = ""
 	}
 
 	plan.Key = record.Key

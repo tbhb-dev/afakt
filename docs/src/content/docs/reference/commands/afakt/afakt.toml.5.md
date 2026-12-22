@@ -51,7 +51,7 @@ An unknown key is an error, and so is a value of the wrong type.
 : The system file on macOS.
 
 `~/Library/Application Support/dev.afakt/config.toml`
-: The user file on macOS. On a Mac, afakt ignores all `XDG_*` variables.
+: The user file on macOS. Reading this layer requires an absolute `HOME`. On a Mac, afakt ignores all `XDG_*` variables.
 
 `/etc/xdg/afakt/config.toml`
 : The system file outside macOS. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.

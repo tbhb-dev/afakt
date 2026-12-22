@@ -276,8 +276,12 @@ func (c *Config) host(lookup func(string) (string, bool)) error {
 	if runtime.GOOS == "darwin" {
 		home, _ := lookup("HOME")
 
+		if !filepath.IsAbs(home) {
+			return fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
+		}
+
 		err := c.read(MacSystemConfig, "host", false)
-		if err != nil || !filepath.IsAbs(home) {
+		if err != nil {
 			return err
 		}
 

@@ -28,6 +28,7 @@ go_library(
         "prepare_darwin.go",
         "provider_darwin.go",
         "seccomp_linux.go",
+        "socket_darwin.go",
         "stop_darwin.go",
         "unsupported.go",
         "vz_darwin.go",

@@ -57,6 +57,14 @@ func TestFolders(t *testing.T) {
 		t.Fatal(local, err)
 	}
 
+	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
+	t.Setenv("TMPDIR", "/ignored")
+
+	long, err := folders()
+	if err != nil || long.Sockets == "" || long.Sockets != local.Sockets || long.CheckControlPath() != nil {
+		t.Fatal(long, err)
+	}
+
 	t.Setenv("HOME", "relative")
 
 	_, err = folders()
@@ -89,14 +97,14 @@ func TestFolderOverrides(t *testing.T) {
 	}
 }
 
-// prepare closes an open folder. 70 bytes of state folder fit the socket limit.
+// prepare closes an open folder. 70 bytes of socket folder fit the socket limit.
 func TestPrepare(t *testing.T) {
 	t.Setenv("AFAKT_VM_ASSETS", "")
 
 	var local vmprovider.Provider
 
 	local.Assets, local.Cache, local.Logs = t.TempDir(), t.TempDir(), t.TempDir()
-	local.State = "/" + strings.Repeat("a", 69)
+	local.Sockets = "/" + strings.Repeat("a", 69)
 
 	err := local.CheckControlPath()
 
@@ -104,7 +112,7 @@ func TestPrepare(t *testing.T) {
 	//nolint:gosec // The folder starts open to others.
 	err = errors.Join(err, os.Chmod(local.Assets, 0o755), prepareFolders(local))
 	info, statErr := os.Stat(local.Assets)
-	local.State = "/" + strings.Repeat("a", 70)
+	local.Sockets = "/" + strings.Repeat("a", 70)
 
 	deep := prepare(local)
 	if errors.Join(err, statErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
