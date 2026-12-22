@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "kind",
+    srcs = ["kind.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/santhosh-tekuri/jsonschema/v6/kind",
+    importpath = "github.com/santhosh-tekuri/jsonschema/v6/kind",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/text/message"],
+)

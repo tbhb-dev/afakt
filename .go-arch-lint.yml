@@ -43,6 +43,7 @@ components:
   workflow: {in: internal/workflow}
   activities: {in: internal/workflow/activities}
   config: {in: internal/config}
+  apigen: {in: internal/apigen/**}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
@@ -97,6 +98,7 @@ vendors:
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
   toml: {in: github.com/pelletier/go-toml/v2}
+  jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
@@ -114,6 +116,7 @@ deps:
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml]}
+  apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
 
   in_httpapi: {mayDependOn: [s_errs, domain]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}

@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/lint.json",
+  "title": "Rules for the schema files under api/",
+  "description": "Requires bounded values, closed objects and a description on each definition and field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "$id", "title", "$defs"],
+  "properties": {
+    "$schema": {"const": "https://json-schema.org/draft/2020-12/schema"},
+    "$id": {"type": "string", "pattern": "^https://schemas\\.afakt\\.dev/[a-z]+/v[0-9]+/[a-z.]+\\.json$"},
+    "$comment": {"type": "string"},
+    "title": {"type": "string"},
+    "$defs": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[A-Z][A-Za-z0-9]*$"},
+      "additionalProperties": {"allOf": [{"$ref": "#/$defs/schema"}, {"required": ["description"]}]}
+    }
+  },
+  "$defs": {
+    "schema": {
+      "type": "object",
+      "anyOf": [{"required": ["$ref"]}, {"required": ["type"]}],
+      "allOf": [
+        {"if": {"required": ["$ref"]}, "then": {"$ref": "#/$defs/ref"}},
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "string"}}},
+          "then": {"$ref": "#/$defs/string"}
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "integer"}}},
+          "then": {"$ref": "#/$defs/integer"}
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "boolean"}}},
+          "then": {"$ref": "#/$defs/boolean"}
+        },
+        {"if": {"required": ["type"], "properties": {"type": {"const": "array"}}}, "then": {"$ref": "#/$defs/array"}},
+        {
+          "if": {
+            "required": ["type"],
+            "properties": {"type": {"const": "object"}},
+            "not": {"required": ["type", "x-go-type"]}
+          },
+          "then": {"$ref": "#/$defs/object"}
+        },
+        {"if": {"required": ["type", "x-go-type"]}, "then": {"$ref": "#/$defs/raw"}}
+      ]
+    },
+    "field": {
+      "allOf": [{"$ref": "#/$defs/schema"}, {"anyOf": [{"required": ["description"]}, {"required": ["$ref"]}]}]
+    },
+    "notes": {
+      "properties": {
+        "description": {"type": "string", "minLength": 1},
+        "default": true,
+        "examples": {"type": "array", "minItems": 1},
+        "x-go-name": {"type": "string"},
+        "x-afakt-capability": {"type": "string"},
+        "type": {"enum": ["string", "integer", "boolean", "array", "object"]},
+        "x-enum-varnames": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "ref": {
+      "$ref": "#/$defs/notes",
+      "required": ["$ref"],
+      "properties": {"$ref": {"type": "string", "pattern": "^([a-z.]+\\.json)?#/\\$defs/[A-Za-z0-9]+$"}},
+      "unevaluatedProperties": false
+    },
+    "string": {
+      "$ref": "#/$defs/notes",
+      "required": ["type"],
+      "anyOf": [{"required": ["maxLength"]}, {"required": ["enum"]}],
+      "properties": {
+        "type": {"const": "string"},
+        "enum": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "minLength": {"type": "integer"},
+        "maxLength": {"type": "integer"},
+        "pattern": {"type": "string", "pattern": "^\\^"}
+      },
+      "unevaluatedProperties": false
+    },
+    "integer": {
+      "$ref": "#/$defs/notes",
+      "required": ["type"],
+      "anyOf": [{"required": ["minimum", "maximum"]}, {"required": ["enum"]}],
+      "properties": {
+        "type": {"const": "integer"},
+        "enum": {"type": "array", "minItems": 1, "items": {"type": "integer"}},
+        "minimum": {"type": "integer"},
+        "maximum": {"type": "integer"}
+      },
+      "unevaluatedProperties": false
+    },
+    "boolean": {
+      "$ref": "#/$defs/notes",
+      "required": ["type"],
+      "properties": {"type": {"const": "boolean"}},
+      "unevaluatedProperties": false
+    },
+    "array": {
+      "$ref": "#/$defs/notes",
+      "required": ["type", "items", "maxItems"],
+      "properties": {
+        "type": {"const": "array"},
+        "items": {"$ref": "#/$defs/schema"},
+        "minItems": {"type": "integer"},
+        "maxItems": {"type": "integer"},
+        "uniqueItems": {"type": "boolean"}
+      },
+      "unevaluatedProperties": false
+    },
+    "object": {
+      "$ref": "#/$defs/notes",
+      "required": ["type", "additionalProperties", "properties"],
+      "properties": {
+        "type": {"const": "object"},
+        "additionalProperties": {"const": false},
+        "required": {"type": "array", "items": {"type": "string"}},
+        "minProperties": {"type": "integer"},
+        "maxProperties": {"type": "integer"},
+        "properties": {
+          "type": "object",
+          "propertyNames": {"pattern": "^_?[a-z][a-z0-9_]*$"},
+          "additionalProperties": {"$ref": "#/$defs/field"}
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "raw": {
+      "$ref": "#/$defs/notes",
+      "description": "A JSON object that a different schema validates.",
+      "required": ["type", "additionalProperties", "x-go-type"],
+      "properties": {
+        "type": {"const": "object"},
+        "additionalProperties": {"const": true},
+        "x-go-type": {"const": "jsontext.Value"},
+        "x-go-type-import": {"type": "object"}
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}
