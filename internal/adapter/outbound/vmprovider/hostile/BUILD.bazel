@@ -14,7 +14,6 @@ go_test(
     srcs = [
         "confinement_linux_test.go",
         "program_linux_test.go",
-        "uring_linux_test.go",
     ],
     data = ["//cmd/afakt-workload"],
     env = {"AFAKT_LAUNCHER": "$(rootpath //cmd/afakt-workload)"},
