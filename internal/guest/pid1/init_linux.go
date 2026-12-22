@@ -129,7 +129,8 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 		return extract(conn, req)
 	case "Shutdown":
 		unix.Sync()
-		time.AfterFunc(retryDelay, poweroff)
+		rpc.Answer(conn) // Powering off first can lose the confirmation.
+		poweroff()
 
 		return nil
 	default:

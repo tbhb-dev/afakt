@@ -20,7 +20,11 @@ import (
 const (
 	slotsPerPeer = 16
 	pingPeriod   = 5 * time.Second
+	doneKind     = "done" // The reply to a call that succeeded.
 )
+
+// SaveLimit is the longest a guest that answers has to sync its disks.
+const SaveLimit = 10 * time.Second
 
 var errShutdown = errors.New("shutdown refused")
 
@@ -51,12 +55,13 @@ func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	cfg.EnableKeepAlive = true
 	cfg.KeepAliveInterval = pingPeriod
 	cfg.ConnectionWriteTimeout = pingPeriod
-	cfg.StreamOpenTimeout = time.Second
+	// A late stream acknowledgement closes the session, so the host waits longer.
+	cfg.StreamOpenTimeout = pingPeriod
 	cfg.LogOutput = io.Discard
 
 	start := yamux.Server
 	if guest {
-		start = yamux.Client
+		start, cfg.StreamOpenTimeout = yamux.Client, time.Second
 	}
 
 	s, err := start(conn, cfg)
@@ -70,6 +75,8 @@ func operationTimeout(operation string) time.Duration {
 	case "RunContainer", "Exec", "DialPort", "WatchPorts", "Relay",
 		"PrepareWorkspace", "ExtractChanges", "Fetch", "Push", "EnsureImage", "Mirror":
 		return time.Hour
+	case "Shutdown":
+		return SaveLimit
 	default:
 		return time.Second
 	}
@@ -157,13 +164,20 @@ func serveStream(conn net.Conn, handle Handler) {
 
 	var reply Frame
 
-	reply.Kind = "done"
+	reply.Kind = doneKind
 	if err != nil {
 		reply.Kind = "error"
 		reply.Data = []byte(err.Error())
 	}
 
 	_ = Send(conn, reply)
+}
+
+// Answer reports success, then gives the caller 1 second to close the stream.
+func Answer(conn net.Conn) {
+	_ = Send(conn, Frame{Kind: doneKind, Data: nil, Offset: 0})
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	_, _ = io.Copy(io.Discard, conn)
 }
 
 // Bridge copies raw streams in both directions until either endpoint closes.
@@ -175,13 +189,12 @@ func Bridge(local, remote net.Conn) {
 	_, _ = io.Copy(remote, local)
 }
 
-// Shutdown arms the worker's independent VMM stop before opening a stream.
-func (s Session) Shutdown(stop func()) error {
-	timer := time.AfterFunc(time.Second, stop)
-
+// Shutdown asks the guest to sync and power off, and waits up to limit for it
+// to confirm the sync. The caller decides how to stop a guest that doesn't.
+func (s Session) Shutdown(limit time.Duration) error {
 	var empty Request
 
-	conn, err := s.Call("Shutdown", empty, time.Second)
+	conn, err := s.Call("Shutdown", empty, limit)
 	if err != nil {
 		return err
 	}
@@ -193,11 +206,9 @@ func (s Session) Shutdown(stop func()) error {
 		return err
 	}
 
-	if reply.Kind != "done" {
+	if reply.Kind != doneKind {
 		return errShutdown
 	}
-
-	timer.Stop()
 
 	return nil
 }
