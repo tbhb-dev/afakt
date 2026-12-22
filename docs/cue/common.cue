@@ -53,6 +53,11 @@ import (
 	last_modified?: #Instant
 }
 
+#Verified: {
+	by!: #Human | #Process
+	at!: #Instant
+}
+
 #Common: {
 	// Required on every document.
 	type!:         #OneLine
@@ -65,7 +70,7 @@ import (
 	tags?:                    [#Slug, ...#Slug] & list.UniqueItems()
 	resource?:                =~"^https?://\\S+$"
 	sources?:                 [#Source, ...#Source]
-	verified?:                [...{by!: #Human | #Process, at!: #Instant}] & list.MinItems(1)
+	verified?:                [#Verified, ...#Verified]
 	stale_after?:             #Instant
 	"x-afakt-superseded-by"?: [#Path, ...#Path] & list.UniqueItems()
 	"x-afakt-owner"?:         =~"^(human|duty):[a-z0-9][a-z0-9._-]*$"
@@ -111,7 +116,7 @@ states: {
 	generated!:            {by!: _}
 	"x-afakt-validation"?: #Validation @rule("validation.wrong")
 	// Only an ID names one agent. Two runs of the same model have the same name otherwise, so the reviewer checks those.
-	if generated.by =~ "^agent:" {"x-afakt-validation"?: {by: !=generated.by, ...}}
+	if generated.by =~ "^agent:" {"x-afakt-validation"?: {by: !=generated.by}}
 	if #status == "approved" && #needed {"x-afakt-validation"!: _}
 	if #status == "wip" || #status == "draft" {"x-afakt-validation"?: null} // null, so the error names the key
 }

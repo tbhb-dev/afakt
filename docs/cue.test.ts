@@ -265,7 +265,47 @@ for (const [source, want] of [
   [doc("Process", "draft").replace(/x-afakt-id.*\n/, ""), /required.*x-afakt-id|x-afakt-id.*required/],
   [doc("Process", "draft").replace(/generated.*\n/, ""), /required.*generated|generated.*required/],
   [doc("Process", "draft").replace("T19:00:00Z", ""), /generated\.at/],
-  ...["Process", "Procedure", "Rules"].map(type =>
-    [doc(type, "draft").replace("generated: {", "generated: {zzz: 1, "), /generated\.zzz.*not allowed/] as const),
   [doc("Process", "draft", "tags: [a, a]\n"), /tags/],
 ] as const) assert.throws(() => vet("doc.md", source), want)
+
+// Every nested field refuses an unknown key, whether the author has an agent ID or only a name.
+const full = (type: string, by: string) => `---
+type: ${type}
+title: Example
+description: A sample page.
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwka
+x-afakt-${type.toLowerCase()}-status: approved
+generated:
+  by: ${by}
+  at: "2026-12-22T19:00:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: codex
+      model: openai:gpt-6.3-astra
+      at: "2026-12-22T19:00:00Z"
+sources:
+  - resource: index.md
+verified:
+  - by: human:tony
+    at: "2026-12-30T15:00:00Z"
+sidebar:
+  label: Example
+x-afakt-generated-from:
+  source: Example
+  digest: sha256:${"0".repeat(64)}
+${validation}---
+# Example
+`
+for (const type of ["Process", "Procedure", "Rules"]) {
+  for (const by of ["claude-code/claude-opus-5-6", "agent:agent_1", "process:sync"]) {
+    const page = by.startsWith("process:") ? full(type, by) : full(type, by).replace(/x-afakt-generated-from:\n.*\n.*\n/, "")
+    vet("doc.md", page)
+    const lines = page.split("\n")
+    lines.forEach((line, i) => {
+      const next = /^( +(?:- )?)\w/.exec(lines[i + 1] ?? "")
+      if (!/^ *[\w-]+:$/.test(line) || !next) return
+      const bad = lines.with(i + 1, `${next[1]}zzz: 1\n${lines[i + 1].replace("- ", "  ")}`).join("\n")
+      assert.throws(() => vet("doc.md", bad), /zzz.*not allowed/, `${type} by ${by}: ${line.trim()}`)
+    })
+  }
+}
