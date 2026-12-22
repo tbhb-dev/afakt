@@ -38,8 +38,12 @@ go_test(
     ],
     embed = [":localworkload"],
     deps = select({
-        "@rules_go//go/platform:darwin": ["//internal/domain/workload"],
-        "@rules_go//go/platform:ios": ["//internal/domain/workload"],
+        "@rules_go//go/platform:darwin": [
+            "//internal/domain/workload",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/domain/workload",
+        ],
         "//conditions:default": [],
     }),
 )
