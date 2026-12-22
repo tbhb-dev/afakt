@@ -63,10 +63,11 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 // DestroyWorkload ends a create that failed or was cancelled. It records Lost only
 // when no guest can be running: none was ever launched, or the provider confirmed
 // its destruction. Until then the row stays Releasing and the workflow retries.
+// A row the store refuses to insert is given up, as it never had a guest.
 func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload.Resource) error {
 	record, err := a.ensure(ctx, request)
 	if err != nil {
-		return err
+		return a.abandon(ctx, request.Workload.ID, err)
 	}
 
 	item := record.Workload
@@ -92,6 +93,20 @@ func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload
 	}
 
 	return a.move(ctx, item, workload.Lost)
+}
+
+// abandon ends the cleanup of a create whose row the store keeps refusing. A
+// launch needs the row, so no row means no guest.
+func (a ResourceWorkloads) abandon(ctx context.Context, id string, cause error) error {
+	const attempts = 3
+
+	_, err := a.Store.ReadWorkload(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) && activity.IsActivity(ctx) &&
+		activity.GetInfo(ctx).Attempt >= attempts {
+		return nil
+	}
+
+	return cause
 }
 
 // claim advances the lease generation, so an earlier attempt can't write the row.
