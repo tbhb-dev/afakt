@@ -25,12 +25,10 @@ import (
 func resource() workload.Resource {
 	var spec workload.WorkloadSpec
 
-	now := time.Now()
-
 	return workload.Resource{
-		ProjectID: typeid.New("project", now),
+		ProjectID: typeid.New("project", time.Now()),
 		Type:      "empty",
-		Workload:  workload.NewWorkload(workload.NewID(now), "", spec, 0),
+		Workload:  workload.NewWorkload(workload.NewID(time.Now()), "", spec, 0),
 		Revision:  0,
 	}
 }
@@ -53,8 +51,9 @@ func TestWorkloadCreate(t *testing.T) {
 
 	defer srv.stop()
 
+	vms := vmprovidertest.NewFake(0)
 	stop, err := registerAgents(srv.conn, &activities.Agents{
-		Workloads: &activities.Workloads{Store: store, VMProvider: vmprovidertest.NewFake(0), Leases: nil},
+		Workloads: &activities.Workloads{Store: store, VMProvider: vms, Leases: nil},
 		Commands:  nil,
 	})
 	requireOK(t, err)
@@ -94,19 +93,18 @@ func TestWorkloadCreate(t *testing.T) {
 	requireOK(t, replayer.ReplayWorkflowHistory(nil, recorded))
 }
 
-type bootProbe struct {
-	port.Guest
+type bootProbe struct{ port.Guest }
 
-	health func(context.Context) error
+func (bootProbe) Health(context.Context) error { return workload.ErrStopped }
+
+type bootProvider struct {
+	guest port.Guest
+	err   error
 }
-
-func (g bootProbe) Health(ctx context.Context) error { return g.health(ctx) }
-
-type bootProvider struct{ guest port.Guest }
 
 //nolint:ireturn // Implements the provider port.
 func (p bootProvider) Launch(context.Context, workload.WorkloadSpec) (port.Guest, error) {
-	return p.guest, nil
+	return p.guest, p.err
 }
 
 func TestWorkloadBootFailure(t *testing.T) {
@@ -117,35 +115,31 @@ func TestWorkloadBootFailure(t *testing.T) {
 
 	defer func() { _ = store.Close() }()
 
-	var spec workload.WorkloadSpec
-
-	for _, cancelled := range []bool{false, true} {
-		guest, err := vmprovidertest.NewFake(0).Launch(t.Context(), spec)
+	for launchErr, want := range map[error]workload.State{
+		nil: workload.Lost, context.Canceled: workload.WorkloadProvisioning,
+	} {
+		guest, err := vmprovidertest.NewFake(0).Launch(t.Context(), resource().Workload.Spec)
 		requireOK(t, err)
 
-		ctx, cancel := context.WithCancel(t.Context())
-		probe := bootProbe{Guest: guest, health: func(ctx context.Context) error {
-			if cancelled {
-				cancel()
-			}
-
-			return errors.Join(ctx.Err(), workload.ErrStopped)
-		}}
 		request := resource()
-		a := activities.ResourceWorkloads{Store: store, Provider: bootProvider{guest: probe}}
+		provider := bootProvider{guest: bootProbe{guest}, err: launchErr}
 
-		if a.CreateWorkload(ctx, request) == nil {
-			t.Fatal("boot succeeded")
+		if launchErr != nil {
+			provider.guest = nil
 		}
 
-		cancel()
+		a := activities.ResourceWorkloads{Store: store, Provider: provider}
+
+		if a.CreateWorkload(t.Context(), request) == nil {
+			t.Fatal("boot succeeded")
+		}
 
 		got, err := store.ReadWorkload(t.Context(), request.Workload.ID)
 		requireOK(t, err)
 
-		if got.Workload.State != workload.Lost ||
-			!errors.Is(guest.Health(t.Context()), workload.ErrStopped) {
-			t.Fatal("failed workload retained its guest", got)
+		gone := guest != nil && errors.Is(guest.Health(t.Context()), workload.ErrStopped)
+		if got.Workload.State != want || gone != (want == workload.Lost) {
+			t.Fatal("wrong state for the guest", got, gone)
 		}
 	}
 }

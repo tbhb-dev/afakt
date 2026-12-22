@@ -38,42 +38,45 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 		return err
 	}
 
-	stored := record.Workload
-	if stored.State == workload.Idle {
+	item := record.Workload
+	if item.State == workload.Idle {
 		return nil
 	}
 
-	if stored.State != workload.WorkloadProvisioning {
-		return temporal.NewNonRetryableApplicationError( //nolint:wrapcheck // Preserve Temporal failure type.
-			"workload cannot be created", string(stored.State), nil,
-		)
+	if item.State != workload.WorkloadProvisioning {
+		//nolint:wrapcheck // Preserve Temporal failure type.
+		return temporal.NewNonRetryableApplicationError("cannot create", string(item.State), nil)
 	}
 
-	previous := stored.Owner()
-	stored.Generation++
+	previous := item.Owner()
+	item.Generation++
+
 	err = a.Store.UpdateWorkloadState(
-		context.WithoutCancel(ctx), previous, stored.State, stored.State, stored.Generation,
+		context.WithoutCancel(ctx), previous, item.State, item.State, item.Generation,
 	)
 	if err != nil {
 		return fmt.Errorf("claim workload: %w", err)
 	}
 
-	return a.boot(ctx, stored)
+	return a.boot(ctx, item)
 }
 
-func (a ResourceWorkloads) ensure(ctx context.Context, request workload.Resource) (workload.Resource, error) {
+func (a ResourceWorkloads) ensure(
+	ctx context.Context,
+	request workload.Resource,
+) (workload.Resource, error) {
 	record, err := a.Store.ReadWorkload(ctx, request.Workload.ID)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return record, errors.Join(err)
 	}
 
-	stored := &request.Workload
-	stored.State, stored.Generation = workload.WorkloadProvisioning, 0
+	item := &request.Workload
+	item.State, item.Generation = workload.WorkloadProvisioning, 0
 
 	labels := map[string]string{}
-	maps.Copy(labels, stored.Spec.Labels)
-	labels["afakt.workload"], labels["afakt.resource"] = stored.ID, "true"
-	stored.Spec.Labels = labels
+	maps.Copy(labels, item.Spec.Labels)
+	labels["afakt.workload"], labels["afakt.resource"] = item.ID, "true"
+	item.Spec.Labels = labels
 
 	err = a.Store.InsertWorkload(ctx, request)
 	if err != nil {
@@ -83,14 +86,15 @@ func (a ResourceWorkloads) ensure(ctx context.Context, request workload.Resource
 	return request, nil
 }
 
-func (a ResourceWorkloads) boot(ctx context.Context, stored workload.Workload) error {
-	stored.Spec.Owner = stored.Owner()
+func (a ResourceWorkloads) boot(ctx context.Context, item workload.Workload) error {
+	owner := item.Owner()
+	item.Spec.Owner = owner
 
 	if a.Provider == nil {
-		return a.fail(context.WithoutCancel(ctx), stored, nil, workload.ErrUnsupported)
+		return a.fail(context.WithoutCancel(ctx), item, nil, workload.ErrUnsupported)
 	}
 
-	guest, err := a.Provider.Launch(ctx, stored.Spec)
+	guest, err := a.Provider.Launch(ctx, item.Spec)
 	if err == nil {
 		if guest == nil {
 			err = workload.ErrStopped
@@ -100,23 +104,29 @@ func (a ResourceWorkloads) boot(ctx context.Context, stored workload.Workload) e
 	}
 
 	if err == nil {
-		err = ctx.Err()
-	}
-
-	if err == nil {
-		err = a.Store.UpdateWorkloadState(ctx, stored.Owner(), stored.State, workload.Idle, stored.Generation)
+		err = a.Store.UpdateWorkloadState(ctx, owner, item.State, workload.Idle, owner.Generation)
 		if err == nil {
 			return nil
 		}
 	}
 
-	return a.fail(context.WithoutCancel(ctx), stored, guest, err)
+	return a.fail(context.WithoutCancel(ctx), item, guest, err)
 }
 
-func (a ResourceWorkloads) fail(ctx context.Context, stored workload.Workload, guest port.Guest, cause error) error {
-	current, err := a.Store.ReadWorkload(ctx, stored.ID)
-	if err != nil || current.Workload.Owner() != stored.Owner() || current.Workload.State != stored.State {
+func (a ResourceWorkloads) fail(
+	ctx context.Context,
+	item workload.Workload,
+	guest port.Guest,
+	cause error,
+) error {
+	got, err := a.Store.ReadWorkload(ctx, item.ID)
+	if err != nil || got.Workload.Owner() != item.Owner() || got.Workload.State != item.State {
 		return errors.Join(cause, err, workload.ErrStaleGeneration)
+	}
+
+	// A failed launch can leave a supervisor booting. Keep its row for a retry.
+	if guest == nil && !errors.Is(cause, workload.ErrUnsupported) {
+		return cause
 	}
 
 	if guest != nil {
@@ -126,27 +136,23 @@ func (a ResourceWorkloads) fail(ctx context.Context, stored workload.Workload, g
 		}
 	}
 
-	err = a.Store.UpdateWorkloadState(ctx, stored.Owner(), stored.State, workload.Lost, stored.Generation)
+	err = a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Lost, item.Generation)
 	if err != nil {
 		return errors.Join(cause, err)
 	}
 
-	return temporal.NewNonRetryableApplicationError( //nolint:wrapcheck // Preserve Temporal failure type.
-		"workload boot failed", "boot-failed", cause,
-	)
+	//nolint:wrapcheck // Preserve Temporal failure type.
+	return temporal.NewNonRetryableApplicationError("workload boot failed", "boot-failed", cause)
 }
 
 func createHeartbeat(ctx context.Context) {
 	const interval = 5 * time.Second
 
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-time.After(interval):
 			activity.RecordHeartbeat(ctx)
 		}
 	}
