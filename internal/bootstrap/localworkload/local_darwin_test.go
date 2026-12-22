@@ -7,12 +7,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -38,31 +40,41 @@ func TestMatches(t *testing.T) {
 
 //nolint:paralleltest // Sets the environment.
 func TestAssetsFolder(t *testing.T) {
-	for _, test := range []struct{ assets, state, want string }{
-		{"/assets", "/state", "/assets"},
-		{"", "/state", "/state/afakt/workloads"},
-		{"", "relative", "/home/me/.local/state/afakt/workloads"},
-		{"", "", "/home/me/.local/state/afakt/workloads"},
+	for _, test := range []struct{ assets, state, home, want string }{
+		{"/assets", "/state", "/h", "/assets"},
+		{"", "/state", "/h", "/state/afakt/workloads"},
+		{"", "relative", "/h", "/h/.local/state/afakt/workloads"},
+		{"", "", "/h", "/h/.local/state/afakt/workloads"},
+		{"", "", "", ""},
+		{"", "", "relative", ""},
 	} {
-		t.Setenv("HOME", "/home/me")
+		t.Setenv("HOME", test.home)
 		t.Setenv("AFAKT_VM_ASSETS", test.assets)
 		t.Setenv("XDG_STATE_HOME", test.state)
 
 		got, err := assetsFolder()
-		if err != nil || got != test.want {
+		if got != test.want || (err != nil) != (test.want == "") {
 			t.Fatalf("%+v: %q, %v", test, got, err)
 		}
 	}
 }
 
-func TestDeepStateFolder(t *testing.T) {
-	state := filepath.Join(t.TempDir(), strings.Repeat("deep", 20))
+// prepare closes an open folder. 70 bytes of state folder fit the socket limit.
+func TestPrepare(t *testing.T) {
 	t.Setenv("AFAKT_VM_ASSETS", "")
-	t.Setenv("XDG_STATE_HOME", state)
 
-	_, err := (Workloads{}).Create(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "is too deep") {
-		t.Fatalf("unexpected error: %v", err)
+	var local vmprovider.Provider
+
+	local.Assets, local.State = t.TempDir(), "/"+strings.Repeat("a", 69)
+	//nolint:gosec // The folder starts open to others.
+	err := errors.Join(os.Chmod(local.Assets, 0o755), prepare(local))
+	info, statErr := os.Stat(local.Assets)
+	local.State += "a"
+
+	deep := prepare(local)
+	if errors.Join(err, statErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
+		!errors.Is(deep, os.ErrInvalid) {
+		t.Fatal(info, err, statErr, deep)
 	}
 }
 

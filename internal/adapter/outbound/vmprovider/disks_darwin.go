@@ -19,12 +19,9 @@ import (
 const (
 	workspaceDisk = "workspace.ext4"
 	diskSize      = 2 << 30
-	// A file with this suffix marks a workspace disk that afakt made empty.
-	newMark = ".new"
-	// The longest path of a Unix socket on macOS, without its closing NUL.
-	maxSocketPath = 103
-	// A workload directory is named by this many characters of a hash.
-	dirNameLength = 24
+	newMark       = ".new" // Marks a workspace disk that afakt made empty.
+	maxSocketPath = 103    // The longest Unix socket path on macOS, less its NUL.
+	dirNameLength = 24     // The characters of a hash that name a workload directory.
 	scanSize      = 1 << 20
 )
 
@@ -46,13 +43,9 @@ func (p Provider) CheckControlPath() error {
 // PrepareDisks makes the disks that dir lacks, then refuses a damaged workspace
 // disk. It never changes a disk that exists.
 func PrepareDisks(dir string) error {
-	err := createDisk(filepath.Join(dir, "scratch"), false)
 	path := filepath.Join(dir, workspaceDisk)
 
-	if err == nil {
-		err = createDisk(path, true)
-	}
-
+	err := errors.Join(createDisk(filepath.Join(dir, "scratch"), false), createDisk(path, true))
 	if err != nil {
 		return err
 	}
@@ -95,6 +88,46 @@ func createDisk(path string, format bool) error {
 	return errors.Join(err)
 }
 
+// firstBootScript runs as PID 1 before the image's init and formats the
+// workspace disk only if "guest blank" finds all zeros. The kernel command line
+// allows no double quote in it.
+const firstBootScript = `set -eu; b=/bin/busybox
+$b mount -t devtmpfs dev /dev; $b mount -t sysfs sys /sys; $b sleep 0.2
+disk() { d=$($b grep -lx afakt-$1 /sys/block/*/serial); d=${d%/serial}; echo /dev/${d##*/}; }
+work=$(disk work)
+if /guest blank $work; then
+$b mount -t erofs -o ro $(disk base) /base
+LD_LIBRARY_PATH=/base/lib:/base/usr/lib /base/sbin/mkfs.ext4 -q $work
+$b umount /base
+fi
+$b umount /sys; $b umount /dev
+exec /init`
+
+// firstBoot ends args with the script that formats a local workload's disk, if
+// it is marked new. Nothing may follow it.
+func (plan boot) firstBoot(args string) (string, error) {
+	if plan.Managed || plan.Spec.Workspace != nil {
+		return args, nil
+	}
+
+	err := statMark(filepath.Join(plan.Assets, workspaceDisk))
+	if errors.Is(err, os.ErrNotExist) {
+		return args, nil
+	}
+
+	return args + ` rdinit=/bin/busybox -- sh -c "` + firstBootScript + `"`, err
+}
+
+// statMark looks for the mark beside a linked disk's real place.
+func statMark(path string) error {
+	target, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		_, err = os.Stat(target + newMark)
+	}
+
+	return errors.Join(err)
+}
+
 // checkDisk accepts an empty disk that afakt made, or an ext4 file system.
 func checkDisk(path string) error {
 	//nolint:gosec // The disk lies in the operator's assets folder.
@@ -104,15 +137,19 @@ func checkDisk(path string) error {
 	}
 	defer func() { _ = file.Close() }()
 
-	_, err = os.Stat(path + newMark)
-	if err == nil {
+	if statMark(path) == nil {
 		empty, err := blank(file)
 		if err != nil || empty {
 			return err
 		}
 	}
 
-	if ext4(file) {
+	const magicAt, magic = 1024 + 0x38, 0xEF53
+
+	var field [2]byte
+
+	_, err = file.ReadAt(field[:], magicAt)
+	if err == nil && binary.LittleEndian.Uint16(field[:]) == magic {
 		return nil
 	}
 
@@ -121,13 +158,10 @@ func checkDisk(path string) error {
 
 // blank reports whether file reads as zeros. It skips the holes.
 func blank(file *os.File) (bool, error) {
-	start, err := unix.Seek(int(file.Fd()), 0, unix.SEEK_DATA)
+	// This also moves the offset that Read starts from.
+	_, err := unix.Seek(int(file.Fd()), 0, unix.SEEK_DATA)
 	if errors.Is(err, unix.ENXIO) {
 		return true, nil
-	}
-
-	if err == nil {
-		_, err = file.Seek(start, io.SeekStart)
 	}
 
 	if err != nil {
@@ -150,15 +184,4 @@ func blank(file *os.File) (bool, error) {
 			return false, errors.Join(err)
 		}
 	}
-}
-
-// ext4 reports whether the superblock has the ext4 magic number.
-func ext4(file io.ReaderAt) bool {
-	const magicAt, magic = 1024 + 0x38, 0xEF53
-
-	var field [2]byte
-
-	_, err := file.ReadAt(field[:], magicAt)
-
-	return err == nil && binary.LittleEndian.Uint16(field[:]) == magic
 }

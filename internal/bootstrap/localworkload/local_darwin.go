@@ -54,13 +54,9 @@ func prepare(local vmprovider.Provider) error {
 	if os.Getenv("AFAKT_VM_ASSETS") == "" {
 		const private = 0o700
 
-		err = os.MkdirAll(local.Assets, private)
-		if err == nil {
-			// A folder that was already there may be open to others.
-			//nolint:gosec // A folder needs the search bit.
-			err = os.Chmod(local.Assets, private)
-		}
-
+		// A folder that was already there may be open to others.
+		//nolint:gosec // A folder needs the search bit.
+		err = errors.Join(os.MkdirAll(local.Assets, private), os.Chmod(local.Assets, private))
 		if err != nil {
 			return errors.Join(err)
 		}
@@ -119,7 +115,7 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 	_, err = local.Launch(ctx, spec)
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
-		return "", fmt.Errorf("stopped while booting, check the file system on %s: %w",
+		return "", fmt.Errorf("stopped while booting: the image may lack a tool, or check %s: %w",
 			filepath.Join(local.Assets, "workspace.ext4"), err)
 	}
 

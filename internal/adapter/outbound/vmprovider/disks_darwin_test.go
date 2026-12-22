@@ -8,7 +8,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 )
@@ -28,14 +27,11 @@ func TestPrepareDisksTogether(t *testing.T) {
 
 	group.Wait()
 
-	err := errors.Join(failures...)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	made := errors.Join(failures...)
 	for _, name := range []string{"scratch", workspaceDisk} {
 		info, err := os.Stat(filepath.Join(dir, name))
-		if err != nil || info.Size() != diskSize || info.Mode().Perm() != privateFile {
+		if made != nil || err != nil || info == nil ||
+			info.Size() != diskSize || info.Mode().Perm() != privateFile {
 			t.Fatalf("%s: %v, %v", name, info, err)
 		}
 	}
@@ -61,15 +57,11 @@ func TestDamagedDiskRefused(t *testing.T) {
 		path := filepath.Join(dir, workspaceDisk)
 
 		err := os.WriteFile(path, test.data, privateFile)
-		if err == nil && test.marked {
-			err = os.WriteFile(path+newMark, nil, privateFile)
+		if test.marked {
+			err = errors.Join(err, os.WriteFile(path+newMark, nil, privateFile))
 		}
 
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = PrepareDisks(dir)
+		err = errors.Join(err, PrepareDisks(dir))
 		if !errors.Is(err, errDamaged) {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -82,16 +74,25 @@ func TestDamagedDiskRefused(t *testing.T) {
 	}
 }
 
-// 70 bytes of state folder make a socket path of 103.
-func TestControlPathLimit(t *testing.T) {
+// Only a local workload with a disk marked new gets the script, linked or not.
+func TestFirstBootGate(t *testing.T) {
 	t.Parallel()
 
-	var fits, deep Provider
+	var plan boot
 
-	fits.State, deep.State = "/"+strings.Repeat("a", 69), "/"+strings.Repeat("a", 70)
+	plan.Assets = t.TempDir()
+	path, moved := filepath.Join(plan.Assets, workspaceDisk), filepath.Join(t.TempDir(), "disk")
+	made := errors.Join(PrepareDisks(plan.Assets), os.Rename(path, moved),
+		os.Rename(path+newMark, moved+newMark), os.Symlink(moved, path), PrepareDisks(plan.Assets))
+	local, localErr := plan.firstBoot("")
+	plan.Managed = true
+	managed, managedErr := plan.firstBoot("")
+	plan.Managed = false
+	removed := os.Remove(moved + newMark)
+	unmarked, unmarkedErr := plan.firstBoot("")
 
-	err := deep.CheckControlPath()
-	if fits.CheckControlPath() != nil || !errors.Is(err, os.ErrInvalid) {
-		t.Fatal(err)
+	err := errors.Join(made, localErr, managedErr, removed, unmarkedErr)
+	if err != nil || local == "" || managed != "" || unmarked != "" {
+		t.Fatal(err, local != "", managed != "", unmarked != "")
 	}
 }
