@@ -1,0 +1,63 @@
+---
+type: CLI Reference
+title: afakt-workload-create(1)
+sidebar:
+  label: afakt workload create
+  order: 6.1
+description: Create a workload and print its ID.
+tags: [afakt, cli, workloads]
+status: stable
+updated: "2026-12-22"
+generated:
+  - role: generated
+    harness: claude-code:2.1.354
+    model: anthropic:claude-opus-5-6
+    surface: cli
+    at: "2026-12-22T16:10:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt-workload-create(1)
+
+## Name
+
+afakt-workload-create - create a workload and print its ID
+
+## Synopsis
+
+```text
+afakt workload create --local
+```
+
+## Description
+
+Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
+
+The command gets its images from `ghcr.io`, so it needs network access each time. It keeps the virtual machine image for later workloads. It also needs the `oras` and `jq` programs on your `PATH`.
+
+## Options
+
+`--local`
+: Run the workload on this Mac, without a server. Required.
+
+## Exit status
+
+`0`
+: The workload is running.
+
+`1`
+: The workload didn't start.
+
+## Examples
+
+Create a workload and keep its ID in a variable:
+
+```sh
+id=$(afakt workload create --local)
+```
+
+## See also
+
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-exec(1)](afakt-workload-exec.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)

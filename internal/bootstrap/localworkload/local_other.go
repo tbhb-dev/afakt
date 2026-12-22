@@ -21,7 +21,14 @@ type Workloads struct{}
 func (Workloads) Create(context.Context) (string, error) { return "", errUnsupported }
 
 // Exec reports that local workloads are unavailable.
-func (Workloads) Exec(context.Context, string, []string, io.Writer, io.Writer) (int, error) {
+func (Workloads) Exec(
+	context.Context,
+	string,
+	[]string,
+	io.Reader,
+	io.Writer,
+	io.Writer,
+) (int, error) {
 	return 0, errUnsupported
 }
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	configcmd "go.tbhb.dev/afakt/internal/cmd/afakt/config"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/server"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/version"
@@ -44,6 +45,7 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 
 	cmd.AddCommand(server.NewCmdServer(deps))
 	cmd.AddCommand(worker.NewCmdWorker(deps))
+	cmd.AddCommand(configcmd.NewCmdConfig(deps))
 	cmd.AddCommand(workload.NewCmdWorkload(deps))
 	cmd.AddCommand(version.NewCmdVersion(deps, version.Run))
 

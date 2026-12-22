@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import { satteri } from "@astrojs/markdown-satteri"
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
 import asMarkdown from "@afakt/starlight-as-markdown"
@@ -58,6 +59,7 @@ export default {
     // The design packages ship TypeScript sources, which Vite must transform.
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
+  markdown: { processor: satteri({ features: { definitionList: true } }) },
   integrations: [react(), pagefindGuard(), starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css"],
@@ -96,7 +98,10 @@ export default {
       {
         label: "Reference",
         collapsed: true,
-        items: [{ label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "reference/policies", collapsed: true } }] }],
+        items: [
+          { label: "Commands", collapsed: true, items: [{ autogenerate: { directory: "reference/commands/afakt" } }] },
+          { label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "reference/policies", collapsed: true } }] },
+        ],
       },
     ],
     routeMiddleware: "./src/design-tabs.ts",

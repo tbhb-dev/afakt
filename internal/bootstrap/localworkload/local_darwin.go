@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -152,21 +154,24 @@ func find(ctx context.Context, workloadID string) (port.Guest, error) {
 	return nil, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
 }
 
-// Exec runs argv in a live local workload.
+// Exec runs argv in a live local workload. A nil stdin gives it an empty input.
 func (Workloads) Exec(
-	ctx context.Context, workloadID string, args []string, stdout, stderr io.Writer,
+	ctx context.Context,
+	workloadID string,
+	args []string,
+	stdin io.Reader,
+	stdout, stderr io.Writer,
 ) (int, error) {
-	guest, err := find(ctx, workloadID)
-	if err != nil {
-		return 0, err
-	}
+	const bothSignals = 2
 
-	var command workload.Command
+	signals := make(chan os.Signal, bothSignals)
 
-	command.Args = args
-	exit, err := guest.Exec(ctx, command, nil, stdout, stderr)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
 
-	return exit.Code, errors.Join(err)
+	connect := func(ctx context.Context) (port.Guest, error) { return find(ctx, workloadID) }
+
+	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }
 
 // Delete stops a live local workload and releases its state.
