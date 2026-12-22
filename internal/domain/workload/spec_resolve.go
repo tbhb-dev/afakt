@@ -179,15 +179,15 @@ func (p *specProblems) containers(
 	mayHold bool,
 	volumes, names map[string]bool,
 ) {
-	for i, c := range list {
+	for i, spec := range list {
 		base := fmt.Sprintf("%s/%d", field, i)
-		p.name(names, c.Name, base+"/name")
+		p.name(names, spec.Name, base+"/name")
 		p.require(
-			mayHold || !c.Hold,
+			mayHold || !spec.Hold,
 			base+"/hold",
 			"only for the main container of an empty or agent workload",
 		)
-		p.container(c, base, volumes)
+		p.container(spec, base, volumes)
 	}
 }
 
