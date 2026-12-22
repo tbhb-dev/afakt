@@ -260,6 +260,23 @@ func TestLoadFlagsAddresses(t *testing.T) {
 	}
 }
 
+func layerPaths(env map[string]string) []string {
+	paths := []string{
+		"system/afakt/config.toml",
+		"user/afakt/config.toml",
+		".afakt/config.toml",
+		"common/afakt/config.toml",
+		"common/worktrees/one/afakt/config.worktree.toml",
+	}
+
+	if runtime.GOOS == "windows" {
+		env["AFAKT_NO_USER_CONFIG"] = "true"
+		paths = paths[2:]
+	}
+
+	return paths
+}
+
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -290,19 +307,7 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	paths := []string{
-		"system/afakt/config.toml",
-		"user/afakt/config.toml",
-		".afakt/config.toml",
-		"common/afakt/config.toml",
-		"common/worktrees/one/afakt/config.worktree.toml",
-	}
-	if runtime.GOOS == "windows" {
-		env["AFAKT_NO_USER_CONFIG"] = "true"
-		paths = paths[2:]
-	}
-
-	for index, name := range paths {
+	for index, name := range layerPaths(env) {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 

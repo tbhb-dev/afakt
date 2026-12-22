@@ -4,6 +4,7 @@
 package config
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -52,15 +53,35 @@ func TestWindowsFolders(t *testing.T) {
 		Cache:  filepath.Join(local, "cache"),
 		Logs:   filepath.Join(local, "logs"),
 	}
-	for _, override := range []string{"", t.TempDir()} {
-		if override != "" {
-			want.Assets = override
-		}
+	var cfg Config
 
-		got, err := WindowsLocalFolders(override)
-		if err != nil || got != want {
-			t.Errorf("local folders: got %+v, %v, want %+v", got, err, want)
-		}
+	got, err := cfg.WindowsLocalFolders()
+	if err != nil || got != want {
+		t.Errorf("local folders: got %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func TestWindowsAssetsOverride(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "replacement.toml")
+	assets := filepath.Join(root, "disks")
+	body := "[storage]\nassets='" + assets + "'"
+
+	err := os.WriteFile(path, []byte(body), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lookup := func(name string) (string, bool) { return path, name == configEnv }
+
+	cfg, err := LoadFlags(nil, lookup, 8080, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := cfg.WindowsLocalFolders()
+	if err != nil || got.Assets != assets {
+		t.Errorf("assets: got %q, %v, want %q", got.Assets, err, assets)
 	}
 }
 

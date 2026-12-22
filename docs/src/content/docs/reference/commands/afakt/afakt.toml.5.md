@@ -78,6 +78,11 @@ On Windows, the first two files below are `%ProgramData%\afakt\config.toml` and 
 `nats_url`
 : Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDS_FILE` keeps them out of this file.
 
+## The storage table on Windows
+
+`assets`
+: A folder for workload data. It overrides the default `%LOCALAPPDATA%\afakt`. This setting leaves the server database location unchanged.
+
 ## The server table
 
 The `[server]` table sets where the server listens.

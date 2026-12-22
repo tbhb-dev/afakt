@@ -20,6 +20,7 @@ import (
 // Config holds the server settings, port and its origin. Zero requests a free port.
 type Config struct {
 	Addresses
+	PlatformSettings
 
 	Port   uint16
 	Source string
@@ -220,6 +221,7 @@ func (c *Config) read(path, source string, committed bool) error {
 
 	var file struct {
 		*Addresses
+		*PlatformSettings
 
 		Server *Server `toml:"server"`
 		Port   *uint16 `toml:"port"`
@@ -228,6 +230,7 @@ func (c *Config) read(path, source string, committed bool) error {
 	if !committed {
 		file.Addresses = &c.Addresses
 		file.Server = &c.Server
+		file.PlatformSettings = &c.PlatformSettings
 	}
 
 	err = toml.NewDecoder(bytes.NewReader(data)).
@@ -237,7 +240,7 @@ func (c *Config) read(path, source string, committed bool) error {
 		return fmt.Errorf("config file (%s): expected port = 0..65535: %w", source, err)
 	}
 
-	if committed && (file.Server != nil || file.Addresses != nil) {
+	if committed && (file.Server != nil || file.Addresses != nil || file.PlatformSettings != nil) {
 		return fmt.Errorf("config file (%s): %w", source, errCommittedServer)
 	}
 

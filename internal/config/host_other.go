@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// PlatformSettings holds file keys specific to this operating system.
+type PlatformSettings struct{}
+
 func (c *Config) host(lookup func(string) (string, bool)) error {
 	dirs, _ := lookup("XDG_CONFIG_DIRS")
 	system := "/etc/xdg"

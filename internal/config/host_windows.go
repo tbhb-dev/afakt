@@ -38,20 +38,28 @@ func WindowsServiceFolders() (ServiceFolders, error) {
 	}, nil
 }
 
+// PlatformSettings holds file keys specific to this operating system.
+type PlatformSettings struct {
+	Storage *struct {
+		Assets string `toml:"assets"`
+	} `toml:"storage"`
+}
+
 // LocalFolders keeps workload data and disposable files outside the roaming profile.
 type LocalFolders struct {
 	Assets, State, Cache, Logs string
 }
 
 // WindowsLocalFolders uses the storage.assets setting when supplied.
-func WindowsLocalFolders(assets string) (LocalFolders, error) {
+func (c *Config) WindowsLocalFolders() (LocalFolders, error) {
 	root, err := folder(windows.FOLDERID_LocalAppData)
 	if err != nil {
 		return LocalFolders{}, err
 	}
 
-	if assets == "" {
-		assets = root
+	assets := root
+	if c.Storage != nil && c.Storage.Assets != "" {
+		assets = c.Storage.Assets
 	}
 
 	return LocalFolders{
