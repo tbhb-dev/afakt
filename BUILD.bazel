@@ -138,6 +138,8 @@ GO_TARGETS = [
     "//internal/domain/workload:workload_test",
     "//internal/domain/workspace",
     "//internal/guest/pid1",
+    "//internal/guest/proxy",
+    "//internal/guest/proxy:proxy_test",
     "//internal/guest/rpc",
     "//internal/guest/rpc:rpc_test",
     "//internal/guest/runtime",
