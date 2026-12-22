@@ -17,23 +17,22 @@ func TestParse(t *testing.T) {
 	src := "---\nmeta: {é: 'it''s', next: \"a\\nb\"}\nitems:\n  - file: path.go\nsummary: |\n  line\n" +
 		"binary: !!binary YQ==\n---\n" +
 		"import Thing from './thing'\n\n<Thing>\n## A *title*\n</Thing>\n\n" +
-		"<Thing\n  text=\" > [bad](bad.md)\n# nope\"\n  other={a > b ? '[bad](bad.md)' : ''}\n>\n" +
 		"#literal\n-----------\n\n" +
-		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] <https://example.com>\n</Thing>\n\n" +
+		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty]\n\n" +
 		"[ref]: dest.md\n[empty]: <>\n\n" +
 		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
 	for _, ending := range []string{"\n", "\r\n"} {
 		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(src, "\n", ending)))
-		if page.Unreadable != "" || len(page.Headings) != 2 || len(page.Links) != 7 {
+		if page.Unreadable != "" || len(page.Headings) != 2 || len(page.Links) != 6 {
 			t.Fatal(page.Unreadable, page.Headings, page.Links)
 		}
 
-		for k, want := range map[string]string{
-			"meta.é": "'it''s'", "meta.next": "\"a\\nb\"", "items[0].file": "path.go",
+		for key, want := range map[string]string{
+			"meta.é": "'it''s'", "meta.next": "\"a\\nb\"", "items[0].file.missing": "path.go",
 			"meta": "{é: 'it''s', next: \"a\\nb\"}", "summary": "|" + ending + "  line" + ending,
 			"items": "- file: path.go", "items[0]": "file: path.go", "binary": "!!binary YQ==",
 		} {
-			checkSpan(t, page, page.Fields[k], want)
+			checkSpan(t, page, page.Place(key), want)
 		}
 
 		if page.Headings[0].Title+"|"+page.Headings[1].Title != "A title|#literal" {
@@ -45,17 +44,9 @@ func TestParse(t *testing.T) {
 
 		const destination = "dest.md"
 
-		spelling := []string{
-			"a.md",
-			"pic.png",
-			"[reference][ref]",
-			"[ref][]",
-			"[ref]",
-			"[empty]",
-			"https://example.com",
-		}
+		spelling := []string{"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]"}
 
-		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, "", "https://example.com"} {
+		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, ""} {
 			if page.Links[i].Target != want {
 				t.Fatal(page.Links)
 			}
