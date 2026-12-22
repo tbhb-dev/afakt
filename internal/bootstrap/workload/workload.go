@@ -5,10 +5,13 @@ package workload
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 )
+
+var errCommand = errors.New("this operating system has no such command")
 
 // command is a mode of the program other than supervising a workload.
 type command func(ctx context.Context, args []string) error
@@ -16,9 +19,12 @@ type command func(ctx context.Context, args []string) error
 // Run runs the command that args start with, or else supervises one workload.
 func Run(ctx context.Context, args []string) error {
 	if len(args) > 0 {
-		if run, ok := commands()[args[0]]; ok {
-			return run(ctx, args[1:])
+		run, ok := commands()[args[0]]
+		if !ok {
+			return fmt.Errorf("%w: %q", errCommand, args[0])
 		}
+
+		return run(ctx, args[1:])
 	}
 
 	err := vmprovider.Serve()

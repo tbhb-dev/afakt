@@ -113,6 +113,7 @@ GO_TARGETS = [
     "//internal/app/workload",
     "//internal/bootstrap/localworkload:localworkload_test",
     "//internal/bootstrap/server:server_test",
+    "//internal/bootstrap/workload:workload_test",
     "//internal/bootstrap/worker",
     "//internal/bootstrap/worker:worker_test",
     "//internal/bootstrap/worker/testdata/dial:dial_lib",
