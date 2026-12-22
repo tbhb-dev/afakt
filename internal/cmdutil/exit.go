@@ -116,11 +116,28 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 				SchemaVersion: "v1",
 			})
 		} else {
-			_, _ = fmt.Fprintf(stderr, "error: %s: %s\n", code, message)
+			_, _ = fmt.Fprintf(stderr, "error: %s: %s\n", code, plainMessage(message))
 		}
 	}
 
 	return exitCode
+}
+
+func plainMessage(message string) string {
+	var out strings.Builder
+
+	for _, char := range message {
+		switch {
+		case char < 0x20 || char == 0x7f:
+			fmt.Fprintf(&out, "\\x%02x", char)
+		case char >= 0x80 && char <= 0x9f:
+			fmt.Fprintf(&out, "\\u%04x", char)
+		default:
+			out.WriteRune(char)
+		}
+	}
+
+	return out.String()
 }
 
 const (
