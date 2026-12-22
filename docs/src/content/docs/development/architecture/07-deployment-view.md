@@ -47,6 +47,12 @@ A worker keeps verified Open Container Initiative (OCI) artifacts in its own cac
 
 On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
 
+As a direction, `afakt workload` commands with `--local` start `afakt-workload` on this machine directly. The server, a worker, Temporal, and the database take no part.
+
+## Inference servers
+
+As a direction, with its design open, inference servers run models on hosts with GPU compute. Only the server calls them, over gRPC, behind its model APIs.
+
 ## Environments
 
 Besides local development, afakt runs in two shared environments, `dqt` and `prd`, each with a server and workers on macOS, Linux, and Windows hosts. Each environment gets its own trust domain and Temporal namespace. Which mode `dqt` and `prd` run is open, and so is whether local development uses embedded services or the host's own Temporal, PostgreSQL, and NATS.

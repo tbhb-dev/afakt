@@ -30,7 +30,7 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 | Server | `afakt server`, the control plane. It serves the API and the web UI and ends the worker and supervisor links. It manages sessions and runs the LLM and Model Context Protocol (MCP) gateways. It admits every operation with Cedar. It runs a worker in process unless started with `--no-worker`. |
 | Worker | `afakt worker`, on each machine that runs workloads. The server's in-process worker enrolls the same way as a remote one. It runs agent launcher activities and keeps the artifact cache and warm guests. It also starts and adopts workload supervisors. |
 | Workload supervisor | `afakt-workload`, one process per workload, separate from the worker so it keeps running through worker restarts. It manages the VM and every path in and out of it. Its confined child, `afakt-workload-proxy`, reads what the guest sends. |
-| Workload guest | The workload's Linux microVM. It holds the workload's containers and is untrusted. |
+| Workload guest | The workload's Linux microVM. One or more containers run in it, and it's untrusted. |
 | Inference server | Direction, with its design open: a component that runs models on GPU compute. Only the server calls it, over gRPC, behind the server's model APIs. |
 | Temporal | Workflow histories and task queues. |
 | NATS JetStream | The event stream, the session transcripts, a key-value store, and an object store for launch content. |
