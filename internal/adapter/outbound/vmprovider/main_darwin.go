@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/guest/rpc"
@@ -45,13 +46,23 @@ func release(job net.Conn) error {
 
 // follow drains the main process's events until it ends, and records its status
 // in dir. A call has a time limit, so it replays from where the last one ended.
+// A status that isn't a number fails the guest: its session ends, which makes
+// the supervisor stop it.
 func follow(session rpc.Session, req rpc.Request, job net.Conn, dir string) {
 	for {
 		status, ended := awaitExit(job, &req.Offset)
 		_ = job.Close()
 
 		if ended {
-			err := recordExit(dir, status)
+			code, err := strconv.Atoi(status)
+			if err != nil {
+				slog.Error("guest failed: its exit status isn't a number")
+				_ = session.Close()
+
+				return
+			}
+
+			err = recordExit(dir, code)
 			if err != nil {
 				slog.Error("exit status not recorded", "reason", err)
 			}
@@ -86,10 +97,10 @@ func awaitExit(job net.Conn, next *uint64) (string, bool) {
 	}
 }
 
-func recordExit(dir, status string) error {
+func recordExit(dir string, status int) error {
 	path := filepath.Join(dir, exitedRecord)
 
-	err := os.WriteFile(path+".new", []byte(status), privateFile)
+	err := os.WriteFile(path+".new", []byte(strconv.Itoa(status)), privateFile)
 	if err != nil {
 		return errors.Join(err)
 	}

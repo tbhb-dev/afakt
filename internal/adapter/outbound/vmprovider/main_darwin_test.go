@@ -6,9 +6,13 @@
 package vmprovider //nolint:testpackage // Exercise the private main process protocol.
 
 import (
+	"errors"
 	"net"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/guest/rpc"
@@ -24,6 +28,47 @@ func TestMainProcess(t *testing.T) {
 	want := []string{"/bin/sh", "-c", gate, "sh", "echo", "-n", "a b"}
 	if got := mainProcess([]string{"echo", "-n", "a b"}); !slices.Equal(got, want) {
 		t.Fatal(got)
+	}
+}
+
+// The gate runs in a real sh. The guest's differs, but both give 127 and 126.
+func TestGate(t *testing.T) {
+	t.Parallel()
+
+	plain := filepath.Join(t.TempDir(), "plain")
+
+	err := os.WriteFile(plain, nil, privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name    string
+		command []string
+		status  int
+		output  string
+	}{
+		// exec takes these two for options, so create refuses them.
+		{name: "leading dash", command: []string{"-x"}, status: 2, output: "invalid option"},
+		{name: "separator", command: []string{"--", "echo", "ran"}, status: 0, output: "ran\n"},
+		{name: "empty word", command: []string{""}, status: 127, output: "not found"},
+		{name: "missing", command: []string{"no-such-command"}, status: 127, output: "not found"},
+		{name: "can't execute", command: []string{plain}, status: 126, output: "denied"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			argv := mainProcess(test.command)
+			//nolint:gosec // The test chooses every argument.
+			shell := exec.CommandContext(t.Context(), argv[0], argv[1:]...)
+			shell.Stdin = strings.NewReader("\n")
+
+			out, _ := shell.CombinedOutput()
+			if shell.ProcessState.ExitCode() != test.status ||
+				!strings.Contains(string(out), test.output) {
+				t.Fatal(shell.ProcessState.ExitCode(), string(out))
+			}
+		})
 	}
 }
 
@@ -47,9 +92,9 @@ func TestRelease(t *testing.T) {
 	}
 }
 
-// A call that ends before the process does is made again from where it ended.
-func TestFollow(t *testing.T) {
-	t.Parallel()
+// guestSession is the host's end of a session with a guest that handle answers.
+func guestSession(t *testing.T, handle rpc.Handler) rpc.Session {
+	t.Helper()
 
 	near, far := net.Pipe()
 
@@ -59,28 +104,27 @@ func TestFollow(t *testing.T) {
 		t.Fatal(hostErr, peerErr)
 	}
 
-	defer func() { _ = host.Close(); _ = peer.Close() }()
+	t.Cleanup(func() { _ = host.Close(); _ = peer.Close() })
+
+	go func() { _ = peer.Serve(handle) }()
+
+	return *host
+}
+
+// A call that ends before the process does is made again from where it ended.
+func TestFollow(t *testing.T) {
+	t.Parallel()
 
 	offsets := make(chan uint64, 2)
+	host := guestSession(t, func(conn net.Conn, _ string, req rpc.Request) error {
+		offsets <- req.Offset
 
-	go func() {
-		_ = peer.Serve(func(conn net.Conn, _ string, req rpc.Request) error {
-			offsets <- req.Offset
+		if req.Offset == 0 {
+			return rpc.Send(conn, rpc.Frame{Kind: "stdout", Data: []byte("a"), Offset: 0})
+		}
 
-			if req.Offset == 0 {
-				return rpc.Send(conn, rpc.Frame{Kind: "stdout", Data: []byte("a"), Offset: 0})
-			}
-
-			return rpc.Send(conn, rpc.Frame{Kind: "exit", Data: []byte("7"), Offset: req.Offset})
-		})
-	}()
-
-	var req rpc.Request
-
-	job, err := host.Call("RunContainer", req, stopLimit)
-	if err != nil {
-		t.Fatal(err)
-	}
+		return rpc.Send(conn, rpc.Frame{Kind: "exit", Data: []byte("7"), Offset: req.Offset})
+	})
 
 	var local Provider
 
@@ -98,10 +142,40 @@ func TestFollow(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var req rpc.Request
+
+	job, err := host.Call("RunContainer", req, stopLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	follow(host, req, job, folder)
 
 	status, ended, err := local.Exited("workload")
 	if status != 7 || !ended || err != nil || <-offsets != 0 || <-offsets != 1 {
 		t.Fatal(status, ended, err)
+	}
+}
+
+func TestFollowFailsGuest(t *testing.T) {
+	t.Parallel()
+
+	host := guestSession(t, func(conn net.Conn, _ string, _ rpc.Request) error {
+		return rpc.Send(conn, rpc.Frame{Kind: "exit", Data: []byte("seven"), Offset: 0})
+	})
+	folder := t.TempDir()
+
+	var req rpc.Request
+
+	job, err := host.Call("RunContainer", req, stopLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	follow(host, req, job, folder)
+
+	_, err = os.Lstat(filepath.Join(folder, exitedRecord))
+	if !errors.Is(err, os.ErrNotExist) || !host.IsClosed() {
+		t.Fatal("status recorded or session open:", err)
 	}
 }
