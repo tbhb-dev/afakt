@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T16:47:31Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Quality requirements
 type: Architecture Overview
@@ -72,6 +72,8 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | A launch ends during a tool call. | The call is cut, and the upstream receives the cancel. | A spike with an in-process probe, one run per cell, measured under 1 ms for the cut, and the cancel within 0.9 ms on vz and 0.2 ms on Firecracker and HCS. |
 | An operator cancels a launch. | Cancelling always works. The command-line tool exits 0 for `succeeded` and 1 for any other outcome, `cancelled` included. | Acceptance checks. |
 
+Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux VM provider. The Linux figures here are Firecracker's until `cloud-hypervisor` gets its own.
+
 ### Keep serving and tell
 
 | Stimulus | Response | Measure |
@@ -90,6 +92,8 @@ The first five qualities are the quality goals in [section 1](01-introduction-an
 | A launch starts on a warm guest. | The harness produces its first output. | Target: first output under 10 s, warm, on vz. |
 | A workload runs a command. | It starts in a guest. | Spike medians over 15 runs: cold 1.65 s on vz, 10.91 s on Firecracker, 2.00 s on HCS. Warm 162, 290, and 101 ms. No tail yet. |
 | A workspace resumes. | The disks attach and the harness loads its session. | Spike figures: hot-attach 1.33 s on vz, 62 ms on Firecracker, 53 ms on HCS. From agent start to the session loading, 2.4, 4.3 and 1.0 s, Before that, Firecracker spent 17.6 to 20.4 s booting to the guest agent, which a warm pool hides. |
+
+Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux VM provider. The Linux figures here are Firecracker's until `cloud-hypervisor` gets its own.
 
 ### Serve people
 

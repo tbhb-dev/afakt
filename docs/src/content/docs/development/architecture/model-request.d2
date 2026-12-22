@@ -5,18 +5,21 @@ shape: sequence_diagram
 
 harness: Agent harness
 agent: afakt-guest-agent
-door: Door in afakt-workload
+door: Door in afakt-workload-proxy
+supervisor: afakt-workload
 gateway: LLM gateway
 provider: Model provider
 
 harness -> agent: TCP to llm.afakt.internal:443, captured
 agent -> door: CONNECT on the hop
 harness -> door: TLS ends at the door, request with an inert token
-door -> gateway: POST /v1/llm/requests on the supervisor link
+door -> supervisor: request over the local pipe
+supervisor -> gateway: POST /v1/llm/requests on the supervisor link
 gateway -> gateway: bind to the running launch, write the record, route
 gateway -> gateway: check account, spend and model, then swap in the credential
 gateway -> provider: forward the request unchanged apart from credentials
 provider -> gateway: streamed response
-gateway -> door: filtered response, echo-checked before each flush
+gateway -> supervisor: filtered response, echo-checked before each flush
+supervisor -> door: response over the local pipe
 door -> harness: response
 gateway -> gateway: bill usage, complete the record

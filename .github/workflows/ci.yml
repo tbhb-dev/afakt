@@ -115,6 +115,22 @@ jobs:
           bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
             --nocache_test_results --test_arg=-test.v --test_output=all "$target"
 
+      # The hostile program needs what the launcher needs on a real host. Its
+      # test fails when anything is missing, so it never passes by skipping.
+      - name: Test the launcher against a hostile hypervisor
+        run: |
+          uname -r
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes bubblewrap
+          fi
+          sudo chmod a+rw /dev/kvm
+          sudo loginctl enable-linger "$USER"
+          timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
+          bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all \
+            --test_arg=-test.v //internal/adapter/outbound/vmprovider/hostile:hostile_test
+
       - name: Report the 20 slowest tests
         if: success() && steps.affected.outputs.count != '0'
         run: |
