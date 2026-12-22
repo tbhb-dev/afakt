@@ -10,9 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -46,7 +48,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 
 	var record boot
 
-	record.Key = make([]byte, keySize)
+	record.Key = make([]byte, control.KeySize)
 	record.Spec.Labels = map[string]string{idLabel: "one"}
 
 	check(writeBoot(dir, record))
@@ -63,7 +65,7 @@ func TestDiscard(t *testing.T) {
 	disk := filepath.Join(provider.Folder("one"), workDisk)
 
 	running, err := provider.Lost("one")
-	held := provider.Discard("one")
+	held := provider.DiscardLost("one")
 
 	if running || err != nil || !errors.Is(held, errHeld) {
 		t.Fatalf("running: %v, %v, %v", running, err, held)
@@ -78,11 +80,77 @@ func TestDiscard(t *testing.T) {
 		t.Fatalf("lost: %v, %v, %v", lost, err, statErr)
 	}
 
-	err = provider.Discard("one")
+	err = provider.DiscardLost("one")
 	_, unknown := provider.Lost("one")
 
 	if err != nil || !errors.Is(unknown, os.ErrNotExist) {
 		t.Fatalf("discarded: %v, %v", err, unknown)
+	}
+}
+
+// A folder that isn't a lost local workload keeps its disks.
+func TestDiscardRefused(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		record string
+		marker bool
+		want   error
+	}{
+		"managed record":  {`{"Managed":true}`, false, errManaged},
+		"managed marker":  {`unreadable`, true, errManaged},
+		"mismatched label": {`{"Spec":{"Labels":{"afakt.workload":"two"}}}`, false, os.ErrNotExist},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			provider, end := localFolder(t)
+			dir := provider.Folder("one")
+			err := os.WriteFile(filepath.Join(dir, "spec"), []byte(test.record), privateFile)
+
+			if test.marker {
+				err = errors.Join(err,
+					os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile))
+			}
+
+			end()
+
+			refused := provider.DiscardLost("one")
+			_, statErr := os.Stat(filepath.Join(dir, workDisk))
+
+			if errors.Join(err, statErr) != nil || !errors.Is(refused, test.want) {
+				t.Fatalf("discard: %v, %v, %v", refused, err, statErr)
+			}
+		})
+	}
+}
+
+// A new folder without a record may be a launch, so it's left alone for a while.
+func TestDiscardYoungFolder(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	dir := provider.Folder("one")
+	err := os.Mkdir(dir, privateDir)
+
+	// A time ahead of the clock keeps the folder young on a slow machine.
+	ahead := time.Now().Add(time.Hour)
+	err = errors.Join(err, os.Chtimes(dir, ahead, ahead))
+	young := provider.DiscardLost("one")
+	_, statErr := os.Stat(dir)
+
+	if errors.Join(err, statErr) != nil || !errors.Is(young, os.ErrNotExist) {
+		t.Fatalf("young: %v, %v, %v", young, err, statErr)
+	}
+
+	old := time.Now().Add(-2 * recordGrace)
+	err = errors.Join(os.Chtimes(dir, old, old), provider.DiscardLost("one"))
+	_, statErr = os.Stat(dir)
+
+	if err != nil || !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("old: %v, %v", err, statErr)
 	}
 }
 
@@ -93,9 +161,9 @@ func acceptStop(listener net.Listener, end func()) {
 		return
 	}
 
-	request := make([]byte, keySize+1)
+	request := make([]byte, control.KeySize+1)
 	_, _ = io.ReadFull(conn, request)
-	_, _ = conn.Write(request[keySize:])
+	_, _ = conn.Write(request[control.KeySize:])
 	_ = conn.Close()
 
 	end()

@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -26,8 +27,10 @@ const (
 )
 
 var (
-	errManaged = errors.New("a worker manages this workload")
-	errHeld    = errors.New("a supervisor holds its lock")
+	errManaged = errors.New("a worker manages this workload, so leave it to that worker: " +
+		"--local commands take only the IDs that 'afakt workload create --local' prints")
+	errHeld = errors.New("a process holds its lock, so nothing was deleted: " +
+		"wait a moment and run the command again")
 )
 
 // Lost reports whether an unmanaged workload's supervisor is gone. It returns
@@ -91,7 +94,7 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 
 	record, recordErr := readBoot(dir)
 	if !errors.Is(err, unix.EWOULDBLOCK) || recordErr != nil || record.Managed ||
-		len(record.Key) != keySize || record.Spec.Labels[idLabel] != workloadID {
+		len(record.Key) != control.KeySize || record.Spec.Labels[idLabel] != workloadID {
 		_ = lock.Close()
 
 		return nil, errors.Join(workload.ErrStopped, recordErr)
@@ -103,6 +106,14 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 	go handle.watch(dir, lock)
 
 	return handle, nil
+}
+
+// Booting reports whether a workload that [Provider.Adopt] returned has yet to
+// listen for commands. Its supervisor removes and then makes the socket.
+func (p Provider) Booting(workloadID string) bool {
+	_, err := os.Lstat(filepath.Join(p.Folder(workloadID), "control"))
+
+	return errors.Is(err, os.ErrNotExist)
 }
 
 // watch waits for the supervisor to drop its lock. Only a stop that this handle
@@ -120,9 +131,9 @@ func (handle *guest) watch(dir string, lock *os.File) {
 	close(handle.done)
 }
 
-// Discard removes the folder and the disks of a lost unmanaged workload. It
+// DiscardLost removes the folder and the disks of a lost unmanaged workload. It
 // refuses while a supervisor holds the lock, and holds the lock as it removes.
-func (p Provider) Discard(workloadID string) error {
+func (p Provider) DiscardLost(workloadID string) error {
 	lost, err := p.Lost(workloadID)
 	if err != nil {
 		return err

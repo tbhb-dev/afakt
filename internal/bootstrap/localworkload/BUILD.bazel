@@ -51,13 +51,17 @@ go_test(
         "//internal/domain/workload",
     ] + select({
         "@rules_go//go/platform:darwin": [
+            "//internal/adapter/control",
             "//internal/adapter/outbound/vmprovider",
             "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/adapter/control",
             "//internal/adapter/outbound/vmprovider",
             "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
         "//conditions:default": [],

@@ -22,6 +22,8 @@ import (
 
 const workloadLabel = "afakt.workload"
 
+var errBooting = errors.New("still booting: wait for it to start, then run the command again")
+
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
@@ -149,6 +151,27 @@ func find(_ context.Context, workloadID string) (port.Guest, error) {
 	return guest, nil
 }
 
+// live finds a workload that can take a command.
+//
+//nolint:ireturn // The provider returns the Guest port.
+func live(ctx context.Context, workloadID string) (port.Guest, error) {
+	guest, err := find(ctx, workloadID)
+	if err != nil {
+		return nil, err
+	}
+
+	local, err := provider()
+	if err != nil {
+		return nil, err
+	}
+
+	if local.Booting(workloadID) {
+		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	return guest, nil
+}
+
 // lookup says whether the workload with this ID is lost.
 func lookup(workloadID string) (vmprovider.Provider, bool, error) {
 	local, err := provider()
@@ -183,7 +206,7 @@ func (Workloads) Exec(
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	connect := func(ctx context.Context) (port.Guest, error) { return find(ctx, workloadID) }
+	connect := func(ctx context.Context) (port.Guest, error) { return live(ctx, workloadID) }
 
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }
@@ -197,7 +220,7 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	}
 
 	if lost {
-		err = local.Discard(workloadID)
+		err = local.DiscardLost(workloadID)
 		if err != nil {
 			return fmt.Errorf("delete lost workload %q: %w", workloadID, err)
 		}
@@ -210,5 +233,11 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 		return err
 	}
 
-	return errors.Join(guest.Kill(ctx))
+	err = guest.Kill(ctx)
+	if err != nil {
+		return fmt.Errorf("delete workload %q: its supervisor holds its lock and didn't stop, "+
+			"so its folder is kept: wait a moment and run the command again: %w", workloadID, err)
+	}
+
+	return nil
 }

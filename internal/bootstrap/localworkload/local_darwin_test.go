@@ -6,6 +6,7 @@ package localworkload //nolint:testpackage // Test the private workload matching
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -217,7 +221,7 @@ func TestLostWorkload(t *testing.T) {
 
 	var workloads Workloads
 
-	_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, io.Discard, io.Discard)
+	_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, nil, io.Discard, io.Discard)
 	if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), "is lost") {
 		t.Fatal(err)
 	}
@@ -230,4 +234,78 @@ func TestLostWorkload(t *testing.T) {
 	if err != nil || !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatal(err, statErr)
 	}
+}
+
+// While a process holds the owner lock, delete keeps the folder and says to try
+// again. An exclusive lock is a supervisor's, which has no socket while it boots.
+func TestHeldLock(t *testing.T) {
+	for name, test := range map[string]struct {
+		mode    int
+		booting bool
+	}{
+		"supervisor": {unix.LOCK_EX, true},
+		"reader":     {unix.LOCK_SH, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+
+			dir := heldFolder(t, test.mode)
+
+			var workloads Workloads
+
+			if test.booting {
+				_, err := workloads.Exec(
+					t.Context(), "held", []string{"true"}, nil, io.Discard, io.Discard,
+				)
+				if !errors.Is(err, errBooting) {
+					t.Fatalf("exec: %v", err)
+				}
+			}
+
+			err := workloads.Delete(t.Context(), "held")
+			_, statErr := os.Stat(dir)
+
+			if statErr != nil || err == nil ||
+				!strings.Contains(err.Error(), "run the command again") {
+				t.Fatalf("delete: %v, %v", err, statErr)
+			}
+		})
+	}
+}
+
+// heldFolder makes the folder of the workload "held" and locks it in mode.
+func heldFolder(t *testing.T, mode int) string {
+	t.Helper()
+
+	local, err := provider()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := local.Folder("held")
+	record := `{"Key":"` + base64.StdEncoding.EncodeToString(make([]byte, control.KeySize)) +
+		`","Spec":{"Labels":{"afakt.workload":"held"}}}`
+
+	err = errors.Join(
+		os.MkdirAll(dir, 0o700),
+		os.WriteFile(filepath.Join(dir, "spec"), []byte(record), 0o600),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	//nolint:gosec // The owner lock is inside the test directory.
+	lock, err := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = lock.Close() })
+
+	err = unix.Flock(int(lock.Fd()), mode|unix.LOCK_NB)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return dir
 }
