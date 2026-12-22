@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Code-Hex/vz/v3"
+	"github.com/Code-Hex/vz/v4"
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -114,12 +114,7 @@ func Serve() error {
 	if err != nil {
 		return errors.Join(err)
 	}
-	defer func() { _ = sockets.Close() }()
-
-	timer := time.AfterFunc(bootLimit, func() { _ = sockets.Close() })
-	conn, err := sockets.Accept()
-
-	timer.Stop()
+	conn, err := acceptGuest(sockets, bootLimit)
 
 	if err != nil {
 		return errors.Join(err)
@@ -127,6 +122,8 @@ func Serve() error {
 
 	session, err := rpc.New(conn, false)
 	if err != nil {
+		_ = conn.Close()
+
 		return errors.Join(err)
 	}
 
@@ -140,6 +137,17 @@ func Serve() error {
 	}
 
 	return supervise(machine, session, plan.Managed)
+}
+
+// acceptGuest closes the boot port before handing over its one connection.
+func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
+	closeListener := sync.OnceFunc(func() { _ = listener.Close() })
+	timer := time.AfterFunc(limit, closeListener)
+	conn, err := listener.Accept()
+	timer.Stop()
+	closeListener()
+
+	return conn, errors.Join(err)
 }
 
 func supervise(machine *vz.VirtualMachine, session rpc.Session, managed bool) error {

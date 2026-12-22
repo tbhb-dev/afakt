@@ -82,7 +82,7 @@ vendors:
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   pty: {in: github.com/creack/pty}
   yamux: {in: github.com/hashicorp/yamux}
-  vz: {in: github.com/Code-Hex/vz/v3}
+  vz: {in: github.com/Code-Hex/vz/v4}
   vsock: {in: github.com/mdlayher/vsock}
   gvisor: {in: gvisor.dev/gvisor/**}
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
