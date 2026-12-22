@@ -84,6 +84,7 @@ GO_TARGETS = [
     "//cmd/afakt-guest-init",
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
+    "//internal/adapter/control:control_test",
     "//internal/adapter/inbound/httpapi",
     "//internal/adapter/inbound/otlp",
     "//internal/adapter/inbound/otlp:otlp_test",

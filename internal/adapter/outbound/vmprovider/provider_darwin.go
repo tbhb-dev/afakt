@@ -23,6 +23,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -259,7 +260,7 @@ func (handle *guest) ready(ctx context.Context) error {
 }
 
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
-	if len(handle.key) != keySize {
+	if len(handle.key) != control.KeySize {
 		return nil, workload.ErrStopped
 	}
 
@@ -280,9 +281,9 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 		handle.dialed()
 	}
 
-	request := make([]byte, keySize+1)
+	request := make([]byte, control.KeySize+1)
 	copy(request, handle.key)
-	request[keySize] = operation
+	request[control.KeySize] = operation
 
 	_, err = conn.Write(request)
 	if err != nil {
@@ -450,7 +451,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	case err != nil:
 		return errors.Join(err)
 	default:
-		plan.Key = make([]byte, keySize)
+		plan.Key = make([]byte, control.KeySize)
 
 		_, err = rand.Read(plan.Key)
 		if err != nil {
@@ -509,7 +510,8 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	var record boot
 
 	//nolint:musttag // Private supervisor schema uses shared workload types.
-	if err != nil || json.Unmarshal(existing, &record) != nil || len(record.Key) != keySize {
+	if err != nil || json.Unmarshal(existing, &record) != nil ||
+		len(record.Key) != control.KeySize {
 		return os.ErrExist
 	}
 

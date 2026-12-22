@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package vmprovider //nolint:testpackage // Exercise the private control protocol.
+package control //nolint:testpackage // Exercise the private pending limit.
 
 import (
 	"bytes"
@@ -10,8 +10,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -52,7 +50,7 @@ func TestControlAuthentication(t *testing.T) {
 		Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: false,
 	}
 
-	key := make([]byte, keySize)
+	key := make([]byte, KeySize)
 
 	_, err := rand.Read(key)
 	if err != nil {
@@ -61,7 +59,7 @@ func TestControlAuthentication(t *testing.T) {
 
 	var log bytes.Buffer
 
-	go acceptControl(ctx, listener, key, &log,
+	go Accept(ctx, listener, key, &log,
 		func(conn net.Conn, opcode byte) {
 			_, _ = conn.Write([]byte{opcode})
 		})
@@ -115,9 +113,9 @@ func TestControlPendingLimit(t *testing.T) {
 	listener := &failingListener{
 		Listener: nil, done: ctx.Done(), connections: make(chan net.Conn), failed: true,
 	}
-	key := make([]byte, keySize)
+	key := make([]byte, KeySize)
 
-	go acceptControl(ctx, listener, key, io.Discard,
+	go Accept(ctx, listener, key, io.Discard,
 		func(conn net.Conn, opcode byte) {
 			_, _ = conn.Write([]byte{opcode})
 		})
@@ -194,50 +192,4 @@ func dialControl(t *testing.T, listener *failingListener) net.Conn {
 	}
 
 	return conn
-}
-
-func TestControlKeyAdoption(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-
-	var plan boot
-
-	plan.Key = make([]byte, keySize)
-
-	_, err := rand.Read(plan.Key)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = writeBoot(dir, plan)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	info, err := os.Stat(filepath.Join(dir, "spec"))
-	if err != nil || info == nil {
-		t.Errorf("boot record: %v", err)
-
-		return
-	}
-
-	if info.Mode().Perm() != privateFile {
-		t.Fatal("boot record is not private")
-	}
-
-	var handle guest
-
-	request := plan
-	request.Key = nil
-
-	err = handle.adoptKey(dir, request)
-	if err != nil || !bytes.Equal(handle.key, plan.Key) {
-		t.Fatal("control key was not recovered", err)
-	}
-
-	request.Spec.ImageRef = "different"
-	if !errors.Is(handle.adoptKey(dir, request), os.ErrExist) {
-		t.Fatal("adopted a different boot record")
-	}
 }

@@ -1,0 +1,108 @@
+---
+type: Reference
+title: afakt.toml(5)
+sidebar:
+  label: afakt.toml
+  order: 8
+description: The configuration files that the afakt server and worker read.
+tags: [afakt, cli, configuration]
+status: stable
+updated: "2026-12-22"
+generated:
+  - role: generated
+    harness: claude-code:2.1.354
+    model: anthropic:claude-opus-5-6
+    surface: cli
+    at: "2026-12-22T17:00:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt.toml(5)
+
+## Name
+
+afakt.toml - configuration files for the afakt server and worker
+
+## Synopsis
+
+```text
+/etc/xdg/afakt/config.toml
+~/.config/afakt/config.toml
+.afakt/config.toml
+.git/afakt/config.toml
+GIT_DIR/afakt/config.worktree.toml
+```
+
+## Description
+
+[`afakt server start`](afakt-server-start.1.md) and [`afakt worker start`](afakt-worker-start.1.md) read their settings from these TOML files. Every file is optional.
+
+`afakt` reads the files in the order below, and a later file overrides an earlier one key by key. Environment variables override the files, and options override both.
+
+An unknown key is an error, and so is a value of the wrong type.
+
+## Files
+
+`/etc/xdg/afakt/config.toml`
+: The system file. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
+
+`~/.config/afakt/config.toml`
+: The user file. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
+
+`.afakt/config.toml`
+: The file at the root of the current Git repository, for settings to commit. It can set only `port`.
+
+`.git/afakt/config.toml`
+: Settings for the repository on this computer, shared by its worktrees.
+
+`GIT_DIR/afakt/config.worktree.toml`
+: Settings for one worktree. `GIT_DIR` is the directory that `git rev-parse --git-dir` prints in that worktree.
+
+`AFAKT_CONFIG` names one file to read in place of these. `--no-user-config` and `AFAKT_NO_USER_CONFIG` skip the system and user files.
+
+## Keys
+
+`port`
+: A port to listen on, from 0 to 65535. With 0, the system picks a free port. The default is 8080 for the server and 8081 for the worker.
+
+`temporal_address`, `temporal_namespace`
+: The Temporal service to use, and the namespace in it. The worker ignores both.
+
+`postgres_url`
+: The PostgreSQL database to use. It can contain a password, but `AFAKT_POSTGRES_PASSWORD_FILE` keeps the password out of this file.
+
+`nats_url`
+: Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDS_FILE` keeps them out of this file.
+
+## The server table
+
+The `[server]` table sets where the server listens.
+
+`api_address`
+: An IP address for the API, `127.0.0.1` by default.
+
+`socket`
+: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket.
+
+`gateway_address`, `preview_address`
+: More addresses to listen on, such as `127.0.0.1:9091`. Requests to them get status 404.
+
+`unauthenticated_binds`
+: The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Whatever the list says, the server refuses a public address.
+
+## Examples
+
+Run the server on another port, and serve the API on a socket too:
+
+```toml
+port = 9090
+
+[server]
+socket = "/tmp/afakt.sock"
+```
+
+## See also
+
+[afakt-server-start(1)](afakt-server-start.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md)
