@@ -6,9 +6,11 @@ package activities
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 
 	"go.tbhb.dev/afakt/internal/app/workload"
+	"go.tbhb.dev/afakt/internal/domain/execution"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	model "go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -33,6 +35,12 @@ func OpenWorkload(
 	workloadID := spec.Labels["afakt.workload"]
 
 	err := workloads.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
+		if slices.ContainsFunc(snapshot.Workloads, func(w execution.Workload) bool {
+			return w.ID == workloadID && w.Lost
+		}) {
+			return errLost
+		}
+
 		return claim(ctx, snapshot, workloadID, expected, &spec)
 	})
 	if err != nil {
