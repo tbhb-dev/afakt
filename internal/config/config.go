@@ -35,7 +35,8 @@ var errCommittedServer = errors.New("committed config cannot set listeners or se
 
 func defaults(defaultPort uint16) Config {
 	return Config{
-		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
+		PlatformSettings: PlatformSettings{},
+		TemporalAddress:  "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
 
@@ -219,6 +220,10 @@ func (c *Config) read(path, source string, committed bool) error {
 		return configReadError(source, err)
 	}
 
+	return c.decode(data, path, source, committed)
+}
+
+func (c *Config) decode(data []byte, path, source string, committed bool) error {
 	var file struct {
 		*Addresses
 		*PlatformSettings
@@ -233,7 +238,7 @@ func (c *Config) read(path, source string, committed bool) error {
 		file.PlatformSettings = &c.PlatformSettings
 	}
 
-	err = toml.NewDecoder(bytes.NewReader(data)).
+	err := toml.NewDecoder(bytes.NewReader(data)).
 		DisallowUnknownFields().
 		Decode(&file)
 	if err != nil {
