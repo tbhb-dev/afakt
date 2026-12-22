@@ -120,6 +120,55 @@ func TestOwnershipRestart(t *testing.T) {
 	placeOwner(t, second, other)
 }
 
+func TestOwnershipReuse(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, err := sqlite.Open(ctx, ":memory:")
+	requireOK(t, err)
+
+	defer func() { _ = store.Close() }()
+
+	worker := ownerWorker(store)
+	launch := queueOwner(t, worker, "first")
+	placeOwner(t, worker, launch)
+	launch, err = worker.Workloads.ProvisionWorkload(ctx, launch.ID)
+	requireOK(t, err)
+
+	_, err = worker.Cleanup(ctx, launch.ID, execution.Succeeded, "")
+	requireOK(t, err)
+
+	record, err := store.Workload(ctx, launch.WorkloadID)
+	requireOK(t, err)
+	generation := record.Generation
+
+	next := queueOwner(t, worker, "second")
+	placeOwner(t, worker, next)
+
+	// Persist the link to the idle workload before provisioning the next launch.
+	record.LaunchIDs = append(record.LaunchIDs, next.ID)
+	record.Workspace.Busy = true
+	_, err = store.SaveWorkload(ctx, record)
+	requireOK(t, err)
+
+	next.WorkloadID, next.Phase = record.ID, execution.Provisioning
+	_, err = store.SaveLaunch(ctx, next)
+	requireOK(t, err)
+	next, err = worker.Workloads.ProvisionWorkload(ctx, next.ID)
+	requireOK(t, err)
+
+	record, err = store.Workload(ctx, launch.WorkloadID)
+	requireOK(t, err)
+
+	if next.WorkloadID != launch.WorkloadID || record.Generation != generation {
+		t.Fatal("second launch changed workload ownership")
+	}
+
+	requireOK(t, worker.PrepareWorkspace(ctx, next.ID))
+	_, err = worker.Cleanup(ctx, next.ID, execution.Succeeded, "")
+	requireOK(t, err)
+	requireOK(t, worker.Workloads.ReleaseWorkload(ctx, record.ID))
+}
+
 type delayedIdle struct {
 	sqlite.Store
 

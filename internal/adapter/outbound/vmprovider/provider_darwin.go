@@ -248,14 +248,7 @@ func (handle *guest) authorize(ctx context.Context, operation byte) error {
 
 	_, err = conn.Write([]byte{operation})
 	if err == nil {
-		// Older supervisors decode only "launch". Their fence accepts a newer
-		// generation regardless of the previous launch ID. The immutable boot
-		// spec and workload directory must still match before binding.
-		err = json.NewEncoder(conn).Encode(struct {
-			workload.Owner
-
-			LegacyID string `json:"launch"`
-		}{handle.owner, handle.owner.WorkloadID})
+		err = json.NewEncoder(conn).Encode(handle.owner)
 	}
 
 	var ack [1]byte

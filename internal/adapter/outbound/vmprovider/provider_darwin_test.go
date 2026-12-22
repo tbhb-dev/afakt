@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build cgo
+
 package vmprovider //nolint:testpackage // Exercise the private supervisor protocol.
 
 import (
-	"encoding/json"
-	"io"
+	"errors"
 	"net"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-// A supervisor started before workload ownership reads only the launch key.
-func TestLegacyOwnerProtocol(t *testing.T) {
+func TestOwnerProtocol(t *testing.T) {
 	// Keep the socket path below the Unix address limit under Bazel.
 	t.Setenv("TMPDIR", "/tmp")
 	dir := t.TempDir()
@@ -28,49 +29,43 @@ func TestLegacyOwnerProtocol(t *testing.T) {
 
 	defer func() { _ = listener.Close() }()
 
-	_ = listener.SetDeadline(time.Now().Add(stopLimit))
+	fence := new(authority)
+	fence.owner = workload.Owner{WorkloadID: "workload", Generation: 1}
+	stop := make(chan bool, 1)
 
 	handle := new(guest)
 	handle.dir = dir
-	handle.owner = workload.Owner{WorkloadID: "workload", Generation: 2}
 	handle.done = make(chan struct{})
 
-	result := make(chan error, 1)
-	go func() { result <- handle.authorize(t.Context(), 'B') }()
+	for _, test := range []struct {
+		owner workload.Owner
+		op    byte
+		want  error
+	}{
+		{workload.Owner{WorkloadID: "other", Generation: 2}, 'B', workload.ErrStopped},
+		{workload.Owner{WorkloadID: "other", Generation: 1}, 'K', workload.ErrStopped},
+		{workload.Owner{WorkloadID: "workload", Generation: 2}, 'B', nil},
+	} {
+		handle.owner = test.owner
+		_ = listener.SetDeadline(time.Now().Add(stopLimit))
 
-	conn, err := listener.AcceptUnix()
-	if err != nil {
-		t.Fatal(err)
+		result := make(chan error, 1)
+		go func() { result <- handle.authorize(t.Context(), test.op) }()
+
+		conn, err := listener.AcceptUnix()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		control(conn, rpc.Session{}, stop, fence)
+
+		err = <-result
+		if !errors.Is(err, test.want) {
+			t.Fatalf("%c with %+v: got %v, want %v", test.op, test.owner, err, test.want)
+		}
 	}
 
-	defer func() { _ = conn.Close() }()
-
-	_ = conn.SetDeadline(time.Now().Add(stopLimit))
-
-	var op [2]byte
-
-	_, err = io.ReadFull(conn, op[:])
-	if err != nil || string(op[:]) != "FB" {
-		t.Fatalf("bind request: %q, %v", op, err)
-	}
-
-	var legacy struct {
-		LaunchID   string `json:"launch"`
-		Generation uint64 `json:"generation"`
-	}
-
-	err = json.NewDecoder(conn).Decode(&legacy)
-	if err != nil || legacy.LaunchID != "workload" || legacy.Generation != 2 {
-		t.Fatalf("legacy owner: %+v, %v", legacy, err)
-	}
-
-	_, err = conn.Write([]byte{'B'})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = <-result
-	if err != nil {
-		t.Fatal(err)
+	if fence.owner != handle.owner || fence.stopping || len(stop) != 0 {
+		t.Fatal("wrong workload changed supervisor authority")
 	}
 }

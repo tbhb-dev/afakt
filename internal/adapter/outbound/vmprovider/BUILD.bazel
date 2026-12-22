@@ -68,9 +68,11 @@ go_test(
     deps = select({
         "@rules_go//go/platform:darwin": [
             "//internal/domain/workload",
+            "//internal/guest/rpc",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/domain/workload",
+            "//internal/guest/rpc",
         ],
         "//conditions:default": [],
     }),
