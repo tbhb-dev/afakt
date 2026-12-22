@@ -65,6 +65,7 @@ repo_layout_test(
         ".github",
         ".vale",
         "LICENSES",
+        "api",
         "cmd",
         "deploy",
         "design",
@@ -100,8 +101,10 @@ GO_TARGETS = [
     "//internal/adapter/outbound/store/sqlite:sqlite_test",
     "//internal/adapter/outbound/store/storetest",
     "//internal/adapter/outbound/temporalserver",
+    "//internal/adapter/outbound/vmimage:vmimage_test",
     "//internal/adapter/outbound/vmprovider:vmprovider_test",
     "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
+    "//internal/apigen:apigen_test",
     "//internal/app",
     "//internal/app/workload",
     "//internal/bootstrap/localworkload:localworkload_test",
@@ -143,12 +146,14 @@ GO_TARGETS = [
     "//internal/workflow/activities",
     "//test/e2e/af:af_test",
     "//test/e2e/afakt:afakt_test",
+    "//test/e2e/bundle:bundle_test",
 ]
 
 # Targets that only Linux can build. Named elsewhere, one would make the whole
 # test that lists it incompatible, and Bazel would skip it.
 LINUX_GO_TARGETS = select({
     "@platforms//os:linux": [
+        "//internal/adapter/outbound/cloudhypervisor:cloudhypervisor_test",
         "//internal/adapter/outbound/vmsandbox:vmsandbox_test",
         "//internal/adapter/outbound/vmsandbox/hostile:hostile_test",
         "//internal/adapter/outbound/vmsandbox/testdata/guestprobe:guestprobe_lib",
@@ -172,6 +177,7 @@ go_fix_test(
         "//test/e2e/afakt:testdata/services.txt",
         "//test/e2e/afakt:testdata/version.txt",
         "//vendor:modules.txt",
+        "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
         "//vendor/golang.org/x/net/publicsuffix:embed_files",
@@ -220,6 +226,7 @@ pytest_test(
     name = "workflow_bases_test",
     srcs = [
         ".github/actions/affected-targets/action.yml",
+        ".github/release/bundle.py",
         ".github/release/prune.py",
         ".github/release/prune_bases.py",
         ".github/release/push-built.sh",
@@ -259,6 +266,34 @@ pytest_test(
     args = ["test_push_built.py"],
     coverage = ["test_push_built"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "release_bundle_test",
+    srcs = [
+        ".github/release/bundle.py",
+        ".github/workflows/release.yml",
+        "LICENSE",
+        "test_release_bundles.py",
+    ],
+    args = ["test_release_bundles.py"],
+    coverage = ["test_release_bundles"],
+)
+
+pytest_test(
+    name = "release_prune_test",
+    srcs = [
+        ".github/release/prune.py",
+        "test_release_prune.py",
+    ],
+    args = ["test_release_prune.py"],
+    coverage = ["prune"],
+)
+
+python_tool(
+    name = "bundle",
+    main = ".github/release/bundle.py",
+    visibility = ["//test/e2e/bundle:__pkg__"],
 )
 
 actionlint_test(
@@ -478,8 +513,11 @@ go_arch_lint_test(
     name = "go_arch_lint_test",
     srcs = GO_TARGETS,
     config = ".go-arch-lint.yml",
-    # Check the Linux package's imports on every platform.
-    files = ["//internal/adapter/outbound/vmsandbox:repo_files"],
+    # Check the Linux packages' imports on every platform.
+    files = [
+        "//internal/adapter/outbound/cloudhypervisor:repo_files",
+        "//internal/adapter/outbound/vmsandbox:repo_files",
+    ],
     go_mod = "go.mod",
 )
 
@@ -489,10 +527,13 @@ golangci_lint_test(
     srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + LINUX_GO_TARGETS,
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
-    # Only Linux can reach the sandbox, so only Linux expects its files.
+    # Only Linux builds the sandbox and its driver, so only Linux expects their files.
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
+            "internal/adapter/outbound/cloudhypervisor/doc.go",
+            "internal/adapter/outbound/cloudhypervisor/folder_linux.go",
+            "internal/adapter/outbound/cloudhypervisor/folder_linux_test.go",
             "internal/adapter/outbound/vmsandbox/confine.go",
             "internal/adapter/outbound/vmsandbox/doc.go",
             "internal/adapter/outbound/vmsandbox/hostile/attacks_test.go",

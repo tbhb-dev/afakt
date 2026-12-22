@@ -33,6 +33,8 @@ x-afakt-requirements:
     evidence:
       - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLocalControlKey
         shows: real-guest
+      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload
+        shows: stand-in
   - id: not-mounted
     text: The host doesn't mount a disk that a guest can write.
     evidence: []
@@ -56,14 +58,14 @@ x-afakt-requirements:
 | --- | --- |
 | A guest can't write to the system disk. | `TestLocalControlKey` |
 | Each workload gets its own scratch disk and workspace disk. | None |
-| Deleting a workload removes its disks. | `TestLocalControlKey` |
+| Deleting a workload removes its disks. | `TestLocalControlKey`, `TestLostWorkload` |
 | The host doesn't mount a disk that a guest can write. | None |
 
 ## Limits
 
 - afakt doesn't encrypt the disks.
-- After a crash, the disks stay until the next `exec`, `shell`, or `delete` removes them.
+- After a crash, the disks stay until the user runs `delete`. `exec` and `shell` refuse to use that workload.
 
 ## Source files
 
-`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder.
+`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. `TestLostWorkload` in the same file does that for a workload whose supervisor is gone, without a guest.

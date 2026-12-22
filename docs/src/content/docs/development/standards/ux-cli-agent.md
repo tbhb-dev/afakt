@@ -6,7 +6,7 @@ title: Command-line UX for agents
 description: Specify agent output, exit status, result schemas, and write behavior.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-22"
 ---
 
 # Command-line UX for agents
@@ -41,7 +41,7 @@ These rules apply to public result commands in the afakt command-line tool. The 
 
 Reviewers use these cases to check the changed command against the rules.
 
-- Exercise adjacent choices in the precedence order and all three format values (`json`, `plain`, and `human`). Cover redirected streams and blank, unknown, and overlapping markers. Nonempty `AI_AGENT` and `CLAUDECODE` select the agent default. Conflicting flags and invalid selectors produce a diagnostic.
+- Exercise adjacent choices in the precedence order and all three format values (`json`, `plain`, and `human`). Cover redirected streams and blank, unknown, and overlapping markers. Nonempty `AI_AGENT`, `CLAUDECODE`, and `CODEX_THREAD_ID` select the agent default. Conflicting flags and invalid selectors produce a diagnostic.
 - Compare the agent output of a structured read and an acknowledgment with their expected results.
 - Request human format under an agent marker with terminal streams. Assert zero pager and prompt calls and check both streams for escape sequences and carriage returns.
 - Run each command with an open, idle input pipe and expect it to return before a deadline.

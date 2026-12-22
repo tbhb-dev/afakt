@@ -36,7 +36,7 @@ afakt workload delete --local ID
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. It keeps running until you delete it, even after the terminal that created it closes. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. It keeps running until you delete it, even after the terminal that created it closes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No server or worker takes part.
 

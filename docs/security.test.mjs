@@ -26,6 +26,8 @@ const columns = {
   "Risk": ["x-afakt-threat-risk", word],
   "Priority": ["x-afakt-threat-actor-priority", word],
   "Class": ["x-afakt-asset-class", word],
+  "Layers": ["x-afakt-layers", value => value.join(", ")],
+  "Taxonomy": ["x-afakt-asi", value => value.join(", ")],
 }
 const cells = line => line.split("|").slice(1, -1).map(cell => cell.trim())
 // The columns of a row that don't show the page's own values.
@@ -179,7 +181,7 @@ const threat = `${folder}/threats/takeover.md`
 const overview = `${folder}/threats/index.md`
 const good = new Map([
   [control, item("Security Control", "C1", "a", "x-afakt-relations:\n  mitigates: [../threats/takeover.md]\n", "Mitigates [R1](../threats/takeover.md).")],
-  [threat, item("Threat", "R1", "b", "x-afakt-threat-risk: high\n", "| Risk |\n| --- |\n| High |\n\nSee [C1](../controls/limit.md).")],
+  [threat, item("Threat", "R1", "b", "x-afakt-threat-risk: high\nx-afakt-asi: [T4, T3]\n", "| Risk | Taxonomy |\n| --- | --- |\n| High | T4, T3 |\n\nSee [C1](../controls/limit.md).")],
   [overview, "---\ntype: Threat Model\n---\n| ID | Threat | Risk | Controls |\n| --- | --- | --- | --- |\n| [R1](takeover.md) | Takeover | High | [C1](../controls/limit.md) |\n"],
 ])
 assert.deepEqual(check(good), [])
@@ -197,6 +199,7 @@ assert.match(broken(control, "[R1]", "[C1]"), /C1 links to .*, which is R1/)
 assert.match(broken(overview, "[C1](../controls/limit.md)", "None [R1](takeover.md)"), /the row for R1 names R1/)
 assert.match(broken(overview, "High", "Low"), /in the row for R1, Risk is Low/)
 assert.match(broken(threat, "| High |", "| Low |"), /takeover\.md: Risk is Low/)
+assert.match(broken(threat, "| T4, T3 |", "| T4 |"), /takeover\.md: Taxonomy is T4, and/)
 assert.match(broken(overview, "| [R1](takeover.md) | Takeover | High | [C1](../controls/limit.md) |", ""), /add a row for R1/)
 assert.match(check(new Map(good).set("other/page.md", good.get(threat).replace("R1", "R2"))).join("\n"), /only pages in knowledge\/engineering\/security/)
 

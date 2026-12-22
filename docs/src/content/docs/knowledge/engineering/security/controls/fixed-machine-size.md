@@ -9,7 +9,7 @@ status: draft
 updated: "2026-12-22"
 x-afakt-id: 01mafc4gsmfhfbvgxd6kf04j53
 x-afakt-label: C11
-x-afakt-tested: none
+x-afakt-tested: partial
 x-afakt-relations:
   mitigates:
     - ../threats/mac-exhaustion.md
@@ -24,14 +24,16 @@ x-afakt-requirements:
     evidence: []
   - id: disk-size
     text: Each disk that a guest can write has 2 GiB.
-    evidence: []
+    evidence:
+      - test: internal/adapter/outbound/vmprovider/disks_darwin_test.go#TestPrepareDisksTogether
+        shows: stand-in
 ---
 
 # Fixed size for each virtual machine (C11)
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R6](../threats/mac-exhaustion.md) | No |
+| None | [R6](../threats/mac-exhaustion.md) | In part |
 
 ## How it works
 
@@ -47,7 +49,7 @@ x-afakt-requirements:
 | What must be true | Tests |
 | --- | --- |
 | Each virtual machine gets 4 processors and 6 GiB of memory. | None |
-| Each disk that a guest can write has 2 GiB. | None |
+| Each disk that a guest can write has 2 GiB. | `TestPrepareDisksTogether` |
 
 ## Limits
 
@@ -55,4 +57,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`configuration` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin.go). No test checks this control.
+`configuration` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin.go). `TestPrepareDisksTogether` in [`disks_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin_test.go) checks the size of the disks that each workload copies.

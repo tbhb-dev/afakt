@@ -35,6 +35,4 @@ A stop doesn't depend on the guest, because the supervisor stops the virtual mac
 
 ## Residual
 
-Before it stops a workload, `delete` waits up to 90 seconds for the guest to pass a health check. It then stops the guest and reports an error, although the workload is gone.
-
 `shell` sends each key to the guest, including the interrupt key. If the guest stops answering, the user has to close the terminal or delete the workload from another one, because `shell` doesn't have a key of its own that ends the session.

@@ -31,7 +31,7 @@ The workload's folder. afakt doesn't encrypt them.
 
 ## When it's destroyed
 
-With the workload. After a crash, the next `exec`, `shell`, or `delete` removes them.
+With the workload. After a crash, they stay until the user runs `delete`.
 
 ## Controls
 

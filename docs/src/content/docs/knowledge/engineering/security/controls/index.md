@@ -52,7 +52,7 @@ updated: "2026-12-22"
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C11](fixed-machine-size.md) | Fixed size for each virtual machine | None | [R6](../threats/mac-exhaustion.md) | No |
+| [C11](fixed-machine-size.md) | Fixed size for each virtual machine | None | [R6](../threats/mac-exhaustion.md) | In part |
 
 ## Inside the guest
 
