@@ -472,7 +472,12 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return workload.ErrStopped
 	}
 
-	err = handle.reset(dir, plan)
+	err = handle.reset(dir)
+	if err != nil {
+		return err
+	}
+
+	err = handle.stageBoot(ctx, dir, plan)
 	if err != nil {
 		return err
 	}
@@ -482,7 +487,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		context.WithoutCancel(ctx),
 		p.Binary,
 	)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, supervisorEnv()
 	// Pass an inherited file. A pipe writer dies with the worker at Start.
 	//nolint:gosec // Private boot record just written under the owner lock.
 	spec, err := os.Open(filepath.Join(dir, "spec"))
@@ -521,21 +526,34 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	return nil
 }
 
-// reset replaces a previous boot's files with this boot's records, which name a
-// managed guest's first owner.
-func (handle *guest) reset(dir string, plan boot) error {
+// reset removes a previous boot's files and names a managed guest's first
+// owner.
+func (handle *guest) reset(dir string) error {
 	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 
-	if handle.owner.Generation != 0 {
-		err := writeFence(filepath.Join(dir, fenceRecord), handle.owner)
-		if err != nil {
-			return err
-		}
+	if handle.owner.Generation == 0 {
+		return nil
 	}
 
-	return writeBoot(dir, plan)
+	return writeFence(filepath.Join(dir, fenceRecord), handle.owner)
+}
+
+// stageBoot writes the launch record and fetches the images for a new supervisor.
+func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error {
+	// The record precedes the fetch: the owner lock already reads as live.
+	err := writeBoot(dir, plan)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = provision(ctx, dir, plan)
+	if err != nil {
+		handle.release(dir)
+	}
+
+	return err
 }
 
 func writeBoot(dir string, plan boot) error {

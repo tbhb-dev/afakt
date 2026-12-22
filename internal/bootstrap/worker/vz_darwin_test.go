@@ -669,3 +669,61 @@ func dialHelper(ctx context.Context, t *testing.T) *os.File {
 
 	return helper
 }
+
+// TestSandboxedSupervisor boots a managed guest while the supervisor runs under
+// a profile that lets it fork nothing and execute only its own binary. The
+// images come from the registry, fetched by this process.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestSandboxedSupervisor(t *testing.T) {
+	provider, spec := vzFixture(t)
+	spec.ImageRef = "alpine"
+	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
+
+	binary, err := filepath.EvalSymlinks(provider.Binary)
+	check(t, err)
+
+	profile := `(version 1)(allow default)(deny process-fork)(deny process-exec*)` +
+		`(allow process-exec (literal ` + strconv.Quote(binary) + `))`
+
+	// The profile is in force: a shell under it can't even be executed.
+	//nolint:gosec // Fixed arguments around the test's own profile.
+	control := exec.CommandContext(t.Context(), "/usr/bin/sandbox-exec", "-p", profile,
+		"/bin/sh", "-c", ":")
+
+	output, err := control.CombinedOutput()
+	if err == nil {
+		t.Fatal("profile allowed another program")
+	}
+
+	t.Logf("control: %s%v", output, err)
+
+	// sandbox-exec execs the supervisor, keeping its process and descriptors.
+	provider.Binary = filepath.Join(t.TempDir(), "sandboxed")
+	script := "#!/bin/sh\nexec /usr/bin/sandbox-exec -p '" + profile + "' '" + binary + "'\n"
+	//nolint:gosec // A wrapper in the test directory.
+	check(t, os.WriteFile(provider.Binary, []byte(script), 0o700))
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	var out bytes.Buffer
+
+	exit, err := guest.Exec(t.Context(), shell("cat /etc/os-release"), nil, &out, os.Stderr)
+	check(t, err)
+
+	if exit.Code != 0 {
+		t.Fatal(exit)
+	}
+
+	t.Logf("profile: %s", profile)
+	t.Logf("guest under supervisor %d:\n%s", supervisor(t, provider).Pid, out.String())
+	check(t, guest.Shutdown(t.Context()))
+	checkEmptyState(t, provider)
+}
