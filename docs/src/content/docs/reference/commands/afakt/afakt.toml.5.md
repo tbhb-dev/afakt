@@ -46,7 +46,7 @@ An unknown key is an error, and so is a value of the wrong type.
 ## Files
 
 `/etc/xdg/afakt/config.toml`
-: The system file. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
+: The default system file. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. The first directory that supplies a key wins. With no absolute entries, it uses `/etc/xdg`. Other platforms use only the first absolute directory.
 
 `~/.config/afakt/config.toml`
 : The user file. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
@@ -75,6 +75,9 @@ An unknown key is an error, and so is a value of the wrong type.
 
 `nats_url`
 : Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDS_FILE` keeps them out of this file.
+
+`storage.assets`
+: On Linux, an absolute path for workload data. The server stores its built-in database in `run/server.db` there. `AFAKT_VM_ASSETS` overrides this key. The committed repository file cannot set it.
 
 ## The server table
 

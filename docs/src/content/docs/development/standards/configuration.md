@@ -33,8 +33,8 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 | --- | --- | --- | --- | --- |
 | `configuration-001` | `must` | For a client, apply defaults, system file, user file, committed repository file, repository-local file, worktree file, environment, and changed flags in order. For a server or worker, apply only defaults, system file, user file, environment, and changed flags. Later layers win. | Starting a service in a checkout must never let that checkout control the service. | Pull request review and golden file `precedence` for each process |
 | `configuration-002` | `must` | Take layer 1 values from the schema embedded in the binary. | A default doesn't depend on the host. | Pull request review and golden file `defaults` |
-| `configuration-003` | `must` | Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. | Hosts with and without an override find the same file. | Pull request review and golden file `system` |
-| `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. | Both operating systems resolve the user file the same way. | Pull request review and golden file `user` |
+| `configuration-003` | `must` | On Linux, read `afakt/config.toml` under each absolute directory in `XDG_CONFIG_DIRS`, from last to first. Use `/etc/xdg` if no absolute entry remains. On macOS, read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. | On Linux, the first directory wins for each key. | Pull request review and golden file `system` |
+| `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](#linux-directories) table. | Both operating systems resolve the user file the same way. | Pull request review and golden file `user` |
 | `configuration-005` | `must` | Read layer 4 from `ROOT/.afakt/config.toml` and accept only keys explicitly marked safe for repository configuration. | A committed file can't change a setting that nobody reviewed as repository-safe. | Pull request review and golden file `committed` |
 | `configuration-006` | `must` | Read layer 5 from `COMMON/afakt/config.toml` so that every worktree of one repository sees it. | One file sets a value for all linked checkouts. | Pull request review and golden file `repository-local` |
 | `configuration-007` | `must` | Read layer 6 from `GITDIR/afakt/config.worktree.toml` so that it applies to one worktree. | Each worktree has its own values. | Pull request review and golden file `worktree` |
@@ -58,11 +58,25 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 | `configuration-025` | `must` | Load the configuration once per work command, and never for help or version. | A command works from one immutable snapshot. | Pull request review and golden file `load-once` |
 | `configuration-026` | `must` | Embed one registry in each binary. Give every environment name afakt reads or supplies to a run one entry with a kind and an owner. | A reader can trace each name to the code responsible for it. | Pull request review and registry lint test |
 | `configuration-027` | `must` | Route every environment read through the configuration loader. | A direct read can bypass validation and precedence. | Pull request review and registry lint test |
-| `configuration-028` | `must` | Accept a secret setting only as a path to a secret file or a store reference (`secret:NAME`). Never accept the secret itself in a configuration file. | Copying a configuration file mustn't copy the secret. | Pull request review and golden file `file-binding` |
+| `configuration-028` | `must` | Accept a secret setting only as a path to a secret file or a store reference (`secret:NAME`). Never accept the secret itself in a configuration file. Linux servers often lack a system keychain, so they usually specify a secret file by path. | Copying a configuration file mustn't copy the secret. | Pull request review and golden file `file-binding` |
 | `configuration-029` | `must` | Allow a raw secret in the environment only when the registry marks the name as raw and records why. The first exception is `AFAKT_TOKEN` for CI jobs that can't share a file. | Child processes can inherit credentials from the environment. | Pull request review and golden file `environment` |
 | `configuration-030` | `must` | Reject credentials in URL settings in every layer before merging. | A URL can expose credentials wherever the tool displays the setting. | Pull request review and golden file `rejection` |
 
 **Retired IDs (never reused):** none.
+
+### Linux directories
+
+Ignore relative XDG paths. Create missing directories with mode `0700`. An explicit `storage.assets` selects the workload directory. Rule `configuration-013` still applies.
+
+| Contents | Directory | Default |
+| --- | --- | --- |
+| User configuration and contexts | `$XDG_CONFIG_HOME/afakt` | `~/.config/afakt` |
+| Data, including workload disks | `$XDG_DATA_HOME/afakt` | `~/.local/share/afakt` |
+| History and logs | `$XDG_STATE_HOME/afakt` | `~/.local/state/afakt` |
+| Cached images | `$XDG_CACHE_HOME/afakt` | `~/.cache/afakt` |
+| Sockets | `$XDG_RUNTIME_DIR/afakt` | No fixed path |
+
+For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY`, `LOGS_DIRECTORY` and `RUNTIME_DIRECTORY` for state, logs and sockets respectively. The unit can select `/var/lib/afakt` and `/var/log/afakt` for state and logs.
 
 ## How it's checked
 
@@ -122,6 +136,12 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | `HOME` | `HOME` | Loader control | Loader | Home directory | No |
 | `XDG_CONFIG_DIRS` | `XDG_CONFIG_DIRS` | Loader control | Loader | System configuration search path | No |
 | `XDG_CONFIG_HOME` | `XDG_CONFIG_HOME` | Loader control | Loader | User configuration directory | No |
+| `XDG_DATA_HOME` | `XDG_DATA_HOME` | Loader control | Loader | User data directory | No |
+| `XDG_CACHE_HOME` | `XDG_CACHE_HOME` | Loader control | Loader | User cache directory | No |
+| `XDG_RUNTIME_DIR` | `XDG_RUNTIME_DIR` | Loader control | Loader | User runtime directory | No |
+| `STATE_DIRECTORY` | `STATE_DIRECTORY` | Loader control | Loader | Service state directory | No |
+| `LOGS_DIRECTORY` | `LOGS_DIRECTORY` | Loader control | Loader | Service log directory | No |
+| `RUNTIME_DIRECTORY` | `RUNTIME_DIRECTORY` | Loader control | Loader | Service runtime directory | No |
 | `XDG_STATE_HOME` | `XDG_STATE_HOME` | Loader control | Loader | Local state directory | No |
 | `TMPDIR` | `TMPDIR` | Loader control | Loader | Temporary directory for the virtual machine | No |
 | – | `AFAKT_SERVER` | Command override | Client | Target server URL | No |
