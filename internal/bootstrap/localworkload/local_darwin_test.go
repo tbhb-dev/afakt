@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,26 +18,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
-
-func TestMatches(t *testing.T) {
-	t.Parallel()
-
-	var spec workload.WorkloadSpec
-
-	spec.Labels = map[string]string{workloadLabel: "example"}
-	if !matches(spec, "example") {
-		t.Fatal("local workload did not match")
-	}
-
-	if matches(spec, "missing") {
-		t.Fatal("unrelated workload matched")
-	}
-
-	spec.Owner = workload.Owner{WorkloadID: "example", Generation: 1}
-	if matches(spec, "example") {
-		t.Fatal("managed workload matched")
-	}
-}
 
 //nolint:paralleltest // Sets the environment.
 func TestAssetsFolder(t *testing.T) {
@@ -212,4 +193,41 @@ func bootKey(t *testing.T, assets string) []byte {
 	}
 
 	return record.Key
+}
+
+// A folder without a lock is a lost workload. No supervisor or helper is needed.
+func TestLostWorkload(t *testing.T) {
+	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+
+	local, err := provider()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := local.Folder("gone")
+
+	err = errors.Join(
+		os.MkdirAll(dir, 0o700),
+		os.WriteFile(filepath.Join(dir, "spec"),
+			[]byte(`{"Spec":{"Labels":{"afakt.workload":"gone"}}}`), 0o600),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var workloads Workloads
+
+	_, err = workloads.Exec(t.Context(), "gone", []string{"true"}, io.Discard, io.Discard)
+	if !errors.Is(err, workload.ErrStopped) || !strings.Contains(err.Error(), "is lost") {
+		t.Fatal(err)
+	}
+
+	_, statErr := os.Stat(dir)
+
+	err = errors.Join(statErr, workloads.Delete(t.Context(), "gone"))
+	_, statErr = os.Stat(dir)
+
+	if err != nil || !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatal(err, statErr)
+	}
 }

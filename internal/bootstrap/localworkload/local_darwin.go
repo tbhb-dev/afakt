@@ -127,29 +127,43 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 }
 
 //nolint:ireturn // The provider returns the Guest port.
-func find(ctx context.Context, workloadID string) (port.Guest, error) {
-	local, err := provider()
+func find(_ context.Context, workloadID string) (port.Guest, error) {
+	local, lost, err := lookup(workloadID)
 	if err != nil {
 		return nil, err
 	}
 
-	specs, err := local.RunningUnmanaged()
+	if lost {
+		return nil, fmt.Errorf("workload %q is lost: its supervisor is gone: run "+
+			"'afakt workload delete --local %s' to delete it and its data: %w",
+			workloadID, workloadID, workload.ErrStopped)
+	}
+
+	guest, err := local.Adopt(workloadID)
 	if err != nil {
-		return nil, errors.Join(err)
+		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
-	for _, spec := range specs {
-		if matches(spec, workloadID) {
-			guest, err := local.Launch(ctx, spec)
-			if err != nil {
-				return nil, fmt.Errorf("workload %q: %w", workloadID, err)
-			}
+	return guest, nil
+}
 
-			return guest, nil
-		}
+// lookup says whether the workload with this ID is lost.
+func lookup(workloadID string) (vmprovider.Provider, bool, error) {
+	local, err := provider()
+	if err != nil {
+		return local, false, err
 	}
 
-	return nil, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+	lost, err := local.Lost(workloadID)
+	if errors.Is(err, os.ErrNotExist) {
+		return local, false, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+	}
+
+	if err != nil {
+		return local, false, fmt.Errorf("workload %q: %w", workloadID, err)
+	}
+
+	return local, lost, nil
 }
 
 // Exec runs argv in a live local workload.
@@ -169,16 +183,27 @@ func (Workloads) Exec(
 	return exit.Code, errors.Join(err)
 }
 
-// Delete stops a live local workload and releases its state.
+// Delete stops a running local workload, or discards a lost one. Either way,
+// its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
+	local, lost, err := lookup(workloadID)
+	if err != nil {
+		return err
+	}
+
+	if lost {
+		err = local.Discard(workloadID)
+		if err != nil {
+			return fmt.Errorf("delete lost workload %q: %w", workloadID, err)
+		}
+
+		return nil
+	}
+
 	guest, err := find(ctx, workloadID)
 	if err != nil {
 		return err
 	}
 
 	return errors.Join(guest.Kill(ctx))
-}
-
-func matches(spec workload.WorkloadSpec, workloadID string) bool {
-	return spec.Owner.Generation == 0 && spec.Labels[workloadLabel] == workloadID
 }
