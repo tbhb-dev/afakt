@@ -60,6 +60,8 @@ case "$($b readlink /sys/block/vda)" in
   */pci*) ;;
   *) exit 1 ;;
 esac
+# Firecracker reserves a PCI Express root port, which registers a hot-plug slot.
+if $b grep -q 'slot=1' /proc/cmdline; then test -d /sys/bus/pci/slots/1; fi
 echo "serial:$($b cat /sys/block/vda/serial 2>/dev/null || true)"
 echo 'ready'
 if $b grep -q 'hotplug=1' /proc/cmdline; then
@@ -118,15 +120,24 @@ wait_for console.log 'hotplug:afakt-hotplug' 30 || fail console.log cloud-hyperv
 wait_for console.log 'removed' 30 || fail console.log cloud-hypervisor.log
 finish 'Cloud Hypervisor'
 
-# Firecracker: boot and stop. Its only exit is a keyboard reset.
+# Firecracker: see the hot-plug slot, hot-add a disk, remove it and stop. Its
+# only exit is a keyboard reset.
 cat >config.json <<'JSON'
 {
-  "boot-source": {"kernel_image_path": "kernel", "initrd_path": "initrd", "boot_args": "console=ttyS0 loglevel=0 reboot=k panic=1 stop=reboot"},
+  "boot-source": {"kernel_image_path": "kernel", "initrd_path": "initrd", "boot_args": "console=ttyS0 loglevel=0 reboot=k panic=1 stop=reboot slot=1 hotplug=1"},
   "drives": [{"drive_id": "test", "path_on_host": "disk", "is_root_device": false, "is_read_only": true}],
   "machine-config": {"vcpu_count": 2, "mem_size_mib": 256, "pcie_hotplug_ports": 1}
 }
 JSON
-timeout 60s "$firecracker" --enable-pci --no-api --config-file config.json --log-path firecracker.log >console.log 2>&1 &
+: >console.log
+timeout 60s "$firecracker" --enable-pci --api-sock fc.sock --config-file config.json --log-path firecracker.log >console.log 2>&1 &
 pid=$!
+api() { # method path body
+  curl -fsS --max-time 10 --unix-socket fc.sock -X "$1" "http://localhost$2" ${3:+-d "$3"}
+}
+wait_for console.log 'ready' 30 || fail console.log firecracker.log
+api PUT /drives/hot0 '{"drive_id": "hot0", "path_on_host": "hot", "is_root_device": false, "is_read_only": true}' || fail firecracker.log
+wait_for console.log 'hotplug:afakt-hotplug' 30 || fail console.log firecracker.log
+api DELETE /drives/hot0 || fail firecracker.log
+wait_for console.log 'removed' 30 || fail console.log firecracker.log
 finish Firecracker
-grep -Fq 'ready' console.log || fail console.log firecracker.log

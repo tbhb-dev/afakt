@@ -330,11 +330,18 @@ jobs:
             sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          sudo apt-get install -y --no-install-recommends busybox-static
+      - name: Stage the pinned static BusyBox
+        run: |
+          deb=$RUNNER_TEMP/busybox-static.deb
+          pool=https://archive.ubuntu.com/ubuntu/pool/main/b/busybox
+          curl -fsSL --retry 3 "$pool/busybox-static_1.37.0-7ubuntu1_amd64.deb" -o "$deb"
+          echo "fd605342f62268753076aa7d9321ff098b36ba53e47434145a9aedc28fd141a4  $deb" | sha256sum -c -
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/busybox"
+          echo "$RUNNER_TEMP/busybox/usr/bin" >>"$GITHUB_PATH"
       - name: Boot the kernel
         run: >-
           timeout -k 30s 55m .github/release/with-btf-tools.sh amd64
-          test --test_output=errors --test_env=PATH //images/kernel:virtio-amd64_boot_test
+          test --test_output=all --test_env=PATH //images/kernel:virtio-amd64_boot_test
 
   conclusion:
     name: conclusion
