@@ -21,7 +21,8 @@ func (c *Config) readHost(paths Folders, lookupErr error) error {
 			continue
 		}
 
-		if err := c.read(path, "host", false); err != nil {
+		err := c.read(path, "host", false)
+		if err != nil {
 			return err
 		}
 	}
