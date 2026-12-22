@@ -5,6 +5,8 @@ package workload //nolint:testpackage // Match the sentinel error.
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -15,5 +17,11 @@ func TestRunRefusesUnknownCommand(t *testing.T) {
 	err := Run(t.Context(), []string{"no-such-command"})
 	if !errors.Is(err, errCommand) {
 		t.Fatalf("Run = %v; want %v", err, errCommand)
+	}
+
+	for name := range commands() {
+		if !strings.Contains(fmt.Sprint(err), name) {
+			t.Errorf("Run = %v; want it to list %s", err, name)
+		}
 	}
 }

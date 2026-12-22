@@ -7,15 +7,28 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"runtime"
+	"slices"
+	"strings"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 )
 
-var errCommand = errors.New("this operating system has no such command")
+var errCommand = errors.New("unknown command")
 
 // command is a mode of the program other than supervising a workload.
 type command func(ctx context.Context, args []string) error
+
+// knownCommands says which commands this operating system has.
+func knownCommands() string {
+	names := slices.Sorted(maps.Keys(commands()))
+	if len(names) == 0 {
+		return "this operating system has no commands"
+	}
+
+	return "the commands are " + strings.Join(names, ", ")
+}
 
 // Run runs the command that args start with, or else supervises one workload.
 func Run(ctx context.Context, args []string) error {
@@ -26,7 +39,7 @@ func Run(ctx context.Context, args []string) error {
 
 		run, ok = commands()[args[0]]
 		if !ok {
-			return fmt.Errorf("%w: %q", errCommand, args[0])
+			return fmt.Errorf("%w %q: %s", errCommand, args[0], knownCommands())
 		}
 	}
 
