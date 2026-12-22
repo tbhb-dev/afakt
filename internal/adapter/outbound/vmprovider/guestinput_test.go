@@ -101,6 +101,22 @@ func FuzzMirror(f *testing.F) {
 	})
 }
 
+func TestMirrorEndlessRequest(t *testing.T) {
+	t.Parallel()
+
+	var reply bytes.Buffer
+
+	source := strings.NewReader("GET /v2/ HTTP/1.1\r\n" + strings.Repeat("A: b\r\n", headerLimit))
+
+	err := serveMirror(struct {
+		io.Reader
+		io.Writer
+	}{source, &reply}, t.TempDir())
+	if err == nil || reply.Len() != 0 || source.Len() == 0 {
+		t.Fatalf("left %d bytes, replied %q: %v", source.Len(), reply.String(), err)
+	}
+}
+
 func FuzzCollectPorts(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte, quiet bool) {
 		end := io.EOF
