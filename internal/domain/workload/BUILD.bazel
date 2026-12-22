@@ -11,6 +11,8 @@ go_library(
     srcs = [
         "id.go",
         "lease.go",
+        "spec_decode.go",
+        "spec_document.go",
         "state.go",
         "workload.go",
     ],
@@ -24,6 +26,7 @@ go_test(
     srcs = [
         "id_test.go",
         "lease_test.go",
+        "spec_document_test.go",
         "state_internal_test.go",
     ],
     embed = [":workload"],
