@@ -34,12 +34,7 @@ func NewCmdRoot(deps factory.Factory) (*cobra.Command, func() (cmdutil.OutputMod
 
 	flags := cmdutil.RegisterOutputFlags(cmd)
 	mode := sync.OnceValues(func() (cmdutil.OutputMode, error) {
-		env := make(map[string]string)
-		for _, key := range []string{"AFAKT_OUTPUT", "AI_AGENT", "CLAUDECODE"} {
-			env[key] = deps.Getenv(key)
-		}
-
-		return flags.Mode(env, false)
+		return flags.Mode(deps.Getenv, false)
 	})
 	cmd.AddCommand(version.NewCmdVersion(deps, mode, version.Run))
 

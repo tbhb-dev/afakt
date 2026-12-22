@@ -4,6 +4,7 @@
 # gazelle:ignore
 # gazelle:exclude src/content.config.ts
 # gazelle:exclude src/design-tabs.ts
+# gazelle:exclude src/terms
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
@@ -228,6 +229,7 @@ js_test(
 js_test(
     name = "markdown_test",
     data = [
+        "src/inline-diagrams.mjs",
         "src/markdown-components.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-as-markdown",

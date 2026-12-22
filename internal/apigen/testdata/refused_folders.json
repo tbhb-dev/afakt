@@ -1,0 +1,35 @@
+{
+  "maxLength": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "string"}}}
+  },
+  "regex": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "string", "maxLength": 9, "pattern": "^(?=a)"}}}
+  },
+  "not found": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "$ref": "#/$defs/Nobody"}}}
+  },
+  "b.json": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "$ref": "b.json#/$defs/B"}}}
+  },
+  "\"b\" isn't in properties": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "object", "additionalProperties": false, "properties": {}, "required": ["b"]}}}
+  },
+  "\"c\" isn't in properties": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "array", "maxItems": 1, "items": {"type": "object", "additionalProperties": false, "properties": {}, "required": ["c"]}}}}
+  },
+  "A contains itself": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "object", "additionalProperties": false, "properties": {"a": {"$ref": "#/$defs/A"}}}}}
+  },
+  "B contains itself": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"B": {"description": "d", "type": "array", "maxItems": 1, "items": {"$ref": "b.json#/$defs/C"}}}},
+    "b.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/b.json", "title": "A", "$defs": {"C": {"description": "d", "$ref": "a.json#/$defs/B"}}}
+  },
+  "two files define Name": {
+    "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"Name": {"description": "A name.", "type": "string", "maxLength": 9}}},
+    "b.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/b.json", "title": "A", "$defs": {"Name": {"description": "A name.", "type": "string", "maxLength": 9}}}
+  },
+  "$id must be": {
+    "b.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"Name": {"description": "A name.", "type": "string", "maxLength": 9}}}
+  },
+  "no schemas in": {}
+}

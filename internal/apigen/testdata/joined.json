@@ -1,0 +1,4 @@
+{
+  "a.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/a.json", "title": "A", "$defs": {"A": {"description": "d", "type": "array", "maxItems": 1, "items": {"$ref": "b.json#/$defs/Name"}}}},
+  "b.json": {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://schemas.afakt.dev/core/v1/b.json", "title": "A", "$defs": {"Name": {"description": "A name.", "type": "string", "maxLength": 9}}}
+}
