@@ -52,6 +52,7 @@ func (l listenerLog) Handle(_ context.Context, record slog.Record) error {
 
 func listenerConfig(host, socket string) config.Config {
 	var addresses config.Addresses
+
 	var platform config.PlatformSettings
 
 	return config.Config{
