@@ -23,8 +23,16 @@ const design = {
   superseded: { label: "Superseded", variant: "note", meaning: "A newer design replaced this one. It stays as history." },
 }
 
+const term = {
+  draft: { label: "Draft", variant: "caution", meaning: "This word or its meaning isn't settled yet." },
+  approved: { label: "Approved", variant: "success", meaning: "Use this word with this meaning." },
+  retired: { label: "Retired", variant: "danger", meaning: "Don't use this word in new text. The page stays so that old links work." },
+}
+
 export const statuses = {
   default: lifecycle,
+  Term: term,
+  "Term Alias": term,
   Architecture: architecture,
   "Architecture Overview": architecture,
   "Design Draft": design,

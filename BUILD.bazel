@@ -66,6 +66,7 @@ repo_layout_test(
         ".github",
         ".vale",
         "LICENSES",
+        "api",
         "cmd",
         "deploy",
         "design",
@@ -95,8 +96,10 @@ GO_TARGETS = [
     "//internal/adapter/outbound/store/sqlite:sqlite_test",
     "//internal/adapter/outbound/store/storetest",
     "//internal/adapter/outbound/temporalserver",
+    "//internal/adapter/outbound/vmimage:vmimage_test",
     "//internal/adapter/outbound/vmprovider:vmprovider_test",
     "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
+    "//internal/apigen:apigen_test",
     "//internal/app/workload",
     "//internal/bootstrap/localworkload:localworkload_test",
     "//internal/bootstrap/server:server_test",
@@ -135,6 +138,7 @@ GO_TARGETS = [
     "//internal/workflow/activities",
     "//test/e2e/af:af_test",
     "//test/e2e/afakt:afakt_test",
+    "//test/e2e/bundle:bundle_test",
 ]
 
 # Targets that only Linux can build. Named elsewhere, one would make the whole
@@ -164,6 +168,7 @@ go_fix_test(
         "//test/e2e/afakt:testdata/services.txt",
         "//test/e2e/afakt:testdata/version.txt",
         "//vendor:modules.txt",
+        "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
         "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
@@ -211,6 +216,7 @@ pytest_test(
     name = "workflow_bases_test",
     srcs = [
         ".github/actions/affected-targets/action.yml",
+        ".github/release/bundle.py",
         ".github/release/prune.py",
         ".github/release/prune_bases.py",
         ".github/release/push-built.sh",
@@ -250,6 +256,34 @@ pytest_test(
     args = ["test_push_built.py"],
     coverage = ["test_push_built"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "release_bundle_test",
+    srcs = [
+        ".github/release/bundle.py",
+        ".github/workflows/release.yml",
+        "LICENSE",
+        "test_release_bundles.py",
+    ],
+    args = ["test_release_bundles.py"],
+    coverage = ["test_release_bundles"],
+)
+
+pytest_test(
+    name = "release_prune_test",
+    srcs = [
+        ".github/release/prune.py",
+        "test_release_prune.py",
+    ],
+    args = ["test_release_prune.py"],
+    coverage = ["prune"],
+)
+
+python_tool(
+    name = "bundle",
+    main = ".github/release/bundle.py",
+    visibility = ["//test/e2e/bundle:__pkg__"],
 )
 
 actionlint_test(

@@ -9,7 +9,7 @@ set -euo pipefail
 launcher=$PWD/$1
 : "${CLOUD_HYPERVISOR:?set it to a static cloud-hypervisor executable}"
 : "${CH_KERNEL:?set it to a guest kernel that Cloud Hypervisor can boot}"
-for tool in bwrap curl pgrep; do
+for tool in /usr/bin/bwrap curl pgrep; do
   command -v "$tool" >/dev/null || {
     echo "missing tool: $tool" >&2
     exit 1

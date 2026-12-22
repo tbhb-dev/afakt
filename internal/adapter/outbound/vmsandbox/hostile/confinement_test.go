@@ -10,6 +10,8 @@ package hostile_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"maps"
 	"net"
 	"net/netip"
@@ -47,12 +49,15 @@ func confined() map[string]string {
 			"start-memory-program-by-path start-memory-program-by-descriptor",
 		// Seccomp, with Landlock behind it for the symbolic link only.
 		refused: "symlink-out-of-sockets hard-link-own-lock create-internet-socket create-io-uring " +
-			"signal-outside-process trace-outside-process send-tcp send-udp",
-		// The PID, network, UTS and cgroup namespaces, and the user namespace's limit.
-		"no such process":         "signal-outside-thread find-outside-process",
-		"no such device":          "find-host-interface",
-		"own namespace":           "share-uts-namespace share-cgroup-namespace",
-		"no space left on device": "new-user-namespace new-network-namespace",
+			"signal-outside-process trace-outside-process send-tcp send-udp " +
+			// Seccomp, with the limit on user namespaces behind it.
+			"new-user-namespace new-network-namespace unshare-user-namespace",
+		// Seccomp refuses clone3 as unknown.
+		"function not implemented": "clone3-user-namespace",
+		// The PID, network, UTS and cgroup namespaces.
+		"no such process": "signal-outside-thread find-outside-process",
+		"no such device":  "find-host-interface",
+		"own namespace":   "share-uts-namespace share-cgroup-namespace",
 		// The test's scope, not the launcher.
 		"signal: killed":                   "pass-memory-limit",
 		"resource temporarily unavailable": "pass-process-limit",
@@ -104,6 +109,8 @@ func TestHostileHypervisor(t *testing.T) {
 		return direct
 	})
 
+	fake, ran := fakeBubblewrap(t, host)
+
 	all := confined()
 	for name := range all {
 		all[name] = succeeded
@@ -115,11 +122,47 @@ func TestHostileHypervisor(t *testing.T) {
 		return
 	}
 
-	compare(t, inSandbox, host.runAll(t, inSandbox, host.launch(t, launcher)), confined())
+	compare(t, inSandbox, host.runAll(t, inSandbox, host.launch(t, launcher, fake)), confined())
+
+	_, err := os.Stat(ran)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the launcher ran the bwrap that is first in PATH: %v", err)
+	}
 }
 
-// launch runs the program under the launcher.
-func (b bed) launch(t *testing.T, launcher string) command {
+// fakeBubblewrap puts another bwrap in a folder, and returns a PATH that finds it
+// first and the file that it leaves behind when it runs.
+func fakeBubblewrap(t *testing.T, host bed) (string, string) {
+	t.Helper()
+
+	folder := host.folder(t, "fake")
+	ran := filepath.Join(folder, "ran")
+
+	//nolint:gosec // It has to be a program.
+	err := os.WriteFile(filepath.Join(folder, "bwrap"),
+		[]byte("#!/bin/sh\n: >'"+ran+"'\nexit 1\n"), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	path := folder + string(os.PathListSeparator) + os.Getenv("PATH")
+
+	// The fake must run when a shell looks for bwrap, or its silence proves nothing.
+	control := exec.CommandContext(t.Context(), "/bin/sh", "-c", "bwrap")
+	control.Env = []string{"PATH=" + path}
+
+	_ = control.Run()
+
+	err = os.Remove(ran)
+	if err != nil {
+		t.Fatalf("the fake bwrap didn't run: %v", err)
+	}
+
+	return path, ran
+}
+
+// launch runs the program under the launcher, which gets path as its PATH.
+func (b bed) launch(t *testing.T, launcher, path string) command {
 	t.Helper()
 
 	images := filepath.Join(b.root, "images")
@@ -137,7 +180,7 @@ func (b bed) launch(t *testing.T, launcher string) command {
 		//nolint:gosec // The test chooses the arguments.
 		sandboxed := exec.CommandContext(t.Context(), "systemd-run", scope...)
 		sandboxed.Env = []string{
-			"PATH=" + os.Getenv("PATH"), "XDG_RUNTIME_DIR=" + b.runtime, leakedVariable + "=leak",
+			"PATH=" + path, "XDG_RUNTIME_DIR=" + b.runtime, leakedVariable + "=leak",
 		}
 
 		return sandboxed
