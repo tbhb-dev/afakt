@@ -49,7 +49,12 @@ func (plan boot) machine() (*vz.VirtualMachine, error) {
 		return nil, err
 	}
 
-	args += diskArgs
+	firstBoot, err := plan.firstBoot()
+	if err != nil {
+		return nil, err
+	}
+
+	args += diskArgs + firstBoot
 
 	loader, err := vz.NewLinuxBootLoader(
 		filepath.Join(plan.Assets, "kernel"),

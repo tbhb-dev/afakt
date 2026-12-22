@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,12 +37,37 @@ func TestMatches(t *testing.T) {
 	}
 }
 
-func TestMissingAssets(t *testing.T) {
+func TestAssetsFolder(t *testing.T) {
+	for _, test := range []struct{ assets, state, want string }{
+		{"/assets", "/state", "/assets"},
+		{"", "/state", "/state/afakt/workloads"},
+		{"", "relative", "/home/me/.local/state/afakt/workloads"},
+		{"", "", "/home/me/.local/state/afakt/workloads"},
+	} {
+		t.Setenv("HOME", "/home/me")
+		t.Setenv("AFAKT_VM_ASSETS", test.assets)
+		t.Setenv("XDG_STATE_HOME", test.state)
+
+		got, err := assetsFolder()
+		if err != nil || got != test.want {
+			t.Fatalf("%+v: %q, %v", test, got, err)
+		}
+	}
+}
+
+func TestDeepStateFolder(t *testing.T) {
+	state := filepath.Join(t.TempDir(), strings.Repeat("deep", 20))
 	t.Setenv("AFAKT_VM_ASSETS", "")
+	t.Setenv("XDG_STATE_HOME", state)
 
 	_, err := (Workloads{}).Create(t.Context())
-	if err == nil || !strings.Contains(err.Error(), "AFAKT_VM_ASSETS must be set") {
+	if err == nil || !strings.Contains(err.Error(), "is too deep") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+
+	_, err = os.Stat(state)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("made a folder that cannot work: %v", err)
 	}
 }
 
