@@ -11,9 +11,21 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"
 )
 
-var errLaunchUsage = errors.New(
-	"usage: afakt-workload launch-hypervisor BINARY IMAGES DISKS SOCKETS [ARG...]",
+var (
+	errNoDriver    = errors.New("afakt-workload has no VM driver for this architecture yet")
+	errLaunchUsage = errors.New(
+		"usage: afakt-workload launch-hypervisor BINARY IMAGES DISKS SOCKETS [ARG...]",
+	)
 )
+
+// checkArch refuses an architecture that no driver is offered for.
+func checkArch(goarch string) error {
+	if goarch == "arm64" {
+		return fmt.Errorf("linux/%s: %w", goarch, errNoDriver)
+	}
+
+	return nil
+}
 
 func commands() map[string]command {
 	return map[string]command{

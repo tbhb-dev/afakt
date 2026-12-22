@@ -31,7 +31,10 @@ go_library(
 
 go_test(
     name = "workload_test",
-    srcs = ["workload_test.go"],
+    srcs = [
+        "system_linux_test.go",
+        "workload_test.go",
+    ],
     embed = [":workload"],
     visibility = ["//:__pkg__"],
 )
