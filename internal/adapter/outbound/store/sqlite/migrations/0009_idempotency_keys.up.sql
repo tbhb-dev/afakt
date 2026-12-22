@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     id TEXT NOT NULL CONSTRAINT idempotency_keys_pkey PRIMARY KEY,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')),
+    -- A writer prefixes each key with its caller's scope.
     key TEXT NOT NULL CONSTRAINT idempotency_keys_key_key UNIQUE,
     request_sha256 TEXT NOT NULL CONSTRAINT idempotency_keys_request_sha256_check CHECK (length(request_sha256) = 64 AND request_sha256 NOT GLOB '*[^0-9a-f]*'),
     state TEXT NOT NULL CONSTRAINT idempotency_keys_state_check CHECK (state IN ('in-flight', 'completed')),

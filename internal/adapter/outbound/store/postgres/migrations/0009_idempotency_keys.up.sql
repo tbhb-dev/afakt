@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     id uuid DEFAULT uuidv7() CONSTRAINT idempotency_keys_pkey PRIMARY KEY,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
+    -- A writer prefixes each key with its caller's scope.
     key text NOT NULL CONSTRAINT idempotency_keys_key_key UNIQUE,
     request_sha256 text NOT NULL CONSTRAINT idempotency_keys_request_sha256_check CHECK (request_sha256 ~ '^[0-9a-f]{64}$'),
     state text NOT NULL CONSTRAINT idempotency_keys_state_check CHECK (state IN ('in-flight', 'completed')),

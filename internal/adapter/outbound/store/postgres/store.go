@@ -31,6 +31,7 @@ func Open(ctx context.Context, path string) (Store, error) {
 		createWorkloadExecs,
 		createOutboxMessages,
 		createIdempotencyKeys,
+		addProjectForeignKeys,
 	}
 
 	store, err := records.Open(ctx, "pgx", path, migrations...)

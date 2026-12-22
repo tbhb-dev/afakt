@@ -11,4 +11,4 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 INSERT INTO projects (id, name) VALUES ('project_01kc000000e008000000000001', 'default')
-    ON CONFLICT (name) DO NOTHING;
+    ON CONFLICT DO NOTHING;

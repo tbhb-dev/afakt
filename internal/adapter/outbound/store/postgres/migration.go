@@ -31,3 +31,6 @@ var createOutboxMessages string
 
 //go:embed migrations/0009_idempotency_keys.up.sql
 var createIdempotencyKeys string
+
+//go:embed migrations/0010_project_foreign_keys.up.sql
+var addProjectForeignKeys string

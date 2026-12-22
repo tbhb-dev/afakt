@@ -6,9 +6,9 @@ CREATE TABLE IF NOT EXISTS workload_execs (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     workload_id uuid NOT NULL CONSTRAINT workload_execs_workload_id_fkey REFERENCES workloads (id) ON DELETE CASCADE,
+    container text NOT NULL CONSTRAINT workload_execs_container_check CHECK (container IN ('workload', 'editor', 'debug')),
     -- Agent launches and debug containers have no relational tables yet.
     agent_launch_id uuid,
-    container text NOT NULL CONSTRAINT workload_execs_container_check CHECK (container IN ('workload', 'editor', 'debug')),
     debug_container_id uuid,
     state text NOT NULL CONSTRAINT workload_execs_state_check CHECK (state IN ('starting', 'running', 'exited', 'failed', 'lost')),
     spec_document jsonb NOT NULL CONSTRAINT workload_execs_spec_document_check CHECK (jsonb_typeof(spec_document) = 'object'),

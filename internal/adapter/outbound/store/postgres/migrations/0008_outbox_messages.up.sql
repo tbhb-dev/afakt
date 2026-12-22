@@ -13,3 +13,4 @@ CREATE TABLE IF NOT EXISTS outbox_messages (
 );
 
 CREATE INDEX IF NOT EXISTS outbox_messages_pending_idx ON outbox_messages (id) WHERE published_at IS NULL;
+CREATE INDEX IF NOT EXISTS outbox_messages_published_at_idx ON outbox_messages (published_at);
