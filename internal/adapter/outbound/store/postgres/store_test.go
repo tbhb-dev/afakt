@@ -57,4 +57,10 @@ func TestStore(t *testing.T) {
 	database := storetest.OpenSQL(t, "pgx", path)
 
 	storetest.Workloads(t, store, store, database, true)
+
+	// Every migration runs again on a database that has rows.
+	again, err := postgres.Open(t.Context(), path)
+	if err != nil || again.Close() != nil {
+		t.Fatal("reopen:", err)
+	}
 }

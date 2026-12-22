@@ -169,10 +169,21 @@ go_fix_test(
     data = [
         "//internal/adapter/outbound/store/postgres:migrations/0003_workspaces.up.sql",
         "//internal/adapter/outbound/store/postgres:migrations/0004_workloads.up.sql",
+        "//internal/adapter/outbound/store/postgres:migrations/0005_projects.up.sql",
+        "//internal/adapter/outbound/store/postgres:migrations/0006_workers.up.sql",
+        "//internal/adapter/outbound/store/postgres:migrations/0007_workload_execs.up.sql",
+        "//internal/adapter/outbound/store/postgres:migrations/0008_outbox_messages.up.sql",
+        "//internal/adapter/outbound/store/postgres:migrations/0009_idempotency_keys.up.sql",
+        "//internal/adapter/outbound/store/postgres:migrations/0010_project_foreign_keys.up.sql",
         "//internal/adapter/outbound/store/postgres:migrations/001_events.sql",
         "//internal/adapter/outbound/store/postgres:migrations/002_agent.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/0003_workspaces.up.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/0004_workloads.up.sql",
+        "//internal/adapter/outbound/store/sqlite:migrations/0005_projects.up.sql",
+        "//internal/adapter/outbound/store/sqlite:migrations/0006_workers.up.sql",
+        "//internal/adapter/outbound/store/sqlite:migrations/0007_workload_execs.up.sql",
+        "//internal/adapter/outbound/store/sqlite:migrations/0008_outbox_messages.up.sql",
+        "//internal/adapter/outbound/store/sqlite:migrations/0009_idempotency_keys.up.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/001_events.sql",
         "//internal/adapter/outbound/store/sqlite:migrations/002_agent.sql",
         "//internal/adapter/outbound/vmprovider:images.sh",
@@ -473,7 +484,15 @@ golangci_lint_test(
     }),
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
-    expect_linted_exclude = ["third_party/analyzers.go"],
+    # Only Linux can reach the hostile test, so only Linux expects its files.
+    expect_linted_exclude = ["third_party/analyzers.go"] + select({
+        "@platforms//os:linux": [],
+        "//conditions:default": [
+            "internal/adapter/outbound/vmprovider/hostile/attacks_linux_test.go",
+            "internal/adapter/outbound/vmprovider/hostile/confinement_linux_test.go",
+            "internal/adapter/outbound/vmprovider/hostile/program_linux_test.go",
+        ],
+    }),
 )
 
 VALE_PACKAGES = {
