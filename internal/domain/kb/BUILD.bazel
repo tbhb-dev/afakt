@@ -16,6 +16,5 @@ go_library(
 go_test(
     name = "kb_test",
     srcs = ["page_test.go"],
-    visibility = ["//:__pkg__"],
     deps = [":kb"],
 )
