@@ -85,7 +85,7 @@ func TestRestoreControlSocket(t *testing.T) {
 
 	var plan boot
 
-	plan.Socket, plan.Key = filepath.Join(t.TempDir(), "run/id/control"), make([]byte, control.KeySize)
+	plan.Socket, plan.Key = t.TempDir()+"/afakt/id/control", make([]byte, control.KeySize)
 
 	stop, err := plan.listen(func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) })
 	if err != nil {
@@ -98,9 +98,7 @@ func TestRestoreControlSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var handle guest
-
-	handle.socket, handle.key = plan.Socket, plan.Key
+	handle := guest{socket: plan.Socket, key: plan.Key}
 
 	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
 	defer cancel()

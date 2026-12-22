@@ -18,8 +18,6 @@ import (
 )
 
 const (
-	macOS        = "darwin"
-	homeEnv      = "HOME"
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	portKey      = "port"
@@ -180,13 +178,8 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	t.Chdir(root)
 
 	dir := "afakt"
-	if runtime.GOOS == macOS {
+	if runtime.GOOS == "darwin" {
 		dir = macUserDir
-
-		paths, err := new(config.Config).Folders(os.LookupEnv)
-		if err != nil || paths.SystemConfig != "/"+macUserDir+"/config.toml" {
-			t.Fatal(paths, err)
-		}
 	}
 
 	err := os.MkdirAll(dir, 0o700)
@@ -200,7 +193,7 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	}
 
 	env := map[string]string{
-		homeEnv:           root,
+		"HOME":            root,
 		"XDG_CONFIG_HOME": root,
 		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
 	}
@@ -271,13 +264,32 @@ func TestLoadFlagsAddresses(t *testing.T) {
 
 const macUserDir = "Library/Application Support/dev.afakt"
 
+func hostFiles(t *testing.T, write func(string, string)) []string {
+	t.Helper()
+
+	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
+
+	if runtime.GOOS == "darwin" {
+		paths, err := new(config.Config).Folders(os.LookupEnv)
+		if err != nil || paths.SystemConfig != "/"+macUserDir+"/config.toml" {
+			t.Fatal(paths, err)
+		}
+
+		write(files[0], "invalid")
+		write(files[1], "invalid")
+		files = []string{macUserDir + "/config.toml"}
+	}
+
+	return files
+}
+
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 	env := map[string]string{
 		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
 		"XDG_CONFIG_HOME": filepath.Join(root, "user"),
-		homeEnv:           root,
+		"HOME":            root,
 	}
 	lookup := func(name string) (string, bool) {
 		value, found := env[name]
@@ -302,21 +314,11 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	files := []string{
-		"system/afakt/config.toml",
-		"user/afakt/config.toml",
+	for index, name := range append(hostFiles(t, write),
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",
-	}
-
-	if runtime.GOOS == macOS {
-		write(files[0], "invalid")
-		write(files[1], "invalid")
-		files = append([]string{macUserDir + "/config.toml"}, files[2:]...)
-	}
-
-	for index, name := range files {
+	) {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 

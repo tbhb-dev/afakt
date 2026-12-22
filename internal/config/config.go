@@ -35,14 +35,12 @@ var _ error = (*fs.PathError)(nil)
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 func defaults(defaultPort uint16) Config {
-	var platform PlatformSettings
-
 	return Config{
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
 
-		PlatformSettings: platform,
+		PlatformSettings: PlatformSettings{},
 
 		Port:   defaultPort,
 		Source: "default",
