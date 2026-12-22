@@ -14,10 +14,7 @@ import (
 
 // WorkloadCreate provisions an independent workload on the embedded worker.
 func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
-	const (
-		bootTimeout      = 3 * time.Minute
-		heartbeatTimeout = 30 * time.Second
-	)
+	const bootTimeout, heartbeatTimeout = 3 * time.Minute, 30 * time.Second
 
 	ctx = workflow.WithStartToCloseTimeout(ctx, bootTimeout)
 	ctx = workflow.WithHeartbeatTimeout(ctx, heartbeatTimeout)

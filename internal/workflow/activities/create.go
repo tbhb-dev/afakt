@@ -44,9 +44,9 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 	}
 
 	if stored.State != workload.WorkloadProvisioning {
-		return errors.Join(temporal.NewNonRetryableApplicationError(
+		return temporal.NewNonRetryableApplicationError( //nolint:wrapcheck // Preserve Temporal failure type.
 			"workload cannot be created", string(stored.State), nil,
-		))
+		)
 	}
 
 	previous := stored.Owner()
@@ -131,7 +131,9 @@ func (a ResourceWorkloads) fail(ctx context.Context, stored workload.Workload, g
 		return errors.Join(cause, err)
 	}
 
-	return errors.Join(temporal.NewNonRetryableApplicationError("workload boot failed", "boot-failed", cause))
+	return temporal.NewNonRetryableApplicationError( //nolint:wrapcheck // Preserve Temporal failure type.
+		"workload boot failed", "boot-failed", cause,
+	)
 }
 
 func createHeartbeat(ctx context.Context) {
