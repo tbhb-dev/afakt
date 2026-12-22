@@ -283,6 +283,16 @@ pytest_test(
     coverage = ["test_release_bundles"],
 )
 
+pytest_test(
+    name = "release_prune_test",
+    srcs = [
+        ".github/release/prune.py",
+        "test_release_prune.py",
+    ],
+    args = ["test_release_prune.py"],
+    coverage = ["prune"],
+)
+
 python_tool(
     name = "bundle",
     main = ".github/release/bundle.py",
