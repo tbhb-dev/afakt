@@ -31,7 +31,7 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 | Worker | `afakt worker`, on each machine that runs workloads. The server's in-process worker enrolls the same way as a remote one. It runs agent launcher activities and keeps the artifact cache and warm guests. It also starts and adopts workload supervisors. |
 | Workload supervisor | `afakt-workload`, one process per workload, separate from the worker so it keeps running through worker restarts. It manages the VM and every path in and out of it. Its confined child, `afakt-workload-proxy`, reads what the guest sends. |
 | Workload guest | The workload's Linux microVM. It holds the workload's containers and is untrusted. |
-| Inference server | Direction, with its design open: a component that runs local models on GPU compute. Only the server calls it, over gRPC, behind the server's model APIs. |
+| Inference server | Direction, with its design open: a component that runs models on GPU compute. Only the server calls it, over gRPC, behind the server's model APIs. |
 | Temporal | Workflow histories and task queues. |
 | NATS JetStream | The event stream, the session transcripts, a key-value store, and an object store for launch content. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |

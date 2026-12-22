@@ -56,7 +56,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
             guest = container "Workload guest" "The workload's Linux microVM, with no network device. s6 is PID 1 and supervises containerd and afakt-guest-agent." "Linux" "Guest" {
                 s6 = component "s6" "PID 1. Orders and supervises containerd and afakt-guest-agent, loads the eBPF hooks, reaps and shuts down." "s6"
                 guestAgent = component "afakt-guest-agent" "Dials the hop, mounts the workspace, captures the guest's traffic and drives containerd." "Go"
-                containerInit = component "afakt-container-init" "PID 1 of the workload container. Spawns each harness and exec under Landlock, writes task logs and sweeps a launch's processes." "Go"
+                containerInit = component "afakt-container-init" "PID 1 of each workload container. Spawns each harness and exec under Landlock, writes task logs and sweeps a launch's processes." "Go"
                 harness = component "Agent harness" "Claude Code, Codex or Antigravity, run headless or through its ACP adapter." "Untrusted"
             }
 

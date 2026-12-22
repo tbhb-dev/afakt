@@ -31,7 +31,7 @@ type: Architecture Overview
 
 - **One binary, three roles.** `afakt` runs as the client, `afakt server` or `afakt worker`. The server runs a worker in process by default, and that worker enrolls like any remote worker. `afakt-workload` is a separate binary, one process per workload, with its confined child `afakt-workload-proxy`.
 - **Control plane and data plane.** The server decides and orchestrates. Workers, guests and workload supervisors run the work and enforce the server's decisions.
-- **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part. A deployment is moving from embedded and hosted mode to the set of capabilities it enables. That design is open. Until it settles, these pages keep the two terms.
+- **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part. The direction is to describe a deployment by the capabilities it enables instead of a named mode. That design is a draft. Until it settles, these pages keep the two terms.
 - **Hexagonal layers.** The domain defines ports, adapters provide them, and four composition roots wire the processes. Contract suites require every adapter of a port to behave the same way.
 - **API first.** The public interface is REST and JSON under `/api/v1`, written OpenAPI first. The web UI, the command-line tool, and automation use the same API.
 
