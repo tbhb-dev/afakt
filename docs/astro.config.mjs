@@ -52,6 +52,17 @@ const componentGroups = readdirSync(new URL(`./src/content/docs/${components}/`,
     items: [{ autogenerate: { directory: `${components}/${name}`, collapsed: true } }],
   }))
 
+// Each request for comments is a group with its number, because more pages can join its index.
+const rfcs = dir => readdirSync(new URL(`./src/content/docs/${dir}/`, import.meta.url), { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && /^\d{4}-/.test(entry.name))
+  .map(entry => entry.name)
+  .sort()
+  .map(name => ({
+    label: `${name.slice(0, 4)} ${name[5].toUpperCase()}${name.slice(6).replaceAll("-", " ")}`,
+    collapsed: true,
+    items: [{ autogenerate: { directory: `${dir}/${name}`, collapsed: true } }],
+  }))
+
 export default {
   // Keep Starlight’s shared stylesheet linked on every built page.
   vite: {
@@ -95,6 +106,11 @@ export default {
             ],
           },
         ],
+      },
+      {
+        label: "Knowledge",
+        collapsed: true,
+        items: [{ label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") }],
       },
       {
         label: "Explanation",
