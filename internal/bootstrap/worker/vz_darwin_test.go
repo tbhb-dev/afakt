@@ -328,7 +328,7 @@ func TestRestart(t *testing.T) {
 	check(t, cmd.Run())
 	child := supervisor(t, provider)
 
-	specs, err := provider.Running()
+	specs, _, err := provider.Running()
 	if err != nil || specs == nil || len(specs) != 1 {
 		t.Errorf("discover: %v, %v", specs, err)
 
@@ -385,10 +385,8 @@ func TestStaleDisks(t *testing.T) {
 
 	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_EX))
 
-	specs, err := provider.Running()
-	if err == nil {
-		t.Fatal("unreadable live inventory accepted")
-	}
+	specs, _, err := provider.Running()
+	check(t, err)
 
 	if len(specs) != 0 {
 		t.Fatal(specs)
@@ -399,9 +397,10 @@ func TestStaleDisks(t *testing.T) {
 
 	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_UN))
 
-	_, err = provider.Running()
+	_, _, err = provider.Running()
 	check(t, err)
-	checkEmptyState(t, provider)
+	_, err = os.Stat(filepath.Join(dir, "work"))
+	check(t, err)
 }
 
 func checkEmptyState(t *testing.T, provider vmprovider.Provider) {
