@@ -12,9 +12,9 @@ repo_files()
 go_test(
     name = "hostile_test",
     srcs = [
-        "attacks_linux_test.go",
-        "confinement_linux_test.go",
-        "program_linux_test.go",
+        "attacks_test.go",
+        "confinement_test.go",
+        "program_test.go",
     ],
     data = ["//cmd/afakt-workload"],
     env = {"AFAKT_LAUNCHER": "$(rootpath //cmd/afakt-workload)"},

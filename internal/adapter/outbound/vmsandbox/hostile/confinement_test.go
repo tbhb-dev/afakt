@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build linux
+
 // Package hostile_test runs a stand-in for a hypervisor that an attacker
 // controls, first unconfined and then under the hypervisor launcher.
 package hostile_test

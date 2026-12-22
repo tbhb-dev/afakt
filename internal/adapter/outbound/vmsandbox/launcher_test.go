@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package vmprovider //nolint:testpackage // Check the minimum kernel ABI without relying on the test kernel.
+//go:build linux
+
+package vmsandbox //nolint:testpackage // Check the minimum kernel ABI without relying on the test kernel.
 
 import (
 	"context"

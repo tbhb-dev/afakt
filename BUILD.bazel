@@ -108,7 +108,6 @@ GO_TARGETS = [
     "//internal/adapter/outbound/store/storetest",
     "//internal/adapter/outbound/temporalserver",
     "//internal/adapter/outbound/vmprovider:vmprovider_test",
-    "//internal/adapter/outbound/vmprovider/testdata/guestprobe:guestprobe_lib",
     "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
     "//internal/app",
     "//internal/app/workload",
@@ -162,10 +161,21 @@ GO_TARGETS = [
     "//test/e2e/afakt:afakt_test",
 ]
 
+# Targets that only Linux can build. Named elsewhere, one would make the whole
+# test that lists it incompatible, and Bazel would skip it.
+LINUX_GO_TARGETS = select({
+    "@platforms//os:linux": [
+        "//internal/adapter/outbound/vmsandbox:vmsandbox_test",
+        "//internal/adapter/outbound/vmsandbox/hostile:hostile_test",
+        "//internal/adapter/outbound/vmsandbox/testdata/guestprobe:guestprobe_lib",
+    ],
+    "//conditions:default": [],
+})
+
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
-    srcs = GO_TARGETS,
+    srcs = GO_TARGETS + LINUX_GO_TARGETS,
     data = [
         "//internal/adapter/outbound/store/postgres:migrations/0003_workspaces.up.sql",
         "//internal/adapter/outbound/store/postgres:migrations/0004_workloads.up.sql",
@@ -468,30 +478,32 @@ nogo(
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
-    srcs = GO_TARGETS + select({
-        "@platforms//os:linux": ["//internal/adapter/outbound/vmprovider/hostile:hostile_test"],
-        "//conditions:default": [],
-    }),
+    srcs = GO_TARGETS,
     config = ".go-arch-lint.yml",
+    # Check the Linux package's imports on every platform.
+    files = ["//internal/adapter/outbound/vmsandbox:repo_files"],
     go_mod = "go.mod",
 )
 
 golangci_lint_test(
     name = "golangci_lint_test",
     # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
-    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + select({
-        "@platforms//os:linux": ["//internal/adapter/outbound/vmprovider/hostile:hostile_test"],
-        "//conditions:default": [],
-    }),
+    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + LINUX_GO_TARGETS,
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
-    # Only Linux can reach the hostile test, so only Linux expects its files.
+    # Only Linux can reach the sandbox, so only Linux expects its files.
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
-            "internal/adapter/outbound/vmprovider/hostile/attacks_linux_test.go",
-            "internal/adapter/outbound/vmprovider/hostile/confinement_linux_test.go",
-            "internal/adapter/outbound/vmprovider/hostile/program_linux_test.go",
+            "internal/adapter/outbound/vmsandbox/confine.go",
+            "internal/adapter/outbound/vmsandbox/doc.go",
+            "internal/adapter/outbound/vmsandbox/hostile/attacks_test.go",
+            "internal/adapter/outbound/vmsandbox/hostile/confinement_test.go",
+            "internal/adapter/outbound/vmsandbox/hostile/program_test.go",
+            "internal/adapter/outbound/vmsandbox/launcher.go",
+            "internal/adapter/outbound/vmsandbox/launcher_test.go",
+            "internal/adapter/outbound/vmsandbox/seccomp.go",
+            "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
         ],
     }),
 )

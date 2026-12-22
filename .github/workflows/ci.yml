@@ -129,7 +129,7 @@ jobs:
           sudo loginctl enable-linger "$USER"
           timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
           bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all \
-            --test_arg=-test.v //internal/adapter/outbound/vmprovider/hostile:hostile_test
+            --test_arg=-test.v //internal/adapter/outbound/vmsandbox/hostile:hostile_test
 
       - name: Report the 20 slowest tests
         if: success() && steps.affected.outputs.count != '0'
