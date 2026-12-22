@@ -142,7 +142,7 @@ deps:
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
-  out_vmimage: {mayDependOn: [out_vmimage], canUse: [xsys]}
+  out_vmimage: {mayDependOn: [out_vmimage], canUse: [oci_registry, xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, hcsshim, vsock, xsys]
