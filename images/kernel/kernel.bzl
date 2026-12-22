@@ -7,7 +7,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 # Each pack is NAME.config plus NAME.modules; its archive is named for the profile, the part before "-".
 _PACKS = {
-    "firecracker-amd64": ["docker", "kvm-amd64", "fuse"],
+    "virtio-amd64": ["docker", "kvm-amd64", "fuse"],
     "hyperv-amd64": ["docker", "kvm-amd64", "fuse"],
     "vz-arm64": ["docker", "fuse", "gpu-virtio"],
 }

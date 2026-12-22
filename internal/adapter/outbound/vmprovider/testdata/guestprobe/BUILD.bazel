@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+repo_files()
+
+go_library(
+    name = "guestprobe_lib",
+    srcs = [
+        "main.go",
+        "other.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/testdata/guestprobe",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/adapter/outbound/vmprovider",
+            "//vendor/github.com/mdlayher/vsock",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/adapter/outbound/vmprovider",
+            "//vendor/github.com/mdlayher/vsock",
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+# The initramfs has no C library.
+go_binary(
+    name = "guestprobe",
+    embed = [":guestprobe_lib"],
+    pure = "on",
+    visibility = ["//:__subpackages__"],
+)

@@ -235,11 +235,11 @@ case_name="missing signing certificate"
 prepare
 grep -q '^::notice::.*certificate' notice
 test ! -s "$GITHUB_OUTPUT"
-cat >.github/release/build-vm-base.sh <<'STUB'
+cat >.github/release/with-btf-tools.sh <<'STUB'
 #!/usr/bin/env bash
-[[ $* == arm64 ]]
+[[ $* == "arm64 build //images/vm-base:arm64" ]]
 STUB
-chmod +x .github/release/build-vm-base.sh
+chmod +x .github/release/with-btf-tools.sh
 cert=images/kernel/production.pem
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -keyout key -out "$cert" 2>/dev/null
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=other -keyout other -out other.pem 2>/dev/null

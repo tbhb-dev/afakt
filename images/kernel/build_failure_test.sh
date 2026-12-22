@@ -13,7 +13,7 @@ STUB
 chmod +x "$TEST_TMPDIR/tar"
 log=$TEST_TMPDIR/stderr
 status=0
-PATH=$TEST_TMPDIR:$PATH bash "$1" out source cert check llvm firecracker-amd64 2>"$log" || status=$?
+PATH=$TEST_TMPDIR:$PATH bash "$1" out source cert check llvm virtio-amd64 2>"$log" || status=$?
 [[ $status == 42 ]]
 grep -Fx 'cannot unpack toolchain' "$log"
 grep -E 'build.sh:[0-9]+: tar -xf .* failed \(exit 42\)' "$log"

@@ -55,7 +55,7 @@ jobs:
           PATH=$(go env GOPATH)/bin:$PATH
           # The guest kernel loads only signed modules. Trust a throwaway key.
           .github/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
-          .github/release/build-vm-base.sh arm64
+          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")

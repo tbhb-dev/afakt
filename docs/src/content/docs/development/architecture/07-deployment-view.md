@@ -2,14 +2,11 @@
 description: Where afakt's processes run in embedded and hosted mode, on each host OS, and how they receive releases.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T17:00:41Z"
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-22T05:04:25Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -48,7 +45,7 @@ Workers run directly on their hosts, not in containers, because they start light
 
 A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It enrolls with a single-use join token, then keeps an enrollment key and renews its certificate over the worker link.
 
-The Firecracker amd64 guest kernel uses Advanced Configuration and Power Interface (ACPI) for hardware discovery and Peripheral Component Interconnect (PCI) for VirtIO devices. Start Firecracker with `--enable-pci`. PCI Express hot-plug support is built in. On December 21, 2026, a comparison of Linux 7.3.9 builds with LLVM 23.1.8 measured a kernel image size increase from 27,066,328 to 29,589,464 bytes (9.32%) from the legacy boot mode. See [issue #445](https://github.com/tbhb-dev/afakt/issues/445) and the [Firecracker v1.19.0 kernel policy](https://github.com/firecracker-microvm/firecracker/blob/v1.19.0/docs/kernel-policy.md#booting-with-acpi-x86_64-only).
+The amd64 guest kernel, `virtio-amd64`, boots under `Cloud Hypervisor` v55.0 and Firecracker v1.19.0. It uses Advanced Configuration and Power Interface (ACPI) for hardware discovery and Peripheral Component Interconnect (PCI) for VirtIO devices. `Cloud Hypervisor` adds a disk to a running guest through ACPI PCI hot-plug. Firecracker needs `--enable-pci` and a nonzero `pcie_hotplug_ports`, and adds a disk through native PCI Express hot-plug, a [developer preview in that release](https://github.com/firecracker-microvm/firecracker/blob/v1.19.0/docs/device-hotplug.md). Both hot-plug drivers are built in. On December 22, 2026, this Linux 7.3.9 kernel, built with LLVM 23.1.8, measured 29,646,808 bytes. That's 9.53% more than the 27,066,328-byte legacy boot mode image measured on December 21, 2026. See [issue #445](https://github.com/tbhb-dev/afakt/issues/445) and the [Firecracker v1.19.0 kernel policy](https://github.com/firecracker-microvm/firecracker/blob/v1.19.0/docs/kernel-policy.md#booting-with-acpi-x86_64-only).
 
 ## Environments
 

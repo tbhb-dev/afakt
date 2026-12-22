@@ -3,9 +3,12 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-# Both hosted builds use native Ubuntu 26.04 for OpenSSL 3.5. Stage the
+# with-btf-tools.sh ARCH BAZEL_COMMAND...: run Bazel so it can build a guest kernel.
+# Hosted kernel builds use native Ubuntu 26.04 for OpenSSL 3.5. Stage the
 # missing BTF tools and ELF headers without changing the runner's packages.
 arch=${1:?guest architecture}
+shift
+: "${1:?Bazel command}"
 work=$(mktemp -d "${RUNNER_TEMP:?}/btf.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 stage_package() {
@@ -41,7 +44,7 @@ esac
 lib=$work/usr/lib/$triple
 ln -s "/usr/lib/$triple/libelf.so.1" "$lib/"
 LD_LIBRARY_PATH=$lib "$work/usr/bin/pahole" --version
-bazel build "//images/vm-base:$arch" \
+bazel "$@" \
   --action_env=PATH="$work/usr/bin:$PATH" \
   --action_env=LD_LIBRARY_PATH="$lib" \
   --action_env=HOSTCFLAGS="-isystem $work/usr/include" \

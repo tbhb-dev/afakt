@@ -310,10 +310,43 @@ jobs:
           path: ${{ runner.temp }}/verified/*
           if-no-files-found: error
 
+  # Boots the amd64 kernel under both Linux hypervisors. It fails when /dev/kvm is missing.
+  kernel-boot:
+    name: Boot the kernel on both hypervisors
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Allow the runner user to open /dev/kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Stage the pinned static BusyBox
+        run: |
+          deb=$RUNNER_TEMP/busybox-static.deb
+          pool=https://archive.ubuntu.com/ubuntu/pool/main/b/busybox
+          curl -fsSL --retry 3 "$pool/busybox-static_1.37.0-7ubuntu1_amd64.deb" -o "$deb"
+          echo "fd605342f62268753076aa7d9321ff098b36ba53e47434145a9aedc28fd141a4  $deb" | sha256sum -c -
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/busybox"
+          echo "$RUNNER_TEMP/busybox/usr/bin" >>"$GITHUB_PATH"
+      - name: Boot the kernel
+        run: >-
+          timeout -k 30s 13m .github/release/with-btf-tools.sh amd64
+          test --nocache_test_results --test_output=all --test_env=PATH //images/kernel:virtio-amd64_boot_test
+
   conclusion:
     name: conclusion
     if: always()
-    needs: [affected-targets, checks, binary]
+    needs: [affected-targets, checks, binary, kernel-boot]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
