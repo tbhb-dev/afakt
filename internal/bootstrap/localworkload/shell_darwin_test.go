@@ -5,10 +5,14 @@ package localworkload //nolint:testpackage // Exercise the terminal lifecycle wi
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +49,10 @@ type shellProcess struct {
 func (p shellProcess) Stdin() io.WriteCloser        { return p.stdin }
 func (p shellProcess) Wait() (workload.Exit, error) { return p.wait() }
 
-const normalExit = "exit"
+const (
+	normalExit = "exit"
+	xterm      = "xterm"
+)
 
 func TestShellRestoresTerminal(t *testing.T) {
 	t.Parallel()
@@ -106,7 +113,7 @@ func checkShell(t *testing.T, scenario string) {
 
 	var stdout strings.Builder
 
-	code, err := interact(ctx, guest, "xterm", slave, &stdout, io.Discard)
+	code, err := interact(ctx, guest, xterm, slave, &stdout, io.Discard)
 	checkShellResult(t, scenario, code, err, stdout.String())
 
 	after, stateErr := term.GetState(terminalFD)
@@ -150,7 +157,7 @@ func checkRawCommand(t *testing.T, terminalFD int, before *term.State, cmd workl
 		t.Fatalf("terminal did not enter raw mode: %v", err)
 	}
 
-	if !cmd.TTY || len(cmd.Env) != 0 || !slices.Equal(cmd.Args[4:], []string{"xterm"}) ||
+	if !cmd.TTY || len(cmd.Env) != 0 || !slices.Equal(cmd.Args[4:], []string{xterm}) ||
 		cmd.Size == nil || *cmd.Size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
 		t.Fatalf("shell command: %+v", cmd)
 	}
@@ -181,4 +188,133 @@ func openShellPTY(t *testing.T) (*os.File, *os.File) {
 	}
 
 	return master, slave
+}
+
+// The wait returns only after the failed write has canceled the shell, which is
+// the order of a write that races the shell's exit.
+func TestShellKeepsStatusAfterInputError(t *testing.T) {
+	t.Parallel()
+
+	master, slave := openShellPTY(t)
+	guest := shellGuest{
+		Guest: nil,
+		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+			reader, writer := io.Pipe()
+			_ = reader.Close()
+
+			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
+				_, err := master.WriteString("late\n")
+				if err != nil {
+					return workload.Exit{}, errors.Join(err)
+				}
+
+				<-ctx.Done()
+
+				return workload.Exit{Code: 3}, nil
+			}}, nil
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard)
+	if code != 3 || err != nil || ctx.Err() != nil {
+		t.Fatalf("shell status %d, error %v, context %v", code, err, ctx.Err())
+	}
+}
+
+func TestShellRestoresTerminalAfterPanic(t *testing.T) {
+	t.Parallel()
+
+	_, slave := openShellPTY(t)
+	terminalFD := int(slave.Fd())
+
+	before, err := term.GetState(terminalFD)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	guest := shellGuest{
+		Guest: nil,
+		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (port.Process, error) {
+			checkRawCommand(t, terminalFD, before, cmd)
+
+			_, writer := io.Pipe()
+
+			return shellProcess{Process: nil, stdin: writer, wait: func() (workload.Exit, error) {
+				panic("wait")
+			}}, nil
+		},
+	}
+
+	var recovered any
+
+	func() {
+		defer func() { recovered = recover() }()
+
+		_, _ = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard)
+	}()
+
+	after, err := term.GetState(terminalFD)
+	if recovered != "wait" || err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatalf("panic %v, terminal was not restored: %v", recovered, err)
+	}
+}
+
+// The script runs on the host, with a temporary file in place of /etc/passwd.
+func TestLoginShell(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	userShell := filepath.Join(dir, "user-shell")
+
+	//nolint:gosec // The test runs this stand-in for a login shell.
+	err := os.WriteFile(userShell, []byte("#!/bin/sh\necho \"user-shell $1 $TERM\"\n"), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct{ name, shell, terminalType, want string }{
+		{name: "user's shell", shell: userShell, terminalType: xterm, want: "user-shell -l xterm\n"},
+		{name: "unset TERM", shell: userShell, terminalType: "", want: "user-shell -l dumb\n"},
+		{name: "fallback", shell: filepath.Join(dir, "absent"), terminalType: xterm, want: "/bin/sh xterm\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			checkLoginShell(t, test.shell, test.terminalType, test.want)
+		})
+	}
+}
+
+func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
+	t.Helper()
+
+	const passwdPath = "/etc/passwd"
+
+	if strings.Count(loginShell, passwdPath) != 1 {
+		t.Fatalf("login shell script: %s", loginShell)
+	}
+
+	dir := t.TempDir()
+	passwd := filepath.Join(dir, "passwd")
+	entry := "other:x:4294967294:0::/:/usr/bin/false\n" +
+		"user:x:" + strconv.Itoa(os.Getuid()) + ":0::/:" + userShell + "\n"
+
+	err := os.WriteFile(passwd, []byte(entry), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	script := strings.Replace(loginShell, passwdPath, passwd, 1)
+	//nolint:gosec // The script and its arguments come from this test.
+	command := exec.CommandContext(t.Context(), "/bin/sh", "-c", script, "sh", terminalType)
+	command.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin"}
+	command.Stdin = strings.NewReader("echo \"$0 $TERM\"\n")
+
+	output, err := command.Output()
+	if err != nil || !strings.HasSuffix(string(output), want) {
+		t.Fatalf("login shell output %q, error %v, want %q", output, err, want)
+	}
 }
