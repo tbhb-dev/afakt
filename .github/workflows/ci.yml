@@ -166,7 +166,7 @@ jobs:
       - name: Select affected tests
         id: affected
         uses: ./.github/actions/affected-targets
-      - name: Decide whether the change reaches the binaries or their macOS tests
+      - name: Decide whether the change reaches the binaries
         id: binary
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
