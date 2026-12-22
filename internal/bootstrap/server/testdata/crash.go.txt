@@ -21,7 +21,7 @@ func TestCrash(t *testing.T) {
 	db, e := openStore(ctx)
 	requireOK(t, e)
 	defer db.Close()
-	a := &activities.Agents{Store: db, Workloads: &activities.Workloads{Store: db}}
+	a := &activities.Agents{Workloads: &activities.Workloads{Store: db}}
 	cut := os.Getenv("CUT")
 	kill := func(name string) {
 		if cut == name {
@@ -121,7 +121,7 @@ func TestCrash(t *testing.T) {
 	requireOK(t, e)
 	placeOwner(t, a, b)
 	// Model resume through the store while release holds an old idle read.
-	next := &activities.Agents{Store: db, Workloads: &activities.Workloads{Store: db}}
+	next := &activities.Agents{Workloads: &activities.Workloads{Store: db}}
 	a.Workloads.Store = delayedIdle{db, func(w execution.Workload) {
 		requireOK(t, configureWorkloads(ctx, next))
 		w, e = db.Workload(ctx, w.ID)
