@@ -106,6 +106,7 @@ func Serve() error {
 	var fence *authority
 	if plan.Managed {
 		fence = new(authority)
+		fence.owner.WorkloadID = plan.Spec.Labels["afakt.workload"]
 	}
 	go acceptControl(ctx, listener, plan.Key, os.Stderr, func(conn net.Conn, opcode byte) {
 		select {
@@ -358,7 +359,7 @@ func (f *authority) command(conn net.Conn, stop chan<- bool) {
 		return
 	}
 
-	if json.NewDecoder(conn).Decode(&owner) != nil || owner.LaunchID == "" ||
+	if json.NewDecoder(conn).Decode(&owner) != nil || owner.WorkloadID == "" ||
 		owner.Generation == 0 {
 		return
 	}
@@ -370,7 +371,7 @@ func (f *authority) apply(conn net.Conn, stop chan<- bool, opcode [1]byte, owner
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	if f.stopping {
+	if f.stopping || owner.WorkloadID != f.owner.WorkloadID {
 		return
 	}
 

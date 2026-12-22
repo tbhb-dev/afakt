@@ -108,7 +108,7 @@ func Create(
 	return session, nil
 }
 
-// Owner returns the immutable launch fence bound at creation.
+// Owner returns the immutable workload fence bound at creation.
 func (s *Session) Owner() workload.Owner { return s.owner }
 
 // Wait blocks until cleanup completes, including automatic expiry.

@@ -63,9 +63,21 @@ go_test(
     srcs = [
         "control_darwin_test.go",
         "images_test.go",
+        "provider_darwin_test.go",
     ],
     embed = [":vmprovider"],
     visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/domain/workload",
+            "//internal/guest/rpc",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/domain/workload",
+            "//internal/guest/rpc",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 exports_files(
