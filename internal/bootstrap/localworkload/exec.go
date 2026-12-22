@@ -101,6 +101,56 @@ func execute(
 	}
 }
 
+// wait sees a main process to its end. A first signal goes to it, and a second
+// one stops waiting.
+func wait(proc port.Process, stdin io.Reader, signals <-chan os.Signal) (int, error) {
+	var (
+		exit workload.Exit
+		err  error
+	)
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		exit, err = proc.Wait()
+	}()
+
+	unreadable := make(chan error, 1)
+	// Without stdin, the supervisor has already ended the input.
+	if stdin != nil {
+		go feed(proc, stdin, done, unreadable)
+	}
+
+	for interrupted := false; ; interrupted = true {
+		select {
+		case <-done:
+			return exit.Code, errors.Join(err)
+		case sig := <-signals:
+			if interrupted {
+				return 0, interruption(stillRunning)
+			}
+
+			// The send must not delay a second interrupt.
+			go func() { _ = proc.Signal(guestSignal(sig)) }()
+		case inputErr := <-unreadable:
+			// The command must not take a part of the input for all of it.
+			killErr := proc.Signal(workload.Kill)
+
+			return 0, errors.Join(fmt.Errorf("read standard input: %w", inputErr), killErr)
+		}
+	}
+}
+
+func guestSignal(sig os.Signal) workload.Signal {
+	if sig == syscall.SIGTERM {
+		return workload.Terminate
+	}
+
+	return workload.Interrupt
+}
+
 // await connects without ctx's cancellation, which would stop the workload
 // itself if it arrived during a launch. An interrupt abandons the attempt.
 //
@@ -186,14 +236,9 @@ func feed(proc port.Process, source io.Reader, done <-chan struct{}, unreadable 
 func interrupt(
 	proc port.Process, sig os.Signal, done <-chan struct{}, signals <-chan os.Signal,
 ) error {
-	guestSignal := workload.Interrupt
-	if sig == syscall.SIGTERM {
-		guestSignal = workload.Terminate
-	}
-
 	// A failed signal is followed by the kill. The send must not delay a second
 	// interrupt.
-	go func() { _ = proc.Signal(guestSignal) }()
+	go func() { _ = proc.Signal(guestSignal(sig)) }()
 
 	wait := killGrace
 

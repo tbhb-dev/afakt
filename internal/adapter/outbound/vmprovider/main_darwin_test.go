@@ -7,6 +7,7 @@ package vmprovider //nolint:testpackage // Exercise the private main process pro
 
 import (
 	"errors"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -81,7 +82,7 @@ func TestRelease(t *testing.T) {
 	defer func() { _ = host.Close(); _ = peer.Close() }()
 
 	released := make(chan error, 1)
-	go func() { released <- release(host) }()
+	go func() { released <- release(host, false) }()
 
 	line, lineErr := rpc.Read(peer)
 	end, endErr := rpc.Read(peer)
@@ -91,6 +92,37 @@ func TestRelease(t *testing.T) {
 		line.Kind != "stdin" || string(line.Data) != "\n" || end.Kind != "eof" {
 		t.Fatal(line, end, err, lineErr, endErr)
 	}
+}
+
+// Input reaches the main process as sent, and the end of the command that sends
+// it is seen while the process reads nothing.
+func TestAttachment(t *testing.T) {
+	t.Parallel()
+
+	input, inputEnd := io.Pipe()
+	life, lifeEnd := io.Pipe()
+	job, peer := net.Pipe()
+	gone := make(chan struct{})
+
+	defer func() { _ = job.Close(); _ = peer.Close(); _ = inputEnd.Close() }()
+
+	attachment{input: input, life: life, gone: func() { close(gone) }}.relay(job)
+
+	for _, kind := range []string{"stdin", "eof"} {
+		go func() { _ = rpc.Send(inputEnd, rpc.Frame{Offset: 0, Kind: kind, Data: nil}) }()
+
+		frame, err := rpc.Read(peer)
+		if err != nil || frame.Kind != kind {
+			t.Fatal(frame, err)
+		}
+	}
+
+	// Nobody reads this frame.
+	go func() { _ = rpc.Send(inputEnd, rpc.Frame{Offset: 0, Kind: "stdin", Data: nil}) }()
+
+	_ = lifeEnd.Close()
+
+	<-gone
 }
 
 // guestSession is the host's end of a session with a guest that handle answers.

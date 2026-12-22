@@ -7,6 +7,7 @@ package vmprovider
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -18,7 +19,6 @@ import (
 )
 
 const (
-	followDelay = time.Second
 	// gate holds a command until a line arrives, then becomes it. The shell
 	// gives 127 for a command that isn't found and 126 for one it can't run.
 	gate = `read -r _ && exec "$@"`
@@ -34,10 +34,38 @@ func mainProcess(command []string) []string {
 	return append([]string{"/bin/sh", "-c", gate, "sh"}, command...)
 }
 
-// release opens the gate and ends the command's input.
-func release(job net.Conn) error {
+// attachment is the supervisor's end of the pipes to the command that started
+// it. life ends when that command does, even while input can't be delivered.
+type attachment struct {
+	input, life io.Reader
+	gone        func()
+}
+
+// relay passes the command's input on to job, and reports the command's end.
+func (a attachment) relay(job io.Writer) {
+	go func() {
+		for {
+			frame, err := rpc.Read(a.input)
+			if err != nil {
+				return
+			}
+
+			// This fails once the main process has ended, which drops the rest.
+			_ = rpc.Send(job, frame)
+		}
+	}()
+
+	go func() {
+		_, _ = io.Copy(io.Discard, a.life)
+
+		a.gone()
+	}()
+}
+
+// release opens the gate, and ends the command's input if no more follows.
+func release(job net.Conn, input bool) error {
 	err := rpc.Send(job, rpc.Frame{Offset: 0, Kind: "stdin", Data: []byte("\n")})
-	if err != nil {
+	if err != nil || input {
 		return errors.Join(err)
 	}
 

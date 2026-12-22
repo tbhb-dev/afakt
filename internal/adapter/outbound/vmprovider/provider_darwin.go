@@ -52,56 +52,70 @@ type guest struct {
 	key      []byte
 	done     chan struct{}
 	dialed   func() // Set only by tests, to delay a request.
+
+	client *Client     // Set, with pipes, for a command that waits.
+	pipes  []*os.File  // The supervisor's ends.
+	keep   atomic.Bool // A supervisor that ends unasked leaves its folder.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
-	if spec.Egress == workload.EgressOpen {
-		return nil, fmt.Errorf("open egress on macOS: %w", workload.ErrUnsupported)
-	}
+	handle := new(guest)
 
-	err := os.MkdirAll(p.State, privateDir)
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	workloadID, err := workloadIDFor(spec)
+	err := p.launch(ctx, handle, spec)
 	if err != nil {
 		return nil, err
 	}
 
+	return handle, nil
+}
+
+func (p Provider) launch(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
+	if spec.Egress == workload.EgressOpen {
+		return fmt.Errorf("open egress on macOS: %w", workload.ErrUnsupported)
+	}
+
+	err := os.MkdirAll(p.State, privateDir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	workloadID, err := workloadIDFor(spec)
+	if err != nil {
+		return err
+	}
+
 	dir := p.Folder(workloadID)
 
-	handle := new(guest)
 	handle.dir = dir
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil && !errors.Is(err, os.ErrExist) {
-		return nil, errors.Join(err)
+		return errors.Join(err)
 	}
 
 	err = p.start(ctx, handle, spec)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	err = handle.ready(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	if handle.owner.Generation != 0 {
 		err = handle.authorize(ctx, 'B')
 		if err != nil {
-			return nil, err
+			return err
 		}
 	}
 
-	return handle, nil
+	return nil
 }
 
 func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
@@ -419,7 +433,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil}
+	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil, Client: handle.client}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
@@ -480,7 +494,9 @@ func (handle *guest) monitor(dir string, lock *os.File) {
 func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
 	_ = cmd.Wait()
 
-	handle.release(dir)
+	if !handle.keep.Load() || handle.stops.Load() > 0 {
+		handle.release(dir)
+	}
 
 	_ = lock.Close()
 
@@ -545,7 +561,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	cmd.ExtraFiles = []*os.File{lock}
+	cmd.ExtraFiles = append([]*os.File{lock}, handle.pipes...)
 
 	if handle.owner.Generation == 0 {
 		output, err := handle.openSupervisorLog()

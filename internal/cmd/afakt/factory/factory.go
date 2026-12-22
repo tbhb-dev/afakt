@@ -25,6 +25,15 @@ type Runner func(context.Context, *slog.Logger, config.Config) error
 type LocalWorkloads interface {
 	// Create runs command as the main process. An empty one never ends.
 	Create(ctx context.Context, command []string) (string, error)
+	// Run is Create, then waits for the main process. A nil stdin gives it an
+	// empty input, and remove deletes the workload afterwards.
+	Run(
+		ctx context.Context,
+		command []string,
+		remove bool,
+		stdin io.Reader,
+		stdout, stderr io.Writer,
+	) (int, error)
 	Exec(
 		ctx context.Context,
 		workloadID string,

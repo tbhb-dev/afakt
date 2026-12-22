@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -118,6 +119,31 @@ func Serve() error {
 	}
 
 	defer func() { _ = os.RemoveAll(bootDir) }()
+
+	var (
+		attached  attachment
+		abandoned atomic.Bool
+	)
+
+	if plan.Client != nil {
+		// The first two files after the owner lock.
+		attached.input, attached.life = os.NewFile(4, "input"), os.NewFile(5, "life")
+		attached.gone = func() {
+			if plan.Client.Remove {
+				abandoned.Store(true)
+				stopping.request(true, nil)
+			}
+		}
+	}
+
+	// Nothing else is left to remove the folder of an abandoned workload.
+	defer func() {
+		dir, err := os.Getwd()
+		if abandoned.Load() && err == nil {
+			_ = os.RemoveAll(dir)
+		}
+	}()
+
 	ctx, cancel := context.WithCancel(context.Background())
 	listener, err := new(net.ListenConfig).Listen(ctx, "unix", "control")
 	if err != nil {
@@ -153,7 +179,7 @@ func Serve() error {
 	})
 
 	ended := make(chan error, 1)
-	go func() { ended <- plan.run(stopping, &session, ready) }()
+	go func() { ended <- plan.run(stopping, &session, ready, attached) }()
 
 	select {
 	case err = <-ended:
@@ -183,7 +209,9 @@ func Serve() error {
 }
 
 // run boots the guest, closes ready, and supervises it until a stop.
-func (plan *boot) run(stopping *halt, session *rpc.Session, ready chan<- struct{}) error {
+func (plan *boot) run(
+	stopping *halt, session *rpc.Session, ready chan<- struct{}, attached attachment,
+) error {
 	ctx := stopping.stopped
 
 	var err error
@@ -233,7 +261,7 @@ func (plan *boot) run(stopping *halt, session *rpc.Session, ready chan<- struct{
 
 	go func() { _ = session.Serve(plan.incoming) }()
 
-	err = plan.prepare(*session)
+	err = plan.prepare(*session, attached)
 	if err != nil {
 		return errors.Join(err)
 	}

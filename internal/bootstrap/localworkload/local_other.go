@@ -20,6 +20,11 @@ type Workloads struct{}
 // Create reports that local workloads are unavailable.
 func (Workloads) Create(context.Context, []string) (string, error) { return "", errUnsupported }
 
+// Run reports that local workloads are unavailable.
+func (Workloads) Run(context.Context, []string, bool, io.Reader, io.Writer, io.Writer) (int, error) {
+	return 0, errUnsupported
+}
+
 // Exec reports that local workloads are unavailable.
 func (Workloads) Exec(
 	context.Context,
