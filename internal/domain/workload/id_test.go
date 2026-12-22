@@ -32,7 +32,12 @@ func TestIDs(t *testing.T) {
 	}
 }
 
-func checkID(t *testing.T, identifier, prefix, other string, parse func(string) (string, error), now time.Time) {
+func checkID(
+	t *testing.T,
+	identifier, prefix, other string,
+	parse func(string) (string, error),
+	now time.Time,
+) {
 	t.Helper()
 
 	suffix, ok := strings.CutPrefix(identifier, prefix)

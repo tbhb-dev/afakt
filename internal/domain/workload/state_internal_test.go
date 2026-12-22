@@ -17,13 +17,17 @@ func TestWorkloadTransition(t *testing.T) {
 		Created, Provisioning, Idle, Busy, Exited, Releasing, Released, Lost,
 		Requested, Running, Checkpointing, Terminated, "", "unknown",
 	}
+
+	var spec WorkloadSpec
+
+	spec.ImageRef = "image"
+
 	for _, from := range states {
 		for _, target := range states {
 			original := Workload{
 				ID: "workload", WorkspaceID: "workspace", Generation: 2, State: from,
-				Spec: WorkloadSpec{},
+				Spec: spec,
 			}
-			original.Spec.ImageRef = "image"
 
 			got, err := original.Transition(target)
 			want := original
@@ -47,10 +51,15 @@ func TestWorkloadTransition(t *testing.T) {
 func TestWorkloadOwner(t *testing.T) {
 	t.Parallel()
 
-	w := Workload{ID: "workload", WorkspaceID: "workspace", Generation: 2, State: Created, Spec: WorkloadSpec{}}
-	want := Owner{WorkloadID: w.ID, Generation: w.Generation}
+	var resource Workload
 
-	if got := w.Owner(); got != want {
+	resource.ID = "workload"
+	resource.Generation = 2
+	resource.State = Created
+
+	want := Owner{WorkloadID: resource.ID, Generation: resource.Generation}
+
+	if got := resource.Owner(); got != want {
 		t.Errorf("owner: got %+v, want %+v", got, want)
 	}
 }
