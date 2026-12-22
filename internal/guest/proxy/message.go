@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"strings"
 )
 
@@ -43,6 +44,8 @@ const (
 
 // Message carries a destination (Open), bytes (Data), or a bodyless signal.
 // The Open body contains a protocol byte, a big-endian port, and a name.
+// Name is a lowercase host name or a canonical dotted-decimal IPv4 address.
+// The supervisor can distinguish addresses from host names with netip.ParseAddr.
 type Message struct {
 	Kind     Kind
 	Protocol Protocol
@@ -87,7 +90,24 @@ func validName(name string) bool {
 		}
 	}
 
+	// Reserve numeric final labels for canonical IPv4 addresses. Resolvers
+	// can interpret other numeric spellings as addresses as well.
+	lastLabel := name[strings.LastIndexByte(name, '.')+1:]
+	if numericLabel(lastLabel) {
+		addr, err := netip.ParseAddr(name)
+
+		return err == nil && addr.Is4()
+	}
+
 	return true
+}
+
+func numericLabel(label string) bool {
+	if digits, ok := strings.CutPrefix(label, "0x"); ok {
+		return strings.Trim(digits, "0123456789abcdef") == ""
+	}
+
+	return strings.Trim(label, "0123456789") == ""
 }
 
 func validLabel(label string) bool {
@@ -106,7 +126,7 @@ func validLabel(label string) bool {
 }
 
 func validNameChar(c rune) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-'
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-'
 }
 
 func (m Message) valid() bool {
@@ -156,6 +176,7 @@ func Write(writer io.Writer, message Message) error {
 
 // Decoder reads one direction of a connection. Any error is terminal.
 // Calls must be serialized. The caller closes the transport on error.
+// The caller must set read deadlines on the transport to bound blocking reads.
 type Decoder struct {
 	reader io.Reader
 	next   Kind

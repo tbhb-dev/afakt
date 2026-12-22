@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/guest/proxy"
@@ -166,19 +168,117 @@ func TestOneRequest(t *testing.T) {
 	expectError(t, decoder, proxy.ErrOrder)
 }
 
+func TestValidNames(t *testing.T) {
+	t.Parallel()
+
+	label := strings.Repeat("a", 63)
+	for _, name := range []string{
+		"localhost",
+		"service-1.example",
+		"123.example",
+		"127.0.0.1",
+		"255.255.255.255",
+		label,
+		strings.Join([]string{label, label, label, label[:61]}, "."),
+	} {
+		request := proxy.Message{
+			Kind:     proxy.Open,
+			Protocol: proxy.TCP,
+			Port:     443,
+			Name:     name,
+			Bytes:    nil,
+		}
+
+		var wire bytes.Buffer
+
+		writeMessage(t, &wire, request)
+		readMessage(t, proxy.NewSupervisorDecoder(&wire), request)
+	}
+}
+
+func TestInvalidNames(t *testing.T) {
+	t.Parallel()
+
+	label := strings.Repeat("a", 63)
+	for _, name := range []string{
+		"",
+		"example.",
+		".example",
+		"a..b",
+		"-example",
+		"example-",
+		"Example.COM",
+		"example\x00",
+		"example\x01",
+		"example\n",
+		"exämple",
+		"2130706433",
+		"0x7f000001",
+		"017700000001",
+		"127.1",
+		"127.0.1",
+		"0177.0.0.1",
+		"127.0.0.01",
+		"0x7f.0.0.1",
+		"127.0x0.00.1",
+		"127.0.0.0x1",
+		"example.123",
+		"example.0x",
+		strings.Repeat("a", 64),
+		strings.Join([]string{label, label, label, label[:62]}, "."),
+	} {
+		request := proxy.Message{
+			Kind:     proxy.Open,
+			Protocol: proxy.TCP,
+			Port:     443,
+			Name:     name,
+			Bytes:    nil,
+		}
+
+		err := proxy.Write(&bytes.Buffer{}, request)
+		if !errors.Is(err, proxy.ErrMessage) {
+			t.Fatalf("write name %q: got %v, want %v", name, err, proxy.ErrMessage)
+		}
+
+		wire := make([]byte, 0, 6+len(name))
+		wire = append(wire, byte(proxy.Open), 0, 0, byte(proxy.TCP), 1, 187)
+		binary.BigEndian.PutUint16(wire[1:], uint16(len(name)+3)) //nolint:gosec // Test names fit in uint16.
+		wire = append(wire, name...)
+
+		want := proxy.ErrMessage
+		if len(name) == 0 || len(name) > proxy.MaxName {
+			want = proxy.ErrSize
+		}
+
+		decoder := proxy.NewSupervisorDecoder(bytes.NewReader(wire))
+
+		_, err = decoder.Read()
+		if !errors.Is(err, want) {
+			t.Fatalf("read name %q: got %v, want %v", name, err, want)
+		}
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		for _, decoder := range []*proxy.Decoder{
-			proxy.NewSupervisorDecoder(bytes.NewReader(raw)),
-			proxy.NewProxyDecoder(bytes.NewReader(raw)),
+		for _, newDecoder := range []func(io.Reader) *proxy.Decoder{
+			proxy.NewSupervisorDecoder,
+			proxy.NewProxyDecoder,
 		} {
+			decoder := newDecoder(bytes.NewReader(raw))
+
+			var wire bytes.Buffer
+
+			replay := newDecoder(&wire)
+
 			for {
 				message, err := decoder.Read()
 				if err != nil {
 					break
 				}
 
-				writeMessage(t, &bytes.Buffer{}, message)
+				writeMessage(t, &wire, message)
+				readMessage(t, replay, message)
 			}
 
 			expectError(t, decoder, proxy.ErrOrder)
