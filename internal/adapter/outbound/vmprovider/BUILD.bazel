@@ -21,6 +21,7 @@ go_library(
         "doc.go",
         "guest_darwin.go",
         "images.go",
+        "launch_darwin.go",
         "launcher_linux.go",
         "launcher_other.go",
         "prepare_darwin.go",

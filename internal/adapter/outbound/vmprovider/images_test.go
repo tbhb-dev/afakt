@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+const fixtureImage = "fixture"
+
 //nolint:paralleltest // Sets PATH for the fake registry client.
 func TestCachedArchiveVerification(t *testing.T) {
 	dir, digest := cachedArchiveFixture(t)
@@ -40,8 +42,8 @@ func TestCachedArchiveVerification(t *testing.T) {
 	log := filepath.Join(second, "log")
 
 	err = prepareAssets(t.Context(), second, plan, "exec 2>'"+log+"'\n"+imagesScript)
-	if err == nil {
-		t.Fatal("changed cached archive accepted")
+	if err == nil || !strings.Contains(err.Error(), "VM archive failed verification for "+digest) {
+		t.Fatalf("changed cached archive: %v", err)
 	}
 
 	diagnostic, err := os.ReadFile(log) //nolint:gosec // Inside the test directory.
@@ -185,7 +187,7 @@ func fixturePlan(dir string) boot {
 
 	plan.Managed = true
 	plan.Assets = filepath.Join(dir, "assets")
-	plan.Spec.ImageRef = "fixture"
+	plan.Spec.ImageRef = fixtureImage
 
 	return plan
 }
@@ -237,6 +239,7 @@ layer=$(shasum -a 256 archive.tar)
 printf '{"layers":[{"mediaType":"application/vnd.afakt.vm.v1.tar","digest":"sha256:%s"}]}' \
   "${layer%% *}" > manifest.json
 digest=$(shasum -a 256 manifest.json)
+cp archive.tar "../$1.tar"
 mv archive.tar "../assets/$1-${digest%% *}.tar"
 
 cat > ../bin/oras <<'EOF'
@@ -251,6 +254,9 @@ manifest)
   test "$2" = fetch
   test "$3" = --output
   cp "$VM_MANIFEST" "$4"
+  ;;
+pull)
+  cp "${VM_MANIFEST%/*/*}"/*.tar .
   ;;
 *) exit 1 ;;
 esac
@@ -269,6 +275,40 @@ printf 'sha256:%s' "${digest%% *}"
 	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	return dir, string(output)
+}
+
+// A registry client's output can carry a credential, so only the script's own
+// reason reaches the error.
+func TestFetchErrorReason(t *testing.T) {
+	bin := t.TempDir()
+
+	client := "#!/bin/sh\necho 'https://user:hunter2@registry.invalid?token=hunter2' >&2\nexit 1\n"
+
+	//nolint:gosec // A stand-in registry client in the test directory.
+	err := os.WriteFile(filepath.Join(bin, "oras"), []byte(client), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("PATH", bin)
+
+	var plan boot
+
+	plan.Managed = true
+
+	err = prepareAssets(t.Context(), t.TempDir(), plan, imagesScript)
+	if err == nil || !strings.Contains(err.Error(), "VM manifest resolve failed") ||
+		strings.Contains(err.Error(), "hunter2") {
+		t.Fatalf("fetch error: %v", err)
+	}
+
+	long := "printf -v pad '%2000s'; echo \"${pad// /x}\" >" + reasonFile + "; exit 1"
+
+	err = prepareAssets(t.Context(), t.TempDir(), plan, long)
+	if err == nil || strings.Count(err.Error(), "x") < reasonLimit ||
+		len(err.Error()) > reasonLimit+100 {
+		t.Fatalf("unbounded reason: %v", err)
+	}
 }
 
 // A failed pull precedes disk creation. Retrying the same launch must be safe.

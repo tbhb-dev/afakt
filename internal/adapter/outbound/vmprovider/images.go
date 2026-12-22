@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,8 @@ const (
 	bootDir     = "boot"
 	imageFile   = "image"
 	fetchLimit  = 45 * time.Second
+	reasonFile  = "reason"
+	reasonLimit = 512
 )
 
 type boot struct {
@@ -61,32 +64,6 @@ func (plan boot) stageImages() (boot, error) {
 // Unmanaged digest fixtures supply their own complete offline assets.
 func (plan boot) offline() bool {
 	return !plan.Managed && strings.Contains(plan.Spec.ImageRef, "@sha256:")
-}
-
-// provision readies dir for a new supervisor. The caller holds the owner lock.
-func provision(ctx context.Context, dir string, plan boot) error {
-	// A caller that died while fetching leaves its partial folder behind.
-	partial, err := filepath.Glob(filepath.Join(dir, bootDir+"-*"))
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	for _, path := range partial {
-		err = os.RemoveAll(path)
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
-	err = prepareAssets(ctx, dir, plan, imagesScript)
-	if err != nil {
-		return err
-	}
-
-	// Report an incomplete folder here: a local supervisor's log doesn't last.
-	_, err = plan.finished(dir)
-
-	return err
 }
 
 // prepareAssets fetches and verifies the images for the workload directory dir.
@@ -189,8 +166,27 @@ func (plan boot) fetchImages(parent context.Context, dir, script string) (string
 
 	ref, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("fetch workload images: %w", err)
+		return "", fmt.Errorf("fetch workload images: %w%s", err, scriptReason(dir))
 	}
 
 	return strings.TrimSpace(string(ref)), nil
+}
+
+// scriptReason reads why the image script failed. The script writes only its own
+// words and checked digests there, never a registry client's output, which can
+// carry a credential.
+func scriptReason(dir string) string {
+	//nolint:gosec // Written by the script in the private partial folder.
+	file, err := os.Open(filepath.Join(dir, reasonFile))
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = file.Close() }()
+
+	data, err := io.ReadAll(io.LimitReader(file, reasonLimit))
+	if err != nil || len(data) == 0 {
+		return ""
+	}
+
+	return ": " + strings.TrimSpace(string(data))
 }

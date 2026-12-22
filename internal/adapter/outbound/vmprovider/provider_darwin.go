@@ -486,7 +486,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		context.WithoutCancel(ctx),
 		p.Binary,
 	)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, supervisorEnv()
 	// Pass an inherited file. A pipe writer dies with the worker at Start.
 	//nolint:gosec // Private boot record just written under the owner lock.
 	spec, err := os.Open(filepath.Join(dir, "spec"))
