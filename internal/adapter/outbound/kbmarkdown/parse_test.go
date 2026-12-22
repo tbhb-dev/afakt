@@ -18,12 +18,12 @@ func TestParse(t *testing.T) {
 		"binary: !!binary YQ==\n---\n" +
 		"import Thing from './thing'\n\n<Thing>\n## A *title*\n</Thing>\n\n" +
 		"#literal\n-----------\n\n" +
-		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty]\n\n" +
+		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] [a]() [![i](p.png)]()\n\n" +
 		"[ref]: dest.md\n[empty]: <>\n\n" +
 		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
 	for _, ending := range []string{"\n", "\r\n"} {
 		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(src, "\n", ending)))
-		if page.Unreadable != "" || len(page.Headings) != 2 || len(page.Links) != 6 {
+		if page.Unreadable != "" || len(page.Headings) != 2 || len(page.Links) != 9 {
 			t.Fatal(page.Unreadable, page.Headings, page.Links)
 		}
 
@@ -44,15 +44,20 @@ func TestParse(t *testing.T) {
 
 		const destination = "dest.md"
 
-		spelling := []string{"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]"}
+		raw := []string{
+			"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]", "", "", "p.png",
+		}
 
-		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, ""} {
+		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, "", "", "", "p.png"} {
 			if page.Links[i].Target != want {
 				t.Fatal(page.Links)
 			}
 
-			checkSpan(t, page, page.Links[i].At, spelling[i])
+			checkSpan(t, page, page.Links[i].At, raw[i])
 		}
+
+		span := kb.Span{Start: page.Links[6].At.Start, End: page.Links[7].At.End}
+		checkSpan(t, page, span, ") [![i](p.png)](")
 	}
 }
 

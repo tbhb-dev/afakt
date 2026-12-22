@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package kbmarkdown reads YAML metadata and CommonMark with GFM and footnotes.
-// For MDX it reads Markdown, ignoring JSX attributes and JavaScript semantics.
+// In MDX, multiline JSX attributes can still produce links and headings.
 package kbmarkdown
 
 import (
@@ -110,11 +110,11 @@ func markdown(page *kb.Page, offset int) {
 				At:    headingSpan(node, body, offset),
 			})
 		case *ast.Link:
-			addLink(page, node.Destination, node.Reference, offset, node.Pos())
+			addLink(page, node.Destination, node.Reference, offset, node)
 		case *ast.Image:
-			addLink(page, node.Destination, node.Reference, offset, node.Pos())
+			addLink(page, node.Destination, node.Reference, offset, node)
 		case *ast.AutoLink:
-			addLink(page, node.Label, nil, offset, node.Pos())
+			addLink(page, node.Label, nil, offset, node)
 		}
 
 		return ast.WalkContinue, nil
@@ -187,28 +187,29 @@ func title(node ast.Node, body []byte) string {
 	return plain.String()
 }
 
-func addLink(
-	page *kb.Page,
-	target text.SingleLineValue,
-	ref *ast.ReferenceLink,
-	offset, position int,
-) {
-	body := page.Source[offset:]
+func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off int, n ast.Node) {
+	start, child := n.Pos(), n.LastChild()
+	body := doc.Source[off:]
 
-	index := target.Index()
-	if ref != nil {
+	index := dst.Index()
+	if ref != nil && len(ref.Value.Indices()) > 0 {
 		indices := ref.Value.Indices()
-		if len(indices) > 0 {
-			index = text.NewIndex(position, indices[len(indices)-1].Stop+1)
+		index = text.NewIndex(start, indices[len(indices)-1].Stop+1)
+	} else if ref == nil && dst.IsOwned() {
+		for ; child != nil; child = child.LastChild() {
+			start = max(start, child.Pos())
+			if image, ok := child.(*ast.Image); ok && image.Reference == nil {
+				start = max(start, image.Destination.Index().Stop, image.Title.Index().Stop)
+			}
 		}
-	} else if target.IsOwned() {
-		start := position + bytes.Index(body[position:], []byte("](")) + len("](")
+
+		start += bytes.Index(body[start:], []byte("](")) + len("](")
 		start = len(body) - len(bytes.TrimLeft(body[start:], " \t\r\n"))
 		index = text.NewIndex(start, start)
 	}
 
-	span := kb.Span{Start: offset + index.Start, End: offset + index.Stop}
-	page.Links = append(page.Links, kb.Link{Target: target.Str(body), At: span})
+	span := kb.Span{Start: off + index.Start, End: off + index.Stop}
+	doc.Links = append(doc.Links, kb.Link{Target: dst.Str(body), At: span})
 }
 
 type fields struct {
@@ -221,14 +222,12 @@ type fields struct {
 func (f *fields) start(node *yaml.Node) int {
 	for f.line < node.Line {
 		f.cursor += bytes.IndexByte(f.source[f.cursor:], '\n') + 1
-		f.line++
-		f.column = 1
+		f.line, f.column = f.line+1, 1
 	}
 
 	for f.column < node.Column {
 		_, size := utf8.DecodeRune(f.source[f.cursor:])
-		f.cursor += size
-		f.column++
+		f.cursor, f.column = f.cursor+size, f.column+1
 	}
 
 	return f.cursor
