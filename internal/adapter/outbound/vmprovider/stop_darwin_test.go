@@ -4,7 +4,10 @@
 package vmprovider //nolint:testpackage // Exercise the private stop fallback.
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -16,7 +19,7 @@ import (
 )
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
-func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener) {
+func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 	t.Helper()
 
 	// t.TempDir is too long for a socket address under Bazel.
@@ -61,7 +64,7 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener) {
 	check(err)
 	t.Cleanup(func() { _ = listener.Close() })
 
-	return handle, listener
+	return handle, listener, cmd.Process
 }
 
 // Only a silent, recorded supervisor is ended, and managed disks always stay.
@@ -103,7 +106,7 @@ func TestStopFallback(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			handle, listener := fakeSupervisor(t)
+			handle, listener, _ := fakeSupervisor(t)
 			changed := change(handle, listener)
 			start := time.Now()
 			err := handle.Shutdown(t.Context())
@@ -115,8 +118,108 @@ func TestStopFallback(t *testing.T) {
 
 			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
 			if changed != nil || statErr != nil || !errors.Is(err, want) ||
-				handle.exited(100*time.Millisecond) != ended || time.Since(start) > 3*time.Second {
+				handle.exited(100*time.Millisecond) != ended ||
+				(handle.stops.Load() > 0) != ended || time.Since(start) > 3*time.Second {
 				t.Fatalf("shutdown: %v after %v, %v, %v", err, time.Since(start), changed, statErr)
+			}
+		})
+	}
+}
+
+// answer accepts one stop slowly, refuses any other, then saves and exits.
+func answer(listener *net.UnixListener, process *os.Process) {
+	conn, err := listener.Accept()
+	if err != nil {
+		return
+	}
+
+	defer func() { _ = conn.Close(); _ = process.Kill() }()
+
+	go func() {
+		for other, err := listener.Accept(); err == nil; other, err = listener.Accept() {
+			_ = other.Close()
+		}
+	}()
+
+	var (
+		request [keySize + 2]byte // The key, 'F' and the operation.
+		owner   workload.Owner
+	)
+
+	_, err = io.ReadFull(conn, request[:])
+	if err != nil || json.NewDecoder(conn).Decode(&owner) != nil {
+		return
+	}
+
+	for _, reply := range []byte{request[keySize+1], savedResult} {
+		time.Sleep(400 * time.Millisecond)
+
+		_, _ = conn.Write([]byte{reply})
+	}
+}
+
+func answering(_ *guest, listener *net.UnixListener, process *os.Process) {
+	go answer(listener, process)
+}
+
+// twoShutdowns starts a second shutdown while the first one runs.
+//
+//nolint:revive // Matches the method expressions beside it.
+func twoShutdowns(handle *guest, ctx context.Context) error {
+	first := make(chan error, 1)
+	go func() { first <- handle.Shutdown(ctx) }()
+
+	time.Sleep(200 * time.Millisecond)
+
+	return errors.Join(handle.Shutdown(ctx), <-first)
+}
+
+// A stop outlasts its caller, and only a supervisor that's silent is signalled.
+func TestStopRunsToItsEnd(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		setup func(*guest, *net.UnixListener, *os.Process)
+		stop  func(*guest, context.Context) error
+		want  error
+		kept  bool // The managed disk.
+	}{
+		"cancelled shutdown": {nil, (*guest).Shutdown, workload.ErrUnsaved, true},
+		"cancelled kill":     {nil, (*guest).Kill, nil, false},
+		"unmanaged": {
+			func(handle *guest, _ *net.UnixListener, _ *os.Process) { handle.owner.Generation = 0 },
+			(*guest).Shutdown, workload.ErrUnsaved, true,
+		},
+		"slow answer":   {answering, (*guest).Shutdown, nil, false},
+		"two shutdowns": {answering, twoShutdowns, nil, false},
+		// The handle reaches our own child though its record names another.
+		"own child": {
+			func(handle *guest, _ *net.UnixListener, process *os.Process) {
+				handle.child = process
+				_ = os.Remove(filepath.Join(handle.dir, processRecord))
+			},
+			(*guest).Shutdown, workload.ErrUnsaved, true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle, listener, process := fakeSupervisor(t)
+			if test.setup != nil {
+				test.setup(handle, listener, process)
+			}
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			time.AfterFunc(100*time.Millisecond, cancel)
+
+			err := test.stop(handle, ctx)
+
+			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
+			if !errors.Is(err, test.want) || (statErr == nil) != test.kept ||
+				!handle.exited(100*time.Millisecond) || handle.stops.Load() == 0 {
+				t.Fatalf("stop: %v, disk: %v, stops %d", err, statErr, handle.stops.Load())
 			}
 		})
 	}

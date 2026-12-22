@@ -30,6 +30,12 @@ var errRefused = errors.New("supervisor refused the request")
 
 func (handle *guest) exited(limit time.Duration) bool {
 	select {
+	case <-handle.done: // Checked first, so a zero limit is exact.
+		return true
+	default:
+	}
+
+	select {
 	case <-handle.done:
 		return true
 	case <-time.After(limit):
@@ -39,20 +45,14 @@ func (handle *guest) exited(limit time.Duration) bool {
 
 // end signals the supervisor. It owns the VM and starts no process, so both go.
 func (handle *guest) end() error {
-	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
-		pid, err := handle.supervisorPID()
-		if err != nil {
-			if handle.exited(termLimit) {
-				return nil
-			}
-
-			return fmt.Errorf("end the supervisor: %w", err)
-		}
-
-		_ = syscall.Kill(pid, signal)
-
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
+		err := handle.signal(sig)
 		if handle.exited(termLimit) {
 			return nil
+		}
+
+		if err != nil {
+			return fmt.Errorf("end the supervisor: %w", err)
 		}
 	}
 
@@ -63,15 +63,15 @@ func (handle *guest) end() error {
 	return nil
 }
 
-// supervisorPID returns the recorded ID only while it names this guest's supervisor.
-func (handle *guest) supervisorPID() (int, error) {
+// signal reaches the supervisor only while the records still name this guest's.
+func (handle *guest) signal(sig syscall.Signal) error {
 	var record boot
 
 	data, _ := os.ReadFile(filepath.Join(handle.dir, "spec"))
 	//nolint:musttag // Private supervisor schema uses shared workload types.
 	err := json.Unmarshal(data, &record) // A missing file fails here too.
 	if err != nil || !bytes.Equal(record.Key, handle.key) {
-		return 0, workload.ErrStopped
+		return workload.ErrStopped
 	}
 
 	if handle.owner.Generation != 0 {
@@ -79,8 +79,15 @@ func (handle *guest) supervisorPID() (int, error) {
 
 		owner, err := json.Marshal(handle.owner) // As writeFence wrote it.
 		if err != nil || !bytes.Equal(fence, owner) {
-			return 0, workload.ErrStopped
+			return workload.ErrStopped
 		}
+	}
+
+	// The handle names our own child exactly, even after its ID is reused.
+	if handle.child != nil {
+		_ = handle.child.Signal(sig) // It fails only once the child has ended.
+
+		return nil
 	}
 
 	var pid int
@@ -90,10 +97,12 @@ func (handle *guest) supervisorPID() (int, error) {
 
 	current, err := processIdentity(pid)
 	if err != nil || pid <= 1 || current != string(data) {
-		return 0, workload.ErrStopped
+		return workload.ErrStopped
 	}
 
-	return pid, nil
+	_ = syscall.Kill(pid, sig)
+
+	return nil
 }
 
 // processIdentity tells a process apart from a later one with the same ID.

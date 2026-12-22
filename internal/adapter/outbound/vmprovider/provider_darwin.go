@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -43,7 +44,10 @@ type Provider struct {
 }
 type guest struct {
 	owner    workload.Owner
-	stopping atomic.Bool
+	stops    atomic.Int32 // Stops in progress, or that ended the guest.
+	mu       sync.Mutex
+	shutdown func() error // The shutdown in progress.
+	child    *os.Process  // Set only for a supervisor this worker started.
 	dir      string
 	key      []byte
 	done     chan struct{}
@@ -201,8 +205,32 @@ func liveSupervisor(dir string) (bool, error) {
 
 func (handle *guest) Done() <-chan struct{} { return handle.done }
 
-func (handle *guest) Shutdown(ctx context.Context) error { return handle.stop(ctx, 'S') }
-func (handle *guest) Kill(ctx context.Context) error     { return handle.stop(ctx, 'K') }
+// Shutdown joins a shutdown that's already running and returns its result.
+func (handle *guest) Shutdown(ctx context.Context) error {
+	handle.mu.Lock()
+
+	run := handle.shutdown
+	if run == nil {
+		run = sync.OnceValue(func() error {
+			defer func() {
+				handle.mu.Lock()
+				defer handle.mu.Unlock()
+
+				handle.shutdown = nil
+			}()
+
+			return handle.stop(ctx, 'S')
+		})
+		handle.shutdown = run
+	}
+
+	handle.mu.Unlock()
+
+	return run()
+}
+
+// Kill forces the guest to stop, even while a shutdown is running.
+func (handle *guest) Kill(ctx context.Context) error { return handle.stop(ctx, 'K') }
 
 func (handle *guest) ready(ctx context.Context) error {
 	timeout := time.NewTimer(launchLimit)
@@ -314,6 +342,7 @@ func (handle *guest) ask(ctx context.Context, kind byte, limit time.Duration) (n
 }
 
 // stop ends the guest. An unconfirmed shutdown is [workload.ErrUnsaved] and keeps disks.
+// Once begun it runs to its end, whatever the caller does: every wait has a limit.
 func (handle *guest) stop(ctx context.Context, operation byte) error {
 	select {
 	case <-handle.done:
@@ -321,23 +350,30 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	default:
 	}
 
-	handle.stopping.Store(true)
+	handle.stops.Add(1)
+
+	defer func() {
+		if !handle.exited(0) {
+			handle.stops.Add(-1)
+		}
+	}()
 
 	var result [1]byte
 
-	conn, err := handle.ask(ctx, operation, answerLimit)
+	own, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerLimit)
+	defer cancel()
+
+	conn, err := handle.ask(own, operation, answerLimit)
 	if err == nil {
 		defer func() { _ = conn.Close() }()
 
 		if operation == 'S' {
-			defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
-
 			_ = conn.SetDeadline(time.Now().Add(stopLimit))
 			_, _ = io.ReadFull(conn, result[:])
 		}
 	}
 
-	err = handle.await(ctx, err)
+	err = handle.await(err)
 
 	switch {
 	case err != nil:
@@ -352,17 +388,13 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 }
 
 // await waits for the guest to end, and ends a supervisor that's silent or slow.
-func (handle *guest) await(ctx context.Context, asked error) error {
+func (handle *guest) await(asked error) error {
 	switch {
-	case ctx.Err() != nil:
-		return errors.Join(ctx.Err())
 	case errors.Is(asked, errRefused) && handle.owner.Generation != 0:
 		// Never signal a managed supervisor that answered and said no.
 		if handle.exited(answerLimit) {
 			return nil
 		}
-
-		handle.stopping.Store(false)
 
 		return workload.ErrStopped
 	case asked != nil || !handle.exited(stopLimit):
@@ -533,21 +565,16 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return errors.Join(err)
 	}
 
-	// Reaping hasn't started, so this process ID still names our child.
-	err = recordProcess(dir, cmd.Process.Pid)
-	if err != nil {
-		_ = cmd.Process.Kill()
-	}
-
+	handle.child = cmd.Process
 	go handle.reap(cmd, dir, lock)
 
-	return err
+	return nil
 }
 
 // reset removes a previous boot's files and names a managed guest's first
 // owner.
 func (handle *guest) reset(dir string) error {
-	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
+	for _, name := range []string{workDisk, "scratch", "control", "pid", processRecord} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 
