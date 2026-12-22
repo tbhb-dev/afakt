@@ -30,20 +30,6 @@ func options(ctx workflow.Context) workflow.Context {
 	return workflow.WithRetryPolicy(ctx, policy)
 }
 
-// provisioning gives the image fetch the time that a slow connection needs. The
-// fetch itself fails on silence, and the heartbeat finds a lost worker and
-// delivers cancellation.
-//
-//nolint:ireturn // Temporal passes options through workflow.Context.
-func provisioning(ctx workflow.Context) workflow.Context {
-	const limit, heartbeat = time.Hour, 30 * time.Second
-
-	ctx = workflow.WithStartToCloseTimeout(ctx, limit)
-	ctx = workflow.WithHeartbeatTimeout(ctx, heartbeat)
-
-	return workflow.WithWaitForCancellation(ctx, true)
-}
-
 // AgentDispatcher admits a stored request and waits for the selected worker.
 func AgentDispatcher(ctx workflow.Context, requestID string) (execution.AgentLaunch, error) {
 	ctx = workflow.WithWaitForCancellation(options(ctx), true)
@@ -127,7 +113,7 @@ func AgentLauncher(ctx workflow.Context, launchID string) (execution.AgentLaunch
 
 	launch.ID = launchID
 
-	err := workflow.ExecuteActivity(provisioning(ctx), "ProvisionWorkload", launchID).
+	err := workflow.ExecuteActivity(workflow.WithWaitForCancellation(ctx, true), "ProvisionWorkload", launchID).
 		Get(ctx, &launch)
 	if err == nil {
 		err = workflow.ExecuteActivity(workflow.WithWaitForCancellation(ctx, true), "PrepareWorkspace", launchID).

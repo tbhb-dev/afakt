@@ -6,17 +6,20 @@
 package vmprovider
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	_ "embed"
+
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -25,10 +28,9 @@ const (
 	privateDir  = 0o700
 	bootDir     = "boot"
 	imageFile   = "image"
-	cacheDir    = "cache"
-	scratchDisk = "scratch"
-
-	publicImages = "ghcr.io/tbhb-dev/afakt"
+	fetchLimit  = 45 * time.Second
+	reasonFile  = "reason"
+	reasonLimit = 512
 )
 
 type boot struct {
@@ -37,6 +39,9 @@ type boot struct {
 	Spec    workload.WorkloadSpec
 	Key     []byte
 }
+
+//go:embed images.sh
+var imagesScript string
 
 // stageImages runs in the supervisor, in the workload directory. The caller has
 // already fetched the images, so it starts no program.
@@ -64,7 +69,7 @@ func (plan boot) offline() bool {
 // The caller of the supervisor runs it: the worker or the command line. The
 // folder is built beside its final place and renamed, so it is never half
 // written.
-func prepareAssets(ctx context.Context, dir string, plan boot, from source) error {
+func prepareAssets(ctx context.Context, dir string, plan boot, script string) error {
 	if plan.offline() {
 		return nil
 	}
@@ -76,7 +81,7 @@ func prepareAssets(ctx context.Context, dir string, plan boot, from source) erro
 	// After the rename there is nothing left here to remove.
 	defer func() { _ = os.RemoveAll(partial) }()
 
-	ref, err := plan.fetchImages(ctx, partial, from)
+	ref, err := plan.fetchImages(ctx, partial, script)
 	if err != nil {
 		return err
 	}
@@ -118,7 +123,7 @@ func (plan boot) finished(dir string) (boot, error) {
 		return plan, err
 	}
 
-	for _, name := range []string{"kernel", "initrd", "base", scratchDisk, work, "oci/blobs"} {
+	for _, name := range []string{"kernel", "initrd", "base", "scratch", work, "oci/blobs"} {
 		_, err = os.Stat(filepath.Join(plan.Assets, name))
 		if err != nil {
 			return plan, fmt.Errorf("assets folder %s is missing %s: %w", plan.Assets, name, err)
@@ -142,55 +147,39 @@ func (plan boot) workTemplate() (string, error) {
 	return filepath.Join("workspaces", space.ArtifactDigest+".ext4"), nil
 }
 
-// source says where the images come from. The zero value is the public registry.
-type source struct {
-	prefix  string // Ends the repository names with "-vm-base-ARCH" and "-base-NAME".
-	fetcher vmimage.Fetcher
+func (plan boot) fetchImages(parent context.Context, dir, script string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, fetchLimit)
+	defer cancel()
+
+	//nolint:gosec // Embedded script, with launch data passed only as arguments.
+	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", script,
+		"images", plan.Assets, runtime.GOARCH, plan.Spec.ImageRef)
+	// Kill registry clients too, including children holding the output pipe.
+	cmd.SysProcAttr = new(syscall.SysProcAttr)
+	cmd.SysProcAttr.Setpgid = true
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	// Bound stdout draining if the shell exits before a child closes its pipe.
+	cmd.WaitDelay = time.Second
+	cmd.Dir = dir
+	cmd.Stderr = os.Stderr
+
+	ref, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("fetch workload images: %w%s", err, scriptReason(dir))
+	}
+
+	return strings.TrimSpace(string(ref)), nil
 }
 
-// fetchImages fills dir, a private folder, and returns the image that the
-// guest runs.
-func (plan boot) fetchImages(ctx context.Context, dir string, from source) (string, error) {
-	prefix := cmp.Or(from.prefix, publicImages)
-	arch := runtime.GOARCH
-	fetcher := from.fetcher
-	fetcher.Cache = filepath.Join(plan.Assets, cacheDir)
-
-	err := fetcher.Archive(ctx, prefix+"-vm-base-"+arch+":latest", arch, dir)
+// scriptReason reads why the image script failed. The script writes only its own
+// words and checked digests there, never a registry client's output, which can
+// carry a credential.
+func scriptReason(dir string) string {
+	//nolint:gosec // Written by the script in the private partial folder.
+	data, err := os.ReadFile(filepath.Join(dir, reasonFile))
 	if err != nil {
-		return "", fmt.Errorf("fetch workload images: %w", err)
+		return ""
 	}
 
-	for _, template := range []string{scratchDisk, "workspace.ext4", "workspaces"} {
-		err = os.Symlink(filepath.Join(plan.Assets, template), filepath.Join(dir, template))
-		if err != nil {
-			return "", errors.Join(err)
-		}
-	}
-
-	var base string
-
-	switch plan.Spec.ImageRef {
-	case "", "alpine", "base-alpine", publicImages + "-base-alpine:latest":
-		base = "alpine"
-	case "ubuntu", "base-ubuntu", publicImages + "-base-ubuntu:latest":
-		base = "ubuntu"
-	default:
-		// The operator's own layout holds any other image.
-		return plan.Spec.ImageRef, errors.Join(
-			os.Symlink(filepath.Join(plan.Assets, "oci"), filepath.Join(dir, "oci")),
-		)
-	}
-
-	digest, err := fetcher.Image(
-		ctx,
-		prefix+"-base-"+base+":latest",
-		arch,
-		filepath.Join(dir, "oci"),
-	)
-	if err != nil {
-		return "", fmt.Errorf("fetch workload images: %w", err)
-	}
-
-	return base + "@" + digest, nil
+	return ": " + strings.TrimSpace(string(data[:min(len(data), reasonLimit)]))
 }

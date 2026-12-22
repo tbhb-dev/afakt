@@ -3,6 +3,8 @@
 
 //go:build darwin || linux
 
+// Package vmimage keeps the content of VM and workload images in a cache that
+// names every entry by its digest.
 package vmimage
 
 import (
@@ -14,47 +16,82 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"syscall"
 	"time"
-
-	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
-const lockPause = 100 * time.Millisecond
+const (
+	privateFile = 0o600
+	privateDir  = 0o700
+	lockPause   = 100 * time.Millisecond
+)
 
 var (
-	errMismatch = errors.New("the content doesn't match its digest")
-	errShort    = errors.New("the connection closed early")
+	// ErrMismatch means that content doesn't match its digest.
+	ErrMismatch = errors.New("the content doesn't match its digest")
+	// ErrShort means that a transfer ended before all of the content arrived.
+	ErrShort = errors.New("the transfer ended early")
+
+	errBlob = errors.New("invalid digest or size")
+
+	validDigest = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
+
+	_ error = syscall.Errno(0)
 )
 
-// place puts the verified content of desc at dest, from the cache or else from
-// the registry. A damaged cache entry is fetched again.
-func (p *pull) place(
-	ctx context.Context, desc ocispec.Descriptor, manifest bool, dest string,
-) error {
-	entry := filepath.Join(p.Cache, "blobs/sha256", desc.Digest.Encoded())
-	if link(entry, dest, desc) == nil {
-		p.add(desc.Size)
+// Blob names content by its digest and size.
+type Blob struct {
+	Digest string // "sha256:" and 64 hexadecimal digits.
+	Size   int64
+}
 
+// Source opens a blob's content. It starts at offset, or at zero when it can't
+// start anywhere else, and reports which.
+type Source func(ctx context.Context, offset int64) (io.ReadCloser, int64, error)
+
+// Cache is a folder of blobs that every image shares. Its entries are only ever
+// replaced, never written in place.
+type Cache struct{ Dir string }
+
+// Place puts the verified content of blob at dest, from the cache or else from
+// source. It fetches a damaged entry again. The caller limits blob.Size, and
+// keeps credentials out of the errors that source returns.
+func (c Cache) Place(ctx context.Context, blob Blob, dest string, source Source) error {
+	// The digest names files, so check it before any path is built.
+	if !validDigest.MatchString(blob.Digest) || blob.Size < 0 {
+		return errBlob
+	}
+
+	name := blob.Digest[len("sha256:"):]
+	entry := filepath.Join(c.Dir, "blobs", name)
+
+	if link(entry, dest, blob) == nil {
 		return nil
 	}
 
-	err := p.download(ctx, desc, manifest, entry)
-	if err != nil {
-		return fmt.Errorf("%s: %w", desc.Digest, err)
+	partial := filepath.Join(c.Dir, "partial", name)
+
+	err := errors.Join(os.MkdirAll(filepath.Dir(entry), privateDir),
+		os.MkdirAll(filepath.Dir(partial), privateDir))
+	if err == nil {
+		err = download(ctx, blob, partial, entry, source)
 	}
 
-	err = link(entry, dest, desc)
+	if err == nil {
+		err = link(entry, dest, blob)
+	}
+
 	if err != nil {
-		return fmt.Errorf("%s: read the cache: %w", desc.Digest, err)
+		return fmt.Errorf("%s: %w", blob.Digest, err)
 	}
 
 	return nil
 }
 
-// link gives the caller its own name for a cache entry, then verifies what that
-// name holds. Entries are only ever replaced, never written in place.
-func link(entry, dest string, desc ocispec.Descriptor) error {
+// link gives the caller its own name for an entry, then verifies what that name
+// holds.
+func link(entry, dest string, blob Blob) error {
 	_ = os.Remove(dest)
 
 	err := os.Link(entry, dest)
@@ -63,7 +100,7 @@ func link(entry, dest string, desc ocispec.Descriptor) error {
 	}
 
 	if err == nil {
-		err = verify(dest, desc)
+		err = verify(dest, blob)
 	}
 
 	if err != nil {
@@ -73,15 +110,15 @@ func link(entry, dest string, desc ocispec.Descriptor) error {
 	return err
 }
 
-func duplicate(from, dest string) error {
-	//nolint:gosec // Both names are in private folders.
-	source, err := os.Open(from)
+func duplicate(entry, dest string) error {
+	//nolint:gosec // An entry of the private cache.
+	source, err := os.Open(entry)
 	if err != nil {
 		return errors.Join(err)
 	}
 	defer func() { _ = source.Close() }()
 
-	//nolint:gosec // Both names are in private folders.
+	//nolint:gosec // The caller's own path.
 	target, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, privateFile)
 	if err != nil {
 		return errors.Join(err)
@@ -92,8 +129,8 @@ func duplicate(from, dest string) error {
 	return errors.Join(err, target.Close())
 }
 
-func verify(path string, desc ocispec.Descriptor) error {
-	//nolint:gosec // A file in a private folder, named by a checked digest.
+func verify(path string, blob Blob) error {
+	//nolint:gosec // A cache file, or the caller's link to one.
 	file, err := os.Open(path)
 	if err != nil {
 		return errors.Join(err)
@@ -107,22 +144,18 @@ func verify(path string, desc ocispec.Descriptor) error {
 		return errors.Join(err)
 	}
 
-	if size != desc.Size || "sha256:"+hex.EncodeToString(sum.Sum(nil)) != desc.Digest.String() {
-		return errMismatch
+	if size != blob.Size || "sha256:"+hex.EncodeToString(sum.Sum(nil)) != blob.Digest {
+		return ErrMismatch
 	}
 
 	return nil
 }
 
-// download fills the cache entry. One caller at a time fetches a digest, into a
+// download fills the entry. One caller at a time fetches a digest, into a
 // partial file that a later caller resumes. Only verified content gets the
 // entry's name.
-func (p *pull) download(
-	ctx context.Context, desc ocispec.Descriptor, manifest bool, entry string,
-) error {
-	path := filepath.Join(p.Cache, "partial", desc.Digest.Encoded())
-
-	file, err := p.lock(ctx, path)
+func download(ctx context.Context, blob Blob, partial, entry string, source Source) error {
+	file, err := lock(ctx, partial)
 	if err != nil {
 		return err
 	}
@@ -130,44 +163,36 @@ func (p *pull) download(
 	defer func() { _ = file.Close() }()
 
 	// Another caller fetched it while this one waited.
-	if verify(entry, desc) == nil {
-		p.add(desc.Size)
-
-		return errors.Join(os.Remove(path))
+	if verify(entry, blob) == nil {
+		return errors.Join(os.Remove(partial))
 	}
 
-	resumed, err := p.fill(ctx, desc, manifest, file)
+	resumed, err := fill(ctx, blob, file, source)
 	// The bytes that an earlier caller left may be the damaged ones.
-	if resumed && errors.Is(err, errMismatch) {
+	if resumed && errors.Is(err, ErrMismatch) {
 		err = file.Truncate(0)
 		if err == nil {
-			_, err = p.fill(ctx, desc, manifest, file)
+			_, err = fill(ctx, blob, file, source)
 		}
 	}
 
-	if errors.Is(err, errMismatch) {
-		return errors.Join(err, os.Remove(path))
+	if errors.Is(err, ErrMismatch) {
+		return errors.Join(err, os.Remove(partial))
 	}
 
 	if err != nil {
 		return err
 	}
 
-	return errors.Join(os.Rename(path, entry))
+	return errors.Join(os.Rename(partial, entry))
 }
 
-// lock opens path and waits until no other fetch holds it.
-func (p *pull) lock(ctx context.Context, path string) (*os.File, error) {
-	for waited := false; ; {
+// lock opens path and waits until no other caller holds it.
+func lock(ctx context.Context, path string) (*os.File, error) {
+	for {
 		file, err := tryLock(path)
 		if file != nil || err != nil {
 			return file, err
-		}
-
-		if !waited {
-			waited = true
-
-			p.say("Waiting for another fetch of " + p.name)
 		}
 
 		select {
@@ -178,7 +203,7 @@ func (p *pull) lock(ctx context.Context, path string) (*os.File, error) {
 	}
 }
 
-// tryLock returns neither a file nor an error while another fetch holds path.
+// tryLock returns neither a file nor an error while another caller holds path.
 func tryLock(path string) (*os.File, error) {
 	//nolint:gosec // Named by a checked digest in the private cache.
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, privateFile)
@@ -208,41 +233,25 @@ func tryLock(path string) (*os.File, error) {
 
 // fill completes file and verifies it. It reports whether it kept bytes that
 // were already there.
-func (p *pull) fill(
-	ctx context.Context, desc ocispec.Descriptor, manifest bool, file *os.File,
-) (bool, error) {
+func fill(ctx context.Context, blob Blob, file *os.File, source Source) (bool, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return false, errors.Join(err)
 	}
 
 	have := info.Size()
-	if have > desc.Size {
+	if have > blob.Size {
 		have = 0
 	}
 
 	// Every byte is already there.
-	if have == desc.Size && have > 0 {
-		p.add(have)
-
-		return true, verify(file.Name(), desc)
+	if have == blob.Size && have > 0 {
+		return true, verify(file.Name(), blob)
 	}
 
-	resumed, err := p.receive(ctx, desc, manifest, file, have)
+	body, start, err := source(ctx, have)
 	if err != nil {
-		return resumed, err
-	}
-
-	return resumed, verify(file.Name(), desc)
-}
-
-// receive appends the content of desc to the first have bytes of file.
-func (p *pull) receive(
-	ctx context.Context, desc ocispec.Descriptor, manifest bool, file *os.File, have int64,
-) (bool, error) {
-	body, start, err := p.body(ctx, desc, manifest, have)
-	if err != nil {
-		return false, classify(ctx, err)
+		return false, err
 	}
 	defer func() { _ = body.Close() }()
 
@@ -257,47 +266,15 @@ func (p *pull) receive(
 		return resumed, errors.Join(err)
 	}
 
-	p.add(start)
-
 	// One byte more than declared shows that the content is too long.
-	count, err := io.Copy(io.MultiWriter(file, &p.meter), io.LimitReader(body, desc.Size-start+1))
+	count, err := io.Copy(file, io.LimitReader(body, blob.Size-start+1))
 	if err != nil {
-		return resumed, classify(ctx, err)
+		return resumed, errors.Join(err)
 	}
 
-	if start+count < desc.Size {
-		return resumed, errShort
+	if start+count < blob.Size {
+		return resumed, ErrShort
 	}
 
-	return resumed, nil
-}
-
-// body opens the content of desc, from offset when the registry can do that.
-func (p *pull) body(
-	ctx context.Context, desc ocispec.Descriptor, manifest bool, offset int64,
-) (io.ReadCloser, int64, error) {
-	store := p.repo.Blobs()
-
-	open := store.Fetch
-	if manifest {
-		open = p.repo.Manifests().Fetch
-	}
-
-	body, err := open(ctx, desc)
-	if err != nil || offset == 0 {
-		return body, 0, errors.Join(err)
-	}
-
-	if seeker, ok := body.(io.Seeker); ok {
-		_, err = seeker.Seek(offset, io.SeekStart)
-		if err == nil {
-			return body, offset, nil
-		}
-	}
-
-	// No ranges here: start again.
-	_ = body.Close()
-	body, err = open(ctx, desc)
-
-	return body, 0, errors.Join(err)
+	return resumed, verify(file.Name(), blob)
 }

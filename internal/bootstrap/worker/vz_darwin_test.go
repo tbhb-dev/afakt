@@ -48,8 +48,6 @@ func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 		Assets: assets,
 		Binary: filepath.Join(assets, "afakt-workload"),
 		State:  filepath.Join(assets, "run"),
-		// A test has nobody to tell.
-		Progress: nil,
 	}, spec
 }
 
