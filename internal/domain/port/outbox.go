@@ -19,11 +19,8 @@ type OutboxMessage struct {
 }
 
 // OutboxClaim reserves a message for one publisher for a minute of database
-// time. Token fences the claim and means nothing to the publisher.
-//
-// Order isn't guaranteed: IDs don't follow commit order, and lapsed claims
-// reorder messages. Claiming offers each committed message until one publisher
-// marks it, so delivery can repeat. Deduplicate by ID and mark within the minute.
+// time. Order isn't guaranteed. Claims offer each committed message until one is
+// marked, so delivery can repeat: deduplicate by ID and mark within the minute.
 type OutboxClaim struct {
 	OutboxMessage
 
@@ -33,5 +30,7 @@ type OutboxClaim struct {
 // OutboxTx lists the writes that can commit with a message.
 type OutboxTx interface {
 	InsertWorkload(ctx context.Context, record workload.Resource) error
-	UpdateWorkloadState(ctx context.Context, owner workload.Owner, from, next workload.State, generation uint64) error
+	UpdateWorkloadState(
+		ctx context.Context, owner workload.Owner, from, next workload.State, generation uint64,
+	) error
 }

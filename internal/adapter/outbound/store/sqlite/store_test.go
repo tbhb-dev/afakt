@@ -15,12 +15,12 @@ import (
 func TestStore(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "events.db")
+	path := filepath.Join(t.TempDir(), "events.db") + "?_pragma=busy_timeout(5000)"
 	store := openStore(t, path)
 	storetest.Run(t, store)
 	storetest.Agents(t, store)
 
-	database := storetest.OpenSQL(t, "sqlite", path+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
 	storetest.Workloads(t, store, openStore(t, path), database, false)
 	storetest.Outbox(t, store, openStore(t, path), database, false)

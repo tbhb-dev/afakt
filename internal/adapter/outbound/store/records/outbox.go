@@ -12,14 +12,15 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-// outboxLease is how long a claim keeps a message from other publishers.
-const outboxLease = "60 seconds"
+const outboxLease = "60 seconds" // How long a claim lasts.
 
 var errClaimLimit = errors.New("outbox claim limit must be positive")
 
 // WithOutbox commits a change and the message that reports it together. An
 // error from either leaves neither.
-func (s Store) WithOutbox(ctx context.Context, message port.OutboxMessage, change func(port.OutboxTx) error) error {
+func (s Store) WithOutbox(
+	ctx context.Context, message port.OutboxMessage, change func(port.OutboxTx) error,
+) error {
 	key, err := s.databaseID("outbox_message", message.ID)
 	if err != nil {
 		return err
@@ -48,9 +49,7 @@ func (s Store) WithOutbox(ctx context.Context, message port.OutboxMessage, chang
 	return errors.Join(transaction.Commit())
 }
 
-// ClaimOutbox reserves up to limit messages for one minute, those waiting
-// longest first, so a failing message can't hold back the rest.
-// An unpublished row's updated_at is its claim time, or created_at if never claimed.
+// ClaimOutbox favors the longest-waiting, so a failing message can't block others.
 func (s Store) ClaimOutbox(ctx context.Context, limit int) ([]port.OutboxClaim, error) {
 	if limit <= 0 {
 		return nil, errClaimLimit
@@ -59,10 +58,7 @@ func (s Store) ClaimOutbox(ctx context.Context, limit int) ([]port.OutboxClaim, 
 	_, claimed, expired := s.outboxClock()
 	claimable := `published_at IS NULL AND (updated_at=created_at OR updated_at<=` + expired + `)`
 
-	lock := ""
-	if s.postgres {
-		lock = " FOR UPDATE SKIP LOCKED"
-	}
+	lock := map[bool]string{true: " FOR UPDATE SKIP LOCKED"}[s.postgres]
 
 	// #nosec G202 -- Only fixed SQL fragments are joined.
 	query := `WITH next AS MATERIALIZED (SELECT id FROM outbox_messages WHERE ` + claimable +
@@ -80,9 +76,11 @@ func (s Store) ClaimOutbox(ctx context.Context, limit int) ([]port.OutboxClaim, 
 	var claims []port.OutboxClaim
 
 	for rows.Next() {
-		var claim port.OutboxClaim
+		var (
+			claim port.OutboxClaim
+			key   string
+		)
 
-		key := ""
 		err = rows.Scan(&key, &claim.Subject, &claim.EventDocument, &claim.Token)
 		if err != nil {
 			return nil, fmt.Errorf("scan outbox claim: %w", err)
@@ -121,29 +119,16 @@ func (s Store) FinishOutbox(ctx context.Context, claim port.OutboxClaim) error {
 }
 
 // outboxClock returns SQL for now, a new claim's time and the lapse cutoff.
-func (s Store) outboxClock() (now, claimed, expired string) {
+func (s Store) outboxClock() (string, string, string) {
 	if s.postgres {
-		return "now()", "now()", "now()-interval '" + outboxLease + "'"
+		current := "now()"
+
+		return current, current, current + "-interval '" + outboxLease + "'"
 	}
 
 	const layout = "strftime('%Y-%m-%dT%H:%M:%f000Z', 'now'"
-	// SQLite's clock stops at milliseconds. Random microseconds keep a claim
-	// distinct from created_at and from an earlier claim.
-	claimed = "strftime('%Y-%m-%dT%H:%M:%f', 'now') || printf('%03dZ', 1+abs(random()%999))"
+	// Random microseconds keep claims distinct on SQLite's millisecond clock.
+	claimed := "strftime('%Y-%m-%dT%H:%M:%f', 'now') || printf('%03dZ', 1+abs(random()%999))"
 
 	return layout + ")", claimed, layout + ", '-" + outboxLease + "')"
-}
-
-type connection interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-//nolint:ireturn // The pool and a transaction run the same SQL.
-func (s Store) connection() connection {
-	if s.tx != nil {
-		return s.tx
-	}
-
-	return s.db
 }

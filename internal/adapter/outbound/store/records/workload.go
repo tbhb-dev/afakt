@@ -37,7 +37,12 @@ func (s Store) InsertWorkload(ctx context.Context, record workload.Resource) err
 		(id, project_id, type, state, workspace_id, lease_generation, spec_document, status_document)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,'{}')`
 
-	_, err = s.connection().ExecContext(ctx, query,
+	exec := s.db.ExecContext
+	if s.tx != nil {
+		exec = s.tx.ExecContext
+	}
+
+	_, err = exec(ctx, query,
 		key, project, record.Type, resource.State, workspace, resource.Generation, string(spec),
 	)
 
@@ -119,8 +124,12 @@ func (s Store) UpdateWorkloadState(
 
 	var revision int64
 
-	err = s.connection().QueryRowContext(ctx, query, next, generation, key, owner.Generation, from).
-		Scan(&revision)
+	row := s.db.QueryRowContext
+	if s.tx != nil {
+		row = s.tx.QueryRowContext
+	}
+
+	err = row(ctx, query, next, generation, key, owner.Generation, from).Scan(&revision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return workload.ErrStaleGeneration
 	}
