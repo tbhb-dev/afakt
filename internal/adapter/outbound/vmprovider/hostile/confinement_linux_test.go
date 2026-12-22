@@ -41,6 +41,7 @@ func confined() map[string]string {
 		// Landlock alone: the program can see each of these.
 		"permission denied": "read-launcher create-in-own-disks rename-own-disk remove-own-disk " +
 			"list-processes start-written-program-by-path start-written-program-by-descriptor " +
+			// Not Landlock alone: AppArmor's bubblewrap profile refuses these too.
 			"start-memory-program-by-path start-memory-program-by-descriptor",
 		// Seccomp, with Landlock behind it for the symbolic link only.
 		refused: "symlink-out-of-sockets hard-link-own-lock create-internet-socket create-io-uring " +

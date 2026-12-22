@@ -58,7 +58,6 @@ type plan struct {
 	Launcher string `json:"launcher"`
 	Image    string `json:"image"`
 
-	// What the host has. Outsider is the test's own process.
 	Outsider     int               `json:"outsider"`
 	SharedMemory int               `json:"sharedMemory"`
 	Namespaces   map[string]string `json:"namespaces"`

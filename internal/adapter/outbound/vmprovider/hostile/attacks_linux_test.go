@@ -97,6 +97,7 @@ func (p plan) isolationActions() []action {
 		}}
 	}
 
+	// No attack stops only because of --cap-drop: bubblewrap drops them anyway.
 	return []action{
 		// The network namespace. A Unix socket reaches the interfaces.
 		{"find-host-interface", func() error {
