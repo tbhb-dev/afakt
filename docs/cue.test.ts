@@ -35,7 +35,7 @@ function exportPage(file: string, source: string) {
 }
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["shared", "page", "standard", "index"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["shared", "definitions", "page", "standard", "index", "security"].map(name => `docs/cue/${name}.cue`)
 
 function vet(file: string, source: string) {
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-"], {
@@ -126,3 +126,47 @@ assert.throws(
   () => vet("label.mdx", index.replace("Overview", "Other") + "- Example"),
   /label\.mdx: frontmatter.sidebar.label/,
 )
+
+const threat = `---
+type: Threat
+title: "Example (R1)"
+description: A sample threat.
+tags: [security]
+status: draft
+updated: "2026-12-22"
+sidebar:
+  order: 1
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwka
+x-afakt-label: R1
+x-afakt-threat-severity: critical
+x-afakt-threat-likelihood: unlikely
+x-afakt-threat-risk: high
+x-afakt-layers: [L4]
+x-afakt-asi: [T11]
+x-afakt-relations:
+  actors: [../actors/example.md]
+---
+# Example (R1)
+
+A summary.
+
+## Attack
+
+## Controls
+
+## Residual
+`
+vet("threat.md", threat)
+for (const [from, to, message] of [
+  ["x-afakt-threat-risk: high", "x-afakt-threat-risk: low", /x-afakt-threat-risk/],
+  ["x-afakt-threat-risk: high\n", "", /x-afakt-threat-risk.*required/],
+  ["x-afakt-threat-risk", "x-afakt-threat-risk-level", /risk-level.*not allowed/],
+  ["order: 1", "order: 2", /sidebar\.order/],
+  ['(R1)"', '(R2)"', /frontmatter\.title/],
+  ["# Example", "# Other", /headings\.0\.title/],
+  ["## Controls\n", "", /outline\.sections/],
+  ["../actors/example.md", "../assets/example.md", /relations"\.actors/],
+] as const) {
+  assert.ok(threat.includes(from))
+  assert.throws(() => vet("bad-threat.md", threat.replace(from, to)), message)
+}
