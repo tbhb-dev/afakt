@@ -10,7 +10,7 @@ type Lease struct {
 	State      State
 }
 
-// State is a lease phase.
+// State describes a workload or lease lifecycle step.
 type State string
 
 // Lease states in lifecycle order.
