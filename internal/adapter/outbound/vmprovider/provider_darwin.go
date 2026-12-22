@@ -41,6 +41,8 @@ var _ error = syscall.Errno(0)
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
 	Binary, Assets, State string
+
+	client *Client // Set for a command that waits for the main process.
 }
 type guest struct {
 	owner    workload.Owner
@@ -52,70 +54,57 @@ type guest struct {
 	key      []byte
 	done     chan struct{}
 	dialed   func() // Set only by tests, to delay a request.
-
-	client *Client     // Set, with pipes, for a command that waits.
-	pipes  []*os.File  // The supervisor's ends.
-	keep   atomic.Bool // A supervisor that ends unasked leaves its folder.
+	keep     atomic.Bool // A supervisor that ends unasked leaves its folder.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
-	handle := new(guest)
-
-	err := p.launch(ctx, handle, spec)
-	if err != nil {
-		return nil, err
-	}
-
-	return handle, nil
-}
-
-func (p Provider) launch(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
 	if spec.Egress == workload.EgressOpen {
-		return fmt.Errorf("open egress on macOS: %w", workload.ErrUnsupported)
+		return nil, fmt.Errorf("open egress on macOS: %w", workload.ErrUnsupported)
 	}
 
 	err := os.MkdirAll(p.State, privateDir)
 	if err != nil {
-		return errors.Join(err)
+		return nil, errors.Join(err)
 	}
 
 	workloadID, err := workloadIDFor(spec)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	dir := p.Folder(workloadID)
 
+	handle := new(guest)
 	handle.dir = dir
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil && !errors.Is(err, os.ErrExist) {
-		return errors.Join(err)
+		return nil, errors.Join(err)
 	}
 
 	err = p.start(ctx, handle, spec)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	err = handle.ready(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if handle.owner.Generation != 0 {
 		err = handle.authorize(ctx, 'B')
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
 
-	return nil
+	return handle, nil
 }
 
 func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
@@ -433,7 +422,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil, Client: handle.client}
+	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil, Client: p.client}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
@@ -561,7 +550,10 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	cmd.ExtraFiles = append([]*os.File{lock}, handle.pipes...)
+	cmd.ExtraFiles = []*os.File{lock}
+	if p.client != nil {
+		cmd.ExtraFiles = append(cmd.ExtraFiles, p.client.life)
+	}
 
 	if handle.owner.Generation == 0 {
 		output, err := handle.openSupervisorLog()

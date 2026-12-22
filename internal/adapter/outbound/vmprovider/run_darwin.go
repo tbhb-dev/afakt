@@ -35,11 +35,11 @@ func (p Provider) Run(
 	// Only the supervisor may hold this end.
 	defer func() { _ = life.Close() }()
 
-	handle := new(guest)
-	handle.client, handle.pipes = &client, []*os.File{life}
+	client.life, p.client = life, &client
 
-	err = p.launch(ctx, handle, spec)
-	if err != nil {
+	launched, err := p.Launch(ctx, spec)
+	handle, ok := launched.(*guest)
+	if !ok {
 		return nil, errors.Join(err, lifeEnd.Close())
 	}
 
@@ -52,36 +52,36 @@ func (p Provider) Run(
 	return &Attached{process: proc, life: lifeEnd}, nil
 }
 
-// Follow copies everything the main process prints, from its start.
+// Follow copies everything the main process prints, from its start, out of the
+// guest's log of it. A call has a time limit, so the next one goes on from where
+// the last one ended.
 func (a *Attached) Follow(ctx context.Context, out, stderr io.Writer) {
 	go func() {
 		defer close(a.done)
 
-		a.exit.Code, a.err = a.g.replay(ctx, out, stderr)
+		var req rpc.Request
+
+		for {
+			conn, err := a.g.call(ctx, "RunContainer", req)
+			if err != nil {
+				a.err = errors.Join(err)
+
+				return
+			}
+
+			exit, err := readOutput(conn.Conn, out, stderr, &req.Offset)
+			_ = conn.Close()
+
+			if !errors.Is(err, errCut) {
+				a.exit, a.err = exit, errors.Join(err)
+
+				return
+			}
+
+			time.Sleep(followDelay)
+		}
 	}()
 }
 
 // Remove stops the workload and deletes its folder.
 func (a *Attached) Remove(ctx context.Context) error { return a.g.Kill(ctx) }
-
-// replay reads the guest's log of the main process. A call has a time limit, so
-// the next one goes on from where the last one ended.
-func (g *guest) replay(ctx context.Context, out, stderr io.Writer) (int, error) {
-	var req rpc.Request
-
-	for {
-		conn, err := g.call(ctx, "RunContainer", req)
-		if err != nil {
-			return 0, errors.Join(err)
-		}
-
-		exit, err := readOutput(conn.Conn, out, stderr, &req.Offset)
-		_ = conn.Close()
-
-		if !errors.Is(err, errCut) {
-			return exit.Code, errors.Join(err)
-		}
-
-		time.Sleep(followDelay)
-	}
-}

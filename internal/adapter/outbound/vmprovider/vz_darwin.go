@@ -122,15 +122,18 @@ func Serve() error {
 	var attached attachment
 
 	if plan.Client != nil {
-		remove := func() {}
-		if plan.Client.Remove {
-			remove = func() { stopping.request(true, nil) }
-			// The command may be gone, so the folder goes with its supervisor.
-			defer removeFolder()
+		// The command may be gone, so the folder of a --rm workload goes with
+		// its supervisor.
+		if dir, err := os.Getwd(); plan.Client.Remove && err == nil {
+			defer func() { _ = os.RemoveAll(dir) }()
 		}
 
 		// The first file after the owner lock.
-		attached = attach(os.NewFile(4, "life"), remove)
+		attached = attach(os.NewFile(4, "life"), func() {
+			if plan.Client.Remove {
+				stopping.request(true, nil)
+			}
+		})
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -195,13 +198,6 @@ func Serve() error {
 	stopping.settle(true) // No user code has run, so there's nothing to save.
 
 	return nil
-}
-
-func removeFolder() {
-	dir, err := os.Getwd()
-	if err == nil {
-		_ = os.RemoveAll(dir)
-	}
 }
 
 // run boots the guest, closes ready, and supervises it until a stop.

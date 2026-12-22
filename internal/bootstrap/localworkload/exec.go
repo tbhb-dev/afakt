@@ -104,15 +104,9 @@ func execute(
 	}
 }
 
-// mainProcess is what waiting for a main process needs of it.
-type mainProcess interface {
-	Signal(sig workload.Signal) error
-	Wait() (workload.Exit, error)
-}
-
 // wait sees a main process to its end. A first signal goes to it, and a second
 // one stops waiting. TERM asks afakt to end, so a kill follows it in time.
-func wait(proc mainProcess, signals <-chan os.Signal) (int, error) {
+func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
 	var (
 		exit workload.Exit
 		err  error
