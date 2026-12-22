@@ -138,8 +138,8 @@ func TestHaltReportsTheSync(t *testing.T) {
 	}
 }
 
-// fakeGuest answers shutdown and health calls over a real session.
-func fakeGuest(t *testing.T, handle func(operation string)) rpc.Session {
+// savingGuest answers shutdown and health calls over a real session.
+func savingGuest(t *testing.T, handle func(operation string)) rpc.Session {
 	t.Helper()
 
 	local, remote := net.Pipe()
@@ -192,7 +192,7 @@ func TestSave(t *testing.T) {
 
 			over := t.Context().Done()
 			start := time.Now()
-			session := fakeGuest(t, func(operation string) {
+			session := savingGuest(t, func(operation string) {
 				if operation == "Health" {
 					time.Sleep(test.slow)
 				}

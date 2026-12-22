@@ -9,8 +9,8 @@ import "cmp"
 // SpecDocument describes a workload as submitted by a caller.
 type SpecDocument struct {
 	Type             string          `json:"type"`
-	Resources        *SpecResources  `json:"resources,omitempty"`
-	Lease            *SpecLease      `json:"lease,omitempty"`
+	Resources        *SpecResources  `json:"resources,omitzero"`
+	Lease            *SpecLease      `json:"lease,omitzero"`
 	RestartPolicy    RestartPolicy   `json:"restart_policy,omitempty"`
 	TerminationGrace string          `json:"termination_grace,omitempty"`
 	ActiveDeadline   string          `json:"active_deadline,omitempty"`
@@ -58,9 +58,9 @@ type ContainerSpec struct {
 	Mounts         []MountSpec      `json:"mounts,omitzero"`
 	Ports          []int            `json:"ports,omitzero"`
 	RestartPolicy  RestartPolicy    `json:"restart_policy,omitempty"`
-	StartupProbe   *ProbeSpec       `json:"startup_probe,omitempty"`
-	ReadinessProbe *ProbeSpec       `json:"readiness_probe,omitempty"`
-	Resources      *ContainerLimits `json:"resources,omitempty"`
+	StartupProbe   *ProbeSpec       `json:"startup_probe,omitzero"`
+	ReadinessProbe *ProbeSpec       `json:"readiness_probe,omitzero"`
+	Resources      *ContainerLimits `json:"resources,omitzero"`
 }
 
 // IsSidecar identifies an init container that runs alongside main containers.
@@ -68,18 +68,18 @@ func (c ContainerSpec) IsSidecar() bool { return c.RestartPolicy == RestartAlway
 
 // ContainerLimits sets optional limits inside the guest.
 type ContainerLimits struct {
-	VCPUs  *int   `json:"vcpus,omitempty"`
+	VCPUs  *int   `json:"vcpus,omitzero"`
 	Memory string `json:"memory,omitempty"`
 }
 
 // VolumeSpec selects exactly one volume source.
 type VolumeSpec struct {
 	Name      string       `json:"name"`
-	Workspace *struct{}    `json:"workspace,omitempty"`
-	RunFiles  *struct{}    `json:"run_files,omitempty"`
-	Home      *struct{}    `json:"home,omitempty"`
-	Scratch   *struct{}    `json:"scratch,omitempty"`
-	Image     *ImageVolume `json:"image,omitempty"`
+	Workspace *struct{}    `json:"workspace,omitzero"`
+	RunFiles  *struct{}    `json:"run_files,omitzero"`
+	Home      *struct{}    `json:"home,omitzero"`
+	Scratch   *struct{}    `json:"scratch,omitzero"`
+	Image     *ImageVolume `json:"image,omitzero"`
 }
 
 // ImageVolume identifies an image-backed volume.
@@ -98,7 +98,7 @@ type MountSpec struct {
 // ProbeSpec selects one process or TCP health check.
 type ProbeSpec struct {
 	Exec []string `json:"exec,omitzero"`
-	TCP  *int     `json:"tcp,omitempty"`
+	TCP  *int     `json:"tcp,omitzero"`
 }
 
 //nolint:gochecknoglobals // The fixed table defines the workload types and their defaults.
@@ -106,8 +106,8 @@ var defaultRestartPolicies = map[string]RestartPolicy{
 	"empty": "", "agent": "", "job": RestartNever, "app": RestartAlways, "worker": RestartAlways,
 }
 
-// Resolve fills in missing type-specific defaults without modifying the input.
-func (s SpecDocument) Resolve() SpecDocument {
+// resolve fills in missing type-specific defaults without modifying the input.
+func (s SpecDocument) resolve() SpecDocument {
 	if s.holding() && len(s.Containers) <= 1 {
 		var main ContainerSpec
 

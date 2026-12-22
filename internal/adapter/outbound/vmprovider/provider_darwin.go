@@ -7,11 +7,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -51,6 +51,7 @@ type guest struct {
 	dir      string
 	key      []byte
 	done     chan struct{}
+	dialed   func() // Set only by tests, to delay a request.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
@@ -71,7 +72,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, err
 	}
 
-	dir := filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(workloadID)))[:24])
+	dir := p.Folder(workloadID)
 
 	handle := new(guest)
 	handle.dir = dir
@@ -117,53 +118,51 @@ func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 }
 
 // Running reads the boot records held by live supervisors after a worker restart.
-func (p Provider) Running() ([]workload.WorkloadSpec, error) {
+// It marks each folder whose supervisor is gone as lost.
+func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
 	return p.running(false)
 }
 
 // RunningUnmanaged discovers only supervisors launched without worker ownership.
 func (p Provider) RunningUnmanaged() ([]workload.WorkloadSpec, error) {
-	return p.running(true)
+	specs, _, err := p.running(true)
+
+	return specs, err
 }
 
-func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, error) {
-	paths, err := filepath.Glob(filepath.Join(p.State, "*", "owner"))
-	if err != nil {
-		return nil, errors.Join(err)
+// running fails only when it can't read the state folder, not a workload's.
+func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Stranded, error) {
+	entries, err := os.ReadDir(p.State)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, nil, errors.Join(err)
 	}
 
 	var specs []workload.WorkloadSpec
 
-	for _, path := range paths {
-		live, err := liveSupervisor(filepath.Dir(path))
-		if err != nil {
-			return nil, err
-		}
+	var stranded []Stranded
 
-		if !live {
+	for _, entry := range entries {
+		if !entry.IsDir() {
 			continue
 		}
 
-		var record boot
+		record, left := inspect(filepath.Join(p.State, entry.Name()))
+		if left != nil {
+			if unmanagedOnly { // Local IDs are never reused, so nothing is marked.
+				slog.Warn("local workload folder kept", "folder", left.Dir, "reason", left.Reason)
+			} else {
+				left.mark()
+			}
 
-		data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "spec"))
-		if err == nil {
-			//nolint:musttag // Private launch schema shared with the supervisor.
-			err = json.Unmarshal(data, &record)
+			stranded = append(stranded, *left)
 		}
 
-		if err != nil {
-			return nil, fmt.Errorf("live supervisor %s: %w", path, err)
+		if record != nil && (!unmanagedOnly || !record.Managed) {
+			specs = append(specs, record.Spec)
 		}
-
-		if unmanagedOnly && record.Managed {
-			continue
-		}
-
-		specs = append(specs, record.Spec)
 	}
 
-	return specs, nil
+	return specs, stranded, nil
 }
 
 func liveSupervisor(dir string) (bool, error) {
@@ -194,9 +193,11 @@ func liveSupervisor(dir string) (bool, error) {
 		return false, errors.Join(err)
 	}
 
-	// A managed disk may be the only copy after an unexpected exit.
-	_, err = os.Stat(filepath.Join(dir, "managed"))
-	if !errors.Is(err, os.ErrNotExist) {
+	// A managed disk may be the only copy. So may one with an unreadable record.
+	record, recordErr := readBoot(dir)
+
+	_, err = os.Lstat(filepath.Join(dir, "managed"))
+	if recordErr != nil || record.Managed || !errors.Is(err, os.ErrNotExist) {
 		return false, workload.ErrStopped
 	}
 	// Keep the exclusive lock until the abandoned disks are gone.
@@ -270,7 +271,13 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 
 	conn, err := new(net.Dialer).DialContext(ctx, "unix", filepath.Join(handle.dir, "control"))
 	if err != nil {
-		return nil, workload.ErrStopped
+		// Only a free owner lock, which closes done, means gone. A live
+		// supervisor that doesn't listen is silent.
+		return nil, errors.Join(workload.ErrStopped, errUnheard)
+	}
+
+	if handle.dialed != nil {
+		handle.dialed()
 	}
 
 	request := make([]byte, keySize+1)
@@ -281,7 +288,8 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	if err != nil {
 		_ = conn.Close()
 
-		return nil, errors.Join(err)
+		// The supervisor closed or reset the connection, which refuses the request.
+		return nil, errors.Join(errRefused, err)
 	}
 
 	return conn, nil
@@ -363,7 +371,7 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	own, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerLimit)
 	defer cancel()
 
-	conn, err := handle.ask(own, operation, answerLimit)
+	conn, err := handle.askStop(own, operation)
 	if err == nil {
 		defer func() { _ = conn.Close() }()
 
@@ -387,21 +395,29 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	return nil
 }
 
+// askStop redials until ctx ends, because a queue can be full for a moment.
+func (handle *guest) askStop(ctx context.Context, operation byte) (net.Conn, error) {
+	for {
+		conn, err := handle.ask(ctx, operation, answerLimit)
+		if !errors.Is(err, errUnheard) || ctx.Err() != nil || handle.exited(retryDelay) {
+			return conn, err
+		}
+	}
+}
+
 // await waits for the guest to end, and ends a supervisor that's silent or slow.
+// It never signals one that refused.
 func (handle *guest) await(asked error) error {
 	switch {
-	case errors.Is(asked, errRefused) && handle.owner.Generation != 0:
-		// Never signal a managed supervisor that answered and said no.
-		if handle.exited(answerLimit) {
-			return nil
-		}
-
-		return workload.ErrStopped
-	case asked != nil || !handle.exited(stopLimit):
+	case asked == nil && handle.exited(stopLimit):
+		return nil
+	case asked == nil || errors.Is(asked, os.ErrDeadlineExceeded):
 		return handle.end()
+	case handle.exited(answerLimit):
+		return nil
 	}
 
-	return nil
+	return workload.ErrStopped
 }
 
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
@@ -512,14 +528,14 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan boot) error {
 	dir := handle.dir
 
-	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	err := refuseLost(dir)
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
-	_, statErr := os.Stat(filepath.Join(dir, "managed"))
-	if !errors.Is(statErr, os.ErrNotExist) {
-		return workload.ErrStopped
+	err = os.RemoveAll(filepath.Join(dir, bootDir))
+	if err != nil {
+		return errors.Join(err)
 	}
 
 	err = handle.stageBoot(ctx, dir, plan)

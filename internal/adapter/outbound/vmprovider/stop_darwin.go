@@ -29,7 +29,11 @@ const (
 	savedResult   = 's'
 )
 
-var errRefused = errors.New("supervisor refused the request")
+var (
+	errRefused = errors.New("supervisor refused the request")
+	// errUnheard is silence: a dial failed.
+	errUnheard = fmt.Errorf("supervisor isn't listening: %w", os.ErrDeadlineExceeded)
+)
 
 func (handle *guest) exited(limit time.Duration) bool {
 	select {

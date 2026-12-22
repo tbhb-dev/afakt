@@ -125,7 +125,12 @@ func (b boot) prepare(session rpc.Session) error {
 		return errors.Join(err)
 	}
 
-	return waitForJob(session, job)
+	err = waitForJob(session, job)
+	if err != nil {
+		return err
+	}
+
+	return b.ownWorkspace(session)
 }
 
 func waitForJob(session rpc.Session, job net.Conn) error {

@@ -37,10 +37,3 @@ message ContainerCreate {
 message ContainerSecurity {
   bool root = 1;
 }
-
-// ContainerExited reports the final exit code of a container. Its ID is
-// limited to 4096 UTF-8 bytes.
-message ContainerExited {
-  string id = 1;
-  sint32 code = 2;
-}

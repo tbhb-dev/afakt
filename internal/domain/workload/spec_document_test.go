@@ -23,33 +23,35 @@ func TestResolveSpecDocument(t *testing.T) {
 		hold   bool
 	}{
 		{`{"type":"empty"}`, "", true},
-		{`{"type":"agent","volumes":[],"init_containers":[]}`, "", true},
+		{`{"type":"agent","resources":{},"lease":{},"volumes":[],"init_containers":[]}`, "", true},
 		{
-			`{"type":"job","init_containers":[{"name":"db","restart_policy":"always","startup_probe":{"tcp":5432}}],
-		"volumes":[{"name":"data","scratch":{}}],
-		"containers":[{"name":"main","env":[],"args":[],"mounts":[{"volume":"data","path":"~/data"}]}]}`,
+			`{"type":"job","resources":{"vcpus":4,"memory":"8GiB","arch":"arm64"},"active_deadline":"1h",
+		"init_containers":[{"name":"db","restart_policy":"always","startup_probe":{"tcp":5432},"resources":{}}],
+		"volumes":[{"name":"data","scratch":{}},{"name":"src","workspace":{}},{"name":"in","run_files":{}},
+		{"name":"h","home":{}},{"name":"mod","image":{"ref":"r","digest":"d"}}],
+		"containers":[{"name":"main","env":[],"args":[],"working_dir":"/a..b",
+		"mounts":[{"volume":"data","path":"~/data"}]}]}`,
 			workload.RestartNever, false,
 		},
 		{`{"type":"app","containers":[{"name":"main"}]}`, workload.RestartAlways, false},
 		{`{"type":"worker","containers":[{"name":"main"}]}`, workload.RestartAlways, false},
 	} {
-		spec, err := workload.DecodeSpecDocument([]byte(row.input))
+		resolved, err := workload.ResolveSpecDocument([]byte(row.input))
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		resolved := spec.Resolve()
-
-		if len(resolved.Containers) != 1 || resolved.Containers[0].Hold != row.hold ||
-			resolved.RestartPolicy != row.policy || resolved.TerminationGrace != "10s" || resolved.DefaultContainer != "main" {
-			t.Fatalf("unexpected defaults: %+v", resolved)
+		spec := resolved.Document()
+		if len(spec.Containers) != 1 || spec.Containers[0].Hold != row.hold ||
+			spec.RestartPolicy != row.policy || spec.TerminationGrace != "10s" || spec.DefaultContainer != "main" {
+			t.Fatalf("unexpected defaults: %+v", spec)
 		}
 
 		checkRoundTrip(t, resolved)
 	}
 }
 
-func checkRoundTrip(t *testing.T, resolved workload.SpecDocument) {
+func checkRoundTrip(t *testing.T, resolved workload.ResolvedSpec) {
 	t.Helper()
 
 	data, err := json.Marshal(resolved)
@@ -57,10 +59,85 @@ func checkRoundTrip(t *testing.T, resolved workload.SpecDocument) {
 		t.Fatal(err)
 	}
 
-	decoded, err := workload.DecodeSpecDocument(data)
-	if err != nil || !reflect.DeepEqual(resolved, decoded) ||
-		!reflect.DeepEqual(resolved, resolved.Resolve()) {
-		t.Fatalf("round trip or resolution: %+v, %v", decoded, err)
+	again, err := workload.ResolveSpecDocument(data)
+	if err != nil || again != resolved ||
+		!reflect.DeepEqual(again.Document(), resolved.Document()) {
+		t.Fatalf("round trip: %s, %v", data, err)
+	}
+
+	spec := resolved.Document()
+	spec.Containers[0].Name = "changed"
+
+	if resolved.Document().Containers[0].Name != "main" {
+		t.Fatal("a caller changed the resolved specification")
+	}
+}
+
+func TestResolveSpecDocumentProblems(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct{ input, fields string }{
+		{`{}`, "/type /containers"},
+		{
+			`{"type":"job","init_containers":[{"name":"main","hold":true}],
+		"containers":[{"name":"main"},{"name":"Bad","hold":true}],"default_container":"db"}`,
+			"/init_containers/0/name /init_containers/0/hold /containers/1/name /containers/1/hold /default_container",
+		},
+		{
+			`{"type":"app","volumes":[{"name":"data","scratch":{}},{"name":"data"}],"containers":[{"name":"a",
+		"working_dir":"~","user":"nobody","restart_policy":"sometimes","ports":[65536],"readiness_probe":{},
+		"mounts":[{"volume":"none","path":"rel"},{"volume":"data","path":"/a/../b"},
+		{"volume":"data","path":"/c"},{"volume":"data","path":"/c/"}]}]}`,
+			"/volumes/1/name /volumes/1 /containers/0/working_dir /containers/0/user /containers/0/restart_policy " +
+				"/containers/0/ports/0 /containers/0/readiness_probe /containers/0/mounts/0/volume " +
+				"/containers/0/mounts/0/path /containers/0/mounts/1/path /containers/0/mounts/3/path",
+		},
+		{
+			`{"type":"worker","restart_policy":"x","termination_grace":"-1s","active_deadline":"9000h",
+		"lease":{"ttl":"0s","idle_timeout":"soon"},"resources":{"vcpus":0,"memory":"2TiB","arch":"mips"},
+		"containers":[{"name":"a","resources":{"vcpus":1025,"memory":"0B"},
+		"startup_probe":{"exec":["true"],"tcp":1}},{"name":"b","startup_probe":{"exec":[]}}]}`,
+			"/restart_policy /termination_grace /active_deadline /lease/ttl /lease/idle_timeout /resources/vcpus " +
+				"/resources/memory /resources/arch /containers /containers/0/resources/vcpus " +
+				"/containers/0/resources/memory /containers/0/startup_probe /containers/1/startup_probe/exec",
+		},
+		{`{"type":"empty","containers":[{"name":"a"},{"name":"b"}]}`, "/containers"},
+		{`{"type":"job","containers":[` + strings.Repeat("{},", 99) + `{}]}`, "more problems omitted"},
+	} {
+		_, err := workload.ResolveSpecDocument([]byte(row.input))
+		if err == nil {
+			t.Fatalf("accepted %s", row.input)
+		}
+
+		for field := range strings.SplitSeq(row.fields, " /") {
+			field = "/" + strings.TrimPrefix(field, "/") + ": "
+			if field == "/more problems omitted: " {
+				field = "more problems omitted"
+			}
+
+			if !strings.Contains(err.Error(), field) {
+				t.Errorf("missing %q in %v", field, err)
+			}
+		}
+	}
+}
+
+// A specification at the item limit gains a container from its defaults.
+func TestResolveSpecDocumentLimits(t *testing.T) {
+	t.Parallel()
+
+	env := `{"env":[` + strings.Repeat(`"",`, 126) + `""]}`
+	input := `{"type":"empty","init_containers":[` + strings.Repeat(env+",", 31) +
+		`{"env":[` + strings.Repeat(`"",`, 95) + `""]}]}`
+
+	_, err := workload.DecodeSpecDocument([]byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = workload.ResolveSpecDocument([]byte(input))
+	if err == nil {
+		t.Fatal("accepted a specification whose resolved form exceeds the limits")
 	}
 }
 
