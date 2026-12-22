@@ -55,7 +55,9 @@ func TestOwnWorkspace(t *testing.T) {
 		}
 
 		req := <-requests
-		if !req.Root || !slices.Equal(req.Command.Args, []string{"chown", "1000:1000", "/workspace"}) {
+		want := []string{"chown", "1000:1000", "/workspace"}
+
+		if !req.Root || !slices.Equal(req.Command.Args, want) {
 			t.Fatalf("request: %+v", req)
 		}
 	}
