@@ -28,7 +28,7 @@ afakt-workload-exec - run a command in a workload
 ## Synopsis
 
 ```text
-afakt workload exec --local ID -- COMMAND [ARG...]
+afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 ```
 
 ## Description
@@ -37,9 +37,9 @@ Runs `COMMAND` in the workload's container and waits for it to finish. Its stand
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`.
 
-The command doesn't receive your environment variables or your standard input. A command that waits for input, such as `cat` with no arguments, never finishes.
+The command doesn't receive your environment variables. It reads an empty input unless you give `-i`.
 
-Interrupting `exec` stops waiting, but the command keeps running in the workload.
+An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the command hasn't ended after 3 seconds, `exec` kills it. A second signal kills it at once.
 
 ## Arguments
 
@@ -54,11 +54,14 @@ Interrupting `exec` stops waiting, but the command keeps running in the workload
 `--local`
 : Run the workload on this Mac, without a server. Required.
 
+`-i`, `--interactive`
+: Pass your standard input to the command. The command's input ends when yours does.
+
 ## Exit status
 
 `exec` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist, and when you interrupt it.
+`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist. After an interrupt or `SIGTERM`, it returns 2.
 
 ## Examples
 
@@ -72,6 +75,12 @@ Use a shell inside the workload:
 
 ```sh
 afakt workload exec --local "$id" -- sh -c 'ls / | wc -l'
+```
+
+Send a file to a command in the workload:
+
+```sh
+afakt workload exec -i --local "$id" -- sha256sum <notes.txt
 ```
 
 ## See also

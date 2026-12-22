@@ -106,7 +106,10 @@ sh_binary(
 
 exports_files(
     ["vz.plist"],
-    visibility = ["//cmd/afakt-workload:__pkg__"],
+    visibility = [
+        "//cmd/afakt-workload:__pkg__",
+        "//test/e2e/bundle:__pkg__",
+    ],
 )
 
 sh_test(

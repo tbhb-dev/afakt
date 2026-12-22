@@ -19,7 +19,10 @@ load(":go_unit.bzl", "SIBLINGS_ATTR", "sibling_dirs")
 visibility(["//", "//private/...", "//tests/..."])
 
 def _go_arch_lint_test_impl(ctx):
-    srcs = depset(transitive = [t[GoSrcsInfo].srcs for t in ctx.attr.srcs])
+    srcs = depset(
+        [f for f in ctx.files.files if f.extension == "go"],
+        transitive = [t[GoSrcsInfo].srcs for t in ctx.attr.srcs],
+    )
     if not srcs:
         fail("srcs reach no Go source of the main repository")
 
@@ -63,7 +66,8 @@ go_arch_lint_test = rule(
     doc = """Fails when the module breaks the contracts of a go-arch-lint config.
 
 The test copies `go_mod`, `config` and the main-repository Go sources that
-`srcs` reach (through `deps` and `embed`) to a scratch tree laid out
+`srcs` reach (through `deps` and `embed`), with the `.go` files of `files`, to a
+scratch tree laid out
 relative to go.mod's directory, and runs `go-arch-lint check` there. The
 config must set `allow.deepScan: false`: deep scanning runs the go command,
 which the test does not have. The test fails when no Go file reaches the
@@ -72,7 +76,9 @@ package `srcs` reach cannot escape the contracts. The sources of a sibling
 module (`siblings`, the go.mod of each) that `srcs` reach are not copied:
 the contracts are the module's own, and an import of a sibling is a
 dependency outside it. A package `srcs` does not
-reach is not checked: list every binary and test, or every package.
+reach is not checked: list every binary and test, or every package. A
+package that some platforms can't build, which `srcs` can't name on all of
+them, goes in `files`.
 
 The test's `args` go to `go-arch-lint check`, such as `--max-warnings`.""",
     attrs = SHELL_ATTRS | {
@@ -80,6 +86,10 @@ The test's `args` go to `go-arch-lint check`, such as `--max-warnings`.""",
             mandatory = True,
             allow_single_file = True,
             doc = "The go-arch-lint config (`.go-arch-lint.yml`), in the module directory.",
+        ),
+        "files": attr.label_list(
+            allow_files = True,
+            doc = "Files whose `.go` sources also belong to the module, whatever platform builds them, such as a `repo_files` target.",
         ),
         "go_mod": attr.label(mandatory = True, allow_single_file = ["go.mod"]),
         "siblings": SIBLINGS_ATTR,
