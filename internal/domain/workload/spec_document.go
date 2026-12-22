@@ -15,9 +15,9 @@ type SpecDocument struct {
 	TerminationGrace string          `json:"termination_grace,omitempty"`
 	ActiveDeadline   string          `json:"active_deadline,omitempty"`
 	DefaultContainer string          `json:"default_container,omitempty"`
-	Volumes          []VolumeSpec    `json:"volumes,omitempty"`
-	InitContainers   []ContainerSpec `json:"init_containers,omitempty"`
-	Containers       []ContainerSpec `json:"containers,omitempty"`
+	Volumes          []VolumeSpec    `json:"volumes,omitzero"`
+	InitContainers   []ContainerSpec `json:"init_containers,omitzero"`
+	Containers       []ContainerSpec `json:"containers,omitzero"`
 }
 
 // SpecResources selects the VM capacity.
@@ -50,13 +50,13 @@ type ContainerSpec struct {
 	Command        []string         `json:"command,omitzero"`
 	Args           []string         `json:"args,omitzero"`
 	Hold           bool             `json:"hold,omitempty"`
-	Env            []string         `json:"env,omitempty"`
+	Env            []string         `json:"env,omitzero"`
 	WorkingDir     string           `json:"working_dir,omitempty"`
 	TTY            bool             `json:"tty,omitempty"`
 	Stdin          bool             `json:"stdin,omitempty"`
 	User           string           `json:"user,omitempty"`
-	Mounts         []MountSpec      `json:"mounts,omitempty"`
-	Ports          []int            `json:"ports,omitempty"`
+	Mounts         []MountSpec      `json:"mounts,omitzero"`
+	Ports          []int            `json:"ports,omitzero"`
 	RestartPolicy  RestartPolicy    `json:"restart_policy,omitempty"`
 	StartupProbe   *ProbeSpec       `json:"startup_probe,omitempty"`
 	ReadinessProbe *ProbeSpec       `json:"readiness_probe,omitempty"`

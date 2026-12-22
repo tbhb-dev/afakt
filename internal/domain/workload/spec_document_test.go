@@ -21,11 +21,11 @@ func TestResolveSpecDocument(t *testing.T) {
 		hold   bool
 	}{
 		{`{"type":"empty"}`, "", true},
-		{`{"type":"agent"}`, "", true},
+		{`{"type":"agent","volumes":[],"init_containers":[]}`, "", true},
 		{
 			`{"type":"job","init_containers":[{"name":"db","restart_policy":"always","startup_probe":{"tcp":5432}}],
 		"volumes":[{"name":"data","scratch":{}}],
-		"containers":[{"name":"main","mounts":[{"volume":"data","path":"~/data"}]}]}`,
+		"containers":[{"name":"main","env":[],"args":[],"mounts":[{"volume":"data","path":"~/data"}]}]}`,
 			workload.RestartNever, false,
 		},
 		{`{"type":"app","containers":[{"name":"main"}]}`, workload.RestartAlways, false},
