@@ -64,6 +64,12 @@ js_test(
     entry_point = "links.test.mjs",
 )
 
+filegroup(
+    name = "command_pages",
+    srcs = glob(["src/content/docs/reference/commands/afakt/*.md"]),
+    visibility = ["//internal/cmd/afakt/root:__pkg__"],
+)
+
 PAGES = glob(
     [
         "src/content/docs/**/*.md",

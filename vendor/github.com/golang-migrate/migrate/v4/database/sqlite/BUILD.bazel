@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sqlite",
+    srcs = ["sqlite.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/golang-migrate/migrate/v4/database/sqlite",
+    importpath = "github.com/golang-migrate/migrate/v4/database/sqlite",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/golang-migrate/migrate/v4:migrate",
+        "//vendor/github.com/golang-migrate/migrate/v4/database",
+        "//vendor/modernc.org/sqlite",
+    ],
+)
