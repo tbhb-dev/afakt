@@ -224,6 +224,7 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	request := make([]byte, keySize+1)
 	copy(request, handle.key)
 	request[keySize] = operation
+
 	_, err = conn.Write(request)
 	if err != nil {
 		_ = conn.Close()
@@ -328,11 +329,13 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		return errors.Join(err)
 	default:
 		plan.Key = make([]byte, keySize)
+
 		_, err = rand.Read(plan.Key)
 		if err != nil {
 			return errors.Join(err)
 		}
 		handle.key = plan.Key
+
 		err = p.spawn(ctx, handle, lock, plan)
 		if err != nil {
 			return err
@@ -375,10 +378,12 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
 	close(handle.done)
 }
 
-func (handle *guest) adopt(dir string, plan boot) error {
+func (handle *guest) adoptKey(dir string, plan boot) error {
 	//nolint:gosec // Same private directory as the owner lock.
 	existing, err := os.ReadFile(filepath.Join(dir, "spec"))
+
 	var record boot
+
 	//nolint:musttag // Private supervisor schema uses shared workload types.
 	if err != nil || json.Unmarshal(existing, &record) != nil || len(record.Key) != keySize {
 		return os.ErrExist
@@ -390,6 +395,15 @@ func (handle *guest) adopt(dir string, plan boot) error {
 		return os.ErrExist
 	}
 	handle.key = plan.Key
+
+	return nil
+}
+
+func (handle *guest) adopt(dir string, plan boot) error {
+	err := handle.adoptKey(dir, plan)
+	if err != nil {
+		return err
+	}
 
 	if handle.owner.Generation != 0 {
 		return nil
@@ -484,6 +498,7 @@ func writeBoot(dir string, plan boot) error {
 	if err != nil {
 		return errors.Join(err)
 	}
+
 	_, err = file.Write(data)
 	if err != nil {
 		return errors.Join(err)

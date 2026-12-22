@@ -23,7 +23,8 @@ func acceptControl(ctx context.Context, listener net.Listener, key []byte, log i
 			if ctx.Err() != nil {
 				return
 			}
-			fmt.Fprintln(log, "accept control:", err)
+
+			_, _ = fmt.Fprintln(log, "accept control:", err)
 
 			select {
 			case <-ctx.Done():
@@ -46,6 +47,7 @@ func authenticate(conn net.Conn, key []byte, handle func(net.Conn, byte)) {
 	}
 
 	var request [keySize + 1]byte
+
 	_, err = io.ReadFull(conn, request[:])
 	if err != nil || subtle.ConstantTimeCompare(request[:keySize], key) != 1 {
 		return
