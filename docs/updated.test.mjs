@@ -39,10 +39,38 @@ assert.match(check([change("M", shared("2026-12-19T00:00:00Z"), shared("2026-12-
 // The older list of contributors has no single date.
 assert.equal(updated('---\ngenerated:\n  - at: "2026-12-20T00:00:00Z"\n---\n'), undefined)
 
-// Only link targets changed.
-const old = page("2026-12-01", 'import A from "../a.mjs"\n[a](../a.md#b) ![b](b.svg) <a href="/x/">c</a>\n\n[d]: ../d.md')
-const moved = old.replaceAll("../", "../../e/").replace("b.svg", "f/b.svg").replace("/x/", "/y/")
-assert.notEqual(old, moved)
-assert.deepEqual(check([change("R90", old, moved)]), [])
-assert.deepEqual(check([change("R90", shared("2026-12-01T00:00:00Z"), shared("2026-12-01T00:00:00Z").replace("index.md", "../index.md"))]), [])
-assert.match(check([change("R90", old, moved.replace("[a]", "[new]"))])[0], /move updated past/)
+// Links that follow moved files, from a page that moved too.
+const body = `import A from "../lib/a.mjs"
+
+[a](a.md#b) ![b](b.svg) <Card href="a.md" /> [web](https://example.com/a.md) [^1]
+
+[d]: ./a.md
+
+[^1]: A note.
+
+\`\`\`js
+import x from "./a.md"
+\`\`\`
+`
+const from = "docs/old/page.mdx"
+const path = "docs/new/deep/page.mdx"
+const moved = new Map([[from, path], ["docs/old/a.md", "docs/new/c.md"], ["docs/old/b.svg", "docs/new/deep/b.svg"]])
+const old = page("2026-12-01", body).replace("title: Page", "title: Page\nrelated: [a.md]\ndescription: See a.md first.")
+const now = old.replace("../lib/", "../../lib/").replace("(a.md#b)", "(../c.md#b)").replace('href="a.md"', 'href="../c.md"')
+  .replace(": ./a.md", ": ../c.md").replace("[a.md]", "[../c.md]")
+const move = after => stale([{ status: "R90", path, from, before: old, after }], "2026-12-21", moved)
+assert.deepEqual(move(now), [])
+// Everything else counts, also when it looks like a path.
+for (const [a, b] of [
+  ["../c.md#b", "../d.md#b"], ["../c.md#b", "../c.md#e"], ['href="../c.md"', 'href="../d.md"'], ["[../c.md]", "[../d.md]"],
+  ["lib/a.mjs", "lib/b.mjs"], ['x from "./a.md"', 'x from "../c.md"'], ["example.com/a.md", "example.com/c.md"],
+  ["See a.md", "See c.md"], ["A note", "../c.md"], ["[a]", "[new]"], ["(b.svg)", "(../b.svg)"],
+]) {
+  assert.ok(now.includes(a), a)
+  assert.match(move(now.replace(a, b))[0] ?? "", /move updated past/, `${a} to ${b}`)
+}
+// HTML in a Markdown page.
+const html = page("2026-12-01", '<a href="a.md">\n\n`href="a.md"`')
+const file = { status: "M", path: "docs/old/page.md", before: html }
+assert.deepEqual(stale([{ ...file, after: html.replace("a.md", "../new/c.md") }], "2026-12-21", moved), [])
+assert.match(stale([{ ...file, after: html.replaceAll("a.md", "../new/c.md") }], "2026-12-21", moved)[0], /move updated past/)

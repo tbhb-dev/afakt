@@ -195,6 +195,10 @@ js_test(
     name = "updated_test",
     data = [
         "updated.mjs",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-mdx",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
         ":node_modules/yaml",
     ],
     entry_point = "updated.test.mjs",
@@ -205,6 +209,10 @@ js_test(
     name = "updated_check",
     data = [
         "updated.mjs",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-mdx",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
         ":node_modules/yaml",
     ],
     entry_point = "updated_check.mjs",
