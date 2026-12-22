@@ -37,8 +37,10 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Check hooks and commit messages
         env:
+          # The first parent of the tested PR merge is the main commit under test.
           BASE_SHA: >-
-            ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+            ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
+            github.event.merge_group.base_sha || github.event.before }}
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //:hooks_test //docs:updated_check
@@ -88,7 +90,8 @@ jobs:
       - name: Run store contracts on Postgres 18
         env:
           BASE_SHA: >-
-            ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+            ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
+            github.event.merge_group.base_sha || github.event.before }}
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
           target=//internal/adapter/outbound/store/postgres:postgres_test
@@ -151,7 +154,9 @@ jobs:
         id: binary
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE_SHA: >-
+            ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
+            github.event.merge_group.base_sha }}
         run: |
           # The fallback selects //..., which covers //cmd/. The selection
           # analyzes Linux only, has no test for //cmd/afakt-workload and never

@@ -75,3 +75,26 @@ for path in .github/workflows/ci.yml .github/workflows/other.yml \
   EVENT=merge_group check //...
   grep -Fxq 'all=true' "$GITHUB_OUTPUT"
 done
+
+# Main advanced after the PR branched off. Only the PR's changes belong in
+# the tested merge's diff and commit range, even when the event base is stale.
+stale_base=$(git rev-parse HEAD)
+git switch -qc pr
+echo docs >>README.md
+git commit -qam 'PR docs'
+pr_head=$(git rev-parse HEAD)
+git switch -qc advanced-main "$stale_base"
+echo main >>source.go
+git commit -qam 'Main source change'
+main_head=$(git rev-parse HEAD)
+git merge --quiet --no-ff --no-edit pr
+HEAD_SHA=$(git rev-parse HEAD)
+BASE_SHA="$HEAD_SHA^1"
+commits=$(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")
+files=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+[[ $commits == "$pr_head" ]]
+[[ $files == README.md ]]
+: >"$GITHUB_OUTPUT"
+bash "$script"
+grep -Fxq 'count=0' "$GITHUB_OUTPUT"
+grep -Fxq "reason=target-determinator compared $main_head with $HEAD_SHA" "$GITHUB_OUTPUT"
