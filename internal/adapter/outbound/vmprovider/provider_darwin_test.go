@@ -53,8 +53,10 @@ func TestOwnerProtocol(t *testing.T) {
 		go func() { result <- handle.authorize(t.Context(), test.op) }()
 
 		conn, err := listener.AcceptUnix()
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || conn == nil {
+			t.Fatalf("accept owner connection: %v", err)
+
+			return
 		}
 
 		control(conn, rpc.Session{}, stop, fence)
