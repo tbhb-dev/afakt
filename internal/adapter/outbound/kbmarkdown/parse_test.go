@@ -20,8 +20,8 @@ func TestParse(t *testing.T) {
 		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
 	for _, ending := range []string{"\n", "\r\n"} {
 		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(src, "\n", ending)))
-		if page.Unreadable != "" {
-			t.Fatal(page.Unreadable)
+		if page.Unreadable != "" || len(page.Headings) != 2 || len(page.Links) != 6 {
+			t.Fatal(page.Unreadable, page.Headings, page.Links)
 		}
 
 		for k, want := range map[string]string{
@@ -30,10 +30,6 @@ func TestParse(t *testing.T) {
 			"items": "- file: path.go", "items[0]": "file: path.go",
 		} {
 			checkSpan(t, page, page.Fields[k], want)
-		}
-
-		if len(page.Headings) != 2 || len(page.Links) != 6 {
-			t.Fatalf("headings=%v links=%v", page.Headings, page.Links)
 		}
 
 		if page.Headings[0].Title+"|"+page.Headings[1].Title != "A title|#literal" {
@@ -52,9 +48,8 @@ func TestParse(t *testing.T) {
 			checkSpan(t, page, page.Links[i].At, want)
 		}
 
-		if page.Links[5].At.Start != strings.Index(string(page.Source), "<>")+1 {
-			t.Fatal("empty reference destination is misplaced")
-		}
+		at := page.Links[5].At
+		checkSpan(t, page, kb.Span{Start: at.Start - 1, End: at.End + 1}, "<>")
 	}
 }
 

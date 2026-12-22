@@ -214,8 +214,7 @@ func (f fields) visit(node *yaml.Node, key string) int {
 	switch node.Kind {
 	case yaml.MappingNode:
 		for i := 0; i < len(node.Content); i += 2 {
-			name := strings.TrimPrefix(key+"."+node.Content[i].Value, ".")
-			end = f.visit(node.Content[i+1], name)
+			end = f.visit(node.Content[i+1], strings.TrimPrefix(key+"."+node.Content[i].Value, "."))
 		}
 	case yaml.SequenceNode:
 		for i, child := range node.Content {
