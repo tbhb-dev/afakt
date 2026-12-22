@@ -877,7 +877,7 @@ func lastSaved(t *testing.T, provider vmprovider.Provider, spec workload.Workloa
 	t.Helper()
 
 	// What's written after the sync can be left as zeros, so skip such a line.
-	const wholeLines = "grep -a -x '[0-9]*' /workspace/saved | tail -n 1"
+	const wholeLines = "grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1"
 
 	var space workload.Workspace
 
