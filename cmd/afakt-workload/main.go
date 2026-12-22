@@ -5,6 +5,9 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 
@@ -20,8 +23,39 @@ func main() {
 		return
 	}
 
-	err := vmprovider.Serve()
+	err := run(os.Args[1:])
 	if err != nil {
 		log.Fatal(err)
+	}
+}
+
+var errLaunchUsage = errors.New(
+	"usage: afakt-workload launch-hypervisor BINARY IMAGES DISKS SOCKETS [ARG...]",
+)
+
+func run(args []string) error {
+	const paths = 4
+
+	switch {
+	case len(args) > 0 && args[0] == "launch-hypervisor":
+		args = args[1:]
+		if len(args) < paths {
+			return errLaunchUsage
+		}
+
+		err := vmprovider.LaunchHypervisor(context.Background(), vmprovider.HypervisorPaths{
+			Binary: args[0], Images: args[1], Disks: args[2], Sockets: args[3],
+		}, args[paths:])
+
+		return fmt.Errorf("launch the hypervisor: %w", err)
+	case len(args) > 0 && args[0] == "confine-hypervisor":
+		return fmt.Errorf("confine the hypervisor: %w", vmprovider.ConfineHypervisor(args[1:]))
+	default:
+		err := vmprovider.Serve()
+		if err != nil {
+			return fmt.Errorf("serve: %w", err)
+		}
+
+		return nil
 	}
 }
