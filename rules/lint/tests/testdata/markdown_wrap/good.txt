@@ -46,5 +46,8 @@ second line
     Indented
     code
 
+`--name NAME`
+: The detail of a definition list entry.
+
 A deliberate break\
 and its continuation.

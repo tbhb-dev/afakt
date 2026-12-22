@@ -1,0 +1,5 @@
+# Heading
+
+`--name NAME`
+: The detail of a definition list entry
+wrapped onto two lines.

@@ -48,7 +48,11 @@ def wrapped(path: Path) -> Iterator[int]:
             quote_depth -= 1
         if start.type != "paragraph_open" or quote_depth or not start.map:
             continue
-        if any(child.type == "softbreak" for child in body.children or ()):
+        # A line that starts with ": " is a definition list entry, not a wrap.
+        if any(
+            child.type == "softbreak" and not following.content.startswith(": ")
+            for child, following in pairwise(body.children or ())
+        ):
             yield start.map[0] + 1
 
 
