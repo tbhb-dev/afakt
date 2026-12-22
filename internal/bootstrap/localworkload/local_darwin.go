@@ -12,13 +12,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const workloadLabel = "afakt.workload"
+const (
+	workloadLabel = "afakt.workload"
+	answerWait    = 10 * time.Second // A running guest has this long to answer.
+)
+
+var errSilent = errors.New("the workload is still running and doesn't answer")
 
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
@@ -126,37 +132,58 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 	return workloadID, nil
 }
 
-//nolint:ireturn // The provider returns the Guest port.
-func find(ctx context.Context, workloadID string) (port.Guest, error) {
+// find returns the provider and the boot record of a running local workload.
+func find(workloadID string) (vmprovider.Provider, workload.WorkloadSpec, error) {
+	var none workload.WorkloadSpec
+
 	local, err := provider()
 	if err != nil {
-		return nil, err
+		return local, none, err
 	}
 
 	specs, err := local.RunningUnmanaged()
 	if err != nil {
-		return nil, errors.Join(err)
+		return local, none, errors.Join(err)
 	}
 
 	for _, spec := range specs {
 		if matches(spec, workloadID) {
-			guest, err := local.Launch(ctx, spec)
-			if err != nil {
-				return nil, fmt.Errorf("workload %q: %w", workloadID, err)
-			}
-
-			return guest, nil
+			return local, spec, nil
 		}
 	}
 
-	return nil, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+	return local, none, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+}
+
+// connect attaches to a running workload whose guest answers a health check.
+//
+//nolint:ireturn // The provider returns the Guest port.
+func connect(ctx context.Context, workloadID string) (port.Guest, error) {
+	local, spec, err := find(workloadID)
+	if err != nil {
+		return nil, err
+	}
+
+	wait, cancel := context.WithTimeout(ctx, answerWait)
+	defer cancel()
+
+	guest, err := local.Launch(wait, spec)
+	if err == nil {
+		return guest, nil
+	}
+
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		err = errors.Join(errSilent, err)
+	}
+
+	return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 }
 
 // Exec runs argv in a live local workload.
 func (Workloads) Exec(
 	ctx context.Context, workloadID string, args []string, stdout, stderr io.Writer,
 ) (int, error) {
-	guest, err := find(ctx, workloadID)
+	guest, err := connect(ctx, workloadID)
 	if err != nil {
 		return 0, err
 	}
@@ -171,9 +198,15 @@ func (Workloads) Exec(
 
 // Delete stops a live local workload and releases its state.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
-	guest, err := find(ctx, workloadID)
+	local, spec, err := find(workloadID)
 	if err != nil {
 		return err
+	}
+
+	// No health check: a guest that doesn't answer must still be deletable.
+	guest, err := local.Attach(ctx, spec)
+	if err != nil {
+		return fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	return errors.Join(guest.Kill(ctx))

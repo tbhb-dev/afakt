@@ -94,6 +94,8 @@ func Create(
 	}
 
 	if err != nil {
+		session.spareAdopted()
+
 		return nil, errors.Join(err, session.end(context.WithoutCancel(ctx), workload.BootFailed))
 	}
 
@@ -159,6 +161,14 @@ func (s *Session) boot(
 	}
 
 	return s.transition(ctx, workload.Booted)
+}
+
+// spareAdopted lets go of a guest that was running before this boot, so that a
+// failed boot doesn't stop it.
+func (s *Session) spareAdopted() {
+	if guest, ok := s.guest.(interface{ Adopted() bool }); ok && guest.Adopted() {
+		s.guest = nil
+	}
 }
 
 func (s *Session) transition(ctx context.Context, action workload.Action) error {

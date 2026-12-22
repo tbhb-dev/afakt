@@ -54,7 +54,8 @@ type guest struct {
 	dialed   func() // Set only by tests, to delay a request.
 }
 
-// Launch adopts a matching live supervisor or boots a new guest.
+// Launch adopts a matching live supervisor or boots a new guest. When it fails,
+// it ends only a supervisor that it started.
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
@@ -102,6 +103,44 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	}
 
 	return handle, nil
+}
+
+// Attach adopts the supervisor of a running workload. It asks the guest nothing
+// and never ends it, so it also reaches a guest that doesn't answer.
+//
+//nolint:ireturn // Callers use the Guest port.
+func (p Provider) Attach(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
+	workloadID, err := workloadIDFor(spec)
+	if err != nil {
+		return nil, err
+	}
+
+	handle := new(guest)
+	handle.dir = p.Folder(workloadID)
+	handle.owner = spec.Owner
+	handle.done = make(chan struct{})
+
+	live, err := liveSupervisor(handle.dir)
+	if !live {
+		return nil, errors.Join(workload.ErrStopped, err)
+	}
+
+	err = p.start(ctx, handle, spec)
+	if err != nil {
+		return nil, err
+	}
+
+	return handle, nil
+}
+
+// Adopted reports that the supervisor was running before this handle reached it.
+func (handle *guest) Adopted() bool { return handle.child == nil }
+
+// abandon ends the guest of a failed launch, unless its supervisor was adopted.
+func (handle *guest) abandon(ctx context.Context) {
+	if !handle.Adopted() {
+		_ = handle.Kill(context.WithoutCancel(ctx))
+	}
 }
 
 func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
@@ -246,11 +285,11 @@ func (handle *guest) ready(ctx context.Context) error {
 		case <-handle.done:
 			return workload.ErrStopped
 		case <-ctx.Done():
-			_ = handle.Kill(context.WithoutCancel(ctx))
+			handle.abandon(ctx)
 
 			return errors.Join(ctx.Err())
 		case <-timeout.C:
-			_ = handle.Kill(context.WithoutCancel(ctx))
+			handle.abandon(ctx)
 
 			return context.DeadlineExceeded
 		case <-time.After(retryDelay):
@@ -300,8 +339,8 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 func (handle *guest) authorize(ctx context.Context, operation byte) error {
 	conn, err := handle.ask(ctx, operation, stopLimit)
 	if err != nil {
-		if ctx.Err() != nil { // A cancelled launch still ends its guest.
-			_ = handle.Kill(context.WithoutCancel(ctx))
+		if ctx.Err() != nil { // A cancelled launch still ends the guest it started.
+			handle.abandon(ctx)
 		}
 
 		return workload.ErrStopped

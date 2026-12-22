@@ -30,6 +30,17 @@ type fixture struct {
 	failed bool
 	ref    string
 	tty    bool
+
+	adopted bool
+	kills   int
+}
+
+func (f *fixture) Adopted() bool { return f.adopted }
+
+func (f *fixture) Kill(ctx context.Context) error {
+	f.kills++
+
+	return errors.Join(f.Guest.Kill(ctx))
 }
 
 func (f *fixture) RecordLease(
@@ -212,6 +223,27 @@ func exercise(t *testing.T, name string, session *app.Session, fake *fixture) {
 
 	check(t, session.Wait())
 	fake.ended(t, action)
+}
+
+// A failed boot stops the guest that it started, and leaves an adopted one.
+func TestFailedBootSparesAdopted(t *testing.T) {
+	t.Parallel()
+
+	for _, adopted := range []bool{false, true} {
+		var (
+			fake   fixture
+			spec   workload.WorkloadSpec
+			limits app.Limits
+		)
+
+		fake.failed, fake.adopted = true, adopted
+
+		_, err := app.Create(t.Context(), &fake, &fake, "lease", 1, spec, limits)
+		if !errors.Is(err, workload.ErrStopped) || (fake.kills == 0) != adopted ||
+			(fake.Guest.Health(t.Context()) == nil) != adopted {
+			t.Fatalf("adopted %t: %d kills, %v", adopted, fake.kills, err)
+		}
+	}
 }
 
 func TestCheckpoint(t *testing.T) {

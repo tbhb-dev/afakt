@@ -151,6 +151,9 @@ func (p Provider) Discard(ctx context.Context, spec workload.WorkloadSpec) error
 	err = p.start(ctx, handle, spec)
 	if err == nil {
 		err = handle.authorize(ctx, 'B')
+		if err != nil && ctx.Err() != nil { // A discard ends an adopted guest too.
+			_ = handle.Kill(context.WithoutCancel(ctx))
+		}
 	}
 
 	if err == nil {

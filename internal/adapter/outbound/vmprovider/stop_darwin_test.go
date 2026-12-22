@@ -215,3 +215,43 @@ func TestStopRunsToItsEnd(t *testing.T) {
 		})
 	}
 }
+
+// A launch that fails ends a supervisor that it started, and no adopted one,
+// which keeps running with its managed disk.
+func TestAbandon(t *testing.T) {
+	t.Parallel()
+
+	ready := (*guest).ready
+	authorize := func(handle *guest, ctx context.Context) error { return handle.authorize(ctx, 'B') }
+
+	for name, test := range map[string]struct {
+		launch  func(*guest, context.Context) error
+		started bool
+		want    error
+	}{
+		"adopted, not ready":      {ready, false, context.DeadlineExceeded},
+		"adopted, not authorized": {authorize, false, workload.ErrStopped},
+		"started, not ready":      {ready, true, context.DeadlineExceeded},
+		"started, not authorized": {authorize, true, workload.ErrStopped},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			handle, _, process := fakeSupervisor(t) // It accepts and never answers.
+			if test.started {
+				handle.child = process
+			}
+
+			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			defer cancel()
+
+			err := test.launch(handle, ctx)
+
+			_, statErr := os.Stat(filepath.Join(handle.dir, workDisk))
+			if !errors.Is(err, test.want) || handle.exited(100*time.Millisecond) != test.started ||
+				(!test.started && statErr != nil) {
+				t.Fatalf("launch: %v, disk: %v", err, statErr)
+			}
+		})
+	}
+}
