@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"go.temporal.io/api/serviceerror"
-	"go.temporal.io/sdk/client"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
@@ -38,7 +37,7 @@ func resource() workload.Resource {
 type faults struct {
 	*vmprovidertest.VMProvider //exhaustruct:optional
 
-	dead            bool          //exhaustruct:optional
+	health          func() error  //exhaustruct:optional
 	launch, discard error         //exhaustruct:optional
 	launches        int           //exhaustruct:optional
 	guest           port.Guest    //exhaustruct:optional
@@ -62,8 +61,8 @@ func (f *faults) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.G
 		return nil, err
 	}
 
-	if f.dead {
-		return bootProbe{guest}, nil
+	if f.health != nil {
+		return probe{guest, f.health}, nil
 	}
 
 	return guest, nil
@@ -73,10 +72,20 @@ func (f *faults) Discard(ctx context.Context, spec workload.WorkloadSpec) error 
 	return errors.Join(f.discard, f.VMProvider.Discard(ctx, spec))
 }
 
-type bootProbe struct{ port.Guest }
+// probe replaces the guest's health check.
+type probe struct {
+	port.Guest
+	health func() error
+}
 
-func (bootProbe) Health(context.Context) error { return workload.ErrStopped }
+func (p probe) Health(context.Context) error { return p.health() }
 
+func dead() error { return workload.ErrStopped }
+
+// The table covers each way a create ends. The calls after it cover a retried
+// boot and an unconfirmed destruction.
+//
+//nolint:cyclop,funlen // One store and provider serve every outcome.
 func TestWorkloadCreate(t *testing.T) {
 	t.Parallel()
 
@@ -101,110 +110,80 @@ func TestWorkloadCreate(t *testing.T) {
 		want     workload.State
 	}{
 		"boot":        {&faults{}, 1, workload.Idle},
-		"health":      {&faults{dead: true}, 1, workload.Lost},
+		"health":      {&faults{health: dead}, 1, workload.Lost},
 		"launch":      {&faults{launch: context.DeadlineExceeded}, 3, workload.Lost},
 		"unsupported": {&faults{launch: workload.ErrUnsupported}, 1, workload.Lost},
 		"cancel":      {&faults{booting: make(chan struct{})}, 1, workload.Lost},
 	} {
-		test.provider.VMProvider = vmprovidertest.NewFake(0)
-		got, result := create(ctx, t, srv.conn, store, test.provider)
+		provider := test.provider
+		provider.VMProvider = vmprovidertest.NewFake(0)
+		stop, err := registerAgents(srv.conn, &activities.Agents{
+			Workloads: &activities.Workloads{Store: store, VMProvider: provider, Leases: nil},
+			Commands:  nil,
+		})
+		requireOK(t, err)
+
+		request := resource()
+		api := AgentClient{Temporal: srv.conn}
+		requireOK(t, api.Create(ctx, request))
+
+		workflowID := "workload/" + request.Workload.ID
+
+		if provider.booting != nil {
+			<-provider.booting
+
+			requireOK(t, srv.conn.CancelWorkflow(ctx, workflowID, ""))
+		}
+
+		result := srv.conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil)
+
+		err = api.Create(ctx, request)
+		if _, ok := errors.AsType[*serviceerror.WorkflowExecutionAlreadyStarted](err); !ok {
+			t.Fatal(name, "duplicate create: ", err)
+		}
+
+		stop()
+
+		got, err := store.ReadWorkload(ctx, request.Workload.ID)
+		requireOK(t, err)
 
 		lost := test.want == workload.Lost
-		gone := errors.Is(test.provider.guest.Health(ctx), workload.ErrStopped)
+		gone := errors.Is(provider.guest.Health(ctx), workload.ErrStopped)
 
-		if got != test.want || gone != lost || (result != nil) != lost ||
-			test.provider.launches != test.launches {
-			t.Fatal(name, got, gone, result, test.provider.launches)
+		if got.Workload.State != test.want || gone != lost || (result != nil) != lost ||
+			provider.launches != test.launches {
+			t.Fatal(name, got, gone, result, provider.launches)
 		}
 	}
-}
 
-// create runs one workflow to its end, cancelling a held boot, and refuses a second.
-func create(
-	ctx context.Context, t *testing.T, conn client.Client, store sqlite.Store, provider *faults,
-) (workload.State, error) {
-	t.Helper()
+	// A cancel during the health check fails the write of idle after the boot.
+	attempt, abandon := context.WithCancel(ctx)
+	provider := &faults{VMProvider: vmprovidertest.NewFake(0), health: func() error {
+		abandon()
 
-	stop, err := registerAgents(conn, &activities.Agents{
-		Workloads: &activities.Workloads{Store: store, VMProvider: provider, Leases: nil},
-		Commands:  nil,
-	})
-	requireOK(t, err)
-
-	defer stop()
-
+		return nil
+	}}
+	worker := activities.ResourceWorkloads{Store: store, Provider: provider}
 	request := resource()
-	api := AgentClient{Temporal: conn}
-	requireOK(t, api.Create(ctx, request))
 
-	workflowID := "workload/" + request.Workload.ID
-
-	if provider.booting != nil {
-		<-provider.booting
-
-		requireOK(t, conn.CancelWorkflow(ctx, workflowID, ""))
-	}
-
-	result := conn.GetWorkflow(ctx, workflowID, "").Get(ctx, nil)
-
-	err = api.Create(ctx, request)
-	if _, ok := errors.AsType[*serviceerror.WorkflowExecutionAlreadyStarted](err); !ok {
-		t.Fatal("duplicate create: ", err)
-	}
-
-	got, err := store.ReadWorkload(ctx, request.Workload.ID)
-	requireOK(t, err)
-
-	return got.Workload.State, errors.Join(result)
-}
-
-// failingIdle loses the write that records a successful boot.
-type failingIdle struct{ port.WorkloadStore }
-
-func (s failingIdle) UpdateWorkloadState(
-	ctx context.Context, owner workload.Owner, from, next workload.State, generation uint64,
-) error {
-	if next == workload.Idle {
-		return context.DeadlineExceeded
-	}
-
-	return errors.Join(s.WorkloadStore.UpdateWorkloadState(ctx, owner, from, next, generation))
-}
-
-// An attempt that ends after the boot leaves its guest for the next one to adopt.
-// An unconfirmed destruction leaves the row releasing.
-func TestWorkloadAdoptAndDiscard(t *testing.T) {
-	t.Parallel()
-
-	store, err := sqlite.Open(t.Context(), ":memory:")
-	requireOK(t, err)
-
-	defer func() { _ = store.Close() }()
-
-	request := resource()
-	provider := &faults{VMProvider: vmprovidertest.NewFake(0)}
-	first := activities.ResourceWorkloads{Store: failingIdle{store}, Provider: provider}
-
-	if first.CreateWorkload(t.Context(), request) == nil {
+	if worker.CreateWorkload(attempt, request) == nil {
 		t.Fatal("boot recorded")
 	}
 
 	guest := provider.guest
-
-	second := activities.ResourceWorkloads{Store: store, Provider: provider}
-	requireOK(t, second.CreateWorkload(t.Context(), request))
+	provider.health = nil
+	requireOK(t, worker.CreateWorkload(ctx, request))
 
 	if provider.guest != guest {
 		t.Fatal("second guest")
 	}
 
-	request, provider.discard = resource(), context.DeadlineExceeded
-	if first.CreateWorkload(t.Context(), request) == nil ||
-		second.DestroyWorkload(t.Context(), request) == nil {
+	request, provider.health, provider.discard = resource(), dead, context.DeadlineExceeded
+	if worker.CreateWorkload(ctx, request) == nil || worker.DestroyWorkload(ctx, request) == nil {
 		t.Fatal("unconfirmed destruction accepted")
 	}
 
-	got, err := store.ReadWorkload(t.Context(), request.Workload.ID)
+	got, err := store.ReadWorkload(ctx, request.Workload.ID)
 	requireOK(t, err)
 
 	if got.Workload.State != workload.Releasing {
@@ -213,5 +192,5 @@ func TestWorkloadAdoptAndDiscard(t *testing.T) {
 
 	provider.discard = nil
 
-	requireOK(t, second.DestroyWorkload(t.Context(), request))
+	requireOK(t, worker.DestroyWorkload(ctx, request))
 }
