@@ -14,7 +14,7 @@ build)
     echo "::notice::Skipping $IMAGE publication because the production module certificate is absent. Keeping latest."
     exit 0
   fi
-  .github/release/build-vm-base.sh "$arch"
+  .github/release/with-btf-tools.sh "$arch" build "//images/vm-base:$arch"
   mkdir -p "$dir"
   cp ".bazel-bin/images/vm-base/$arch.tar" "$dir/unsigned.tar"
   python3 .github/release/module_signatures.py extract "$dir/unsigned.tar" "$dir/modules"

@@ -103,15 +103,16 @@ finish() { # name
 
 # Cloud Hypervisor: read the serial, hotplug a disk, remove it and power off.
 cloud=(./cloud-hypervisor --kernel kernel --initramfs initrd --cpus boot=2 --memory size=256M
-  --disk "path=disk,readonly=on,serial=afakt-disk" --serial file=console.log --console off
+  --disk "path=disk,readonly=on,image_type=raw,serial=afakt-disk" --serial file=console.log --console off
   --api-socket path=api.sock
   --cmdline 'console=ttyS0 loglevel=0 panic=1 stop=poweroff hotplug=1')
 : >console.log
 "${cloud[@]}" >cloud-hypervisor.log 2>&1 &
 pid=$!
 wait_for console.log 'ready' 30 || fail console.log cloud-hypervisor.log
-grep -Fxq 'serial:afakt-disk' console.log || fail console.log
-./ch-remote --api-socket api.sock add-disk path=hot,id=hot0,serial=hot-disk >/dev/null || fail cloud-hypervisor.log
+# The serial console ends lines with a carriage return.
+grep -Exq $'serial:afakt-disk\r?' console.log || fail console.log
+./ch-remote --api-socket api.sock add-disk path=hot,image_type=raw,id=hot0,serial=hot-disk >/dev/null || fail cloud-hypervisor.log
 wait_for console.log 'hotplug:afakt-hotplug' 30 || fail console.log cloud-hypervisor.log
 ./ch-remote --api-socket api.sock remove-device hot0 || fail cloud-hypervisor.log
 wait_for console.log 'removed' 30 || fail console.log cloud-hypervisor.log

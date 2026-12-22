@@ -53,7 +53,7 @@ jobs:
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
-          .github/release/build-vm-base.sh arm64
+          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
       - name: Upload the guest inputs

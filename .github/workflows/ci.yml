@@ -333,8 +333,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends busybox-static
       - name: Boot the kernel
         run: >-
-          timeout -k 30s 55m bazel test --test_output=errors --test_env=PATH
-          //images/kernel:virtio-amd64_boot_test
+          timeout -k 30s 55m .github/release/with-btf-tools.sh amd64
+          test --test_output=errors --test_env=PATH //images/kernel:virtio-amd64_boot_test
 
   conclusion:
     name: conclusion
