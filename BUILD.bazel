@@ -143,6 +143,7 @@ GO_TARGETS = [
     "//internal/support/errs",
     "//internal/support/files:files_test",
     "//internal/support/muxconn",
+    "//internal/support/process:process_test",
     "//internal/support/testkit",
     "//internal/workflow",
     "//internal/workflow/activities",
