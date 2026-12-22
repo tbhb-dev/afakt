@@ -14,6 +14,7 @@ import links from "@afakt/starlight-links"
 import theme from "@afakt/starlight-theme"
 import { readdirSync, readFileSync } from "node:fs"
 import { parse } from "yaml"
+import inlineDiagrams from "./src/inline-diagrams.mjs"
 import pagefindGuard from "./src/pagefind-guard.mjs"
 import scopeDesignCss from "./src/scope-design-css.mjs"
 
@@ -73,9 +74,9 @@ export default {
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
   markdown: { processor: satteri({ features: { definitionList: true } }) },
-  integrations: [react(), pagefindGuard(), starlight({
+  integrations: [react(), inlineDiagrams(), pagefindGuard(), starlight({
     title: "afakt",
-    customCss: ["@afakt/tokens/tokens.css"],
+    customCss: ["@afakt/tokens/tokens.css", "./src/diagram.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
     pagination: false,
     sidebar: [
@@ -104,6 +105,13 @@ export default {
         collapsed: true,
         items: [
           { label: "Engineering", collapsed: true, items: [{ label: "Security", collapsed: true, items: securityItems }] },
+        ],
+      },
+      {
+        label: "Explanation",
+        collapsed: true,
+        items: [
+          { label: "Workloads", collapsed: true, items: [{ autogenerate: { directory: "explanation/workloads", collapsed: true } }] },
         ],
       },
       {

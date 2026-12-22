@@ -246,6 +246,7 @@ js_test(
 js_test(
     name = "markdown_test",
     data = [
+        "src/inline-diagrams.mjs",
         "src/markdown-components.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-as-markdown",
