@@ -12,7 +12,6 @@ go_library(
         "binds.go",
         "config.go",
         "doc.go",
-        "folders.go",
         "folders_darwin.go",
         "folders_unix.go",
         "repository.go",

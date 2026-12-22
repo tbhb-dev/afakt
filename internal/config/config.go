@@ -280,6 +280,14 @@ func configReadError(source string, err error) error {
 	return fmt.Errorf("could not read config file (%s): %w", source, err)
 }
 
+// Folders lists configuration files and directories for the current platform.
+// Empty fields have no applicable default.
+type Folders struct {
+	SystemConfig, UserConfig            string
+	Assets, State, Logs, Cache, Runtime string
+	ServiceState, ServiceLogs           string
+}
+
 func configFiles(lookup func(string) (string, bool)) Folders {
 	dirs, _ := lookup("XDG_CONFIG_DIRS")
 	system := "/etc/xdg"

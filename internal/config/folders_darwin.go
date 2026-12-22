@@ -4,6 +4,7 @@
 package config
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,7 +16,7 @@ import (
 
 // PlatformSettings holds file keys specific to macOS.
 type PlatformSettings struct {
-	Storage *struct {
+	Storage struct {
 		Assets string `toml:"assets"`
 	} `toml:"storage"`
 }
@@ -70,19 +71,14 @@ func (c *Config) folders(ctx context.Context, lookup func(string) (string, bool)
 	paths.UserConfig = filepath.Join(support, "config.toml")
 
 	assets, _ := lookup("AFAKT_VM_ASSETS")
-	if assets == "" && c.Storage != nil {
-		assets = c.Storage.Assets
-	}
-
-	if assets != "" {
-		paths.Assets, err = filepath.Abs(assets)
+	if root := cmp.Or(assets, c.Storage.Assets); root != "" {
+		paths.Assets, err = filepath.Abs(root)
 		paths.State = filepath.Join(paths.Assets, "local")
 
 		return paths, errors.Join(err)
 	}
 
-	paths.Assets = support
-	paths.State = filepath.Join(support, "state")
+	paths.Assets, paths.State = support, filepath.Join(support, "state")
 	paths.Logs = filepath.Join(library, "Logs", "dev.afakt")
 	paths.Cache = filepath.Join(library, "Caches", "dev.afakt")
 

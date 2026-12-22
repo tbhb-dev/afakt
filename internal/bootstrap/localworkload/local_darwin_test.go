@@ -33,12 +33,10 @@ func TestFolders(t *testing.T) {
 	local, loadErr := provider(t.Context())
 	lib := os.Getenv("HOME") + "/Library/"
 	data := lib + "Application Support/dev.afakt"
-	logs, cache := lib+"Logs/dev.afakt", lib+"Caches/dev.afakt"
-	want := [...]string{data, data + "/state", logs, cache}
-	got := [...]string{local.Assets, local.State, local.Logs, local.Cache}
 
 	if errors.Join(err, loadErr, local.CheckControlPath()) != nil || local.Sockets == "" ||
-		got != want {
+		local.Assets != data || local.State != data+"/state" ||
+		local.Logs != lib+"Logs/dev.afakt" || local.Cache != lib+"Caches/dev.afakt" {
 		t.Fatal(local, err, loadErr)
 	}
 
