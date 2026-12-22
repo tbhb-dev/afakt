@@ -14,6 +14,7 @@ import (
 const (
 	maxContainerText = 4096
 	maxContainerList = 128
+	wireTypeBits     = 3
 
 	containerIDTag = 10
 	imageTag       = 18
@@ -26,7 +27,8 @@ const (
 	rootTag        = 8
 	exitCodeTag    = 16
 
-	repeatedContainerFields = (1 << (argsTag >> 3)) | (1 << (envTag >> 3)) | (1 << (addOnsTag >> 3))
+	repeatedContainerFields = (1 << (argsTag >> wireTypeBits)) |
+		(1 << (envTag >> wireTypeBits)) | (1 << (addOnsTag >> wireTypeBits))
 )
 
 var errContainerField = errors.New("invalid container field")
@@ -55,27 +57,32 @@ type ContainerExited struct {
 }
 
 // MarshalBinary encodes the container create payload.
-func (c ContainerCreate) MarshalBinary() ([]byte, error) {
-	data, err := appendTexts(nil, containerIDTag, []string{c.ID}, false)
-	if err == nil {
-		data, err = appendTexts(data, imageTag, []string{c.Image}, false)
-	}
-	if err == nil {
-		data, err = appendTexts(data, argsTag, c.Args, true)
-	}
-	if err == nil {
-		data, err = appendTexts(data, envTag, c.Env, true)
-	}
-	if err == nil {
-		data, err = appendTexts(data, dirTag, []string{c.Dir}, false)
-	}
-	if err != nil {
-		return nil, err
+func (c *ContainerCreate) MarshalBinary() ([]byte, error) {
+	var data []byte
+
+	for _, field := range []struct {
+		tag      byte
+		values   []string
+		repeated bool
+	}{
+		{containerIDTag, []string{c.ID}, false},
+		{imageTag, []string{c.Image}, false},
+		{argsTag, c.Args, true},
+		{envTag, c.Env, true},
+		{dirTag, []string{c.Dir}, false},
+	} {
+		var err error
+
+		data, err = appendTexts(data, field.tag, field.values, field.repeated)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if c.TTY {
 		data = append(data, ttyTag, 1)
 	}
+
 	if c.Security.Root {
 		data = protowire.AppendBytes(append(data, securityTag), []byte{rootTag, 1})
 	}
@@ -94,9 +101,11 @@ func appendTexts(
 		if len(value) > maxContainerText {
 			return nil, ErrSize
 		}
+
 		if !utf8.ValidString(value) {
 			return nil, errContainerField
 		}
+
 		if value == "" && !repeated {
 			continue
 		}
@@ -152,9 +161,11 @@ func (s *ContainerSecurity) decode(data []byte) (int, error) {
 	if size < 0 || len(value) > 2 || size != len(value)+1 {
 		return 0, errContainerField
 	}
+
 	if len(value) == 0 {
 		return size, nil
 	}
+
 	if len(value) != 2 || value[0] != rootTag {
 		return 0, errContainerField
 	}
@@ -165,13 +176,17 @@ func (s *ContainerSecurity) decode(data []byte) (int, error) {
 }
 
 // MarshalBinary encodes the container exited payload.
-func (c ContainerExited) MarshalBinary() ([]byte, error) {
+func (c *ContainerExited) MarshalBinary() ([]byte, error) {
 	data, err := appendTexts(nil, containerIDTag, []string{c.ID}, false)
 	if err != nil {
 		return nil, err
 	}
+
 	if c.Code != 0 {
-		data = protowire.AppendVarint(append(data, exitCodeTag), protowire.EncodeZigZag(int64(c.Code)))
+		data = protowire.AppendVarint(
+			append(data, exitCodeTag),
+			protowire.EncodeZigZag(int64(c.Code)),
+		)
 	}
 
 	return data, nil
@@ -221,7 +236,8 @@ func decodeContainer(
 
 	for len(data) > 0 {
 		tag := data[0]
-		bit := uint16(1) << (tag >> 3)
+
+		bit := uint16(1) << (tag >> wireTypeBits)
 		if seen&bit != 0 && repeated&bit == 0 {
 			return errContainerField
 		}
@@ -243,9 +259,11 @@ func readText(data []byte, dest *string) (int, error) {
 	if size < 0 || size != len(value)+protowire.SizeVarint(uint64(len(value))) {
 		return 0, errContainerField
 	}
+
 	if len(value) > maxContainerText {
 		return 0, ErrSize
 	}
+
 	if !utf8.Valid(value) {
 		return 0, errContainerField
 	}

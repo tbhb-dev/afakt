@@ -36,9 +36,12 @@ func roundTrip(t *testing.T, name string, got, want message) {
 	t.Helper()
 
 	data := golden(t, name)
-	if err := got.UnmarshalBinary(data); err != nil {
+
+	err := got.UnmarshalBinary(data)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("decoded %+v, want %+v", got, want)
 	}
@@ -47,6 +50,7 @@ func roundTrip(t *testing.T, name string, got, want message) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !bytes.Equal(encoded, data) {
 		t.Errorf("encoded %x, want %x", encoded, data)
 	}
@@ -55,30 +59,45 @@ func roundTrip(t *testing.T, name string, got, want message) {
 func TestContainerGoldens(t *testing.T) {
 	t.Parallel()
 
-	roundTrip(t, "container-create", &rpc.ContainerCreate{}, &rpc.ContainerCreate{
-		ID: "job", Image: "image", Args: []string{"echo", "ok"}, Env: []string{"A=1", "B=2"},
-		Dir: "/", TTY: true, Security: rpc.ContainerSecurity{Root: true}, AddOns: []string{"docker"},
+	var create rpc.ContainerCreate
+
+	roundTrip(t, "container-create", &create, &rpc.ContainerCreate{
+		ID:       "job",
+		Image:    "image",
+		Args:     []string{"echo", "ok"},
+		Env:      []string{"A=1", "B=2"},
+		Dir:      "/",
+		TTY:      true,
+		Security: rpc.ContainerSecurity{Root: true},
+		AddOns:   []string{"docker"},
 	})
-	roundTrip(t, "container-exited", &rpc.ContainerExited{}, &rpc.ContainerExited{ID: "job", Code: 7})
+
+	var exited rpc.ContainerExited
+
+	roundTrip(t, "container-exited", &exited, &rpc.ContainerExited{ID: "job", Code: 7})
 }
 
 func TestPreviousFrame(t *testing.T) {
 	t.Parallel()
 
 	data := golden(t, "frame-v1")
+
 	frame, err := rpc.Read(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if frame.Kind != "v1/Health" || string(frame.Data) != "{}" || frame.Offset != 0 {
 		t.Fatalf("decoded %+v", frame)
 	}
 
 	var encoded bytes.Buffer
 
-	if err := rpc.Send(&encoded, frame); err != nil {
+	err = rpc.Send(&encoded, frame)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !bytes.Equal(encoded.Bytes(), data) {
 		t.Fatal("legacy frame bytes changed")
 	}
@@ -109,7 +128,8 @@ func TestInvalidContainerCreate(t *testing.T) {
 
 			var value rpc.ContainerCreate
 
-			if err := value.UnmarshalBinary(data); err == nil {
+			err := value.UnmarshalBinary(data)
+			if err == nil {
 				t.Fatal("accepted invalid create")
 			}
 		})
@@ -124,7 +144,8 @@ func TestInvalidContainerExited(t *testing.T) {
 	} {
 		var value rpc.ContainerExited
 
-		if err := value.UnmarshalBinary(data); err == nil {
+		err := value.UnmarshalBinary(data)
+		if err == nil {
 			t.Fatal("accepted invalid exit event")
 		}
 	}
