@@ -196,7 +196,7 @@ func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 	}
 
 	if !skip {
-		err := c.host(lookup)
+		err := c.readHost(c.Folders(lookup))
 		if err != nil {
 			return err
 		}

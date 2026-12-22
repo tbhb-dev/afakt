@@ -38,6 +38,7 @@ func TestWindowsFolders(t *testing.T) {
 	}
 
 	t.Setenv("APPDATA", "")
+
 	var cfg Config
 
 	got, err := cfg.Folders(nil)
@@ -83,11 +84,20 @@ func TestWindowsAssetsOverride(t *testing.T) {
 func TestKnownFolderFailure(t *testing.T) {
 	var cfg Config
 
-	paths, err := cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("afakt", 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile("afakt/config.toml", []byte("port=42"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := cfg.readHost(cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
 		return "", os.ErrPermission
-	})
-	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "ProgramData") || paths != (Folders{}) {
-		t.Fatalf("failed lookup returned usable paths: %+v, %v", paths, err)
+	}))
+	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "ProgramData") || cfg.Port != 0 {
+		t.Fatalf("failed lookup: port %d, error %v", cfg.Port, err)
 	}
 }
 
@@ -98,29 +108,31 @@ func TestLockedServiceDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	acl := func(path, action, rule string) {
+	acl := func(args ...string) {
 		t.Helper()
 
-		if out, err := exec.Command("icacls.exe", path, action, rule).CombinedOutput(); err != nil {
+		if out, err := exec.CommandContext(t.Context(), "icacls.exe", args...).CombinedOutput(); err != nil {
 			t.Fatalf("icacls: %v: %s", err, out)
 		}
 	}
-	acl(file, "/grant:r", "*S-1-5-32-545:R")
+	acl(file, "/inheritance:r", "/grant:r", "*S-1-5-32-545:R")
 	acl(root, "/deny", "*S-1-1-0:(RD)")
-	t.Cleanup(func() { acl(root, "/remove:d", "*S-1-1-0") })
+	defer acl(root, "/remove:d", "*S-1-1-0")
 
 	if _, err := os.ReadDir(root); !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("expected directory access denied, got %v", err)
 	}
 
 	var cfg Config
-	if err := cfg.readHost(Folders{SystemConfig: file}); err != nil || cfg.Port != 41 {
+
+	if err := cfg.readHost(Folders{SystemConfig: file}, nil); err != nil || cfg.Port != 41 {
 		t.Fatalf("system file: port %d, error %v", cfg.Port, err)
 	}
 }
 
 func TestProfilePermissions(t *testing.T) {
 	var cfg Config
+
 	root := t.TempDir()
 	paths, err := cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
 		return root, nil

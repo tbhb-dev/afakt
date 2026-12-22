@@ -11,21 +11,18 @@ type Folders struct {
 	ServiceState, ServiceLogs           string
 }
 
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	paths, err := c.Folders(lookup)
-	if err != nil {
-		return err
+func (c *Config) readHost(paths Folders, lookupErr error) error {
+	if lookupErr != nil {
+		return lookupErr
 	}
 
-	return c.readHost(paths)
-}
-
-func (c *Config) readHost(paths Folders) error {
 	for _, path := range []string{paths.SystemConfig, paths.UserConfig} {
-		if path != "" {
-			if err := c.read(path, "host", false); err != nil {
-				return err
-			}
+		if path == "" {
+			continue
+		}
+
+		if err := c.read(path, "host", false); err != nil {
+			return err
 		}
 	}
 
