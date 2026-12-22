@@ -377,6 +377,7 @@ func TestDamagedCacheEntry(t *testing.T) {
 		if err == nil {
 			err = os.WriteFile(entry, []byte("damaged"), 0o600)
 		}
+
 		if err != nil {
 			t.Fatal(err)
 		}

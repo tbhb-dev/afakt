@@ -30,6 +30,7 @@ func (f Fetcher) Image(ctx context.Context, reference, arch, layout string) (str
 	if err != nil {
 		return "", err
 	}
+
 	defer puller.finish()
 
 	digest, err := puller.image(ctx, arch, layout)

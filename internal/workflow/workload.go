@@ -33,8 +33,8 @@ func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
 	var policy temporal.RetryPolicy
 
 	policy.MaximumAttempts = attempts
-	boot := workflow.WithScheduleToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), attempts*bootAttempt)
-	boot = workflow.WithStartToCloseTimeout(boot, bootAttempt)
+	boot := workflow.WithStartToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), bootAttempt)
+	boot = workflow.WithScheduleToCloseTimeout(boot, attempts*bootAttempt)
 	boot = workflow.WithHeartbeatTimeout(boot, heartbeat)
 
 	err := workflow.ExecuteActivity(boot, "CreateWorkload", resource).Get(boot, nil)

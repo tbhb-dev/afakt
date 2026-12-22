@@ -44,6 +44,7 @@ func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) error
 	if err != nil {
 		return err
 	}
+
 	defer puller.finish()
 
 	err = puller.archive(ctx, arch, dir)
