@@ -9,6 +9,9 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
+
+	"go.temporal.io/sdk/activity"
 
 	"go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/execution"
@@ -35,6 +38,11 @@ func (a *Workloads) ProvisionWorkload(
 	if a.VMProvider == nil {
 		return launch, model.ErrUnsupported
 	}
+
+	beating, stop := context.WithCancel(ctx)
+	defer stop()
+
+	go beat(beating)
 
 	err := a.Store.WithOwnership(ctx, func(snapshot port.Ownership) error {
 		var err error
@@ -63,6 +71,26 @@ func (a *Workloads) ProvisionWorkload(
 	spec.ImageRef, spec.Resources, spec.Egress = launch.Spec.Image, launch.Spec.Resources, model.EgressDenied
 
 	return launch, OpenWorkload(ctx, a, spec, launchID)
+}
+
+// beat tells Temporal that a long provisioning is alive until ctx ends.
+func beat(ctx context.Context) {
+	const every = time.Second // The worker throttles what it sends.
+
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			// Tests call ProvisionWorkload outside Temporal.
+			if activity.IsActivity(ctx) {
+				activity.RecordHeartbeat(ctx)
+			}
+		}
+	}
 }
 
 // OpenWorkload binds a newly provisioned or recovered supervisor to the embedded worker.
