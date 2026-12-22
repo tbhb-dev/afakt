@@ -99,7 +99,7 @@ func confine(rules []landlockRule) error {
 }
 
 func applyLandlock(rules []landlockRule) error {
-	err := checkLandlock()
+	err := CheckLandlock()
 	if err != nil {
 		return err
 	}
