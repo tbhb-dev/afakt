@@ -24,8 +24,8 @@ func TestIDs(t *testing.T) {
 		create func(time.Time) string
 		parse  func(string) (string, error)
 	}{
-		{"wl_", "workspace_", workload.NewID, workload.ParseID},
-		{"workspace_", "wl_", workload.NewWorkspaceID, workload.ParseWorkspaceID},
+		{"workload_", "workspace_", workload.NewID, workload.ParseID},
+		{"workspace_", "workload_", workload.NewWorkspaceID, workload.ParseWorkspaceID},
 	} {
 		identifier := row.create(now)
 		checkID(t, identifier, row.prefix, row.other, row.parse, now)

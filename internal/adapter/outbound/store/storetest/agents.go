@@ -100,14 +100,14 @@ func workloadRoundTrip(
 
 	savedWorkload, err := store.Workload(ctx, workload.ID)
 	must(t, err)
-	check(t, "wl", workload.ID, workload.Project, workload, savedWorkload)
+	check(t, "workload", workload.ID, workload.Project, workload, savedWorkload)
 	idle := workload
 	idle.Workspace.Busy = false
 	_, err = store.SaveWorkload(ctx, idle)
 	must(t, err)
 	savedWorkload, err = store.Workload(ctx, idle.ID)
 	must(t, err)
-	check(t, "wl", idle.ID, idle.Project, idle, savedWorkload)
+	check(t, "workload", idle.ID, idle.Project, idle, savedWorkload)
 
 	return workload, idle
 }

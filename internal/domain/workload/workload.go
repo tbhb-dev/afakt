@@ -14,10 +14,18 @@ type Workload struct {
 	Generation      uint64
 }
 
-// NewWorkload constructs a workload in its initial created state.
+// Resource holds a workload and its persistent resource identity.
+type Resource struct {
+	Workload        Workload
+	ProjectID, Type string
+	Revision        int64
+}
+
+// NewWorkload constructs a workload in its initial provisioning state.
 func NewWorkload(id, workspaceID string, spec WorkloadSpec, generation uint64) Workload {
 	return Workload{
-		ID: id, WorkspaceID: workspaceID, Spec: spec, State: Created, Generation: generation,
+		ID: id, WorkspaceID: workspaceID, Spec: spec,
+		State: WorkloadProvisioning, Generation: generation,
 	}
 }
 

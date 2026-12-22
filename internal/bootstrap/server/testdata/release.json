@@ -30,7 +30,7 @@
         "attempt": 1,
         "firstWorkflowTaskBackoff": "0s",
         "header": {},
-        "workflowId": "workload/wl_01ma21gycbem98n3w92jqfv3kv/release"
+        "workflowId": "workload/workload_01ma21gycbem98n3w92jqfv3kv/release"
       }
     },
     {

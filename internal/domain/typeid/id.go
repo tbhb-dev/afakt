@@ -8,7 +8,9 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -61,4 +63,35 @@ func Parse(prefix, value string) (string, error) {
 	}
 
 	return prefix + "_" + suffix, nil
+}
+
+// UUID decodes a TypeID into its underlying UUID string.
+func UUID(prefix, value string) (string, error) {
+	identifier, err := Parse(prefix, value)
+	if err != nil {
+		return "", err
+	}
+
+	data, err := base32.NewEncoding(alphabet).
+		DecodeString(padding + strings.TrimPrefix(identifier, prefix+"_"))
+	if err != nil {
+		return "", ErrID
+	}
+
+	return fmt.Sprintf(
+		"%x-%x-%x-%x-%x", data[4:8], data[8:10], data[10:12], data[12:14], data[14:],
+	), nil
+}
+
+// FromUUID encodes a UUID string as a canonical TypeID.
+func FromUUID(prefix, value string) (string, error) {
+	decoded, err := hex.DecodeString(strings.ReplaceAll(value, "-", ""))
+	if err != nil || len(decoded) != 16 {
+		return "", ErrID
+	}
+
+	var data [20]byte
+	copy(data[4:], decoded)
+
+	return prefix + "_" + base32.NewEncoding(alphabet).EncodeToString(data[:])[len(padding):], nil
 }
