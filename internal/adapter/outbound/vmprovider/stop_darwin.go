@@ -20,12 +20,12 @@ import (
 )
 
 const (
-	answerLimit   = time.Second            // A supervisor accepts a stop within this.
-	termLimit     = 500 * time.Millisecond // Then SIGTERM gets this long.
+	answerLimit = time.Second            // A supervisor accepts a stop within this.
+	termLimit   = 500 * time.Millisecond // Then SIGTERM gets this long.
 	// An accepted shutdown has this long to report: the save, then power-off.
 	resultLimit   = rpc.SaveLimit + stopLimit
-	processRecord = "process"              // The supervisor's ID and start time.
-	fenceRecord   = "fence"                // The managed guest's current owner.
+	processRecord = "process" // The supervisor's ID and start time.
+	fenceRecord   = "fence"   // The managed guest's current owner.
 	savedResult   = 's'
 )
 

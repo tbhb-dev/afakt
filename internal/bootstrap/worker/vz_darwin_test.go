@@ -780,6 +780,7 @@ dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 && echo; done`
 		}
 
 		start := time.Now()
+
 		check(t, guest.Shutdown(t.Context()))
 
 		took := time.Since(start)
