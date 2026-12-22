@@ -11,3 +11,13 @@
   rule: ../HeadingTitleCase.yml
   input: "# Using ApprovalRequest In Forms"
   contains: project.HeadingTitleCase
+
+- name: passes a sentence-case heading after a threat model label
+  rule: ../HeadingTitleCase.yml
+  input: "# Phase 1: Business context"
+  want: ''
+
+- name: flags a Title Case heading after a threat model label
+  rule: ../HeadingTitleCase.yml
+  input: "# R1: Actions Untraceable To Their Requester"
+  contains: project.HeadingTitleCase
