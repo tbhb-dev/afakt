@@ -80,7 +80,11 @@ func (s SpecDocument) check() error {
 	problems.require(known, "/type", "unknown type")
 	problems.require(len(s.Containers) > 0, "/containers", "requires a main container")
 	single := s.holding() || s.Type == "worker"
-	problems.require(!single || len(s.Containers) <= 1, "/containers", "requires one main container")
+	problems.require(
+		!single || len(s.Containers) <= 1,
+		"/containers",
+		"requires one main container",
+	)
 	problems.policy(s.RestartPolicy, "/restart_policy")
 	problems.duration(s.TerminationGrace, "/termination_grace")
 	problems.duration(s.ActiveDeadline, "/active_deadline")
@@ -178,30 +182,34 @@ func (p *specProblems) containers(
 	for i, c := range list {
 		base := fmt.Sprintf("%s/%d", field, i)
 		p.name(names, c.Name, base+"/name")
-		p.require(mayHold || !c.Hold, base+"/hold", "only for the main container of an empty or agent workload")
+		p.require(
+			mayHold || !c.Hold,
+			base+"/hold",
+			"only for the main container of an empty or agent workload",
+		)
 		p.container(c, base, volumes)
 	}
 }
 
-func (p *specProblems) container(c ContainerSpec, field string, volumes map[string]bool) {
-	p.policy(c.RestartPolicy, field+"/restart_policy")
-	validUser := slices.Contains([]string{"", "image", "run", "root"}, c.User)
+func (p *specProblems) container(container ContainerSpec, field string, volumes map[string]bool) {
+	p.policy(container.RestartPolicy, field+"/restart_policy")
+	validUser := slices.Contains([]string{"", "image", "run", "root"}, container.User)
 	p.require(validUser, field+"/user", "unknown user")
 
-	validDir := c.WorkingDir == "" || validSpecPath(c.WorkingDir)
+	validDir := container.WorkingDir == "" || validSpecPath(container.WorkingDir)
 	p.require(validDir, field+"/working_dir", "invalid path")
 
-	if c.Resources != nil {
-		p.limits(*c.Resources, field+"/resources")
+	if container.Resources != nil {
+		p.limits(*container.Resources, field+"/resources")
 	}
 
-	for i, port := range c.Ports {
+	for i, port := range container.Ports {
 		p.require(validPort(port), fmt.Sprintf("%s/ports/%d", field, i), "invalid port")
 	}
 
-	p.probe(c.StartupProbe, field+"/startup_probe")
-	p.probe(c.ReadinessProbe, field+"/readiness_probe")
-	p.mounts(c.Mounts, field+"/mounts", volumes)
+	p.probe(container.StartupProbe, field+"/startup_probe")
+	p.probe(container.ReadinessProbe, field+"/readiness_probe")
+	p.mounts(container.Mounts, field+"/mounts", volumes)
 }
 
 func validSpecPath(value string) bool {
@@ -226,7 +234,11 @@ func validPort(port int) bool { return port > 0 && port <= maxSpecPort }
 
 func (p *specProblems) probe(probe *ProbeSpec, field string) {
 	if probe != nil {
-		p.require((probe.Exec != nil) != (probe.TCP != nil), field, "requires exactly one of exec and tcp")
+		p.require(
+			(probe.Exec != nil) != (probe.TCP != nil),
+			field,
+			"requires exactly one of exec and tcp",
+		)
 		p.require(probe.Exec == nil || len(probe.Exec) > 0, field+"/exec", "empty command")
 		p.require(probe.TCP == nil || validPort(*probe.TCP), field+"/tcp", "invalid port")
 	}

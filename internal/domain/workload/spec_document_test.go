@@ -60,7 +60,8 @@ func checkRoundTrip(t *testing.T, resolved workload.ResolvedSpec) {
 	}
 
 	again, err := workload.ResolveSpecDocument(data)
-	if err != nil || again != resolved || !reflect.DeepEqual(again.Document(), resolved.Document()) {
+	if err != nil || again != resolved ||
+		!reflect.DeepEqual(again.Document(), resolved.Document()) {
 		t.Fatalf("round trip: %s, %v", data, err)
 	}
 
@@ -77,23 +78,29 @@ func TestResolveSpecDocumentProblems(t *testing.T) {
 
 	for _, row := range []struct{ input, fields string }{
 		{`{}`, "/type /containers"},
-		{`{"type":"job","init_containers":[{"name":"main","hold":true}],
+		{
+			`{"type":"job","init_containers":[{"name":"main","hold":true}],
 		"containers":[{"name":"main"},{"name":"Bad","hold":true}],"default_container":"db"}`,
-			"/init_containers/0/name /init_containers/0/hold /containers/1/name /containers/1/hold /default_container"},
-		{`{"type":"app","volumes":[{"name":"data","scratch":{}},{"name":"data"}],"containers":[{"name":"a",
+			"/init_containers/0/name /init_containers/0/hold /containers/1/name /containers/1/hold /default_container",
+		},
+		{
+			`{"type":"app","volumes":[{"name":"data","scratch":{}},{"name":"data"}],"containers":[{"name":"a",
 		"working_dir":"~","user":"nobody","restart_policy":"sometimes","ports":[65536],"readiness_probe":{},
 		"mounts":[{"volume":"none","path":"rel"},{"volume":"data","path":"/a/../b"},
 		{"volume":"data","path":"/c"},{"volume":"data","path":"/c/"}]}]}`,
 			"/volumes/1/name /volumes/1 /containers/0/working_dir /containers/0/user /containers/0/restart_policy " +
 				"/containers/0/ports/0 /containers/0/readiness_probe /containers/0/mounts/0/volume " +
-				"/containers/0/mounts/0/path /containers/0/mounts/1/path /containers/0/mounts/3/path"},
-		{`{"type":"worker","restart_policy":"x","termination_grace":"-1s","active_deadline":"9000h",
+				"/containers/0/mounts/0/path /containers/0/mounts/1/path /containers/0/mounts/3/path",
+		},
+		{
+			`{"type":"worker","restart_policy":"x","termination_grace":"-1s","active_deadline":"9000h",
 		"lease":{"ttl":"0s","idle_timeout":"soon"},"resources":{"vcpus":0,"memory":"2TiB","arch":"mips"},
 		"containers":[{"name":"a","resources":{"vcpus":1025,"memory":"0B"},
 		"startup_probe":{"exec":["true"],"tcp":1}},{"name":"b","startup_probe":{"exec":[]}}]}`,
 			"/restart_policy /termination_grace /active_deadline /lease/ttl /lease/idle_timeout /resources/vcpus " +
 				"/resources/memory /resources/arch /containers /containers/0/resources/vcpus " +
-				"/containers/0/resources/memory /containers/0/startup_probe /containers/1/startup_probe/exec"},
+				"/containers/0/resources/memory /containers/0/startup_probe /containers/1/startup_probe/exec",
+		},
 		{`{"type":"empty","containers":[{"name":"a"},{"name":"b"}]}`, "/containers"},
 		{`{"type":"job","containers":[` + strings.Repeat("{},", 99) + `{}]}`, "more problems omitted"},
 	} {
