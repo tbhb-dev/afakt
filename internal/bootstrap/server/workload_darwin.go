@@ -50,6 +50,11 @@ func configureWorkloads(ctx context.Context, agents *activities.Agents) error {
 	}
 
 	for _, spec := range specs {
+		// Independent workloads are recovered by their create activity.
+		if spec.Labels["afakt.resource"] == "true" {
+			continue
+		}
+
 		err = activities.OpenWorkload(ctx, agents.Workloads, spec, "")
 		if err != nil {
 			return fmt.Errorf("adopt workload: %w", err)

@@ -14,6 +14,7 @@ go_library(
         "eventbus.go",
         "store.go",
         "vmprovider.go",
+        "workloadstore.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
