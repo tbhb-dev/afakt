@@ -66,6 +66,7 @@ func TestStopNeverSignals(t *testing.T) {
 		},
 		"unmanaged, after the key": func(handle *guest, listener *net.UnixListener) {
 			handle.owner.Generation = 0
+
 			closeAfter(listener, keySize+1)
 		},
 	} {
@@ -93,7 +94,7 @@ func fillQueue(t *testing.T, listener *net.UnixListener) int {
 	raw, err := listener.SyscallConn()
 	if err == nil {
 		err = raw.Control(func(fd uintptr) {
-			_ = unix.Listen(int(fd), 1) //nolint:gosec // A descriptor fits an int.
+			_ = unix.Listen(int(fd), 1)
 		})
 	}
 
@@ -125,8 +126,13 @@ func fillQueue(t *testing.T, listener *net.UnixListener) int {
 func TestStopSignalsNotListening(t *testing.T) {
 	t.Parallel()
 
-	full := func(t *testing.T, listener *net.UnixListener) { fillQueue(t, listener) }
+	full := func(t *testing.T, listener *net.UnixListener) {
+		t.Helper()
+		fillQueue(t, listener)
+	}
 	missing := func(t *testing.T, listener *net.UnixListener) {
+		t.Helper()
+
 		err := os.Remove(listener.Addr().String())
 		if err != nil {
 			t.Fatal(err)
