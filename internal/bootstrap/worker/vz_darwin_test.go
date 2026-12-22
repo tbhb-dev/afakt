@@ -256,6 +256,7 @@ func TestRestart(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRestart$")
 
 	cmd.Env = append(os.Environ(), "AFAKT_FIRST_PARENT=1")
+
 	var first bytes.Buffer
 
 	cmd.Stdout = io.MultiWriter(os.Stdout, &first)
@@ -280,7 +281,9 @@ func TestRestart(t *testing.T) {
 	defer func() { _ = guest.Kill(context.Background()) }()
 
 	id := bootID(t, guest)
-	if !strings.Contains(first.String(), "boot_id="+id+"\n") || child.Pid != supervisor(t, provider).Pid {
+	sameBoot := strings.Contains(first.String(), "boot_id="+id+"\n")
+
+	if !sameBoot || child.Pid != supervisor(t, provider).Pid {
 		t.Fatal("rebooted")
 	}
 
