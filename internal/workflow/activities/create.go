@@ -27,9 +27,7 @@ type ResourceWorkloads struct {
 
 // CreateWorkload provisions or adopts a supervisor on this worker.
 func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.Resource) error {
-	if activity.IsActivity(ctx) {
-		go createHeartbeat(ctx)
-	}
+	go createHeartbeat(ctx)
 
 	record, err := a.ensure(context.WithoutCancel(ctx), request)
 	if err != nil {
@@ -173,7 +171,7 @@ func final(cause error) error {
 }
 
 func createHeartbeat(ctx context.Context) {
-	for ; ctx.Err() == nil; time.Sleep(5 * time.Second) { //nolint:mnd // Within the heartbeat timeout.
+	for ; activity.IsActivity(ctx) && ctx.Err() == nil; time.Sleep(5 * time.Second) { //nolint:mnd // Beats in time.
 		activity.RecordHeartbeat(ctx)
 	}
 }
