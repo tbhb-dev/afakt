@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
@@ -41,7 +42,7 @@ func TestOwnerProtocol(t *testing.T) {
 	handle := new(guest)
 	handle.dir = dir
 	handle.done = make(chan struct{})
-	handle.key = make([]byte, keySize)
+	handle.key = make([]byte, control.KeySize)
 
 	_, err = rand.Read(handle.key)
 	if err != nil {
@@ -70,7 +71,7 @@ func TestOwnerProtocol(t *testing.T) {
 			return
 		}
 
-		authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
+		control.Authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
 			handleRequest(conn, opcode, rpc.Session{}, stop, fence)
 		})
 
@@ -101,7 +102,7 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	handle := new(guest)
 	handle.dir = dir
 	handle.done = make(chan struct{})
-	handle.key = make([]byte, keySize)
+	handle.key = make([]byte, control.KeySize)
 	proc := &process{g: handle, execID: "exec", done: make(chan struct{})}
 
 	// ctr reports each of these until containerd has started the process.
@@ -124,7 +125,7 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 			return
 		}
 
-		authenticate(conn, handle.key, func(conn net.Conn, _ byte) {
+		control.Authenticate(conn, handle.key, func(conn net.Conn, _ byte) {
 			_, err = rpc.Read(conn)
 			if err == nil {
 				err = rpc.Send(conn, reply)
