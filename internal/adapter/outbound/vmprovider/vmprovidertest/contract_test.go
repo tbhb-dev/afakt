@@ -28,9 +28,19 @@ func TestVMProviders(t *testing.T) {
 				VMProvider: provider,
 				Spec:       spec,
 				Echo: workload.Command{
-					TTY: false, Dir: "", Env: nil, Args: []string{"sh", "-c", "cat; exit 7"},
+					TTY:  false,
+					Size: nil,
+					Dir:  "",
+					Env:  nil,
+					Args: []string{"sh", "-c", "cat; exit 7"},
 				},
-				Block: workload.Command{TTY: false, Dir: "", Env: nil, Args: []string{"cat"}},
+				Block: workload.Command{
+					TTY:  false,
+					Size: nil,
+					Dir:  "",
+					Env:  nil,
+					Args: []string{"cat"},
+				},
 				Listen: func(_ context.Context, _ port.Guest, on bool) error {
 					if on {
 						provider.Events <- workload.PortListening{Port: 8080}

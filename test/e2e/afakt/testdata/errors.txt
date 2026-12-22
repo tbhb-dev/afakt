@@ -59,3 +59,11 @@ stderr '^error: usage:'
 [darwin] ! afakt workload delete --local missing
 [darwin] ! stdout .
 [darwin] stderr '^error: failure: no such local workload "missing"'
+
+! afakt workload shell ID
+! stdout .
+stderr '^error: usage: --local is required; server workloads are not available yet'
+
+! afakt workload shell --local ID
+! stdout .
+stderr 'shell requires a terminal on stdin; use workload exec'
