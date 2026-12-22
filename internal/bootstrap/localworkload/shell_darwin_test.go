@@ -49,7 +49,10 @@ type shellProcess struct {
 func (p shellProcess) Stdin() io.WriteCloser        { return p.stdin }
 func (p shellProcess) Wait() (workload.Exit, error) { return p.wait() }
 
-const normalExit = "exit"
+const (
+	normalExit = "exit"
+	xterm      = "xterm"
+)
 
 func TestShellRestoresTerminal(t *testing.T) {
 	t.Parallel()
@@ -110,7 +113,7 @@ func checkShell(t *testing.T, scenario string) {
 
 	var stdout strings.Builder
 
-	code, err := interact(ctx, guest, "xterm", slave, &stdout, io.Discard)
+	code, err := interact(ctx, guest, xterm, slave, &stdout, io.Discard)
 	checkShellResult(t, scenario, code, err, stdout.String())
 
 	after, stateErr := term.GetState(terminalFD)
@@ -154,7 +157,7 @@ func checkRawCommand(t *testing.T, terminalFD int, before *term.State, cmd workl
 		t.Fatalf("terminal did not enter raw mode: %v", err)
 	}
 
-	if !cmd.TTY || len(cmd.Env) != 0 || !slices.Equal(cmd.Args[4:], []string{"xterm"}) ||
+	if !cmd.TTY || len(cmd.Env) != 0 || !slices.Equal(cmd.Args[4:], []string{xterm}) ||
 		cmd.Size == nil || *cmd.Size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
 		t.Fatalf("shell command: %+v", cmd)
 	}
@@ -215,7 +218,7 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	code, err := interact(ctx, guest, "xterm", slave, io.Discard, io.Discard)
+	code, err := interact(ctx, guest, xterm, slave, io.Discard, io.Discard)
 	if code != 3 || err != nil || ctx.Err() != nil {
 		t.Fatalf("shell status %d, error %v, context %v", code, err, ctx.Err())
 	}
@@ -245,12 +248,12 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 		},
 	}
 
-	recovered := func() (value any) {
-		defer func() { value = recover() }()
+	var recovered any
 
-		_, _ = interact(t.Context(), guest, "xterm", slave, io.Discard, io.Discard)
+	func() {
+		defer func() { recovered = recover() }()
 
-		return nil
+		_, _ = interact(t.Context(), guest, xterm, slave, io.Discard, io.Discard)
 	}()
 
 	after, err := term.GetState(terminalFD)
@@ -273,9 +276,9 @@ func TestLoginShell(t *testing.T) {
 	}
 
 	for _, test := range []struct{ name, shell, terminalType, want string }{
-		{name: "user's shell", shell: userShell, terminalType: "xterm", want: "user-shell -l xterm\n"},
+		{name: "user's shell", shell: userShell, terminalType: xterm, want: "user-shell -l xterm\n"},
 		{name: "unset TERM", shell: userShell, terminalType: "", want: "user-shell -l dumb\n"},
-		{name: "fallback", shell: filepath.Join(dir, "absent"), terminalType: "xterm", want: "/bin/sh xterm\n"},
+		{name: "fallback", shell: filepath.Join(dir, "absent"), terminalType: xterm, want: "/bin/sh xterm\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -296,7 +299,8 @@ func checkLoginShell(t *testing.T, userShell, terminalType, want string) {
 
 	dir := t.TempDir()
 	passwd := filepath.Join(dir, "passwd")
-	entry := "other:x:4294967294:0::/:/usr/bin/false\nuser:x:" + strconv.Itoa(os.Getuid()) + ":0::/:" + userShell + "\n"
+	entry := "other:x:4294967294:0::/:/usr/bin/false\n" +
+		"user:x:" + strconv.Itoa(os.Getuid()) + ":0::/:" + userShell + "\n"
 
 	err := os.WriteFile(passwd, []byte(entry), 0o600)
 	if err != nil {

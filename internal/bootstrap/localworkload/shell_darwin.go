@@ -106,7 +106,7 @@ func copyInput(ctx context.Context, terminalFD int, dest io.Writer) error {
 
 	for ctx.Err() == nil {
 		ready, err := unix.Poll(fds, pollMillis)
-		//nolint:errorlint // x/sys returns the bare errno.
+		//nolint:errorlint,err113 // x/sys returns the bare errno.
 		if err == unix.EINTR || ready == 0 && err == nil {
 			continue
 		}
@@ -116,7 +116,7 @@ func copyInput(ctx context.Context, terminalFD int, dest io.Writer) error {
 		}
 
 		count, err := unix.Read(terminalFD, buffer[:])
-		//nolint:errorlint // x/sys returns the bare errno.
+		//nolint:errorlint,err113 // x/sys returns the bare errno.
 		if err == unix.EINTR {
 			continue
 		}

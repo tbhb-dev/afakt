@@ -148,7 +148,9 @@ func TestShellHelp(t *testing.T) {
 
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
-	code := root.Execute(t.Context(), root.NewCmdRoot(deps), []string{"workload", "shell", "--help"})
+	args := []string{"workload", "shell", "--help"}
+	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {
 		if code != 0 || !strings.Contains(stdout.String(), want) {
 			t.Fatalf("status %d, help lacks %q: %s", code, want, stdout.String())
