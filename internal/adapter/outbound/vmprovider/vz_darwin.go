@@ -362,20 +362,31 @@ func save(session rpc.Session, forced context.Context) bool {
 	ctx, cancel := context.WithCancel(forced)
 	defer cancel()
 
+	// The log says which limit ended a save.
 	select {
 	case err := <-acked:
-		return err == nil
+		return confirmed(err)
 	case <-forced.Done():
 	case <-time.After(rpc.SaveLimit):
+		fmt.Fprintln(os.Stderr, "save: no confirmation within", rpc.SaveLimit)
 	case <-silence(ctx, session):
 		select { // The confirmation may have arrived as the guest powered off.
 		case err := <-acked:
-			return err == nil
+			return confirmed(err)
 		default:
+			fmt.Fprintln(os.Stderr, "save: a health check went unanswered for", silenceLimit)
 		}
 	}
 
 	return false
+}
+
+func confirmed(err error) bool {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "save:", err)
+	}
+
+	return err == nil
 }
 
 // silence closes the channel it returns once the guest leaves a health check

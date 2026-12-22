@@ -6,10 +6,12 @@
 package vmprovider //nolint:testpackage // Exercise the private boot listener.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -172,19 +174,35 @@ func TestSave(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		saves, silent   time.Duration // Zero is never.
+		slow, kill      time.Duration // The first check's delay, and a kill's time.
 		saved           bool
 		atLeast, atMost time.Duration
 	}{
-		"slow save":     {3 * time.Second, 0, true, 3 * time.Second, 4 * time.Second},
-		"endless save":  {0, 0, false, rpc.SaveLimit, rpc.SaveLimit + time.Second},
-		"silent midway": {0, 2 * time.Second, false, 2 * time.Second, 4 * time.Second},
+		"slow save": {
+			saves: 3 * time.Second, saved: true,
+			atLeast: 3 * time.Second, atMost: 4 * time.Second,
+		},
+		"one slow answer": {
+			saves: 3 * time.Second, slow: 600 * time.Millisecond, saved: true,
+			atLeast: 3 * time.Second, atMost: 4 * time.Second,
+		},
+		"endless save": {atLeast: rpc.SaveLimit, atMost: rpc.SaveLimit + time.Second},
+		"silent midway": {
+			silent: 2 * time.Second, atLeast: 2 * time.Second, atMost: 4 * time.Second,
+		},
+		"killed midway": {kill: time.Second, atLeast: time.Second, atMost: 2 * time.Second},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			over := t.Context().Done()
 			start := time.Now()
+			first := sync.OnceFunc(func() { time.Sleep(test.slow) })
 			session := fakeGuest(t, func(operation string) {
+				if operation == "Health" {
+					first()
+				}
+
 				switch {
 				case operation == "Shutdown" && test.saves != 0:
 					time.Sleep(test.saves)
@@ -194,7 +212,14 @@ func TestSave(t *testing.T) {
 				}
 			})
 
-			saved := save(session, t.Context())
+			forced, force := context.WithCancel(t.Context())
+			defer force()
+
+			if test.kill != 0 {
+				time.AfterFunc(test.kill, force)
+			}
+
+			saved := save(session, forced)
 
 			took := time.Since(start)
 			if saved != test.saved || took < test.atLeast || took > test.atMost {
