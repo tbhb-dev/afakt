@@ -242,7 +242,8 @@ func TestInvalidNames(t *testing.T) {
 
 		wire := make([]byte, 0, 6+len(name))
 		wire = append(wire, byte(proxy.Open), 0, 0, byte(proxy.TCP), 1, 187)
-		binary.BigEndian.PutUint16(wire[1:], uint16(len(name)+3)) //nolint:gosec // Test names fit in uint16.
+		//nolint:gosec // Test names fit in uint16.
+		binary.BigEndian.PutUint16(wire[1:], uint16(len(name)+3))
 		wire = append(wire, name...)
 
 		want := proxy.ErrMessage
