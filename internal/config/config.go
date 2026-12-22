@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,7 +63,7 @@ func LoadFlags(
 	changed map[string]string,
 	lookup func(string) (string, bool),
 	defaultPort uint16,
-	_ io.Writer,
+	stderr io.Writer,
 ) (Config, error) {
 	cfg := defaults(defaultPort)
 
@@ -76,13 +75,14 @@ func LoadFlags(
 		}
 	}
 
-	return cfg.load(changed, lookup, invalid)
+	return cfg.load(changed, lookup, invalid, stderr)
 }
 
 func (c *Config) load(
 	changed map[string]string,
 	lookup func(string) (string, bool),
 	invalid error,
+	stderr io.Writer,
 ) (Config, error) {
 	skip, err := skipUserConfig(changed, lookup)
 	if err != nil {
@@ -93,8 +93,6 @@ func (c *Config) load(
 	if err != nil {
 		return Config{}, err
 	}
-
-	c.resolveFolders(lookup)
 
 	raw, present := lookup("AFAKT_PORT")
 
@@ -126,6 +124,8 @@ func (c *Config) load(
 	if invalid != nil {
 		return Config{}, invalid
 	}
+
+	c.Folders = ResolveFolders(lookup, c.Folders.Assets, stderr)
 
 	return *c, nil
 }
@@ -338,7 +338,7 @@ func systemDirs(raw string) []string {
 		if filepath.IsAbs(dir) {
 			dirs = append(dirs, dir)
 
-			if runtime.GOOS != linuxOS {
+			if !linuxFolders {
 				break
 			}
 		}
@@ -362,21 +362,13 @@ func (c *Config) setAssets(section *storage, source string, committed bool) erro
 		return nil
 	}
 
-	if committed || runtime.GOOS != linuxOS {
-		return fmt.Errorf(
-			"config file (%s): storage requires a private Linux configuration: %w",
-			source,
-			os.ErrInvalid,
-		)
+	if committed || !linuxFolders {
+		return fmt.Errorf("%s: storage needs private Linux config: %w", source, os.ErrInvalid)
 	}
 
 	if assets := section.Assets; assets != nil {
 		if !filepath.IsAbs(*assets) {
-			return fmt.Errorf(
-				"config file (%s): storage.assets requires an absolute path: %w",
-				source,
-				os.ErrInvalid,
-			)
+			return fmt.Errorf("%s: storage.assets must be absolute: %w", source, os.ErrInvalid)
 		}
 
 		c.Folders.Assets = *assets

@@ -125,7 +125,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. On a Mac, the variable also turns on the server's support for workloads.
 
 `STATE_DIRECTORY`
-: On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_VM_ASSETS` or `storage.assets`.
+: On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_VM_ASSETS` or `storage.assets`. Before opening the database on Linux, the server checks that it owns the directory. If another user owns it, startup fails. If the permissions differ from `0700`, the server sets them to `0700` and warns you on standard error.
 
 `AFAKT_LINK_STUB`
 : The address of a service that receives the worker's outbound connections to `pass.test`. The server drops connections to any other name. Setting it makes the server listen for a worker on a free port of `127.0.0.1`. The log shows the address. The server then also needs the three files below.

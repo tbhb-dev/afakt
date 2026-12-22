@@ -33,7 +33,7 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 | --- | --- | --- | --- | --- |
 | `configuration-001` | `must` | For a client, apply defaults, system file, user file, committed repository file, repository-local file, worktree file, environment, and changed flags in order. For a server or worker, apply only defaults, system file, user file, environment, and changed flags. Later layers win. | Starting a service in a checkout must never let that checkout control the service. | Pull request review and golden file `precedence` for each process |
 | `configuration-002` | `must` | Take layer 1 values from the schema embedded in the binary. | A default doesn't depend on the host. | Pull request review and golden file `defaults` |
-| `configuration-003` | `must` | On Linux, read `afakt/config.toml` under each absolute directory in `XDG_CONFIG_DIRS`, from last to first. Use `/etc/xdg` if no absolute entry remains. On macOS, read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. | On Linux, the first directory wins for each key. | Pull request review and golden file `system` |
+| `configuration-003` | `must` | Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. On Linux, read all absolute entries from last to first so the first entry wins for each key. | Hosts with and without an override find the same file. | Pull request review and golden file `system` |
 | `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](#linux-directories) table. | Both operating systems resolve the user file the same way. | Pull request review and golden file `user` |
 | `configuration-005` | `must` | Read layer 4 from `ROOT/.afakt/config.toml` and accept only keys explicitly marked safe for repository configuration. | A committed file can't change a setting that nobody reviewed as repository-safe. | Pull request review and golden file `committed` |
 | `configuration-006` | `must` | Read layer 5 from `COMMON/afakt/config.toml` so that every worktree of one repository sees it. | One file sets a value for all linked checkouts. | Pull request review and golden file `repository-local` |
@@ -74,9 +74,11 @@ Ignore relative XDG paths. Create missing directories with mode `0700`. An expli
 | Data, including workload disks | `$XDG_DATA_HOME/afakt` | `~/.local/share/afakt` |
 | History and logs | `$XDG_STATE_HOME/afakt` | `~/.local/state/afakt` |
 | Cached images | `$XDG_CACHE_HOME/afakt` | `~/.cache/afakt` |
-| Sockets | `$XDG_RUNTIME_DIR/afakt` | No fixed path |
+| Sockets | `$XDG_RUNTIME_DIR/afakt` | `run` under the state directory |
 
-For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY`, `LOGS_DIRECTORY` and `RUNTIME_DIRECTORY` for state, logs and sockets respectively. The unit can select `/var/lib/afakt` and `/var/log/afakt` for state and logs.
+For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY`, `LOGS_DIRECTORY` and `RUNTIME_DIRECTORY` for state, logs and sockets respectively. Without a separate log directory, logs follow the state directory. The unit can select `/var/lib/afakt` and `/var/log/afakt` for state and logs.
+
+If neither runtime variable supplies an absolute directory, warn once and use the fallback above. Limit each socket path to 107 bytes. Before using a directory for the database or sockets, check its owner. Refuse a directory another user owns. Otherwise, change its permissions to `0700` if needed and report the change on standard error.
 
 ## How it's checked
 

@@ -182,7 +182,7 @@ deps:
                   out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress]
     canUse: [temporal_sdk]
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
-  boot_localworkload: {mayDependOn: [domain, out_vmprovider, boot_localworkload], canUse: [pty, xsys, term]}
+  boot_localworkload: {mayDependOn: [domain, config, out_vmprovider, boot_localworkload], canUse: [pty, xsys, term]}
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
     mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_oci,

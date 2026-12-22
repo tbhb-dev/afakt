@@ -257,19 +257,18 @@ func TestLoadFlagsAddresses(t *testing.T) {
 	}
 }
 
-func TestFileLayers(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	env := map[string]string{
-		configDirs: filepath.Join(root, "system"),
-		configHome: filepath.Join(root, "user"),
-	}
-	lookup := func(name string) (string, bool) {
-		value, found := env[name]
+type environment map[string]string
 
-		return value, found
-	}
-	write := func(name, value string) {
+func (env environment) lookup(name string) (string, bool) {
+	value, ok := env[name]
+
+	return value, ok
+}
+
+func fileWriter(t *testing.T, root string) func(string, string) {
+	t.Helper()
+
+	return func(name, value string) {
 		t.Helper()
 
 		path := filepath.Join(root, name)
@@ -284,6 +283,16 @@ func TestFileLayers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestFileLayers(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	env := environment{
+		configDirs: filepath.Join(root, "system"),
+		configHome: filepath.Join(root, "user"),
+	}
+	write := fileWriter(t, root)
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
@@ -297,7 +306,7 @@ func TestFileLayers(t *testing.T) {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 
-		got, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
+		got, err := config.LoadFlags(nil, env.lookup, 8080, io.Discard)
 		if err != nil || int(got.Port) != want {
 			t.Fatalf("%s: got %v, %v", name, got, err)
 		}
@@ -305,14 +314,14 @@ func TestFileLayers(t *testing.T) {
 
 	write(".afakt/config.toml", "[server]\napi_address='100.64.0.1'")
 
-	_, loadErr := config.LoadFlags(nil, lookup, 8080, io.Discard)
+	_, loadErr := config.LoadFlags(nil, env.lookup, 8080, io.Discard)
 	if loadErr == nil {
 		t.Fatal("accepted server settings from committed config")
 	}
 
 	env[configEnv] = filepath.Join(root, "missing.toml")
 
-	_, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
+	_, err := config.LoadFlags(nil, env.lookup, 8080, io.Discard)
 	if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), env[configEnv]) {
 		t.Fatalf("missing replacement: %v", err)
 	}

@@ -41,7 +41,7 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	if cfg.PostgresURL != "" {
 		store, err = postgres.Connect(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile)
 	} else {
-		store, err = openStore(ctx, cfg.Folders.Store)
+		store, err = openStore(ctx, cfg.Folders.Store, log)
 	}
 
 	if err != nil {

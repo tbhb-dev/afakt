@@ -87,7 +87,10 @@ afakt workload delete --local "$id"
 ## Files
 
 `~/.local/state/afakt/workloads/`
-: The images, disks, and state of local workloads.
+: The images, disks, and state of local workloads on macOS.
+
+`$XDG_DATA_HOME/afakt/workloads/`
+: On Linux, afakt selects this data folder for workload disks. It defaults to `~/.local/share/afakt/workloads/`. Linux can't run local workloads yet.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
