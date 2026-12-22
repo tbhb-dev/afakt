@@ -14,7 +14,10 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-const wireLimit = 4 + 65536
+const (
+	wireLimit = 4 + 65536
+	doneReply = "done" // The kind of the reply to a call that succeeded.
+)
 
 func FuzzRead(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -88,7 +91,7 @@ func FuzzServeStream(f *testing.F) {
 		}
 
 		frame, err := rpc.Read(reply)
-		if err != nil || frame.Kind != "done" || reply.Len() != 0 {
+		if err != nil || frame.Kind != doneReply || reply.Len() != 0 {
 			t.Fatalf("reply %+v with %d more bytes: %v", frame, reply.Len(), err)
 		}
 	})
