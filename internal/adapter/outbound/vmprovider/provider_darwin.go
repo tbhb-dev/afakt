@@ -7,11 +7,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -72,7 +72,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, err
 	}
 
-	dir := filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(workloadID)))[:24])
+	dir := p.Folder(workloadID)
 
 	handle := new(guest)
 	handle.dir = dir
@@ -118,53 +118,51 @@ func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 }
 
 // Running reads the boot records held by live supervisors after a worker restart.
-func (p Provider) Running() ([]workload.WorkloadSpec, error) {
+// It marks each folder whose supervisor is gone as lost.
+func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
 	return p.running(false)
 }
 
 // RunningUnmanaged discovers only supervisors launched without worker ownership.
 func (p Provider) RunningUnmanaged() ([]workload.WorkloadSpec, error) {
-	return p.running(true)
+	specs, _, err := p.running(true)
+
+	return specs, err
 }
 
-func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, error) {
-	paths, err := filepath.Glob(filepath.Join(p.State, "*", "owner"))
-	if err != nil {
-		return nil, errors.Join(err)
+// running fails only when it can't read the state folder, not a workload's.
+func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Stranded, error) {
+	entries, err := os.ReadDir(p.State)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, nil, errors.Join(err)
 	}
 
 	var specs []workload.WorkloadSpec
 
-	for _, path := range paths {
-		live, err := liveSupervisor(filepath.Dir(path))
-		if err != nil {
-			return nil, err
-		}
+	var stranded []Stranded
 
-		if !live {
+	for _, entry := range entries {
+		if !entry.IsDir() {
 			continue
 		}
 
-		var record boot
+		record, left := inspect(filepath.Join(p.State, entry.Name()))
+		if left != nil {
+			if unmanagedOnly { // Local IDs are never reused, so nothing is marked.
+				slog.Warn("local workload folder kept", "folder", left.Dir, "reason", left.Reason)
+			} else {
+				left.mark()
+			}
 
-		data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "spec"))
-		if err == nil {
-			//nolint:musttag // Private launch schema shared with the supervisor.
-			err = json.Unmarshal(data, &record)
+			stranded = append(stranded, *left)
 		}
 
-		if err != nil {
-			return nil, fmt.Errorf("live supervisor %s: %w", path, err)
+		if record != nil && (!unmanagedOnly || !record.Managed) {
+			specs = append(specs, record.Spec)
 		}
-
-		if unmanagedOnly && record.Managed {
-			continue
-		}
-
-		specs = append(specs, record.Spec)
 	}
 
-	return specs, nil
+	return specs, stranded, nil
 }
 
 func liveSupervisor(dir string) (bool, error) {
@@ -195,9 +193,11 @@ func liveSupervisor(dir string) (bool, error) {
 		return false, errors.Join(err)
 	}
 
-	// A managed disk may be the only copy after an unexpected exit.
-	_, err = os.Stat(filepath.Join(dir, "managed"))
-	if !errors.Is(err, os.ErrNotExist) {
+	// A managed disk may be the only copy. So may one with an unreadable record.
+	record, recordErr := readBoot(dir)
+
+	_, err = os.Lstat(filepath.Join(dir, "managed"))
+	if recordErr != nil || record.Managed || !errors.Is(err, os.ErrNotExist) {
 		return false, workload.ErrStopped
 	}
 	// Keep the exclusive lock until the abandoned disks are gone.
@@ -522,14 +522,14 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan boot) error {
 	dir := handle.dir
 
-	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	err := refuseLost(dir)
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
-	_, statErr := os.Stat(filepath.Join(dir, "managed"))
-	if !errors.Is(statErr, os.ErrNotExist) {
-		return workload.ErrStopped
+	err = os.RemoveAll(filepath.Join(dir, bootDir))
+	if err != nil {
+		return errors.Join(err)
 	}
 
 	err = handle.stageBoot(ctx, dir, plan)

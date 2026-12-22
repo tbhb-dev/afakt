@@ -13,6 +13,7 @@ go_library(
         "lease.go",
         "spec_decode.go",
         "spec_document.go",
+        "spec_resolve.go",
         "state.go",
         "workload.go",
     ],
