@@ -54,7 +54,7 @@ func listenerConfig(host, socket string) config.Config {
 	var addresses config.Addresses
 
 	return config.Config{
-		Storage:              config.Storage{Assets: ""},
+		PlatformSettings:     config.PlatformSettings{},
 		Addresses:            addresses,
 		PostgresPasswordFile: "", NATSCredsFile: "",
 

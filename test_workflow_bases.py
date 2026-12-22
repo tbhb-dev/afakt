@@ -51,6 +51,7 @@ SIGNING_LINES = {
     ),
 }
 SIGNING_SCRIPTS = {
+    "bundle.py",
     "prune.py",  # prune_bases.py imports it.
     "prune_bases.py",
     "push-built.sh",

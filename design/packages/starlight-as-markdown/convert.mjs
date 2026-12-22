@@ -101,6 +101,8 @@ export function convert(body, { title, description, isMdx, registry = {}, resolv
       if (/^(?!\/|\w+:).*\.d2$/.test(node.url)) {
         return { type: "code", lang: "d2", value: diagram(node.url).trimEnd() }
       }
+      // The page holds the drawing as markup, so its description stands in for it here.
+      if (node.url.endsWith(".diagram.svg")) return text("Diagram: " + node.alt)
       node.url = image(node.url, node.alt)
     }
     if (node.url) node.url = resolve(node.url)

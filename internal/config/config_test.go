@@ -266,50 +266,6 @@ func TestLoadFlagsAddresses(t *testing.T) {
 
 const macUserDir = "Library/Application Support/dev.afakt"
 
-func TestMacSystemConfig(t *testing.T) {
-	t.Parallel()
-
-	if config.MacSystemConfig != "/Library/Application Support/dev.afakt/config.toml" {
-		t.Fatal(config.MacSystemConfig)
-	}
-}
-
-func TestMacInvalidHome(t *testing.T) {
-	t.Parallel()
-
-	if runtime.GOOS != macOS {
-		t.Skip("macOS user file")
-	}
-
-	for _, home := range []string{"", "relative"} {
-		lookup := func(key string) (string, bool) {
-			if key == homeEnv {
-				return home, home != ""
-			}
-
-			return "", false
-		}
-
-		_, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
-		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), homeEnv) {
-			t.Errorf("HOME %q: %v", home, err)
-		}
-	}
-}
-
-func hostFiles(write func(string, string)) []string {
-	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
-	if runtime.GOOS != macOS {
-		return files
-	}
-
-	for _, file := range files {
-		write(file, "invalid")
-	}
-
-	return []string{macUserDir + "/config.toml"}
-}
-
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -341,7 +297,12 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	files := hostFiles(write)
+	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
+	if runtime.GOOS == macOS {
+		write(files[0], "invalid")
+		write(files[1], "invalid")
+		files = []string{macUserDir + "/config.toml"}
+	}
 
 	for index, name := range append(files,
 		".afakt/config.toml",

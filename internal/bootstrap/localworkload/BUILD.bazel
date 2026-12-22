@@ -55,11 +55,13 @@ go_test(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
             "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
             "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
         "//conditions:default": [],

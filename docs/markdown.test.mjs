@@ -5,9 +5,11 @@ import assert from "node:assert/strict"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { convert } from "@afakt/starlight-as-markdown"
 import { copyMarkdown, markdownURL } from "@afakt/starlight-as-markdown/client"
+import { inline } from "./src/inline-diagrams.mjs"
 import registry from "./src/markdown-components.mjs"
 
 const root = "docs/dist/"
+const inlined = []
 const read = file => readFileSync(root + file, "utf8")
 const page = path => read("development/" + path + "/index.md")
 for (const file of readdirSync(root, { recursive: true })) {
@@ -22,6 +24,18 @@ assert.match(page("architecture"), /https:\/\/[^/]+\/development\/architecture\/
 const asset = page("architecture/03-context-and-scope").match(/!\[System context\]\((https:\/\/[^)]+)\)/)
 assert.ok(asset && existsSync(root + new URL(asset[1]).pathname))
 assert.match(page("architecture/07-deployment-view"), /```d2\n# SPDX-[\s\S]+direction: right[\s\S]+\n```/)
+// An inline diagram is markup on the page, with its description, and only the description here.
+for (const file of readdirSync(root, { recursive: true }).filter(file => file.endsWith("/index.html"))) {
+  for (const [, label] of read(file).matchAll(/<span class="diagram" tabindex="0" role="img" aria-label="([^"]+)"><svg /g)) {
+    inlined.push(file)
+    assert.ok(read(file.replace(/html$/, "md")).includes("Diagram: " + label.slice(0, 40)), file)
+  }
+}
+assert.ok(inlined.includes("explanation/workloads/index.html"))
+assert.throws(() => inline("<svg></svg>", ""), /needs a description/)
+assert.throws(() => inline("<svg>\n\n</svg>", "A"), /blank lines/)
+assert.match(inline("<!-- x -->\n<svg></svg>", 'A "b" <c>'), /aria-label="A &quot;b&quot; &lt;c>"><svg><\/svg>/)
+
 const button = page("design/components/actions/button/code")
 assert.match(button, /```tsx[\s\S]*function ButtonPrimary/)
 assert.match(button, /\| `primary` +\| `boolean`/)

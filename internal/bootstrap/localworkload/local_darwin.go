@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -24,49 +23,10 @@ import (
 
 const workloadLabel = "afakt.workload"
 
+var errBooting = errors.New("still booting: wait for it to start, then run the command again")
+
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
-
-func folders(ctx context.Context) (vmprovider.Provider, error) {
-	var local vmprovider.Provider
-
-	assets, err := config.LocalAssets(os.LookupEnv)
-	if err != nil {
-		return local, errors.Join(err)
-	}
-
-	// The CLI is pure Go. getconf calls confstr(_CS_DARWIN_USER_TEMP_DIR)
-	// even when the invoking shell supplies a different TMPDIR.
-	temp, err := exec.CommandContext(ctx, "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
-	if err != nil {
-		return local, fmt.Errorf("get user temporary directory: %w", err)
-	}
-
-	local.Sockets = filepath.Join(strings.TrimSuffix(string(temp), "\n"), "afakt")
-	if !filepath.IsAbs(local.Sockets) {
-		return local, fmt.Errorf("no absolute user temporary directory: %w", os.ErrInvalid)
-	}
-
-	if assets != "" {
-		local.Assets, err = filepath.Abs(assets)
-		local.State = filepath.Join(local.Assets, "local")
-
-		return local, errors.Join(err)
-	}
-
-	home := os.Getenv("HOME")
-	if !filepath.IsAbs(home) {
-		return local, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
-	}
-
-	support := config.MacSupport(home)
-	local.Assets = filepath.Join(support, "workloads")
-	local.State = filepath.Join(support, "state")
-	local.Logs = filepath.Join(home, "Library", "Logs", "dev.afakt")
-	local.Cache = filepath.Join(home, "Library", "Caches", "dev.afakt")
-
-	return local, nil
-}
 
 // prepare makes the folder and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
@@ -76,35 +36,31 @@ func prepare(local vmprovider.Provider) error {
 	}
 
 	if local.Cache != "" {
-		err = prepareFolders(local)
-		if err != nil {
-			return err
+		for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
+			const private = 0o700
+
+			// A folder that was already there may be open to others.
+			//nolint:gosec // A folder needs the search bit.
+			err = errors.Join(os.MkdirAll(folder, private), os.Chmod(folder, private))
+			if err != nil {
+				return errors.Join(err)
+			}
 		}
 	}
 
 	return errors.Join(vmprovider.PrepareDisks(local.Assets))
 }
 
-func prepareFolders(local vmprovider.Provider) error {
-	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
-		const private = 0o700
-
-		// A folder that was already there may be open to others.
-		//nolint:gosec // A folder needs the search bit.
-		err := errors.Join(os.MkdirAll(folder, private), os.Chmod(folder, private))
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
-	return nil
-}
-
 func provider(ctx context.Context) (vmprovider.Provider, error) {
-	local, err := folders(ctx)
+	var local vmprovider.Provider
+
+	paths, err := config.LocalFolders(ctx, os.LookupEnv)
 	if err != nil {
-		return local, err
+		return local, errors.Join(err)
 	}
+
+	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
+	local.Cache, local.Sockets = paths.Cache, paths.Runtime
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -159,28 +115,63 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 
 //nolint:ireturn // The provider returns the Guest port.
 func find(ctx context.Context, workloadID string) (port.Guest, error) {
+	local, lost, err := lookup(ctx, workloadID)
+	if err != nil {
+		return nil, err
+	}
+
+	if lost {
+		return nil, fmt.Errorf("workload %q is lost: its supervisor is gone: run "+
+			"'afakt workload delete --local %s' to delete it and its data: %w",
+			workloadID, workloadID, workload.ErrStopped)
+	}
+
+	guest, err := local.Adopt(workloadID)
+	if err != nil {
+		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
+	}
+
+	return guest, nil
+}
+
+// live finds a workload that can take a command.
+//
+//nolint:ireturn // The provider returns the Guest port.
+func live(ctx context.Context, workloadID string) (port.Guest, error) {
+	guest, err := find(ctx, workloadID)
+	if err != nil {
+		return nil, err
+	}
+
 	local, err := provider(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	specs, err := local.RunningUnmanaged()
+	if local.Booting(workloadID) {
+		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	return guest, nil
+}
+
+// lookup says whether the workload with this ID is lost.
+func lookup(ctx context.Context, workloadID string) (vmprovider.Provider, bool, error) {
+	local, err := provider(ctx)
 	if err != nil {
-		return nil, errors.Join(err)
+		return local, false, err
 	}
 
-	for _, spec := range specs {
-		if matches(spec, workloadID) {
-			guest, err := local.Launch(ctx, spec)
-			if err != nil {
-				return nil, fmt.Errorf("workload %q: %w", workloadID, err)
-			}
-
-			return guest, nil
-		}
+	lost, err := local.Lost(workloadID)
+	if errors.Is(err, os.ErrNotExist) {
+		return local, false, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
 	}
 
-	return nil, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+	if err != nil {
+		return local, false, fmt.Errorf("workload %q: %w", workloadID, err)
+	}
+
+	return local, lost, nil
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
@@ -198,21 +189,38 @@ func (Workloads) Exec(
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	connect := func(ctx context.Context) (port.Guest, error) { return find(ctx, workloadID) }
+	connect := func(ctx context.Context) (port.Guest, error) { return live(ctx, workloadID) }
 
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }
 
-// Delete stops a live local workload and releases its state.
+// Delete stops a running local workload, or discards a lost one. Either way,
+// its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
+	local, lost, err := lookup(ctx, workloadID)
+	if err != nil {
+		return err
+	}
+
+	if lost {
+		err = local.DiscardLost(workloadID)
+		if err != nil {
+			return fmt.Errorf("delete lost workload %q: %w", workloadID, err)
+		}
+
+		return nil
+	}
+
 	guest, err := find(ctx, workloadID)
 	if err != nil {
 		return err
 	}
 
-	return errors.Join(guest.Kill(ctx))
-}
+	err = guest.Kill(ctx)
+	if err != nil {
+		return fmt.Errorf("delete workload %q: its supervisor holds its lock and didn't stop, "+
+			"so its folder is kept: wait a moment and run the command again: %w", workloadID, err)
+	}
 
-func matches(spec workload.WorkloadSpec, workloadID string) bool {
-	return spec.Owner.Generation == 0 && spec.Labels[workloadLabel] == workloadID
+	return nil
 }

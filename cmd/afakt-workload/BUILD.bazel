@@ -6,12 +6,17 @@ load("@rules_go//go:def.bzl", "go_binary", "go_library")
 
 repo_files()
 
+exports_files(
+    ["sign.sh"],
+    visibility = ["//test/e2e/bundle:__pkg__"],
+)
+
 go_library(
     name = "afakt-workload_lib",
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-workload",
     visibility = ["//:__pkg__"],
-    deps = ["//internal/adapter/outbound/vmprovider"],
+    deps = ["//internal/bootstrap/workload"],
 )
 
 go_binary(

@@ -5,13 +5,11 @@ package vmprovider //nolint:testpackage // Exercise private supervisor state.
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -82,71 +80,6 @@ func TestSupervisorLogRefusesSymlink(t *testing.T) {
 	}
 }
 
-func TestRunningUnmanaged(t *testing.T) {
-	t.Parallel()
-
-	var provider Provider
-
-	provider.State = t.TempDir()
-	liveRecord(t, provider.State, "local", false)
-	liveRecord(t, provider.State, "worker", true)
-
-	all, _, err := provider.Running()
-	if err != nil || len(all) != 2 {
-		t.Fatalf("running workloads: %v, %v", all, err)
-	}
-
-	local, err := provider.RunningUnmanaged()
-	if err != nil || len(local) != 1 || local[0].Labels["afakt.workload"] != "local" {
-		t.Fatalf("unmanaged workloads: %v, %v", local, err)
-	}
-}
-
-func liveRecord(t *testing.T, state, workloadID string, managed bool) {
-	t.Helper()
-
-	dir := filepath.Join(state, workloadID)
-
-	err := os.Mkdir(dir, privateDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	//nolint:gosec // The owner lock is inside the test temporary directory.
-	lock, err := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = lock.Close() })
-
-	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var record boot
-
-	record.Managed = managed
-	record.Spec.Labels = map[string]string{"afakt.workload": workloadID}
-
-	if managed {
-		record.Spec.Owner.WorkloadID = workloadID
-		record.Spec.Owner.Generation = 1
-	}
-
-	//nolint:musttag // Use the same private launch schema as the supervisor.
-	data, err := json.Marshal(record)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestRestoreControlSocket(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Keep the test path short under Bazel.
 
@@ -154,9 +87,8 @@ func TestRestoreControlSocket(t *testing.T) {
 
 	plan.Socket = filepath.Join(t.TempDir(), "id", "control")
 	plan.Key = make([]byte, control.KeySize)
-	got := make(chan byte, 1)
 
-	stop, err := plan.listen(func(_ net.Conn, op byte) { got <- op })
+	stop, err := plan.listen(func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,30 +103,13 @@ func TestRestoreControlSocket(t *testing.T) {
 
 	handle.socket, handle.key = plan.Socket, plan.Key
 
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
 	defer cancel()
 
-	for {
-		conn, err := handle.connect(ctx, 'R')
-		if err == nil {
-			defer func() { _ = conn.Close() }()
-
-			break
-		}
-
-		if ctx.Err() != nil {
-			t.Fatal(err)
-		}
-
-		time.Sleep(retryDelay)
+	conn, err := handle.askStop(ctx, 'K')
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	select {
-	case op := <-got:
-		if op != 'R' {
-			t.Fatal(op)
-		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
-	}
+	_ = conn.Close()
 }

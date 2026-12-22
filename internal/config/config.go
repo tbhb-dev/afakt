@@ -11,8 +11,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -22,11 +20,11 @@ import (
 // Config holds the server settings, port and its origin. Zero requests a free port.
 type Config struct {
 	Addresses
+	PlatformSettings
 
-	Port    uint16
-	Source  string
-	Server  Server
-	Storage Storage
+	Port   uint16
+	Source string
+	Server Server
 
 	PostgresPasswordFile, NATSCredsFile string
 }
@@ -41,9 +39,10 @@ func defaults(defaultPort uint16) Config {
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
 
-		Storage: Storage{Assets: ""},
-		Port:    defaultPort,
-		Source:  "default",
+		PlatformSettings: PlatformSettings{},
+
+		Port:   defaultPort,
+		Source: "default",
 		Server: Server{
 			Socket:               "",
 			Gateway:              "",
@@ -198,7 +197,7 @@ func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 	}
 
 	if !skip {
-		err := c.host(lookup)
+		err := c.readHost(c.Folders(lookup))
 		if err != nil {
 			return err
 		}
@@ -229,15 +228,15 @@ func (c *Config) decode(data []byte, path, source string, committed bool) error 
 	var file struct {
 		*Addresses
 
-		Storage *Storage `toml:"storage"`
-		Server  *Server  `toml:"server"`
-		Port    *uint16  `toml:"port"`
+		*PlatformSettings
+		Server *Server `toml:"server"`
+		Port   *uint16 `toml:"port"`
 	}
 
 	if !committed {
 		file.Addresses = &c.Addresses
 		file.Server = &c.Server
-		file.Storage = &c.Storage
+		file.PlatformSettings = &c.PlatformSettings
 	}
 
 	err := toml.NewDecoder(bytes.NewReader(data)).
@@ -247,13 +246,8 @@ func (c *Config) decode(data []byte, path, source string, committed bool) error 
 		return fmt.Errorf("config file (%s): expected port = 0..65535: %w", source, err)
 	}
 
-	if committed && (file.Server != nil || file.Addresses != nil) {
+	if committed && (file.Server != nil || file.Addresses != nil || file.PlatformSettings != nil) {
 		return fmt.Errorf("config file (%s): %w", source, errCommittedServer)
-	}
-
-	if committed && file.Storage != nil {
-		return fmt.Errorf("config file (%s): committed config cannot set storage: %w",
-			source, os.ErrInvalid)
 	}
 
 	if file.Port != nil {
@@ -270,54 +264,6 @@ func configReadError(source string, err error) error {
 	}
 
 	return fmt.Errorf("could not read config file (%s): %w", source, err)
-}
-
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	if runtime.GOOS == "darwin" {
-		home, _ := lookup("HOME")
-
-		if !filepath.IsAbs(home) {
-			return fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
-		}
-
-		err := c.read(MacSystemConfig, "host", false)
-		if err != nil {
-			return err
-		}
-
-		return c.read(filepath.Join(MacSupport(home), "config.toml"), "host", false)
-	}
-
-	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	system := "/etc/xdg"
-
-	for dir := range strings.SplitSeq(dirs, ":") {
-		if filepath.IsAbs(dir) {
-			system = dir
-
-			break
-		}
-	}
-
-	err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-	if err != nil {
-		return err
-	}
-
-	user, _ := lookup("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(user) {
-		home, _ := lookup("HOME")
-		user = filepath.Join(home, ".config")
-	}
-
-	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 // Addresses selects external services. Empty addresses preserve local startup.

@@ -33,9 +33,12 @@ const (
 	defaultMemory = 6 << 30
 	bootLimit     = time.Minute
 	abortLimit    = time.Second // Time for a stopped boot to unwind.
-	saveLimit     = 1500 * time.Millisecond
 	powerLimit    = time.Second
-	statePoll     = 10 * time.Millisecond
+	// A guest that answers no health check for this long is stuck.
+	silenceLimit = 3 * time.Second
+	// At most 7 checks wait at once, under the guest's 16 stream slots.
+	probePeriod = 500 * time.Millisecond
+	statePoll   = 10 * time.Millisecond
 )
 
 func (plan boot) machine() (*vz.VirtualMachine, error) {
@@ -281,6 +284,8 @@ func (h *halt) request(kill bool, conn net.Conn) {
 		result = savedResult
 	}
 
+	// A save can outlast the deadline that the command arrived under.
+	_ = conn.SetWriteDeadline(time.Now().Add(answerLimit))
 	_, _ = conn.Write([]byte{result})
 }
 
@@ -327,17 +332,7 @@ func supervise(machine *vz.VirtualMachine, session rpc.Session, stopping *halt) 
 // pause asks the guest to sync and power off. It reports whether the guest
 // confirmed the sync. A forced stop ends the wait.
 func pause(machine *vz.VirtualMachine, session rpc.Session, forced context.Context) bool {
-	acked := make(chan error, 1)
-	go func() { acked <- session.Shutdown(func() {}) }()
-
-	select {
-	case err := <-acked:
-		if err != nil {
-			return false
-		}
-	case <-forced.Done():
-		return false
-	case <-time.After(saveLimit):
+	if !save(session, forced) {
 		return false
 	}
 
@@ -354,6 +349,97 @@ func pause(machine *vz.VirtualMachine, session rpc.Session, forced context.Conte
 	}
 
 	return true
+}
+
+// save asks the guest to sync. A guest that keeps answering health checks has
+// [rpc.SaveLimit] to confirm it. It reports whether the guest did.
+func save(session rpc.Session, forced context.Context) bool {
+	acked := make(chan error, 1)
+	go func() { acked <- session.Shutdown(rpc.SaveLimit) }()
+
+	ctx, cancel := context.WithCancel(forced)
+	defer cancel()
+
+	// The log says which limit ended a save.
+	select {
+	case err := <-acked:
+		return confirmed(err)
+	case <-forced.Done():
+	case <-time.After(rpc.SaveLimit):
+		fmt.Fprintln(os.Stderr, "save: no confirmation within", rpc.SaveLimit)
+	case <-silence(ctx, session):
+		select { // The confirmation may have arrived as the guest powered off.
+		case err := <-acked:
+			return confirmed(err)
+		default:
+			fmt.Fprintln(os.Stderr, "save: the guest answered no health check for", silenceLimit)
+		}
+	}
+
+	return false
+}
+
+func confirmed(err error) bool {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "save:", err)
+	}
+
+	return err == nil
+}
+
+// silence closes the channel it returns once the guest has answered no health
+// check for [silenceLimit]. Checks overlap, so one slow answer doesn't count.
+func silence(ctx context.Context, session rpc.Session) <-chan struct{} {
+	silent, answered := make(chan struct{}), make(chan struct{}, 1)
+
+	go func() {
+		limit := time.NewTimer(silenceLimit) // Each answer restarts it.
+		probes := time.NewTicker(probePeriod)
+
+		defer probes.Stop()
+
+		go probe(session, answered)
+
+		for {
+			select {
+			case <-answered:
+				limit.Reset(silenceLimit)
+			case <-probes.C:
+				go probe(session, answered)
+			case <-limit.C:
+				close(silent)
+
+				return
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	return silent
+}
+
+// probe reports an answer to one health check. A refused check is an answer.
+func probe(session rpc.Session, answered chan<- struct{}) {
+	var empty rpc.Request
+
+	conn, err := session.Call("Health", empty, time.Second)
+	if err != nil {
+		return
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	// An answer may take longer than the call's own 1 second deadline.
+	_ = conn.SetReadDeadline(time.Now().Add(silenceLimit))
+
+	_, err = rpc.Read(conn)
+	if err == nil || errors.Is(err, io.EOF) {
+		select {
+		case answered <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {

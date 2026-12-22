@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -123,20 +122,9 @@ func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 }
 
 // Running reads the boot records held by live supervisors after a worker restart.
-// It marks each folder whose supervisor is gone as lost.
+// It marks each folder whose supervisor is gone as lost. It fails only when it
+// can't read the state folder, not a workload's.
 func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
-	return p.running(false)
-}
-
-// RunningUnmanaged discovers only supervisors launched without worker ownership.
-func (p Provider) RunningUnmanaged() ([]workload.WorkloadSpec, error) {
-	specs, _, err := p.running(true)
-
-	return specs, err
-}
-
-// running fails only when it can't read the state folder, not a workload's.
-func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Stranded, error) {
 	entries, err := os.ReadDir(p.State)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, nil, errors.Join(err)
@@ -151,25 +139,27 @@ func (p Provider) running(unmanagedOnly bool) ([]workload.WorkloadSpec, []Strand
 			continue
 		}
 
-		dir := filepath.Join(p.State, entry.Name())
-
-		record, left := inspect(dir, p.supervisorLog(dir))
+		record, left := inspect(filepath.Join(p.State, entry.Name()))
 		if left != nil {
-			if unmanagedOnly { // Local IDs are never reused, so nothing is marked.
-				slog.Warn("local workload folder kept", "folder", left.Dir, "reason", left.Reason)
-			} else {
-				left.mark()
-			}
+			left.mark()
 
 			stranded = append(stranded, *left)
 		}
 
-		if record != nil && (!unmanagedOnly || !record.Managed) {
+		if record != nil {
 			specs = append(specs, record.Spec)
 		}
 	}
 
 	return specs, stranded, nil
+}
+
+func (p Provider) controlSocket(dir string) string {
+	if p.Sockets != "" {
+		return filepath.Join(p.Sockets, filepath.Base(dir), "control")
+	}
+
+	return ""
 }
 
 func (p Provider) supervisorLog(dir string) string {
@@ -180,7 +170,7 @@ func (p Provider) supervisorLog(dir string) string {
 	return filepath.Join(p.Logs, filepath.Base(dir)+".log")
 }
 
-func liveSupervisor(dir, logPath string) (bool, error) {
+func liveSupervisor(dir string) (bool, error) {
 	//nolint:gosec // The owner lock lives beside its launch record.
 	lock, err := os.Open(filepath.Join(dir, "owner"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -216,10 +206,6 @@ func liveSupervisor(dir, logPath string) (bool, error) {
 		return false, workload.ErrStopped
 	}
 	// Keep the exclusive lock until the abandoned disks are gone.
-	if logPath != "" {
-		_ = os.Remove(logPath)
-	}
-
 	return false, errors.Join(os.RemoveAll(dir))
 }
 
@@ -400,7 +386,7 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 		defer func() { _ = conn.Close() }()
 
 		if operation == 'S' {
-			_ = conn.SetDeadline(time.Now().Add(stopLimit))
+			_ = conn.SetDeadline(time.Now().Add(resultLimit))
 			_, _ = io.ReadFull(conn, result[:])
 		}
 	}
@@ -458,18 +444,10 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
+	handle.socket = p.controlSocket(dir)
 	plan := boot{
-		Managed: spec.Owner.Generation != 0,
-		Assets:  p.Assets,
-		Cache:   p.Cache,
-		Socket:  "",
-		Spec:    spec,
-		Key:     nil,
-	}
-
-	if p.Sockets != "" {
-		handle.socket = filepath.Join(p.Sockets, filepath.Base(dir), "control")
-		plan.Socket = handle.socket
+		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache,
+		Socket: handle.socket, Spec: spec, Key: nil,
 	}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
@@ -509,18 +487,13 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
 	if handle.owner.Generation == 0 {
-		if handle.socket != "" {
-			_ = os.Remove(handle.socket)
-			_ = os.Remove(filepath.Dir(handle.socket))
-		}
+		_ = removeLocal(dir, handle.logPath, handle.socket)
 
-		_ = os.Remove(handle.logPath)
-	} else {
-		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
-		dir = filepath.Join(dir, bootDir)
+		return
 	}
 
-	_ = os.RemoveAll(dir)
+	_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
+	_ = os.RemoveAll(filepath.Join(dir, bootDir))
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
@@ -555,11 +528,6 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	if err != nil || json.Unmarshal(existing, &record) != nil ||
 		len(record.Key) != control.KeySize {
 		return os.ErrExist
-	}
-
-	if record.Socket == "" { // A supervisor started before sockets moved.
-		plan.Socket = ""
-		handle.socket = ""
 	}
 
 	plan.Key = record.Key
