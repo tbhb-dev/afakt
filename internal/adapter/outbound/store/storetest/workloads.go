@@ -192,14 +192,29 @@ func checkClaims(t *testing.T, store, writer WorkloadStore, resource workload.Re
 	checkResource(t, store, resource)
 
 	owner = resource.Workload.Owner()
-	must(t, store.UpdateWorkloadState(ctx, owner, workload.Idle, workload.Busy, owner.Generation))
+	start := make(chan struct{})
+	results := make(chan error, 2)
+
+	for _, competitor := range []WorkloadStore{store, writer} {
+		go func() {
+			<-start
+			results <- competitor.UpdateWorkloadState(ctx, owner, workload.Idle, workload.Busy, owner.Generation)
+		}()
+	}
+
+	close(start)
+
+	first, second := <-results, <-results
+	if first == nil {
+		first, second = second, first
+	}
+
+	if second != nil || !errors.Is(first, workload.ErrStaleGeneration) {
+		t.Fatalf("competing claims: %v, %v", first, second)
+	}
+
 	resource.Workload.State = workload.Busy
 	resource.Revision++
-
-	err = writer.UpdateWorkloadState(ctx, owner, workload.Idle, workload.Busy, owner.Generation)
-	if !errors.Is(err, workload.ErrStaleGeneration) {
-		t.Fatalf("second claim: %v", err)
-	}
 
 	checkResource(t, store, resource)
 }
