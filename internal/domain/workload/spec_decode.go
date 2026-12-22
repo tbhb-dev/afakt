@@ -22,11 +22,13 @@ const (
 	maxSpecItems = 4096 // entries in all lists together
 	maxSpecDepth = 8    // nested objects and lists
 	maxSpecName  = 32   // bytes in a member name
+
+	maxSpecProblems = 64 // problems reported before the rest are omitted
 )
 
 // DecodeSpecDocument decodes a single caller specification. It checks only the
 // JSON shape and size. The result isn't checked for meaning, such as its type,
-// names, references or paths, so callers must not treat it as valid.
+// names, references or paths; use [ResolveSpecDocument] for that.
 func DecodeSpecDocument(data []byte) (SpecDocument, error) {
 	var spec *SpecDocument
 
@@ -96,7 +98,11 @@ func checkListLimits(data []byte) error {
 type specProblems []error
 
 func (p *specProblems) require(valid bool, field, message string) {
-	if !valid {
+	switch {
+	case valid || len(*p) > maxSpecProblems:
+	case len(*p) == maxSpecProblems:
+		*p = append(*p, Error("more problems omitted"))
+	default:
 		*p = append(*p, Error(field+": "+message))
 	}
 }
