@@ -114,6 +114,7 @@ _DARWIN = {
         "internal/guest/rpc/ports.go Watch",
         "internal/guest/rpc/ports.go listeners.changes",
         "internal/guest/rpc/ports.go listeners.scan",
+        "internal/guest/rpc/session.go Answer",
         "internal/guest/rpc/session.go Bridge",
     ],
 }

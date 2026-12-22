@@ -40,7 +40,7 @@ func must[T any](v T, e error) T { //nolint:ireturn // Preserve constructor type
 
 func main() {
 	started := must(strconv.ParseInt(os.Args[1], 10, 64))
-	serve(os.Stdin, time.UnixMilli(started), func() { os.Exit(1) })
+	serve(os.Stdin, time.UnixMilli(started))
 }
 
 var digest = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
@@ -201,7 +201,7 @@ func (host worker) run(id, script, input string, wants ...string) {
 	}
 }
 
-func serve(conn io.ReadWriteCloser, started time.Time, stop func()) {
+func serve(conn io.ReadWriteCloser, started time.Time) {
 	host := worker{session: must(rpc.New(conn, false))}
 
 	go func() { _ = host.session.Serve(host.incoming) }()
@@ -220,13 +220,13 @@ func serve(conn io.ReadWriteCloser, started time.Time, stop func()) {
 
 	if os.Getenv("VERIFY_ROOT") == "1" {
 		host.verifyRoot()
-		check(host.session.Shutdown(stop))
+		check(host.session.Shutdown(rpc.SaveLimit))
 
 		return
 	}
 
 	host.verifyUser()
-	check(host.session.Shutdown(stop))
+	check(host.session.Shutdown(rpc.SaveLimit))
 }
 
 func (host worker) verifyRoot() {
