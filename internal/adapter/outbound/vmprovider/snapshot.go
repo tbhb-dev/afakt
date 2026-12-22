@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	privateFile = 0o600
 	// snapshotQuiet without an event ends the snapshot.
 	snapshotQuiet = 200 * time.Millisecond
 	// snapshotLimit bounds the whole read, however often the guest sends.
