@@ -15,7 +15,6 @@ config_setting(
 go_library(
     name = "vmprovider",
     srcs = [
-        "control_darwin.go",
         "discover_darwin.go",
         "disks_darwin.go",
         "doc.go",
@@ -52,6 +51,7 @@ go_library(
     ] + select({
         "@rules_go//go/platform:android": ["//vendor/golang.org/x/sys/unix"],
         "@rules_go//go/platform:darwin": [
+            "//internal/adapter/control",
             "//internal/domain/port",
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
@@ -67,7 +67,7 @@ go_library(
 go_test(
     name = "vmprovider_test",
     srcs = [
-        "control_darwin_test.go",
+        "adopt_darwin_test.go",
         "disks_darwin_test.go",
         "images_darwin_test.go",
         "images_test.go",
@@ -82,11 +82,13 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
+            "//internal/adapter/control",
             "//internal/domain/workload",
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/adapter/control",
             "//internal/domain/workload",
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",

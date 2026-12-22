@@ -18,6 +18,7 @@ go_test(
         "testdata/help.txt",
         "testdata/services.txt",
         "testdata/version.txt",
+        "testdata/config.txt",
     ],
     env = {"AFAKT_TEST_BINARY": "$(rootpath //cmd/afakt)"},
     rundir = ".",

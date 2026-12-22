@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package vmprovider
+// Package control serves a workload supervisor's private socket, and refuses a
+// request that doesn't start with the workload's key.
+package control
 
 import (
 	"context"
@@ -14,13 +16,18 @@ import (
 )
 
 const (
-	keySize = 32
+	// KeySize is the number of bytes in a workload's key.
+	KeySize = 32
+
+	retryDelay = 20 * time.Millisecond
 	// pendingLimit bounds the connections that haven't sent their key yet.
 	// Each holds a slot for at most a second.
 	pendingLimit = 64
 )
 
-func acceptControl(ctx context.Context, listener net.Listener, key []byte, log io.Writer,
+// Accept takes connections from listener until ctx ends, and logs failures to
+// log. handle gets each connection that presents key, and the opcode after it.
+func Accept(ctx context.Context, listener net.Listener, key []byte, log io.Writer,
 	handle func(net.Conn, byte),
 ) {
 	pending := make(chan struct{}, pendingLimit)
@@ -56,7 +63,7 @@ func acceptControl(ctx context.Context, listener net.Listener, key []byte, log i
 		go func() {
 			defer release()
 
-			authenticate(conn, key, func(conn net.Conn, opcode byte) {
+			Authenticate(conn, key, func(conn net.Conn, opcode byte) {
 				release()
 				handle(conn, opcode)
 			})
@@ -64,7 +71,9 @@ func acceptControl(ctx context.Context, listener net.Listener, key []byte, log i
 	}
 }
 
-func authenticate(conn net.Conn, key []byte, handle func(net.Conn, byte)) {
+// Authenticate checks the key and opcode at the start of conn, calls handle only
+// if the key matches, and then closes conn.
+func Authenticate(conn net.Conn, key []byte, handle func(net.Conn, byte)) {
 	defer func() { _ = conn.Close() }()
 
 	err := conn.SetReadDeadline(time.Now().Add(time.Second))
@@ -72,14 +81,14 @@ func authenticate(conn net.Conn, key []byte, handle func(net.Conn, byte)) {
 		return
 	}
 
-	var request [keySize + 1]byte
+	var request [KeySize + 1]byte
 
 	_, err = io.ReadFull(conn, request[:])
-	if err != nil || subtle.ConstantTimeCompare(request[:keySize], key) != 1 {
+	if err != nil || subtle.ConstantTimeCompare(request[:KeySize], key) != 1 {
 		return
 	}
 
 	if conn.SetReadDeadline(time.Time{}) == nil {
-		handle(conn, request[keySize])
+		handle(conn, request[KeySize])
 	}
 }
