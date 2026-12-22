@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS workloads (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')),
     revision INTEGER NOT NULL DEFAULT 1,
-    -- The projects table is not available yet.
+    -- No foreign key to projects yet.
     project_id TEXT NOT NULL,
     type TEXT NOT NULL CONSTRAINT workloads_type_check CHECK (type IN ('empty', 'job', 'agent', 'app', 'worker')),
     state TEXT NOT NULL DEFAULT 'provisioning'
