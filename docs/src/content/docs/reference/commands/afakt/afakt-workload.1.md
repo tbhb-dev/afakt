@@ -88,14 +88,14 @@ afakt workload delete --local "$id"
 
 By default, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks and cache there and puts state and logs under its `local/` subfolder.
 
-`~/Library/Application Support/dev.afakt/workloads/`
+`~/Library/Application Support/dev.afakt/`
 : Disk templates for local workloads.
 
 `~/Library/Application Support/dev.afakt/state/`
 : Each workload's disks and boot records, including the control key.
 
 `afakt/ID/control`
-: The control socket under the directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name under the state directory. Changing `TMPDIR` or the workload folder leaves this location unchanged. The supervisor restores a missing socket.
+: The control socket under the directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name under the state directory. Changing `TMPDIR` or the workload folder leaves this location unchanged. The supervisor restores a missing socket. Both folders under the temporary directory must belong to you and have mode `0700`.
 
 `~/Library/Logs/dev.afakt/`
 : Supervisor logs.
@@ -110,8 +110,8 @@ By default, afakt uses the folders below and ignores `XDG_*` variables. If you s
 
 1. Save files you need from workloads in the new location and delete those workloads. Deletion destroys their writable disks.
 2. Set `AFAKT_VM_ASSETS` to the old folder, usually `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads`. Save your files and delete those workloads too.
-3. Back up both folders. If a recent `create` already made `~/Library/Application Support/dev.afakt/workloads`, rename it to an unused backup name. Never combine the folders.
-4. Move the old `local/` subfolder into the backup. Keep any remaining disks there for recovery. Move the rest of the old folder to `~/Library/Application Support/dev.afakt/workloads` and unset `AFAKT_VM_ASSETS`.
+3. Back up both folders. Leave the new configuration file and `state/` folder in place.
+4. Keep the old `local/` folder for recovery. Copy any missing disk templates (`scratch`, `workspace.ext4` and its `.new` marker if present) to `~/Library/Application Support/dev.afakt/`. Never add a marker to an existing disk. Unset `AFAKT_VM_ASSETS`.
 
 ## See also
 

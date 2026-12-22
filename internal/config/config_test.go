@@ -427,3 +427,41 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		}
 	}
 }
+
+func TestMacFolders(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS != macOS {
+		t.Skip("macOS folders")
+	}
+
+	env := map[string]string{homeEnv: "/Users/test"}
+	lookup := func(key string) (string, bool) {
+		value, ok := env[key]
+
+		return value, ok
+	}
+
+	var cfg config.Config
+
+	paths, err := cfg.Folders(lookup)
+	if err != nil || paths.SystemConfig != "/Library/Application Support/dev.afakt/config.toml" {
+		t.Fatal(paths, err)
+	}
+
+	for _, assets := range []string{"", "/assets"} {
+		env["AFAKT_VM_ASSETS"] = assets
+		delete(env, homeEnv)
+
+		for _, home := range []string{"", "relative"} {
+			if home != "" {
+				env[homeEnv] = home
+			}
+
+			_, err = cfg.Folders(lookup)
+			if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), homeEnv) {
+				t.Errorf("HOME %q, assets %q: %v", home, assets, err)
+			}
+		}
+	}
+}

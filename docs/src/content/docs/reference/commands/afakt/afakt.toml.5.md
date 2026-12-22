@@ -87,7 +87,7 @@ An unknown key is an error, and so is a value of the wrong type.
 ## The storage table
 
 `assets`
-: The folder for local workloads on macOS. You can set it in a private file. `AFAKT_VM_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files).
+: The data folder for local workloads on macOS. It defaults to `~/Library/Application Support/dev.afakt/`. Local workloads require an absolute `HOME` even when you set this folder. You can set it in a private file. `AFAKT_VM_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files).
 
 ## The server table
 

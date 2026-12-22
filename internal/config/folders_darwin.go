@@ -65,9 +65,11 @@ func (c *Config) folders(ctx context.Context, lookup func(string) (string, bool)
 	library := filepath.Join(home, "Library")
 	support := filepath.Join(library, "Application Support", "dev.afakt")
 
-	if filepath.IsAbs(home) {
-		paths.UserConfig = filepath.Join(support, "config.toml")
+	if !filepath.IsAbs(home) {
+		return paths, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
 	}
+
+	paths.UserConfig = filepath.Join(support, "config.toml")
 
 	assets, _ := lookup("AFAKT_VM_ASSETS")
 	if assets == "" && c.Storage != nil {
@@ -81,11 +83,7 @@ func (c *Config) folders(ctx context.Context, lookup func(string) (string, bool)
 		return paths, errors.Join(err)
 	}
 
-	if paths.UserConfig == "" {
-		return paths, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
-	}
-
-	paths.Assets = filepath.Join(support, "workloads")
+	paths.Assets = support
 	paths.State = filepath.Join(support, "state")
 	paths.Logs = filepath.Join(library, "Logs", "dev.afakt")
 	paths.Cache = filepath.Join(library, "Caches", "dev.afakt")

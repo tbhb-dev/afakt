@@ -85,7 +85,7 @@ func TestRestoreControlSocket(t *testing.T) {
 
 	var plan boot
 
-	plan.Socket = filepath.Join(t.TempDir(), "id", "control")
+	plan.Socket = filepath.Join(t.TempDir(), "afakt", "id", "control")
 	plan.Key = make([]byte, control.KeySize)
 
 	stop, err := plan.listen(func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) })
@@ -114,4 +114,28 @@ func TestRestoreControlSocket(t *testing.T) {
 	}
 
 	_ = conn.Close()
+}
+
+func TestSocketDirectory(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "afakt")
+	err := socketDirectory(dir)
+	info, statErr := os.Stat(dir)
+	if err != nil || statErr != nil || info.Mode().Perm() != privateDir {
+		t.Fatal(info, err, statErr)
+	}
+
+	link := filepath.Join(t.TempDir(), "link")
+
+	err = os.Symlink(dir, link)
+	if err != nil || socketDirectory(link) == nil {
+		t.Fatal("expected refusal of a symbolic link", err)
+	}
+
+	//nolint:gosec // Check that a directory open to others fails.
+	err = os.Chmod(dir, 0o755)
+	if err != nil || !errors.Is(socketDirectory(dir), os.ErrPermission) {
+		t.Fatal("expected refusal of a shared directory", err)
+	}
 }
