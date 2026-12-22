@@ -34,6 +34,7 @@ type boot struct {
 	Managed bool
 	Assets  string
 	Spec    workload.WorkloadSpec
+	Key     []byte
 }
 
 //go:embed images.sh

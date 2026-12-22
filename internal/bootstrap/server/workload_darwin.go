@@ -95,6 +95,7 @@ type imageCommands struct{}
 func (imageCommands) Prepare(_ execution.LaunchSpec) workload.Command {
 	return workload.Command{
 		TTY:  false,
+		Size: nil,
 		Env:  nil,
 		Dir:  "",
 		Args: []string{"test", "-w", "/workspace"},
@@ -102,9 +103,21 @@ func (imageCommands) Prepare(_ execution.LaunchSpec) workload.Command {
 }
 
 func (imageCommands) Harness(s execution.LaunchSpec) workload.Command {
-	return workload.Command{TTY: false, Env: nil, Args: []string{s.Harness}, Dir: "/workspace"}
+	return workload.Command{
+		TTY:  false,
+		Size: nil,
+		Env:  nil,
+		Args: []string{s.Harness},
+		Dir:  "/workspace",
+	}
 }
 
 func (imageCommands) Collect(_ execution.LaunchSpec) workload.Command {
-	return workload.Command{TTY: false, Env: nil, Dir: "", Args: []string{"test", "-d", "/result"}}
+	return workload.Command{
+		TTY:  false,
+		Size: nil,
+		Env:  nil,
+		Dir:  "",
+		Args: []string{"test", "-d", "/result"},
+	}
 }

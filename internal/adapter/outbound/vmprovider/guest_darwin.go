@@ -146,7 +146,7 @@ func (g *guest) ExtractGit(ctx context.Context, ref string, dest io.Writer) erro
 	exit, err := g.Exec(
 		ctx,
 		workload.Command{
-			TTY: false, Env: nil, Dir: "",
+			TTY: false, Size: nil, Env: nil, Dir: "",
 			Args: []string{
 				"git",
 				"-C",
@@ -310,7 +310,7 @@ func (proc *process) Signal(sig workload.Signal) error {
 		req.ID, req.Signal = proc.execID, sig
 
 		err := proc.g.request(ctx, "Signal", req, io.Discard)
-		if err == nil || !strings.Contains(err.Error(), "process does not exist") {
+		if err == nil || !unregistered(err) {
 			return errors.Join(err)
 		}
 
@@ -322,6 +322,12 @@ func (proc *process) Signal(sig workload.Signal) error {
 		case <-time.After(retryDelay):
 		}
 	}
+}
+
+// unregistered reports whether ctr has yet to create the signaled process.
+func unregistered(err error) bool {
+	return strings.Contains(err.Error(), "process does not exist") ||
+		strings.Contains(err.Error(), "process not created")
 }
 
 //nolint:ireturn // Guest.Start returns the process port.

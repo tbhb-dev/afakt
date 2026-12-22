@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 )
 
 var errUnsupported = errors.New("local workloads require macOS")
@@ -26,3 +27,15 @@ func (Workloads) Exec(context.Context, string, []string, io.Writer, io.Writer) (
 
 // Delete reports that local workloads are unavailable.
 func (Workloads) Delete(context.Context, string) error { return errUnsupported }
+
+// Shell reports that local workloads are unavailable.
+func (Workloads) Shell(
+	context.Context,
+	string,
+	string,
+	*os.File,
+	io.Writer,
+	io.Writer,
+) (int, error) {
+	return 0, errUnsupported
+}

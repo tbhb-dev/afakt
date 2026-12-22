@@ -13,6 +13,7 @@ import links from "@afakt/starlight-links"
 import theme from "@afakt/starlight-theme"
 import { readdirSync, readFileSync } from "node:fs"
 import { parse } from "yaml"
+import pagefindGuard from "./src/pagefind-guard.mjs"
 import scopeDesignCss from "./src/scope-design-css.mjs"
 
 // Each language folder under Standards is a sidebar group. Starlight would label it
@@ -57,7 +58,7 @@ export default {
     // The design packages ship TypeScript sources, which Vite must transform.
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
-  integrations: [react(), starlight({
+  integrations: [react(), pagefindGuard(), starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
@@ -69,6 +70,15 @@ export default {
         items: [
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "development/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: standardsItems },
+          {
+            label: "Security",
+            collapsed: true,
+            items: [
+              { label: "Overview", slug: "development/security" },
+              { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: "development/security/threat-model", collapsed: true } }] },
+              { label: "Controls", collapsed: true, items: [{ autogenerate: { directory: "development/security/controls", collapsed: true } }] },
+            ],
+          },
           {
             label: "Design",
             collapsed: true,

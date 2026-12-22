@@ -6,6 +6,7 @@
 package vmprovider //nolint:testpackage // Exercise the private supervisor protocol.
 
 import (
+	"crypto/rand"
 	"errors"
 	"net"
 	"path/filepath"
@@ -23,8 +24,10 @@ func TestOwnerProtocol(t *testing.T) {
 	addr := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: "unix"}
 
 	listener, err := net.ListenUnix("unix", addr)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || listener == nil {
+		t.Errorf("listen: %v", err)
+
+		return
 	}
 
 	defer func() { _ = listener.Close() }()
@@ -36,6 +39,12 @@ func TestOwnerProtocol(t *testing.T) {
 	handle := new(guest)
 	handle.dir = dir
 	handle.done = make(chan struct{})
+	handle.key = make([]byte, keySize)
+
+	_, err = rand.Read(handle.key)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for _, test := range []struct {
 		owner workload.Owner
@@ -54,12 +63,14 @@ func TestOwnerProtocol(t *testing.T) {
 
 		conn, err := listener.AcceptUnix()
 		if err != nil || conn == nil {
-			t.Fatalf("accept owner connection: %v", err)
+			t.Errorf("accept owner connection: %v", err)
 
 			return
 		}
 
-		control(conn, rpc.Session{}, stop, fence)
+		authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
+			control(conn, opcode, rpc.Session{}, stop, fence)
+		})
 
 		err = <-result
 		if !errors.Is(err, test.want) {

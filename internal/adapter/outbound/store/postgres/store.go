@@ -21,7 +21,9 @@ type Store = records.Store
 
 // Open opens the database and applies its migrations.
 func Open(ctx context.Context, path string) (Store, error) {
-	store, err := records.Open(ctx, "pgx", path, createEvents, createAgent)
+	migrations := []string{createEvents, createAgent, createWorkspaces, createWorkloads}
+
+	store, err := records.Open(ctx, "pgx", path, migrations...)
 	if err != nil {
 		return Store{}, fmt.Errorf("open postgres: %w", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -27,6 +28,12 @@ type LocalWorkloads interface {
 		ctx context.Context,
 		workloadID string,
 		args []string,
+		stdout, stderr io.Writer,
+	) (int, error)
+	Shell(
+		ctx context.Context,
+		workloadID, terminalType string,
+		stdin *os.File,
 		stdout, stderr io.Writer,
 	) (int, error)
 	Delete(ctx context.Context, workloadID string) error

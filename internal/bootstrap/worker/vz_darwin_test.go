@@ -25,6 +25,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+var _ error = syscall.Errno(0)
+
 func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 	t.Helper()
 
@@ -50,7 +52,13 @@ func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 }
 
 func shell(spec string) workload.Command {
-	return workload.Command{TTY: false, Env: nil, Dir: "", Args: []string{"sh", "-c", spec}}
+	return workload.Command{
+		TTY:  false,
+		Size: nil,
+		Env:  nil,
+		Dir:  "",
+		Args: []string{"sh", "-c", spec},
+	}
 }
 
 func TestOpenEgressUnsupported(t *testing.T) {
@@ -86,7 +94,7 @@ func TestTrial(t *testing.T) {
 	now := time.Now()
 	step := func(name string) { t.Log(name, time.Since(now)); now = time.Now() }
 
-	guest, err := provider.Launch(ctx, spec)
+	guest, err := launchWithControlCheck(ctx, t, provider, spec)
 	if err != nil || guest == nil {
 		t.Errorf("launch failed: %v", err)
 
@@ -137,6 +145,61 @@ func TestTrial(t *testing.T) {
 	step("extract")
 	check(t, guest.Shutdown(ctx))
 	step("shutdown")
+}
+
+//nolint:ireturn // The fixture uses the Guest port returned by Provider.
+func launchWithControlCheck(ctx context.Context, t *testing.T, provider vmprovider.Provider,
+	spec workload.WorkloadSpec,
+) (port.Guest, error) {
+	t.Helper()
+
+	probeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	checked := make(chan error, 1)
+
+	go func() { checked <- checkControlDuringBoot(probeCtx, provider.State) }()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err == nil {
+		result := <-checked
+		if !errors.Is(result, io.EOF) {
+			t.Error("connection without key was not refused during boot", result)
+		}
+	}
+
+	return guest, errors.Join(err)
+}
+
+func checkControlDuringBoot(ctx context.Context, state string) error {
+	for ctx.Err() == nil {
+		paths, err := filepath.Glob(filepath.Join(state, "*", "control"))
+		if err != nil || len(paths) > 1 {
+			return os.ErrInvalid
+		}
+
+		if len(paths) == 1 {
+			conn, err := new(net.Dialer).DialContext(ctx, "unix", paths[0])
+			if err == nil {
+				defer func() { _ = conn.Close() }()
+
+				err = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+				if err != nil {
+					return errors.Join(err)
+				}
+
+				var reply [1]byte
+
+				_, err = conn.Read(reply[:])
+
+				return errors.Join(err)
+			}
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	return errors.Join(ctx.Err())
 }
 
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
@@ -426,6 +489,86 @@ func TestReleaseFence(t *testing.T) {
 
 	check(t, next.Shutdown(ctx))
 	checkEmptyState(t, provider)
+}
+
+// TestKeylessKill sends a kill to a running guest with no key and with a wrong
+// one. Both connections get nothing back, and the guest keeps running.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestKeylessKill(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	child := supervisor(t, provider)
+
+	sockets, err := filepath.Glob(filepath.Join(provider.State, "*", "control"))
+	check(t, err)
+
+	if sockets == nil || len(sockets) != 1 {
+		t.Errorf("expected one control socket, got %v", sockets)
+
+		return
+	}
+
+	// The wrong key is as long as a real one, so the supervisor compares it.
+	requests := []struct {
+		name string
+		data []byte
+	}{
+		{name: "no key", data: []byte("K")},
+		{name: "wrong key", data: append(bytes.Repeat([]byte{'x'}, 32), 'K')},
+	}
+	for _, request := range requests {
+		reply, err := sendControl(ctx, sockets[0], request.data)
+		// Closing with unread bytes can reset the connection instead of ending it.
+		if len(reply) != 0 || (err != nil && !errors.Is(err, syscall.ECONNRESET)) {
+			t.Fatalf("%s: got %q, %v", request.name, reply, err)
+		}
+
+		t.Logf("%s: closed with %d reply bytes, error %v", request.name, len(reply), err)
+	}
+
+	check(t, guest.Health(ctx))
+
+	if supervisor(t, provider).Pid != child.Pid {
+		t.Fatal("supervisor replaced")
+	}
+
+	t.Log("guest still healthy under supervisor", child.Pid)
+	check(t, guest.Shutdown(ctx))
+	checkEmptyState(t, provider)
+}
+
+func sendControl(ctx context.Context, socket string, request []byte) ([]byte, error) {
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", socket)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	err = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if err == nil {
+		_, err = conn.Write(request)
+	}
+
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	reply, err := io.ReadAll(conn)
+
+	return reply, errors.Join(err)
 }
 
 // TestRepeatedDial covers a workload that dials the host port over and over.

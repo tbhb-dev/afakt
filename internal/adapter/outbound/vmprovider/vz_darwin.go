@@ -87,8 +87,34 @@ func Serve() error {
 	if err != nil {
 		return errors.Join(err)
 	}
+	if len(plan.Key) != keySize {
+		return os.ErrInvalid
+	}
 
 	defer func() { _ = os.RemoveAll(bootDir) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	listener, err := new(net.ListenConfig).Listen(ctx, "unix", "control")
+	if err != nil {
+		cancel()
+		return errors.Join(err)
+	}
+	defer func() { cancel(); _ = listener.Close() }()
+
+	stop := make(chan bool, 1)
+	ready := make(chan struct{})
+	var session rpc.Session
+	var fence *authority
+	if plan.Managed {
+		fence = new(authority)
+		fence.owner.WorkloadID = plan.Spec.Labels["afakt.workload"]
+	}
+	go acceptControl(ctx, listener, plan.Key, os.Stderr, func(conn net.Conn, opcode byte) {
+		select {
+		case <-ready:
+			control(conn, opcode, session, stop, fence)
+		case <-ctx.Done():
+		}
+	})
 
 	err = plan.stageImages(context.Background(), imagesScript)
 	if err != nil {
@@ -121,7 +147,7 @@ func Serve() error {
 		return errors.Join(err)
 	}
 
-	session, err := rpc.New(conn, false)
+	session, err = rpc.New(conn, false)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -135,7 +161,8 @@ func Serve() error {
 		return errors.Join(err)
 	}
 
-	return supervise(machine, session, plan)
+	close(ready)
+	return supervise(machine, session, stop)
 }
 
 // acceptGuest closes the boot port before handing over its one connection,
@@ -150,20 +177,14 @@ func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
 	return conn, errors.Join(err)
 }
 
-func supervise(machine *vz.VirtualMachine, session rpc.Session, plan boot) error {
-	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", "control")
-	if err != nil {
-		return errors.Join(err)
+func supervise(machine *vz.VirtualMachine, session rpc.Session, stop <-chan bool) error {
+	kill := true
+	select {
+	case kill = <-stop:
+	case <-session.CloseChan():
 	}
-	defer func() { _ = listener.Close() }()
 
-	go func() { <-session.CloseChan(); _ = listener.Close() }()
-
-	stop := make(chan bool, 1)
-
-	go acceptControl(listener, session, stop, plan)
-
-	if !<-stop {
+	if !kill {
 		go func() { _ = session.Shutdown(func() {}) }()
 
 		until := time.Now().Add(time.Second)
@@ -237,39 +258,8 @@ func (plan boot) template(serial string) (string, error) {
 	return name, nil
 }
 
-func acceptControl(listener net.Listener, session rpc.Session, stop chan<- bool, plan boot) {
-	var fence *authority
-	if plan.Managed {
-		fence = new(authority)
-		fence.owner.WorkloadID = plan.Spec.Labels["afakt.workload"]
-	}
-
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			select {
-			case stop <- true:
-			default:
-			}
-
-			return
-		}
-
-		go control(conn, session, stop, fence)
-	}
-}
-
-func control(conn net.Conn, session rpc.Session, stop chan<- bool, fence *authority) {
-	defer func() { _ = conn.Close() }()
-
-	var opcode [1]byte
-
-	_, err := conn.Read(opcode[:])
-	if err != nil {
-		return
-	}
-
-	switch opcode[0] {
+func control(conn net.Conn, opcode byte, session rpc.Session, stop chan<- bool, fence *authority) {
+	switch opcode {
 	case 'F':
 		if fence != nil {
 			fence.command(conn, stop)
@@ -280,7 +270,7 @@ func control(conn net.Conn, session rpc.Session, stop chan<- bool, fence *author
 		}
 
 		select {
-		case stop <- opcode[0] == 'K':
+		case stop <- opcode == 'K':
 		default:
 		}
 	case 'R':

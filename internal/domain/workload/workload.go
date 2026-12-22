@@ -14,10 +14,18 @@ type Workload struct {
 	Generation      uint64
 }
 
-// NewWorkload constructs a workload in its initial created state.
+// Resource holds a workload and its persistent resource identity.
+type Resource struct {
+	Workload        Workload
+	ProjectID, Type string
+	Revision        int64
+}
+
+// NewWorkload constructs a workload in its initial provisioning state.
 func NewWorkload(id, workspaceID string, spec WorkloadSpec, generation uint64) Workload {
 	return Workload{
-		ID: id, WorkspaceID: workspaceID, Spec: spec, State: Created, Generation: generation,
+		ID: id, WorkspaceID: workspaceID, Spec: spec,
+		State: WorkloadProvisioning, Generation: generation,
 	}
 }
 
@@ -102,11 +110,15 @@ type (
 	LeaseExpired struct{ LeaseID string }
 )
 
+// TerminalSize gives the dimensions of a newly opened terminal.
+type TerminalSize struct{ Rows, Columns uint16 }
+
 // Command specifies argv, environment overrides and working directory.
 type Command struct {
 	TTY       bool
 	Args, Env []string
 	Dir       string
+	Size      *TerminalSize
 }
 
 // Signal identifies a guest process signal.

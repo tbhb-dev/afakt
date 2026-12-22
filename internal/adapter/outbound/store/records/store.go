@@ -13,8 +13,9 @@ import (
 
 // Store owns a migrated database.
 type Store struct {
-	db *sql.DB
-	tx *sql.Tx
+	db       *sql.DB
+	tx       *sql.Tx
+	postgres bool
 }
 
 // Open applies the embedded, idempotent migrations in order.
@@ -36,7 +37,7 @@ func Open(ctx context.Context, driver, path string, migrations ...string) (Store
 		}
 	}
 
-	return Store{db: database, tx: nil}, nil
+	return Store{db: database, tx: nil, postgres: driver == "pgx"}, nil
 }
 
 // Close releases the database connection.

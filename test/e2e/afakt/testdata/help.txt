@@ -24,4 +24,9 @@ afakt workload --help
 stdout '^  create +Create '
 stdout '^  exec +Run '
 stdout '^  delete +Delete '
+stdout '^  shell +Open '
+! stderr .
+
+afakt workload shell --help
+stdout 'Window resizing is not supported'
 ! stderr .

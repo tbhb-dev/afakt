@@ -28,6 +28,7 @@ components:
   afakt_workload_create: {in: internal/cmd/afakt/workload/create}
   afakt_workload_delete: {in: internal/cmd/afakt/workload/delete}
   afakt_workload_exec: {in: internal/cmd/afakt/workload/exec}
+  afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
   afakt_worker: {in: internal/cmd/afakt/worker}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
@@ -105,6 +106,7 @@ vendors:
   cedar: {in: github.com/cedar-policy/cedar-go/**}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
+  term: {in: golang.org/x/term}
   toml: {in: github.com/pelletier/go-toml/v2}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
@@ -171,11 +173,13 @@ deps:
     canUse: [cobra]
   afakt_factory: {mayDependOn: [config, cmdutil], canUse: [cobra]}
   afakt_workload:
-    mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete, afakt_workload_exec]
+    mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
+                  afakt_workload_exec, afakt_workload_shell]
     canUse: [cobra]
   afakt_workload_create: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_delete: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_exec: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
@@ -191,7 +195,7 @@ deps:
                   out_llmauth, out_acp, out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
                   s_telemetry, s_tlsutil]
     canUse: [temporal_sdk]
-  boot_localworkload: {mayDependOn: [domain, out_vmprovider, boot_localworkload]}
+  boot_localworkload: {mayDependOn: [domain, out_vmprovider, boot_localworkload], canUse: [pty, xsys, term]}
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
     mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_cow,

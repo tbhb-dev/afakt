@@ -12,6 +12,7 @@ go_library(
         "agents.go",
         "contract.go",
         "doc.go",
+        "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest",
     visibility = ["//:__subpackages__"],
@@ -19,6 +20,7 @@ go_library(
         "//internal/domain/execution",
         "//internal/domain/llm",
         "//internal/domain/port",
+        "//internal/domain/typeid",
         "//internal/domain/workload",
     ],
 )
