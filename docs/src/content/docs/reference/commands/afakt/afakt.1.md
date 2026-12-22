@@ -87,4 +87,4 @@ afakt workload delete --local "$id"
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-server(1)](afakt-server.1.md), [afakt-worker(1)](afakt-worker.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-server(1)](afakt-server.1.md), [afakt-worker(1)](afakt-worker.1.md), [afakt.toml(5)](afakt.toml.5.md)

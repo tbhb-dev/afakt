@@ -37,7 +37,7 @@ afakt server start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the server and runs it in the foreground until you interrupt it or it gets a termination signal. It listens on `127.0.0.1`, port 8080 unless you choose another.
 
-You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it.
+You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_VM_ASSETS`.
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
@@ -92,42 +92,51 @@ curl --fail http://127.0.0.1:9090/readyz
 An option takes precedence over its variable, and a variable takes precedence over the configuration files.
 
 `AFAKT_PORT`
-: The port, like `--port`.
+: The port, from 0 to 65535, like `--port`.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
-: The Temporal service, like the options.
+: The Temporal service, like `--temporal-address` and `--temporal-namespace`.
 
-`AFAKT_POSTGRES_URL`, `AFAKT_NATS_URL`
-: The database and message bus, like the options.
+`AFAKT_POSTGRES_URL`
+: The PostgreSQL database, like `--postgres-url`. Unlike the option, the variable accepts a URL that contains a password. Use `AFAKT_POSTGRES_PASSWORD_FILE` to keep the password out of the environment.
 
 `AFAKT_POSTGRES_PASSWORD_FILE`
-: A file that contains the PostgreSQL password.
+: A file that contains the PostgreSQL password. It replaces any password in the URL.
+
+`AFAKT_NATS_URL`
+: The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDS_FILE` to keep them out of the environment.
 
 `AFAKT_NATS_CREDS_FILE`
-: A file that contains the NATS credentials.
+: A NATS credentials file.
 
 `AFAKT_CONFIG`
 : One configuration file to read in place of all the others. It must exist.
 
 `AFAKT_NO_USER_CONFIG`
-: Set it to `true` to skip the system and user files, like `--no-user-config`.
+: Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
+
+`XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
+: Where to find the system and user configuration files. See [afakt.toml(5)](afakt.toml.5.md#files).
+
+`AFAKT_GITHUB_WEBHOOK_SECRET`
+: The secret that signs GitHub webhooks sent to `/webhooks/github`. Without it, the server rejects every webhook with status 401.
+
+`AFAKT_VM_ASSETS`
+: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. Without this variable, that database is in memory.
+
+`AFAKT_LINK_STUB`
+: The address of a service that receives the worker's outbound connections. Setting it makes the server listen for a worker on a free port of `127.0.0.1`. The log shows the address. The server then also needs the three files below.
+
+`AFAKT_LINK_CERT`, `AFAKT_LINK_KEY`
+: The server's certificate and private key, for Transport Layer Security (TLS).
+
+`AFAKT_LINK_CA`
+: The certificate authority that signed the worker's certificate.
 
 ## Files
 
-`afakt` reads these TOML files in order, and a later file overrides an earlier one. It skips a missing file.
-
-`/etc/xdg/afakt/config.toml`
-: The system file. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
-
-`~/.config/afakt/config.toml`
-: The user file. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
-
-`.afakt/config.toml`
-: The file committed at the root of the current Git repository. It can set only `port`.
-
-`afakt/config.toml`
-: In the Git directory: settings for every worktree of the repository, kept out of its commits.
+[afakt.toml(5)](afakt.toml.5.md) describes the configuration files that the server reads.
 
 ## See also
 
-[afakt-server(1)](afakt-server.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md)
+[afakt-server(1)](afakt-server.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md), [afakt.toml(5)](afakt.toml.5.md)

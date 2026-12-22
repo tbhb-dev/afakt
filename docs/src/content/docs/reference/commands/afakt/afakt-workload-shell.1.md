@@ -62,7 +62,7 @@ afakt workload shell --local "$id"
 ## Environment
 
 `TERM`
-: The terminal type, passed to the shell.
+: The terminal type, passed to the shell. Without it, the shell gets `dumb`.
 
 ## See also
 
