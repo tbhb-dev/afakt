@@ -127,14 +127,13 @@ func recordProcess(dir string, pid int) error {
 	return errors.Join(err)
 }
 
-// Discard destroys the live supervisor of the spec's workload, and boots none.
+// Discard destroys the live supervisor of spec.Owner's workload, and boots none.
 func (p Provider) Discard(ctx context.Context, spec workload.WorkloadSpec) error {
-	workloadID, err := workloadIDFor(spec)
-	if err != nil {
-		return err
-	}
+	handle := new(guest)
+	handle.dir = p.dir(spec.Owner.WorkloadID)
+	handle.owner, handle.done = spec.Owner, make(chan struct{})
 
-	live, err := liveSupervisor(p.dir(workloadID))
+	live, err := liveSupervisor(handle.dir)
 	// ErrStopped reports a dead supervisor that left its disk behind.
 	if errors.Is(err, workload.ErrStopped) {
 		return nil
@@ -144,13 +143,17 @@ func (p Provider) Discard(ctx context.Context, spec workload.WorkloadSpec) error
 		return err
 	}
 
-	// Launch adopts the live supervisor under the new owner.
-	handle, err := p.Launch(ctx, spec)
-	if err != nil {
-		return err
+	// Launch would wait for health first. A guest that never gets it must go too.
+	err = p.start(ctx, handle, spec)
+	if err == nil {
+		err = handle.authorize(ctx, 'B')
 	}
 
-	return errors.Join(handle.Kill(ctx))
+	if err == nil {
+		err = handle.Kill(ctx)
+	}
+
+	return errors.Join(err)
 }
 
 func writeFence(path string, owner workload.Owner) error {
