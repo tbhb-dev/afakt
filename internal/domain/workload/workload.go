@@ -14,6 +14,13 @@ type Workload struct {
 	Generation      uint64
 }
 
+// NewWorkload constructs a workload in its initial created state.
+func NewWorkload(id, workspaceID string, spec WorkloadSpec, generation uint64) Workload {
+	return Workload{
+		ID: id, WorkspaceID: workspaceID, Spec: spec, State: Created, Generation: generation,
+	}
+}
+
 // Owner returns the fence for this workload's current lease generation.
 func (w Workload) Owner() Owner {
 	return Owner{WorkloadID: w.ID, Generation: w.Generation}

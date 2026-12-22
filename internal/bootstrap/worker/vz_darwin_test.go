@@ -169,7 +169,7 @@ func TestContract(t *testing.T) {
 
 type ledger struct {
 	action workload.Action
-	state  workload.State
+	state  workload.LeaseState
 }
 
 func (record *ledger) RecordLease(

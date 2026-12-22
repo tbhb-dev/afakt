@@ -24,8 +24,8 @@ func TestIDs(t *testing.T) {
 		create func(time.Time) string
 		parse  func(string) (string, error)
 	}{
-		{"workload_", "workspace_", workload.NewID, workload.ParseID},
-		{"workspace_", "workload_", workload.NewWorkspaceID, workload.ParseWorkspaceID},
+		{"wl_", "workspace_", workload.NewID, workload.ParseID},
+		{"workspace_", "wl_", workload.NewWorkspaceID, workload.ParseWorkspaceID},
 	} {
 		identifier := row.create(now)
 		checkID(t, identifier, row.prefix, row.other, row.parse, now)
@@ -57,6 +57,8 @@ func checkID(
 	for _, input := range []string{
 		"", other + suffix, prefix + suffix[:25], "8" + suffix[1:],
 		"o" + suffix[1:], suffix[:25] + "A", suffix + "0",
+		suffix[:10] + "\n" + suffix[11:], strings.Repeat("\n", 8) + strings.Repeat("0", 18),
+		prefix + suffix[:10] + "\r" + suffix[11:],
 	} {
 		got, err := parse(input)
 		if !errors.Is(err, workload.ErrID) || got != "" {
