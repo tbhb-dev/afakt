@@ -39,7 +39,5 @@ func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
 	policy.MaximumAttempts, policy.MaximumInterval = 0, time.Minute
 	cleanup = workflow.WithRetryPolicy(cleanup, policy)
 
-	destroyed := workflow.ExecuteActivity(cleanup, "DestroyWorkload", resource).Get(cleanup, nil)
-
-	return errors.Join(err, destroyed)
+	return errors.Join(err, workflow.ExecuteActivity(cleanup, "DestroyWorkload", resource).Get(cleanup, nil))
 }

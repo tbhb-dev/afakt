@@ -21,6 +21,8 @@ import (
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
+var _ error = (*serviceerror.WorkflowExecutionAlreadyStarted)(nil)
+
 func resource() workload.Resource {
 	var spec workload.WorkloadSpec
 
@@ -107,14 +109,14 @@ func TestWorkloadCreate(t *testing.T) {
 	for name, test := range map[string]struct {
 		provider *faults
 		launches int
-		want     workload.State
+		want     workload.State // Empty means the store refuses the row.
 	}{
 		"boot":        {&faults{}, 1, workload.Idle},
 		"health":      {&faults{health: dead}, 1, workload.Lost},
 		"launch":      {&faults{launch: context.DeadlineExceeded}, 3, workload.Lost},
 		"unsupported": {&faults{launch: workload.ErrUnsupported}, 1, workload.Lost},
 		"cancel":      {&faults{booting: make(chan struct{})}, 1, workload.Lost},
-		"refused row": {&faults{}, 0, ""}, // The store never accepts the row.
+		"refused row": {&faults{}, 0, ""},
 	} {
 		test.provider.VMProvider = vmprovidertest.NewFake(0)
 		stop, err := registerAgents(srv.conn, &activities.Agents{

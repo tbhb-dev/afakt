@@ -13,7 +13,5 @@ import (
 type WorkloadStore interface {
 	InsertWorkload(ctx context.Context, record workload.Resource) error
 	ReadWorkload(ctx context.Context, id string) (workload.Resource, error)
-	UpdateWorkloadState(
-		ctx context.Context, owner workload.Owner, from, next workload.State, generation uint64,
-	) error
+	UpdateWorkloadState(ctx context.Context, owner workload.Owner, from, next workload.State, generation uint64) error
 }

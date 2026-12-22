@@ -121,20 +121,11 @@ func (a ResourceWorkloads) claim(
 }
 
 // move changes the item's state under its current lease generation.
-func (a ResourceWorkloads) move(
-	ctx context.Context,
-	item workload.Workload,
-	next workload.State,
-) error {
-	return errors.Join(
-		a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, next, item.Generation),
-	)
+func (a ResourceWorkloads) move(ctx context.Context, item workload.Workload, next workload.State) error {
+	return errors.Join(a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, next, item.Generation))
 }
 
-func (a ResourceWorkloads) ensure(
-	ctx context.Context,
-	request workload.Resource,
-) (workload.Resource, error) {
+func (a ResourceWorkloads) ensure(ctx context.Context, request workload.Resource) (workload.Resource, error) {
 	record, err := a.Store.ReadWorkload(ctx, request.Workload.ID)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return record, errors.Join(err)
