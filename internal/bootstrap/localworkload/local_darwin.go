@@ -173,7 +173,7 @@ func connect(ctx context.Context, workloadID string) (port.Guest, error) {
 	}
 
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		err = errors.Join(errSilent, err)
+		err = errSilent
 	}
 
 	return nil, fmt.Errorf("workload %q: %w", workloadID, err)
