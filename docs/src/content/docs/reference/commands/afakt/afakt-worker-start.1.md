@@ -37,7 +37,7 @@ afakt worker start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the worker and runs it in the foreground until you interrupt it or it gets a termination signal. It serves its health checks on port 8081 unless you choose another.
 
-With `--temporal-address`, the worker takes tasks from that Temporal service. Without it, the worker only answers health checks. The worker doesn't run workloads yet.
+The worker only answers health checks. It doesn't run workloads yet, and it doesn't connect to Temporal, PostgreSQL, or NATS. It accepts their options and variables, and ignores them.
 
 The worker writes its log to standard error, one JSON object per line.
 
@@ -47,16 +47,16 @@ The worker writes its log to standard error, one JSON object per line.
 : Listen on this port, from 0 to 65535. With 0, the system picks a free port, and the log shows it.
 
 `--temporal-address ADDRESS`
-: Use the Temporal service at this address.
+: Accepted and ignored.
 
 `--temporal-namespace NAMESPACE`
-: Use this Temporal namespace.
+: Accepted and ignored.
 
 `--postgres-url URL`
-: Use this PostgreSQL database. `afakt` rejects a URL that contains a password.
+: Accepted and ignored. `afakt` still rejects a URL that contains a password.
 
 `--nats-url URL`
-: Use this NATS server. `afakt` rejects a URL that contains credentials.
+: Accepted and ignored. `afakt` still rejects a URL that contains credentials.
 
 `--no-user-config`
 : Skip the system and user configuration files.
@@ -71,10 +71,10 @@ The worker writes its log to standard error, one JSON object per line.
 
 ## Examples
 
-Start a worker that takes tasks from a Temporal service on this computer:
+Start a worker that serves its health checks on a port that the system picks:
 
 ```sh
-afakt worker start --temporal-address 127.0.0.1:7233 --temporal-namespace default
+afakt worker start --port 0
 ```
 
 ## Environment
@@ -85,19 +85,19 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The port, from 0 to 65535, like `--port`.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
-: The Temporal service, like `--temporal-address` and `--temporal-namespace`.
+: Accepted and ignored, like `--temporal-address` and `--temporal-namespace`.
 
 `AFAKT_POSTGRES_URL`
-: The PostgreSQL database, like `--postgres-url`. Unlike the option, the variable accepts a URL that contains a password. Use `AFAKT_POSTGRES_PASSWORD_FILE` to keep the password out of the environment.
+: Accepted and ignored, like `--postgres-url`.
 
 `AFAKT_POSTGRES_PASSWORD_FILE`
-: A file that contains the PostgreSQL password. It replaces any password in the URL.
+: Accepted and ignored.
 
 `AFAKT_NATS_URL`
-: The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDS_FILE` to keep them out of the environment.
+: Accepted and ignored, like `--nats-url`.
 
 `AFAKT_NATS_CREDS_FILE`
-: A NATS credentials file.
+: Accepted and ignored.
 
 `AFAKT_CONFIG`
 : One configuration file to read in place of all the others. It must exist.
@@ -107,15 +107,6 @@ An option takes precedence over its variable, and a variable takes precedence ov
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files. See [afakt.toml(5)](afakt.toml.5.md#files).
-
-`AFAKT_LINK_ADDRESS`
-: The address of the server's worker link. When you set it, the worker connects there as it starts. The worker then also needs the three files below.
-
-`AFAKT_LINK_CERT`, `AFAKT_LINK_KEY`
-: The worker's certificate and private key, for Transport Layer Security (TLS).
-
-`AFAKT_LINK_CA`
-: The certificate authority that signed the server's certificate.
 
 ## Files
 

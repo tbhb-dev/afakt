@@ -89,7 +89,7 @@ GO_TARGETS = [
     "//internal/adapter/inbound/httpapi",
     "//internal/adapter/inbound/webhook",
     "//internal/adapter/inbound/webhook:webhook_test",
-    "//internal/adapter/outbound/nats",
+    "//internal/adapter/outbound/nats:nats_test",
     "//internal/adapter/outbound/store/postgres:postgres_test",
     "//internal/adapter/outbound/store/records",
     "//internal/adapter/outbound/store/sqlite:sqlite_test",

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -18,4 +18,10 @@ go_library(
         "//vendor/github.com/nats-io/nats.go:nats_go",
         "//vendor/github.com/nats-io/nats-server/v2/server",
     ],
+)
+
+go_test(
+    name = "nats_test",
+    srcs = ["bus_test.go"],
+    deps = [":nats"],
 )
