@@ -96,10 +96,16 @@ func Serve() error {
 
 	go func() { <-signals; stopping.request(true, nil) }()
 
+	// Recorded here, so a worker that dies right after the start leaves it behind.
+	err := recordProcess(".", os.Getpid())
+	if err != nil {
+		return err
+	}
+
 	var plan boot
 
 	//nolint:musttag // Private supervisor schema uses shared workload types.
-	err := json.NewDecoder(os.Stdin).Decode(&plan)
+	err = json.NewDecoder(os.Stdin).Decode(&plan)
 	if err != nil {
 		return errors.Join(err)
 	}
