@@ -1,0 +1,69 @@
+---
+type: CLI Reference
+title: afakt-workload-shell(1)
+sidebar:
+  label: afakt workload shell
+  order: 6.3
+description: Open an interactive shell in a workload.
+tags: [afakt, cli, workloads]
+status: stable
+updated: "2026-12-22"
+generated:
+  - role: generated
+    harness: claude-code:2.1.354
+    model: anthropic:claude-opus-5-6
+    surface: cli
+    at: "2026-12-22T16:10:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt-workload-shell(1)
+
+## Name
+
+afakt-workload-shell - open an interactive shell in a workload
+
+## Synopsis
+
+```text
+afakt workload shell --local ID
+```
+
+## Description
+
+Opens a login shell in the workload's container and connects it to your terminal. The workload keeps running after you leave the shell.
+
+Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
+
+The shell keeps the size that your terminal had when it opened, so resizing the window has no effect inside it.
+
+## Arguments
+
+`ID`
+: The ID that `afakt workload create` printed.
+
+## Options
+
+`--local`
+: Run the workload on this Mac, without a server. Required.
+
+## Exit status
+
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or standard input isn't a terminal.
+
+## Examples
+
+```sh
+afakt workload shell --local "$id"
+```
+
+## Environment
+
+`TERM`
+: The terminal type, passed to the shell.
+
+## See also
+
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-exec(1)](afakt-workload-exec.1.md)

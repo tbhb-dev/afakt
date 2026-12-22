@@ -139,6 +139,7 @@ PROOF_TAGS = ["manual"]
         "bullet",
         "numbered",
         "nested",
+        "definition",
     ]
 ]
 
@@ -172,6 +173,7 @@ expect_failure_test(
         "bullet",
         "numbered",
         "nested",
+        "definition",
     ]
 ]
 
@@ -186,6 +188,7 @@ expect_failure_test(
         ("bullet", 6),
         ("numbered", 3),
         ("nested", 4),
+        ("definition", 3),
     ]
 ]
 
