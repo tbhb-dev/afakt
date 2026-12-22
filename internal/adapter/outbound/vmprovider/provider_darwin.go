@@ -368,7 +368,7 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 		defer func() { _ = conn.Close() }()
 
 		if operation == 'S' {
-			_ = conn.SetDeadline(time.Now().Add(stopLimit))
+			_ = conn.SetDeadline(time.Now().Add(resultLimit))
 			_, _ = io.ReadFull(conn, result[:])
 		}
 	}

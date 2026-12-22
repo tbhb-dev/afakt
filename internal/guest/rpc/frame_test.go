@@ -160,18 +160,11 @@ func TestWatchdog(t *testing.T) {
 		})
 	}()
 
-	stopped := make(chan struct{})
 	start := time.Now()
 
-	err := host.Shutdown(func() { close(stopped) })
+	err := host.Shutdown(time.Second)
 	if err == nil {
 		t.Fatal("ignored shutdown succeeded")
-	}
-
-	select {
-	case <-stopped:
-	case <-time.After(time.Second):
-		t.Fatal("watchdog missed shutdown")
 	}
 
 	if elapsed := time.Since(start); elapsed < time.Second || elapsed > 2*time.Second {

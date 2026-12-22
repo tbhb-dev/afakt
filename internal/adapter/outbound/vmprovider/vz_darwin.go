@@ -32,8 +32,11 @@ const (
 	defaultMemory = 6 << 30
 	bootLimit     = time.Minute
 	abortLimit    = time.Second // Time for a stopped boot to unwind.
-	saveLimit     = 1500 * time.Millisecond
 	powerLimit    = time.Second
+	// A guest is silent once a health check goes unanswered this long. It's
+	// under the check's own 1 second deadline, so this limit decides.
+	silenceLimit = 900 * time.Millisecond
+	probePeriod  = 200 * time.Millisecond
 	statePoll     = 10 * time.Millisecond
 )
 
@@ -283,6 +286,8 @@ func (h *halt) request(kill bool, conn net.Conn) {
 		result = savedResult
 	}
 
+	// A save can outlast the deadline that the command arrived under.
+	_ = conn.SetWriteDeadline(time.Now().Add(answerLimit))
 	_, _ = conn.Write([]byte{result})
 }
 
@@ -329,17 +334,7 @@ func supervise(machine *vz.VirtualMachine, session rpc.Session, stopping *halt) 
 // pause asks the guest to sync and power off. It reports whether the guest
 // confirmed the sync. A forced stop ends the wait.
 func pause(machine *vz.VirtualMachine, session rpc.Session, forced context.Context) bool {
-	acked := make(chan error, 1)
-	go func() { acked <- session.Shutdown(func() {}) }()
-
-	select {
-	case err := <-acked:
-		if err != nil {
-			return false
-		}
-	case <-forced.Done():
-		return false
-	case <-time.After(saveLimit):
+	if !save(session, forced) {
 		return false
 	}
 
@@ -356,6 +351,71 @@ func pause(machine *vz.VirtualMachine, session rpc.Session, forced context.Conte
 	}
 
 	return true
+}
+
+// save asks the guest to sync. A guest that keeps answering health checks has
+// [rpc.SaveLimit] to confirm it. It reports whether the guest did.
+func save(session rpc.Session, forced context.Context) bool {
+	acked := make(chan error, 1)
+	go func() { acked <- session.Shutdown(rpc.SaveLimit) }()
+
+	ctx, cancel := context.WithCancel(forced)
+	defer cancel()
+
+	select {
+	case err := <-acked:
+		return err == nil
+	case <-forced.Done():
+	case <-time.After(rpc.SaveLimit):
+	case <-silence(ctx, session):
+		select { // The confirmation may have arrived as the guest powered off.
+		case err := <-acked:
+			return err == nil
+		default:
+		}
+	}
+
+	return false
+}
+
+// silence closes the channel it returns once the guest leaves a health check
+// unanswered. A refused check is an answer. A dead session fails the shutdown.
+func silence(ctx context.Context, session rpc.Session) <-chan struct{} {
+	silent := make(chan struct{})
+
+	go func() {
+		for ctx.Err() == nil {
+			answered := make(chan struct{})
+			go func() {
+				defer close(answered)
+
+				var empty rpc.Request
+
+				conn, err := session.Call("Health", empty, time.Second)
+				if err == nil {
+					_, _ = rpc.Read(conn)
+					_ = conn.Close()
+				}
+			}()
+
+			select {
+			case <-answered:
+			case <-time.After(silenceLimit):
+				close(silent)
+
+				return
+			case <-ctx.Done():
+				return
+			}
+
+			select {
+			case <-time.After(probePeriod):
+			case <-ctx.Done():
+			}
+		}
+	}()
+
+	return silent
 }
 
 func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {

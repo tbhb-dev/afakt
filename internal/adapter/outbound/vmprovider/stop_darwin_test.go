@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
@@ -127,7 +128,7 @@ func TestStopFallback(t *testing.T) {
 }
 
 // answer accepts one stop slowly, refuses any other, then saves and exits.
-func answer(listener *net.UnixListener, process *os.Process) {
+func answer(listener *net.UnixListener, process *os.Process, saving time.Duration) {
 	conn, err := listener.Accept()
 	if err != nil {
 		return
@@ -151,15 +152,20 @@ func answer(listener *net.UnixListener, process *os.Process) {
 		return
 	}
 
-	for _, reply := range []byte{request[keySize+1], savedResult} {
-		time.Sleep(400 * time.Millisecond)
+	for i, reply := range []byte{request[keySize+1], savedResult} {
+		time.Sleep([]time.Duration{400 * time.Millisecond, saving}[i])
 
 		_, _ = conn.Write([]byte{reply})
 	}
 }
 
 func answering(_ *guest, listener *net.UnixListener, process *os.Process) {
-	go answer(listener, process)
+	go answer(listener, process, 400*time.Millisecond)
+}
+
+// The worker doesn't end a supervisor that's waiting for a save.
+func saving(_ *guest, listener *net.UnixListener, process *os.Process) {
+	go answer(listener, process, rpc.SaveLimit)
 }
 
 // twoShutdowns starts a second shutdown while the first one runs.
@@ -191,6 +197,7 @@ func TestStopRunsToItsEnd(t *testing.T) {
 			(*guest).Shutdown, workload.ErrUnsaved, true,
 		},
 		"slow answer":   {answering, (*guest).Shutdown, nil, false},
+		"long save":     {saving, (*guest).Shutdown, nil, false},
 		"two shutdowns": {answering, twoShutdowns, nil, false},
 		// The handle reaches our own child though its record names another.
 		"own child": {

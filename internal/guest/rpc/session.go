@@ -22,6 +22,9 @@ const (
 	pingPeriod   = 5 * time.Second
 )
 
+// SaveLimit is the longest a guest that answers has to sync its disks.
+const SaveLimit = 10 * time.Second
+
 var errShutdown = errors.New("shutdown refused")
 
 // Request is the JSON payload of a versioned opening frame.
@@ -70,6 +73,8 @@ func operationTimeout(operation string) time.Duration {
 	case "RunContainer", "Exec", "DialPort", "WatchPorts", "Relay",
 		"PrepareWorkspace", "ExtractChanges", "Fetch", "Push", "EnsureImage", "Mirror":
 		return time.Hour
+	case "Shutdown":
+		return SaveLimit
 	default:
 		return time.Second
 	}
@@ -175,13 +180,12 @@ func Bridge(local, remote net.Conn) {
 	_, _ = io.Copy(remote, local)
 }
 
-// Shutdown arms the worker's independent VMM stop before opening a stream.
-func (s Session) Shutdown(stop func()) error {
-	timer := time.AfterFunc(time.Second, stop)
-
+// Shutdown asks the guest to sync and power off, and waits up to limit for it
+// to confirm the sync. The caller decides how to stop a guest that doesn't.
+func (s Session) Shutdown(limit time.Duration) error {
 	var empty Request
 
-	conn, err := s.Call("Shutdown", empty, time.Second)
+	conn, err := s.Call("Shutdown", empty, limit)
 	if err != nil {
 		return err
 	}
@@ -196,8 +200,6 @@ func (s Session) Shutdown(stop func()) error {
 	if reply.Kind != "done" {
 		return errShutdown
 	}
-
-	timer.Stop()
 
 	return nil
 }

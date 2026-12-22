@@ -5,6 +5,7 @@ package worker_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -726,4 +727,66 @@ func TestSandboxedSupervisor(t *testing.T) {
 	t.Logf("guest under supervisor %d:\n%s", supervisor(t, provider).Pid, out.String())
 	check(t, guest.Shutdown(t.Context()))
 	checkEmptyState(t, provider)
+}
+
+// wrote receives when a workload writes a line.
+type wrote chan struct{}
+
+func (w wrote) Write(data []byte) (int, error) {
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+
+	return len(data), nil
+}
+
+// TestShutdownWhileWriting shuts down a guest in the middle of writing a lot of
+// data. Each save must be confirmed. AFAKT_SAVE_RUNS sets the number of runs.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestShutdownWhileWriting(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	runs, err := strconv.Atoi(cmp.Or(os.Getenv("AFAKT_SAVE_RUNS"), "1"))
+	check(t, err)
+
+	const script = `i=0; while :; do i=$((i+1))
+dd if=/dev/zero of=/workspace/$((i%4)) bs=1M count=512 2>/dev/null && echo; done`
+
+	var slowest time.Duration
+
+	for run := 1; run <= runs; run++ {
+		guest, err := provider.Launch(t.Context(), spec)
+		if err != nil || guest == nil {
+			t.Errorf("launch: %v", err)
+
+			return
+		}
+
+		t.Cleanup(func() { _ = guest.Kill(context.Background()) })
+
+		written := make(wrote, 1)
+		_, err = guest.Start(t.Context(), shell(script), written, os.Stderr)
+		check(t, err)
+
+		// Two files are down and the third is being written.
+		for range 2 {
+			select {
+			case <-written:
+			case <-time.After(time.Minute):
+				t.Fatal("the workload wrote nothing")
+			}
+		}
+
+		start := time.Now()
+		check(t, guest.Shutdown(t.Context()))
+
+		took := time.Since(start)
+		slowest = max(slowest, took)
+		t.Logf("run %d/%d: save confirmed in %v", run, runs, took.Round(time.Millisecond))
+		checkEmptyState(t, provider)
+	}
+
+	t.Logf("%d/%d saves confirmed, slowest %v", runs, runs, slowest.Round(time.Millisecond))
 }
