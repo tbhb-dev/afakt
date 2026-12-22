@@ -25,7 +25,7 @@ type: Architecture Overview
 2. The agent dispatcher checks the work key, the caller's name for the work, and that the account isn't blocked. A project allows one live launch per work key. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
 3. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
 4. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. The design proposes fetching forward through the forge broker when the image is older.
-5. `RunHarness` starts the harness in the workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
+5. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
 6. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the container, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
 7. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
 
@@ -70,7 +70,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 - **Worker or server restart.** Workload supervisors keep running. Temporal retries `RunHarness`, which adopts the guest and resumes from the recorded offset. For a headless launch it raises the session's owner epoch. The old attempt's appends fail.
 - **What doesn't survive.** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there ends the launch `lost`. On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
-- **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload container, its tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
+- **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
 
 ## Fault, response, and alarm
 

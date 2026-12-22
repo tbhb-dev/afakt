@@ -27,6 +27,8 @@ afakt records each decision as its own file, as the [decision records standard](
 - The supervisor splits into `afakt-workload` and a confined child, `afakt-workload-proxy`, that reads everything the guest sends. macOS confines the child with a custom sandbox profile.
 - Only Windows worker hosts get a privileged helper. Linux workers run without root.
 - s6 is the guest's `PID 1`.
+- A workload is one microVM with one or more containers in it. The containers share its network and workspace, and they start and end with it.
+- The server's in-process worker enrolls and holds its identity like any remote worker.
 - A workspace parks once its workload has been idle for the park delay. Parking ends the workload, and resuming the workspace makes a new one.
 
 ## Network and credentials

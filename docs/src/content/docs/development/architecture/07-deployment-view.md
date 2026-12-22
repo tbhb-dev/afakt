@@ -16,7 +16,7 @@ type: Architecture Overview
 
 ## Embedded mode
 
-One machine runs one `afakt server`. It runs a worker in process and embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. A workload supervisor runs beside it for each workload. Embedded mode is always one server.
+One machine runs one `afakt server`. It runs a worker in process, which enrolls like any remote worker, and embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. A workload supervisor runs beside it for each workload. Embedded mode is always one server.
 
 ## Hosted mode
 
@@ -31,7 +31,7 @@ One machine runs one `afakt server`. It runs a worker in process and embeds SQLi
 
 ## Worker hosts
 
-Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. A worker restart leaves both running. How to install supervisors as services and hand them over in a worker upgrade is open.
+Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. A worker restart leaves the supervisor running. How to install supervisors as services and hand them over in a worker upgrade is open.
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |

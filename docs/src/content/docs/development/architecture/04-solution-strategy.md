@@ -29,9 +29,9 @@ type: Architecture Overview
 
 ## Structure
 
-- **One binary, three roles.** `afakt` runs as the client, `afakt server` or `afakt worker`. The server runs a worker in process by default. `afakt-workload` is a separate binary, one process per workload, with its confined child `afakt-workload-proxy`.
+- **One binary, three roles.** `afakt` runs as the client, `afakt server` or `afakt worker`. The server runs a worker in process by default, and that worker enrolls like any remote worker. `afakt-workload` is a separate binary, one process per workload, with its confined child `afakt-workload-proxy`.
 - **Control plane and data plane.** The server decides and orchestrates. Workers, guests and workload supervisors run the work and enforce the server's decisions.
-- **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part.
+- **Two modes, one design.** Embedded mode is one server with SQLite and embedded Temporal and NATS. In hosted mode, more than one server shares PostgreSQL, a Temporal cluster, and a NATS JetStream cluster. The design plans for more than one server in every part. The direction is to describe a deployment by the capabilities it enables instead of a named mode. That design is a draft. Until it settles, these pages keep the two terms.
 - **Hexagonal layers.** The domain defines ports, adapters provide them, and four composition roots wire the processes. Contract suites require every adapter of a port to behave the same way.
 - **API first.** The public interface is REST and JSON under `/api/v1`, written OpenAPI first. The web UI, the command-line tool, and automation use the same API.
 
@@ -45,7 +45,7 @@ type: Architecture Overview
 | Events, transcripts, and content | NATS JetStream, with an event stream fed by the outbox and one capped stream per session transcript. Key-value and object stores keep content |
 | Policy | Cedar, at the egress floor in `afakt-workload`, and at API admission |
 | Identity | afakt's own certificate authority issuing SPIFFE X.509 SVIDs |
-| Guest | s6 as Process Identifier (PID) 1, containerd, one long-lived workload container |
+| Guest | s6 as Process Identifier (PID) 1, containerd, and the workload's containers |
 | Links | Transport Layer Security (TLS) 1.3 and HTTP/2 streams carrying JSON-RPC 2.0 control and one stream per tunnel |
 | Images | Open Container Initiative (OCI) artifacts in a per-worker cache, signed with cosign |
 | Telemetry | OpenTelemetry, treated as product data in every mode |
