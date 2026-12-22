@@ -134,6 +134,7 @@ GO_TARGETS = [
     "//internal/guest/runtime:runtime_test",
     "//internal/guest/workspace",
     "//internal/support/errs",
+    "//internal/support/files:files_test",
     "//internal/support/testkit",
     "//internal/workflow",
     "//internal/workflow/activities",

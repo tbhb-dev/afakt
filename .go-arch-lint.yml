@@ -64,6 +64,7 @@ components:
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
   # support, one each
   s_errs: {in: internal/support/errs}
+  s_files: {in: internal/support/files}
   s_testkit: {in: internal/support/testkit}
   # guest
   guest: {in: internal/guest/**}
@@ -90,6 +91,11 @@ vendors:
   pgx: {in: github.com/jackc/pgx/v5/**}
   migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
+  oci_registry:
+    in:
+      - oras.land/oras-go/v2
+      - oras.land/oras-go/v2/**
+      - github.com/opencontainers/image-spec/**
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
@@ -128,7 +134,7 @@ deps:
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
-  out_vmimage: {mayDependOn: [out_vmimage], canUse: [xsys]}
+  out_vmimage: {mayDependOn: [out_vmimage], canUse: [oci_registry, xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, control, s_errs, domain, guest]
     canUse: [vz, hcsshim, vsock, xsys]
@@ -137,6 +143,7 @@ deps:
     mayDependOn: [out_cloudhypervisor, domain]
 
   s_errs: {mayDependOn: [s_errs]}
+  s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
 
   guest:

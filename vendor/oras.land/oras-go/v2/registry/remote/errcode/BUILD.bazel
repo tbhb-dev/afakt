@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errcode",
+    srcs = ["errors.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/oras.land/oras-go/v2/registry/remote/errcode",
+    importpath = "oras.land/oras-go/v2/registry/remote/errcode",
+    visibility = ["//visibility:public"],
+)

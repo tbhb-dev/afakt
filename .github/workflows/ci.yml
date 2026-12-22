@@ -284,7 +284,7 @@ jobs:
           bazel test --config=ci
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test
+          //internal/adapter/control:control_test //internal/support/files:files_test
       # The checks job runs //:deadcode_test on Linux, and
       # //:deadcode_windows_test for the Windows files. The macOS runner runs
       # it for its own, and the step leaves it out on Windows.
@@ -299,7 +299,7 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           ${{ runner.os == 'macOS' && '//:deadcode_test' || '' }}
-          //internal/adapter/control:control_test
+          //internal/adapter/control:control_test //internal/support/files:files_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
