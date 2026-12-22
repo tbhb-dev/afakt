@@ -6,6 +6,10 @@ set -euo pipefail
 inputs=${1:?prepared guest inputs}
 supervisor=${2:?signed supervisor}
 tests=${3:?worker test binary}
+local_tests=${4:?local workload test binary}
+# Go runs a test from its package directory. TestRepeatedDial builds its guest
+# helper from a path below that one, with the `go` on PATH.
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # Unix sockets have a 104-byte path limit on macOS. Keep the state root short.
 dir=$(mktemp -d /tmp/vz-supervisor.XXXXXX)
 
@@ -19,7 +23,7 @@ cleanup() {
   # supervisor running across its exit. Stop both before deleting the assets.
   # Match the executable paths in this private directory only.
   local name pids pid attempt status=$?
-  for name in worker_test afakt-workload; do
+  for name in worker_test afakt-workload bin/localworkload_test bin/afakt-workload; do
     for ((attempt = 0; attempt < 50; attempt++)); do
       pids=$(running "$name")
       [[ -n $pids ]] || break
@@ -57,16 +61,31 @@ printf '%s\n' "$digest" >"$dir/digest"
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
 cp "$tests" "$dir/worker_test"
+# TestLocalControlKey writes the supervisor beside its own executable and removes
+# it afterward, so it needs a directory apart from the one above.
+mkdir "$dir/bin"
+cp "$local_tests" "$dir/bin/localworkload_test"
 
-names=(TestContract TestCrash TestRestart TestStaleDisks)
-pattern=$(
-  IFS='|'
-  echo "${names[*]}"
-)
-AFAKT_VZ_TEST=$dir "$dir/worker_test" -test.v -test.timeout=12m \
-  -test.run="^($pattern)\$" >"$dir/test.log" 2>&1 &
 status=0
-wait "$!" || status=$?
+
+# Run the named tests of one binary from its package directory.
+run() {
+  local package=$1 binary=$2 pattern
+  shift 2
+  names+=("$@")
+  pattern=$(
+    IFS='|'
+    echo "$*"
+  )
+  (cd "$root/$package" && AFAKT_VZ_TEST=$dir exec "$binary" -test.v \
+    -test.timeout=8m -test.run="^($pattern)\$") >>"$dir/test.log" 2>&1 &
+  wait "$!" || status=$?
+}
+
+names=()
+run internal/bootstrap/worker "$dir/worker_test" TestContract TestCrash \
+  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial
+run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey
 # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
 cat "$dir/test.log"
 mv "$dir/test.log" "$dir/done.log"

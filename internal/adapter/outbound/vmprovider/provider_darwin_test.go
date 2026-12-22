@@ -6,8 +6,8 @@
 package vmprovider //nolint:testpackage // Exercise the private supervisor protocol.
 
 import (
+	"crypto/rand"
 	"errors"
-	"io"
 	"net"
 	"path/filepath"
 	"testing"
@@ -24,8 +24,10 @@ func TestOwnerProtocol(t *testing.T) {
 	addr := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: "unix"}
 
 	listener, err := net.ListenUnix("unix", addr)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || listener == nil {
+		t.Errorf("listen: %v", err)
+
+		return
 	}
 
 	defer func() { _ = listener.Close() }()
@@ -37,6 +39,12 @@ func TestOwnerProtocol(t *testing.T) {
 	handle := new(guest)
 	handle.dir = dir
 	handle.done = make(chan struct{})
+	handle.key = make([]byte, keySize)
+
+	_, err = rand.Read(handle.key)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for _, test := range []struct {
 		owner workload.Owner
@@ -55,12 +63,14 @@ func TestOwnerProtocol(t *testing.T) {
 
 		conn, err := listener.AcceptUnix()
 		if err != nil || conn == nil {
-			t.Fatalf("accept owner connection: %v", err)
+			t.Errorf("accept owner connection: %v", err)
 
 			return
 		}
 
-		control(conn, rpc.Session{}, stop, fence)
+		authenticate(conn, handle.key, func(conn net.Conn, opcode byte) {
+			control(conn, opcode, rpc.Session{}, stop, fence)
+		})
 
 		err = <-result
 		if !errors.Is(err, test.want) {
@@ -89,6 +99,7 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	handle := new(guest)
 	handle.dir = dir
 	handle.done = make(chan struct{})
+	handle.key = make([]byte, keySize)
 	proc := &process{g: handle, execID: "exec", done: make(chan struct{})}
 
 	// ctr reports each of these until containerd has started the process.
@@ -111,18 +122,12 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 			return
 		}
 
-		var operation [1]byte
-
-		_, err = io.ReadFull(conn, operation[:])
-		if err == nil {
+		authenticate(conn, handle.key, func(conn net.Conn, _ byte) {
 			_, err = rpc.Read(conn)
-		}
-
-		if err == nil {
-			err = rpc.Send(conn, reply)
-		}
-
-		_ = conn.Close()
+			if err == nil {
+				err = rpc.Send(conn, reply)
+			}
+		})
 
 		if err != nil {
 			t.Fatal(err)

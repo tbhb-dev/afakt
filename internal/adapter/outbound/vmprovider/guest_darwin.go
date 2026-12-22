@@ -146,7 +146,7 @@ func (g *guest) ExtractGit(ctx context.Context, ref string, dest io.Writer) erro
 	exit, err := g.Exec(
 		ctx,
 		workload.Command{
-			TTY: false, Env: nil, Dir: "",
+			TTY: false, Size: nil, Env: nil, Dir: "",
 			Args: []string{
 				"git",
 				"-C",
@@ -303,15 +303,14 @@ func (proc *process) Wait() (workload.Exit, error) {
 func (proc *process) Signal(sig workload.Signal) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	// The exec stream opens before ctr has started the process. Until then ctr
-	// reports it as missing, or as added but not created.
+	// The exec stream opens before ctr has registered the process.
 	for {
 		var req rpc.Request
 
 		req.ID, req.Signal = proc.execID, sig
 
 		err := proc.g.request(ctx, "Signal", req, io.Discard)
-		if err == nil || !unstarted(err) {
+		if err == nil || !unregistered(err) {
 			return errors.Join(err)
 		}
 
@@ -325,7 +324,8 @@ func (proc *process) Signal(sig workload.Signal) error {
 	}
 }
 
-func unstarted(err error) bool {
+// unregistered reports whether ctr has yet to create the signaled process.
+func unregistered(err error) bool {
 	return strings.Contains(err.Error(), "process does not exist") ||
 		strings.Contains(err.Error(), "process not created")
 }

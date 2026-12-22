@@ -102,11 +102,15 @@ type (
 	LeaseExpired struct{ LeaseID string }
 )
 
+// TerminalSize gives the dimensions of a newly opened terminal.
+type TerminalSize struct{ Rows, Columns uint16 }
+
 // Command specifies argv, environment overrides and working directory.
 type Command struct {
 	TTY       bool
 	Args, Env []string
 	Dir       string
+	Size      *TerminalSize
 }
 
 // Signal identifies a guest process signal.

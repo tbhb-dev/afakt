@@ -17,6 +17,7 @@ go_library(
     name = "vmprovider",
     srcs = [
         "confine_linux.go",
+        "control_darwin.go",
         "doc.go",
         "guest_darwin.go",
         "images.go",
@@ -67,6 +68,7 @@ go_library(
 go_test(
     name = "vmprovider_test",
     srcs = [
+        "control_darwin_test.go",
         "images_test.go",
         "launcher_linux_test.go",
         "provider_darwin_test.go",
