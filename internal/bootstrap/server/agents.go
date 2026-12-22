@@ -30,11 +30,15 @@ func registerAgents(conn client.Client, agents *activities.Agents) (func(), erro
 	registry.RegisterWorkflow(workflow.WorkloadRelease)
 	registry.RegisterWorkflow(workflow.WorkloadCreate)
 
-	if store, ok := agents.Workloads.Store.(port.WorkloadStore); ok {
-		registry.RegisterActivity(&activities.ResourceWorkloads{
-			Store: store, Provider: agents.Workloads.VMProvider,
-		})
+	// An unregistered create activity would leave every create waiting.
+	store, ok := agents.Workloads.Store.(port.WorkloadStore)
+	if !ok {
+		return nil, fmt.Errorf("workload store: %w", workload.ErrUnsupported)
 	}
+
+	registry.RegisterActivity(&activities.ResourceWorkloads{
+		Store: store, Provider: agents.Workloads.VMProvider,
+	})
 
 	registry.RegisterActivity(agents)
 	registry.RegisterActivity(agents.Workloads)

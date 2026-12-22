@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"time"
 
 	"go.temporal.io/sdk/activity"
@@ -44,21 +45,83 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 	}
 
 	if item.State != workload.WorkloadProvisioning {
-		//nolint:wrapcheck // Preserve Temporal failure type.
-		return temporal.NewNonRetryableApplicationError("cannot create", string(item.State), nil)
+		return final(fmt.Errorf("cannot create a %s workload", item.State))
 	}
 
-	previous := item.Owner()
-	item.Generation++
+	if a.Provider == nil {
+		return final(workload.ErrUnsupported)
+	}
 
-	err = a.Store.UpdateWorkloadState(
-		context.WithoutCancel(ctx), previous, item.State, item.State, item.Generation,
-	)
+	item, err = a.claim(context.WithoutCancel(ctx), item, item.State)
 	if err != nil {
-		return fmt.Errorf("claim workload: %w", err)
+		return err
 	}
 
 	return a.boot(ctx, item)
+}
+
+// DestroyWorkload ends a create that failed or was cancelled. It records Lost only
+// when no guest can be running: none was ever launched, or the provider confirmed
+// its destruction. Until then the row stays Releasing and the workflow retries.
+func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload.Resource) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	if activity.IsActivity(ctx) {
+		go createHeartbeat(ctx)
+	}
+
+	record, err := a.ensure(ctx, request)
+	if err != nil {
+		return err
+	}
+
+	item := record.Workload
+	if item.State != workload.WorkloadProvisioning && item.State != workload.Releasing {
+		return nil
+	}
+
+	// Only a claimed generation reaches Launch.
+	if item.Generation > 0 {
+		item, err = a.claim(ctx, item, workload.Releasing)
+		if err != nil {
+			return err
+		}
+
+		if a.Provider == nil {
+			return fmt.Errorf("destroy guest: %w", workload.ErrUnsupported)
+		}
+
+		err = a.Provider.Discard(ctx, item.Spec)
+		if err != nil {
+			return fmt.Errorf("destroy guest: %w", err)
+		}
+	}
+
+	err = a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Lost, item.Generation)
+	if err != nil {
+		return fmt.Errorf("record loss: %w", err)
+	}
+
+	return nil
+}
+
+// claim advances the lease generation, so an earlier attempt can't write the row.
+func (a ResourceWorkloads) claim(
+	ctx context.Context,
+	item workload.Workload,
+	next workload.State,
+) (workload.Workload, error) {
+	previous, from := item.Owner(), item.State
+	item.State, item.Generation = next, item.Generation+1
+	item.Spec.Owner = item.Owner()
+
+	err := a.Store.UpdateWorkloadState(ctx, previous, from, next, item.Generation)
+	if err != nil {
+		return item, fmt.Errorf("claim workload: %w", err)
+	}
+
+	return item, nil
 }
 
 func (a ResourceWorkloads) ensure(
@@ -86,61 +149,37 @@ func (a ResourceWorkloads) ensure(
 	return request, nil
 }
 
+// boot never destroys a guest: the next attempt adopts it, or DestroyWorkload ends it.
 func (a ResourceWorkloads) boot(ctx context.Context, item workload.Workload) error {
-	owner := item.Owner()
-	item.Spec.Owner = owner
-
-	if a.Provider == nil {
-		return a.fail(context.WithoutCancel(ctx), item, nil, workload.ErrUnsupported)
-	}
-
 	guest, err := a.Provider.Launch(ctx, item.Spec)
-	if err == nil {
-		if guest == nil {
-			err = workload.ErrStopped
-		} else {
-			err = guest.Health(ctx)
-		}
+	if errors.Is(err, workload.ErrUnsupported) || errors.Is(err, os.ErrExist) {
+		return final(err)
 	}
 
-	if err == nil {
-		err = a.Store.UpdateWorkloadState(ctx, owner, item.State, workload.Idle, owner.Generation)
-		if err == nil {
-			return nil
-		}
+	if err != nil {
+		return fmt.Errorf("launch: %w", err)
 	}
 
-	return a.fail(context.WithoutCancel(ctx), item, guest, err)
+	err = guest.Health(ctx)
+	// A cancelled health check also reports a stopped guest.
+	if errors.Is(err, workload.ErrStopped) && ctx.Err() == nil {
+		return final(err)
+	}
+
+	if err != nil {
+		return fmt.Errorf("health: %w", err)
+	}
+
+	err = a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Idle, item.Generation)
+	if err != nil {
+		return fmt.Errorf("record boot: %w", err)
+	}
+
+	return nil
 }
 
-func (a ResourceWorkloads) fail(
-	ctx context.Context,
-	item workload.Workload,
-	guest port.Guest,
-	cause error,
-) error {
-	got, err := a.Store.ReadWorkload(ctx, item.ID)
-	if err != nil || got.Workload.Owner() != item.Owner() || got.Workload.State != item.State {
-		return errors.Join(cause, err, workload.ErrStaleGeneration)
-	}
-
-	// A failed launch can leave a supervisor booting. Keep its row for a retry.
-	if guest == nil && !errors.Is(cause, workload.ErrUnsupported) {
-		return cause
-	}
-
-	if guest != nil {
-		err = guest.Kill(ctx)
-		if err != nil {
-			return errors.Join(cause, err)
-		}
-	}
-
-	err = a.Store.UpdateWorkloadState(ctx, item.Owner(), item.State, workload.Lost, item.Generation)
-	if err != nil {
-		return errors.Join(cause, err)
-	}
-
+// final marks a failure that another attempt can't fix.
+func final(cause error) error {
 	//nolint:wrapcheck // Preserve Temporal failure type.
 	return temporal.NewNonRetryableApplicationError("workload boot failed", "boot-failed", cause)
 }

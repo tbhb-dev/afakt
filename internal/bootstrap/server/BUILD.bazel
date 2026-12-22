@@ -77,7 +77,7 @@ go_test(
         "//internal/domain/workload",
         "//internal/workflow",
         "//internal/workflow/activities",
-        "//vendor/go.temporal.io/api/history/v1:history",
+        "//vendor/go.temporal.io/api/serviceerror",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
     ],

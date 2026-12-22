@@ -69,7 +69,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, err
 	}
 
-	dir := filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(workloadID)))[:24])
+	dir := p.dir(workloadID)
 
 	handle := new(guest)
 	handle.dir = dir
@@ -99,6 +99,10 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	}
 
 	return handle, nil
+}
+
+func (p Provider) dir(workloadID string) string {
+	return filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(workloadID)))[:24])
 }
 
 func workloadIDFor(spec workload.WorkloadSpec) (string, error) {

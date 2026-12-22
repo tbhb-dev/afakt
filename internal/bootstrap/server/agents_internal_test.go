@@ -280,8 +280,9 @@ func TestAgentReplay(t *testing.T) {
 	replayer.RegisterWorkflow(workflow.AgentDispatcher)
 	replayer.RegisterWorkflow(workflow.AgentLauncher)
 	replayer.RegisterWorkflow(workflow.WorkloadRelease)
+	replayer.RegisterWorkflow(workflow.WorkloadCreate)
 
-	for _, name := range []string{"dispatcher", "launcher", "release"} {
+	for _, name := range []string{"dispatcher", "launcher", "release", "create", "create-failed"} {
 		requireOK(t, replayer.ReplayWorkflowHistoryFromJSONFile(nil, "testdata/"+name+".json"))
 	}
 }
