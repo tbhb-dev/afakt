@@ -7,6 +7,7 @@ package vmprovider //nolint:testpackage // Exercise the private main process pro
 
 import (
 	"errors"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -14,7 +15,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
@@ -81,7 +84,7 @@ func TestRelease(t *testing.T) {
 	defer func() { _ = host.Close(); _ = peer.Close() }()
 
 	released := make(chan error, 1)
-	go func() { released <- release(host) }()
+	go func() { released <- release(host, true, false) }()
 
 	line, lineErr := rpc.Read(peer)
 	end, endErr := rpc.Read(peer)
@@ -90,6 +93,45 @@ func TestRelease(t *testing.T) {
 	if err != nil || lineErr != nil || endErr != nil ||
 		line.Kind != "stdin" || string(line.Data) != "\n" || end.Kind != "eof" {
 		t.Fatal(line, end, err, lineErr, endErr)
+	}
+}
+
+// Input reaches the main process as sent. The end of the command that sends it
+// is seen while the process reads nothing, and gets it TERM, then KILL.
+func TestDisconnect(t *testing.T) {
+	t.Parallel()
+
+	input, inputEnd := io.Pipe()
+	life, lifeEnd := io.Pipe()
+	job, peer := net.Pipe()
+	signals, removed := make(chan workload.Signal, 2), make(chan struct{})
+	host := guestSession(t, func(_ net.Conn, _ string, req rpc.Request) error {
+		signals <- req.Signal
+
+		return nil
+	})
+
+	defer func() { _ = job.Close(); _ = peer.Close(); _ = inputEnd.Close() }()
+
+	attached := attach(input, life, func() { close(removed) })
+	go attached.relay(job)
+	go attached.abandon(host, nil, time.Millisecond)
+
+	go func() { _ = rpc.Send(inputEnd, rpc.Frame{Offset: 0, Kind: "eof", Data: nil}) }()
+
+	frame, err := rpc.Read(peer)
+	if err != nil || frame.Kind != "eof" || attached.left() {
+		t.Fatal(frame, err)
+	}
+
+	// Nobody reads this frame.
+	go func() { _ = rpc.Send(inputEnd, rpc.Frame{Offset: 0, Kind: "stdin", Data: nil}) }()
+
+	_ = lifeEnd.Close()
+	<-removed
+
+	if first, second := <-signals, <-signals; first != workload.Terminate || second != workload.Kill {
+		t.Fatal(first, second)
 	}
 }
 

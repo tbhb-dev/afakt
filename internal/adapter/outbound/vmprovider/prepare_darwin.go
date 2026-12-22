@@ -87,7 +87,7 @@ func (b boot) incoming(conn net.Conn, operation string, _ rpc.Request) error {
 	return errors.Join(err)
 }
 
-func (b boot) prepare(session rpc.Session) error {
+func (b boot) prepare(session rpc.Session, attached attachment) error {
 	var req rpc.Request
 
 	req.Image, req.Docker, req.Unix = b.Spec.ImageRef, b.Spec.Resources.Docker, time.Now().Unix()
@@ -137,13 +137,24 @@ func (b boot) prepare(session rpc.Session) error {
 
 	// The command must find the workspace already its own.
 	if len(b.Spec.Command) > 0 {
-		err = release(job)
+		err = release(job, !attached.left(), b.Client != nil && b.Client.Input)
 		if err != nil {
 			return err
 		}
 	}
 
-	go follow(session, req, job, ".")
+	ended := make(chan struct{})
+
+	if b.Client != nil {
+		go attached.relay(job)
+		go attached.abandon(session, ended, disconnectGrace)
+	}
+
+	go func() {
+		defer close(ended)
+
+		follow(session, req, job, ".")
+	}()
 
 	return nil
 }

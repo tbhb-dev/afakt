@@ -245,3 +245,49 @@ func TestExecInterruptedBeforeStart(t *testing.T) {
 		t.Fatalf("error %v", err)
 	}
 }
+
+// A main process gets one signal and no kill, unlike an exec.
+func TestWait(t *testing.T) {
+	t.Parallel()
+
+	for script, want := range map[string]error{
+		`trap 'cat; exit 130' INT; echo; while :; do sleep 0.05; done`: nil,
+		`trap '' INT; echo; exec sleep 30`:                             context.Canceled,
+	} {
+		t.Run(script, func(t *testing.T) {
+			t.Parallel()
+
+			guest, _ := newExecGuest(t)
+			reader, writer := io.Pipe()
+			signals := make(chan os.Signal, 2)
+
+			go func() {
+				lines := bufio.NewReader(reader)
+				_, _ = lines.ReadString('\n')
+				signals <- os.Interrupt
+
+				if want != nil {
+					signals <- os.Interrupt
+				}
+
+				_, _ = io.Copy(io.Discard, lines)
+			}()
+
+			var command workload.Command
+
+			command.Args = shellArgs(script)
+
+			proc, err := guest.Start(t.Context(), command, writer, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			defer func() { _ = proc.Signal(workload.Kill) }()
+
+			code, err := wait(proc, strings.NewReader("input"), signals)
+			if !errors.Is(err, want) || want == nil && code != 130 {
+				t.Fatal(code, err)
+			}
+		})
+	}
+}

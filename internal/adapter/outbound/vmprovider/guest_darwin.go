@@ -27,6 +27,7 @@ import (
 var (
 	errGit            = errors.New("git diff failed")
 	errWorkspaceOwner = errors.New("workspace owner was not set")
+	errCut            = errors.New("the output stream ended early")
 )
 
 const chunkSize = 32768
@@ -103,13 +104,13 @@ func (g *guest) call(ctx context.Context, operation string, req rpc.Request) (*s
 }
 
 //nolint:cyclop // Decode one case per guest event kind.
-func readOutput(conn io.Reader, out, stderr io.Writer) (workload.Exit, error) {
+func readOutput(conn io.Reader, out, stderr io.Writer, next ...*uint64) (workload.Exit, error) {
 	var exit workload.Exit
 
 	for {
 		frame, err := rpc.Read(conn)
 		if err != nil {
-			return exit, errors.Join(err)
+			return exit, errors.Join(errCut, err)
 		}
 
 		switch frame.Kind {
@@ -135,6 +136,10 @@ func readOutput(conn io.Reader, out, stderr io.Writer) (workload.Exit, error) {
 
 		if err != nil {
 			return exit, errors.Join(err)
+		}
+
+		for _, offset := range next { // Where a replay goes on from.
+			*offset = frame.Offset + 1
 		}
 	}
 }
@@ -204,12 +209,17 @@ func (s *stream) Write(data []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	return sendInput(s.Conn, data)
+}
+
+// sendInput writes data as input frames, none over the frame limit.
+func sendInput(dest io.Writer, data []byte) (int, error) {
 	count := 0
 
 	for len(data) > 0 {
 		size := min(len(data), chunkSize)
 
-		err := rpc.Send(s.Conn, rpc.Frame{Offset: 0, Kind: "stdin", Data: data[:size]})
+		err := rpc.Send(dest, rpc.Frame{Offset: 0, Kind: "stdin", Data: data[:size]})
 		if err != nil {
 			return count, errors.Join(err)
 		}

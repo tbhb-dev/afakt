@@ -57,6 +57,13 @@ type CancelError struct{}
 
 func (*CancelError) Error() string { return "interrupted" }
 
+// ToolError marks a failure of afakt itself in a command that otherwise passes a
+// child's status through.
+type ToolError struct{ Err error }
+
+func (e *ToolError) Error() string { return e.Err.Error() }
+func (e *ToolError) Unwrap() error { return e.Err }
+
 // NoResultsError reports a query that required a match.
 type NoResultsError struct{}
 
@@ -145,11 +152,20 @@ const (
 	exitRefused     = 3
 	exitCredentials = 4
 	exitChanged     = 75
+	exitTool        = 125
 )
 
 func classify(err error) (int, string) {
 	if child, ok := errors.AsType[*ExitError](err); ok {
 		return child.status(), "child-exit"
+	}
+
+	if _, ok := errors.AsType[*ToolError](err); ok {
+		if _, usage := errors.AsType[*FlagError](err); usage {
+			return exitTool, "usage"
+		}
+
+		return exitTool, "failure"
 	}
 
 	if _, ok := errors.AsType[*FlagError](err); ok {

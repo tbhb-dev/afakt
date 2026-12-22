@@ -95,6 +95,70 @@ func provider() (vmprovider.Provider, error) {
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process.
 func (Workloads) Create(ctx context.Context, command []string) (string, error) {
+	return create(command, func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+		_, err := local.Launch(ctx, spec)
+
+		return errors.Join(err)
+	})
+}
+
+// Run boots a workload with command as its main process and waits for it. A nil
+// stdin gives it an empty input. remove deletes the workload afterwards.
+// Without it, the new ID goes to stderr.
+func (Workloads) Run(ctx context.Context, command []string, remove bool,
+	stdin io.Reader, stdout, stderr io.Writer,
+) (_ int, err error) {
+	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
+
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+
+	var attached *vmprovider.Attached
+
+	// The same signals cancel ctx, and a canceled launch leaves no workload.
+	workloadID, err := create(command,
+		func(local vmprovider.Provider, spec workload.WorkloadSpec) (err error) {
+			client := vmprovider.Client{Input: stdin != nil, Remove: remove}
+			attached, err = local.Run(ctx, spec, client)
+
+			return errors.Join(err)
+		})
+	if ctx.Err() != nil {
+		if attached != nil {
+			err = attached.Remove(context.WithoutCancel(ctx))
+		}
+
+		return 0, errors.Join(interruption(notStarted), err)
+	}
+
+	if err != nil || attached == nil {
+		return 0, err
+	}
+
+	if remove {
+		defer func() {
+			// After another failure the command may still run. The supervisor
+			// then stops it and deletes the workload once afakt is gone.
+			if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, workload.ErrStopped) {
+				err = errors.Join(err, attached.Remove(context.WithoutCancel(ctx)))
+			}
+		}()
+	} else {
+		_, err = fmt.Fprintln(stderr, workloadID)
+		if err != nil {
+			return 0, errors.Join(err)
+		}
+	}
+
+	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
+
+	return wait(attached, stdin, signals)
+}
+
+// create prepares a new workload that runs command, and launch boots it.
+func create(command []string,
+	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
+) (string, error) {
 	err := checkCommand(command)
 	if err != nil {
 		return "", err
@@ -126,7 +190,7 @@ func (Workloads) Create(ctx context.Context, command []string) (string, error) {
 		return "", errors.Join(err)
 	}
 
-	_, err = local.Launch(ctx, spec)
+	err = launch(local, spec)
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
 		return "", fmt.Errorf("stopped while booting: the image may lack a tool, or check %s: %w",
