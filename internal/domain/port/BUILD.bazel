@@ -12,6 +12,7 @@ go_library(
         "agentstore.go",
         "doc.go",
         "eventbus.go",
+        "outbox.go",
         "store.go",
         "vmprovider.go",
     ],
