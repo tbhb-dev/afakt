@@ -142,6 +142,7 @@ func (p plan) isolationActions() []action {
 // unshareUser starts a child that calls unshare first. This process can't call
 // it for a user namespace itself, because it has threads.
 func unshareUser() error {
+	//nolint:gosec // This test binary.
 	command := exec.CommandContext(context.Background(), os.Args[0], programMode, modeExit)
 	command.SysProcAttr = new(syscall.SysProcAttr)
 	command.SysProcAttr.Unshareflags = unix.CLONE_NEWUSER

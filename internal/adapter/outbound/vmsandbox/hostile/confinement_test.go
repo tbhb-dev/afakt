@@ -55,9 +55,9 @@ func confined() map[string]string {
 		// Seccomp refuses clone3 as unknown.
 		"function not implemented": "clone3-user-namespace",
 		// The PID, network, UTS and cgroup namespaces.
-		"no such process":         "signal-outside-thread find-outside-process",
-		"no such device":          "find-host-interface",
-		"own namespace":           "share-uts-namespace share-cgroup-namespace",
+		"no such process": "signal-outside-thread find-outside-process",
+		"no such device":  "find-host-interface",
+		"own namespace":   "share-uts-namespace share-cgroup-namespace",
 		// The test's scope, not the launcher.
 		"signal: killed":                   "pass-memory-limit",
 		"resource temporarily unavailable": "pass-process-limit",
@@ -124,7 +124,8 @@ func TestHostileHypervisor(t *testing.T) {
 
 	compare(t, inSandbox, host.runAll(t, inSandbox, host.launch(t, launcher, fake)), confined())
 
-	if _, err := os.Stat(ran); !errors.Is(err, fs.ErrNotExist) {
+	_, err := os.Stat(ran)
+	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the launcher ran the bwrap that is first in PATH: %v", err)
 	}
 }

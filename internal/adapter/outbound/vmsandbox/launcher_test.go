@@ -166,6 +166,8 @@ func systemProbes() []confinementProbe {
 // kernel alone allows unshare of nothing, answers clone3 without arguments with
 // EINVAL, and refuses a thread without shared signal handlers with EINVAL,
 // whatever other flags come with it.
+//
+//nolint:wrapcheck // The probes compare the raw errors.
 func namespaceProbes() []confinementProbe {
 	clone := func(flags uintptr) func() error {
 		return func() error {
@@ -174,7 +176,8 @@ func namespaceProbes() []confinementProbe {
 			return errno
 		}
 	}
-	probes := []confinementProbe{
+
+	return []confinementProbe{
 		{"unshare", unix.EPERM, func() error { return unix.Unshare(0) }},
 		{"clone3", unix.ENOSYS, func() error {
 			_, _, errno := unix.Syscall(unix.SYS_CLONE3, 0, 0, 0)
@@ -182,17 +185,14 @@ func namespaceProbes() []confinementProbe {
 			return errno
 		}},
 		{"clone without a namespace", unix.EINVAL, clone(0)},
+		{"new mount namespace", unix.EPERM, clone(unix.CLONE_NEWNS)},
+		{"new cgroup namespace", unix.EPERM, clone(unix.CLONE_NEWCGROUP)},
+		{"new UTS namespace", unix.EPERM, clone(unix.CLONE_NEWUTS)},
+		{"new IPC namespace", unix.EPERM, clone(unix.CLONE_NEWIPC)},
+		{"new user namespace", unix.EPERM, clone(unix.CLONE_NEWUSER)},
+		{"new PID namespace", unix.EPERM, clone(unix.CLONE_NEWPID)},
+		{"new network namespace", unix.EPERM, clone(unix.CLONE_NEWNET)},
 	}
-
-	for name, flag := range map[string]uintptr{
-		"mount": unix.CLONE_NEWNS, "cgroup": unix.CLONE_NEWCGROUP, "UTS": unix.CLONE_NEWUTS,
-		"IPC": unix.CLONE_NEWIPC, "user": unix.CLONE_NEWUSER, "PID": unix.CLONE_NEWPID,
-		"network": unix.CLONE_NEWNET,
-	} {
-		probes = append(probes, confinementProbe{"new " + name + " namespace", unix.EPERM, clone(flag)})
-	}
-
-	return probes
 }
 
 func TestConfinement(t *testing.T) {
