@@ -31,7 +31,8 @@ func TestMainProcess(t *testing.T) {
 	}
 }
 
-// The gate runs in a real sh. The guest's differs, but both give 127 and 126.
+// The gate runs in this Mac's sh. The guest's busybox also reads a leading - as
+// an option and drops --, but gives 126 rather than 127 for an empty word.
 func TestGate(t *testing.T) {
 	t.Parallel()
 
