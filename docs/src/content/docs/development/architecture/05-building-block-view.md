@@ -1,5 +1,5 @@
 ---
-description: The containers of afakt, the components of the server, worker, supervisor and guest, and the package layers that build them.
+description: The containers of afakt, the components of the server, worker, supervisor, proxy, and guest, and the package layers that build them.
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -67,15 +67,22 @@ Each kind of state has one source of truth. Fenced and queryable state goes in t
 
 ![Workload supervisor components](diagrams/structurizr-supervisor.svg)
 
-The supervisor runs as two processes. `afakt-workload` holds the VM, the keys, and the worker's socket. It applies the egress floor and makes every connection, but never parses what the guest sends. `afakt-workload-proxy` reads everything the guest sends and has no rights of its own, so it can't open a file, a socket, or a program. Short, size-capped messages pass between the processes, and the supervisor copies bytes between the proxy and the outside.
+The supervisor runs as two processes. `afakt-workload` holds the VM, the keys, and the worker's socket. It applies the egress floor and makes every connection, but never parses what the guest sends. `afakt-workload-proxy` reads everything the guest sends and has no rights of its own, so it can't open a file, a socket, or a program. The supervisor copies bytes between the proxy and the outside.
 
 | Component | Responsibility |
 | --- | --- |
-| VM provider | In `afakt-workload`. Boots, pauses, snapshots, and destroys the guest with vz, `cloud-hypervisor`, or Host Compute Service (HCS), and hot-attaches its disks. |
-| Hop server | In `afakt-workload-proxy`. Ends the guest's Transport Layer Security (TLS) 1.3 session and checks its proof. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
-| Egress floor and mediator | In `afakt-workload`. Apply the fixed floor and Cedar policy to every connection and resolve names. They dial the address they checked, never a fresh lookup. |
-| Doors | In `afakt-workload-proxy`. Handle `llm.afakt.internal` and `mcp.afakt.internal` in process. Each ends the harness's TLS, strips guest credentials and sends the request to the server. |
+| VM provider | Boots, pauses, snapshots, and destroys the guest with vz, `cloud-hypervisor`, or Host Compute Service (HCS), and hot-attaches its disks. |
+| Egress floor and mediator | Apply the fixed floor and Cedar policy to every connection and resolve names. They dial the address they checked, never a fresh lookup. |
 | Forge broker | Serves fetches, without write access, of one repository with a short-lived token the guest never sees. The builder of workspace images clones through it. Whether a workspace's guest may also fetch through the broker is open. |
+
+## Workload proxy components (level 2)
+
+![Workload proxy components](diagrams/structurizr-proxy.svg)
+
+| Component | Responsibility |
+| --- | --- |
+| Hop server | Ends the guest's Transport Layer Security (TLS) 1.3 session and checks its proof. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
+| Doors | Handle `llm.afakt.internal` and `mcp.afakt.internal` in process. Each ends the harness's TLS, strips guest credentials and passes the request to `afakt-workload`, which sends it to the server. |
 
 ## Workload guest components (level 2)
 

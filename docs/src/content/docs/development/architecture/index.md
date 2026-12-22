@@ -6,7 +6,7 @@ sidebar:
 description: Explore the twelve arc42 sections and the Structurizr diagrams.
 tags: [afakt, architecture]
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -25,7 +25,7 @@ The architecture of afakt's destination design in the twelve sections of arc42. 
 - [Constraints](02-constraints.md): the technical and organizational limits.
 - [Context and scope](03-context-and-scope.md): the people and systems around afakt.
 - [Solution strategy](04-solution-strategy.md): the main choices and the goals they serve.
-- [Building block view](05-building-block-view.md): the containers, the components of the server, worker, supervisor and guest, and the package layers.
+- [Building block view](05-building-block-view.md): the containers, the components of the server, worker, supervisor, proxy, and guest, and the package layers.
 - [Runtime view](06-runtime-view.md): sessions, agent launches, model requests, tool calls, park and resume, restarts, alarms, and upgrades.
 - [Deployment view](07-deployment-view.md): embedded and hosted mode, worker hosts, environments, and releases.
 - [Cross-cutting concepts](08-crosscutting-concepts.md): ports, sources of truth, events, fencing, identifiers, configuration, errors, alarms, and observability.

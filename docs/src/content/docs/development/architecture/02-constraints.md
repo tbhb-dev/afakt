@@ -23,7 +23,7 @@ type: Architecture Overview
 | --- | --- |
 | Go | Every afakt process is Go, in the one module `go.tbhb.dev/afakt`. Every binary builds with cgo off except `afakt-workload` on macOS, which links Virtualization.framework. |
 | Linux guests on three hosts | Workload guests always run Linux. The VM providers are vz on macOS arm64, `cloud-hypervisor` on Linux amd64, and the Host Compute Service on Windows amd64. afakt provides a guest kernel for the targets its CI can boot, and no others. |
-| Privilege on worker hosts | Linux and macOS workers run without root or a helper. Windows worker hosts install a small privileged VM service. |
+| Privilege on worker hosts | Linux workers run without a root helper. Windows worker hosts install a small privileged VM service. |
 | No network device in a guest | A guest has no Network Interface Card (NIC). Every byte leaves over the hop to its own workload supervisor. |
 | Stock Go HTTP on the links | The hop and the link to the supervisor use plain HTTP/2 streams from Go's standard library: no WebSocket and no extended CONNECT. Browsers and the command-line tool keep WebSockets to the server. |
 | Temporal for all automation | Each stage is a Temporal workflow. Automation runs inside a workflow and nowhere else, and progress state stays in the workflow. |
