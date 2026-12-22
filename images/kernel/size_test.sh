@@ -10,5 +10,5 @@ bytes=$(wc -c <"$kernel")
 # measured 27066328 bytes (legacy) and 29589464 bytes (ACPI/PCI), +9.32%.
 legacy=27066328
 awk -v bytes="$bytes" -v legacy="$legacy" 'BEGIN {
-    printf "Firecracker ACPI/PCI kernel: %d bytes (%+.2f%% from the %d-byte legacy image)\n", bytes, 100 * (bytes - legacy) / legacy, legacy
+    printf "virtio kernel: %d bytes (%+.2f%% from the %d-byte legacy image)\n", bytes, 100 * (bytes - legacy) / legacy, legacy
 }'

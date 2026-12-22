@@ -50,7 +50,7 @@ go_binary(
     )
     for image, arch, guest, kernel in [
         ("arm64", "arm64", "//cmd/afakt-guest-init", "//images/kernel:vz-arm64"),
-        ("amd64", "amd64", "//cmd/afakt-guest-init:guest_amd64", "//images/kernel:firecracker-amd64"),
+        ("amd64", "amd64", "//cmd/afakt-guest-init:guest_amd64", "//images/kernel:virtio-amd64"),
         ("hyperv-amd64", "amd64", "//cmd/afakt-guest-init:guest_amd64", "//images/kernel:hyperv-amd64"),
     ]
 ]
