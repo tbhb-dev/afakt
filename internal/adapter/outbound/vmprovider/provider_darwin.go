@@ -69,12 +69,14 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, err
 	}
 
+	dir := p.dir(workloadID)
+
 	handle := new(guest)
-	handle.dir = p.dir(workloadID)
+	handle.dir = dir
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
-	err = os.Mkdir(handle.dir, privateDir)
+	err = os.Mkdir(dir, privateDir)
 	if err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, errors.Join(err)
 	}

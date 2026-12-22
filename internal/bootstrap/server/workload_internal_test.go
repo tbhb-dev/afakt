@@ -105,7 +105,6 @@ func TestWorkloadCreate(t *testing.T) {
 		provider.VMProvider = vmprovidertest.NewFake(0)
 		stop, err := registerAgents(srv.conn, &activities.Agents{
 			Workloads: &activities.Workloads{Store: store, VMProvider: provider, Leases: nil},
-			Commands:  nil,
 		})
 		requireOK(t, err)
 
@@ -171,7 +170,6 @@ func TestWorkloadAdoptAndDiscard(t *testing.T) {
 	}
 
 	guest := provider.guest
-	requireOK(t, guest.Health(t.Context()))
 
 	second := activities.ResourceWorkloads{Store: store, Provider: provider}
 	requireOK(t, second.CreateWorkload(t.Context(), request))

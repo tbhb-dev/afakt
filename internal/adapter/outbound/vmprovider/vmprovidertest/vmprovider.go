@@ -28,8 +28,6 @@ type VMProvider struct {
 // NewFake echoes stdin and returns the configured exit code without running commands.
 func NewFake(code int) *VMProvider {
 	return &VMProvider{
-		mu:     sync.Mutex{},
-		guests: nil,
 		Events: make(chan workload.PortEvent, eventBuffer),
 		start: func(ctx context.Context, _ workload.Command, out, _ io.Writer) (*process, error) {
 			reader, writer := io.Pipe()
