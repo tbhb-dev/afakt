@@ -245,6 +245,30 @@ pytest_test(
     coverage = ["test_workflow_bases"],
 )
 
+genrule(
+    name = "oras",
+    testonly = True,
+    srcs = select({
+        "@platforms//cpu:arm64": ["@oras_linux_arm64//:oras"],
+        "//conditions:default": ["@oras_linux_amd64//:oras"],
+    }),
+    outs = ["third_party_tools/oras"],
+    cmd = "cp $< $@",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "push_built_test",
+    srcs = [
+        ".github/release/push-built.sh",
+        "test_push_built.py",
+        ":oras",
+    ],
+    args = ["test_push_built.py"],
+    coverage = ["test_push_built"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 actionlint_test(
     name = "actionlint_test",
     srcs = glob(
