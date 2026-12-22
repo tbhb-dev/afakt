@@ -103,14 +103,10 @@ func TestSupervisorEnvironment(t *testing.T) {
 	}
 
 	//nolint:gosec // Inside the test directory.
-	data, err := os.ReadFile(seen)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	env := string(data)
-	if !strings.Contains(env, "HOME="+dir+"\n") || strings.Contains(env, "registry-secret") {
-		t.Fatalf("supervisor environment:\n%s", env)
+	env, err := os.ReadFile(seen)
+	if err != nil || !strings.Contains(string(env), "HOME="+dir+"\n") ||
+		strings.Contains(string(env), "registry-secret") {
+		t.Fatalf("supervisor environment: %v\n%s", err, env)
 	}
 }
 
@@ -126,9 +122,7 @@ func standInProvider(t *testing.T, dir, script string) Provider {
 		t.Fatal(err)
 	}
 
-	return Provider{
-		Binary: binary,
-		Assets: filepath.Join(dir, "assets"),
-		State:  filepath.Join(dir, "run"),
-	}
+	assets, state := filepath.Join(dir, "assets"), filepath.Join(dir, "run")
+
+	return Provider{Binary: binary, Assets: assets, State: state}
 }

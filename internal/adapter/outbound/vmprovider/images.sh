@@ -13,12 +13,11 @@ vm=$registry-vm-base-$arch
 # above and checked digests: other text can carry a credential.
 fail() {
   echo "$1" >&2
-  printf '%s\n' "$1" >reason
+  echo "$1" >reason
   exit 1
 }
 digest=$(oras resolve "$vm:latest") || fail "VM manifest resolve failed for $vm"
 if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  echo "Registry digest: $digest" >&2
   fail "Invalid VM manifest digest for $vm"
 fi
 cache="$assets/$arch-${digest#sha256:}.tar"

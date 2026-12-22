@@ -283,18 +283,16 @@ func TestFetchErrorReason(t *testing.T) {
 	bin := t.TempDir()
 
 	client := "#!/bin/sh\necho 'https://user:hunter2@registry.invalid?token=hunter2' >&2\nexit 1\n"
-
 	//nolint:gosec // A stand-in registry client in the test directory.
 	err := os.WriteFile(filepath.Join(bin, "oras"), []byte(client), 0o700)
+	// Without the client the error has the same reason, so check the write.
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Setenv("PATH", bin)
 
-	var plan boot
-
-	plan.Managed = true
+	plan := fixturePlan(bin)
 
 	err = prepareAssets(t.Context(), t.TempDir(), plan, imagesScript)
 	if err == nil || !strings.Contains(err.Error(), "VM manifest resolve failed") ||
