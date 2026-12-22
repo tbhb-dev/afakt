@@ -426,6 +426,6 @@ echo changed >>"layout/blobs/sha256/$built"
 if push_built "sha256:$built"; then exit 1; fi
 [[ ! -s calls ]]
 case_name="nothing built"
-rm -r layout
+rm -r layout/* # A download that matched nothing may leave the directory.
 push_built ""
 [[ ! -s calls ]]

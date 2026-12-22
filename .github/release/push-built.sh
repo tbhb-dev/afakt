@@ -9,7 +9,7 @@ set -euo pipefail
 layout=${1:?supply the OCI layout}
 digest=${2-}
 reference=${3:?supply the destination}
-if [[ -z $digest && ! -e $layout ]]; then
+if [[ -z $digest && ! -e $layout/blobs ]]; then
   echo "::notice::The build handed over no image. Keeping latest."
   exit 0
 fi
