@@ -35,7 +35,7 @@ function exportPage(file: string, source: string) {
 }
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "process", "rfc"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "process", "rfc", "fault"].map(name => `docs/cue/${name}.cue`)
 
 function vet(file: string, source: string) {
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-"], {
@@ -284,6 +284,73 @@ for (const [source, want] of [
   ...["other.md", "...", "./", "../other"].map(target => [rfcPage(`x-afakt-relations: {part-of: [${target}]}\n`), /part-of/] as const),
   [rfcPage("x-afakt-rfc-status: draft\nx-afakt-relations: {part-of: [index.md]}\n"), /x-afakt-rfc-status.*not allowed/],
 ] as const) assert.throws(() => vet("doc.md", source), want)
+
+const fault = `---
+type: Fault
+title: Example
+description: A sample fault.
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwka
+x-afakt-fault-status: draft
+generated: {by: claude-code/claude-opus-5-6, at: "2026-12-22T19:00:00Z"}
+x-afakt-fault-area: server
+x-afakt-fault-step: run
+x-afakt-fault-leads-to: service-down
+x-afakt-fault-disposition: fail
+x-afakt-fault-severity: 3
+x-afakt-fault-occurrence: 3
+x-afakt-fault-detection: 2
+x-afakt-fault-evidence: assumed
+x-afakt-fault-priority: medium
+x-afakt-tests: [{test: internal/a_test.go#TestA, shows: stand-in}]
+x-afakt-code: [{file: internal/a.go, names: [Run]}]
+x-afakt-relations: {can-cause: [other.md]}
+---
+# Example
+
+| Area |
+| --- |
+| Server |
+
+A condition.
+
+## Effect
+
+## Cause
+
+## Prevention
+
+## Detection
+
+## Handling
+
+### What afakt does
+
+### What to do
+
+### Not built yet
+`
+vet("fault.md", fault)
+const scores = (s: number, o: number, d: number, priority: string) => fault
+  .replace("severity: 3", `severity: ${s}`).replace("occurrence: 3", `occurrence: ${o}`)
+  .replace("detection: 2", `detection: ${d}`).replace("priority: medium", `priority: ${priority}`)
+for (const [s, o, d, priority] of [
+  [5, 1, 1, "high"], [4, 3, 1, "high"], [4, 1, 3, "high"], [1, 4, 4, "high"],
+  [4, 2, 2, "low"], [3, 1, 3, "medium"], [3, 2, 2, "low"], [2, 5, 3, "low"],
+] as const) {
+  vet("fault.md", scores(s, o, d, priority))
+  assert.throws(() => vet("fault.md", scores(s, o, d, priority === "medium" ? "high" : "medium")), /x-afakt-fault-priority/)
+}
+for (const [source, want] of [
+  [fault.replace("severity: 3", "severity: 6"), /x-afakt-fault-severity/],
+  [fault.replace("disposition: fail", "disposition: hope"), /x-afakt-fault-disposition/],
+  [fault.replace(/x-afakt-fault-disposition.*\n/, ""), /x-afakt-fault-disposition.*required/],
+  [fault.replace("a_test.go#TestA", "a.go#TestA"), /x-afakt-tests/],
+  [fault.replace("can-cause", "causes"), /can-cause.*required/],
+  [fault.replace("## Prevention\n\n", ""), /outline\.sections/],
+  [fault.replace("### What to do\n\n", ""), /outline\.handling/],
+  [fault.replace("# Example\n", "# Another title\n"), /outline\.headings/],
+  [fault.replace("status: draft", "status: draft\nx-afakt-issues: [1]"), /x-afakt-issues.*not allowed/],
+] as const) assert.throws(() => vet("fault.md", source), want)
 
 // Every nested field refuses an unknown key, whether the author has an agent ID or only a name.
 const full = (type: string, by: string) => `---

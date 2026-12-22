@@ -110,7 +110,19 @@ export default {
       {
         label: "Knowledge",
         collapsed: true,
-        items: [{ label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") }],
+        items: [
+          {
+            label: "Engineering",
+            collapsed: true,
+            items: [{ label: "Faults", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/faults" } }] }],
+          },
+          {
+            label: "Processes",
+            collapsed: true,
+            items: [{ label: "Fault management", collapsed: true, items: [{ autogenerate: { directory: "knowledge/processes/fault-management" } }] }],
+          },
+          { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
+        ],
       },
       {
         label: "Explanation",

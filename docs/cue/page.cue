@@ -10,7 +10,7 @@ frontmatter: {
 }
 
 // These types have a status key of their own, and their own files check it.
-if frontmatter.type !~ "^(Term|Term Alias|Process|Procedure|Rules|RFC|RFC Page)$" {
+if frontmatter.type !~ "^(Term|Term Alias|Process|Procedure|Rules|RFC|RFC Page|Fault)$" {
 	frontmatter: status!: string
 }
 outline: {

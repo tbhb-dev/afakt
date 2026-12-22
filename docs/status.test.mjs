@@ -42,7 +42,7 @@ for (const type of ["Term", "Term Alias"]) {
   for (const value of ["draft", "approved", "retired"]) status(type, value)
   assert.match(status(type, "draft").meaning, /word/, type)
 }
-for (const type of ["Process", "Procedure", "Rules", "RFC"]) {
+for (const type of ["Process", "Procedure", "Rules", "RFC", "Fault"]) {
   for (const value of ["wip", "draft", "approved", "retired"]) status(type, value)
 }
 assert.match(status("RFC", "draft").meaning, /decision/)

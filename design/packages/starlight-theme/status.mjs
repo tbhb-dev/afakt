@@ -41,6 +41,12 @@ export const statuses = {
   Process: process,
   Procedure: process,
   Rules: process,
+  Fault: {
+    wip: { label: "In progress", variant: "note", meaning: "This page isn't finished. Parts of it are missing." },
+    draft: { label: "Draft", variant: "caution", meaning: "This page is finished, but nobody has approved it. Check a step before you rely on it." },
+    approved: { label: "Approved", variant: "success", meaning: "A review accepted this page. The fault can still happen." },
+    retired: { label: "Retired", variant: "danger", meaning: "This fault can't happen anymore. The page stays so that old links work." },
+  },
   RFC: {
     wip: { label: "In progress", variant: "note", meaning: "People are still writing this proposal. Parts of it are missing." },
     draft: { label: "Draft", variant: "caution", meaning: "This proposal is ready for a decision. Don't build from it yet." },
