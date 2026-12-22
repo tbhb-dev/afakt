@@ -6,6 +6,7 @@ version = 1
 [[annotations]]
 path = [
   "go.mod",
+  "internal/guest/proxy/testdata/fuzz/**",
   "internal/guest/rpc/testdata/*.bin",
   "images/kernel/gregkh.gpg",
   "images/kernel/production.der",
