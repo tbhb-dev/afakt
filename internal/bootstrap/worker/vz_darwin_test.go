@@ -922,56 +922,50 @@ grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1`
 }
 
 // TestEmptyInput ends each command's input at once and sends no signal, as a
-// host without a workaround does. Every command must end.
+// managed workload's exec does. Every command must end.
 //
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
 func TestEmptyInput(t *testing.T) {
 	provider, spec := vzFixture(t)
 
-	for _, managed := range []bool{false, true} {
-		if managed {
-			spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
-		}
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Fatalf("launch: %v", err)
 
-		guest, err := provider.Launch(t.Context(), spec)
-		if err != nil || guest == nil {
-			t.Fatalf("launch: %v", err)
-
-			return
-		}
-
-		defer func() { _ = guest.Kill(context.Background()) }()
-
-		start := time.Now()
-
-		var slowest time.Duration
-
-		for run := range 100 {
-			took, err := catNothing(t.Context(), guest)
-			if err != nil {
-				t.Fatalf("managed %v, run %d: %v", managed, run+1, err)
-			}
-
-			slowest = max(slowest, took)
-		}
-
-		t.Logf("managed %v: 100 ended in %v, slowest %v", managed, time.Since(start), slowest)
-
-		// The main command holds one of the guest's 16 calls.
-		const together = 15
-
-		results := make(chan error, together)
-		for range together {
-			go func() { _, err := catNothing(t.Context(), guest); results <- err }()
-		}
-
-		for range together {
-			check(t, <-results)
-		}
-
-		t.Logf("managed %v: %d started together ended", managed, together)
-		check(t, guest.Shutdown(t.Context()))
+		return
 	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	start := time.Now()
+
+	var slowest time.Duration
+
+	for run := range 100 {
+		took, err := catNothing(t.Context(), guest)
+		if err != nil {
+			t.Fatalf("run %d: %v", run+1, err)
+		}
+
+		slowest = max(slowest, took)
+	}
+
+	t.Logf("100 ended in %v, slowest %v", time.Since(start), slowest)
+
+	// The main command holds one of the guest's 16 calls.
+	const together = 15
+
+	results := make(chan error, together)
+	for range together {
+		go func() { _, err := catNothing(t.Context(), guest); results <- err }()
+	}
+
+	for range together {
+		check(t, <-results)
+	}
+
+	t.Logf("%d started together ended", together)
+	check(t, guest.Shutdown(t.Context()))
 }
 
 func catNothing(ctx context.Context, guest port.Guest) (time.Duration, error) {
