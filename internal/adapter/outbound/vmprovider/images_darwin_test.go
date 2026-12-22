@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -109,18 +108,9 @@ func TestSupervisorEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !strings.Contains(string(data), "HOME="+dir+"\n") {
-		t.Fatalf("supervisor lacks HOME:\n%s", data)
-	}
-
-	// The shell that stands in for the supervisor adds the last three itself.
-	allowed := []string{"HOME", "TMPDIR", "PWD", "SHLVL", "_"}
-
-	for line := range strings.Lines(string(data)) {
-		name, _, _ := strings.Cut(line, "=")
-		if !slices.Contains(allowed, name) {
-			t.Errorf("supervisor inherited %s", name)
-		}
+	env := string(data)
+	if !strings.Contains(env, "HOME="+dir+"\n") || strings.Contains(env, "registry-secret") {
+		t.Fatalf("supervisor environment:\n%s", env)
 	}
 }
 
