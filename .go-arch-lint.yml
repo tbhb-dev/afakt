@@ -73,6 +73,7 @@ components:
   s_testkit: {in: internal/support/testkit}
   s_tlsutil: {in: internal/support/tlsutil}
   s_muxconn: {in: internal/support/muxconn}
+  s_wire: {in: internal/support/wire/**}
   # guest
   guest: {in: internal/guest/**}
   # composition roots
@@ -161,6 +162,7 @@ deps:
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_tlsutil: {mayDependOn: [s_errs, s_tlsutil, s_files]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
+  s_wire: {mayDependOn: [s_errs, s_wire]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_files, s_process, s_muxconn]

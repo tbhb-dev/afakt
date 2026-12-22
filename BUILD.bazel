@@ -156,6 +156,7 @@ GO_TARGETS = [
     "//internal/support/telemetry",
     "//internal/support/testkit",
     "//internal/support/tlsutil",
+    "//internal/support/wire/schemagen:schemagen_test",
     "//internal/workflow",
     "//internal/workflow/activities",
     "//test/e2e/af:af_test",

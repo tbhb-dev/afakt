@@ -8,6 +8,7 @@ path = [
   "go.mod",
   "internal/guest/proxy/testdata/fuzz/**",
   "internal/guest/rpc/testdata/*.bin",
+  "internal/support/wire/schemagen/testdata/*.golden",
   "images/kernel/gregkh.gpg",
   "images/kernel/production.der",
   "images/kernel/production.pem",
