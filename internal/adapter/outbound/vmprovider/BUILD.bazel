@@ -3,6 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
 
@@ -15,12 +16,15 @@ config_setting(
 go_library(
     name = "vmprovider",
     srcs = [
+        "confine_linux.go",
         "doc.go",
         "guest_darwin.go",
         "images.go",
         "launcher_linux.go",
+        "launcher_other.go",
         "prepare_darwin.go",
         "provider_darwin.go",
+        "seccomp_linux.go",
         "unsupported.go",
         "vz_darwin.go",
     ],
@@ -86,6 +90,20 @@ go_test(
         ],
         "//conditions:default": [],
     }),
+)
+
+# Run by hand: it needs bubblewrap, /dev/kvm and a Cloud Hypervisor, which CI
+# doesn't provide.
+sh_test(
+    name = "launcher_smoke_test",
+    srcs = ["launcher_smoke.sh"],
+    args = ["$(rootpath //cmd/afakt-workload)"],
+    data = ["//cmd/afakt-workload"],
+    tags = [
+        "local",
+        "manual",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 exports_files(
