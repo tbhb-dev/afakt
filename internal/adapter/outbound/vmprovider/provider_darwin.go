@@ -41,6 +41,10 @@ var _ error = syscall.Errno(0)
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
 	Binary, Assets, State string
+
+	// Progress gets the progress of image fetches, for a person. Nil keeps quiet.
+	Progress io.Writer
+	images   source // Set only by tests.
 }
 type guest struct {
 	owner    workload.Owner
@@ -538,7 +542,10 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return errors.Join(err)
 	}
 
-	err = handle.stageBoot(ctx, dir, plan)
+	images := p.images
+	images.fetcher.Progress = p.Progress
+
+	err = handle.stageBoot(ctx, dir, plan, images)
 	if err != nil {
 		return err
 	}
@@ -602,7 +609,7 @@ func (handle *guest) reset(dir string) error {
 }
 
 // stageBoot replaces the last boot's records and fetches the images for a new supervisor.
-func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error {
+func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, images source) error {
 	err := handle.reset(dir)
 	// The record precedes the fetch: the owner lock already reads as live.
 	if err == nil {
@@ -613,7 +620,7 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error
 		return errors.Join(err)
 	}
 
-	err = provision(ctx, dir, plan)
+	err = provision(ctx, dir, plan, images)
 	if err != nil {
 		handle.release(dir)
 	}

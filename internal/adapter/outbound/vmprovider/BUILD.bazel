@@ -33,21 +33,6 @@ go_library(
         "unsupported.go",
         "vz_darwin.go",
     ],
-    embedsrcs = select({
-        "@rules_go//go/platform:android": [
-            "images.sh",
-        ],
-        "@rules_go//go/platform:darwin": [
-            "images.sh",
-        ],
-        "@rules_go//go/platform:ios": [
-            "images.sh",
-        ],
-        "@rules_go//go/platform:linux": [
-            "images.sh",
-        ],
-        "//conditions:default": [],
-    }),
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider",
     visibility = ["//:__subpackages__"],
     # keep
@@ -55,13 +40,20 @@ go_library(
     deps = [
         "//internal/domain/workload",
     ] + select({
-        "@rules_go//go/platform:android": ["//vendor/golang.org/x/sys/unix"],
+        "@rules_go//go/platform:android": [
+            "//internal/adapter/outbound/vmimage",
+            "//vendor/golang.org/x/sys/unix",
+        ],
         "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/vmimage",
             "//internal/domain/port",
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
         ],
-        "@rules_go//go/platform:linux": ["//vendor/golang.org/x/sys/unix"],
+        "@rules_go//go/platform:linux": [
+            "//internal/adapter/outbound/vmimage",
+            "//vendor/golang.org/x/sys/unix",
+        ],
         "//conditions:default": [],
     }) + select({
         ":darwin_cgo": ["//vendor/github.com/Code-Hex/vz/v4:vz"],
@@ -88,19 +80,23 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//internal/adapter/outbound/vmimage/vmimagetest",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
             "//internal/guest/rpc",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/adapter/outbound/vmimage/vmimagetest",
             "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],
@@ -119,9 +115,4 @@ sh_test(
         "manual",
     ],
     target_compatible_with = ["@platforms//os:linux"],
-)
-
-exports_files(
-    ["images.sh"],
-    visibility = ["//:__pkg__"],
 )

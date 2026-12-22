@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+//go:build darwin || linux
+
+package vmimage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+)
+
+const (
+	dockerManifest = "application/vnd.docker.distribution.manifest.v2+json"
+	dockerList     = "application/vnd.docker.distribution.manifest.list.v2+json"
+	linux          = "linux"
+)
+
+// Image fetches the linux image for arch that reference names, and puts its
+// blobs under layout/blobs/sha256. It returns the digest of the image's
+// manifest.
+func (f Fetcher) Image(ctx context.Context, reference, arch, layout string) (string, error) {
+	digest, err := f.image(ctx, reference, arch, layout)
+	if err != nil {
+		return "", fmt.Errorf("fetch %s: %w", reference, err)
+	}
+
+	return digest, nil
+}
+
+func (f Fetcher) image(ctx context.Context, reference, arch, layout string) (string, error) {
+	puller, err := f.open(reference)
+	if err != nil {
+		return "", err
+	}
+	defer puller.finish()
+
+	blobs := filepath.Join(layout, "blobs", "sha256")
+
+	err = os.MkdirAll(blobs, privateDir)
+	if err != nil {
+		return "", errors.Join(err)
+	}
+
+	desc, err := puller.resolve(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	if desc.MediaType == ocispec.MediaTypeImageIndex || desc.MediaType == dockerList {
+		desc, err = puller.platform(ctx, desc, arch, blobs)
+		if err != nil {
+			return "", err
+		}
+	}
+
+	if desc.MediaType != ocispec.MediaTypeImageManifest && desc.MediaType != dockerManifest {
+		return "", fmt.Errorf("%s is no image manifest: %w", desc.Digest, os.ErrInvalid)
+	}
+
+	return desc.Digest.String(), puller.copy(ctx, desc, arch, blobs)
+}
+
+// copy places the manifest, configuration and layers of an image, and checks
+// that it's built for arch.
+func (p *pull) copy(ctx context.Context, desc ocispec.Descriptor, arch, blobs string) error {
+	var manifest ocispec.Manifest
+
+	err := p.document(ctx, desc, filepath.Join(blobs, desc.Digest.Encoded()), &manifest)
+	if err != nil {
+		return err
+	}
+
+	parts, err := p.measure(manifest)
+	if err != nil {
+		return err
+	}
+
+	for _, part := range parts {
+		err = p.place(ctx, part, false, filepath.Join(blobs, part.Digest.Encoded()))
+		if err != nil {
+			return err
+		}
+	}
+
+	var built ocispec.Image
+
+	err = decode(filepath.Join(blobs, manifest.Config.Digest.Encoded()), manifest.Config, &built)
+	if err != nil {
+		return err
+	}
+
+	if built.OS != linux || built.Architecture != arch {
+		return fmt.Errorf("%s isn't built for %s/%s: %w", desc.Digest, linux, arch, os.ErrInvalid)
+	}
+
+	return nil
+}
+
+// platform picks the manifest for linux and arch from an index.
+func (p *pull) platform(
+	ctx context.Context, desc ocispec.Descriptor, arch, blobs string,
+) (ocispec.Descriptor, error) {
+	var index ocispec.Index
+
+	err := p.document(ctx, desc, filepath.Join(blobs, desc.Digest.Encoded()), &index)
+	if err != nil {
+		return desc, err
+	}
+
+	for _, entry := range index.Manifests {
+		if entry.Platform != nil && entry.Platform.OS == linux &&
+			entry.Platform.Architecture == arch {
+			return entry, check(entry, manifestLimit)
+		}
+	}
+
+	return desc, fmt.Errorf(
+		"%s has no image for %s/%s: %w",
+		desc.Digest,
+		linux,
+		arch,
+		os.ErrNotExist,
+	)
+}
+
+// measure checks the parts of an image against the limits before any arrives.
+func (p *pull) measure(manifest ocispec.Manifest) ([]ocispec.Descriptor, error) {
+	if len(manifest.Layers) > layerCount {
+		return nil, fmt.Errorf("the image has more than %d layers: %w", layerCount, os.ErrInvalid)
+	}
+
+	err := check(manifest.Config, manifestLimit)
+	if err != nil {
+		return nil, err
+	}
+
+	total := manifest.Config.Size
+
+	for _, layer := range manifest.Layers {
+		err = check(layer, layerLimit)
+		if err != nil {
+			return nil, err
+		}
+
+		total += layer.Size
+	}
+
+	if total > imageLimit {
+		return nil, fmt.Errorf(
+			"the image has more than %d bytes: %w",
+			int64(imageLimit),
+			os.ErrInvalid,
+		)
+	}
+
+	// The manifest's bytes, counted so far, aren't part of the total.
+	p.total, p.done = total, 0
+
+	return append([]ocispec.Descriptor{manifest.Config}, manifest.Layers...), nil
+}
