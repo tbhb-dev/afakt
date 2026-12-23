@@ -39,7 +39,7 @@ func command(t *testing.T, path string, args ...string) *exec.Cmd {
 func request(t *testing.T, dir string, command ...string) string {
 	t.Helper()
 
-	data, err := json.Marshal(launch.Request{Dir: dir, Command: command})
+	data, err := json.Marshal(launch.Request{Dir: dir, Command: command, Landlock: nil})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,12 @@ func TestExitCodes(t *testing.T) {
 	write(t, filepath.Join(dir, "no-interpreter"), "#!/missing/shell\n", 0o700)
 	write(t, filepath.Join(dir, "no-format"), "exit 0\n", 0o700)
 
-	const refused = "permission denied"
+	const (
+		refused  = "permission denied"
+		relative = `{"dir":"/","command":["sh"],"landlock":{"rules":"launch","home":"a"}}`
+		// /proc/self is a link on every system.
+		linked = `{"dir":"/","command":["sh"],"landlock":{"rules":"launch","home":"/proc/self"}}`
+	)
 
 	for name, test := range map[string]struct {
 		args []string
@@ -99,10 +104,13 @@ func TestExitCodes(t *testing.T) {
 		code int
 		line string
 	}{
+		"linked write path": {[]string{linked}, "", 125, "is a link"},
 		"command's own":     {[]string{request(t, dir, "sh", "-c", "exit 7")}, "/bin", 7, ""},
 		"no argument":       {nil, "", 125, "want 1 argument"},
 		"not JSON":          {[]string{"sh"}, "", 125, "invalid request"},
-		"unknown member":    {[]string{`{"dir":"/","command":["sh"],"rules":[]}`}, "", 125, "rules"},
+		"unknown member":    {[]string{`{"dir":"/","command":["sh"],"limits":[]}`}, "", 125, "limits"},
+		"unknown rules":     {[]string{`{"dir":"/","command":["sh"],"landlock":{}}`}, "", 125, "known rules"},
+		"relative folder":   {[]string{relative}, "", 125, "absolute paths"},
 		"no command":        {[]string{request(t, dir)}, "", 125, "required"},
 		"not executable":    {[]string{request(t, dir, "denied/tool")}, "", 126, refused},
 		"denied in PATH":    {[]string{request(t, dir, "tool")}, denied, 126, refused},
@@ -122,13 +130,7 @@ func TestExitCodes(t *testing.T) {
 
 			code, _, stderr := run(t, command(t, test.path, test.args...))
 			if code != test.code || !strings.Contains(stderr, test.line) {
-				t.Errorf(
-					"exit code %d with %q, want %d with %q",
-					code,
-					stderr,
-					test.code,
-					test.line,
-				)
+				t.Errorf("got %d and %q, want %d and %q", code, stderr, test.code, test.line)
 			}
 		})
 	}
@@ -234,29 +236,43 @@ func TestRootWithoutShellOrLibc(t *testing.T) { //nolint:paralleltest // See abo
 
 	write(t, filepath.Join(root, "launch"), string(program), 0o700)
 
-	// The command is a second launcher, which shows that it ran by its message.
-	arg := request(t, "/", "launch", request(t, "/", "absent"))
-	//nolint:gosec // The test's own argument.
-	cmd := exec.CommandContext(t.Context(), "/launch", arg)
-	cmd.Env = []string{"PATH=/"}
-	cmd.Dir = "/"
-	attr := new(syscall.SysProcAttr)
-	attr.Chroot, attr.Cloneflags = root, syscall.CLONE_NEWUSER
-	attr.UidMappings = []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}}
-	attr.GidMappings = []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}
-	cmd.SysProcAttr = attr
-
-	var stderr strings.Builder
-
-	cmd.Stderr = &stderr
-
-	err = cmd.Run()
-	if errors.Is(err, syscall.EPERM) {
-		t.Skip("this kernel refuses user namespaces:", err)
+	// Root in a container can put a link to /etc where /var/tmp was.
+	err = errors.Join(os.MkdirAll(root+"/etc", 0o700), os.Mkdir(root+"/var", 0o700),
+		os.Symlink("/etc", root+"/var/tmp"))
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if code := cmd.ProcessState.ExitCode(); code != 127 ||
-		!strings.Contains(stderr.String(), "not found: absent") {
-		t.Errorf("exit code %d with %q and error %v", code, stderr.String(), err)
+	for arg, want := range map[string]struct {
+		code int
+		line string
+	}{
+		// The command is a second launcher, which shows that it ran by its message.
+		request(t, "/", "launch", request(t, "/", "absent")):             {127, "not found: absent"},
+		`{"dir":"/","command":["launch"],"landlock":{"rules":"launch"}}`: {125, "is a link: /var/tmp"},
+	} {
+		//nolint:gosec // The test's own argument.
+		cmd := exec.CommandContext(t.Context(), "/launch", arg)
+		cmd.Env = []string{"PATH=/"}
+		cmd.Dir = "/"
+		attr := new(syscall.SysProcAttr)
+		attr.Chroot, attr.Cloneflags = root, syscall.CLONE_NEWUSER
+		attr.UidMappings = []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}}
+		attr.GidMappings = []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}
+		cmd.SysProcAttr = attr
+
+		var stderr strings.Builder
+
+		cmd.Stderr = &stderr
+
+		err = cmd.Run()
+		if errors.Is(err, syscall.EPERM) {
+			t.Skip("this kernel refuses user namespaces:", err)
+		}
+
+		if code := cmd.ProcessState.ExitCode(); code != want.code ||
+			!strings.Contains(stderr.String(), want.line) {
+			t.Errorf("exit code %d with %q and error %v", code, stderr.String(), err)
+		}
 	}
 }

@@ -21,7 +21,14 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/config",
     visibility = ["//:__subpackages__"],
-    deps = ["//vendor/github.com/pelletier/go-toml/v2:go-toml"],
+    deps = [
+        "//vendor/github.com/pelletier/go-toml/v2:go-toml",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
@@ -29,7 +36,14 @@ go_test(
     srcs = [
         "config_test.go",
         "folders_linux_test.go",
+        "folders_windows_test.go",
     ],
+    embed = [":config"],
     visibility = ["//:__pkg__"],
-    deps = [":config"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
