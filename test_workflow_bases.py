@@ -36,14 +36,14 @@ SIGNING_LINES = {
     'read -r version < "$RUNNER_TEMP/vm-base/version"',
     'echo "version=$version" >> "$GITHUB_OUTPUT"',
     "fi",
-    "arch=${IMAGE##*-}",
+    "target=${IMAGE#vm-base-}",
     "digest=$(",
     'cd "$RUNNER_TEMP/vm-base/signed"',
     (
         "oras push --format 'go-template={{.digest}}' "
         '"ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \\'
     ),
-    '"$arch.tar:application/vnd.afakt.vm.v1.tar"',
+    '"$target.tar:application/vnd.afakt.vm.v1.tar"',
     ")",
     (
         '.github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" '
@@ -82,7 +82,7 @@ KNOWN_BUILDERS = {
             "PATH=$openssl:$PATH .github/release/prepare-vm-base.sh publish "
             '"$RUNNER_TEMP/vm-base" \\'
         ),
-        '"$RUNNER_TEMP/signed/modules-${IMAGE##*-}"',
+        '"$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"',
     },
 }
 # These two build in too many lines to list, so only known build tools are named.
