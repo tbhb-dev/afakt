@@ -1,0 +1,98 @@
+---
+type: Architecture
+title: Resilience patterns
+description: How afakt uses timeouts, retries, circuit breakers, bulkheads, and fallbacks, and which of them are shared code.
+x-afakt-id: 01maja49axf5psa6nhyp26fm2m
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T20:40:19Z"
+tags: [afakt, faults, architecture]
+sidebar: {label: Resilience patterns, order: 4}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Resilience patterns
+
+<!-- cspell:words failsafe -->
+
+These patterns keep a fault in one place from spreading to others. This page says which ones afakt uses for its own calls, such as those to the database, a registry, or a model provider. For the traffic of a workload, see [Containment](../workloads/containment.md#circuit-breakers).
+
+| Pattern | In afakt (proposed) | Who does it |
+| --- | --- | --- |
+| [Timeout](#timeouts) | On every call that leaves the process | Shared code |
+| [Retry](#retries) | At one level, within limits | Shared code, or Temporal in a workflow |
+| [Circuit breaker](#circuit-breakers) | One for each fault and subject | Shared code, without any setup |
+| [Bulkhead](#bulkheads) | One for each dependency, and for work that must never wait | Shared code, with a size for each |
+| [Fallback](#fallbacks) | None, unless a decision allows it | |
+
+## Timeouts
+
+**Every call has a deadline.** It comes from the caller and shrinks on the way down, so nobody works on an answer that no one waits for anymore. In Go, that's the deadline of the `context`.
+
+**A call that may take long gets a limit on silence instead.** A download or a model's answer can take an hour and still be fine. It isn't fine if nothing arrives for 30 seconds (proposed).
+
+**To choose a number,** [take the slowest normal answer](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter), such as the slowest of a thousand, and add some room. Until there's data, it's a guess, and the code says so.
+
+## Retries
+
+**One level retries, and it's the one that knows the fault.** Three tries at each of five levels would be 243 calls. In a workflow, [Temporal is that level](workflows.md).
+
+**Only a fault that may pass is worth a retry.** A refused password or a missing image fails at once.
+
+The limits, the waiting time, and its random part come from the [catalog](responses.md#the-fault-catalog).
+
+## Circuit breakers
+
+A circuit breaker stops calls to something that's down. Without one, each caller finds out for itself, and all of them wait for the timeout.
+
+afakt doesn't need a separate one. The [fault handling standard](../../rules/fault-handling.md) already describes it, and the state of the fault is the state of the breaker:
+
+| Breaker | Fault | What a call gets |
+| --- | --- | --- |
+| Closed | None, or `handling` | A try |
+| Open | `unresolved` | An error at once, which names the fault |
+| Half open | `unresolved`, and the next slow check is due | One call goes through as the check, and the others get the error |
+
+**All callers share it,** because it belongs to the fault and its subject. If one finds that the registry is down, the next one doesn't have to.
+
+Amazon [warns about breakers](https://builder.aws.com/content/3EumjoZascWd1oZiEgL8ORlv3qE/timeouts-retries-and-backoff-with-jitter): they add a state that's hard to test, and can make a recovery slower. That's the reason for only one kind, in shared code, with tests that use a simulated clock.
+
+**A breaker and a [restriction](responses.md#restrictions) differ in reach.** A breaker stops calls to one dependency, inside one process. A restriction stops one kind of new work, in all of afakt. An open breaker reports its fault, and the fault manager decides if a restriction follows.
+
+## Bulkheads
+
+A bulkhead keeps one kind of work from using up what the others need. In a ship, it's the wall that keeps a leak in one part.
+
+**afakt's strongest ones exist already.** Each workload has a virtual machine and a supervisor process of its own, so one that hangs or crashes doesn't take others with it.
+
+**Inside a process, each dependency gets a limit** on how many calls run at once, and on how many wait. A slow model provider then can't use up the server. Over the limit, a caller gets a refusal at once. That isn't a fault, because the limit works as designed.
+
+**Work that must never wait gets its own place:**
+
+- Destroying virtual machines, and answering alarms, each have their own Temporal task queue. A hundred slow starts can't hold them up.
+- `/readyz`, stopping a workload, and the fault manager don't share a limit with anything.
+
+## Fallbacks
+
+**A fallback is another way to do the same thing if the first one fails.** afakt has none, and a new one needs a decision. There are three reasons, and [Amazon found the same](https://builder.aws.com/content/3EuS9Sakq7L3VLQIF3qzfMfke1Y/avoiding-fallback-in-distributed-systems):
+
+- It runs only when something else is broken, so nobody knows if it works.
+- It hides the fault, and the first way stays broken.
+- It often does something slightly different, such as a weaker model, or a secret with other rights.
+
+**Use one of these instead:** wait, fail with the name of the fault, or make both ways normal. If two registries each serve half of the downloads every day, losing one is no fallback, because the other is known to work.
+
+## The library
+
+The shared code [`faults`](reports.md#the-shared-code) uses [failsafe-go](https://failsafe-go.dev/) (proposed) for the patterns, and adds the catalog and the reports. The library has all five, has listeners for every change of state, and an MIT license. Its version is still under 1.0. So only `faults` may import it, which keeps a replacement cheap.
+
+One call goes through the patterns in this order, from the outside in: retry, breaker, bulkhead, timeout.
+
+## Not used
+
+- **Hedging,** which sends a second request when the first is slow. It doubles the load, and model requests cost money.
+- **Old answers from a cache** when the source is down. They look like current ones. A page can show old data only with its time.
+- **Limits on requests per second,** except where a provider has one. The LLM gateway handles those.

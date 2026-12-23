@@ -35,7 +35,8 @@ Subsystems rarely call `Report` themselves. A Go package, `faults` (proposed), d
 | --- | --- |
 | `Fault` | One fault of the [catalog](responses.md#the-fault-catalog). The build makes them, and code can't make up another one. |
 | `Wrap` | Adds a fault and its subject to an error |
-| `Retry` | Tries something within the limits of the catalog, and reports each state |
+| `Call` | Tries something once, with a deadline, a [breaker, and a bulkhead](resilience.md) |
+| `Retry` | Does the same more than once, within the limits of the catalog, and reports each state |
 | `Activity` | Runs a [Temporal activity](workflows.md) with its limits |
 | `Permit` | The fault manager's permission to start new work. With `--local`, there's always one. |
 | `Runner` | Runs the [detectors](detectors.md) |

@@ -46,6 +46,10 @@ This standard applies to every subsystem of afakt that runs in the server, in a 
 | `fault-handling-016` | `must` | Treat missing or old data as unknown, and never as healthy. | A broken check can't hide a fault. | Pull request review |
 | `fault-handling-017` | `must` | Give each process that runs work a detector one level above it that notices when it goes silent. | A dead process can't report itself. | Pull request review |
 | `fault-handling-018` | `must` | Give each Temporal activity a number of tries, a total time, and the fault that a timeout stands for. | Temporal tries forever by default, and a timeout doesn't say what's wrong. | Pull request review |
+| `fault-handling-019` | `must` | Give every call that leaves the process a deadline, and pass the caller's deadline on. | A call without an answer doesn't hold up the caller forever. | Pull request review |
+| `fault-handling-020` | `must` | Limit the silence, and not the total time, of a download or a stream. | A slow transfer that still moves goes on, and a dead one ends. | Pull request review |
+| `fault-handling-021` | `must` | Limit how many calls to one dependency run and wait at once. | A slow dependency can't use up the whole process. | Pull request review |
+| `fault-handling-022` | `must` | Add a [fallback](../architecture/fdir/resilience.md#fallbacks) only if a decision record allows it. | A second way that seldom runs hides the fault, and may not work. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
@@ -76,6 +80,10 @@ Each rule also gets an automatic check (proposed), together with the code that i
 | 016 | A status that nobody set is unknown. The shared test takes the data away and expects unknown. | |
 | 017 | A test fails if a kind of process has no fault with `level-above`. | |
 | 018 | Only the shared code may run an activity, and it needs all three. | If the numbers fit |
+| 019 | A lint rule refuses calls without a context, and clients outside the shared code. | If the number fits |
+| 020 | The shared code for transfers has the limit, and a lint rule refuses reading a body without it. | |
+| 021 | A call to a dependency without a limit in the shared code doesn't compile. | If the number fits |
+| 022 | | All of it. Code can't show that a second way is a fallback. |
 
 When a check exists, its rule has it in `enforced_by`.
 

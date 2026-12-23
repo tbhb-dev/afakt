@@ -8,7 +8,7 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T20:32:05Z"
 tags: [afakt, faults, architecture]
-sidebar: {label: Examples, order: 5}
+sidebar: {label: Examples, order: 6}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -36,6 +36,25 @@ return faults.Retry(ctx, faults.NATSDown, subject, connect)
 ```
 
 **Rules:** 002 to 004, 007, and 008. A lint rule refuses a loop that sleeps.
+
+## In a call to another service
+
+**Bad:** it has no timeout, and a second source hides that the first one is down.
+
+```go
+answer, err := http.Get(registry)
+if err != nil {
+	answer, err = http.Get(mirror)
+}
+```
+
+**Good:** `Call` adds the deadline, the breaker, and the limit for this dependency. Use it for one try, and `Retry` for more.
+
+```go
+return faults.Call(ctx, faults.ImageRegistryUnreachable, registry, fetch)
+```
+
+**Rules:** 019, 021, and 022. A lint rule refuses calls without a context. Only a reviewer sees the fallback.
 
 ## When new work starts
 

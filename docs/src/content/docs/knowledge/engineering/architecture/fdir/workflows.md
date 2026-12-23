@@ -63,6 +63,8 @@ The last row changes something. Today, the cleanup after a failed create tries f
 
 **Before new work starts,** the workflow asks the fault manager with an activity. A [restriction](responses.md#restrictions) then works in the same way as a fault after the last try: the workflow ends or waits.
 
+**If a [breaker](resilience.md#circuit-breakers) is open,** the activity fails without another try, because the next ones would fail too. The workflow goes on with the table above.
+
 ## Stuck workflows
 
 A bug in workflow code doesn't end the workflow. By default, Temporal's [Go library](https://pkg.go.dev/go.temporal.io/sdk/worker) blocks it, and tries again until someone fixes the code. That's the right default, because the work then goes on. But no code runs that could report it.

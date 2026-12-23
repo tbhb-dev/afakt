@@ -25,6 +25,7 @@ These pages describe how afakt handles [faults](../../faults/index.md) while it 
 - **It [reports](reports.md) each one,** even if it fixed it. A report says what's wrong and what the subsystem can't do now. It doesn't say what others should do.
 - **[Detectors](detectors.md) find the faults that no code runs into,** such as a disk that's filling up. All of them follow one contract, and report in the same way.
 - **[Workflows](workflows.md) leave the tries to Temporal,** and wrappers report for them.
+- **[Resilience patterns](resilience.md),** such as retries and circuit breakers, are shared code. Fallbacks aren't one of them.
 - **[Examples](examples.md) show a bad and a good way** for each place where a fault can start.
 - **The fault manager [looks for a common cause](responses.md#finding-a-common-cause),** using the links in the [fault catalog](responses.md#the-fault-catalog). It responds to the cause, and not to each symptom.
 - **Its main response is to [stop new work](responses.md#restrictions)** of one kind until the fault ends. Work that's already running goes on.
