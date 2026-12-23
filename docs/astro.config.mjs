@@ -16,6 +16,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { parse } from "yaml"
 import inlineDiagrams from "./src/inline-diagrams.mjs"
 import pagefindGuard from "./src/pagefind-guard.mjs"
+import writeSearchIndex from "./src/pagefind-index.mjs"
 import scopeDesignCss from "./src/scope-design-css.mjs"
 
 // Each language folder under Standards is a sidebar group. Starlight would label it
@@ -74,7 +75,7 @@ export default {
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
   markdown: { processor: satteri({ features: { definitionList: true } }) },
-  integrations: [react(), inlineDiagrams(), pagefindGuard(), starlight({
+  integrations: [react(), inlineDiagrams(), pagefindGuard(), writeSearchIndex(starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css", "./src/diagram.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
@@ -128,5 +129,5 @@ export default {
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs,
       asMarkdown({ origin: "https://docs.afakt.dev", registry }),
     ],
-  })],
+  }))],
 }

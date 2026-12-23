@@ -259,6 +259,16 @@ js_test(
 )
 
 js_test(
+    name = "pagefind_index_test",
+    size = "small",
+    data = [
+        "src/pagefind-index.mjs",
+        ":node_modules/pagefind",
+    ],
+    entry_point = "pagefind-index.test.mjs",
+)
+
+js_test(
     name = "markdown_test",
     data = [
         "src/inline-diagrams.mjs",
