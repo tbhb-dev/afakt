@@ -63,7 +63,7 @@ An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the comma
 
 `exec` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist, or the workload's main process has ended. After an interrupt or `SIGTERM`, it returns 2.
+`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist, the workload's main process has ended, or a [configuration file](afakt.toml.5.md) is invalid. After an interrupt or `SIGTERM`, it returns 2.
 
 ## Examples
 

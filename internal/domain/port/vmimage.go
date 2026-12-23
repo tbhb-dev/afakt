@@ -11,6 +11,7 @@ import (
 
 // VMImageStore reads the VM images on this machine.
 type VMImageStore interface {
-	// VMImages returns each image, and for each workload that uses one, its digest.
-	VMImages(ctx context.Context) (images []vmimage.Image, uses []string, err error)
+	// VMImages returns the images and their uses. It fails only when it can't
+	// list the images at all.
+	VMImages(ctx context.Context) (vmimage.Inventory, error)
 }

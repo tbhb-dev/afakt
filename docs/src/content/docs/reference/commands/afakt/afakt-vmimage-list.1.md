@@ -51,7 +51,9 @@ Prints one JSON object on standard output. Its `schema_version` is `v1`, and `im
 : When the file was last written, in UTC.
 
 `workloads`
-: How many workloads use the image, counting lost workloads whose folders remain. A workload created by an earlier version of `afakt` isn't counted.
+: How many workloads use the image, counting lost workloads whose folders remain. It's `null` when the count can't be known, which is so for every image while any workload folder has no readable record of its image. A workload created by an earlier version of `afakt` has none, and neither does one that's still downloading its image.
+
+A warning on standard error names each file or folder that couldn't be read, and the rest is listed. An image file that's empty, or isn't a regular file, isn't listed.
 
 ## Options
 
@@ -61,10 +63,10 @@ Prints one JSON object on standard output. Its `schema_version` is `v1`, and `im
 ## Exit status
 
 `0`
-: The list was printed, even if it's empty.
+: The list was printed, even if it's empty or there were warnings.
 
 `1`
-: The folder for images couldn't be read.
+: The folder for images couldn't be read, or a [configuration file](afakt.toml.5.md) is invalid.
 
 ## Examples
 

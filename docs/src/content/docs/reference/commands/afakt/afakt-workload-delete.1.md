@@ -53,7 +53,7 @@ A workload is lost when the program that runs its virtual machine is gone, such 
 : The workload and its files no longer exist.
 
 `1`
-: The deletion failed, or no local workload has that ID.
+: The deletion failed, no local workload has that ID, or a [configuration file](afakt.toml.5.md) is invalid.
 
 ## Examples
 

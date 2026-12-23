@@ -28,6 +28,7 @@ const (
 	privateDir  = 0o700
 	bootDir     = "boot"
 	imageFile   = "image"
+	imageRecord = "vm-image"
 	fetchLimit  = 45 * time.Second
 	reasonFile  = "reason"
 	reasonLimit = 512
@@ -97,7 +98,21 @@ func prepareAssets(ctx context.Context, dir string, plan boot, script string) er
 		return nil
 	}
 
+	if err == nil {
+		keepRecord(dir)
+	}
+
 	return errors.Join(err)
+}
+
+// keepRecord moves the script's record of the VM image out of the boot folder,
+// which doesn't last. It reports nothing, because a workload boots without the
+// record. No record is better than the one of an earlier boot.
+func keepRecord(dir string) {
+	record := filepath.Join(dir, imageRecord)
+	if os.Rename(filepath.Join(dir, bootDir, imageRecord), record) != nil {
+		_ = os.Remove(record)
+	}
 }
 
 // finished returns the plan that boots from the workload directory dir. It

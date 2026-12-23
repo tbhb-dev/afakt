@@ -53,7 +53,7 @@ The shell keeps the size that your terminal had when it opened, so resizing the 
 
 ## Exit status
 
-`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, or standard input isn't a terminal.
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, standard input isn't a terminal, or a [configuration file](afakt.toml.5.md) is invalid.
 
 ## Examples
 

@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -37,7 +38,8 @@ func prepare(local vmprovider.Provider) error {
 		return errors.Join(err)
 	}
 
-	if os.Getenv("AFAKT_VM_ASSETS") == "" {
+	// A folder that a setting chose keeps its mode.
+	if local.Assets == config.DefaultAssets(os.LookupEnv) {
 		const private = 0o700
 
 		// A folder that was already there may be open to others.

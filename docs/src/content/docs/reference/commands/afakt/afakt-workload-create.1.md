@@ -57,7 +57,7 @@ The command gets no input, and no command shows its output yet.
 : The workload was created. Its command might already have ended.
 
 `1`
-: The workload didn't start.
+: The workload didn't start, such as when a [configuration file](afakt.toml.5.md) is invalid.
 
 ## Examples
 

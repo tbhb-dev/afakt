@@ -27,11 +27,23 @@ type Image struct {
 	Architecture string    `json:"architecture"`
 	Size         int64     `json:"size_bytes"`
 	Added        time.Time `json:"added_at"`
-	Workloads    int       `json:"workloads"` // The workloads that use it.
+	// The workloads that use it, or nil when that can't be known.
+	Workloads *int `json:"workloads"`
+}
+
+// Inventory is what was found on this machine.
+type Inventory struct {
+	Images []Image
+	// Uses has the image digest of each workload, running or lost. It's empty
+	// for a workload whose image can't be known.
+	Uses []string
+	// Skipped has the reason for each file or folder that couldn't be read.
+	Skipped []error
 }
 
 // Catalog counts the workloads that use each image, and puts the newest first.
-// uses has the image digest of each workload, running or lost.
+// uses is [Inventory.Uses]. A workload with an unknown image may use any of
+// them, so then no count is known.
 func Catalog(images []Image, uses []string) []Image {
 	count := make(map[string]int)
 	for _, digest := range uses {
@@ -42,7 +54,12 @@ func Catalog(images []Image, uses []string) []Image {
 	for i := range found {
 		hex := strings.TrimPrefix(found[i].Digest, prefix)
 		found[i].ShortDigest = hex[:min(len(hex), shortLength)]
-		found[i].Workloads = count[found[i].Digest]
+		found[i].Workloads = nil
+
+		if count[""] == 0 {
+			uses := count[found[i].Digest]
+			found[i].Workloads = &uses
+		}
 	}
 
 	slices.SortFunc(found, func(a, b Image) int {

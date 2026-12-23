@@ -46,13 +46,15 @@ func TestAssetsFolder(t *testing.T) {
 
 // prepare closes an open folder. 70 bytes of state folder fit the socket limit.
 func TestPrepare(t *testing.T) {
-	t.Setenv("AFAKT_VM_ASSETS", "")
+	base := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", base)
 
 	var local vmprovider.Provider
 
-	local.Assets, local.State = t.TempDir(), "/"+strings.Repeat("a", 69)
+	local.Assets = filepath.Join(base, "afakt", "workloads")
+	local.State = "/" + strings.Repeat("a", 69)
 	//nolint:gosec // The folder starts open to others.
-	err := errors.Join(os.Chmod(local.Assets, 0o755), prepare(local))
+	err := errors.Join(os.MkdirAll(local.Assets, 0o755), os.Chmod(local.Assets, 0o755), prepare(local))
 	info, statErr := os.Stat(local.Assets)
 	local.State += "a"
 

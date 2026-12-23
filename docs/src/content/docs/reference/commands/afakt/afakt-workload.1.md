@@ -55,6 +55,8 @@ When the main process ends, the workload is `exited`. Its virtual machine and fi
 
 No command lists workloads yet, so keep the ID that `create` prints.
 
+Every command in this group reads the [configuration files](afakt.toml.5.md) to find the data folder for workloads. An invalid file makes the command fail, `delete` included. A `[storage]` table is invalid on a Mac.
+
 ## Commands
 
 [`afakt workload create`](afakt-workload-create.1.md)

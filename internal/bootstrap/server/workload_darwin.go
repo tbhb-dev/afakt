@@ -17,12 +17,12 @@ import (
 
 // The embedded Temporal worker launches a sibling executable. Assets are
 // provisioned by the operator on the same APFS volume as the private state.
-// A nil provider means that this server runs no guests.
+// A nil provider means that this server runs no guests: only setting
+// AFAKT_VM_ASSETS turns them on. assets is the resolved workloads folder.
 //
 //nolint:ireturn // The worker takes the provider port.
-func configureWorkloads(ctx context.Context) (port.VMProvider, error) {
-	assets := os.Getenv("AFAKT_VM_ASSETS")
-	if assets == "" {
+func configureWorkloads(ctx context.Context, assets string) (port.VMProvider, error) {
+	if os.Getenv("AFAKT_VM_ASSETS") == "" {
 		return nil, nil //nolint:nilnil // No provider is a valid setup.
 	}
 

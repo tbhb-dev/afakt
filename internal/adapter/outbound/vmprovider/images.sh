@@ -21,8 +21,6 @@ if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
   fail "Invalid VM manifest digest for $vm"
 fi
 cache="$assets/$arch-${digest#sha256:}.tar"
-# "afakt vmimage" reads which image the workload uses, one folder up.
-echo "$digest" >../vm-image
 if ! oras manifest fetch --output manifest.json "$vm@$digest" >&2; then
   fail "VM manifest fetch failed for $digest"
 fi
@@ -65,6 +63,9 @@ else
   mv "$archive" "$tmp"
   mv "$tmp" "$cache"
 fi
+# "afakt vmimage" counts workloads by this record. Without it the count is
+# unknown, so a failed write must not fail the boot.
+echo "$digest" >vm-image || :
 
 for template in scratch workspace.ext4 workspaces; do
   ln -s "$assets/$template" "$template"

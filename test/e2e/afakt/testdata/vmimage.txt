@@ -13,11 +13,34 @@ stdout '"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ! stdout bbbb
 ! stderr .
 
+# An empty file isn't an image, and doesn't hide the others.
+cp empty assets/arm64-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.tar
+afakt vmimage list
+stdout '"workloads":2\}'
+! stdout cccc
+stderr '^warning: .*c\.tar isn''t listed: '
+
+# A workload without a record of its image leaves every count unknown.
+rm assets/arm64-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.tar
+mkdir assets/local/four
+afakt vmimage list
+stdout '"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".*"workloads":null\}'
+stderr '^warning: workload counts are unknown: .*four'
+
+# So does a record that can't be read, and the list still works.
+mkdir assets/local/four/vm-image
+afakt vmimage list
+stdout '"workloads":null\}'
+stderr '^warning: workload counts are unknown: .*four'
+
 afakt vmimage --help
 stdout 'Container images,'
 
 -- assets/arm64-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tar --
 image
+-- assets/arm64-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tar.Xy12ab --
+a download
+-- empty --
 -- assets/notes.tar --
 not an image
 -- assets/local/one/vm-image --
@@ -30,5 +53,3 @@ sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 pa
 -- assets/local/.DS_Store --
 a file, not a workload folder
--- assets/local/four/spec --
-{}

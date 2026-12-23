@@ -34,6 +34,15 @@ func ResolveFolders(lookup func(string) (string, bool), assets string) Folders {
 	return folders
 }
 
+// DefaultAssets is the workloads folder that applies when no setting chooses one.
+func DefaultAssets(lookup func(string) (string, bool)) string {
+	var folders Folders
+
+	folders.platform(lookup)
+
+	return folders.Assets
+}
+
 const privateMode = 0o700
 
 // PrepareDirectory creates a private directory and checks existing Linux directories.

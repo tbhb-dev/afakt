@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -17,8 +18,8 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
-// Runner writes every image.
-type Runner func(context.Context, vmimage.Service, io.Writer) error
+// Runner writes every image to out, and what it couldn't read to errOut.
+type Runner func(ctx context.Context, images vmimage.Service, out, errOut io.Writer) error
 
 // NewCmdList constructs the list command.
 func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
@@ -30,17 +31,25 @@ func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
 
 	images := deps.VMImages
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
-		return run(command.Context(), images, command.OutOrStdout())
+		return run(command.Context(), images, command.OutOrStdout(), command.ErrOrStderr())
 	}
 
 	return cmd
 }
 
-// Run prints every image as one JSON result.
-func Run(ctx context.Context, images vmimage.Service, out io.Writer) error {
-	found, err := images.List(ctx)
+// Run prints every image as one JSON result, and a warning for each file or
+// folder that it couldn't read.
+func Run(ctx context.Context, images vmimage.Service, out, errOut io.Writer) error {
+	found, skipped, err := images.List(ctx)
 	if err != nil {
 		return errors.Join(err)
+	}
+
+	for _, problem := range skipped {
+		_, err = fmt.Fprintf(errOut, "warning: %v\n", problem)
+		if err != nil {
+			return errors.Join(err)
+		}
 	}
 
 	result := map[string]any{"schema_version": "v1", "images": found}
