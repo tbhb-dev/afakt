@@ -131,8 +131,7 @@ func fits(root *metadata.Metadata[metadata.RootType], ids []string) error {
 		}
 	}
 
-	signing := root.Signed.Roles[metadata.ROOT]
-	if signing == nil || slices.Contains(signing.KeyIDs, ids[0]) {
+	if own := root.Signed.Roles[metadata.ROOT]; own == nil || slices.Contains(own.KeyIDs, ids[0]) {
 		return errShared
 	}
 

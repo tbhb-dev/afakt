@@ -32,29 +32,19 @@ var (
 )
 
 // Main runs release-root and returns its process status.
-func Main(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+func Main(args []string, stdout *os.File, stderr io.Writer, getenv func(string) string) int {
+	// A pipe leaves no copy of the keys behind, unlike a file or a terminal, and
+	// /dev/null and a closed output would lose them.
+	info, err := stdout.Stat()
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Getenv: getenv,
-		Pipe: isPipe(stdout),
+		Pipe: err == nil && info != nil && info.Mode()&fs.ModeNamedPipe != 0,
 	}, runCreate, runRenew)
 	cmd.SetArgs(args)
 
 	var plain cmdutil.OutputMode // The zero mode reports errors as plain text.
 
 	return cmdutil.Exit(cmd.Execute(), stderr, plain)
-}
-
-// A pipe leaves no copy of the keys behind, unlike a file or a terminal, and
-// /dev/null and a closed output would lose them.
-func isPipe(stdout io.Writer) bool {
-	file, ok := stdout.(*os.File)
-	if !ok {
-		return false
-	}
-
-	info, err := file.Stat()
-
-	return err == nil && info != nil && info.Mode()&fs.ModeNamedPipe != 0
 }
 
 func runCreate(opts create.Options) error {
