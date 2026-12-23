@@ -1,7 +1,7 @@
 ---
 description: Where afakt's architecture decisions are recorded, and the decisions the destination design rests on.
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Architecture decisions
 type: Architecture Overview
@@ -13,11 +13,12 @@ generated:
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T16:47:31Z"
+sidebar: {order: 9}
 ---
 
 # 9. Architecture decisions
 
-afakt records each decision as its own file, as the [decision records standard](../../knowledge/engineering/rules/decision-records.md) describes. The decisions below don't have records yet. Each decision gets a record later, and this page then links it.
+afakt records each decision as its own file, as the [decision records standard](../rules/decision-records.md) describes. The decisions below don't have records yet. Each decision gets a record later, and this page then links it.
 
 ## Execution
 

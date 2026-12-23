@@ -445,7 +445,7 @@ Some providers run the agent themselves, and only send its tool calls to a compu
 
 ## In the first iteration
 
-The first iteration runs [local workloads](../../../../explanation/workloads/index.md) on macOS, with `--local` on every command. Linux and Windows follow.
+The first iteration runs [local workloads](../../../../manual/explanation/workloads/index.md) on macOS, with `--local` on every command. Linux and Windows follow.
 
 - **A workload has one container.** It runs Alpine Linux. A spec file isn't available yet, and neither are templates, probes, and restarts. `create` can only set the command of the main process.
 - **Every workload has 4 virtual CPUs** and 6 GiB of memory.
