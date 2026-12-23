@@ -167,7 +167,7 @@ try {
     const page = await browser.newPage({ colorScheme: mode })
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 720 })
-      for (const path of ["development/architecture/01-introduction-and-goals/", "knowledge/design/components/actions/button/code/"]) {
+      for (const path of ["knowledge/engineering/architecture/01-introduction-and-goals/", "knowledge/design/components/actions/button/code/"]) {
         const response = await page.goto(new URL(path, server.resolvedUrls.local[0]).href)
         assert.ok(response.ok(), path)
         if (path.endsWith("/code/")) await page.locator(".expressive-code pre").first().waitFor()

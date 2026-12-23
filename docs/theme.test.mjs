@@ -20,7 +20,7 @@ try {
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
   const base = server.resolvedUrls.local[0]
-  await page.goto(new URL("development/architecture/01-introduction-and-goals/", base).href)
+  await page.goto(new URL("knowledge/engineering/architecture/01-introduction-and-goals/", base).href)
   assert.equal(await page.title(), "Introduction and goals | afakt")
   const pagefind = await page.request.get(new URL("pagefind/pagefind.js", base).href)
   assert.match(pagefind.headers()["content-type"] ?? "", /javascript/, "Preview serves the Pagefind search module")
@@ -32,21 +32,59 @@ try {
   // The language standards groups take their labels from their index pages and start collapsed here.
   const groupLabels = await page.locator("#starlight__sidebar details").evaluateAll(all =>
     all.map(d => [d.querySelector(":scope > summary")?.textContent.trim(), d.open]))
+  assert.ok(!groupLabels.some(([label]) => label === "Development"), "Development group removed")
   for (const language of ["Go", "Python", "TypeScript"]) {
     assert.deepEqual(groupLabels.filter(([label]) => label === language), [[language, false]], `${language} standards group`)
   }
+  const architectureItems = await page.locator("#starlight__sidebar details").evaluateAll(all =>
+    all.filter(d => d.querySelector(":scope > summary")?.textContent.trim() === "Architecture")
+      .map(d => [...d.querySelectorAll(":scope > ul > li")].map(li =>
+        li.querySelector(":scope > a, :scope > details > summary")?.textContent.trim())))
+  assert.deepEqual(architectureItems, [[
+    "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
+    "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
+    "Quality requirements", "Risks and technical debt", "Glossary", "Workloads", "Secrets",
+  ]])
+  const rulesGroups = await page.locator("#starlight__sidebar").evaluate(sidebar => {
+    const label = group => group.querySelector(":scope > summary")?.textContent.trim()
+    const find = (root, name) => [...root.querySelectorAll("details")].find(group => label(group) === name)
+    const groups = root => [...root.querySelectorAll(":scope > ul > li > details")].map(label)
+    const design = find(sidebar, "Design")
+    const engineering = find(sidebar, "Engineering")
+    const rules = find(design, "Rules")
+    return {
+      design: groups(design),
+      engineering: groups(engineering),
+      cli: [...rules.querySelectorAll(":scope > ul > li > a")].map(link => link.getAttribute("href")),
+    }
+  })
+  assert.equal(rulesGroups.design.indexOf("Rules"), rulesGroups.design.indexOf("Components") + 1)
+  assert.deepEqual(rulesGroups.engineering.slice(0, 2), ["Architecture", "Rules"])
+  assert.deepEqual(rulesGroups.cli.sort(), [
+    "/knowledge/design/rules/ux-cli-agent/",
+    "/knowledge/design/rules/ux-cli-human/",
+  ])
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)
   const items = nav.locator("ol > li")
-  const labels = ["Development", "Architecture", "Introduction and goals"]
-  // Development has no index. Its first page is the Architecture overview.
-  const overview = "/development/architecture/"
-  assert.deepEqual(await items.allTextContents(), [labels[0], "›" + labels[1], "›" + labels[2]])
-  assert.equal(await nav.locator('span[aria-hidden="true"]').count(), 2)
+  const labels = ["Knowledge", "Engineering", "Architecture", "Introduction and goals"]
+  // Knowledge and Engineering have no index. Their first page is the Architecture overview.
+  const overview = "/knowledge/engineering/architecture/"
+  assert.deepEqual(await items.allTextContents(), [labels[0], "›" + labels[1], "›" + labels[2], "›" + labels[3]])
+  assert.equal(await nav.locator('span[aria-hidden="true"]').count(), 3)
   const links = await nav.getByRole("link").evaluateAll(nodes =>
     nodes.map(link => [link.textContent, link.getAttribute("href")]))
-  assert.deepEqual(links, [[labels[0], overview], [labels[1], overview]])
+  assert.deepEqual(links, [[labels[0], overview], [labels[1], overview], [labels[2], overview]])
+  // The styles of another page, such as a requirement's, don't change the title.
+  const titleFonts = await page.locator(".page-title-band h1").evaluate(title => {
+    const probe = document.body.appendChild(document.createElement("p"))
+    probe.style.font = "var(--afakt-docs-text-h1-wide)"
+    const fonts = [title, probe].map(node => [getComputedStyle(node).fontSize, getComputedStyle(node).fontWeight])
+    probe.remove()
+    return fonts
+  })
+  assert.deepEqual(titleFonts[0], titleFonts[1], "The title has the font of a title")
   // The attributes row sits as far below the title as the breadcrumbs sit above it.
   const [above, below] = await page.evaluate(() => {
     const box = selector => document.querySelector(selector).getBoundingClientRect()
@@ -95,7 +133,7 @@ try {
       "@type": "ListItem",
       position: index + 1,
       name,
-      item: index === 2 ? new URL(page.url()).pathname : overview,
+      item: index === labels.length - 1 ? new URL(page.url()).pathname : overview,
     })),
   })
   await page.addScriptTag({ content: axe.source })
@@ -291,7 +329,7 @@ try {
     await checkAccessibility()
   }
 
-  await page.goto(new URL("development/architecture/06-runtime-view/", base).href)
+  await page.goto(new URL("knowledge/engineering/architecture/06-runtime-view/", base).href)
   for (const mode of ["light", "dark"]) {
     await select.selectOption(mode)
     const source = page.locator("picture[data-d2] source").first()

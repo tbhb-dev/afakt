@@ -5,6 +5,7 @@ tags:
 x-afakt-id: 01mafxg3zrera85wyqtcq15mw9
 x-afakt-requirement-status: draft
 x-afakt-ears:
+  where: a person hasn't chosen another folder
   system: afakt
   shall: keep each kind of file in the folder that the operating system sets aside for the kind
 x-afakt-reason: Backups, cleanup tools, and people look in those folders.

@@ -19,7 +19,7 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: While a workload runs, the computer's list of mounts has none of its disks.
+    shows: From the start of a workload to its end, the computer never reports a mount of its disks.
   after-the-end:
     method: test
     level: whole

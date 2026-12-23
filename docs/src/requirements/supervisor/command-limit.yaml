@@ -16,4 +16,4 @@ x-afakt-verification:
   one-too-many:
     method: test
     level: part
-    shows: The first command over the limit fails, and its error gives the limit.
+    shows: With `exec` and `shell` counted together, the first command over the limit fails, and its error gives the limit.

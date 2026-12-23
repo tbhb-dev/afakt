@@ -507,7 +507,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 ## In the first iteration
 
-[Local workloads](../../../../explanation/workloads/index.md) have a shorter life:
+[Local workloads](../../../../manual/explanation/workloads/index.md) have a shorter life:
 
 - **The commands are** `create`, `exec`, `shell`, `list`, and `delete`. `run` and `view` are next. `start`, `stop`, and `logs` wait for the new guest connection.
 - **`create` also starts the container.** A command after `--` becomes its main process, and when that ends, the workload is `exited`. The virtual machine runs on, until a `delete`.
