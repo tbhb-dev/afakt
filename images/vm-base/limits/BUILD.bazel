@@ -18,5 +18,13 @@ go_test(
         "//:__pkg__",
         "//images/vm-base:__pkg__",
     ],
-    deps = ["//internal/guest/launch"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/guest/launch",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/guest/launch",
+        ],
+        "//conditions:default": [],
+    }),
 )
