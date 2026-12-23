@@ -20,7 +20,8 @@ import (
 // Fewer lines that can run than smallest are too noisy to judge.
 const percent, smallest = 80, 10
 
-var errUncovered = errors.New("tests run too few of the changed lines, so test the listed ones")
+var errUncovered = errors.New("tests run too few of the changed lines: write a test for the " +
+	"listed ones or, for code that only a child process can run, mark it " + marker + " REASON")
 
 // NewCmdCoverage constructs the coverage command.
 func NewCmdCoverage(deps factory.Factory, mode func() (cmdutil.OutputMode, error)) *cobra.Command {
@@ -30,7 +31,11 @@ func NewCmdCoverage(deps factory.Factory, mode func() (cmdutil.OutputMode, error
 
 Run it at the root of the checked-out change, with the go.cover files of bazel
 test --config=cover joined into PROFILE. It fails under %d%% of %d or more changed
-lines that can run. Without BASE, it lists each package instead, and passes.`, percent, smallest)
+lines that can run. Without BASE, it lists each package instead, and passes.
+
+A %s REASON comment on a function or a block leaves its lines out, except
+under %s. Each marker that the change adds or changes is listed.`,
+		percent, smallest, marker, domain)
 	cmd.Args = cmdutil.WrapArgs(cobra.RangeArgs(1, 2)) //nolint:mnd // BASE and PROFILE.
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		output, err := mode()
