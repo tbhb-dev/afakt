@@ -138,12 +138,14 @@ func TestImageChoosesAndReusesADisk(t *testing.T) {
 	)
 
 	for i := range images {
-		runs.Go(func() { images[i], errs[i] = cache.Image(t.Context(), string(source), "amd64") })
+		runs.Go(func() {
+			images[i], errs[i] = cache.Image(t.Context(), string(source), "amd64", "")
+		})
 	}
 
 	runs.Wait()
 
-	other, err := cache.Image(t.Context(), string(source), "arm64")
+	other, err := cache.Image(t.Context(), string(source), "arm64", "")
 	if errors.Join(err, errs[0], errs[1]) != nil {
 		t.Fatal(err, errs)
 	}
@@ -162,8 +164,14 @@ func TestImageChoosesAndReusesADisk(t *testing.T) {
 		err = os.RemoveAll(filepath.Join(string(source), "blobs"))
 	}, "a", "b"))
 
-	again, againErr := cache.Image(t.Context(), string(source), "amd64")
-	_, missing := cache.Image(t.Context(), string(source), "riscv64")
+	// A digest that the index doesn't list takes no other entry instead.
+	_, unlisted := cache.Image(t.Context(), string(source), "amd64", digest.FromString("x"))
+	if unlisted == nil || !strings.Contains(unlisted.Error(), "doesn't list") {
+		t.Error(unlisted)
+	}
+
+	again, againErr := cache.Image(t.Context(), string(source), "amd64", "")
+	_, missing := cache.Image(t.Context(), string(source), "riscv64", "")
 
 	if errors.Join(err, againErr) != nil || again.Disk != got.Disk || missing == nil ||
 		!strings.Contains(missing.Error(), "no image for linux/riscv64") {
@@ -195,7 +203,7 @@ func TestImageRefusesALyingLayout(t *testing.T) {
 
 		source.index(t, desc)
 
-		_, err := open(t, dir).Image(t.Context(), string(source), "amd64")
+		_, err := open(t, dir).Image(t.Context(), string(source), "amd64", "")
 
 		left, readErr := os.ReadDir(dir)
 		if err == nil || !strings.Contains(err.Error(), "can't be applied") ||

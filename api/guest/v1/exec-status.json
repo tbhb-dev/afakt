@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/exec-status.json",
+  "title": "The status of a task, on its output stream",
+  "$defs": {
+    "ExecStatus": {
+      "description": "Each message on a task stream's status channel. exit is always the last one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"$ref": "#/$defs/ExecStatusType"},
+        "missed_bytes": {
+          "description": "For truncated: how much output from the asked position is gone. The next byte is that much further.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "code": {
+          "description": "For exit: the exit code. After a signal, 128 plus its number.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "lost": {
+          "description": "For exit: nobody knows how the task ended, and there's no code.",
+          "type": "boolean"
+        }
+      }
+    },
+    "ExecStatusType": {
+      "description": "truncated when old output is dropped, and exit when the task has ended.",
+      "type": "string",
+      "enum": ["truncated", "exit"]
+    }
+  }
+}

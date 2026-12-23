@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proto",
+    srcs = ["proto.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/protobuf/proto",
+    importpath = "github.com/containerd/containerd/v2/pkg/protobuf/proto",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/google.golang.org/protobuf/proto"],
+)

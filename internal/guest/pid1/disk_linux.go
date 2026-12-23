@@ -12,6 +12,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/guest/runtime"
 )
 
 const (
@@ -26,17 +30,57 @@ var errDisk = errors.New("expected one disk")
 
 // printDisk writes the device that holds a disk, such as "work".
 func printDisk(disk string) error {
-	arguments, err := os.ReadFile("/proc/cmdline")
-	if err != nil {
-		return fmt.Errorf("find the disk %s: %w", disk, err)
-	}
-
-	name, err := findDisk(blockDevices, string(arguments), disk)
+	device, err := deviceOf(disk)
 	if err == nil {
-		_, err = fmt.Println("/dev/" + name)
+		_, err = fmt.Println(device)
 	}
 
 	return err //nolint:wrapcheck // It names the disk.
+}
+
+func deviceOf(disk string) (string, error) {
+	arguments, err := os.ReadFile("/proc/cmdline")
+	if err != nil {
+		return "", fmt.Errorf("find the disk %s: %w", disk, err)
+	}
+
+	name, err := findDisk(blockDevices, string(arguments), disk)
+
+	return "/dev/" + name, err
+}
+
+// mountImage lays the scratch disk, which holds /var/lib, over the image disk and
+// mounts the result at [runtime.Root]. The image disk stays as it is.
+func mountImage() error {
+	device, err := deviceOf("image")
+	if err != nil {
+		return err
+	}
+
+	base := filepath.Dir(runtime.Root)
+	lower, upper, work := "/run/image", filepath.Join(base, "upper"), filepath.Join(base, "work")
+
+	for _, folder := range []string{lower, upper, work, runtime.Root} {
+		// The upper folder is the container's /, so every user can read it.
+		err = os.MkdirAll(folder, 0o755) //nolint:gosec,mnd // As above.
+		if err != nil {
+			return fmt.Errorf("mount the image: %w", err)
+		}
+	}
+
+	err = unix.Mount(device, lower, "erofs", unix.MS_RDONLY, "")
+	if err != nil {
+		return fmt.Errorf("mount the image disk: %w", err)
+	}
+
+	options := "lowerdir=" + lower + ",upperdir=" + upper + ",workdir=" + work
+
+	err = unix.Mount("overlay", runtime.Root, "overlay", 0, options)
+	if err != nil {
+		return fmt.Errorf("mount over the image: %w", err)
+	}
+
+	return nil
 }
 
 func findDisk(blocks, arguments, disk string) (string, error) {

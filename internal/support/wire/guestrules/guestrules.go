@@ -7,19 +7,157 @@ package guestrules
 
 import (
 	"errors"
+	"path"
+	"slices"
+	"strings"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/support/wire"
 )
 
-var errTarget = errors.New("signal names one of container and task_id")
+var (
+	errTarget = errors.New("signal names one of container and task_id")
+	errHold   = errors.New("hold takes no args, working_dir, security.main, tty or stdin")
+	errMain   = errors.New("without hold, args, working_dir and security.main are required")
+	errPath   = errors.New("working_dir isn't a clean path")
+	errNUL    = errors.New("a NUL in an argument, a variable or a path")
+	errTaskID = errors.New("tty_size and tunnel need a task_id")
+	errTunnel = errors.New("tunnel has one id for both streams")
+	errCode   = errors.New("code is absent for lost, and required otherwise")
+	errStatus = errors.New("truncated has only missed_bytes")
+	errNoMiss = errors.New("exit has no missed_bytes")
+)
 
 // Signal checks that params names one thing to signal. It returns
-// wire.ErrInvalid otherwise.
+// wire.ErrInvalid otherwise, as all the checks of this package do.
 func Signal(params guestv1.SignalParams) error {
 	if (params.Container == nil) == (params.TaskId == nil) {
-		return wire.Invalid(errTarget) //nolint:wrapcheck // It is wire.ErrInvalid with the text.
+		return invalid(errTarget)
 	}
 
 	return nil
+}
+
+// ContainerCreate checks that hold goes without a main process, and that the
+// main process is complete otherwise.
+func ContainerCreate(params guestv1.ContainerCreateParams) error {
+	err := mainProcess(params)
+	if err != nil {
+		return err
+	}
+
+	dir := value(params.WorkingDir)
+	if params.WorkingDir != nil && path.Clean(dir) != dir {
+		return invalid(errPath)
+	}
+
+	return noNUL(value(params.Args), value(params.ImageEnv), value(params.Env), []string{dir})
+}
+
+func mainProcess(params guestv1.ContainerCreateParams) error {
+	parts := []bool{params.Args != nil, params.WorkingDir != nil, params.Security.Main != nil}
+
+	if params.Hold {
+		if slices.Contains(parts, true) || params.Tty || params.Stdin {
+			return invalid(errHold)
+		}
+
+		return nil
+	}
+
+	if slices.Contains(parts, false) {
+		return invalid(errMain)
+	}
+
+	return nil
+}
+
+// ContainerStart checks that only a task has a terminal size and streams.
+func ContainerStart(params guestv1.ContainerStartParams) error {
+	if params.TaskId == nil && (params.TtySize != nil || params.Tunnel != nil) {
+		return invalid(errTaskID)
+	}
+
+	return tunnel(params.Tunnel)
+}
+
+// ContainerExited checks that only a lost container has no exit code.
+func ContainerExited(params guestv1.ContainerExitedParams) error {
+	if (params.Reason == guestv1.ExitReasonLost) != (params.Code == nil) {
+		return invalid(errCode)
+	}
+
+	return nil
+}
+
+// Exec checks the command and its streams.
+func Exec(params guestv1.ExecParams) error {
+	err := tunnel(params.Tunnel)
+	if err != nil {
+		return err
+	}
+
+	return noNUL(
+		params.Command.Args,
+		value(params.Command.Env),
+		[]string{value(params.Command.Dir)},
+	)
+}
+
+// Attach checks the streams.
+func Attach(params guestv1.AttachParams) error {
+	return tunnel(&params.Tunnel)
+}
+
+// ExecStatus checks that the fields are those of the status's type.
+func ExecStatus(status guestv1.ExecStatus) error {
+	if status.Type == guestv1.ExecStatusTypeTruncated {
+		if status.MissedBytes == nil || status.Code != nil || status.Lost != nil {
+			return invalid(errStatus)
+		}
+
+		return nil
+	}
+
+	if status.MissedBytes != nil {
+		return invalid(errNoMiss)
+	}
+
+	if value(status.Lost) != (status.Code == nil) {
+		return invalid(errCode)
+	}
+
+	return nil
+}
+
+func tunnel(streams *guestv1.ExecTunnel) error {
+	if streams != nil && streams.Id == streams.InputId {
+		return invalid(errTunnel)
+	}
+
+	return nil
+}
+
+func noNUL(lists ...[]string) error {
+	nul := func(text string) bool { return strings.ContainsRune(text, 0) }
+	if slices.ContainsFunc(slices.Concat(lists...), nul) {
+		return invalid(errNUL)
+	}
+
+	return nil
+}
+
+func invalid(err error) error {
+	return wire.Invalid(err) //nolint:wrapcheck // It is wire.ErrInvalid with the text.
+}
+
+//nolint:ireturn // The field's own type.
+func value[T any](field *T) T {
+	if field == nil {
+		var zero T
+
+		return zero
+	}
+
+	return *field
 }

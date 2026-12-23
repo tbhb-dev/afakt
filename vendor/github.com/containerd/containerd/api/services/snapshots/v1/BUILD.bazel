@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "snapshots",
+    srcs = [
+        "doc.go",
+        "snapshots.pb.go",
+        "snapshots_grpc.pb.go",
+        "snapshots_ttrpc.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/api/services/snapshots/v1",
+    importpath = "github.com/containerd/containerd/api/services/snapshots/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+        "//vendor/google.golang.org/protobuf/types/known/fieldmaskpb",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)
