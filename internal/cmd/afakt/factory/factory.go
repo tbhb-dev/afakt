@@ -16,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Runner starts a configured service.
@@ -39,6 +40,7 @@ type LocalWorkloads interface {
 		stdout, stderr io.Writer,
 	) (int, error)
 	Delete(ctx context.Context, workloadID string) error
+	List(ctx context.Context) ([]workload.Local, error)
 }
 
 // Factory holds dependencies for one invocation.
