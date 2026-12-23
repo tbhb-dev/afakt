@@ -244,7 +244,7 @@ func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 		"changed release":   {rewrite("dev", 1, "abc1234", "def5678"), 0, 3, "Verifying targets failed"},
 		"old dev file":      {rewrite("dev", 0, "", ""), 0, 3, incomplete},
 		"old snapshot file": {rewrite("snapshot", 0, "", ""), 0, 3, incomplete},
-		"no timestamp":      {unstamp, 0, 3, "discard the directory"},
+		"no timestamp":      {unstamp, 0, 3, "discard it only if nothing was ever published"},
 		"future file":       {future, 0, 3, "ahead of the clock"},
 		"clock behind":      {none, -time.Second, 3, "clock is behind"},
 		"expired root":      {none, 366 * day, 3, "root is expired"},

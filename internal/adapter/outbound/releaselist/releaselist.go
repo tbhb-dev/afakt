@@ -41,8 +41,8 @@ var (
 	errList     = errors.New("published list is incomplete")
 	errRoot     = errors.New("root is expired or unsuitable")
 	errClock    = errors.New("clock is behind the newest release")
-	errStopped  = errors.New("no timestamp.json: a first publish may have stopped, " +
-		"so discard the directory")
+	errStopped  = errors.New("no timestamp.json: restore the directory from its history, " +
+		"and discard it only if nothing was ever published")
 )
 
 // Platform locates one platform's bundle.
