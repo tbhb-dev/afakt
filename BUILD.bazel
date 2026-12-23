@@ -211,10 +211,16 @@ LINUX_GO_TARGETS = select({
     "//conditions:default": [],
 })
 
+# Targets that only Windows can build, kept apart for the same reason.
+WINDOWS_GO_TARGETS = select({
+    "@platforms//os:windows": ["//internal/adapter/outbound/hcs:hcs_test"],
+    "//conditions:default": [],
+})
+
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
-    srcs = GO_TARGETS + LINUX_GO_TARGETS,
+    srcs = GO_TARGETS + LINUX_GO_TARGETS + WINDOWS_GO_TARGETS,
     data = [
         "//api/guest/v1:sources",
         "//internal/adapter/outbound/store/postgres:embed_files",
@@ -577,6 +583,7 @@ go_arch_lint_test(
     files = [
         "//internal/adapter/outbound/cloudhypervisor:repo_files",
         "//internal/adapter/outbound/cloudhypervisor/boottest:repo_files",
+        "//internal/adapter/outbound/hcs:repo_files",
         "//internal/adapter/outbound/vmsandbox:repo_files",
         "//internal/adapter/outbound/vz:repo_files",
         "//internal/adapter/outbound/vz/boottest:repo_files",
@@ -587,10 +594,11 @@ go_arch_lint_test(
 golangci_lint_test(
     name = "golangci_lint_test",
     # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
-    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + LINUX_GO_TARGETS,
+    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + LINUX_GO_TARGETS + WINDOWS_GO_TARGETS,
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
-    # Only Linux builds the sandbox and its driver, so only Linux expects their files.
+    # Only Linux builds the sandbox and its driver, and only Windows builds hcs,
+    # so only those systems expect their files.
     # The linter can't type-check vz's Objective-C dependency, so nogo alone checks vz.
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
@@ -612,6 +620,15 @@ golangci_lint_test(
             "internal/adapter/outbound/vmsandbox/seccomp.go",
             "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
             "internal/guest/launch/launch_linux_test.go",
+        ],
+    }) + select({
+        "@platforms//os:windows": [],
+        "//conditions:default": [
+            "internal/adapter/outbound/hcs/console.go",
+            "internal/adapter/outbound/hcs/disk.go",
+            "internal/adapter/outbound/hcs/doc.go",
+            "internal/adapter/outbound/hcs/document.go",
+            "internal/adapter/outbound/hcs/hcs_test.go",
         ],
     }) + [
         "internal/adapter/outbound/vz/boottest/boot_test.go",
