@@ -11,8 +11,6 @@ go_library(
     srcs = [
         "archive.go",
         "cache.go",
-        "clone_darwin.go",
-        "clone_linux.go",
         "failure.go",
         "fetch.go",
         "progress.go",
@@ -21,8 +19,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//internal/adapter/outbound/cow",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
-            "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",
@@ -31,8 +29,8 @@ go_library(
             "//vendor/oras.land/oras-go/v2/registry/remote/retry",
         ],
         "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/cow",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
-            "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",
@@ -41,8 +39,8 @@ go_library(
             "//vendor/oras.land/oras-go/v2/registry/remote/retry",
         ],
         "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/cow",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
-            "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",
@@ -51,8 +49,8 @@ go_library(
             "//vendor/oras.land/oras-go/v2/registry/remote/retry",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/adapter/outbound/cow",
             "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
-            "//vendor/golang.org/x/sys/unix",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote",

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "consts",
+    srcs = ["consts.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cyphar/filepath-securejoin/internal/consts",
+    importpath = "github.com/cyphar/filepath-securejoin/internal/consts",
+    visibility = ["//vendor/github.com/cyphar/filepath-securejoin:__subpackages__"],
+)

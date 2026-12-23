@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "scanner",
+    srcs = [
+        "errors.go",
+        "scanner.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/gcfg/scanner",
+    importpath = "github.com/go-git/gcfg/scanner",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/go-git/gcfg/token"],
+)

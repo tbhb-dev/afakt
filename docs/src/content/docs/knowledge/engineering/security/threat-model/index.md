@@ -14,7 +14,7 @@ updated: "2026-12-22"
 
 ## Scope
 
-The model covers the `create`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from.
+The model covers the `create`, `list`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from.
 
 The afakt server, its workers, and the Linux launcher are out of scope, and so are the parts of macOS that afakt doesn't rely on.
 
