@@ -14,6 +14,7 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -35,10 +36,12 @@ type Tunnel struct {
 	local   net.Addr
 	done    chan struct{}
 	readErr error
+	closing sync.Once
 }
 
-// Dial opens a CONNECT stream on the existing session.
-func (s *Session) Dial(name string, port uint16) (*Tunnel, error) {
+// Dial opens a CONNECT stream on the existing session. The context bounds
+// opening the stream. A destination half-close ends the whole tunnel.
+func (s *Session) Dial(dialCtx context.Context, name string, port uint16) (*Tunnel, error) {
 	authority := net.JoinHostPort(name, strconv.Itoa(int(port)))
 	written := make(chan struct{})
 	//nolint:exhaustruct_v5 // only the request end
@@ -46,6 +49,7 @@ func (s *Session) Dial(name string, port uint16) (*Tunnel, error) {
 		WroteRequest: func(httptrace.WroteRequestInfo) { close(written) },
 	}
 	ctx, cancel := context.WithCancel(httptrace.WithClientTrace(context.Background(), trace))
+	stop := context.AfterFunc(dialCtx, cancel)
 	body, send := net.Pipe()
 	//nolint:exhaustruct_v5 // the target authority is independent of the session address
 	request := (&http.Request{
@@ -54,6 +58,17 @@ func (s *Session) Dial(name string, port uint16) (*Tunnel, error) {
 	}).WithContext(ctx)
 
 	response, err := s.client.RoundTrip(request)
+	if !stop() {
+		_ = send.Close()
+		if response != nil {
+			_ = response.Body.Close()
+		}
+
+		cancel()
+
+		return nil, fmt.Errorf("CONNECT: %w", context.Cause(dialCtx))
+	}
+
 	if err != nil {
 		_ = send.Close()
 
@@ -91,30 +106,46 @@ func (t *Tunnel) Read(data []byte) (int, error) {
 		err = cmp.Or(t.readErr, err)
 	}
 
-	return read, err //nolint:wrapcheck // a Conn passes its errors through
+	return read, closedError(err)
 }
 
 // Write sends bytes to the host.
 func (t *Tunnel) Write(data []byte) (int, error) {
-	return t.send.Write(data) //nolint:wrapcheck // as above
+	n, err := t.send.Write(data)
+
+	return n, closedError(err)
 }
 
 // CloseWrite ends the request while allowing the response to be read.
 func (t *Tunnel) CloseWrite() error { return t.send.Close() } //nolint:wrapcheck // as above
 
-// Close unblocks pending reads and writes and releases the stream.
+// Close ends the upload and unblocks pending operations. The receiver drains
+// the response in the background, for at most writeTimeout.
 func (t *Tunnel) Close() error {
-	_ = t.send.Close()
-	_ = t.Conn.Close()
+	t.closing.Do(func() {
+		_ = t.send.Close()
+		_ = t.Conn.Close()
 
-	t.cancel()
+		go func() {
+			select {
+			case <-t.done:
+			case <-time.After(writeTimeout):
+				t.cancel()
+			}
+		}()
+	})
 
 	return nil
 }
 
 // SetWriteDeadline applies to future and pending writes.
 func (t *Tunnel) SetWriteDeadline(at time.Time) error {
-	return t.send.SetWriteDeadline(at) //nolint:wrapcheck // as above
+	return closedError(t.send.SetWriteDeadline(at))
+}
+
+// SetReadDeadline applies to future and pending reads.
+func (t *Tunnel) SetReadDeadline(at time.Time) error {
+	return closedError(t.Conn.SetReadDeadline(at))
 }
 
 // SetDeadline applies to both directions.
@@ -134,6 +165,15 @@ func (t *Tunnel) receive(
 	ctx context.Context, writer net.Conn, body io.ReadCloser, written <-chan struct{},
 ) {
 	_, t.readErr = io.Copy(writer, body)
+	if errors.Is(t.readErr, io.ErrClosedPipe) {
+		// Close stopped the local reader, but the peer may still be reading.
+		_, t.readErr = io.Copy(io.Discard, body)
+	}
+
+	if t.readErr != nil {
+		t.cancel()
+	}
+
 	_ = t.send.Close()
 	// Closing the response body before the request ends can reset the stream.
 	select {
@@ -147,6 +187,14 @@ func (t *Tunnel) receive(
 	close(t.done)
 
 	_ = writer.Close()
+}
+
+func closedError(err error) error {
+	if errors.Is(err, io.ErrClosedPipe) {
+		return net.ErrClosed
+	}
+
+	return err
 }
 
 type tunnelAddr string
