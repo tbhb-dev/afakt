@@ -168,6 +168,7 @@ dupl
 edns
 egid
 elts
+embedsrcs
 endfor
 ENOENT
 enoexec
@@ -202,6 +203,7 @@ fifos
 filegroup
 fileobj
 filesize
+finalizer
 finit
 fixturerepo
 flatmap
@@ -752,6 +754,7 @@ unevidenced
 unfetched
 unkeyed
 unlaunched
+unlinted
 unmatch
 unmutated
 unparseable
