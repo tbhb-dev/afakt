@@ -6,7 +6,7 @@ title: Go command-line tool standard
 description: Build every Go binary's command tree from one constructor per command under a shared root.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.353

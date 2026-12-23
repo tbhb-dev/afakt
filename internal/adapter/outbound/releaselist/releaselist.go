@@ -53,8 +53,10 @@ var (
 	repositoryForm = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
 )
 
-// Platform locates one platform's bundle. Its Address is the bundle's own blob,
-// as registry/repository@Digest, not the artifact that holds every bundle.
+// Platform locates one platform's bundle. Its Address is the registry artifact
+// that holds every bundle and .sigstore.json file, as registry/repository@sha256:…,
+// and its Digest is the bundle's own. So from one fixed reference, a host reads
+// the artifact's manifest, finds the bundle by Digest, and its signature beside it.
 type Platform struct {
 	Address string `json:"address"`
 	Digest  string `json:"digest"`
@@ -93,14 +95,16 @@ func (r Release) check() error {
 
 	for _, name := range names {
 		platform := r.Platforms[name] // A missing one has no digest.
-		repository, pinned := strings.CutSuffix(platform.Address, "@"+platform.Digest)
+		repository, artifact, _ := strings.Cut(platform.Address, "@")
 
 		switch {
 		case !digestForm.MatchString(platform.Digest):
 			return wrong(name + " digest")
 		case platform.Size <= 0:
 			return wrong(name + " size")
-		case !pinned || !repositoryForm.MatchString(repository):
+		// An artifact's digest is never that of a file in it.
+		case !repositoryForm.MatchString(repository) || !digestForm.MatchString(artifact) ||
+			artifact == platform.Digest:
 			return wrong(name + " address")
 		}
 	}
@@ -110,7 +114,7 @@ func (r Release) check() error {
 
 // Publish adds a release to the list in dir as the newest one of the channel
 // dev, and reports whether it did. It does nothing when the list holds it with
-// the same digests. It refuses an invalid release before it signs anything.
+// the same bundle digests. It refuses an invalid release before it signs anything.
 //
 // It can't tell that all of dir, or only its signed timestamp.json, was put back
 // to an older state, which rewinds the list. So dir must come from the protected

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,12 +99,12 @@ func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
 		Version: "v0.1.0-dev", Commit: "abc1234", Sequence: sequence,
 		Identity: "https://example.test/release", Platforms: map[string]releaselist.Platform{},
 	}
-	sum := "sha256:" + strings.Repeat(digest, 64)
+	// One artifact holds every platform's bundle.
+	address := "r.test/bundle@sha256:" + strings.Repeat("f", 64)
 
-	for _, name := range []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"} {
-		release.Platforms[name] = releaselist.Platform{
-			Address: "r.test/bundle@" + sum, Digest: sum, Size: 1,
-		}
+	for index, name := range []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"} {
+		sum := "sha256:" + strings.Repeat(digest, 63) + strconv.Itoa(index)
+		release.Platforms[name] = releaselist.Platform{Address: address, Digest: sum, Size: 1}
 	}
 
 	_, err := releaselist.Publish(f.dir, f.root, f.key, release, now)
