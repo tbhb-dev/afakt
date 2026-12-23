@@ -91,17 +91,15 @@ func Run(ctx context.Context, local factory.LocalWorkloads, opts Options) error 
 }
 
 func writeText(out io.Writer, found workload.LocalView) error {
-	var text strings.Builder
+	table := tabwriter.NewWriter(out, 0, 0, 1, ' ', 0)
+	row := func(name, value string) { _, _ = fmt.Fprintf(table, "%s:\t%s\n", name, value) }
 
-	table := tabwriter.NewWriter(&text, 0, 0, 1, ' ', 0)
-	row := func(name, value string) { _, _ = fmt.Fprintf(table, "%s\t%s\n", name, value) }
-
-	row("ID:", cmdutil.Escape(found.ID))
-	row("State:", string(found.State))
-	row("Why:", why(found))
+	row("ID", cmdutil.Escape(found.ID))
+	row("State", string(found.State))
+	row("Why", why(found))
 
 	if found.ExitCode != nil {
-		row("Exit status:", strconv.Itoa(*found.ExitCode))
+		row("Exit status", strconv.Itoa(*found.ExitCode))
 	}
 
 	created := unknown
@@ -115,42 +113,22 @@ func writeText(out io.Writer, found workload.LocalView) error {
 		image += "@" + found.ImageDigest
 	}
 
-	row("Created:", created)
-	row("Image:", orUnknown(image))
-	row("VM image:", orUnknown(found.VMImage))
-	row("Command:", commandLine(found))
-
-	disks := "none"
-	if len(found.Disks) > 0 {
-		disks = ""
-	}
-
-	row("Disks:", disks)
+	row("Created", created)
+	row("Image", orUnknown(image))
+	row("VM image", orUnknown(found.VMImage))
+	row("Command", commandLine(found))
 
 	for _, disk := range found.Disks {
-		row("  "+disk.Name, size(disk.UsedBytes)+" used of "+size(disk.SizeBytes))
+		row("Disk "+disk.Name, size(disk.UsedBytes)+" used of "+size(disk.SizeBytes))
 	}
 
-	row("Folder:", cmdutil.Escape(found.Folder))
+	row("Folder", cmdutil.Escape(found.Folder))
 
 	for _, bad := range found.Damaged {
-		row("Damaged:", cmdutil.Escape(bad.Record)+": "+cmdutil.Escape(bad.Reason))
+		row("Damaged", cmdutil.Escape(bad.Record)+": "+cmdutil.Escape(bad.Reason))
 	}
 
-	err := table.Flush()
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	// A label without a value would end in the padding.
-	lines := strings.Split(text.String(), "\n")
-	for i := range lines {
-		lines[i] = strings.TrimRight(lines[i], " ")
-	}
-
-	_, err = io.WriteString(out, strings.Join(lines, "\n"))
-
-	return errors.Join(err)
+	return errors.Join(table.Flush())
 }
 
 func why(found workload.LocalView) string {

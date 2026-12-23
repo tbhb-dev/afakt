@@ -12,6 +12,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func TestList(t *testing.T) {
@@ -68,11 +72,51 @@ func TestList(t *testing.T) {
 			fmt.Fprintf(&got, "%s %s %s %s;", item.ID, item.State, code, item.Image)
 		}
 
+		checkView(t, provider, got.String())
+
 		want := step.want + " ;older lost - alpine;"
 		if err != nil || got.String() != want || len(skipped) != 1 || skipped[0].Dir != debris {
 			t.Fatalf("list: %q, %+v, %v", got.String(), skipped, err)
 		}
 
 		step.next()
+	}
+
+	checkDamagedExit(t, provider)
+}
+
+// checkDamagedExit holds "older", and gives it an exit record that can't be read.
+func checkDamagedExit(t *testing.T, provider Provider) {
+	t.Helper()
+
+	// Only an ended main process leaves an exit record, even a damaged one.
+	dir := provider.Folder("older")
+	//nolint:gosec // The owner lock is inside the test directory.
+	lock, err := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = lock.Close() }()
+
+	err = errors.Join(unix.Flock(int(lock.Fd()), unix.LOCK_EX),
+		os.WriteFile(filepath.Join(dir, exitedRecord), []byte("?"), privateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	view, err := provider.View("older")
+	if err != nil || view.State != workload.LocalExited || len(view.Damaged) != 1 {
+		t.Fatalf("damaged exit record: %+v, %v", view, err)
+	}
+}
+
+// checkView holds View to the state that List gives for "one".
+func checkView(t *testing.T, provider Provider, listed string) {
+	t.Helper()
+
+	view, err := provider.View("one")
+	if err != nil || !strings.HasPrefix(listed, "one "+string(view.State)+" ") {
+		t.Fatalf("view: %+v, %v", view, err)
 	}
 }

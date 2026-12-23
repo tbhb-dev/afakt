@@ -135,10 +135,28 @@ stderr '^error: usage: --local is required'
 [darwin] stdout '^State: +lost$'
 [darwin] stdout 'only delete works: afakt workload delete --local second$'
 [darwin] ! stdout 'Exit status'
+[darwin] stdout '^Command: +hidden: add --show-command'
+[darwin] ! stdout 'hunter2'
+
+[darwin] afakt workload view --local --show-command second
+[darwin] stdout '^Command: +"sh" "-c" "hunter2"$'
 
 [darwin] afakt workload view --local --json second
 [darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"lost","image":"alpine","created_at":"'
-[darwin] ! stdout 'exit_code'
+[darwin] stdout '"has_command":true,"disks":\[\]'
+[darwin] ! stdout 'exit_code|hunter2'
+
+[darwin] afakt workload view --local --json --show-command second
+[darwin] stdout '"command":\["sh","-c","hunter2"\]'
+
+# A damaged boot record is named, and the disk is still shown.
+[darwin] cp damaged $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
+[darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/work
+[darwin] afakt workload view --local second
+[darwin] stdout '^State: +lost$'
+[darwin] stdout '^Command: +unknown$'
+[darwin] stdout '^Disk work: +[0-9.]+ (B|KiB) used of \d+ B$'
+[darwin] stdout '^Damaged: +spec: boot record: '
 
 ! afakt workload shell ID
 ! stdout .
@@ -150,5 +168,7 @@ stderr 'shell requires a terminal on stdin; use workload exec'
 
 -- hostile --
 {"Spec":{"ImageRef":"a\u001b]0;x\u202e\u009bb","Labels":{"afakt.workload":"id\nnext"}}}
+-- damaged --
+{
 -- second --
-{"Spec":{"ImageRef":"alpine","Labels":{"afakt.workload":"second"}}}
+{"Spec":{"ImageRef":"alpine","Command":["sh","-c","hunter2"],"Labels":{"afakt.workload":"second"}}}

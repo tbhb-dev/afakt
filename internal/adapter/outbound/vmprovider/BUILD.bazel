@@ -83,7 +83,6 @@ go_test(
         "provider_local_darwin_test.go",
         "refusal_darwin_test.go",
         "stop_darwin_test.go",
-        "view_darwin_test.go",
         "vz_darwin_test.go",
     ],
     embed = [":vmprovider"],
