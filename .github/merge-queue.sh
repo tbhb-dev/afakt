@@ -11,6 +11,9 @@
 #        merge-queue.sh wait
 #          Returns once every merge group's macOS job is over, or after half an
 #          hour. A failed read doesn't hold anyone up.
+#        merge-queue.sh due
+#          Writes due=true or due=false to GITHUB_OUTPUT: whether the Mac cache
+#          may build, which it does at most once an hour. A failed read says no.
 set -euo pipefail
 
 api=repos/${GITHUB_REPOSITORY:?}/actions
@@ -51,6 +54,22 @@ pending() {
   return 1
 }
 
+# The newest run that built holds the last build's start, because Mac cache runs
+# one at a time.
+due() {
+  local ids id started at now
+  ids=$(gh api "$api/workflows/mac-cache.yml/runs?per_page=100" --jq '.workflow_runs[].id') || return 1
+  for id in $ids; do
+    started=$(gh api "$api/runs/$id/jobs?per_page=100" \
+      --jq '.jobs[] | select(.name == "Build for Macs" and .conclusion != "skipped") | .started_at') || return 1
+    [[ -n $started ]] || continue
+    [[ $started == ????-??-??T* ]] && at=$(date -d "$started" +%s) || return 1
+    now=$(date +%s) || return 1
+    ((now - at >= 3600))
+    return
+  done
+}
+
 case ${1:-} in
 matrix)
   os='"ubuntu-26.04","macos-latest","windows-latest"'
@@ -69,8 +88,13 @@ wait)
     sleep "${POLL_SECONDS:-60}"
   done
   ;;
+due)
+  answer=false
+  ! due || answer=true
+  echo "due=$answer" | tee -a "${GITHUB_OUTPUT:?}"
+  ;;
 *)
-  echo 'usage: merge-queue.sh matrix|wait' >&2
+  echo 'usage: merge-queue.sh matrix|wait|due' >&2
   exit 2
   ;;
 esac

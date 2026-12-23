@@ -15,7 +15,11 @@ cat >"$scratch/gh" <<'MOCK'
 #!/usr/bin/env bash
 [[ -z ${FAIL_GH:-} ]] || exit 1
 case $2 in
-*/jobs\?*) echo "$JOB" ;;
+*/jobs\?*)
+  [[ -z ${FAIL_JOBS:-} ]] || exit 1
+  echo "$JOB"
+  ;;
+*mac-cache.yml/runs*) echo 1 ;;
 *head_sha=abc* | *status=in_progress*) echo 1 ;;
 esac
 MOCK
@@ -51,4 +55,21 @@ JOB=$skipped busy no
 JOB='queued null afakt (macos-latest)' busy yes
 JOB='in_progress null Choose jobs' busy yes
 FAIL_GH=1 busy no
+# due WANT: whether the Mac cache may build, after a build that started at JOB.
+due() {
+  local got
+  got=$(bash "$script" due)
+  [[ $got == "due=$1" ]] || { echo "JOB=$JOB: $got, want due=$1" >&2 && exit 1; }
+}
+ago() { date -u -d "$1 minutes ago" +%Y-%m-%dT%H:%M:%SZ; }
+old=$(ago 61)
+recent=$(ago 59)
+JOB=$old due true
+JOB=$recent due false
+# No run has built.
+JOB='' due true
+JOB=null due false
+JOB=soon due false
+JOB=$old FAIL_GH=1 due false
+JOB=$old FAIL_JOBS=1 due false
 echo 'merge-queue: every answer matched'

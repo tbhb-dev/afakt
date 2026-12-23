@@ -6,7 +6,8 @@
 # them in the remote cache. An action's key holds the Xcode version and the
 # flags, so this job uses the Xcode that .bazelrc pins and the flags of a plain
 # `bazel build`. CI's other macOS builds differ in one or both. No pull request
-# waits for it.
+# waits for it. A build starts at most once an hour, and the next one covers the
+# merges in between.
 name: Mac cache
 on:
   push:
@@ -28,17 +29,26 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      due: ${{ steps.due.outputs.due }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - env:
+      - name: Check the age of the last build
+        id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/merge-queue.sh due
+      - if: steps.due.outputs.due == 'true'
+        env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/merge-queue.sh wait
 
   build:
     name: Build for Macs
     needs: queue
+    if: needs.queue.outputs.due == 'true'
     runs-on: xcode-27
     environment: cache
     timeout-minutes: 60

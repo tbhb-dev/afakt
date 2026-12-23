@@ -298,9 +298,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # A push needs every job, which the script says without Bazel.
       - name: Set up Bazel
+        if: github.event_name != 'push'
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
+        if: github.event_name != 'push'
         uses: ./.github/actions/remote-cache
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
