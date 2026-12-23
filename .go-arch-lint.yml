@@ -145,7 +145,8 @@ vendors:
       - github.com/opencontainers/image-spec/**
       - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
-  containerd: {in: [github.com/containerd/containerd/v2/**, github.com/opencontainers/runtime-spec/**]}
+  containerd:
+    in: [github.com/containerd/containerd/v2/**, github.com/opencontainers/runtime-spec/**, github.com/moby/sys/user]
   erofs: {in: github.com/erofs/go-erofs}
   compress: {in: github.com/klauspost/compress/**}
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}

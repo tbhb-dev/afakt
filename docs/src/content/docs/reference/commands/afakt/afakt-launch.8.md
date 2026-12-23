@@ -35,7 +35,7 @@ afakt-launch REQUEST
 
 A static Linux program that needs no file from a container image. It takes one request, sets up what the command needs, and replaces itself with the command by `execve`. The command keeps the process ID, the user, the environment, and the input and output of the launcher. No other open file reaches it.
 
-The VM image has the launcher as `/sbin/afakt-launch`. Nothing in afakt starts it yet.
+Each container in a VM has the launcher as `/.afakt/bin/afakt-launch`, in a folder that's mounted read-only. The commands from [`exec`](afakt-workload-exec.1.md) and [`shell`](afakt-workload-shell.1.md) start through it, without `landlock`. The main process of a workload doesn't.
 
 `REQUEST` is one JSON object. `dir` and `command` are required, `landlock` is optional, and any other member is an error.
 

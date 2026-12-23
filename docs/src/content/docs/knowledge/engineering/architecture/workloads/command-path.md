@@ -26,7 +26,7 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 `shell` takes the same path with a terminal. `delete` finds the workload in the same way, and then asks the supervisor to stop it.
 
-![afakt sends the workload's key and the operation R over the control socket to afakt-workload, which opens a stream to afakt-guest-init over vsock. From then on, afakt and afakt-guest-init talk through that stream. The guest init runs ctr tasks exec. It writes the output to a file in /run and sends it back as frames. The exit status comes last.](./command-path.d2)
+![afakt sends the workload's key and the operation R over the control socket to afakt-workload, which opens a stream to afakt-guest-init over vsock. From then on, afakt and afakt-guest-init talk through that stream. The guest init has containerd start the launcher, which becomes the command. It writes the output to a file in /run and sends it back as frames. The exit status comes last.](./command-path.d2)
 
 ## Packages
 
@@ -37,7 +37,8 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 | `internal/adapter/control` | Checks the key on each new connection |
 | `internal/guest/rpc` | Sessions, streams, and frames. The supervisor, `afakt`, and the guest all use it |
 | `internal/guest/pid1` | Receives requests in the guest |
-| `internal/guest/runtime` | Starts the container with containerd's Go client and each command with `ctr`, and stores and replays output |
+| `internal/guest/runtime` | Starts the container and each command with containerd's Go client, and stores and replays output |
+| `internal/guest/launch` | The launcher, which becomes the command in the container |
 
 ## Find the workload
 
@@ -103,18 +104,19 @@ The guest runs 16 calls at a time. One of them is the container's main process, 
 
 ## Run it in the container
 
-1. `runtime.Execute` creates `/run/exec-ID.events`. If the file exists, the process has already started. Then `Execute` skips the next two steps and only replays the file. That way, one ID can't start two processes.
-2. It runs `ctr tasks exec` in the task `job`, as user 1000. `ctr` is the command-line client that comes with containerd.
-3. What `ctr` prints goes into the file as frames. When `ctr` exits, its status goes in as the `exit` frame.
+1. `runtime.Exec` creates `/run/exec-ID.events`. If the file exists, the process has already started. Then `Exec` skips the next two steps and only replays the file. That way, one ID can't start two processes.
+2. It takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder, which is the main process's unless the request names one, and then becomes the command.
+3. The output comes through containerd's pipes into the file as frames. When the first process of the command ends, the guest reads the rest for up to 1 second, and then adds the `exit` frame. What the command left running goes on, and the guest discards what it prints.
 4. `replay` reads the file and sends each frame, from the event number in the request's `Offset`. `exec` always asks for all of them. At the end of the file it looks again every 10 milliseconds, until it has sent `exit`.
 
 The process doesn't depend on the stream. If `afakt` goes away, the process goes on and its output still goes to the file. There's no command to connect to it again (tbhb-dev/afakt#628). The guest doesn't delete the files (tbhb-dev/afakt#629).
 
 ## Signals and input
 
-- **A signal is a call of its own.** `Signal` asks containerd, through its Go client, to signal the process. It retries for up to a second, because `ctr` may not have created the process yet.
+- **A signal is a call of its own.** `Signal` asks containerd to signal the process. `afakt` retries for up to a second, because containerd may not have the process yet.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
-- **The end of the input waits for the process.** `ctr` loses an end that arrives before the process starts. After `eof`, the guest sends `SIGCONT` until it succeeds, which shows that the process is running, and only then closes the input.
+- **The end of the input is a call to containerd too.** The guest makes it after it has written the input to the pipe. A command with a terminal gets no end of input this way.
+- **The terminal size** goes with the start of the command. It doesn't change after that.
 
 ## Limits
 
@@ -141,7 +143,8 @@ After an hour, the call can't read input anymore, and it ends as soon as output 
 | The main process has ended | `its main process has ended with status`, and the status |
 | The workload stops while the command runs | `read length: EOF` |
 | The guest already runs 16 calls | `read length: EOF` |
-| The scratch disk is full | An error from `ctr`, or nothing: `exec` can hang (tbhb-dev/afakt#646) |
+| The program doesn't exist, or can't run | The launcher's message, and 127 or 126 |
+| The scratch disk is full | An error from the guest, or nothing: `exec` can hang (tbhb-dev/afakt#646) |
 
 Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's no error.
 
@@ -156,6 +159,6 @@ Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's
 - **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../../../../development/architecture/03-context-and-scope.md).
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
-- **The guest agent uses containerd's Go client for commands too,** and not `ctr`. A small launcher applies Landlock in the container and then becomes the command. [Container processes](container-init.md) describes both.
+- **The launcher applies Landlock** in the container before it becomes the command. [Container processes](container-init.md) describes it.
 - **The virtual machine stops when the main process has ended.** Today, it runs on until a `delete`, although `exec` refuses to work. A `start` then boots the workload again.
 - **`catatonit` holds a container without a command open.** Today, that's `sleep infinity` from the image. A main process from the spec waits behind a small shell script at first, until the supervisor has connected to its output.

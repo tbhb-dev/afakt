@@ -3,7 +3,7 @@
 
 //go:build unix
 
-package runtime //nolint:testpackage // Tests the unexported input and cgroup steps.
+package runtime //nolint:testpackage // Tests the unexported cgroup steps.
 
 import (
 	"bufio"
@@ -14,8 +14,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 // container starts a process and lists it in a cgroup below a fake root. The
@@ -103,67 +101,4 @@ func TestStopContainersSparesRootCgroup(t *testing.T) {
 	}
 
 	StopContainers(root) // It would end this test if it signaled the root cgroup.
-}
-
-type closed chan struct{}
-
-func (c closed) Close() error {
-	close(c)
-
-	return nil
-}
-
-func TestCloseInputWaitsForStart(t *testing.T) {
-	t.Parallel()
-
-	input, started := make(closed), make(chan struct{})
-
-	var req rpc.Request
-
-	req.ID = "one"
-	probe := func(sent rpc.Request) error {
-		select {
-		case <-started:
-			if sent.Signal == "CONT" && sent.ID == "one" {
-				return nil
-			}
-		default:
-		}
-
-		return os.ErrProcessDone
-	}
-
-	go closeInput(input, probe, req, make(chan struct{}))
-
-	select {
-	case <-input:
-		t.Fatal("closed before the command started")
-	case <-time.After(4 * startPoll):
-	}
-
-	close(started)
-
-	select {
-	case <-input:
-	case <-time.After(10 * time.Second):
-		t.Fatal("not closed after the command started")
-	}
-}
-
-// A command that ends before it can be signaled must not leave a waiter.
-func TestCloseInputAfterExit(t *testing.T) {
-	t.Parallel()
-
-	done, input := make(chan struct{}), make(closed)
-	close(done)
-
-	var req rpc.Request
-
-	closeInput(input, func(rpc.Request) error { return os.ErrProcessDone }, req, done)
-
-	select {
-	case <-input:
-	default:
-		t.Fatal("input left open")
-	}
 }
