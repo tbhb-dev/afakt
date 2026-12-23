@@ -215,9 +215,8 @@ func (buffer) Close() error                 { return nil }
 //nolint:paralleltest // bubble runs the test in parallel
 func TestWindowUpdatesFollowWhatTheHostSent(t *testing.T) { bubble(windowUpdates)(t) }
 
+//nolint:thelper // the body of the test above
 func windowUpdates(t *testing.T) {
-	t.Helper()
-
 	update := frame(windowUpdate, 0, 0, []byte{0, 0, 0, 1})
 	for sent, paid := range map[int]int{2047: 0, 1 << 20: 512, 64 << 20: 4608} {
 		updates := append([]byte(preface), repeat(5000+paid, update)...)
