@@ -413,6 +413,10 @@ jobs:
             # Automatic platform configs expand before its build options.
             ${{ runner.os == 'Windows' && 'build --workspace_status_command=' || '' }}
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+            # Most jobs wait for the remote cache, so make more lookups at once.
+            # Bazel still runs no more local actions than CPU and memory allow.
+            build:macos --jobs=32
+            build:windows --jobs=32
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:
