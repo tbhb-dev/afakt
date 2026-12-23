@@ -55,7 +55,7 @@ Stop with `systemctl --user stop afakt-worker` and start with `systemctl --user 
 
 ## macOS
 
-A LaunchAgent starts at the agent's GUI login after boot and ends at logout. Unattended startup requires automatic login. FileVault disables automatic login, so a user must log in after each reboot when FileVault is on. For virtualization, sign the workload helper on the Mac with `../../cmd/afakt-workload/sign.sh "$HOME/Library/Application Support/dev.afakt/bin/afakt-workload" --sign-only`. Install from the agent's GUI session. Use absolute paths for `launchd` logs.
+A LaunchAgent starts at the agent's GUI login after boot and ends at logout. Unattended startup requires automatic login. FileVault disables automatic login, so a user must log in after each reboot when FileVault is on. A release's workload helper has its Developer ID signature, with the virtualization entitlement. Sign only a helper that you built yourself, with `../../cmd/afakt-workload/sign.sh "$HOME/Library/Application Support/dev.afakt/bin/afakt-workload" --sign-only`. Install from the agent's GUI session. Use absolute paths for `launchd` logs.
 
 ```sh
 support="$HOME/Library/Application Support/dev.afakt"

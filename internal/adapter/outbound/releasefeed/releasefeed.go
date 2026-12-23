@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package releasefeed reads the signed list of releases that releaselist writes.
+package releasefeed
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/theupdateframework/go-tuf/v2/metadata"
+	"github.com/theupdateframework/go-tuf/v2/metadata/config"
+	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
+	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+)
+
+// The four ways in which reading the list fails. Any other error is local, such
+// as a state directory that can't be written.
+var (
+	ErrNetwork  = errors.New("could not download the release list")
+	ErrExpired  = errors.New("the release list has expired")
+	ErrInvalid  = errors.New("the release list or its signatures are wrong")
+	ErrNotFound = errors.New("the release list has no such version")
+
+	errList  = errors.New("no list of releases")
+	errSetup = errors.New("the release list needs an https URL")
+)
+
+const (
+	channel, latest = "dev", "dev/latest.json"
+	// Each file has to arrive within requestTimeout.
+	requestTimeout = 30 * time.Second
+	// A host follows any number of roots that it has missed.
+	rootRotations = 1 << 20
+)
+
+// go-tuf's errors, which the reader tells apart or makes itself.
+var _ error = (*metadata.ErrBadVersionNumber)(nil)
+
+var _ error = (*metadata.ErrDownloadLengthMismatch)(nil)
+
+var _ error = (*metadata.ErrExpiredMetadata)(nil)
+
+// Reader reads one list of releases.
+type Reader struct {
+	stateDir, baseURL string
+	root              []byte
+	client            http.Client
+}
+
+// New prepares a reader of the list at baseURL. root is the list's first root
+// file, or any later one, and stateDir keeps the metadata between runs. A nil
+// client is the default one.
+func New(stateDir, baseURL string, root []byte, client *http.Client) (*Reader, error) {
+	parsed, err := url.Parse(baseURL)
+	if err != nil || parsed.Scheme != "https" {
+		return nil, errors.Join(errSetup, err)
+	}
+
+	bounded := *cmp.Or(client, new(http.Client))
+
+	if bounded.Timeout <= 0 || bounded.Timeout > requestTimeout {
+		bounded.Timeout = requestTimeout
+	}
+
+	bounded.Transport = secure{cmp.Or(bounded.Transport, http.DefaultTransport)}
+
+	return &Reader{stateDir, baseURL, root, bounded}, nil
+}
+
+// secure refuses a request without TLS, which only a redirect can ask for.
+type secure struct{ next http.RoundTripper }
+
+func (s secure) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.URL.Scheme != "https" {
+		return nil, errSetup
+	}
+
+	return s.next.RoundTrip(request) //nolint:wrapcheck // As a transport does.
+}
+
+// Newest refreshes the list and returns the newest release of the channel dev.
+func (r *Reader) Newest(ctx context.Context) (releaselist.Release, error) {
+	return r.release(ctx, "")
+}
+
+// Find refreshes the list and returns the release with exactly this version. Of
+// several, it returns the newest.
+func (r *Reader) Find(ctx context.Context, version string) (releaselist.Release, error) {
+	if version == "" {
+		return releaselist.Release{}, ErrNotFound
+	}
+
+	return r.release(ctx, version)
+}
+
+// release returns the newest release, or the newest one with version. It takes
+// it from the signed dev role, which holds what each descriptor file says.
+func (r *Reader) release(ctx context.Context, version string) (releaselist.Release, error) {
+	var found releaselist.Release
+
+	client, err := r.refresh(ctx)
+	if err != nil {
+		return found, classify(err)
+	}
+
+	seen := filepath.Join(r.stateDir, channel+".json")
+	// Without one there is nothing to compare.
+	old, _ := os.ReadFile(filepath.Clean(seen))
+
+	// This loads the dev role, which lists every release.
+	_, err = client.GetTargetInfoContext(ctx, latest)
+	if err == nil {
+		err = notOlder(client.GetTrustedMetadataSet(), seen, old)
+	}
+
+	dev := client.GetTrustedMetadataSet().Targets[channel]
+	if err != nil || dev == nil {
+		return found, classify(errors.Join(errList, err))
+	}
+
+	found = newest(dev.Signed.Targets, version)
+	if found.Sequence == 0 {
+		return found, fmt.Errorf("%w: %s", ErrNotFound, version)
+	}
+
+	return found, nil
+}
+
+// newest returns the release with the highest sequence, of those with version,
+// or of all without one.
+func newest(files map[string]*metadata.TargetFiles, version string) releaselist.Release {
+	var found releaselist.Release
+
+	for _, file := range files {
+		var listed struct {
+			Release releaselist.Release `json:"release"`
+		}
+
+		if file.Custom != nil && json.Unmarshal(*file.Custom, &listed) == nil &&
+			(version == "" || listed.Release.Version == version) &&
+			listed.Release.Sequence > found.Sequence {
+			found = listed.Release
+		}
+	}
+
+	return found
+}
+
+// refresh brings the metadata in the state directory up to date.
+func (r *Reader) refresh(ctx context.Context) (*updater.Updater, error) {
+	err := repair(r.stateDir)
+	if err != nil {
+		return nil, err
+	}
+
+	cfg, err := config.New(r.baseURL+"/metadata", newestRoot(r.stateDir, r.root))
+	if err != nil {
+		return nil, fmt.Errorf("configure: %w", err)
+	}
+
+	cfg.LocalMetadataDir, cfg.LocalTargetsDir = r.stateDir, r.stateDir
+	cfg.RemoteTargetsURL = r.baseURL + "/targets"
+	cfg.Fetcher = web{fetcher.NewDefaultFetcher().NewFetcherWithHTTPClient(&r.client)}
+	cfg.MaxRootRotations = rootRotations // go-tuf limits the size of each file.
+
+	client, err := updater.NewContext(ctx, cfg)
+	if err == nil {
+		err = client.RefreshContext(ctx)
+	}
+
+	return client, err //nolint:wrapcheck // The caller classifies it.
+}
+
+// web marks the errors of downloads, apart from a file over its limit.
+type web struct{ *fetcher.DefaultFetcher }
+
+func (n web) DownloadFileContext(ctx context.Context, path string, limit int64) ([]byte, error) {
+	data, err := n.DefaultFetcher.DownloadFileContext(ctx, path, limit)
+	if err != nil && !errors.Is(err, &metadata.ErrDownloadLengthMismatch{Msg: ""}) {
+		err = fmt.Errorf("%w: %w", ErrNetwork, err)
+	}
+
+	return data, err
+}
+
+// classify says which of the four ways err is, unless it is a local one.
+func classify(err error) error {
+	var file *os.PathError
+
+	var move *os.LinkError
+
+	kind := ErrInvalid
+
+	switch {
+	case err == nil || errors.Is(err, ErrNetwork) ||
+		errors.As(err, &file) || errors.As(err, &move):
+		return err
+	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		kind = ErrNetwork
+	case errors.Is(err, &metadata.ErrExpiredMetadata{Msg: ""}):
+		kind = ErrExpired
+	}
+
+	return fmt.Errorf("%w: %w", kind, err)
+}

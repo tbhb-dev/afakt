@@ -5,8 +5,8 @@ description: The command ends before it can clean up, and leaves a folder and a 
 x-afakt-id: 01maff46vce7dbebck1enc7bkt
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: not-cleaned-up
@@ -29,7 +29,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | None | 1 | 2 | 2 | Read in code | No |
 
-Ctrl-C cleans up after itself. A `create` that's killed outright, or cut off by a power loss, can't.
+Ctrl-C cleans up after itself. A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
 
 ## Effect
 
@@ -37,7 +37,7 @@ The workload's folder stays on the disk until someone deletes it, and so does a 
 
 ## Cause
 
-`kill -9`, a crash or a power loss during `create`. The probability is a guess, because nobody has counted.
+`kill -9`, a crash or a power loss during `create` or during the fetch of `run`. The original run change reproduced this during the fetch with `--rm`. After the supervisor starts, its lifetime pipe handles [a disconnected run](run-client-disconnects.md). The probability is a guess, because nobody has counted.
 
 ## Prevention
 
@@ -45,13 +45,13 @@ None.
 
 ## Detection
 
-`create` ended before it printed the workload's ID, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead. Nothing shows a partial download. This comes from reading the code.
+`create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead. afakt doesn't report partial downloads. This comes from reading the code.
 
 ## Handling
 
 ### What afakt does
 
-Nothing.
+afakt can't clean up before a supervisor starts.
 
 ### What to do
 
