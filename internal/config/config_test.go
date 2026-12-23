@@ -360,6 +360,7 @@ func TestServerBinds(t *testing.T) {
 		if key == configEnv {
 			return path, true
 		}
+
 		return "", false
 	}
 	load := func(body string) config.Server {

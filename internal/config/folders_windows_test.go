@@ -72,6 +72,7 @@ func TestWindowsAssetsOverride(t *testing.T) {
 		if name == configEnv {
 			return path, true
 		}
+
 		return "", false
 	}
 
