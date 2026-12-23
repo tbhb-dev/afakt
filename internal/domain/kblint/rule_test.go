@@ -107,14 +107,18 @@ func TestLevelAndType(t *testing.T) {
 
 	descriptor := rule("page.check")
 
-	wip := &kb.Page{Data: map[string]any{"status": kb.WIP}}
+	wip := &kb.Page{
+		Kind: kb.Kind{StatusKey: "x-afakt-guide-status"},
+		Data: map[string]any{"x-afakt-guide-status": kb.WIP},
+	}
 	if descriptor.LevelOn(wip) != kblint.Error || !descriptor.AppliesTo(guide) {
 		t.Error("unrestricted rule")
 	}
 
 	descriptor.Missing, descriptor.Types = true, []string{guide}
 
-	if descriptor.LevelOn(wip) != kblint.Advice || descriptor.LevelOn(&kb.Page{}) != kblint.Error ||
+	if descriptor.LevelOn(wip) != kblint.Advice ||
+		descriptor.LevelOn(&kb.Page{Kind: wip.Kind}) != kblint.Error ||
 		descriptor.LevelOn(nil) != kblint.Error {
 		t.Error("missing rule level")
 	}
@@ -144,7 +148,7 @@ func fingerprint(page *kb.Page, peers ...*kb.Page) string {
 func TestFingerprint(t *testing.T) {
 	t.Parallel()
 
-	page := &kb.Page{Path: pathA, Data: map[string]any{"id": "one"}}
+	page := &kb.Page{Path: pathA, Data: map[string]any{"x-afakt-id": "one"}}
 	original := fingerprint(page)
 
 	page.Source = []byte("unrelated text")
@@ -173,22 +177,25 @@ func TestFingerprint(t *testing.T) {
 func TestStamp(t *testing.T) {
 	t.Parallel()
 
+	first, second := finding(ruleA, pathA, 0), finding(ruleA, pathA, 0)
+	first.Message, second.Message = "a", "b"
 	want := []kblint.Finding{
-		finding(ruleA, pathA, 0),
+		first, second,
 		finding("page.b", pathA, 0),
 		finding(ruleA, pathA, 3),
 		finding(ruleA, "b.md", 0),
 	}
-	findings := []kblint.Finding{want[3], want[2], want[1], want[0]}
+	findings := slices.Clone(want)
+	slices.Reverse(findings)
 	kblint.Stamp(findings, &kb.Corpus{Pages: nil})
 
 	if !slices.EqualFunc(findings, want, func(a, b kblint.Finding) bool {
-		return a.Page == b.Page && a.At == b.At && a.Rule == b.Rule
+		return a.Page == b.Page && a.At == b.At && a.Rule == b.Rule && a.Message == b.Message
 	}) {
 		t.Errorf("Stamp order = %v", findings)
 	}
 
-	if findings[0].Fingerprint == "" || findings[0].Fingerprint == findings[2].Fingerprint {
+	if findings[0].Fingerprint == "" || findings[0].Fingerprint == findings[1].Fingerprint {
 		t.Error("equal problems need distinct fingerprints")
 	}
 }

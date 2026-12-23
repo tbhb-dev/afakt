@@ -73,6 +73,8 @@ needs() {
         //internal/adapter/outbound/cloudhypervisor:all'
     ;;
   hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
+  # The Linux driver's boot test: the driver, the launcher and the pinned guest.
+  boot) global || feeds //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test ;;
   # The tests of the image with the coding agents. The query names its base
   # alone, because a query of the image itself would download the agents.
   agents)

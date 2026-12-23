@@ -83,7 +83,7 @@ afakt worker start --temporal-address 127.0.0.1:7233 --temporal-namespace defaul
 
 An option takes precedence over its variable, and a variable takes precedence over the configuration files.
 
-`AFAKT_PORT`
+`AFAKT_SERVER_PORT`
 : The port, from 0 to 65535, like `--port`.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
@@ -96,9 +96,9 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : A file that contains the PostgreSQL password. It replaces any password in the URL.
 
 `AFAKT_NATS_URL`
-: The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDS_FILE` to keep them out of the environment.
+: The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDENTIALS_FILE` to keep them out of the environment.
 
-`AFAKT_NATS_CREDS_FILE`
+`AFAKT_NATS_CREDENTIALS_FILE`
 : A NATS credentials file.
 
 `AFAKT_CONFIG`

@@ -12,6 +12,7 @@ go_library(
         "doc.go",
         "migrations.go",
         "outbox.go",
+        "secretaudit.go",
         "secrets.go",
         "workloads.go",
     ],
