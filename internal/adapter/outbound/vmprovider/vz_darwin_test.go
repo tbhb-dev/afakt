@@ -329,14 +329,9 @@ func TestOwnerProtocol(t *testing.T) {
 	stop := func(bool, net.Conn) { stops++ }
 
 	handle := new(guest)
-	handle.dir = dir
-	handle.done = make(chan struct{})
-	handle.key = make([]byte, control.KeySize)
+	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, control.KeySize)
 
-	_, err = rand.Read(handle.key)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, _ = rand.Read(handle.key) // Never fails.
 
 	for _, test := range []struct {
 		owner workload.Owner
