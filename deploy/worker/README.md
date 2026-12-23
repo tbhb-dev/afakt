@@ -36,6 +36,18 @@ With PostgreSQL, start or update the server first. Only the server migrates the 
 
 Keep credentials out of URLs and arguments. Use `AFAKT_POSTGRES_PASSWORD_FILE` and `AFAKT_NATS_CREDENTIALS_FILE` for absolute paths to protected files. Restart after changing settings.
 
+## Stopping
+
+On a stop, the worker takes no new jobs and gives the running ones up to 60 seconds. It cancels the rest so that Temporal retries them, and exits. A job that ignores the cancellation ends with the process 10 seconds later. A second signal ends the worker at once. The service managers wait 90 seconds before they end the process themselves. Stopping the worker doesn't wait for a running VM.
+
+Hosts installed before this change need the new service definition. The automatic updater replaces the binary and leaves the service definition and the updater scripts alone, so repeat the install steps below:
+
+- Linux: install `afakt-worker.service` and `worker_update.py` again, then run `systemctl --user daemon-reload`.
+- macOS: run `launchctl bootout "gui/$(id -u)/dev.afakt.worker"`, then repeat the steps that copy, edit and bootstrap `dev.afakt.worker.plist`, and copy `worker_update.py` again. Without this, launchd ends a stopping worker after 20 seconds.
+- Windows: stop the service and run `./install-worker.ps1 -Credential $credential` again, which regenerates the XML and copies the updater. Without this, WinSW ends a stopping worker after 15 seconds.
+
+A shutdown of Windows itself gives services less time than this, so a reboot there can still cut jobs short.
+
 ## Linux and WSL2
 
 Enable systemd in WSL2 first. The distribution must be running. Give the agent access to `/dev/kvm` through the device group and start a fresh session after group changes. The unit keeps the host devices visible. Enable user namespaces so systemd can isolate mounts.

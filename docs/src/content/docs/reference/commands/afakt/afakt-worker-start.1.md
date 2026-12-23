@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt worker and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -43,6 +43,12 @@ With `--postgres-url`, the worker reads the database's version before it does an
 
 The worker writes its log to standard error, one JSON object per line.
 
+## Stopping
+
+On an interrupt or a termination signal, the worker takes no new tasks and gives the running ones up to 60 seconds to finish. It then cancels the rest, which fails them so that Temporal retries them, on this worker or another, as their retry policy says. It exits after the last task has ended. A task that's still running 10 seconds after its cancellation ends with the process, and Temporal retries it only after the task's timeout. A second signal ends the worker at once.
+
+On Windows, the signal is Ctrl+C or Ctrl+Break, which is also what the Windows service sends.
+
 ## Options
 
 `--port PORT`
@@ -69,7 +75,7 @@ The worker writes its log to standard error, one JSON object per line.
 : The worker stopped after an interrupt or a termination signal.
 
 `1`
-: The worker couldn't start, or it failed.
+: The worker couldn't start, or it failed, or a task ignored its cancellation during a stop. A second signal ends the process without a status of its own.
 
 ## Examples
 

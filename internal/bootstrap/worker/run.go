@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"go.temporal.io/sdk/client"
@@ -23,11 +25,28 @@ import (
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
-// databaseWait bounds how long a worker waits for the server to migrate.
-const databaseWait = time.Minute
+const (
+	// databaseWait bounds how long a worker waits for the server to migrate.
+	databaseWait = time.Minute
+	// A stop gives the jobs jobLimit to finish, then jobUnwind to end once
+	// canceled. The service managers in deploy/worker wait longer than both.
+	jobLimit  = time.Minute
+	jobUnwind = 10 * time.Second
+)
 
-// Run starts the worker with its resolved configuration.
+// Run starts the worker with its resolved configuration. When ctx ends, the
+// worker takes no new jobs, gives the running ones a minute, cancels the rest so
+// that Temporal retries them, and returns once none are left.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+	return run(ctx, log, cfg, jobs{
+		limit: jobLimit, unwind: jobUnwind,
+		register: func(registry worker.Worker) { registry.RegisterActivity(activities.Echo) },
+		// An exit closes nothing before the jobs that are still running end with it.
+		abandon: func() { os.Exit(1) },
+	})
+}
+
+func run(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) error {
 	if address := os.Getenv("AFAKT_LINK_ADDRESS"); address != "" {
 		session, err := muxconn.Dial(ctx, address)
 		if err != nil {
@@ -56,10 +75,12 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		defer bus.Stop()
 	}
 
-	return serve(ctx, log, cfg)
+	return serve(ctx, log, cfg, work)
 }
 
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) error {
+	drain := func() {}
+
 	if address := cfg.TemporalAddress; address != "" {
 		var opts client.Options
 
@@ -73,20 +94,30 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		}
 		defer conn.Close()
 
-		var options worker.Options
-
-		options.DisableWorkflowWorker = true
-		compute := worker.New(conn, "compute", options)
-		compute.RegisterActivity(activities.Echo)
-
-		err = compute.Start()
+		drain, err = work.start(ctx, log, conn)
 		if err != nil {
-			return fmt.Errorf("start compute worker: %w", err)
+			return err
 		}
-		defer compute.Stop()
 	}
 
+	// A failed listener stops the worker too.
+	ctx, cancel := context.WithCancel(ctx)
+	drained := make(chan struct{})
+
+	go func() {
+		defer close(drained)
+
+		<-ctx.Done()
+		// The next signal gets its default action, which ends the process at once.
+		signal.Reset(os.Interrupt, syscall.SIGTERM)
+		drain()
+	}()
+
 	err := httpapi.Serve(ctx, log.With("service", "worker", "source", cfg.Source), cfg.Port)
+
+	cancel()
+	<-drained
+
 	if err != nil {
 		return fmt.Errorf("worker: %w", err)
 	}

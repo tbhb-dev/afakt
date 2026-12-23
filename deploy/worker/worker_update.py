@@ -30,6 +30,8 @@ PACKAGE = "ghcr.io/tbhb-dev/afakt"
 IDENTITY = (
     "https://github.com/tbhb-dev/afakt/.github/workflows/release.yml@refs/heads/main"
 )
+# A stopping worker gives its jobs 70 seconds, and the service manager 90.
+STOP_WAIT = 120
 LOG = logging.getLogger(__name__)
 
 
@@ -92,6 +94,7 @@ def service(action: str) -> str:
             "-NoProfile",
             "-Command",
             "$ErrorActionPreference='Stop'; " + command,
+            timeout=STOP_WAIT,
         )
     if MAC:
         target = f"gui/{os.getuid()}/dev.afakt.worker"
@@ -100,7 +103,10 @@ def service(action: str) -> str:
                 r"(?m)^\s*pid = (\d+)$", run("launchctl", "print", target)
             )
             return match[1] if match else ""
-        return run("launchctl", "kickstart", "-k", target)
+        # A SIGTERM lets the jobs finish, and KeepAlive starts the new binary.
+        if service("pid"):
+            return run("launchctl", "kill", "SIGTERM", target)
+        return run("launchctl", "kickstart", target)
     if action == "pid":
         return run(
             "systemctl",
@@ -110,14 +116,19 @@ def service(action: str) -> str:
             "--value",
             "afakt-worker",
         )
-    return run("systemctl", "--user", "restart", "afakt-worker")
+    return run("systemctl", "--user", "restart", "afakt-worker", timeout=STOP_WAIT)
 
 
-def restart() -> None:
+def restart(old: str) -> None:
     service("start")
+    deadline = time.monotonic() + STOP_WAIT
     pid = service("pid")
+    # The old process may still be finishing its jobs.
+    while pid in {"", old} and time.monotonic() < deadline:
+        time.sleep(1)
+        pid = service("pid")
     time.sleep(15)
-    if not pid or pid == "0" or pid != service("pid"):
+    if pid in {"", "0", old} or pid != service("pid"):
         msg = "Worker failed to stay running"
         raise RuntimeError(msg)
 
@@ -130,7 +141,8 @@ def update() -> None:
         candidate = download(tag, Path(directory))
         backup = BINARY.with_suffix(".previous")
         shutil.copy2(BINARY, backup)
-        if service("pid") in {"", "0"}:
+        old = service("pid")
+        if old in {"", "0"}:
             msg = "Worker is stopped"
             raise RuntimeError(msg)
         LOG.info("Installing %s", tag)
@@ -140,7 +152,7 @@ def update() -> None:
                 service("stop")
             candidate.replace(BINARY)
             replaced = True
-            restart()
+            restart(old)
         except Exception:
             LOG.exception("Worker update failed for %s, restoring previous worker", tag)
             if replaced:
@@ -148,7 +160,7 @@ def update() -> None:
                     service("stop")
                 backup.replace(BINARY)
             if replaced or WINDOWS:
-                restart()
+                restart(old)
             FAILED.write_text(f"{source} {tag}\n")
             raise
 

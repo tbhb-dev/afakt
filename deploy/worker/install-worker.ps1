@@ -48,6 +48,8 @@ if ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ne $expected) {
   <workingdirectory>%BASE%</workingdirectory>
   <executable>%SystemRoot%\System32\cmd.exe</executable>
   <arguments>/d /c .\bin\afakt.exe worker &amp; exit /b 1</arguments>
+  <!-- WinSW sends Ctrl+C, then ends the worker after this. It gives its jobs 70 seconds. -->
+  <stoptimeout>90 sec</stoptimeout>
   <logpath>%BASE%\logs</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>10240</sizeThreshold>

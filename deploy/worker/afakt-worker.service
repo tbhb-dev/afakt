@@ -10,6 +10,8 @@ ExecStart=%h/.local/bin/afakt worker
 EnvironmentFile=%h/.config/afakt/worker.env
 Restart=always
 RestartSec=10s
+# Longer than the worker gives its jobs.
+TimeoutStopSec=90s
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=afakt-worker

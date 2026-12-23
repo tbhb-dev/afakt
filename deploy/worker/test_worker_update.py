@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -60,7 +61,7 @@ def calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     def control(action: str) -> str:
         events.append(action)
-        return "123"
+        return str(100 + events.count("start"))
 
     monkeypatch.setattr(update, "run", command)
     monkeypatch.setattr(worker, "run", command)
@@ -105,7 +106,8 @@ def test_rollback(
     calls: list[str], monkeypatch: pytest.MonkeyPatch, *, windows: bool
 ) -> None:
     monkeypatch.setattr(worker, "WINDOWS", windows)
-    pids = iter(["1", "2", "0", "3", "3"])
+    # The old process outlives the start while it finishes its jobs.
+    pids = iter(["1", "1", "2", "0", "3", "3"])
 
     def control(action: str) -> str:
         if action == "pid":
@@ -123,3 +125,29 @@ def test_rollback(
         if windows
         else ["verify", "start" + NEW, "start" + OLD]
     )
+
+
+def test_mac_restart_keeps_the_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran = []
+
+    def command(*args: str, **_kwargs: int) -> str:
+        ran.append(args[1])
+        return "\tpid = 7"
+
+    monkeypatch.setattr(worker, "MAC", True)
+    monkeypatch.setattr(worker, "WINDOWS", False)
+    monkeypatch.setattr(worker.os, "getuid", lambda: 1, raising=False)
+    monkeypatch.setattr(worker, "run", command)
+    worker.service("start")
+    assert ran == ["print", "kill"]
+
+
+def test_service_managers_outwait_the_worker() -> None:
+    # The worker gives jobs 60 seconds and 10 more to end once canceled.
+    for name, before in (
+        ("afakt-worker.service", r"TimeoutStopSec="),
+        ("dev.afakt.worker.plist", r"ExitTimeOut</key>\s*<integer>"),
+        ("install-worker.ps1", r"<stoptimeout>"),
+    ):
+        text = (Path(__file__).resolve().parent / name).read_text()
+        assert [int(n) > 70 for n in re.findall(before + r"(\d+)", text)] == [True]
