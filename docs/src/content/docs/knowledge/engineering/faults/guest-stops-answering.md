@@ -41,7 +41,7 @@ Everything running in the workload ends, and so does anything not yet written to
 
 A bug in the guest's kernel can hang it until the next boot. A Mac that's short of memory could pause it for a while. Nobody has measured either, so probability is a guess.
 
-Reproduced on a real virtual machine by freezing its process: a pause of 15 seconds ended it with no command running. That was an earlier build. The check that ended it hasn't changed since. The limit for accepting a call was 1 second then and is 5 seconds now, and nobody has tested the new one.
+Reproduced on a real virtual machine at `0c8548a6`. A pause of 15 seconds ended the workload without a new command connecting. A pause of 3 seconds ended it when a new command connected, and it survived 3 seconds without one. These runs preceded the increase in the host's stream-open limit from 1 to 5 seconds.
 
 ## Prevention
 
@@ -63,4 +63,4 @@ Create a new workload. Copy the old one's folder first if you need its files, th
 
 ### Not built yet
 
-The plan is that a short pause doesn't end a workload. Nobody has decided how long it should wait.
+The plan is that a short pause doesn't end a workload, including when a new command tries to connect. The supervisor should log why it ends the workload.

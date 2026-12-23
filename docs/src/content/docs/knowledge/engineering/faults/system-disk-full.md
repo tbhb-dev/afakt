@@ -18,7 +18,7 @@ x-afakt-fault-evidence: observed
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/guest/runtime/container_linux.go
-    names: [Execute, finish, replay]
+    names: [Execute, finish, logExit, nextEvent, replay]
   - file: internal/adapter/outbound/vmprovider/disks_darwin.go
     names: [diskSize]
 ---
@@ -41,10 +41,10 @@ The command that fills the disk can lose its output and still exit with status 0
 
 The system disk holds 2 GiB, and it fills up from:
 
-- **Files:** anything that a command writes to `/tmp`, or a program that it installs. This happened in a real workload on 2026-12-22.
-- **Output:** the guest keeps the output of every command on this disk and never deletes it. A test reproduced this with the real guest code, and a file size limit in place of a full disk.
+- **Files:** anything that a command writes to `/tmp`, or a program that it installs. This happened in a real workload on 2026-12-22, with a build that included `e376d8dd8`. The command lost its output and exited with status 0. The next command reported that the disk was full, and later ones hung.
+- **Output:** the guest keeps the output of every command on this disk and never deletes it. A test at `16c05a521` reproduced the failure with the real guest code and a file size limit in place of a full disk. The command exited with status 3, and the reader was still waiting for its exit status 8 seconds later.
 
-How often it happens in ordinary use is a guess.
+Probability is 3 because the disk filled in use. How often it happens is unknown.
 
 ## Prevention
 
@@ -52,7 +52,7 @@ None.
 
 ## Detection
 
-Little. A later command may say `no space left on device`. The command that filled the disk can look as if it worked.
+Little. A later command may say `no space left on device`. The command that filled the disk can look as if it worked. The guest ignores a failed write of the exit status, and the reader keeps waiting for another event.
 
 ## Handling
 
@@ -66,4 +66,4 @@ Press Ctrl-C to leave an `exec`, or close the terminal window of a `shell`. If t
 
 ### Not built yet
 
-The plan is that a command that runs out of space gets an error, and that the workload still runs the next one. It's also that the guest deletes old output.
+The plan is that a command that runs out of space or loses its output or exit status gets an error, and that the workload still runs the next one. The guest should limit how much space a command's output takes and delete it when nobody can read it anymore.
