@@ -17,7 +17,7 @@ x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/disks_darwin.go
+  - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, diskSize]
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [clone]

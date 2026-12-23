@@ -17,9 +17,9 @@ x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [spawn, liveSupervisor]
-  - file: internal/adapter/outbound/vmprovider/discover_darwin.go
+  - file: internal/adapter/outbound/vmprovider/discover.go
     names: [inspect]
 ---
 

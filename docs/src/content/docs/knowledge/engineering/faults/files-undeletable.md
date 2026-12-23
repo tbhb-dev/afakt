@@ -17,9 +17,9 @@ x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [release]
-  - file: internal/adapter/outbound/vmprovider/lost_darwin.go
+  - file: internal/adapter/outbound/vmprovider/lost.go
     names: [watch]
 ---
 

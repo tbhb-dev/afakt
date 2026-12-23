@@ -21,7 +21,7 @@ x-afakt-tests:
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [bootLimit]
-  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+  - file: internal/adapter/outbound/vmprovider/provider.go
     names: [launchLimit, release]
 ---
 

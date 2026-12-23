@@ -21,7 +21,7 @@ x-afakt-code:
     names: [classify]
   - file: internal/adapter/outbound/vmprovider/output.go
     names: [readOutput]
-  - file: internal/adapter/outbound/vmprovider/lost_darwin.go
+  - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Adopt]
 ---
 

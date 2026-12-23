@@ -19,7 +19,7 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/guest/runtime/container_linux.go
     names: [Execute, finish, replay]
-  - file: internal/adapter/outbound/vmprovider/disks_darwin.go
+  - file: internal/adapter/outbound/vmprovider/disks.go
     names: [diskSize]
 ---
 

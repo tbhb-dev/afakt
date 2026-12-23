@@ -6,7 +6,7 @@ sidebar:
 description: "The host can stop a virtual machine without help from its guest."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsmfdstqq2bfpkm0q2w
 x-afakt-label: C9
 x-afakt-tested: partial
@@ -20,22 +20,22 @@ x-afakt-code:
     names: [supervise]
   - file: internal/adapter/outbound/vz/driver.go
     names: [stop]
-  - file: internal/adapter/outbound/vmprovider/stop_darwin.go
+  - file: internal/adapter/outbound/vmprovider/stop.go
     names: [end, signal]
 x-afakt-requirements:
   - id: ends-silent-supervisor
     text: The command ends a supervisor that doesn't answer a stop.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopFallback
+      - test: internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback
         shows: stand-in
-      - test: internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopRunsToItsEnd
+      - test: internal/adapter/outbound/vmprovider/stop_test.go#TestStopRunsToItsEnd
         shows: stand-in
-      - test: internal/adapter/outbound/vmprovider/refusal_darwin_test.go#TestStopSignalsNotListening
+      - test: internal/adapter/outbound/vmprovider/queue_unix_test.go#TestStopSignalsNotListening
         shows: stand-in
   - id: right-process
     text: The command doesn't signal a later process that has the same process ID.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopFallback
+      - test: internal/adapter/outbound/vmprovider/stop_test.go#TestStopFallback
         shows: stand-in
   - id: delete-stops
     text: Deleting a running workload stops it.
@@ -74,4 +74,4 @@ Before `afakt` ends a supervisor, it compares the process ID and start time with
 
 ## Source files
 
-`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go), and `end` and `signal` in [`stop_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_darwin.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_darwin_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_darwin_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.
+`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` in [`queue_unix_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/queue_unix_test.go) does too, and `TestStopNeverSignals` in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go) covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.

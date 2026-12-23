@@ -23,7 +23,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/localworkload/local_darwin.go
     names: [find, lookup, Delete]
-  - file: internal/adapter/outbound/vmprovider/lost_darwin.go
+  - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Lost, DiscardLost]
 ---
 

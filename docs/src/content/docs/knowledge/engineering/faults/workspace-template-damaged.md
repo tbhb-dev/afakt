@@ -16,10 +16,10 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: assumed
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/disks_darwin_test.go#TestDamagedDiskRefused"
+  - test: "internal/adapter/outbound/vmprovider/disks_test.go#TestDamagedDiskRefused"
     shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/disks_darwin.go
+  - file: internal/adapter/outbound/vmprovider/disks.go
     names: [checkDisk, PrepareDisks]
 ---
 

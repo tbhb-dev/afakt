@@ -17,7 +17,7 @@ x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/lost_darwin.go
+  - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Adopt, Lost]
 ---
 

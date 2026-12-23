@@ -6,7 +6,7 @@ sidebar:
 description: "Disks that a guest writes stay with that guest, because the host doesn't mount or share them."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsjex5scmvjdhhgqmnr
 x-afakt-label: C3
 x-afakt-tested: partial
@@ -37,7 +37,7 @@ x-afakt-requirements:
         shows: real-guest
       - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload
         shows: stand-in
-      - test: internal/adapter/outbound/vmprovider/lost_darwin_test.go#TestDiscard
+      - test: internal/adapter/outbound/vmprovider/lost_test.go#TestDiscard
         shows: stand-in
   - id: not-mounted
     text: The host doesn't mount a disk that a guest can write.
@@ -72,4 +72,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `storage` in [`configuration.go`](../../../../../../../../internal/adapter/outbound/vz/configuration.go), which attaches each disk. `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_darwin_test.go) does so for one that has a disk.
+`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `storage` in [`configuration.go`](../../../../../../../../internal/adapter/outbound/vz/configuration.go), which attaches each disk. `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.
