@@ -60,6 +60,8 @@ import (
 	at!: #Instant
 }
 
+#PageSidebar: {label?: #OneLine, order?: number, hidden?: bool}
+
 #Common: {
 	// Required on every document.
 	type!:         #OneLine
@@ -78,7 +80,7 @@ import (
 	"x-afakt-owner"?:         =~"^(human|duty):[a-z0-9][a-z0-9._-]*$"
 	"x-afakt-relations"?: [=~"^[a-z]+(-[a-z]+)*$"]: [#Target, ...#Target]
 	"x-afakt-generated-from"~(generatedFrom)?: {source!: #OneLine, digest!: =~"^sha256:[0-9a-f]{64}$"}
-	sidebar?:                                  {label?: #OneLine, order?: int}
+	sidebar?:                                  #PageSidebar & {order?: int}
 
 	// Another producer's keys pass. Any other unknown key is an error.
 	{[=~"^x-" & !~"^x-afakt-"]: _}
