@@ -94,36 +94,26 @@ var portable = strings.Fields(`
 const (
 	hcs = "calls the Host Compute Service, beside vm.go, which every system tests"
 	mac = "part of the Mac's VM provider, which unsupported.go stands in for elsewhere"
-	img = "the VM provider's images, which also build on Linux so that their tests run there"
+	img = "the VM provider on macOS and Linux: its image fetcher doesn't build for Windows yet"
 )
 
-// exceptions are files that break a rule. Say why. A file that no longer breaks
-// one has to leave the list.
+// exceptions are files that break a rule. A folder stands for its files that build
+// on darwin and linux only. Say why. An entry that no longer excuses anything has
+// to leave the list.
 //
 //nolint:gochecknoglobals // The list that a change to the layout edits.
 var exceptions = map[string]string{
-	"internal/adapter/outbound/hcs/computecore.go":            hcs,
-	"internal/adapter/outbound/hcs/console.go":                hcs,
-	"internal/adapter/outbound/hcs/document.go":               hcs,
-	"internal/adapter/outbound/hcs/driver.go":                 hcs,
-	"internal/adapter/outbound/vmprovider/discover_darwin.go": mac,
-	"internal/adapter/outbound/vmprovider/disks_darwin.go":    mac,
-	"internal/adapter/outbound/vmprovider/guest_darwin.go":    mac,
-	"internal/adapter/outbound/vmprovider/images.go":          img,
-	"internal/adapter/outbound/vmprovider/launch_darwin.go":   mac,
-	"internal/adapter/outbound/vmprovider/list_darwin.go":     mac,
-	"internal/adapter/outbound/vmprovider/lost_darwin.go":     mac,
-	"internal/adapter/outbound/vmprovider/main_darwin.go":     mac,
-	"internal/adapter/outbound/vmprovider/prepare_darwin.go":  mac,
-	"internal/adapter/outbound/vmprovider/provider_darwin.go": mac,
-	"internal/adapter/outbound/vmprovider/run_darwin.go":      mac,
-	"internal/adapter/outbound/vmprovider/socket_darwin.go":   mac,
-	"internal/adapter/outbound/vmprovider/stop_darwin.go":     mac,
-	"internal/adapter/outbound/vmprovider/unsupported.go":     "stands in for the Mac's VM provider elsewhere",
-	"internal/adapter/outbound/vmprovider/view_darwin.go":     mac,
-	"internal/adapter/outbound/vmprovider/vz_darwin.go":       mac,
-	"internal/bootstrap/localworkload/shell_darwin.go":        "local_other.go stands in for it elsewhere",
-	"internal/guest/capture/setup_linux.go":                   "only the guest calls it",
+	"internal/adapter/outbound/hcs/computecore.go":           hcs,
+	"internal/adapter/outbound/hcs/console.go":               hcs,
+	"internal/adapter/outbound/hcs/document.go":              hcs,
+	"internal/adapter/outbound/hcs/driver.go":                hcs,
+	"internal/adapter/outbound/vmprovider":                   img,
+	"internal/adapter/outbound/vmprovider/main_darwin.go":    mac,
+	"internal/adapter/outbound/vmprovider/prepare_darwin.go": mac,
+	"internal/adapter/outbound/vmprovider/unsupported.go":    "stands in for the Mac's VM provider elsewhere",
+	"internal/adapter/outbound/vmprovider/vz_darwin.go":      mac,
+	"internal/bootstrap/localworkload/shell_darwin.go":       "local_other.go stands in for it elsewhere",
+	"internal/guest/capture/setup_linux.go":                  "only the guest calls it",
 }
 
 type source struct {
@@ -154,8 +144,17 @@ func TestFilesOfOneSystem(t *testing.T) {
 
 	found := check(packages)
 
+	excused := map[string]bool{}
+
 	for _, name := range slices.Sorted(maps.Keys(found)) {
-		if exceptions[name] == "" {
+		entry := name
+		if exceptions[entry] == "" && onUnixes(packages[path.Dir(name)], name) {
+			entry = path.Dir(name)
+		}
+
+		excused[entry] = true
+
+		if exceptions[entry] == "" {
 			t.Errorf("%s %s\n\tIf the file is right as it is, add it to the list of "+
 				"exceptions in test/systems/systems_test.go, and say why",
 				name, strings.Join(found[name], "\n\tand "))
@@ -163,10 +162,17 @@ func TestFilesOfOneSystem(t *testing.T) {
 	}
 
 	for name := range exceptions {
-		if found[name] == nil {
+		if !excused[name] {
 			t.Errorf("%s breaks no rule: take it off the list of exceptions", name)
 		}
 	}
+}
+
+// onUnixes reports whether darwin and linux build the named file, and Windows doesn't.
+func onUnixes(files []source, name string) bool {
+	return slices.ContainsFunc(files, func(file source) bool {
+		return file.name == name && slices.Equal(file.builds, []string{"darwin", "linux"})
+	})
 }
 
 // read gathers the Go files of each folder.
