@@ -22,24 +22,15 @@ import (
 // The errors.Is call below compares errno values.
 var _ error = syscall.Errno(0)
 
-// launcher is the built program.
-func launcher(t *testing.T) string {
-	t.Helper()
-
-	path, err := filepath.Abs(os.Getenv("AFAKT_LAUNCH"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return path
-}
+// launcher is the built program, which the tests run as a guest would.
+func launcher() string { return os.Getenv("AFAKT_LAUNCH") }
 
 // command runs the launcher with PATH set to path and nothing else.
 func command(t *testing.T, path string, args ...string) *exec.Cmd {
 	t.Helper()
 
 	//nolint:gosec // The test built the program.
-	cmd := exec.CommandContext(t.Context(), launcher(t), args...)
+	cmd := exec.CommandContext(t.Context(), launcher(), args...)
 	cmd.Env = []string{"PATH=" + path}
 
 	return cmd
@@ -217,7 +208,7 @@ func TestSignalReachesCommand(t *testing.T) {
 func TestLauncherIsStatic(t *testing.T) {
 	t.Parallel()
 
-	program, err := elf.Open(launcher(t))
+	program, err := elf.Open(launcher())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +227,7 @@ func TestLauncherIsStatic(t *testing.T) {
 func TestRootWithoutShellOrLibc(t *testing.T) { //nolint:paralleltest // See above.
 	root := t.TempDir()
 
-	program, err := os.ReadFile(launcher(t))
+	program, err := os.ReadFile(launcher())
 	if err != nil {
 		t.Fatal(err)
 	}
