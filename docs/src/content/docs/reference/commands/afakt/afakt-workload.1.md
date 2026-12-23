@@ -114,6 +114,10 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
 
+## Moving existing workloads
+
+`afakt` supports no workload from an older version. Delete it and create a new one.
+
 ## See also
 
 [afakt(1)](afakt.1.md)
