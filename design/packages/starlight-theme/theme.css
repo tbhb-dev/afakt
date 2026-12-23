@@ -236,6 +236,8 @@ main > .content-panel:has(> .sl-container:empty) + .content-panel {
 
   .right-sidebar {
     position: sticky;
+    /* Covers the divider, so the current entry's mark can sit on top of it. */
+    margin-inline-start: calc(-1 * var(--afakt-docs-divider-width));
     top: var(--sl-nav-height);
     /* token-check: allow The viewport height below the navigation bar, as in Starlight. */
     max-height: calc(100vh - var(--sl-nav-height));
@@ -245,6 +247,32 @@ main > .content-panel:has(> .sl-container:empty) + .content-panel {
 
   .right-sidebar-panel {
     padding-block-start: var(--afakt-docs-content-pad-y);
+  }
+
+  /* The label only names the navigation for screen readers. */
+  .right-sidebar-panel h2 {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .right-sidebar-panel a {
+    position: relative;
+  }
+
+  .right-sidebar-panel a[aria-current="true"] {
+    color: var(--afakt-docs-toc-item-current-fg);
+    font-weight: var(--afakt-docs-weight-strong);
+  }
+
+  /* Lights up the column's divider beside the current entry. */
+  .right-sidebar-panel a[aria-current="true"]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(-1 * var(--sl-sidebar-pad-x));
+    border-inline-start: var(--afakt-docs-toc-item-current-width) solid var(--afakt-docs-toc-item-current-border);
   }
 
   /* The columns fill the window below the title band, so the contents divider runs to the bottom. */

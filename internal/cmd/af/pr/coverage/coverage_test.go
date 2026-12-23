@@ -17,6 +17,9 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
+// profile is the name of each test's profile.
+const profile = "go.cover"
+
 func commit(t *testing.T, files map[string]string) {
 	t.Helper()
 
@@ -66,11 +69,11 @@ func TestCoverage(t *testing.T) {
 		"a/u.go":   source, "b/u.go": source, "c/u.go": source, "other/o_plan9.go": source,
 		"cmd/main.go": "package main\n\nfunc main() {}\n",
 		// The test ran F, but never with a set.
-		"go.cover": "mode: atomic\ngo.tbhb.dev/afakt/p/p.go:5.2,5.7 1 1\n" +
+		profile: "mode: atomic\ngo.tbhb.dev/afakt/p/p.go:5.2,5.7 1 1\n" +
 			"go.tbhb.dev/afakt/p/p.go:6.3,7.1 1 0\ngo.tbhb.dev/afakt/p/p.go:9.2,10.1 1 1\n",
 	})
 
-	out, err := run(t, "", "HEAD~1", "go.cover")
+	out, err := run(t, "", "HEAD~1", profile)
 	for _, want := range []string{
 		"coverage 2 of 12 lines (16%)", "uncovered p/p.go:6-6", "uncovered a/u.go:5-9",
 		"not counted help/h.go", "not counted cmd/main.go", "not counted other/o_plan9.go: not built",
@@ -81,13 +84,94 @@ func TestCoverage(t *testing.T) {
 	}
 
 	// The same change since HEAD has no lines, so it passes.
-	out, err = run(t, "", "HEAD", "go.cover")
+	out, err = run(t, "", "HEAD", profile)
 	if err != nil {
 		t.Errorf("no change: %v: %s", err, out)
 	}
 
-	out, err = run(t, cmdutil.ModeJSON, "go.cover")
+	out, err = run(t, cmdutil.ModeJSON, profile)
 	if err != nil || !strings.Contains(out, `"details":["  0% 0 of 3 a",`) {
 		t.Errorf("all: %v: %s", err, out)
+	}
+}
+
+func TestMarkers(t *testing.T) {
+	t.Chdir(t.TempDir())
+	commit(t, map[string]string{"go.mod": "module m\n"})
+	commit(t, map[string]string{"p/p.go": `package p
+
+// F does.
+//
+//coverage:ignore runs before exec
+func F() {
+	println()
+}
+
+func G(a int) {
+	if a > 0 { //coverage:ignore on the opening line
+		println()
+	}
+
+	//coverage:ignore above the block
+	for range a {
+		println()
+	}
+
+	switch a {
+	case 1: //coverage:ignore one case
+		println()
+	default:
+		println()
+	}
+}
+`, profile: "mode: atomic\n"})
+
+	// The signature, if, for, switch and default lines stay.
+	out, err := run(t, "", "HEAD~1", profile)
+	for _, want := range []string{
+		"coverage 0 of 6 lines", "marker p/p.go:5: runs before exec",
+		"marker p/p.go:11: on the opening line", "marker p/p.go:15: above the block",
+		"marker p/p.go:21: one case",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("err %v, no %q in %q", err, want, out)
+		}
+	}
+
+	// A marker that the change leaves alone isn't listed again.
+	out, err = run(t, "", "HEAD", profile)
+	if err != nil || strings.Contains(out, "marker") {
+		t.Errorf("unchanged: %v: %s", err, out)
+	}
+}
+
+func TestBadMarkers(t *testing.T) {
+	t.Chdir(t.TempDir())
+	// The attribute that exempts internal/domain doesn't exempt its markers.
+	commit(t, map[string]string{
+		".gitattributes": "internal/domain/** -pr-coverage\n", profile: "mode: atomic\n",
+	})
+
+	for _, bad := range []struct{ name, source, want string }{
+		{"p/q.go", "//coverage:ignore\nfunc F() {}\n", "give the reason"},
+		{
+			"p/q.go", "func F() {\n\tprintln() //coverage:ignore why\n\tif true {\n\t}\n}\n",
+			"opens a function or a block",
+		},
+		{"internal/domain/d/d.go", "//coverage:ignore why\nfunc F() {}\n", "isn't allowed under"},
+	} {
+		commit(t, map[string]string{bad.name: "package p\n\n" + bad.source})
+
+		_, err := run(t, "", "HEAD~1", profile)
+		if err == nil || !strings.Contains(err.Error(), bad.want) {
+			t.Errorf("%s: no %q in %v", bad.name, bad.want, err)
+		}
+
+		err = os.Remove(bad.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		commit(t, nil)
 	}
 }
