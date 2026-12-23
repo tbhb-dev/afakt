@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafxg3ywfaybkzcey8rk3t2v
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: none of a container image's builds can run on the computer's processor
+  if: a container image has no build that fits the processor of this computer
   system: create command
   shall: refuse the image before a virtual machine starts
 x-afakt-reason: The programs in such an image can't run, and the errors that they give don't say why.
