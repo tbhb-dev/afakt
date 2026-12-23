@@ -69,6 +69,11 @@ type NoResultsError struct{}
 
 func (*NoResultsError) Error() string { return "no results" }
 
+// FindingsError reports a completed check that found errors.
+type FindingsError struct{}
+
+func (*FindingsError) Error() string { return "the check found errors" }
+
 // ExitError passes through a child's status only when command help documents it.
 type ExitError struct{ ExitCode int }
 
@@ -115,6 +120,10 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	}
 
 	exitCode, code := classify(err)
+	if _, ok := errors.AsType[*FindingsError](err); ok {
+		code = "findings"
+	}
+
 	if _, ok := errors.AsType[*ToolError](err); ok {
 		exitCode = exitTool
 	}

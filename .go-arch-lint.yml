@@ -20,6 +20,8 @@ components:
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
+  af_kb: {in: internal/cmd/af/kb}
+  af_kb_check: {in: internal/cmd/af/kb/check}
   af_pr: {in: internal/cmd/af/pr}
   af_pr_size: {in: internal/cmd/af/pr/size}
   af_version: {in: internal/cmd/af/version}
@@ -175,6 +177,8 @@ deps:
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
+  af_kb: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
+  af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
   af_pr: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
