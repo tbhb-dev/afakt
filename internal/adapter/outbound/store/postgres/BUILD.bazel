@@ -24,6 +24,7 @@ go_library(
         "migrations/0007_create_outbox_messages.up.sql",
         "migrations/0008_create_idempotency_keys.up.sql",
         "migrations/0009_create_secrets.up.sql",
+        "migrations/0010_create_secret_audit_events.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],

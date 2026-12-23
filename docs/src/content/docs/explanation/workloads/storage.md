@@ -66,6 +66,6 @@ Some files stay for the next workload:
 
 `afakt` keeps the downloads and image disks under 50 GB together. When `create` or `run` finds more, it deletes what it used longest ago. It keeps what your workloads use, except for lost ones.
 
-If [`AFAKT_VM_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) or `storage.assets` names a folder, the empty disks are there. The downloaded images stay in the cache.
+If [`AFAKT_STORAGE_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) or `storage.assets` names a folder, the empty disks are there. The downloaded images stay in the cache.
 
 Earlier versions kept each virtual machine image as a `.tar` file, in the cache folder or in the folder for the empty disks. `afakt` doesn't read these files anymore, so you can delete them.

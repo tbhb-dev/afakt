@@ -12,6 +12,7 @@ repo_files()
 LOGIC_PACKAGES = [
     "kb",
     "kblint",
+    "kblint/rules",
     "port",
     "secret",
     "typeid",
@@ -20,9 +21,12 @@ LOGIC_PACKAGES = [
 
 [
     gobco_test(
-        name = package + "_gobco_test",
+        name = package.replace("/", "_") + "_gobco_test",
         go_mod = "//:go.mod",
-        tests = ["//internal/domain/{0}:{0}_test".format(package)],
+        tests = ["//internal/domain/{}:{}_test".format(
+            package,
+            package.split("/")[-1],
+        )],
     )
     for package in LOGIC_PACKAGES
 ]

@@ -57,6 +57,7 @@ Björn
 bkmg
 bootcmd
 bootout
+boottest
 boottime
 boyter
 BRDA
@@ -296,6 +297,7 @@ hostvars
 hprof
 hskey
 hujson
+hyperv
 iburst
 icmpv
 identityagent

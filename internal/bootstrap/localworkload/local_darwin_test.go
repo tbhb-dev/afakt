@@ -26,7 +26,7 @@ import (
 func TestFolders(t *testing.T) {
 	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
 	t.Setenv("XDG_STATE_HOME", "/ignored")
-	t.Setenv("AFAKT_VM_ASSETS", "")
+	t.Setenv("AFAKT_STORAGE_ASSETS", "")
 	file := filepath.Join(t.TempDir(), "config.toml")
 	t.Setenv("AFAKT_CONFIG", file)
 
@@ -54,7 +54,7 @@ func TestFolders(t *testing.T) {
 }
 
 func TestAssetsOverride(t *testing.T) {
-	t.Setenv("AFAKT_VM_ASSETS", "/assets")
+	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
 	local, err := provider(t.Context())
 	if err != nil || local.State != "/assets/local" {
@@ -90,7 +90,7 @@ func checkOwnAssets(t *testing.T) {
 // prepare closes an open folder. 70 bytes of socket folder fit the socket limit.
 func TestPrepare(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 	checkOwnAssets(t)
 
 	var local vmprovider.Provider
@@ -112,7 +112,7 @@ func TestPrepare(t *testing.T) {
 }
 
 func TestUnknownWorkload(t *testing.T) {
-	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
 	err := (Workloads{}).Delete(t.Context(), "missing")
 	if err == nil || !strings.Contains(err.Error(), `no such local workload "missing"`) {
@@ -157,7 +157,7 @@ func TestLocalControlKey(t *testing.T) {
 		t.Skip("requires prepared VM assets")
 	}
 
-	t.Setenv("AFAKT_VM_ASSETS", assets)
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 	installSupervisor(t, assets)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
@@ -279,7 +279,7 @@ func bootKey(t *testing.T, assets string) []byte {
 // A folder without a lock is a lost workload, even with an exit record. No
 // supervisor or helper is needed.
 func TestLostWorkload(t *testing.T) {
-	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
 	local, err := provider(t.Context())
 	if err != nil {
@@ -326,7 +326,7 @@ func TestHeldLock(t *testing.T) {
 		"reader":     {unix.LOCK_SH, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+			t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
 			dir := heldFolder(t, test.mode)
 

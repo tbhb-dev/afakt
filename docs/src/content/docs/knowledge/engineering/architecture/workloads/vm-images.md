@@ -548,8 +548,8 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 
 ## In the first iteration
 
-- **Each target is a single archive,** `ARCH.tar`, with the kernel, the initrd, the base, and `SHA256SUMS`. They're in two repositories, `afakt-vm-base-arm64` and `afakt-vm-base-amd64`. Each has its own version, and there's no common index, configuration, or contract.
-- **CI doesn't publish the image for Hyper-V yet.** Its kernel has a configuration test, and no boot test.
+- **Each target is a single archive,** `ARCH.tar`, with the kernel, the initrd, the base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
+- **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. No host downloads the image yet.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
 - **`create` always asks for `latest`,** and fails without a connection. tbhb-dev/afakt#645 adds the fallback and `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
 - **runc is its project's own release,** because Alpine's is too old. [Container processes](container-init.md#versions) has the version that afakt needs. The build checks it against a SHA-256. The package database of the base records its version and licenses.
