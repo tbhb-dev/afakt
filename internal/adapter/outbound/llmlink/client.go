@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package llmlink sends a supervisor's model requests to the server, over HTTP/2
-// without TLS on a socket that only supervisors can open.
+// Package llmlink sends a supervisor's model requests to the server over HTTP/2.
+// The dialed connection encrypts, so the package adds no TLS of its own.
 package llmlink
 
 import (

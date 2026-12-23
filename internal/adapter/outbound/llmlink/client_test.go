@@ -214,6 +214,41 @@ func TestCuts(t *testing.T) {
 	})
 }
 
+func TestCutLeavesOthersRunning(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		_, client := run(t, func(writer http.ResponseWriter, request *http.Request) {
+			message, _ := io.ReadAll(request.Body)
+			if string(message) == "cut" {
+				panic(http.ErrAbortHandler)
+			}
+
+			_ = http.NewResponseController(writer).Flush()
+
+			<-release
+
+			_, _ = io.WriteString(writer, "done")
+		})
+
+		other, err := client.Send(t.Context(), "llm.afakt.internal", strings.NewReader("stay"))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		defer func() { _ = other.Body.Close() }()
+
+		_, cutErr := fetch(t.Context(), client, "cut")
+
+		close(release)
+
+		got, err := io.ReadAll(other.Body)
+		if cutErr == nil || err != nil || string(got) != "done" {
+			t.Errorf("cut: %v; other: %q, %v", cutErr, got, err)
+		}
+	})
+}
+
 func TestServerGoneAndBack(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
