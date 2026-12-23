@@ -80,11 +80,13 @@ repo_layout_test(
 )
 
 GO_TARGETS = [
+    "//api/guest/v1",
     "//cmd/af",
     "//cmd/afakt:afakt_test",
     "//cmd/afakt-guest-init",
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
+    "//cmd/apigen:apigen_lib",
     "//cmd/release-list",
     "//internal/adapter/control:control_test",
     "//internal/adapter/inbound/guestconn",
@@ -141,6 +143,7 @@ GO_TARGETS = [
     "//internal/cmd/afakt/server/start",
     "//internal/cmd/afakt/workload",
     "//internal/cmd/afakt/workload/list:list_test",
+    "//internal/cmd/apigen/apigen:apigen_test",
     "//internal/cmd/release-list/factory",
     "//internal/cmd/release-list/publish",
     "//internal/cmd/release-list/release-list",
@@ -196,6 +199,7 @@ go_fix_test(
     timeout = "eternal",
     srcs = GO_TARGETS + LINUX_GO_TARGETS,
     data = [
+        "//api/guest/v1:sources",
         "//internal/adapter/outbound/store/postgres:embed_files",
         "//internal/adapter/outbound/store/sqlite:embed_files",
         "//test/e2e/af:testdata/pr-size.txt",
@@ -664,6 +668,9 @@ sh_test(
         ".github/workflows/ci.yml",
         "go.mod",
         "go.sum",
+        # The go command reads each go.mod that go_deps reads.
+        "//third_party/oapi-codegen:go.mod",
+        "//third_party/oapi-codegen:go.sum",
         "@rules_go//go",
     ],
     tags = ["requires-network"],
