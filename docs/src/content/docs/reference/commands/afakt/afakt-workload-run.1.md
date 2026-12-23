@@ -85,7 +85,7 @@ A command can itself exit with 125, 126, or 127, and `run` passes that status on
 ## Known limits
 
 - The workload keeps everything that the command prints in its memory. A command that prints without end fills it, and the workload fails. No command limits or reads this log yet.
-- If you kill `afakt` with `kill -9` while the images download, the workload's folder stays, even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
+- If you kill `afakt` with `kill -9` while the images download, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/`, or in the [workload folder that you selected](afakt-workload.1.md#files), even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
 
 ## Examples
 

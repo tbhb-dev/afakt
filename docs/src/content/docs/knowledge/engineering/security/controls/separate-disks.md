@@ -35,6 +35,8 @@ x-afakt-requirements:
         shows: real-guest
       - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload
         shows: stand-in
+      - test: internal/adapter/outbound/vmprovider/lost_darwin_test.go#TestDiscard
+        shows: stand-in
   - id: not-mounted
     text: The host doesn't mount a disk that a guest can write.
     evidence: []
@@ -58,7 +60,7 @@ x-afakt-requirements:
 | --- | --- |
 | A guest can't write to the system disk. | `TestLocalControlKey` |
 | Each workload gets its own scratch disk and workspace disk. | None |
-| Deleting a workload removes its disks. | `TestLocalControlKey`, `TestLostWorkload` |
+| Deleting a workload removes its disks. | `TestLocalControlKey`, `TestLostWorkload`, `TestDiscard` |
 | The host doesn't mount a disk that a guest can write. | None |
 
 ## Limits
@@ -68,4 +70,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. `TestLostWorkload` in the same file does that for a workload whose supervisor is gone, without a guest.
+`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_darwin_test.go) does so for one that has a disk.

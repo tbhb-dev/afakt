@@ -30,6 +30,7 @@ go_library(
         "provider_darwin.go",
         "run_darwin.go",
         "snapshot.go",
+        "socket_darwin.go",
         "stop_darwin.go",
         "unsupported.go",
         "vz_darwin.go",

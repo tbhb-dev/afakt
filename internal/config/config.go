@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -268,6 +269,22 @@ func configReadError(source string, err error) error {
 }
 
 func (c *Config) host(lookup func(string) (string, bool)) error {
+	if runtime.GOOS == "darwin" {
+		home, _ := lookup("HOME")
+		if !filepath.IsAbs(home) {
+			return fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
+		}
+
+		const file = "Library/Application Support/dev.afakt/config.toml"
+
+		err := c.read("/"+file, "host", false)
+		if err != nil {
+			return err
+		}
+
+		return c.read(filepath.Join(home, file), "host", false)
+	}
+
 	dirs, _ := lookup("XDG_CONFIG_DIRS")
 	for _, system := range systemDirs(dirs) {
 		err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
@@ -358,6 +375,18 @@ type storage struct {
 
 func (c *Config) setAssets(section *storage, source string, committed bool) error {
 	if section == nil {
+		return nil
+	}
+
+	if runtime.GOOS == "darwin" {
+		if committed {
+			return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
+		}
+
+		if section.Assets != nil {
+			c.Folders.Assets = *section.Assets
+		}
+
 		return nil
 	}
 
