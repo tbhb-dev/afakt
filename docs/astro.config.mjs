@@ -97,6 +97,11 @@ export default {
         ],
       },
       {
+        label: "Knowledge",
+        collapsed: true,
+        items: [{ label: "Requirements", link: "/knowledge/engineering/requirements/" }],
+      },
+      {
         label: "Explanation",
         collapsed: true,
         items: [

@@ -1,0 +1,128 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import { getCollection } from "astro:content"
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import Prose from "../../../../components/Prose.astro"
+import { requirement } from "../../../../records/model"
+
+const rows = await Promise.all((await getCollection("requirements")).map(requirement))
+const capital = (text: string) => (text === "afakt" ? text : text[0]!.toUpperCase() + text.slice(1))
+const kinds = (row: (typeof rows)[number]) => [...new Set(row.origins.map(({ kind }) => kind))]
+const count = (values: string[]) => [...Map.groupBy(values, value => value)].map(([value, all]) => ({ value, count: all.length })).sort((a, b) => a.value.localeCompare(b.value))
+
+// Every part that a requirement is about, and the parts above it. Sorting by path puts a part below its parent.
+const parts = count(rows.flatMap(({ part }) => part.map((_, i) => part.slice(0, i + 1).join("/"))))
+const groups = [
+  { name: "from", label: "Comes from", options: count(rows.flatMap(kinds)).map(option => ({ ...option, label: option.value, depth: 0 })) },
+  { name: "part", label: "Part of afakt", options: parts.map(option => {
+    const path = option.value.split("/")
+    return { ...option, label: capital(path.at(-1)!), depth: path.length - 1 }
+  }) },
+  { name: "status", label: "Status", options: count(rows.map(({ state }) => state)).map(option => ({ ...option, label: rows.find(({ state }) => state === option.value)!.badge.label, depth: 0 })) },
+]
+const sections = parts.map(({ value }) => ({ path: value.split("/"), rows: rows.filter(({ part }) => part.join("/") === value) })).filter(section => section.rows.length)
+---
+<StarlightPage frontmatter={{ type: "Requirement List", title: "Requirements", description: "What afakt has to do, and why.", tableOfContents: false }}>
+  <div class="catalog not-content" data-pagefind-ignore>
+    <search hidden>
+      <label class="text">Search requirements <input type="search" name="q" autocomplete="off" /></label>
+      {groups.map(({ name, label, options }) => (
+        <fieldset>
+          <legend>{label}</legend>
+          {options.map(option => (
+            <label data-depth={option.depth}><input type="checkbox" {name} value={option.value} /> {option.label} <span>{option.count}</span></label>
+          ))}
+        </fieldset>
+      ))}
+      <button type="button">Clear filters</button>
+    </search>
+    <div>
+      <p role="status">{rows.length} requirements</p>
+      {sections.map(({ path, rows }) => (
+        <section>
+          <h2>{capital(path.at(-1)!)}</h2>
+          {path.length > 1 && <p class="muted">{path.slice(0, -1).map(capital).join(" › ")}</p>}
+          <ul>
+            {rows.map(row => (
+              <li data-from={JSON.stringify(kinds(row))} data-part={row.part.join("/")} data-status={row.state}>
+                <a href={row.href}><Prose text={row.sentence} /></a>
+                <p class="muted">
+                  {row.origins.map(({ kind, label }) => `${kind}: ${label}`).join(" · ")}
+                  <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  </div>
+</StarlightPage>
+<script>
+  import { matches, read, write, type Filter } from "../../../../records/filter"
+
+  const controls = document.querySelector<HTMLElement>(".catalog search")!
+  const text = controls.querySelector<HTMLInputElement>("[name=q]")!
+  const boxes = [...controls.querySelectorAll<HTMLInputElement>("[type=checkbox]")]
+  const clear = controls.querySelector("button")!
+  const result = document.querySelector<HTMLElement>(".catalog [role=status]")!
+  const rows = [...document.querySelectorAll<HTMLElement>(".catalog li")].map(element => {
+    const { from, part, status } = element.dataset as Record<string, string>
+    return { element, text: element.textContent!, from: JSON.parse(from!) as string[], part: part!, status: status! }
+  })
+  const chosen = (name: string) => boxes.filter(box => box.name === name && box.checked).map(box => box.value)
+
+  function apply() {
+    const filter: Filter = { q: text.value, from: chosen("from"), part: chosen("part"), status: chosen("status") }
+    let shown = 0
+    for (const row of rows) {
+      const match = matches(row, filter)
+      row.element.hidden = !match
+      if (match) shown++
+    }
+    for (const section of document.querySelectorAll<HTMLElement>(".catalog section")) section.hidden = !section.querySelector("li:not([hidden])")
+    const query = write(filter)
+    clear.hidden = !query
+    result.textContent = !shown ? "No requirements match" : shown === rows.length ? `${shown} requirements` : `${shown} of ${rows.length} requirements`
+    history.replaceState(null, "", location.pathname + query + location.hash)
+  }
+
+  const start = read(location.search)
+  text.value = start.q
+  for (const box of boxes) box.checked = start[box.name as "from" | "part" | "status"].includes(box.value)
+  // Wait for a pause in typing, so that a screen reader announces a search once.
+  let timer: number | undefined
+  text.addEventListener("input", () => {
+    clearTimeout(timer)
+    timer = window.setTimeout(apply, 150)
+  })
+  for (const box of boxes) box.addEventListener("change", apply)
+  clear.addEventListener("click", () => {
+    text.value = ""
+    for (const box of boxes) box.checked = false
+    apply()
+    text.focus()
+  })
+  controls.hidden = false
+  apply()
+</script>
+<style>
+  .catalog { display: grid; gap: var(--afakt-docs-content-gap-y); }
+  @media (min-width: 72rem) { .catalog { grid-template-columns: 1fr 3fr; } }
+  [hidden] { display: none; }
+  search label { display: flex; gap: var(--afakt-docs-content-heading-gap); font: var(--afakt-docs-text-body-small); }
+  search label span { margin-inline-start: auto; }
+  search .text { flex-direction: column; }
+  search [type="search"] { inline-size: 100%; padding: var(--afakt-docs-nav-control-pad-y) var(--afakt-docs-nav-control-pad-y); border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); background: var(--afakt-docs-page-bg); color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body); }
+  search [data-depth="1"] { padding-inline-start: var(--afakt-docs-sidebar-item-pad-x); }
+  search [data-depth="2"] { padding-inline-start: calc(2 * var(--afakt-docs-sidebar-item-pad-x)); }
+  fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
+  legend { font: var(--afakt-docs-text-h5); }
+  h2 { font: var(--afakt-docs-text-h4); }
+  section { margin-block-start: var(--afakt-docs-content-gap-y); }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { padding-block: var(--afakt-docs-content-heading-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
+  .muted, [role="status"], search span { color: var(--afakt-docs-text-muted); font: var(--afakt-docs-text-body-small); }
+</style>

@@ -36,11 +36,19 @@ const process = {
   retired: { label: "Retired", variant: "danger", meaning: "Don't use this page. It stays so that old links work." },
 }
 
+const requirement = {
+  wip: { label: "In progress", variant: "note", meaning: "This requirement isn't finished. Something in it is undecided." },
+  draft: { label: "Draft", variant: "caution", meaning: "This requirement is finished, but nobody has approved it." },
+  approved: { label: "Approved", variant: "success", meaning: "afakt has to do this." },
+  retired: { label: "Retired", variant: "danger", meaning: "afakt no longer has to do this. The page stays so that old links work." },
+}
+
 export const statuses = {
   default: lifecycle,
   Process: process,
   Procedure: process,
   Rules: process,
+  Requirement: requirement,
   Term: term,
   "Term Alias": term,
   Architecture: architecture,
