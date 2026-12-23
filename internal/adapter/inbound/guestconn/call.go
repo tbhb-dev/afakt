@@ -71,6 +71,8 @@ func result[T any](definition string) func(*wirecheck.Checker, []byte) error {
 // may be nil. params is the method's generated type. The method's time limit,
 // or ctx, ends the wait. At most 16 calls run at once, and the next one waits
 // within its time limit.
+//
+//nolint:cyclop // one branch for each way that a call can end
 func (c *Control) Call(ctx context.Context, name string, params, result any) error {
 	known, ok := methods()[name]
 	if !ok {
@@ -99,13 +101,6 @@ func (c *Control) Call(ctx context.Context, name string, params, result any) err
 
 	waiting := &call{method: known, answer: make(chan answer, 1)}
 
-	return c.exchange(ctx, callID, request, waiting, result)
-}
-
-// exchange sends the request and waits for its answer.
-func (c *Control) exchange(
-	ctx context.Context, callID string, request []byte, waiting *call, result any,
-) error {
 	c.mu.Lock()
 	c.pending[callID] = waiting
 	c.mu.Unlock()

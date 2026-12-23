@@ -125,7 +125,7 @@ func (c *Control) read(body io.Reader) {
 
 // answered checks one message, and hands it to the call that waits for it. An
 // answer is all that the guest may send.
-func (c *Control) answered(message []byte) error {
+func (c *Control) answered(data []byte) error {
 	var (
 		callID string
 		got    answer
@@ -135,25 +135,17 @@ func (c *Control) answered(message []byte) error {
 	)
 
 	// A message that doesn't parse fails the check below.
-	_ = json.Unmarshal(message, &probe)
+	_ = json.Unmarshal(data, &probe)
 
 	if probe.Error != nil {
-		response, err := wirecheck.Decode[guestv1.ErrorResponse](
-			c.checker,
-			"ErrorResponse",
-			message,
-		)
+		response, err := wirecheck.Decode[guestv1.ErrorResponse](c.checker, "ErrorResponse", data)
 		if err != nil {
 			return err
 		}
 
 		callID, got.err = response.Id, (*GuestError)(&response.Error)
 	} else {
-		response, err := wirecheck.Decode[guestv1.ResultResponse](
-			c.checker,
-			"ResultResponse",
-			message,
-		)
+		response, err := wirecheck.Decode[guestv1.ResultResponse](c.checker, "ResultResponse", data)
 		if err != nil {
 			return err
 		}

@@ -5,17 +5,17 @@ package hosttest_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
-	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
@@ -45,8 +45,9 @@ func (m *memory) Close() error {
 
 func (*memory) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix"} }
 
-// The real host has no control stream yet: it takes each hello, and then ends
-// the session.
+// The guest dials until the host takes it, and then answers a call.
+//
+//nolint:gocognit // one conversation, from the first dial to the answer
 func TestFirstDial(t *testing.T) {
 	t.Parallel()
 
@@ -61,8 +62,18 @@ func TestFirstDial(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		served := make(chan error)
 
+		var health guestv1.HealthResult
+
+		answered := make(chan error, 1)
 		// No tunnel is opened here, so there's no Dial.
-		hostConfig := guestconn.Config{Ended: func(error) {}} //nolint:exhaustruct_v5 // no Dial
+		hostConfig := guestconn.Config{ //nolint:exhaustruct_v5 // no Dial
+			Ended: func(error) {},
+			Ready: func(control *guestconn.Control) {
+				var params guestv1.HealthParams
+
+				answered <- control.Call(ctx, "health", params, &health)
+			},
+		}
 
 		go func() { served <- guestconn.Serve(ctx, listener, host, hostConfig) }()
 
@@ -84,19 +95,28 @@ func TestFirstDial(t *testing.T) {
 			},
 		}
 
-		// Between two attempts, so that the error is a whole attempt's.
-		limited, stop := context.WithTimeout(ctx, 1050*time.Millisecond)
-		defer stop()
+		session, err := hostconn.Connect(ctx, config)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-		_, err = hostconn.Connect(limited, config)
-		// The host answered hello, or the error would name it.
-		if !errors.Is(err, context.DeadlineExceeded) ||
-			!strings.Contains(err.Error(), "control stream") {
-			t.Errorf("Connect: %v", err)
+		var request guestv1.Request
+
+		message, err := session.Receive()
+		if err != nil || json.Unmarshal(message, &request) != nil {
+			t.Fatalf("request %s: %v", message, err)
+		}
+
+		err = session.Send([]byte(`{"jsonrpc":"2.0","result":{"uptime_ms":2},"id":"` +
+			request.Id + `"}`))
+
+		err = errors.Join(err, <-answered, session.Close())
+		if err != nil || health.UptimeMs != 2 {
+			t.Errorf("health: %d, %v", health.UptimeMs, err)
 		}
 
 		data, err := os.ReadFile(config.SequenceFile)
-		if err != nil || string(data) != strconv.Itoa(dials) || dials < 3 {
+		if err != nil || string(data) != strconv.Itoa(dials) || dials != 2 {
 			t.Errorf("session number %q after %d dials: %v", data, dials, err)
 		}
 
