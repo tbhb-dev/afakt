@@ -558,6 +558,7 @@ go_arch_lint_test(
         "//internal/adapter/outbound/cloudhypervisor:repo_files",
         "//internal/adapter/outbound/vmsandbox:repo_files",
         "//internal/adapter/outbound/vz:repo_files",
+        "//internal/adapter/outbound/vz/boottest:repo_files",
     ],
     go_mod = "go.mod",
 )
@@ -589,6 +590,8 @@ golangci_lint_test(
             "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
         ],
     }) + [
+        "internal/adapter/outbound/vz/boottest/boot_test.go",
+        "internal/adapter/outbound/vz/boottest/guest_test.go",
         "internal/adapter/outbound/vz/configuration.go",
         "internal/adapter/outbound/vz/doc.go",
         "internal/adapter/outbound/vz/driver.go",
