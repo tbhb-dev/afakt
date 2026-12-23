@@ -13,7 +13,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"strings"
@@ -39,7 +38,7 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 	t.Helper()
 
 	template := &x509.Certificate{ //nolint:exhaustruct_v5 // The rest is unused.
-		SerialNumber: big.NewInt(1), DNSNames: []string{"api.anthropic.com"},
+		DNSNames:  []string{"api.anthropic.com"},
 		NotBefore: time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC),
 		NotAfter:  time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
 		IsCA:      true, BasicConstraintsValid: true,
@@ -116,12 +115,13 @@ func TestBytesOnTheWire(t *testing.T) {
 	const want = "POST /v1/messages?beta=true HTTP/1.1\r\nHost: api.anthropic.com\r\n" +
 		"x-ZULU: 1\r\nContent-Length: 4\r\nanthropic-beta: b\r\nanthropic-beta: a\r\n\r\nbody"
 
-	recorded := make(chan string, 1)
 	client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
 		got := make([]byte, len(want))
 
 		_, _ = io.ReadFull(reader, got)
-		recorded <- string(got)
+		if string(got) != want {
+			t.Errorf("sent %q", got)
+		}
 
 		_, _ = io.WriteString(conn, whole)
 	})
@@ -139,10 +139,6 @@ func TestBytesOnTheWire(t *testing.T) {
 	_, _, err := fetch(t.Context(), client, request)
 	if err != nil {
 		t.Fatal(err)
-	}
-
-	if got := <-recorded; got != want {
-		t.Errorf("sent %q", got)
 	}
 
 	request.Header = []port.HeaderField{{Name: "x", Value: "1\r\nHost: elsewhere"}}
@@ -179,11 +175,9 @@ func TestAnswers(t *testing.T) {
 
 		header := http.Header(response.Header)
 
+		limited := strings.Contains(test.reply, "Ratelimit")
 		if header.Get("Set-Cookie")+header.Get("Connection")+header.Get("X-Trailer") != "" ||
-			strings.Contains(
-				test.reply,
-				"Ratelimit",
-			) != (header.Get("Anthropic-Ratelimit-Remaining") == "9") {
+			limited != (header.Get("Anthropic-Ratelimit-Remaining") == "9") {
 			t.Errorf("%s: header %v", name, header)
 		}
 	}

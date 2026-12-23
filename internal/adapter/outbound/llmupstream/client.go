@@ -82,9 +82,11 @@ func (s *source) Read(into []byte) (int, error) {
 // Send writes the request and reads the head of the answer. It never sends a
 // request twice, because the provider may have acted on the first one.
 func (c *Client) Send(ctx context.Context, request port.ModelRequest) (port.ModelResponse, error) {
+	var none port.ModelResponse
+
 	head, err := encodeHead(request)
 	if err != nil {
-		return port.ModelResponse{}, err
+		return none, err
 	}
 
 	deadline := time.Now().Add(headerTimeout)
@@ -94,7 +96,7 @@ func (c *Client) Send(ctx context.Context, request port.ModelRequest) (port.Mode
 
 	raw, err := c.dial(dialing, "tcp", host+":443")
 	if err != nil {
-		return port.ModelResponse{}, fmt.Errorf("connect to the model provider: %w", err)
+		return none, fmt.Errorf("connect to the model provider: %w", err)
 	}
 
 	// Closing the network connection fails every blocked call on it. A TLS
@@ -106,10 +108,7 @@ func (c *Client) Send(ctx context.Context, request port.ModelRequest) (port.Mode
 	if err != nil {
 		_ = raw.Close()
 
-		return port.ModelResponse{}, fmt.Errorf(
-			"send to the model provider: %w",
-			errors.Join(ctx.Err(), err),
-		)
+		return none, fmt.Errorf("send to the model provider: %w", errors.Join(ctx.Err(), err))
 	}
 
 	// Closing the [http.Response] body would read a stream to its end.
