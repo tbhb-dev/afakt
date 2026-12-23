@@ -112,6 +112,7 @@ components:
   s_testkit: {in: internal/support/testkit}
   s_wire: {in: internal/support/wire}
   s_wirecheck: {in: internal/support/wirecheck}
+  s_guestrules: {in: internal/support/wire/guestrules}
   s_muxconn: {in: internal/support/muxconn}
   s_process: {in: internal/support/process}
   # guest
@@ -261,6 +262,7 @@ deps:
   s_guestconn: {mayDependOn: [s_guestconn]}
   s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
   s_wirecheck: {mayDependOn: [api, s_wire, s_wirecheck], canUse: [jsonschema_go]}
+  s_guestrules: {mayDependOn: [api, s_wire, s_guestrules]}
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
