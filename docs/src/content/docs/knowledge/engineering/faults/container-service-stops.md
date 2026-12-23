@@ -20,7 +20,9 @@ x-afakt-code:
   - file: internal/guest/pid1/init_linux.go
     names: [daemon, handle]
   - file: internal/guest/runtime/container_linux.go
-    names: [command, runJob, Signal]
+    names: [runJob, Signal]
+  - file: internal/guest/runtime/exec_linux.go
+    names: [startCommand]
 ---
 
 # A workload's container service stops
@@ -45,7 +47,7 @@ None.
 
 ## Detection
 
-Each command fails at once with an error from `ctr`, the tool that talks to containerd. The error arrives as if the command had printed it, with exit status 1. The health check still passes, because it doesn't ask containerd.
+Each command fails with an error from the guest, and `exec` and `shell` exit with status 1. The health check still passes, because it doesn't ask containerd.
 
 ## Handling
 

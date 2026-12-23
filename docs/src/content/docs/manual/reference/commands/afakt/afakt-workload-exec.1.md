@@ -37,7 +37,9 @@ Runs `COMMAND` in the workload's container and waits for it to finish. Its stand
 
 `exec` needs a running workload. A lost workload can't run one, and the error names the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
-`COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`.
+`COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`. It runs as user 1000, without capabilities, and it can't gain any, so `sudo` doesn't work. `HOME` comes from the user's entry in the image's `/etc/passwd`.
+
+`exec` returns the status of `COMMAND` when its first process ends, after it has read the rest of the output for up to 1 second. Processes that the command left running stay until the workload's container ends, and what they print later is lost.
 
 The command doesn't receive your environment variables. It reads an empty input unless you give `-i`.
 
@@ -63,7 +65,18 @@ An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the comma
 
 `exec` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist, or the workload's main process has ended. After an interrupt or `SIGTERM`, it returns 2.
+`exec` also returns 1 when it can't run the command, such as when the workload doesn't exist or its main process has ended. After an interrupt or `SIGTERM`, it returns 2.
+
+If the command can't start in the workload, the status is one of these, with a line from [afakt-launch(8)](afakt-launch.8.md) on standard error:
+
+`125`
+: The command couldn't be set up.
+
+`126`
+: The program exists, but can't run.
+
+`127`
+: The program doesn't exist.
 
 ## Examples
 

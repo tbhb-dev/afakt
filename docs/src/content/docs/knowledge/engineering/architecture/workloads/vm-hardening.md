@@ -293,13 +293,13 @@ Only macOS runs workloads. [Virtual machine process](../../security/zones/virtua
 
 | Topic | Now |
 | --- | --- |
-| Virtual machine | One for each workload. Three disks, a socket, and random numbers. No network, and no console |
+| Virtual machine | One for each workload. Four disks, a socket, and random numbers. No network, and no console |
 | Hypervisor process | Apple's process and sandbox |
 | Supervisor and proxy | One process, without a sandbox. It reads the guest's messages with the rights of the user. [Host process taken over by a guest](../../security/threats/host-process-takeover.md) rates that |
 | Control socket | Has its key |
 | Linux | The launcher with the sandbox for the hypervisor process is in `internal/adapter/outbound/vmsandbox`. It has all the layers from this page, but no workload starts with it yet |
 | Windows | Nothing yet |
-| Images | The supervisor still downloads them, with a script |
+| Images | The command downloads and checks them before the supervisor starts |
 | Output | `exec` passes on control characters. There's no `logs` yet |
 | The hostile test | CI runs one on Linux, in place of the hypervisor process. There's none for the proxy, and none on macOS or Windows |
 

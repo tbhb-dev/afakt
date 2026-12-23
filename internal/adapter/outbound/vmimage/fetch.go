@@ -48,6 +48,8 @@ type pull struct {
 
 	//exhaustruct:optional
 	resolved string // The digest of the VM archive's manifest.
+	//exhaustruct:optional
+	layer string // The digest of its layer.
 }
 
 func (f Fetcher) open(reference string) (*pull, error) {

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Fail when a crypto building block exception in .golangci.yml is stale."""
+"""Enforce the crypto building block ban and keep its exceptions current."""
 
 import re
 from pathlib import Path
@@ -14,7 +14,7 @@ REQUIRED_DESC = (
 )
 PATH_RE = re.compile(r"^\(\^\|/\)(.+)/\[\^/\]\+\\\.go\$$")
 TEXT_RE = re.compile(
-    rf"^\^import '\(([^)]+)\)' is not allowed from list '{re.escape(RULE_NAME)}'$"
+    rf"^\^import '\(([^)]+)\)' is not allowed from list '{re.escape(RULE_NAME)}'$",
 )
 COMMENT_OR_STR = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|`[^`]*`', re.DOTALL)
 DECL_START = re.compile(r"(?m)^(?:const|type|var|func)\b")
@@ -47,6 +47,18 @@ def _imports(source: str) -> set[str]:
     return found
 
 
+def _parse_deny_rules(config_text: str) -> list[tuple[str, str]]:
+    data = yaml.safe_load(config_text)
+    deny = data["linters"]["settings"]["depguard"]["rules"][RULE_NAME]["deny"]
+    return [(item["pkg"], item["desc"]) for item in deny]
+
+
+def _matches_deny(pkg: str, pattern: str) -> bool:
+    if pattern.endswith("$"):
+        return pkg == pattern[:-1]
+    return pkg.startswith(pattern)
+
+
 def _parse_exceptions(config_text: str) -> list[tuple[str, list[str]]]:
     data = yaml.safe_load(config_text)
     lines = config_text.splitlines()
@@ -68,12 +80,35 @@ def _parse_exceptions(config_text: str) -> list[tuple[str, list[str]]]:
     return entries
 
 
+def _find_violations(root: Path, config_text: str) -> list[str]:
+    deny = _parse_deny_rules(config_text)
+    exceptions = {
+        pkg_dir: set(allowed) for pkg_dir, allowed in _parse_exceptions(config_text)
+    }
+    violations: list[str] = []
+    for go_file in sorted(root.rglob("*.go")):
+        rel = go_file.relative_to(root)
+        if (
+            "vendor" in rel.parts
+            or "testdata" in rel.parts
+            or rel.name.endswith("_test.go")
+        ):
+            continue
+        allowed = exceptions.get(rel.parent.as_posix(), set())
+        for imp in sorted(_imports(go_file.read_text())):
+            if imp in allowed:
+                continue
+            for pattern, desc in deny:
+                if _matches_deny(imp, pattern):
+                    violations.append(f"{rel.as_posix()}: {imp}: {desc}")
+                    break
+    return violations
+
+
 def test_banned_list_has_required_message() -> None:
     """Every denied import carries the required message."""
-    data = yaml.safe_load(Path(".golangci.yml").read_text())
-    deny = data["linters"]["settings"]["depguard"]["rules"][RULE_NAME]["deny"]
-    for item in deny:
-        assert item["desc"] == REQUIRED_DESC
+    for _, desc in _parse_deny_rules(Path(".golangci.yml").read_text()):
+        assert desc == REQUIRED_DESC
 
 
 def test_crypto_exceptions_are_still_used() -> None:
@@ -91,6 +126,63 @@ def test_crypto_exceptions_are_still_used() -> None:
             used.update(_imports(go_file.read_text()))
         unused = [pkg for pkg in allowed if pkg not in used]
         assert not unused, f"{pkg_dir} no longer imports {unused}"
+
+
+def test_no_unexcepted_crypto_imports() -> None:
+    """No non-test Go file imports a banned package without an exception."""
+    violations = _find_violations(Path(), Path(".golangci.yml").read_text())
+    assert not violations, "\n".join(violations)
+
+
+def test_find_violations_checks_all_platforms_cgo_and_nolint(tmp_path: Path) -> None:
+    """Banned imports fail on macOS, Windows, cgo, and nolint files."""
+    config = (
+        "linters:\n"
+        "  settings:\n"
+        "    depguard:\n"
+        "      rules:\n"
+        f'        "{RULE_NAME}":\n'
+        "          deny:\n"
+        "            - pkg: crypto/aes$\n"
+        f'              desc: "{REQUIRED_DESC}"\n'
+        "            - pkg: golang.org/x/crypto\n"
+        f'              desc: "{REQUIRED_DESC}"\n'
+        "            - pkg: C$\n"
+        f'              desc: "{REQUIRED_DESC}"\n'
+        "            - pkg: unsafe$\n"
+        f'              desc: "{REQUIRED_DESC}"\n'
+        "  exclusions:\n"
+        "    rules:\n"
+        "      # Reason: allowed for test\n"
+        "      - path: '(^|/)internal/ok/[^/]+\\.go$'\n"
+        "        linters: [depguard]\n"
+        f"        text: \"^import '(unsafe)' is not allowed from list '{RULE_NAME}'\"\n"
+    )
+    files = {
+        "images/mac_darwin.go": '//go:build darwin\npackage p\nimport "crypto/aes"\n',
+        "cmd/win_windows.go": '//go:build windows\npackage p\nimport "unsafe"\n',
+        "deploy/cgo.go": 'package p\n/*\n#include <stdlib.h>\n*/\nimport "C"\n',
+        "internal/suppressed/a.go": (
+            'package p\nimport "golang.org/x/crypto/ssh" // nolint:depguard // bypass\n'
+        ),
+        "internal/ok/allowed.go": 'package p\nimport "unsafe"\n',
+        "internal/ok/not_exact.go": 'package p\nimport "crypto/aes/sub"\n',
+        "internal/ok/clean.go": 'package p\nimport "fmt"\n',
+        "vendor/v/v.go": 'package p\nimport "crypto/aes"\n',
+        "internal/testdata/t.go": 'package p\nimport "crypto/aes"\n',
+        "internal/ok/a_test.go": 'package p\nimport "crypto/aes"\n',
+    }
+    for rel, content in files.items():
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+
+    assert _find_violations(tmp_path, config) == [
+        f"cmd/win_windows.go: unsafe: {REQUIRED_DESC}",
+        f"deploy/cgo.go: C: {REQUIRED_DESC}",
+        f"images/mac_darwin.go: crypto/aes: {REQUIRED_DESC}",
+        f"internal/suppressed/a.go: golang.org/x/crypto/ssh: {REQUIRED_DESC}",
+    ]
 
 
 def test_import_parser_ignores_comments_and_bodies() -> None:
