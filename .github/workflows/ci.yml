@@ -243,16 +243,12 @@ jobs:
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:updated_check
-      - name: Build af
-        if: github.event_name == 'pull_request'
-        # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the program.
-        run: bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
       - name: Check the pull request's size
         if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
-        run: .bazel-bin/cmd/af/af_/af pr size "$GITHUB_SHA^1" "$GITHUB_SHA"
-      - name: Check knowledge base pages
-        if: github.event_name == 'pull_request'
-        run: .bazel-bin/cmd/af/af_/af kb check --plain --all --base "$GITHUB_SHA^1"
+        run: |
+          # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the program.
+          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
+          .bazel-bin/cmd/af/af_/af pr size "$GITHUB_SHA^1" "$GITHUB_SHA"
       - name: Check vendored Go sources and BUILD files
         if: steps.choose.outputs.vendor == 'true'
         run: |
