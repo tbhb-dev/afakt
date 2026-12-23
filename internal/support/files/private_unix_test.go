@@ -43,3 +43,20 @@ func TestMakePrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnedDir(t *testing.T) {
+	t.Parallel()
+
+	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
+
+	err := errors.Join(files.OwnedDir(dir), os.Symlink(dir, link))
+	if err != nil || files.OwnedDir(link) == nil {
+		t.Fatal("expected refusal of a symbolic link", err)
+	}
+
+	//nolint:gosec // Check that a directory open to others fails.
+	err = os.Chmod(dir, 0o755)
+	if err != nil || !errors.Is(files.OwnedDir(dir), os.ErrPermission) {
+		t.Fatal("expected refusal of a shared directory", err)
+	}
+}

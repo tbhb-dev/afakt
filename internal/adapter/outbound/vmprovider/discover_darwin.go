@@ -64,7 +64,7 @@ func inspect(dir string) (*boot, *Stranded) {
 		time.Sleep(min(time.Second, time.Until(info.ModTime().Add(time.Second))))
 	}
 
-	_, err := os.Lstat(filepath.Join(dir, "owner"))
+	_, err := os.Lstat(filepath.Join(dir, ownerLock))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, &Stranded{Dir: dir, Reason: errNoOwner, Dead: true}
 	}

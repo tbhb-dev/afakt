@@ -18,14 +18,13 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
@@ -34,9 +33,8 @@ const (
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
+	ownerLock   = "owner"
 )
-
-var _ error = syscall.Errno(0)
 
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
@@ -72,7 +70,7 @@ type guest struct {
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
 	if spec.Egress == workload.EgressOpen {
-		return nil, fmt.Errorf("open egress on macOS: %w", workload.ErrUnsupported)
+		return nil, fmt.Errorf("open egress on a local workload: %w", workload.ErrUnsupported)
 	}
 
 	err := os.MkdirAll(p.State, privateDir)
@@ -181,26 +179,17 @@ func (p Provider) supervisorLog(dir string) string {
 }
 
 func liveSupervisor(dir string) (bool, error) {
-	//nolint:gosec // The owner lock lives beside its launch record.
-	lock, err := os.Open(filepath.Join(dir, "owner"))
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if err != nil {
-		return false, errors.Join(err)
+		live := errors.Is(err, files.ErrLocked)
+		if live || errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+
+		return live, errors.Join(err)
 	}
 
 	defer func() { _ = lock.Close() }()
-
-	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-	if errors.Is(err, unix.EWOULDBLOCK) {
-		return true, nil
-	}
-
-	if err != nil {
-		return false, errors.Join(err)
-	}
 
 	// The owner lock proves no running guest still uses this base.
 	err = os.RemoveAll(filepath.Join(dir, bootDir))
@@ -439,17 +428,11 @@ func (handle *guest) await(asked error) error {
 
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
 	dir := handle.dir
-	//nolint:gosec // Directory names are hashes under the operator state root.
-	lock, err := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
+
+	err := files.Create(filepath.Join(dir, ownerLock))
 	if err != nil {
 		return errors.Join(err)
 	}
-
-	defer func() {
-		if lock != nil {
-			_ = lock.Close()
-		}
-	}()
 
 	handle.socket = p.controlSocket(dir)
 	plan := boot{
@@ -458,38 +441,34 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	}
 	plan.Client = p.client
 
-	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-	switch {
-	case errors.Is(err, unix.EWOULDBLOCK):
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	if errors.Is(err, files.ErrLocked) {
 		err = handle.adoptKey(dir, plan)
-		if err != nil {
-			return err
+		if err == nil {
+			go handle.monitor(dir)
 		}
 
-		go handle.monitor(dir, lock)
-		// Keep the monitor descriptor alive after Launch.
-		lock = nil
-	case err != nil:
-		return errors.Join(err)
-	default:
-		plan.Key = make([]byte, control.KeySize)
-
-		_, err = rand.Read(plan.Key)
-		if err != nil {
-			return errors.Join(err)
-		}
-
-		handle.key = plan.Key
-
-		err = p.spawn(ctx, handle, lock, plan)
-		if err != nil {
-			return err
-		}
-		// The waiter shares the inherited lock until it removes boot assets.
-		lock = nil
+		return err
 	}
 
-	return nil
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	plan.Key = make([]byte, control.KeySize)
+
+	_, err = rand.Read(plan.Key)
+	if err == nil {
+		handle.key = plan.Key
+		err = p.spawn(ctx, handle, lock, plan)
+	}
+
+	// On success, the waiter keeps the lock until it removes the boot assets.
+	if err != nil {
+		_ = lock.Close()
+	}
+
+	return errors.Join(err)
 }
 
 // release removes the boot assets, and the whole directory for generation zero.
@@ -505,18 +484,19 @@ func (handle *guest) release(dir string) {
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
-func (handle *guest) monitor(dir string, lock *os.File) {
-	if unix.Flock(int(lock.Fd()), unix.LOCK_EX) == nil {
+func (handle *guest) monitor(dir string) {
+	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	if err == nil {
 		handle.release(dir)
+
+		_ = lock.Close()
 	}
 
 	close(handle.done)
-
-	_ = lock.Close()
 }
 
 // reap waits for the spawned supervisor and removes its boot assets.
-func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
+func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock) {
 	_ = cmd.Wait()
 
 	if !handle.keep.Load() || handle.stops.Load() > 0 {
@@ -552,7 +532,7 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	return nil
 }
 
-func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan boot) error {
+func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
 	err := refuseLost(dir)
@@ -586,7 +566,13 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	cmd.ExtraFiles = p.inherited(lock)
+	// A supervisor gets the owner lock, and then the pipe of a command that
+	// waits for it.
+	lock.ShareWith(cmd)
+
+	if p.client != nil {
+		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
+	}
 
 	if handle.owner.Generation == 0 {
 		output, err := handle.openSupervisorLog()
@@ -598,8 +584,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		cmd.Stdout, cmd.Stderr = output, output
 	}
 
-	cmd.SysProcAttr = new(syscall.SysProcAttr)
-	cmd.SysProcAttr.Setsid = true
+	process.Detach(cmd)
 
 	err = cmd.Start()
 	if err != nil {
@@ -614,16 +599,6 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	go handle.reap(cmd, dir, lock)
 
 	return nil
-}
-
-// inherited is what a supervisor gets: the owner lock, and then the pipe of a
-// command that waits for it.
-func (p Provider) inherited(lock *os.File) []*os.File {
-	if p.client == nil {
-		return []*os.File{lock}
-	}
-
-	return []*os.File{lock, p.life}
 }
 
 // imageSource is where a boot gets its images, with progress for the caller.
@@ -694,10 +669,16 @@ func writeBoot(dir string, plan boot) error {
 
 // A local supervisor outlives the invoking CLI and its output pipes.
 func (handle *guest) openSupervisorLog() (*os.File, error) {
-	output, err := os.OpenFile(
-		handle.logPath,
-		os.O_CREATE|os.O_WRONLY|os.O_APPEND|unix.O_NOFOLLOW,
-		privateFile,
+	// A root refuses a link that leads out of it.
+	folder, err := os.OpenRoot(filepath.Dir(handle.logPath))
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	defer func() { _ = folder.Close() }()
+
+	output, err := folder.OpenFile(
+		filepath.Base(handle.logPath), os.O_CREATE|os.O_WRONLY|os.O_APPEND, privateFile,
 	)
 
 	return output, errors.Join(err)

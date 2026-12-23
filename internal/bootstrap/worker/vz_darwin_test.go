@@ -80,7 +80,7 @@ func TestOpenEgressUnsupported(t *testing.T) {
 
 	guest, err := provider.Launch(t.Context(), spec)
 	if guest != nil || !errors.Is(err, workload.ErrUnsupported) ||
-		!strings.Contains(err.Error(), "open egress on macOS") {
+		!strings.Contains(err.Error(), "open egress on a local workload") {
 		t.Fatalf("expected unsupported open egress, got %v, %v", guest, err)
 	}
 

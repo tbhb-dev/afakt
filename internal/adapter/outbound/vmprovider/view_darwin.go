@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 var errEmpty = errors.New("it's empty")
@@ -37,7 +37,7 @@ func (p Provider) View(workloadID string) (workload.LocalView, error) {
 	case errors.Is(err, os.ErrNotExist), errors.Is(err, errManaged):
 		return view, err
 	case err != nil:
-		damage(&view, "owner", err)
+		damage(&view, ownerLock, err)
 	case lost:
 		view.State = workload.LocalLost
 	default:
@@ -119,9 +119,6 @@ func viewRef(view *workload.LocalView, dir, name, fallback string) string {
 
 // viewDisks lists the disks that are in the workload folder.
 func viewDisks(view *workload.LocalView, dir string) {
-	// The blocks of a file are counted in units of 512 bytes.
-	const block = 512
-
 	view.Disks = []workload.LocalDisk{}
 
 	for _, disk := range [][2]string{
@@ -140,12 +137,7 @@ func viewDisks(view *workload.LocalView, dir string) {
 			continue
 		}
 
-		var used int64
-		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-			used = stat.Blocks * block
-		}
-
 		view.Disks = append(view.Disks,
-			workload.LocalDisk{Name: disk[0], SizeBytes: info.Size(), UsedBytes: used})
+			workload.LocalDisk{Name: disk[0], SizeBytes: info.Size(), UsedBytes: files.Used(info)})
 	}
 }

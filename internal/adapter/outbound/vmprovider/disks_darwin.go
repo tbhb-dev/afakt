@@ -13,14 +13,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"golang.org/x/sys/unix"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const (
 	workspaceDisk = "workspace.ext4"
 	diskSize      = 2 << 30
 	newMark       = ".new" // Marks a workspace disk that afakt made empty.
-	maxSocketPath = 103    // The longest Unix socket path on macOS, less its NUL.
+	maxSocketPath = 103    // The longest Unix socket path that every system takes.
 	dirNameLength = 24     // The characters of a hash that name a workload directory.
 	scanSize      = 1 << 20
 )
@@ -33,7 +33,7 @@ func (p Provider) CheckControlPath() error {
 	length := len(filepath.Join(p.Sockets, strings.Repeat("x", dirNameLength), "control"))
 	if length > maxSocketPath {
 		return fmt.Errorf("socket folder %s is too deep: the control socket path "+
-			"would be %d bytes and macOS allows %d: %w",
+			"would be %d bytes and at most %d fit: %w",
 			p.Sockets, length, maxSocketPath, os.ErrInvalid)
 	}
 
@@ -53,8 +53,8 @@ func PrepareDisks(dir string) error {
 	return checkDisk(path)
 }
 
-// createDisk builds a sparse disk beside path and renames it into place, so the
-// disk is never partly made. Of two callers at once, one rename wins.
+// createDisk builds a sparse disk beside path and moves it into place, so the
+// disk is never partly made. Of two callers at once, one wins.
 func createDisk(path string, format bool) error {
 	_, err := os.Lstat(path)
 	if !errors.Is(err, os.ErrNotExist) {
@@ -80,7 +80,7 @@ func createDisk(path string, format bool) error {
 		return err
 	}
 
-	err = unix.RenamexNp(file.Name(), path, unix.RENAME_EXCL)
+	err = files.Place(file.Name(), path)
 	if errors.Is(err, os.ErrExist) {
 		return nil
 	}
@@ -159,8 +159,8 @@ func checkDisk(path string) error {
 // blank reports whether file reads as zeros. It skips the holes.
 func blank(file *os.File) (bool, error) {
 	// This also moves the offset that Read starts from.
-	_, err := unix.Seek(int(file.Fd()), 0, unix.SEEK_DATA)
-	if errors.Is(err, unix.ENXIO) {
+	_, err := files.NextData(file, 0)
+	if errors.Is(err, io.EOF) {
 		return true, nil
 	}
 

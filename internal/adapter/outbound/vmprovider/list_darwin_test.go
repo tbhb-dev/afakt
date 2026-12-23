@@ -13,9 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 func TestList(t *testing.T) {
@@ -81,12 +80,15 @@ func checkDamagedExit(t *testing.T, provider Provider) {
 
 	// Only an ended main process leaves an exit record, even a damaged one.
 	dir := provider.Folder("older")
-	//nolint:gosec // The owner lock is inside the test directory.
-	lock, openErr := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
+	path := filepath.Join(dir, ownerLock)
+	createErr := files.Create(path)
 
-	defer func() { _ = lock.Close() }()
+	lock, lockErr := files.TryLock(path, files.Exclusive)
+	if lockErr == nil {
+		defer func() { _ = lock.Close() }()
+	}
 
-	err := errors.Join(openErr, unix.Flock(int(lock.Fd()), unix.LOCK_EX),
+	err := errors.Join(createErr, lockErr,
 		os.WriteFile(filepath.Join(dir, exitedRecord), []byte("?"), privateFile))
 	view, viewErr := provider.View("older")
 

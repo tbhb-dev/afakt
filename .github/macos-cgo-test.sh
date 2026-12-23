@@ -12,7 +12,7 @@ names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
   TestKeychain TestKeychainForeignItem TestKeychainMissing TestKeychainStatusErrors TestKeychainUnanswered
   TestMainProcess
   TestOwnerProtocol TestRelease TestSave TestSaveOutlastsTheCommand
-  TestSignalRetriesUnregisteredProcess TestStartRefusesSize TestSuperviseEndsTheVM)
+  TestStartRefusesSize TestSuperviseEndsTheVM)
 status=0
 
 # A test added to a cgo file must be named above, and its target run below.

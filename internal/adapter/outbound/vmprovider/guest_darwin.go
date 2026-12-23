@@ -271,7 +271,7 @@ func (g *guest) forwardPorts(
 	}
 }
 
-type process struct {
+type guestProcess struct {
 	g      *guest
 	execID string
 	conn   *stream
@@ -287,14 +287,14 @@ func (i input) Close() error {
 
 	return errors.Join(rpc.Send(i.Conn, rpc.Frame{Offset: 0, Kind: "eof", Data: nil}))
 }
-func (proc *process) Stdin() io.WriteCloser { return input{proc.conn} }
-func (proc *process) Wait() (workload.Exit, error) {
+func (proc *guestProcess) Stdin() io.WriteCloser { return input{proc.conn} }
+func (proc *guestProcess) Wait() (workload.Exit, error) {
 	<-proc.done
 
 	return proc.exit, proc.err
 }
 
-func (proc *process) Signal(sig workload.Signal) error {
+func (proc *guestProcess) Signal(sig workload.Signal) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	// The exec stream opens before ctr has registered the process.
@@ -341,7 +341,7 @@ func (g *guest) Start(
 		return nil, errors.Join(err)
 	}
 
-	proc := &process{
+	proc := &guestProcess{
 		exit:   workload.Exit{Code: 0},
 		err:    nil,
 		g:      g,
