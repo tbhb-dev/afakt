@@ -27,7 +27,9 @@ var errStatusLine = errors.New("malformed status line")
 
 type provider func(context.Context, port.ModelRequest) (port.ModelResponse, error)
 
-func (p provider) Send(ctx context.Context, _ port.ModelScope, r port.ModelRequest) (port.ModelResponse, error) {
+func (p provider) Send(
+	ctx context.Context, _ port.ModelScope, r port.ModelRequest,
+) (port.ModelResponse, error) {
 	return p(ctx, r)
 }
 
@@ -40,7 +42,10 @@ func answers(header http.Header, body io.Reader) provider {
 }
 
 func binding() llmgateway.Binding {
-	return llmgateway.Binding{Scope: port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1}, Profile: "profile"}
+	return llmgateway.Binding{
+		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
+		Profile: "profile",
+	}
 }
 
 func harness() string {
@@ -61,6 +66,7 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 	t.Helper()
 
 	var log bytes.Buffer
+
 	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.NewTextHandler(&log, nil)))
 	done := make(chan struct{})
 	handle := func(writer http.ResponseWriter, r *http.Request) {
@@ -97,7 +103,8 @@ func serve(t *testing.T, upstream provider, http2 bool, message string) received
 	<-done
 
 	logged := log.String()
-	if strings.Count(logged, "\n") != 1 || strings.Contains(logged, token) || strings.Contains(logged, errStatusLine.Error()) ||
+	if strings.Count(logged, "\n") != 1 || strings.Contains(logged, token) ||
+		strings.Contains(logged, errStatusLine.Error()) ||
 		!strings.Contains(logged, "workload_id=workload profile=profile") {
 		t.Fatalf("unexpected request log %q", logged)
 	}

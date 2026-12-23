@@ -2,7 +2,8 @@
 // Copyright Tony Burns
 
 // Package llmupstream sends model requests to Anthropic over its own HTTP/1.1
-// client, which keeps the order and case of the header lines. Connections are scoped to one workload and secret version.
+// client, which keeps the order and case of the header lines. Connections are
+// scoped to one workload and secret version.
 package llmupstream
 
 import (
@@ -52,6 +53,7 @@ type Client struct {
 
 // New returns a client. A nil pool of roots means the system's.
 func New(dial Dial, roots *x509.CertPool) *Client {
+	//nolint:exhaustruct_v5 // The mutex starts unlocked.
 	return &Client{dial: dial, roots: roots, idle: make(map[port.ModelScope]*idleConn)}
 }
 
@@ -84,7 +86,9 @@ func (s *source) Read(into []byte) (int, error) {
 
 // Send writes the request and reads the head of the answer. It never sends a
 // request twice, because the provider may have acted on the first one.
-func (c *Client) Send(ctx context.Context, scope port.ModelScope, request port.ModelRequest) (port.ModelResponse, error) {
+func (c *Client) Send(
+	ctx context.Context, scope port.ModelScope, request port.ModelRequest,
+) (port.ModelResponse, error) {
 	var none port.ModelResponse
 
 	if scope.WorkloadID == "" || scope.SecretID == "" || scope.SecretVersion == 0 {
@@ -97,6 +101,7 @@ func (c *Client) Send(ctx context.Context, scope port.ModelScope, request port.M
 	}
 
 	deadline := time.Now().Add(headerTimeout)
+
 	conn := c.take(ctx, scope)
 	if conn != nil {
 		response, retry, err := c.exchange(ctx, scope, conn, deadline, head, request)
@@ -132,7 +137,9 @@ func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, 
 		MinVersion: tls.VersionTLS12,
 		NextProtos: []string{"http/1.1"},
 	})
-	if err := secured.HandshakeContext(dialing); err != nil {
+
+	err = secured.HandshakeContext(dialing)
+	if err != nil {
 		_ = raw.Close()
 
 		return nil, fmt.Errorf("handshake with the model provider: %w", err)
@@ -140,25 +147,21 @@ func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, 
 
 	input := &source{conn: secured, budget: maxHeadBytes, body: false}
 
-	return &connection{raw: counted, tls: secured, input: input, reader: bufio.NewReader(input)}, nil
+	return &connection{
+		raw: counted, tls: secured, input: input, reader: bufio.NewReader(input),
+	}, nil
 }
 
 func (c *Client) exchange(
-	ctx context.Context, scope port.ModelScope, conn *connection, deadline time.Time, head []byte, request port.ModelRequest,
+	ctx context.Context, scope port.ModelScope, conn *connection, deadline time.Time,
+	head []byte, request port.ModelRequest,
 ) (port.ModelResponse, bool, error) {
 	var none port.ModelResponse
-	// A raw close fails every blocked call, even if TLS is writing.
-	done := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		_ = conn.raw.Close()
-		close(done)
-	})
-	finish := func() {
-		if !stop() {
-			<-done
-		}
-	}
+
+	finish := conn.watch(ctx)
+
 	before := conn.raw.written
+
 	err := conn.raw.SetDeadline(deadline)
 	if err == nil {
 		_, err = (&net.Buffers{head, request.Body}).WriteTo(conn.tls)
@@ -166,6 +169,7 @@ func (c *Client) exchange(
 
 	if err != nil {
 		finish()
+
 		_ = conn.raw.Close()
 
 		return none, ctx.Err() == nil && conn.raw.written == before,
@@ -173,10 +177,14 @@ func (c *Client) exchange(
 	}
 
 	conn.input.budget, conn.input.body = maxHeadBytes, false
+
+	//nolint:bodyclose // The returned body owns the connection.
 	response, err := readHead(conn.reader, request.Method)
 	conn.input.body = true
+
 	if err != nil {
 		finish()
+
 		_ = conn.raw.Close()
 
 		return none, false, fmt.Errorf("read the model provider: %w", errors.Join(ctx.Err(), err))
@@ -184,6 +192,7 @@ func (c *Client) exchange(
 
 	answer := &body{Reader: response.Body, release: func(whole bool) {
 		finish()
+
 		if whole && !response.Close && ctx.Err() == nil && conn.reader.Buffered() == 0 {
 			c.keep(scope, conn)
 		} else {
@@ -197,9 +206,7 @@ func (c *Client) exchange(
 	}
 
 	return port.ModelResponse{
-		Status: response.StatusCode,
-		Header: response.Header,
-		Body:   answer,
+		Status: response.StatusCode, Header: response.Header, Body: answer,
 	}, false, nil
 }
 

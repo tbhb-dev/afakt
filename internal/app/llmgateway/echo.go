@@ -90,6 +90,7 @@ func (c *EchoCheck) stream(writer http.ResponseWriter, resp *http.Response) {
 
 		if c.found(data) {
 			c.reason = credentialEcho
+
 			panic(http.ErrAbortHandler)
 		}
 

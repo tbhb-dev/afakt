@@ -100,7 +100,8 @@ func model() port.ModelRequest {
 
 // fetch sends one request and reads the whole answer.
 func fetch(
-	ctx context.Context, client *llmupstream.Client, binding port.ModelScope, request port.ModelRequest,
+	ctx context.Context, client *llmupstream.Client,
+	binding port.ModelScope, request port.ModelRequest,
 ) (port.ModelResponse, string, error) {
 	response, err := client.Send(ctx, binding, request)
 	if err != nil {
@@ -288,6 +289,7 @@ func TestConnectionReuse(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		var connections atomic.Int32
+
 		client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
 			connections.Add(1)
 
@@ -303,6 +305,7 @@ func TestConnectionReuse(t *testing.T) {
 		revised.SecretVersion++
 		secret := first
 		secret.SecretID = "other"
+
 		for _, test := range []struct {
 			scope port.ModelScope
 			want  int32
@@ -310,12 +313,15 @@ func TestConnectionReuse(t *testing.T) {
 			{first, 1}, {other, 2}, {first, 2}, {first, 3}, {revised, 4}, {secret, 5},
 		} {
 			_, got, err := fetch(t.Context(), client, test.scope, model())
+
 			synctest.Wait()
+
 			if err != nil || got != "hi" || connections.Load() != test.want {
 				t.Fatalf("scope %+v: body %q, connections %d, error %v",
 					test.scope, got, connections.Load(), err)
 			}
 		}
+
 		time.Sleep(time.Minute) // All idle connections expire.
 	})
 }
@@ -323,22 +329,21 @@ func TestConnectionReuse(t *testing.T) {
 func TestNoRetryAfterWrite(t *testing.T) {
 	t.Parallel()
 
-	synctest.Test(t, func(t *testing.T) {
-		var connections atomic.Int32
-		client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
-			connections.Add(1)
-			answer(whole)(conn, reader)
-			_, _ = reader.ReadByte()
-		})
+	var connections atomic.Int32
 
-		_, _, err := fetch(t.Context(), client, scope(), model())
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_, _, err = fetch(t.Context(), client, scope(), model())
-		if err == nil || connections.Load() != 1 {
-			t.Fatalf("connections %d, error %v", connections.Load(), err)
-		}
+	client := provider(t, func(conn net.Conn, reader *bufio.Reader) {
+		connections.Add(1)
+		answer(whole)(conn, reader)
+		_, _ = reader.ReadByte()
 	})
+
+	_, _, err := fetch(t.Context(), client, scope(), model())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _, err = fetch(t.Context(), client, scope(), model())
+	if err == nil || connections.Load() != 1 {
+		t.Fatalf("connections %d, error %v", connections.Load(), err)
+	}
 }

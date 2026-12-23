@@ -22,6 +22,7 @@ const idleTimeout = 30 * time.Second
 // write. A zero-byte TLS Write alone cannot establish that nothing was sent.
 type countedConn struct {
 	net.Conn
+
 	written int64
 }
 
@@ -39,6 +40,23 @@ type connection struct {
 	reader *bufio.Reader
 }
 
+// watch closes the connection on cancellation and fences that close before reuse.
+func (c *connection) watch(ctx context.Context) func() {
+	// A raw close fails every blocked call, even if TLS is writing.
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		_ = c.raw.Close()
+
+		close(done)
+	})
+
+	return func() {
+		if !stop() {
+			<-done
+		}
+	}
+}
+
 type idleConn struct {
 	conn  *connection
 	ready chan bool
@@ -48,12 +66,16 @@ type idleConn struct {
 // close or unsolicited data. No response bytes can be carried into a new request.
 func (c *Client) keep(scope port.ModelScope, conn *connection) {
 	expires := time.Now().Add(idleTimeout)
-	if err := conn.raw.SetDeadline(expires); err != nil {
+
+	err := conn.raw.SetDeadline(expires)
+	if err != nil {
 		_ = conn.raw.Close()
+
 		return
 	}
 
 	idle := &idleConn{conn: conn, ready: make(chan bool, 1)}
+
 	c.mu.Lock()
 	previous := c.idle[scope]
 	c.idle[scope] = idle
@@ -65,16 +87,20 @@ func (c *Client) keep(scope port.ModelScope, conn *connection) {
 
 	go func() {
 		var probe [1]byte
-		n, err := conn.tls.Read(probe[:])
+
+		size, err := conn.tls.Read(probe[:])
 
 		c.mu.Lock()
 		current := c.idle[scope] == idle
+
 		if current {
 			delete(c.idle, scope)
 		}
+
 		c.mu.Unlock()
 
-		usable := !current && n == 0 && errors.Is(err, os.ErrDeadlineExceeded) && time.Now().Before(expires)
+		usable := !current && size == 0 &&
+			errors.Is(err, os.ErrDeadlineExceeded) && time.Now().Before(expires)
 		if !usable {
 			_ = conn.raw.Close()
 		}
@@ -95,7 +121,8 @@ func (c *Client) take(ctx context.Context, scope port.ModelScope) *connection {
 
 	// Give a pending peer close precedence over the probe's deadline, then
 	// wait for the idle read to end before starting the exchange.
-	if err := idle.conn.raw.SetDeadline(time.Now().Add(time.Millisecond)); err != nil {
+	err := idle.conn.raw.SetDeadline(time.Now().Add(time.Millisecond))
+	if err != nil {
 		_ = idle.conn.raw.Close()
 	}
 
@@ -115,6 +142,7 @@ func (c *Client) take(ctx context.Context, scope port.ModelScope) *connection {
 // Closing early never drains an unfinished stream.
 type body struct {
 	io.Reader
+
 	release func(bool)
 	whole   bool
 }

@@ -54,7 +54,8 @@ type Binding struct {
 // as it does whenever an answer can't be completed, so it has to run in the
 // handler's own goroutine, once per response writer.
 func (f *Forwarder) Forward(
-	ctx context.Context, writer http.ResponseWriter, message io.Reader, token string, binding Binding,
+	ctx context.Context, writer http.ResponseWriter, message io.Reader,
+	token string, binding Binding,
 ) {
 	out := &callerWriter{ //nolint:exhaustruct_v5 // Nothing is over or closed yet.
 		ResponseWriter: writer, control: http.NewResponseController(writer), started: time.Now(),
@@ -63,19 +64,18 @@ func (f *Forwarder) Forward(
 	stop := context.AfterFunc(ctx, out.cut)
 
 	complete := false
-	defer func() {
-		out.record(ctx, f.log, binding, complete)
-	}()
 
 	defer func() {
 		stop()
 		out.close()
+		out.record(ctx, f.log, binding, complete)
 	}()
 
 	f.forward(ctx, out, message, token, binding.Scope)
 	// The last bytes leave while the caller's time limit still holds.
 	abortOn(out.FlushError())
 	abortOn(ctx.Err())
+
 	complete = true
 }
 
@@ -101,6 +101,7 @@ func (f *Forwarder) forward(
 
 	out.requestBytes = len(request.Body)
 	out.route, _, _ = strings.Cut(request.Target, "?")
+
 	response, err := f.provider.Send(ctx, scope, request)
 	if err == nil {
 		defer func() { _ = response.Body.Close() }()
@@ -180,8 +181,37 @@ func (w *callerWriter) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
-func (w *callerWriter) record(ctx context.Context, log *slog.Logger, binding Binding, complete bool) {
+func (w *callerWriter) Write(data []byte) (int, error) {
+	w.limit(w.control.SetWriteDeadline, writeTimeout)
+	defer w.limit(w.control.SetWriteDeadline, 0)
+
+	size, err := w.ResponseWriter.Write(data)
+	if size > 0 && w.firstByte.IsZero() {
+		w.firstByte = time.Now()
+	}
+
+	w.responseBytes += size
+	w.writeFailed = err != nil
+
+	return size, err //nolint:wrapcheck // A writer's errors pass unchanged.
+}
+
+// FlushError is what [http.ResponseController] calls to flush.
+func (w *callerWriter) FlushError() error {
+	w.limit(w.control.SetWriteDeadline, writeTimeout)
+	defer w.limit(w.control.SetWriteDeadline, 0)
+
+	err := w.control.Flush()
+	w.writeFailed = err != nil
+
+	return err //nolint:wrapcheck // A writer's errors pass unchanged.
+}
+
+func (w *callerWriter) record(
+	ctx context.Context, log *slog.Logger, binding Binding, complete bool,
+) {
 	outcome := "ok"
+
 	switch {
 	case ctx.Err() != nil:
 		outcome = "cancelled"
@@ -213,32 +243,6 @@ func (w *callerWriter) record(ctx context.Context, log *slog.Logger, binding Bin
 		"outcome", outcome, "first_byte_ms", firstByte,
 		"duration_ms", time.Since(w.started).Milliseconds(),
 		"request_bytes", w.requestBytes, "response_bytes", w.responseBytes)
-}
-
-func (w *callerWriter) Write(data []byte) (int, error) {
-	w.limit(w.control.SetWriteDeadline, writeTimeout)
-	defer w.limit(w.control.SetWriteDeadline, 0)
-
-	n, err := w.ResponseWriter.Write(data)
-	if n > 0 && w.firstByte.IsZero() {
-		w.firstByte = time.Now()
-	}
-
-	w.responseBytes += n
-	w.writeFailed = err != nil
-
-	return n, err //nolint:wrapcheck // A writer's errors pass unchanged.
-}
-
-// FlushError is what [http.ResponseController] calls to flush.
-func (w *callerWriter) FlushError() error {
-	w.limit(w.control.SetWriteDeadline, writeTimeout)
-	defer w.limit(w.control.SetWriteDeadline, 0)
-
-	err := w.control.Flush()
-	w.writeFailed = err != nil
-
-	return err //nolint:wrapcheck // A writer's errors pass unchanged.
 }
 
 // limit sets one of the caller's deadlines to the duration from now, or removes
