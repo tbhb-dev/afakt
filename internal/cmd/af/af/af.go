@@ -31,5 +31,10 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 	err := cmd.ExecuteContext(ctx)
 	output, _ := mode()
 
+	// Ctrl+C also reaches Git, which can end first and report its own failure.
+	if err != nil && ctx.Err() != nil {
+		err = &cmdutil.CancelError{}
+	}
+
 	return cmdutil.Exit(err, stderr, output)
 }

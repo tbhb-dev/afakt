@@ -17,12 +17,26 @@ func TestInterrupted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	var stdout, stderr strings.Builder
+	const interrupted = 2
 
-	const wantExit = 2
+	for name, test := range map[string]struct {
+		args []string
+		want int
+	}{
+		"cancelled command":  {[]string{"pr", "size", "HEAD", "HEAD"}, interrupted},
+		"with another error": {[]string{"pr", "size"}, interrupted},
+		"successful command": {[]string{"version"}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	code := af.Main(ctx, []string{"pr", "size", "HEAD", "HEAD"}, &stdout, &stderr, "test")
-	if code != wantExit {
-		t.Fatalf("exit %d, want %d (stdout %q, stderr %q)", code, wantExit, &stdout, &stderr)
+			var stdout, stderr strings.Builder
+
+			code := af.Main(ctx, test.args, &stdout, &stderr, "test")
+			if code != test.want {
+				t.Errorf("exit %d, want %d (stdout %q, stderr %q)",
+					code, test.want, &stdout, &stderr)
+			}
+		})
 	}
 }

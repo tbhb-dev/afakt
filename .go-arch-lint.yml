@@ -205,7 +205,7 @@ deps:
   release_root_factory: {mayDependOn: [release_root_factory]}
   release_root_create: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
   release_root_renew: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
-  af: {mayDependOn: [af_factory, af_root, cmdutil]}
+  af: {mayDependOn: [af, af_factory, af_root, cmdutil]}
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
   af_kb: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}

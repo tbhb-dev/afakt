@@ -59,7 +59,7 @@ The report on standard output counts errors, advice, and pages checked. Text out
 : Write plain text.
 
 `--format FORMAT`
-: Write `human`, `plain`, or `json`. Without one of these options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` marks, `human` in a terminal, and `plain` elsewhere.
+: Write `human`, `plain`, or `json`. Without one of these options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` marks, and `plain` otherwise, even in a terminal.
 
 ## Rules
 
@@ -73,7 +73,7 @@ The report on standard output counts errors, advice, and pages checked. Text out
 : A relation in `x-afakt-relations` references a missing document. Update the relation to point to an existing document.
 
 `page.unreadable`
-: The page can't be read, its frontmatter is invalid, or the page is over 1 MiB. Make the page readable, correct the frontmatter, or split the page into smaller pages.
+: The page can't be read, has no frontmatter or invalid frontmatter, or is over 1 MiB. Make the page readable, add or correct the frontmatter, or split the page into smaller pages.
 
 ## JSON output
 
