@@ -148,6 +148,11 @@ func TestPrepareBuiltInImage(t *testing.T) {
 			!strings.Contains(string(index), manifest.Digest.String()) {
 			t.Fatal(err, indexErr, string(index))
 		}
+
+		got, err := os.ReadFile(filepath.Join(ready.Assets, vmImageFile))
+		if !strings.HasPrefix(string(got), reg.from.prefix+"-vm-base-"+runtime.GOARCH+"@sha256:") {
+			t.Fatalf("VM image record: %q, %v", got, err)
+		}
 	}
 
 	// The VM manifest and archive, then the index, manifest, config and layer.

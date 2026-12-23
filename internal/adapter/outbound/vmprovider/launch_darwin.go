@@ -32,7 +32,26 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 
 	// Report an incomplete folder or an unfit image here: a local supervisor's
 	// log doesn't last.
-	return plan.makeImage(ctx, dir)
+	err = plan.makeImage(ctx, dir)
+	if err != nil {
+		return err
+	}
+
+	return keepRefs(dir)
+}
+
+// keepRefs links the records of the fetched images into the workload folder,
+// because a supervisor removes its boot assets when it ends. A fixture or a
+// workload that fetched nothing has none.
+func keepRefs(dir string) error {
+	for _, name := range []string{imageFile, vmImageFile} {
+		err := os.Link(filepath.Join(dir, bootDir, name), filepath.Join(dir, name))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return errors.Join(err)
+		}
+	}
+
+	return nil
 }
 
 // supervisorEnv is the whole environment of a supervisor. It fetches nothing and
