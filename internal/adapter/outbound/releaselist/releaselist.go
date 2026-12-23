@@ -170,16 +170,9 @@ func listed(
 		return nil, 0, errors.Join(errList, err, devErr)
 	}
 
-	// No role file is further ahead than the clock or the signed timestamp.
-	limit := max(version, now.Add(day).Unix())
-
-	for _, file := range found {
-		number := fileVersion(file.Name())
-		if number > limit {
-			return nil, 0, fmt.Errorf("%w: %s is ahead of the clock", errList, file.Name())
-		}
-
-		version = max(version, number)
+	version, err = highest(found, version, now)
+	if err != nil {
+		return nil, 0, err
 	}
 
 	var entries []entry
@@ -199,12 +192,30 @@ func listed(
 	return entries, version, nil
 }
 
+// highest is the version that the next publish has to pass: the signed one, or
+// that of a role file, which is at most a day ahead of the clock or signed.
+func highest(found []fs.DirEntry, signed int64, now time.Time) (int64, error) {
+	version, limit := signed, max(signed, now.Add(day).Unix())
+
+	for _, file := range found {
+		number := fileVersion(file.Name())
+		if number > limit {
+			return 0, fmt.Errorf("%w: %s is ahead of the clock", errList, file.Name())
+		}
+
+		version = max(version, number)
+	}
+
+	return version, nil
+}
+
 // fileVersion is the version in the name of a role file, or zero for any other.
 func fileVersion(name string) int64 {
 	prefix, rest, _ := strings.Cut(name, ".")
+	suffixes := []string{channel + ".json", "targets.json", "snapshot.json"}
 
 	number, err := strconv.ParseInt(prefix, 10, 64)
-	if err != nil || !slices.Contains([]string{channel + ".json", "targets.json", "snapshot.json"}, rest) {
+	if err != nil || !slices.Contains(suffixes, rest) {
 		return 0
 	}
 
