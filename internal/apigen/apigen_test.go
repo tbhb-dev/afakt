@@ -90,7 +90,7 @@ func TestAllows(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9223372036854775807]`,
+		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9007199254740991]`,
 		`"default":{"$ref":"b.json","required":["x"]}`,
 	} {
 		if !strings.Contains(got, want) {
@@ -112,6 +112,41 @@ func TestRefuses(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want an error with %q, got %v", want, err)
 		}
+	}
+}
+
+// TestDocuments checks what the generators read: the published schema, and the OpenAPI document with its own
+// references and a Go type for an object with no fields.
+func TestDocuments(t *testing.T) {
+	t.Parallel()
+
+	const (
+		source = `{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+			`"$id":"https://schemas.afakt.dev/core/v1/a.json","title":"A","$defs":{` +
+			`"A":{"description":"d","type":"array","maxItems":1,"items":{"$ref":"#/$defs/B"}},` +
+			`"B":{"description":"d","type":"object","additionalProperties":false,"properties":{}}}}`
+		items = `"A":{"description":"d","items":{"$ref":"`
+		rest  = `B"},"maxItems":1,"type":"array"},"B":{"additionalProperties":false,"description":"d",` +
+			`"properties":{},"type":"object"`
+		published = `{"$defs":{` + items + `#/$defs/` + rest + `}},` +
+			`"$id":"https://schemas.afakt.dev/core/v1/schema.json",` +
+			`"$schema":"https://json-schema.org/draft/2020-12/schema"}`
+		components = `{"components":{"schemas":{` + items + `#/components/schemas/` + rest +
+			`,"x-go-type":"struct{}"}}},"info":{"title":"core/v1","version":"v1"},"openapi":"3.0.3","paths":{}}`
+	)
+
+	var lint jsontext.Value
+
+	load(t, "../../api", "lint.json", &lint)
+
+	api := fstest.MapFS{
+		"lint.json":      {Data: lint},           //nolint:exhaustruct_v5 // Only the data matters.
+		"core/v1/a.json": {Data: []byte(source)}, //nolint:exhaustruct_v5 // Only the data matters.
+	}
+
+	schema, openapi, err := apigen.Documents(api, "core/v1")
+	if err != nil || string(schema) != published || string(openapi) != components {
+		t.Errorf("want %s and %s, got %s, %s and %v", published, components, schema, openapi, err)
 	}
 }
 

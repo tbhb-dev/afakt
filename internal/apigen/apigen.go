@@ -21,8 +21,9 @@ import (
 )
 
 const (
-	host = "https://schemas.afakt.dev/"
-	defs = "#/$defs/"
+	host    = "https://schemas.afakt.dev/"
+	defs    = "#/$defs/"
+	openAPI = "#/components/schemas/"
 )
 
 var errRefused = errors.New("schema refused")
@@ -32,6 +33,51 @@ var errRefused = errors.New("schema refused")
 // A file that breaks lint.json, a duplicate name, a reference with no target, a type that contains itself and a
 // required name with no property are errors.
 func Definitions(api fs.FS, folder string) ([]byte, error) {
+	all, err := merge(api, folder)
+	if err != nil {
+		return nil, err
+	}
+
+	return encode(folder, map[string]any{"$defs": all})
+}
+
+// Documents checks and merges a folder as Definitions does. It returns the folder's published schema, then the same
+// definitions as the components of an OpenAPI document, which is what oapi-codegen reads. There, an object with no
+// fields also names its Go type, because oapi-codegen would make it a map that takes any field.
+func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
+	all, err := merge(api, folder)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	published, err := encode(folder, map[string]any{
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"$id":     host + folder + "/schema.json",
+		"$defs":   all,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, name := range slices.Sorted(maps.Keys(all)) {
+		err = walk(all[name], openAPI, func(string) error { return nil })
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
+	components, err := encode(folder, map[string]any{
+		"openapi":    "3.0.3",
+		"info":       map[string]any{"title": folder, "version": path.Base(folder)},
+		"paths":      map[string]any{},
+		"components": map[string]any{"schemas": all},
+	})
+
+	return published, components, err
+}
+
+// merge returns the linted definitions of one folder under their names.
+func merge(api fs.FS, folder string) (map[string]any, error) {
 	compiler, rules, err := linter(api)
 	if err != nil {
 		return nil, err
@@ -47,17 +93,16 @@ func Definitions(api fs.FS, folder string) ([]byte, error) {
 		return nil, err
 	}
 
-	err = join(all)
-	if err != nil {
-		return nil, err
-	}
+	return all, join(all)
+}
 
-	merged, err := json.Marshal(map[string]any{"$defs": all}, json.Deterministic(true))
+func encode(folder string, document map[string]any) ([]byte, error) {
+	data, err := json.Marshal(document, json.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("merge %s: %w", folder, err)
 	}
 
-	return merged, nil
+	return data, nil
 }
 
 // collect lints the files, merges their definitions and compiles each one.
@@ -114,7 +159,7 @@ func join(all map[string]any) error {
 
 		done[name] = false
 
-		err := walk(all[name], visit)
+		err := walk(all[name], defs, visit)
 		done[name] = true
 
 		return err
@@ -130,18 +175,23 @@ func join(all map[string]any) error {
 	return nil
 }
 
-// walk visits one linted schema and the schemas inside it. It leaves default and examples alone, as they hold data.
-func walk(node any, visit func(name string) error) error {
+// walk visits one linted schema and the schemas inside it, and points each reference at prefix. It leaves default and
+// examples alone, as they hold data.
+func walk(node any, prefix string, visit func(name string) error) error {
 	schema, _ := node.(map[string]any) // lint.json requires an object.
 
 	if ref, ok := schema["$ref"].(string); ok {
 		name := path.Base(ref)
-		schema["$ref"] = defs + name
+		schema["$ref"] = prefix + name
 
 		return visit(name)
 	}
 
-	properties, _ := schema["properties"].(map[string]any)
+	properties, closed := schema["properties"].(map[string]any)
+	if closed && len(properties) == 0 && prefix == openAPI {
+		schema["x-go-type"] = "struct{}"
+	}
+
 	required, _ := schema["required"].([]any)
 
 	for _, name := range required {
@@ -152,14 +202,14 @@ func walk(node any, visit func(name string) error) error {
 	}
 
 	for _, key := range slices.Sorted(maps.Keys(properties)) {
-		err := walk(properties[key], visit)
+		err := walk(properties[key], prefix, visit)
 		if err != nil {
 			return err
 		}
 	}
 
 	if items, ok := schema["items"]; ok {
-		return walk(items, visit)
+		return walk(items, prefix, visit)
 	}
 
 	return nil

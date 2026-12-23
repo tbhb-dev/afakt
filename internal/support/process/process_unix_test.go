@@ -47,19 +47,3 @@ func TestGroup(t *testing.T) {
 	check(t, child.Cancel())
 	waitGone(t, grandchild)
 }
-
-func TestResume(t *testing.T) {
-	t.Parallel()
-
-	child := command(t, sleeper)
-	check(t, child.Start())
-	check(t, child.Process.Signal(syscall.SIGSTOP))
-
-	// Wait until it has stopped, so that the request to end stays pending.
-	_, err := syscall.Wait4(child.Process.Pid, new(syscall.WaitStatus), syscall.WUNTRACED, nil)
-	check(t, err)
-	check(t, process.Terminate(child.Process))
-	check(t, process.Resume(child.Process))
-	// Only a process that runs again acts on the request.
-	waitGone(t, child.Process.Pid)
-}

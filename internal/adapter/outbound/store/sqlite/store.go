@@ -29,9 +29,7 @@ func Open(ctx context.Context, path string) (Store, error) {
 
 	path += separator + "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 
-	store, err := records.Open(ctx, "sqlite", path, func(database *sql.DB) error {
-		return migrateDatabase(ctx, database)
-	})
+	store, err := records.Open(ctx, "sqlite", path, migrateDatabase)
 	if err != nil {
 		return Store{}, fmt.Errorf("open sqlite: %w", err)
 	}
@@ -40,15 +38,7 @@ func Open(ctx context.Context, path string) (Store, error) {
 }
 
 // The driver borrows the store's connection, so nothing here closes it.
-func migrateDatabase(ctx context.Context, database *sql.DB) error {
-	const outdated = `SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name='events')
-		AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE name='schema_migrations')`
-
-	err := records.CheckRecorded(ctx, database, outdated)
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
+func migrateDatabase(database *sql.DB) error {
 	var config sqlitemigrate.Config
 
 	driver, err := sqlitemigrate.WithInstance(database, &config)

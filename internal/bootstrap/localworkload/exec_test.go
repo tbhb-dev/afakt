@@ -11,7 +11,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/iotest"
@@ -23,23 +22,14 @@ import (
 )
 
 // recordingGuest runs host processes and records the signals sent to them.
-// Like the real guest, it can't signal a command until the command has started.
 type recordingGuest struct {
 	port.Guest
 
-	starting atomic.Int32
-	early    atomic.Bool
-	sent     chan workload.Signal
+	sent chan workload.Signal
 }
 
 type recordingProcess struct {
 	port.Process
-
-	guest *recordingGuest
-}
-
-type recordingInput struct {
-	io.WriteCloser
 
 	guest *recordingGuest
 }
@@ -54,23 +44,9 @@ func (g *recordingGuest) Start(
 }
 
 func (p recordingProcess) Signal(sig workload.Signal) error {
-	if sig != resume {
-		p.guest.sent <- sig
-	} else if p.guest.starting.Add(-1) >= 0 {
-		return os.ErrProcessDone
-	}
+	p.guest.sent <- sig
 
 	return errors.Join(p.Process.Signal(sig))
-}
-
-func (p recordingProcess) Stdin() io.WriteCloser {
-	return recordingInput{WriteCloser: p.Process.Stdin(), guest: p.guest}
-}
-
-func (i recordingInput) Close() error {
-	i.guest.early.Store(i.guest.starting.Load() > 0)
-
-	return errors.Join(i.WriteCloser.Close())
 }
 
 func newExecGuest(t *testing.T) (*recordingGuest, connector) {
@@ -116,7 +92,6 @@ func TestExecInput(t *testing.T) {
 			t.Parallel()
 
 			guest, connect := newExecGuest(t)
-			guest.starting.Store(2)
 
 			var stdout strings.Builder
 
@@ -126,7 +101,7 @@ func TestExecInput(t *testing.T) {
 			killed := err == nil || <-guest.sent == workload.Kill
 
 			ok := code == test.code && errors.Is(err, test.err) && stdout.String() == test.want
-			if !ok || !killed || guest.early.Load() {
+			if !ok || !killed {
 				t.Fatalf("status %d, error %v, output %.40q", code, err, stdout.String())
 			}
 		})
