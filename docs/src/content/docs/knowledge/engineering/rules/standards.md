@@ -6,7 +6,7 @@ title: Standard for writing standards
 description: Specify how to write rules that authors can follow and reviewers can check.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -25,7 +25,7 @@ Use this standard to write rules that authors can follow and reviewers can check
 
 ## Scope
 
-This standard applies to new and revised standards in `docs/src/content/docs/development/standards/`, including this page.
+This standard applies to new and revised standards in `docs/src/content/docs/knowledge/engineering/rules/` and `docs/src/content/docs/knowledge/design/rules/`, including this page.
 
 ## Rules
 
