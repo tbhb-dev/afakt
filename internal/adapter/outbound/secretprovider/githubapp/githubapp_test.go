@@ -97,7 +97,10 @@ func assertInvalidError(t *testing.T, err error, rawInput string) {
 	}
 
 	if secretErr.Code != port.SecretValueInvalid || secretErr.Granted {
-		t.Errorf("error = %+v, want code %q with Granted=false", secretErr, port.SecretValueInvalid)
+		t.Errorf(
+			"error = %+v, want code %q with Granted=false",
+			secretErr, port.SecretValueInvalid,
+		)
 	}
 
 	assertNoLeak(t, fmt.Sprintf("%v %+v %#v", err, err, err), rawInput, "BEGIN", pkcs8Type)
@@ -129,7 +132,10 @@ func verifyJWT(t *testing.T, tokenStr string, pub *rsa.PublicKey, now time.Time)
 
 	wantIat, wantExp := now.Add(-60*time.Second), now.Add(5*time.Minute)
 	if !claims.IssuedAt.Equal(wantIat) || !claims.ExpiresAt.Equal(wantExp) {
-		t.Errorf("iat=%v exp=%v, want iat=%v exp=%v", claims.IssuedAt, claims.ExpiresAt, wantIat, wantExp)
+		t.Errorf(
+			"iat=%v exp=%v, want iat=%v exp=%v",
+			claims.IssuedAt, claims.ExpiresAt, wantIat, wantExp,
+		)
 	}
 
 	if claims.ExpiresAt.Sub(claims.IssuedAt.Time) > 10*time.Minute {
@@ -154,7 +160,8 @@ func checkValidKey(t *testing.T, rsaKey *rsa.PrivateKey, pemData []byte, now tim
 	var fields map[string]string
 
 	err = json.Unmarshal(rawJSON, &fields)
-	if err != nil || len(fields) != 2 || fields[clientIDKey] != testClientID || fields[pemKey] == "" {
+	if err != nil || len(fields) != 2 ||
+		fields[clientIDKey] != testClientID || fields[pemKey] == "" {
 		t.Fatalf("unexpected stored JSON: err=%v len=%d", err, len(fields))
 	}
 
@@ -198,7 +205,9 @@ type invalidCase struct {
 	input    []byte
 }
 
-func invalidEncodeCases(t *testing.T, rsaKey *rsa.PrivateKey, pkcs1 []byte) map[string]invalidCase {
+func invalidEncodeCases(
+	t *testing.T, rsaKey *rsa.PrivateKey, pkcs1 []byte,
+) map[string]invalidCase {
 	t.Helper()
 
 	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -218,18 +227,23 @@ func invalidEncodeCases(t *testing.T, rsaKey *rsa.PrivateKey, pkcs1 []byte) map[
 	commentHeaders := map[string]string{"Comment": "canary-3a2b"}
 	rsaDER := x509.MarshalPKCS1PrivateKey(rsaKey)
 
+	badPrefix := joinBytes([]byte("-----BEGIN RSA PRIVATE KEY-----x\n"), pkcs1)
+	wrongType := wrapPEM("CERTIFICATE", nil, []byte("canary-cert-7d6c"))
+	corruptDER := wrapPEM(pkcs1Type, nil, []byte("canary-corrupt-5b4a"))
+	encPKCS8 := wrapPEM("ENCRYPTED PRIVATE KEY", nil, []byte("canary-enc"))
+
 	return map[string]invalidCase{
 		"empty":                 {testClientID, nil},
 		"whitespace only":       {testClientID, []byte("  \t\r\n  ")},
 		"not PEM":               {testClientID, []byte("canary-not-pem-1234")},
-		"wrong PEM type":        {testClientID, wrapPEM("CERTIFICATE", nil, []byte("canary-cert-7d6c"))},
-		"corrupt DER":           {testClientID, wrapPEM(pkcs1Type, nil, []byte("canary-corrupt-5b4a"))},
+		"wrong PEM type":        {testClientID, wrongType},
+		"corrupt DER":           {testClientID, corruptDER},
 		"junk before block":     {testClientID, joinBytes([]byte("junk-before-canary\n"), pkcs1)},
 		"junk after block":      {testClientID, joinBytes(pkcs1, []byte("junk-after-canary\n"))},
-		"bad begin line prefix": {testClientID, joinBytes([]byte("-----BEGIN RSA PRIVATE KEY-----x\n"), pkcs1)},
+		"bad begin line prefix": {testClientID, badPrefix},
 		"two blocks":            {testClientID, joinBytes(pkcs1, pkcs1)},
 		"encrypted PKCS #1":     {testClientID, wrapPEM(pkcs1Type, encHeaders, rsaDER)},
-		"encrypted PKCS #8":     {testClientID, wrapPEM("ENCRYPTED PRIVATE KEY", nil, []byte("canary-enc"))},
+		"encrypted PKCS #8":     {testClientID, encPKCS8},
 		"PEM header present":    {testClientID, wrapPEM(pkcs1Type, commentHeaders, rsaDER)},
 		"EC key PKCS #1":        {testClientID, wrapPEM("EC PRIVATE KEY", nil, ecDER)},
 		"EC key PKCS #8":        {testClientID, pkcs8PEM(t, ecKey)},
@@ -267,7 +281,8 @@ func TestEncodeRejectsInvalidInputs(t *testing.T) {
 func TestSignRejectsMalformedStoredValues(t *testing.T) {
 	t.Parallel()
 
-	pkcs1, smallKey := string(pkcs1PEM(generateRSAKey(t, 2048))), string(pkcs1PEM(generateRSAKey(t, 1024)))
+	pkcs1 := string(pkcs1PEM(generateRSAKey(t, 2048)))
+	smallKey := string(pkcs1PEM(generateRSAKey(t, 1024)))
 	now := time.Date(2026, 12, 23, 21, 0, 0, 0, time.UTC)
 	badDER := string(wrapPEM(pkcs1Type, nil, []byte("bad-canary-7788")))
 	entry := func(pemVal string) []byte {
