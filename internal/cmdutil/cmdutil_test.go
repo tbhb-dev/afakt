@@ -33,6 +33,15 @@ var errMulti = errors.New("bad\r\ninput\nagain")
 
 var errFlag = errors.New("bad flag")
 
+func TestUpdateAvailableError(t *testing.T) {
+	t.Parallel()
+
+	err := new(cmdutil.UpdateAvailableError)
+	if got := err.Error(); got != "update available" {
+		t.Errorf("UpdateAvailableError.Error() = %q", got)
+	}
+}
+
 func TestExit(t *testing.T) {
 	t.Parallel()
 

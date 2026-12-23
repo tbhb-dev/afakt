@@ -4,7 +4,6 @@
 package config
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,11 +16,6 @@ import (
 const allowRelativeAssets = false
 
 const linuxFolders = true
-
-// LocalFolders returns the user's folders without loading service settings.
-func LocalFolders(_ context.Context, lookup func(string) (string, bool)) (Folders, error) {
-	return ResolveFolders(lookup, "")
-}
 
 func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	if f.Assets == "" {

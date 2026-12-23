@@ -22,7 +22,6 @@ go_library(
 go_test(
     name = "afaktup_test",
     srcs = ["afaktup_test.go"],
-    pure = "on",
     visibility = ["//:__pkg__"],
     deps = [":afaktup"],
 )

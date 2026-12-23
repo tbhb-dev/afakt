@@ -4,7 +4,6 @@
 package config
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"syscall"
@@ -13,11 +12,6 @@ import (
 )
 
 const allowRelativeAssets = true
-
-// LocalFolders returns the user's folders without loading service settings.
-func LocalFolders(_ context.Context, lookup func(string) (string, bool)) (Folders, error) {
-	return ResolveFolders(lookup, "")
-}
 
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
 var _ error = syscall.Errno(0)
