@@ -11,7 +11,7 @@
 # runner. They still build the guest inputs on Ubuntu when AFAKT_VZ_RUNNER
 # is true and .github/choose-jobs.sh says that the change reaches the guest
 # or the Mac's supervisor. A push to main writes the remote cache, and so does
-# a merge group, as in ci.yml. Other pushes only read it.
+# a merge group, as in ci.yml. A push of a pull request's branch only reads it.
 name: vz boot test
 on:
   push:
@@ -42,6 +42,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      pull-requests: read  # The remote cache of a branch needs its number.
     outputs:
       vz: ${{ steps.choose.outputs.vz }}
     steps:
@@ -81,6 +82,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      pull-requests: read  # The remote cache of a branch needs its number.
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
