@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "svcb",
+    srcs = [
+        "compat.go",
+        "pack.go",
+        "scan.go",
+        "svcb.go",
+        "svcbpack.go",
+        "zdnsutil.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/svcb",
+    importpath = "codeberg.org/miekg/dns/svcb",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/codeberg.org/miekg/dns/internal/ddd",
+        "//vendor/codeberg.org/miekg/dns/internal/dnsstring",
+        "//vendor/codeberg.org/miekg/dns/internal/pack",
+        "//vendor/codeberg.org/miekg/dns/internal/reverse",
+        "//vendor/codeberg.org/miekg/dns/internal/unpack",
+        "//vendor/codeberg.org/miekg/dns/pkg/dnsnet",
+        "//vendor/golang.org/x/crypto/cryptobyte",
+    ],
+)
