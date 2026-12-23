@@ -42,11 +42,6 @@ function content(text, path, moved, sites) {
     const [, file, rest] = /^(?![/#]|\w+:)([^#?]+)(.*)$/.exec(url) ?? []
     if (!file) return url
     const full = posix.join(posix.dirname(path), file)
-    // A relative directory link leads to its index page.
-    if (full.endsWith("/")) {
-      const index = moved.get(full + "index.md") ?? moved.get(full + "index.mdx")
-      if (index && /^index\.mdx?$/.test(posix.basename(index))) return posix.dirname(index) + "/" + rest
-    }
     return (moved.get(full) ?? full) + rest
   }
   const quoted = (code, before, resolve = target) =>

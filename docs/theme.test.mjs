@@ -32,6 +32,7 @@ try {
   // The language standards groups take their labels from their index pages and start collapsed here.
   const groupLabels = await page.locator("#starlight__sidebar details").evaluateAll(all =>
     all.map(d => [d.querySelector(":scope > summary")?.textContent.trim(), d.open]))
+  assert.ok(!groupLabels.some(([label]) => label === "Development"), "Development group removed")
   for (const language of ["Go", "Python", "TypeScript"]) {
     assert.deepEqual(groupLabels.filter(([label]) => label === language), [[language, false]], `${language} standards group`)
   }
@@ -44,6 +45,25 @@ try {
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
     "Quality requirements", "Risks and technical debt", "Glossary", "Workloads", "Secrets",
   ]])
+  const rulesGroups = await page.locator("#starlight__sidebar").evaluate(sidebar => {
+    const label = group => group.querySelector(":scope > summary")?.textContent.trim()
+    const find = (root, name) => [...root.querySelectorAll("details")].find(group => label(group) === name)
+    const groups = root => [...root.querySelectorAll(":scope > ul > li > details")].map(label)
+    const design = find(sidebar, "Design")
+    const engineering = find(sidebar, "Engineering")
+    const rules = find(design, "Rules")
+    return {
+      design: groups(design),
+      engineering: groups(engineering),
+      cli: [...rules.querySelectorAll(":scope > ul > li > a")].map(link => link.getAttribute("href")),
+    }
+  })
+  assert.equal(rulesGroups.design.indexOf("Rules"), rulesGroups.design.indexOf("Components") + 1)
+  assert.deepEqual(rulesGroups.engineering.slice(0, 2), ["Architecture", "Rules"])
+  assert.deepEqual(rulesGroups.cli.sort(), [
+    "/knowledge/design/rules/ux-cli-agent/",
+    "/knowledge/design/rules/ux-cli-human/",
+  ])
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)

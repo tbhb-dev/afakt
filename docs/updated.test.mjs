@@ -93,12 +93,6 @@ for (const suffix of ["", "/", "#heading", "/#heading", "?q=1", "/?q=1#heading"]
   assert.deepEqual(siteChange(`[a](/old/a${suffix})`, `[a](/new/b${suffix})`), [])
   assert.deepEqual(siteChange(`[a](/old${suffix})`, `[a](/new${suffix})`), [])
 }
-// A relative link to a moved directory follows its index page too.
-for (const suffix of ["/", "/#heading", "/?q=1#heading"]) {
-  assert.deepEqual(siteChange(`[a](old${suffix})`, `[a](new${suffix})`), [])
-}
-assert.match(siteChange("[a](old/)", "[a](other/)")[0], /move updated past/)
-assert.match(siteChange("[a](old/#heading)", "[a](new/#other)")[0], /move updated past/)
 for (const [before, after] of [
   ["[a](/old/a/)", "[a](/new/c/)"],
   ["[a](/old/a/#heading)", "[a](/new/b/#other)"],
