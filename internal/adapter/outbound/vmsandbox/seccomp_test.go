@@ -173,15 +173,16 @@ func interpreter(t *testing.T, goarch string) *bpf.VM {
 	return machine
 }
 
-// A judge holds what the filter of one architecture has to answer.
-type judge struct {
+// A policyCheck holds what the filter of one architecture has to answer.
+type policyCheck struct {
+	goarch   string
 	native   uint32
 	rules    map[uint32]policyRule
 	filter   *bpf.VM
 	failures int
 }
 
-func newJudge(t *testing.T, goarch string, native uint32) *judge {
+func newPolicyCheck(t *testing.T, goarch string, native uint32) *policyCheck {
 	t.Helper()
 
 	rules := map[uint32]policyRule{}
@@ -197,36 +198,43 @@ func newJudge(t *testing.T, goarch string, native uint32) *judge {
 		}
 	}
 
-	return &judge{native: native, rules: rules, filter: interpreter(t, goarch), failures: 0}
+	return &policyCheck{
+		goarch: goarch, native: native, rules: rules,
+		filter: interpreter(t, goarch), failures: 0,
+	}
 }
 
-func (oracle *judge) check(t *testing.T, arch, number uint32, arg0 uint64) {
+func (policy *policyCheck) check(t *testing.T, arch, number uint32, arg0 uint64) {
 	t.Helper()
 
-	rule, named := oracle.rules[number]
+	rule, named := policy.rules[number]
 	want := allowed
 
 	switch {
-	case arch != oracle.native:
+	case arch != policy.native:
 		want = killed
-	case oracle.native == unix.AUDIT_ARCH_X86_64 && number >= x32:
+	case policy.native == unix.AUDIT_ARCH_X86_64 && number >= x32:
 		want = refused
 	case named:
 		want = rule.answer(uint32(arg0)) //nolint:gosec // The low half.
 	}
 
-	data := seccompData(number, arch, arg0)
+	got, err := policy.filter.Run(seccompData(number, arch, arg0))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	got, err := oracle.filter.Run(data)
-	if err == nil && uint32(got) == want { //nolint:gosec // An answer has 32 bits.
+	if uint32(got) == want { //nolint:gosec // An answer has 32 bits.
 		return
 	}
 
-	t.Errorf("filter for arch %#x: arch %#x, call %d %q, args %#x: filter %#x, policy %#x, %v",
-		oracle.native, arch, number, rule.name, data[16:], got, want, err)
+	const failure = "%s filter: arch %#x, call %d %q, arg0 %#x, other args all ones: " +
+		"filter %#x, policy %#x"
 
-	oracle.failures++
-	if oracle.failures == 10 {
+	t.Errorf(failure, policy.goarch, arch, number, rule.name, arg0, got, want)
+
+	policy.failures++
+	if policy.failures == 10 {
 		t.FailNow()
 	}
 }
@@ -240,14 +248,14 @@ func TestSeccompPolicy(t *testing.T) {
 	} {
 		t.Run(goarch, func(t *testing.T) {
 			t.Parallel()
-			checkSeccompPolicy(t, newJudge(t, goarch, native))
+			checkSeccompPolicy(t, newPolicyCheck(t, goarch, native))
 		})
 	}
 }
 
 // checkSeccompPolicy asks for every number, and for each rule every argument,
 // under the right architecture, the other one, i386 and none.
-func checkSeccompPolicy(t *testing.T, oracle *judge) {
+func checkSeccompPolicy(t *testing.T, policy *policyCheck) {
 	t.Helper()
 
 	arguments := firstArguments()
@@ -257,13 +265,13 @@ func checkSeccompPolicy(t *testing.T, oracle *judge) {
 	} {
 		for _, number := range numbers() {
 			for _, arg0 := range []uint64{0, unix.AF_UNIX, ownPID, ^uint64(0)} {
-				oracle.check(t, arch, number, arg0)
+				policy.check(t, arch, number, arg0)
 			}
 		}
 
-		for number := range oracle.rules {
+		for number := range policy.rules {
 			for _, arg0 := range arguments {
-				oracle.check(t, arch, number, arg0)
+				policy.check(t, arch, number, arg0)
 			}
 		}
 	}
