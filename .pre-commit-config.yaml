@@ -33,7 +33,7 @@ repos:
       - id: check-symlinks
       - id: end-of-file-fixer
         exclude: >-
-          ^(\.vale/config/vocabularies/project/reject\.txt|rules/lint/gitleaks/(base|upstream)\.toml|docs/src/content/docs/knowledge/engineering/architecture/(workspace\.json|diagrams/structurizr-.*))$
+          ^(\.vale/config/vocabularies/project/reject\.txt|rules/lint/gitleaks/(base|upstream)\.toml|docs/src/content/docs/knowledge/engineering/architecture/(workspace\.json|diagrams/structurizr-.*)|internal/cmd/afaktup/afaktup/1\.root\.json)$
       - id: fix-byte-order-marker
       - id: mixed-line-ending
       - id: trailing-whitespace

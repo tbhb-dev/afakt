@@ -41,7 +41,7 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 		conn: nil, exit: workload.Exit{Code: 0}, err: nil,
 	}
 
-	// ctr reports each of these until containerd has started the process.
+	// containerd reports each of these until it has started the process.
 	replies := []rpc.Frame{
 		{Offset: 0, Kind: "error", Data: []byte("ctr: process does not exist: not found")},
 		{Offset: 0, Kind: "error", Data: []byte("ctr: process not created: failed precondition")},

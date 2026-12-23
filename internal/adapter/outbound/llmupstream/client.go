@@ -2,8 +2,8 @@
 // Copyright Tony Burns
 
 // Package llmupstream sends model requests to Anthropic over its own HTTP/1.1
-// client, which keeps the order and case of the header lines. Each request has
-// its own connection.
+// client, which keeps the order and case of the header lines. Connections are
+// scoped to one workload and secret version.
 package llmupstream
 
 import (
@@ -14,10 +14,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -47,10 +47,15 @@ type Dial func(ctx context.Context, network, address string) (net.Conn, error)
 type Client struct {
 	dial  Dial
 	roots *x509.CertPool
+	mu    sync.Mutex
+	idle  map[port.ModelScope]*idleConn
 }
 
 // New returns a client. A nil pool of roots means the system's.
-func New(dial Dial, roots *x509.CertPool) *Client { return &Client{dial: dial, roots: roots} }
+func New(dial Dial, roots *x509.CertPool) *Client {
+	//nolint:exhaustruct_v5 // The mutex starts unlocked.
+	return &Client{dial: dial, roots: roots, idle: make(map[port.ModelScope]*idleConn)}
+}
 
 // source limits the size of a response head, and then the gaps in its body.
 type source struct {
@@ -81,8 +86,14 @@ func (s *source) Read(into []byte) (int, error) {
 
 // Send writes the request and reads the head of the answer. It never sends a
 // request twice, because the provider may have acted on the first one.
-func (c *Client) Send(ctx context.Context, request port.ModelRequest) (port.ModelResponse, error) {
+func (c *Client) Send(
+	ctx context.Context, scope port.ModelScope, request port.ModelRequest,
+) (port.ModelResponse, error) {
 	var none port.ModelResponse
+
+	if scope.WorkloadID == "" || scope.SecretID == "" || scope.SecretVersion == 0 {
+		return none, errRequest
+	}
 
 	head, err := encodeHead(request)
 	if err != nil {
@@ -91,69 +102,112 @@ func (c *Client) Send(ctx context.Context, request port.ModelRequest) (port.Mode
 
 	deadline := time.Now().Add(headerTimeout)
 
+	conn := c.take(ctx, scope)
+	if conn != nil {
+		response, retry, err := c.exchange(ctx, scope, conn, deadline, head, request)
+		if !retry {
+			return response, err
+		}
+	}
+
+	conn, err = c.connect(ctx, deadline)
+	if err != nil {
+		return none, err
+	}
+
+	response, _, err := c.exchange(ctx, scope, conn, deadline, head, request)
+
+	return response, err
+}
+
+func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, error) {
 	dialing, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 
 	raw, err := c.dial(dialing, "tcp", host+":443")
 	if err != nil {
-		return none, fmt.Errorf("connect to the model provider: %w", err)
+		return nil, fmt.Errorf("connect to the model provider: %w", err)
 	}
 
-	// Closing the network connection fails every blocked call on it. A TLS
-	// goodbye first could itself block behind a stalled write.
-	context.AfterFunc(ctx, func() { _ = raw.Close() })
-
-	//nolint:bodyclose // The connection closes instead.
-	response, err := c.exchange(ctx, raw, deadline, head, request)
-	if err != nil {
-		_ = raw.Close()
-
-		return none, fmt.Errorf("send to the model provider: %w", errors.Join(ctx.Err(), err))
-	}
-
-	// Closing the [http.Response] body would read a stream to its end.
-	answer := struct {
-		io.Reader
-		io.Closer
-	}{response.Body, raw}
-
-	// Cookies and the fields of this connection alone stay here, as trailers do.
-	for _, name := range []string{"Set-Cookie", "Connection", "Keep-Alive"} {
-		response.Header.Del(name)
-	}
-
-	return port.ModelResponse{
-		Status: response.StatusCode,
-		Header: response.Header,
-		Body:   answer,
-	}, nil
-}
-
-func (c *Client) exchange(
-	ctx context.Context, raw net.Conn, deadline time.Time, head []byte, request port.ModelRequest,
-) (*http.Response, error) {
+	counted := &countedConn{Conn: raw, written: 0}
 	//nolint:exhaustruct_v5 // Go's defaults, with the system roots.
-	secured := tls.Client(raw, &tls.Config{
+	secured := tls.Client(counted, &tls.Config{
 		ServerName: host,
 		RootCAs:    c.roots,
 		MinVersion: tls.VersionTLS12,
 		NextProtos: []string{"http/1.1"},
 	})
 
-	err := errors.Join(raw.SetDeadline(deadline), secured.HandshakeContext(ctx))
+	err = secured.HandshakeContext(dialing)
+	if err != nil {
+		_ = raw.Close()
+
+		return nil, fmt.Errorf("handshake with the model provider: %w", err)
+	}
+
+	input := &source{conn: secured, budget: maxHeadBytes, body: false}
+
+	return &connection{
+		raw: counted, tls: secured, input: input, reader: bufio.NewReader(input),
+	}, nil
+}
+
+func (c *Client) exchange(
+	ctx context.Context, scope port.ModelScope, conn *connection, deadline time.Time,
+	head []byte, request port.ModelRequest,
+) (port.ModelResponse, bool, error) {
+	var none port.ModelResponse
+
+	finish := conn.watch(ctx)
+
+	before := conn.raw.written
+
+	err := conn.raw.SetDeadline(deadline)
 	if err == nil {
-		_, err = (&net.Buffers{head, request.Body}).WriteTo(secured)
+		_, err = (&net.Buffers{head, request.Body}).WriteTo(conn.tls)
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("write the request: %w", err)
+		finish()
+
+		_ = conn.raw.Close()
+
+		return none, ctx.Err() == nil && conn.raw.written == before,
+			fmt.Errorf("write the request: %w", errors.Join(ctx.Err(), err))
 	}
 
-	answer := &source{conn: secured, budget: maxHeadBytes, body: false}
-	response, err := readHead(bufio.NewReader(answer), request.Method)
-	answer.body = true
+	conn.input.budget, conn.input.body = maxHeadBytes, false
 
-	return response, err
+	//nolint:bodyclose // The returned body owns the connection.
+	response, err := readHead(conn.reader, request.Method)
+	conn.input.body = true
+
+	if err != nil {
+		finish()
+
+		_ = conn.raw.Close()
+
+		return none, false, fmt.Errorf("read the model provider: %w", errors.Join(ctx.Err(), err))
+	}
+
+	answer := &body{Reader: response.Body, release: func(whole bool) {
+		finish()
+
+		if whole && !response.Close && ctx.Err() == nil && conn.reader.Buffered() == 0 {
+			c.keep(scope, conn)
+		} else {
+			_ = conn.raw.Close()
+		}
+	}, whole: false}
+
+	// Cookies and the fields of this connection alone stay here, as trailers do.
+	for _, name := range []string{"Set-Cookie", "Connection", "Keep-Alive", "Trailer"} {
+		response.Header.Del(name)
+	}
+
+	return port.ModelResponse{
+		Status: response.StatusCode, Header: response.Header, Body: answer,
+	}, false, nil
 }
 
 func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
