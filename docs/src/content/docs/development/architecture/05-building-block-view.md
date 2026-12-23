@@ -7,9 +7,9 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T16:14:34Z"
+    at: "2026-12-23T06:34:53Z"
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -89,11 +89,13 @@ The supervisor runs as two processes. `afakt-workload` holds the VM, the keys, a
 
 ![Workload guest components](diagrams/structurizr-guest.svg)
 
+The diagram still shows `afakt-container-init`, which the design no longer has. `afakt-launch` takes its place.
+
 | Component | Responsibility |
 | --- | --- |
 | s6 | Init process, with process ID 1. Orders and supervises containerd and `afakt-guest-agent`. Loads the eBPF hooks, reaps, and shuts down. |
 | `afakt-guest-agent` | Dials the hop and mounts the workspace. Captures network traffic in full and answers DNS. Drives containerd. |
-| `afakt-container-init` | Process ID 1 of each workload container. Spawns each harness and exec under Landlock and writes task logs. Sweeps a launch's processes. |
+| `afakt-launch` (proposed) | Starts each harness and exec in a workload container. Applies Landlock, then becomes the command, so a container's command is its process ID 1. In a container without a command, that's `catatonit`. |
 | Agent harness | Claude Code, Codex, or Antigravity. It runs headless or through its ACP adapter. Untrusted, like everything in the guest. |
 
 ## Packages (level 3)

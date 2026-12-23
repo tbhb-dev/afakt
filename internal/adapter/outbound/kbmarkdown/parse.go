@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package kbmarkdown reads YAML metadata and CommonMark with GFM and footnotes.
-// In MDX, multiline JSX attributes can still produce links and headings.
+// In MDX, JSX attributes are ignored when collecting links and headings.
 package kbmarkdown
 
 import (
@@ -95,7 +95,16 @@ func markdown(page *kb.Page, offset int) {
 		options = append(options, mdxOptions()...)
 	}
 
-	root := parser.New(options...).Parse(body)
+	markdownParser := parser.New(options...)
+	root := markdownParser.Parse(body)
+
+	if path.Ext(page.Path) == ".mdx" {
+		masked := maskAttributes(body, root)
+		if masked != nil {
+			body = masked
+			root = markdownParser.Parse(body)
+		}
+	}
 
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -107,7 +116,7 @@ func markdown(page *kb.Page, offset int) {
 			page.Headings = append(page.Headings, kb.Heading{
 				Level: node.Level,
 				Title: strings.TrimSpace(title(node, body)),
-				At:    headingSpan(node, body, offset),
+				At:    headingSpan(node, page.Source[offset:], offset),
 			})
 		case *ast.Link:
 			addLink(page, node.Destination, node.Reference, offset, node.Pos())

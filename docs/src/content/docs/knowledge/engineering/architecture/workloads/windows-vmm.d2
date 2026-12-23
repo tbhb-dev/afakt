@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+worker: Worker,\nor afakt with --local
+supervisor: afakt-workload\n(workload supervisor)
+
+sandbox: AppContainer {
+  label.near: bottom-center
+  proxy: afakt-workload-proxy\n(workload proxy)
+}
+
+service: afakt's service\n(later)
+hcs: Host Compute Service
+
+account: Own account {
+  label.near: bottom-center
+  vmwp: vmwp.exe\n(hypervisor process)
+  guest: Guest
+  vmwp -> guest: runs
+}
+
+worker -> supervisor: control socket
+supervisor <-> sandbox.proxy: pipes
+supervisor -> service: verb, workload ID
+service -> hcs: whole configuration
+supervisor -> hcs: first iteration,\nthrough the group {
+  style.stroke-dash: 4
+}
+hcs -> account.vmwp: starts
+supervisor <- account.guest: Hyper-V socket
