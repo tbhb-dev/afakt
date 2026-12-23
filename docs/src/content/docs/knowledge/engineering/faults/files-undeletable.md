@@ -5,8 +5,8 @@ description: macOS refuses to remove a file in the workload's folder, and delete
 x-afakt-id: 01mafnd2y0e8ktn110cd43b0fw
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: delete
 x-afakt-fault-leads-to: not-cleaned-up
@@ -29,7 +29,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | None | 1 | 1 | 1 | Reproduced | No |
 
-After the workload stops, `delete` removes its folder. macOS can refuse, such as when someone locked a file in Finder.
+After the workload stops, `delete` or `run --rm` removes its folder. macOS can refuse, such as when someone locked a file in Finder.
 
 ## Effect
 
@@ -37,7 +37,7 @@ The workload's disks stay on the Mac, with everything that was in them. Someone 
 
 ## Cause
 
-A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced on an earlier commit by locking the disk file of a stand-in workload. The part of the code that removes the folder still ignores the error.
+A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced on an earlier commit by locking the disk file of a stand-in workload. The part of the code that removes the folder still ignores the error. The `run --rm` supervisor and caller use the same removal helper, and both ignore its result. Read in code for `run`.
 
 ## Prevention
 
@@ -45,7 +45,7 @@ None.
 
 ## Detection
 
-For a workload that was running, `delete` returns 0 and says nothing. From reading the code, `list` then shows the workload or warns about its folder. For a lost one, `delete` reports the problem.
+For a workload that was running, `delete` returns 0 and says nothing. `run --rm` can return the command's status even if files stay. From reading the code, `list` then shows the workload or warns about its folder. For a lost one, `delete` reports the problem.
 
 ## Handling
 
@@ -55,7 +55,7 @@ Nothing. It doesn't try again.
 
 ### What to do
 
-To check, run `delete` once more. If the folder is still there, it either removes it or says why it can't.
+To check, use `list --local` and run `delete` for any remaining workload from that operation. If the folder is still there, it either removes it or says why it can't.
 
 ### Not built yet
 
