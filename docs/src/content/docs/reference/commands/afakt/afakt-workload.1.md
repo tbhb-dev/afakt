@@ -7,7 +7,7 @@ sidebar:
 description: Create, use, list, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code
@@ -43,7 +43,10 @@ Workloads run on macOS only, and every command requires `--local`. No server or 
 Inside the container:
 
 User
-: Commands run as user 1000 instead of root. They start in `/`.
+: Commands run as user 1000 instead of root. They start in `/`. In the Alpine image, that user is `agent`, with the home folder `/home/agent`.
+
+Tools
+: The Alpine image has bash and Git.
 
 Files
 : `/workspace` and `/tmp` are writable. A new workload has an empty `/workspace`, and deleting the workload deletes its files.
@@ -84,14 +87,14 @@ afakt workload delete --local "$id"
 ## Environment
 
 `AFAKT_VM_ASSETS`
-: The folder for images, disks, and the state of running workloads. Use the same value for every command on a workload.
+: The folder for disks, your own image layout, and the state of running workloads. On a Mac, downloaded images stay in `~/Library/Caches/dev.afakt/`. Use the same value for every command on a workload.
 
 `AFAKT_CONFIG`
 : Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_VM_ASSETS` is empty.
 
 ## Files
 
-On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks and cache there and puts state and logs under its `local/` subfolder.
+On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks there and puts state and logs under its `local/` subfolder. Downloaded images stay in the cache.
 
 `$XDG_DATA_HOME/afakt/workloads/`
 : Workload disks on Linux. The default is `~/.local/share/afakt/workloads/`.
@@ -114,12 +117,9 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
 
-## Moving existing workloads
+## Before you upgrade on macOS
 
-1. Save files you need from workloads in the new location and delete those workloads. Deletion destroys their writable disks.
-2. Set `AFAKT_VM_ASSETS` to the old folder, usually `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads`. Save your files and delete those workloads too.
-3. Back up both folders. Leave the new configuration file and `state/` folder in place.
-4. Keep the old `local/` folder for recovery. Copy any missing disk templates (`scratch`, `workspace.ext4` and its `.new` marker if present) to `~/Library/Application Support/dev.afakt/`. Never add a marker to an existing disk. Unset `AFAKT_VM_ASSETS`.
+Save any files you need from your local workloads, then delete those workloads with `afakt workload delete`. After the upgrade, afakt doesn't read the old folders, so you can remove `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads` by hand.
 
 ## See also
 

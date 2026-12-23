@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "payload",
+    srcs = [
+        "doc.go",
+        "payload.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore/pkg/signature/payload",
+    importpath = "github.com/sigstore/sigstore/pkg/signature/payload",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/google/go-containerregistry/pkg/name"],
+)

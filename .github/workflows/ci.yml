@@ -2,6 +2,12 @@
 # Copyright Tony Burns
 
 ---
+# Pull requests and merge groups check what the diff touches: the affected
+# targets are built and tested, a file check runs when the diff changes what it
+# reads, and the other systems' jobs and the kernel boot run when the diff
+# reaches them. .github/choose-jobs.sh decides. A push to main checks
+# everything, to catch what a narrow choice missed and what only other systems
+# show. A merge needs `conclusion` alone.
 name: CI
 
 on:
@@ -13,15 +19,20 @@ on:
 permissions:
   contents: read
 
+env:
+  # Keep analysis across CI steps without configuring nested Bazel workspaces.
+  GO_ACTION_ENV: --action_env=GOPROXY=off
+  # The first parent of the tested PR merge is the main commit under test.
+  BASE_SHA: >-
+    ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
+    github.event.merge_group.base_sha || github.event.before }}
+
 jobs:
   checks:
     name: Build and test
     runs-on: ubuntu-26.04
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 90
-    env:
-      # Keep analysis across CI steps without configuring nested Bazel workspaces.
-      GO_ACTION_ENV: --action_env=GOPROXY=off
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -35,62 +46,32 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Check hooks and commit messages
-        env:
-          # The first parent of the tested PR merge is the main commit under test.
-          BASE_SHA: >-
-            ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
-            github.event.merge_group.base_sha || github.event.before }}
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=BASE_SHA //:hooks_test //docs:updated_check
-      - name: Check vendored Go sources and BUILD files
-        run: |
-          bash third_party/vendor.sh
-          git add --force --all -- vendor
-          git diff --cached --exit-code --stat -- vendor
       - name: Fetch external build and test tools
+        if: github.event_name == 'push'
         run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
       - name: Build with Go module downloads disabled
+        if: github.event_name == 'push'
         # Overlap remote cache lookups while Bazel limits local work by CPU and memory.
         run: bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off //... --jobs=32
-      - name: Check Go BUILD files
-        run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
-      # No runner here is arm64, and Windows runs only the tests that the binary
-      # job names, so vet both from this one. Go leaves testdata out of ./...,
-      # so name the probe. It exists only for Linux.
-      - name: Vet the systems that this runner isn't
-        env:
-          CGO_ENABLED: "0"
-        run: |
-          vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
-          vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
-          vet windows amd64 ./...
-      - name: Check JS BUILD files
-        if: hashFiles('design/BUILD.bazel') != ''
-        run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
-      - name: Test affected target selection
-        run: bash .github/actions/affected-targets/select_test.sh
-      - name: Test workload image selection and verification
-        run: bash .github/release/images_test.sh
-      - name: Test workload image pruning
-        run: python3 -B .github/release/test_prune_bases.py
-      - name: Test that previews touch only the preview Workers
-        run: python3 -B .github/previews/test_previews.py
-      - name: Select affected tests
+      - name: Select affected targets
         if: github.event_name != 'push'
         id: affected
         uses: ./.github/actions/affected-targets
         with:
           bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}
-      - name: Run affected tests
+          build: 'true'
+      # Bazel builds the targets that aren't tests too. Status 4 says that the
+      # build passed and the selection holds no test.
+      - name: Build and test affected targets
         if: github.event_name != 'push' && steps.affected.outputs.count != '0'
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
-        run: >-
-          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
-          --build_event_json_file="$RUNNER_TEMP/tests.json"
-          --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS"
+        run: |
+          status=0
+          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
+            --build_event_json_file="$RUNNER_TEMP/tests.json" \
+            --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
+          ((status == 4)) || exit "$status"
       - name: Run all tests
         if: github.event_name == 'push'
         run: >-
@@ -99,13 +80,10 @@ jobs:
 
       - name: Run store contracts on Postgres 18
         env:
-          BASE_SHA: >-
-            ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
-            github.event.merge_group.base_sha || github.event.before }}
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
           target=//internal/adapter/outbound/store/postgres:postgres_test
-          if git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
+          if [[ $GITHUB_EVENT_NAME != push ]] && git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
             "internal/domain/port/*store.go" .github/workflows/ci.yml .github/actions &&
             ! { [[ -n "$TARGETS" ]] && grep -Fxq "$target" "$TARGETS"; }; then
             exit 0
@@ -147,9 +125,13 @@ jobs:
           bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
             --test_env=AFAKT_TEST_PGBOUNCER --nocache_test_results --test_arg=-test.v --test_output=all "$target"
 
+      - name: Choose whether to test the launcher
+        id: choose
+        run: bash .github/choose-jobs.sh hostile
       # The hostile program needs what the launcher needs on a real host. Its
       # test fails when anything is missing, so it never passes by skipping.
       - name: Test the launcher against a hostile hypervisor
+        if: steps.choose.outputs.hostile == 'true'
         run: |
           uname -r
           sysctl kernel.apparmor_restrict_unprivileged_userns || true
@@ -159,6 +141,8 @@ jobs:
           fi
           sudo chmod a+rw /dev/kvm
           sudo loginctl enable-linger "$USER"
+          # The inner bash expands $(id -u).
+          # shellcheck disable=SC2016
           timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
           bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all \
             --test_arg=-test.v //internal/adapter/outbound/vmsandbox/hostile:hostile_test
@@ -173,15 +157,12 @@ jobs:
               sort -nr | sed -n '1,20p'
           } >>"$GITHUB_STEP_SUMMARY"
 
-  # Pull requests and merge groups check whether their changes reach the binaries.
-  affected-targets:
-    name: Select affected targets
-    if: github.event_name != 'push'
+  # These read files, not Bazel targets.
+  files:
+    name: Check files
     runs-on: ubuntu-26.04
-    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
-    timeout-minutes: 25
-    outputs:
-      binary: ${{ steps.binary.outputs.binary }}
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
+    timeout-minutes: 30
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -195,46 +176,114 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Select affected tests
-        id: affected
-        uses: ./.github/actions/affected-targets
-      - name: Decide whether the change reaches the binaries
-        id: binary
-        env:
-          TARGETS: ${{ steps.affected.outputs.file }}
-          BASE_SHA: >-
-            ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
-            github.event.merge_group.base_sha }}
+      - name: Choose the file checks
+        id: choose
+        run: >-
+          bash .github/choose-jobs.sh vendor gazelle gazelle_js jobs_test select_test images_test
+          prune_test previews_test
+      # Commit messages are part of every diff.
+      - name: Check hooks and commit messages
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //:hooks_test //docs:updated_check
+      - name: Check the pull request's size
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
         run: |
-          # The fallback selects //..., which covers //cmd/. The selection
-          # analyzes Linux only, has no test for //cmd/afakt-workload and never
-          # selects the manual //:signature_test. So the files the binaries
-          # build from, and CI and the Bazel and Go setup, count too. So do the
-          # sources of the macOS cgo tests, which run in the binary job.
-          binary=false
-          git diff --name-only "$BASE_SHA" HEAD >"$RUNNER_TEMP/changed"
-          # A failed query can't rule the binaries out.
-          # shellcheck disable=SC2016 # $d is a Bazel query variable.
-          bazel query --config=ci --output=label \
-            'let d = deps(//cmd/afakt + //cmd/afakt-workload:signed +
-              //internal/adapter/outbound/vmprovider:vmprovider_test) in
-              kind("source file", $d) + buildfiles($d)' >"$RUNNER_TEMP/sources" || binary=true
-          sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
-          if grep -Eq '^(@@)?//(\.\.\.|cmd/)' "$TARGETS" ||
-            grep -Fxqf "$RUNNER_TEMP/paths" "$RUNNER_TEMP/changed" ||
-            ! git diff --quiet "$BASE_SHA" HEAD -- .github cmd BUILD.bazel MODULE.bazel \
-              .bazelrc .bazelversion go.mod go.sum; then
-            binary=true
-          fi
-          echo "binary=$binary" | tee -a "$GITHUB_OUTPUT"
+          # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the program.
+          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
+          .bazel-bin/cmd/af/af_/af pr size "$GITHUB_SHA^1" "$GITHUB_SHA"
+      - name: Check vendored Go sources and BUILD files
+        if: steps.choose.outputs.vendor == 'true'
+        run: |
+          bash third_party/vendor.sh
+          git add --force --all -- vendor
+          git diff --cached --exit-code --stat -- vendor
+      - name: Check Go BUILD files
+        if: steps.choose.outputs.gazelle == 'true'
+        run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
+      - name: Check JS BUILD files
+        if: steps.choose.outputs.gazelle_js == 'true' && hashFiles('design/BUILD.bazel') != ''
+        run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
+      - name: Test the choice of jobs
+        if: steps.choose.outputs.jobs_test == 'true'
+        run: bash .github/choose-jobs_test.sh
+      - name: Test affected target selection
+        if: steps.choose.outputs.select_test == 'true'
+        run: bash .github/actions/affected-targets/select_test.sh
+      - name: Test workload image selection and verification
+        if: steps.choose.outputs.images_test == 'true'
+        run: bash .github/release/images_test.sh
+      - name: Test workload image pruning
+        if: steps.choose.outputs.prune_test == 'true'
+        run: python3 -B .github/release/test_prune_bases.py
+      - name: Test that previews touch only the preview Workers
+        if: steps.choose.outputs.previews_test == 'true'
+        run: python3 -B .github/previews/test_previews.py
+
+  # No runner here is arm64, and Windows runs only the tests that the binary
+  # job names, so vet both from this one. Nobody waits for it on main.
+  vet:
+    name: Vet other systems
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    environment: cache
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      # Go leaves testdata out of ./..., so name the probe. It exists only for Linux.
+      - name: Vet the systems that this runner isn't
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
+          vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
+          vet windows amd64 ./...
+
+  # Pull requests and merge groups check whether their changes reach the other
+  # systems' jobs and the kernel boot.
+  choose:
+    name: Choose jobs
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    timeout-minutes: 15
+    outputs:
+      binary: ${{ steps.choose.outputs.binary }}
+      kernel: ${{ steps.choose.outputs.kernel }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      - name: Choose the jobs
+        id: choose
+        run: bash .github/choose-jobs.sh binary kernel
 
   binary:
     name: afakt (${{ matrix.os }})
-    needs: affected-targets
-    # Pushes to main always build every binary.
+    needs: choose
+    # Pushes to main always build every binary, and so does a failed choice.
     if: >-
       ${{ !cancelled() && (github.event_name == 'push' ||
-      needs.affected-targets.outputs.binary == 'true') }}
+      needs.choose.outputs.binary != 'false') }}
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     env:
       FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
@@ -243,7 +292,7 @@ jobs:
       matrix:
         os: [ubuntu-26.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # Selection can take 25 minutes. Leave five minutes for the conclusion
+    # Choosing can take 15 minutes. Leave five minutes for the conclusion
     # before the merge queue's 60-minute check timeout.
     timeout-minutes: 30
     permissions:
@@ -376,6 +425,10 @@ jobs:
   # Boots the amd64 kernel under both Linux hypervisors. It fails when /dev/kvm is missing.
   kernel-boot:
     name: Boot the kernel on both hypervisors
+    needs: choose
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'push' ||
+      needs.choose.outputs.kernel != 'false') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -409,7 +462,7 @@ jobs:
   conclusion:
     name: conclusion
     if: always()
-    needs: [affected-targets, checks, binary, kernel-boot]
+    needs: [choose, checks, files, vet, binary, kernel-boot]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -421,7 +474,9 @@ jobs:
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
-          # Pushes skip selection. Other runs may skip binary only after selection.
+          # Pushes skip the choice. Other runs skip the vet, and the jobs that
+          # a successful choice ruled out.
           skippable: >-
-            ${{ github.event_name == 'push' && 'affected-targets' ||
-            needs.affected-targets.outputs.binary == 'false' && 'binary' || '' }}
+            ${{ github.event_name == 'push' && 'choose' ||
+            format('vet {0} {1}', needs.choose.outputs.binary == 'false' && 'binary' || '',
+            needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '') }}

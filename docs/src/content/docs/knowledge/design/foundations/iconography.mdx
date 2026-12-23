@@ -1,0 +1,30 @@
+---
+type: Reference
+title: Iconography
+description: Check status and priority in grayscale.
+tags: [design-system, design-language]
+status: draft
+updated: "2026-12-23"
+---
+
+import Example from "../../../../../components/Example.astro"
+import AlarmBadgePriorities from "@afakt/ui/AlarmBadge/AlarmBadgePriorities.example.tsx"
+import source from "@afakt/ui/AlarmBadge/AlarmBadgePriorities.example.tsx?raw"
+
+Check status and priority in grayscale. Place a badge beside the item symbol so both remain legible.
+
+<Example source={source}>
+  <AlarmBadgePriorities client:visible />
+</Example>
+
+Follow the [state chip](/development/design/components/status/state-chip/). Pair each symbol with its label. Use → Routine, ! Watch, ⇄ Decision, numbered Alarm, ? Unknown and ✓ Ended. Show the cause beside the state.
+
+## Alarm badge
+
+The [alarm badge](/development/design/components/status/alarm-badge/) pairs each priority symbol with a number and word. Follow the badge rules for counts, speech, grayscale, and suppression.
+
+## Application
+
+- **Tokens** Use `color.fg.default` for causes, `color.fg.muted` for suppression and the [attention inks](/knowledge/design/foundations/color/) for active marks.
+- **Accessibility · both modes · [accessibility contract](/development/design/components/#common-contract)** Verify grayscale recognition. Keep the state in speech once.
+- Follow [Priority without color](/knowledge/design/foundations/principles/#priority-without-color). Keep the priority and any pause in announcements visible.
