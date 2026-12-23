@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package hop
+package guestconn
 
 import (
 	"crypto/ecdsa"
@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	serverName = "hop.afakt.internal"
-	mask       = "[hop token]"
+	serverName = "guestconn.afakt.internal"
+	mask       = "[guest token]"
 )
 
 // Token is the secret that a guest proves it holds. It prints as a mask, so
@@ -35,25 +35,25 @@ func (Token) LogValue() slog.Value { return slog.StringValue(mask) }
 // MarshalText returns the mask.
 func (Token) MarshalText() ([]byte, error) { return []byte(mask), nil }
 
-// Guest is the material that goes into one workload's VM.
+// Guest holds the credentials that go into one workload's VM.
 type Guest struct {
 	// Certificate is the host's certificate in DER form.
 	Certificate []byte
 	Token       Token
 }
 
-// Host is the host's end of one workload's link. It holds the private key,
+// Host is the host's end of one workload's guest connection. It holds the private key,
 // which never goes into the VM.
 type Host struct {
 	certificate tls.Certificate
 	token       *Token // A pointer, so that printing a Host shows no bytes.
 }
 
-// New makes the material for one workload.
+// New makes the credentials for one workload.
 func New() (*Host, Guest, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return nil, Guest{}, fmt.Errorf("hop key: %w", err)
+		return nil, Guest{}, fmt.Errorf("guest connection key: %w", err)
 	}
 
 	var template x509.Certificate
@@ -69,14 +69,14 @@ func New() (*Host, Guest, error) {
 
 	der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
 	if err != nil {
-		return nil, Guest{}, fmt.Errorf("hop certificate: %w", err)
+		return nil, Guest{}, fmt.Errorf("guest connection certificate: %w", err)
 	}
 
 	var token Token
 
 	_, err = rand.Read(token[:])
 	if err != nil {
-		return nil, Guest{}, fmt.Errorf("hop token: %w", err)
+		return nil, Guest{}, fmt.Errorf("guest connection token: %w", err)
 	}
 
 	var certificate tls.Certificate

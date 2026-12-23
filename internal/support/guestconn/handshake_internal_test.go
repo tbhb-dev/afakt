@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package hop
+package guestconn
 
 import (
 	"context"
@@ -70,7 +70,7 @@ func check(t *testing.T, err error) {
 	}
 }
 
-func material(t *testing.T) (*Host, Guest) {
+func credentials(t *testing.T) (*Host, Guest) {
 	t.Helper()
 
 	host, guest, err := New()
@@ -100,7 +100,7 @@ func guestConfig(guest Guest) *tls.Config {
 	config.NextProtos = []string{"h2"}
 	config.RootCAs = x509.NewCertPool()
 	config.RootCAs.AddCert(must(x509.ParseCertificate(guest.Certificate)))
-	config.ServerName = "hop.afakt.internal"
+	config.ServerName = "guestconn.afakt.internal"
 
 	return &config
 }
@@ -123,7 +123,7 @@ func rawGuest(
 
 	state := secured.ConnectionState()
 	mac := hmac.New(sha256.New, guest.Token[:])
-	_, _ = mac.Write(must(state.ExportKeyingMaterial("EXPORTER-afakt-hop-v1", nil, 32)))
+	_, _ = mac.Write(must(state.ExportKeyingMaterial("EXPORTER-afakt-guestconn-v1", nil, 32)))
 
 	proof := mac.Sum(nil)
 	if replay != nil {
@@ -155,7 +155,7 @@ func TestHostRefusesGuest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			host, guest := material(t)
+			host, guest := credentials(t)
 			client, server := pair(t)
 			done := accept(t.Context(), host, server)
 			_, err := rawGuest(t, guest, client, test.weaken, test.replay)
@@ -171,7 +171,7 @@ func TestHostRefusesGuest(t *testing.T) {
 func TestProofFromAnotherConnection(t *testing.T) {
 	t.Parallel()
 
-	host, guest := material(t)
+	host, guest := credentials(t)
 	client, server := pair(t)
 	done := accept(t.Context(), host, server)
 	proof, err := rawGuest(t, guest, client, unchanged, nil)
@@ -192,8 +192,8 @@ func TestGuestRefusesHost(t *testing.T) {
 	t.Parallel()
 
 	// A host written out by hand, with the real host's key.
-	host, guest := material(t)
-	other, _ := material(t)
+	host, guest := credentials(t)
+	other, _ := credentials(t)
 
 	impostor := func(c *tls.Config) { c.Certificates = []tls.Certificate{other.certificate} }
 
@@ -242,7 +242,7 @@ func TestStalledPeer(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		host, guest := material(t)
+		host, guest := credentials(t)
 		start := time.Now()
 		// One guest says nothing, and one finishes TLS and sends no proof.
 		silent, silentServer := net.Pipe()
@@ -277,12 +277,12 @@ func TestStalledPeer(t *testing.T) {
 func TestTokenIsMasked(t *testing.T) {
 	t.Parallel()
 
-	host, guest := material(t)
+	host, guest := credentials(t)
 	encoded := string(must(json.Marshal(guest.Token)))
 	raw := fmt.Sprintf("%d", [32]byte(guest.Token))[1:20]
 	printed := fmt.Sprintf("%v %#v %x %+v %#v %s", guest, guest, guest.Token, host, *host, encoded)
 
-	if strings.Contains(printed, raw) || !strings.Contains(encoded, "[hop token]") {
+	if strings.Contains(printed, raw) || !strings.Contains(encoded, "[guest token]") {
 		t.Errorf("token shows in %s", printed)
 	}
 }

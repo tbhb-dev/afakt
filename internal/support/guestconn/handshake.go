@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package hop
+package guestconn
 
 import (
 	"context"
@@ -21,17 +21,17 @@ const (
 	timeout  = 4 * time.Second
 	protocol = "h2"
 	// label names the proof's version, so a later one can't be confused with it.
-	label    = "EXPORTER-afakt-hop-v1"
+	label    = "EXPORTER-afakt-guestconn-v1"
 	accepted = byte(1)
 )
 
 var (
 	// ErrNegotiation reports a connection without HTTP/2 or hybrid key exchange.
-	ErrNegotiation = errors.New("hop needs ALPN h2 and X25519MLKEM768")
+	ErrNegotiation = errors.New("guest connection needs ALPN h2 and X25519MLKEM768")
 	// ErrProof reports a guest whose proof doesn't match this connection.
-	ErrProof = errors.New("wrong hop proof")
+	ErrProof = errors.New("wrong guest connection proof")
 	// ErrAnswer reports a host that didn't accept the proof.
-	ErrAnswer = errors.New("hop proof not accepted")
+	ErrAnswer = errors.New("guest connection proof not accepted")
 )
 
 // prover is one end's part of the proof.
@@ -59,7 +59,7 @@ func (g Guest) Connect(ctx context.Context, conn net.Conn) (*tls.Conn, error) {
 	if err != nil {
 		_ = conn.Close()
 
-		return nil, fmt.Errorf("hop certificate: %w", err)
+		return nil, fmt.Errorf("guest connection certificate: %w", err)
 	}
 
 	var config tls.Config
@@ -91,7 +91,7 @@ func run(ctx context.Context, secured *tls.Conn, token Token, prove prover) (*tl
 	if err != nil {
 		_ = secured.NetConn().Close()
 
-		return nil, fmt.Errorf("hop handshake: %w", err)
+		return nil, fmt.Errorf("guest connection handshake: %w", err)
 	}
 
 	return secured, nil
