@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/Microsoft/go-winio"
-	"golang.org/x/sys/windows"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -89,15 +88,12 @@ func TestAbsolute(t *testing.T) {
 	}
 }
 
-// vmAccount stands for the account of one VM. No such VM has to exist.
-const vmAccount = "S-1-5-83-1-1-2-3-4"
-
-// It needs no Hyper-V: this account may open the pipe too.
+// It needs no Hyper-V: the test serves the pipe, as Windows does for a VM.
 func TestConsole(t *testing.T) {
 	t.Parallel()
 
 	got, console := io.Pipe()
-	guest := dialConsole(t, console)
+	guest := serveConsole(t, console)
 
 	const text = "Linux version\n"
 
@@ -114,34 +110,6 @@ func TestConsole(t *testing.T) {
 	}
 }
 
-// Only this VM's account gets in beside the owner, to read and write.
-func TestConsoleAccess(t *testing.T) {
-	t.Parallel()
-
-	conn := dialConsole(t, io.Discard)
-
-	file, ok := conn.(interface{ Fd() uintptr })
-	if !ok {
-		t.Fatalf("%T has no handle", conn)
-	}
-
-	descriptor, err := windows.GetSecurityInfo(
-		windows.Handle(file.Fd()), windows.SE_KERNEL_OBJECT, windows.DACL_SECURITY_INFORMATION,
-	)
-	if err != nil || descriptor == nil {
-		t.Fatalf("read the pipe's access list: %v", err)
-
-		return // nilaway doesn't know that Fatalf stops.
-	}
-
-	access := descriptor.String()
-	// 0x12019f is what generic read and write mean for a file or a pipe.
-	if strings.Count(access, "(") != 2 ||
-		!strings.Contains(access, "(A;;0x12019f;;;"+vmAccount+")") {
-		t.Errorf("the pipe has the access list %s", access)
-	}
-}
-
 // A console that takes nothing must not stall the guest's serial port.
 func TestConsoleStalled(t *testing.T) {
 	t.Parallel()
@@ -150,7 +118,7 @@ func TestConsoleStalled(t *testing.T) {
 
 	t.Cleanup(func() { _ = unread.Close() })
 
-	guest := dialConsole(t, console)
+	guest := serveConsole(t, console)
 
 	err := guest.SetWriteDeadline(time.Now().Add(30 * time.Second))
 	if err != nil {
@@ -166,31 +134,41 @@ func TestConsoleStalled(t *testing.T) {
 	}
 }
 
-// dialConsole serves a console and connects to it as the guest does.
-func dialConsole(t *testing.T, console io.Writer) net.Conn {
+// serveConsole serves a serial port's pipe, connects the console to it, and
+// returns the guest's end.
+func serveConsole(t *testing.T, console io.Writer) net.Conn {
 	t.Helper()
-
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil || user == nil {
-		t.Fatalf("find this account: %v", err) //nolint:revive // For the panic below.
-
-		panic("unreachable") // nilaway doesn't know that Fatalf stops.
-	}
 
 	pipe := `\\.\pipe\afakt-test-` + rand.Text()
 
-	listener, err := listenConsole(pipe, user.User.Sid.String(), vmAccount, console)
+	listener, err := winio.ListenPipe(pipe, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() { _ = listener.Close() })
 
-	limit := 10 * time.Second
+	accepted := make(chan net.Conn, 1)
 
-	guest, err := winio.DialPipe(pipe, &limit)
-	if err != nil || guest == nil {
-		t.Fatalf("connect to the console: %v", err) //nolint:revive // For the panic below.
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			conn = nil
+		}
+
+		accepted <- conn
+	}()
+
+	conn, err := dialConsole(t.Context(), pipe, console)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = conn.Close() })
+
+	guest := <-accepted
+	if guest == nil {
+		t.Fatalf("the pipe took no connection") //nolint:revive // For the panic below.
 
 		panic("unreachable") // nilaway doesn't know that Fatalf stops.
 	}
