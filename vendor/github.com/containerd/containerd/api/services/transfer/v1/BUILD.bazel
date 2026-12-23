@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "transfer",
+    srcs = [
+        "doc.go",
+        "transfer.pb.go",
+        "transfer_grpc.pb.go",
+        "transfer_ttrpc.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/api/services/transfer/v1",
+    importpath = "github.com/containerd/containerd/api/services/transfer/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/grpc/codes",
+        "//vendor/google.golang.org/grpc/status",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+    ],
+)

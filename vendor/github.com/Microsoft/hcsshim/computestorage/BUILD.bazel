@@ -1,0 +1,38 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "computestorage",
+    srcs = [
+        "attach.go",
+        "destroy.go",
+        "detach.go",
+        "export.go",
+        "format.go",
+        "helpers.go",
+        "import.go",
+        "initialize.go",
+        "mount.go",
+        "setup.go",
+        "storage.go",
+        "zsyscall_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/computestorage",
+    importpath = "github.com/Microsoft/hcsshim/computestorage",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/Microsoft/hcsshim/internal/hcs/schema2",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/vhd",
+            "//vendor/github.com/Microsoft/hcsshim/internal/interop",
+            "//vendor/github.com/Microsoft/hcsshim/internal/memory",
+            "//vendor/github.com/Microsoft/hcsshim/internal/oc",
+            "//vendor/github.com/Microsoft/hcsshim/internal/security",
+            "//vendor/github.com/Microsoft/hcsshim/osversion",
+            "//vendor/github.com/pkg/errors",
+            "//vendor/go.opencensus.io/trace",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

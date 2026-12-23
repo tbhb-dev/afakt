@@ -130,18 +130,9 @@ func fetchFailed(t *testing.T, reference string, err error) {
 		t.Fatal(err)
 	}
 
-	repository, _, _ := strings.Cut(reference, "@")
-	platform := ""
-
-	// base-alpine is pinned by its amd64 manifest, and latest names the index.
-	if strings.HasSuffix(repository, "/afakt-base-alpine") {
-		platform = "--platform linux/amd64 "
-	}
-
 	t.Fatalf("the registry no longer has the pinned image %s: %v\n"+
-		"Run `oras resolve %s%s:latest` and put the digest that it prints in "+
-		"internal/adapter/outbound/cloudhypervisor/boottest/images.txt.",
-		reference, err, platform, repository)
+		"Pin another one in internal/adapter/outbound/cloudhypervisor/boottest/images.txt, "+
+		"which says which guests this test can boot.", reference, err)
 }
 
 func sparse(t *testing.T, path string, size int64) {

@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proxy",
+    srcs = ["remote_events.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/events/proxy",
+    importpath = "github.com/containerd/containerd/v2/core/events/proxy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/events/v1:events",
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/github.com/containerd/containerd/v2/core/events",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/google.golang.org/grpc",
+    ],
+)

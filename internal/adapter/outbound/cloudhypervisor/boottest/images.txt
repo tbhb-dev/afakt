@@ -5,9 +5,8 @@
 # archive, then the amd64 manifest of base-alpine. Pruning keeps these
 # versions. A change to the guest's side of the protocol needs a newer pair.
 #
-# To update a pin, run the command for its image, and replace the digest below
-# with the one that it prints:
-#   oras resolve ghcr.io/tbhb-dev/afakt-vm-base-amd64:latest
-#   oras resolve --platform linux/amd64 ghcr.io/tbhb-dev/afakt-base-alpine:latest
-ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:1cf7d24eb0c545cc04238190463c9c640c1a0e93b909e73111eb73e74d8490a7
+# The pinned guest pulls its image through the test. A guest built from
+# a842f992 or later takes it as a disk instead, so pinning one needs the test
+# to attach that disk first.
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:a95fa47675ddd0820778532f21bb7b51205306069fd081ae5184aa490cbce932
 ghcr.io/tbhb-dev/afakt-base-alpine@sha256:902900f1c47a85df625439a6929ec9fd1902335dd0ddd7fe05cad7d946f3fb7d

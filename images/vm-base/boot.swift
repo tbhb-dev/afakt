@@ -9,7 +9,7 @@ func file(_ name: String) -> URL {
 }
 
 func disk(_ name: String, _ id: String) throws -> VZVirtioBlockDeviceConfiguration {
-    let attachment = try VZDiskImageStorageDeviceAttachment(url: file(name), readOnly: id == "base")
+    let attachment = try VZDiskImageStorageDeviceAttachment(url: file(name), readOnly: id == "base" || id == "image")
     let device = VZVirtioBlockDeviceConfiguration(attachment: attachment)
     device.blockDeviceIdentifier = "afakt-" + id
     return device
@@ -61,7 +61,7 @@ console.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil,
 config.serialPorts = [console]
 config.socketDevices = [VZVirtioSocketDeviceConfiguration()]
 config.entropyDevices = [VZVirtioEntropyDeviceConfiguration()]
-config.storageDevices = try [disk("workspace.ext4", "work"), disk("base", "base"), disk("scratch", "scratch")]
+config.storageDevices = try [disk("workspace.ext4", "work"), disk("base", "base"), disk("scratch", "scratch"), disk("image", "image")]
 try config.validate()
 let vm = VZVirtualMachine(configuration: config)
 let listener = VZVirtioSocketListener()
