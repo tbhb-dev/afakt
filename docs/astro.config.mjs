@@ -115,10 +115,6 @@ export default {
             label: "Design",
             collapsed: true,
             items: [
-              { label: "Overview", slug: "development/design" },
-              { label: "Design language", collapsed: true, items: [{ autogenerate: { directory: "development/design/design-language" } }] },
-              { label: "Content engineering", collapsed: true, items: [{ autogenerate: { directory: "development/design/content-engineering", collapsed: true } }] },
-              { label: "Data visualization", collapsed: true, items: [{ autogenerate: { directory: "development/design/data-visualization", collapsed: true } }] },
               { label: "Patterns", collapsed: true, items: [{ autogenerate: { directory: "development/design/patterns" } }] },
               { label: "Components", collapsed: true, items: [{ slug: components }, ...componentGroups] },
             ],
@@ -136,12 +132,26 @@ export default {
               {
                 label: "Architecture",
                 collapsed: true,
-                items: [{ label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") }],
+                items: [
+                  { label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") },
+                  { label: "Secrets", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/architecture/secrets", collapsed: true } }] },
+                ],
               },
               { label: "Faults", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/faults" } }] },
               { label: "Security", collapsed: true, items: securityItems },
             ],
           },
+          {
+            label: "Design",
+            collapsed: true,
+            items: [
+              { label: "Overview", slug: "knowledge/design" },
+              { label: "Foundations", collapsed: true, items: [{ autogenerate: { directory: "knowledge/design/foundations" } }] },
+              { label: "Content", collapsed: true, items: [{ autogenerate: { directory: "knowledge/design/content", collapsed: true } }] },
+              { label: "Data visualization", collapsed: true, items: [{ autogenerate: { directory: "knowledge/design/data/visualization", collapsed: true } }] },
+            ],
+          },
+          { label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "knowledge/policies", collapsed: true } }] },
           {
             label: "Processes",
             collapsed: true,
@@ -162,7 +172,6 @@ export default {
         collapsed: true,
         items: [
           { label: "Commands", collapsed: true, items: [{ autogenerate: { directory: "reference/commands/afakt" } }] },
-          { label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "reference/policies", collapsed: true } }] },
         ],
       },
     ],
