@@ -98,21 +98,25 @@ go_test(
         "//internal/guest/rpc",
     ] + select({
         "@rules_go//go/platform:android": [
+            "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/vmimage/vmimagetest",
         ],
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/control",
+            "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/control",
+            "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/adapter/outbound/imagecache",
             "//internal/adapter/outbound/vmimage/vmimagetest",
         ],
         "//conditions:default": [],
