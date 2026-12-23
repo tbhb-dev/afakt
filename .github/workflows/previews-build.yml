@@ -5,11 +5,9 @@
 # Builds the static sites a branch changes against main and uploads each one as
 # an artifact. This job runs pull request code, so it gets no Cloudflare secret:
 # previews-deploy.yml deploys the artifacts from main (tbhb-dev/afakt#305).
-# It runs on push because GitHub starts no pull_request run while a pull request
-# conflicts with main (tbhb-dev/afakt#697). It runs on pull_request too, for a
-# branch that opens after its push, or that lacks the push trigger: GitHub takes
-# a push's workflow from the branch, and a pull request's from its merge with
-# main. Fork pull requests get no preview.
+# A pull request event builds its branch. GitHub starts no such run while the
+# pull request conflicts with main, so a push builds a branch that conflicts, and
+# no other (tbhb-dev/afakt#697). Fork pull requests get no preview.
 name: Previews build
 
 on:
@@ -23,10 +21,9 @@ on:
 permissions:
   contents: read
 
-# A new push cancels the older build, so an older head can't deploy last. The
-# two events of one push share the group too, so one build is left.
+# A new push cancels the older build, so an older head can't deploy last.
 concurrency:
-  group: previews-build-${{ github.head_ref || github.ref_name }}
+  group: previews-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -59,8 +56,14 @@ jobs:
       - name: Decide whether the change reaches ${{ matrix.site }}
         id: affected
         env:
+          EVENT: ${{ github.event_name }}
           TARGET: ${{ matrix.target }}
         run: |
+          if [[ $EVENT == push ]] && git merge-tree --write-tree origin/main HEAD >/dev/null; then
+            echo "::notice::no conflict with main; the pull request's own run builds the preview"
+            echo "affected=false" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Compare with where the branch left main, so main's own changes don't
           # count. This needs no trial merge, so a conflict doesn't matter.
           BASE_SHA=$(git merge-base origin/main HEAD)

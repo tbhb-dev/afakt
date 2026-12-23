@@ -82,7 +82,7 @@ def test_build_runs_at_once_without_secrets() -> None:
         assert not re.search(r"^  pull_request_target:", workflow(name), re.MULTILINE)
 
 
-def affected(main_file: str, branch_file: str) -> str:
+def affected(main_file: str, branch_file: str, event: str = "pull_request") -> str:
     """Run the affected step for a branch after main has moved on."""
     with tempfile.TemporaryDirectory() as tmp:
         repo, temp = pathlib.Path(tmp, "repo"), pathlib.Path(tmp, "temp")
@@ -101,6 +101,7 @@ def affected(main_file: str, branch_file: str) -> str:
             "PATH": f"{temp}:{os.environ['PATH']}",
             "RUNNER_TEMP": str(temp),
             "GITHUB_OUTPUT": str(temp / "output"),
+            "EVENT": event,
             "TARGET": "//docs:dist",
         }
 
@@ -128,8 +129,13 @@ def affected(main_file: str, branch_file: str) -> str:
         return (temp / "output").read_text().strip()
 
 
-def test_a_conflict_with_main_still_builds() -> None:
-    assert affected("docs/page.md", "docs/page.md") == "affected=true"
+def test_a_push_builds_only_a_branch_that_conflicts_with_main() -> None:
+    assert affected("docs/page.md", "docs/page.md", "push") == "affected=true"
+    assert affected("other", "docs/page.md", "push") == "affected=false"
+
+
+def test_a_pull_request_builds_the_sites_it_changes() -> None:
+    assert affected("other", "docs/page.md") == "affected=true"
     assert affected("docs/page.md", "other") == "affected=false"
     assert affected("pnpm-lock.yaml", "other") == "affected=false"
 
