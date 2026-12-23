@@ -23,10 +23,15 @@ function trail(entries, found) {
 }
 
 // A page that isn't in the sidebar goes below the page above it, such as a record below its list.
+// Its link becomes the current one, so that the sidebar stays open there.
 function below(entries, path) {
   const up = path.replace(/[^/]+\/?$/, "")
   if (up === "/") return
-  const crumbs = trail(entries, item => item.href === up)
+  const crumbs = trail(entries, item => {
+    if (item.href !== up) return false
+    item.isCurrent = true
+    return true
+  })
   return crumbs && [...crumbs, { label: path.slice(up.length).replace(/\/$/, ""), href: path }]
 }
 
