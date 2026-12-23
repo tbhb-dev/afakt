@@ -13,6 +13,8 @@ go_library(
         "eventbus.go",
         "modelprovider.go",
         "outbox.go",
+        "secretaudit.go",
+        "secretauditreader.go",
         "secrets.go",
         "secretstore.go",
         "vmdriver.go",
