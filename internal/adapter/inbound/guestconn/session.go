@@ -4,6 +4,7 @@
 package guestconn
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"log/slog"
@@ -39,7 +40,13 @@ type session struct {
 	close  sync.Once
 
 	greeted atomic.Bool // a hello arrived
-	settle  func()      // frees the slot of an unready connection
+	adopted atomic.Bool // and was accepted
+	why     atomic.Pointer[error]
+
+	// Each stream holds this to read while it's served. It's locked for good
+	// once the connection has ended.
+	streams sync.RWMutex
+	settle  func() // frees the slot of an unready connection
 }
 
 // serve authenticates one connection and serves it until it closes.
@@ -47,6 +54,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	secured, err := s.host.Accept(ctx, conn)
 	if err != nil {
 		<-s.unready
+		s.config.Ended(err)
 
 		return
 	}
@@ -54,7 +62,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	current := &session{ //nolint:exhaustruct_v5 // the rest starts at zero
 		Guard: NewGuard(secured), server: s, raw: secured.NetConn(), closed: make(chan struct{}),
 	}
-	deadline := time.AfterFunc(helloTimeout, current.end)
+	deadline := time.AfterFunc(helloTimeout, func() { current.end(ErrNoHello) })
 	current.settle = sync.OnceFunc(func() {
 		deadline.Stop()
 		<-s.unready
@@ -62,7 +70,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 
 	defer current.settle()
 
-	stop := context.AfterFunc(ctx, current.end)
+	stop := context.AfterFunc(ctx, func() { current.end(ErrStopped) })
 	defer stop()
 
 	// Guard isn't a TLS connection to net/http, so this is HTTP/2 as it is
@@ -90,6 +98,9 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	}
 	// Serve ends once the connection is closed.
 	_ = server.Serve(&single{session: current}) //nolint:exhaustruct_v5 // not yet accepted
+
+	current.streams.Lock() // waits for the streams
+	s.config.Ended(current.reason())
 }
 
 // Close closes the connection under TLS, so that it never waits for the guest.
@@ -99,17 +110,39 @@ func (s *session) Close() error {
 	return s.raw.Close() //nolint:wrapcheck // a Conn passes its errors through unchanged
 }
 
-// ServeHTTP serves one stream. Every stream but hello ends the session.
+// ServeHTTP serves one stream: hello, and after it a CONNECT. Any other one
+// ends the session.
 func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	if request.Method != http.MethodPost || request.URL.Path != "/v1/hello" {
-		s.end()
+	if !s.streams.TryRLock() {
 		panic(http.ErrAbortHandler)
 	}
 
-	s.hello(writer, request)
+	defer s.streams.RUnlock()
+
+	switch {
+	case request.Method == http.MethodConnect && s.adopted.Load():
+		s.connect(writer, request)
+	case request.Method == http.MethodPost && request.URL.Path == "/v1/hello":
+		s.hello(writer, request)
+	default:
+		s.end(ErrStream)
+		panic(http.ErrAbortHandler)
+	}
 }
 
-func (s *session) end() { _ = s.Close() }
+// end closes the connection. The first reason stays.
+func (s *session) end(why error) {
+	s.why.CompareAndSwap(nil, &why)
+	_ = s.Close()
+}
+
+// reason is why the connection closed. A limit comes first, then what the host
+// ended it for.
+func (s *session) reason() error {
+	s.end(ErrLost) // unless there's a reason already
+
+	return cmp.Or(s.Err(), *s.why.Load()) //nolint:wrapcheck // the reason as it is
+}
 
 // hello accepts the first hello of a connection. After a bad one, the
 // connection runs into its deadline.
@@ -137,10 +170,11 @@ func (s *session) hello(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	if !s.server.adopt(s, params.SessionSeq) {
-		s.end()
+		s.end(ErrSuperseded)
 		panic(http.ErrAbortHandler)
 	}
 
+	s.adopted.Store(true)
 	s.settle()
 
 	writer.Header().Set("Content-Type", "application/json")
