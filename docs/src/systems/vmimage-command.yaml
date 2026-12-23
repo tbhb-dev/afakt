@@ -1,0 +1,9 @@
+---
+type: System
+title: vmimage command
+description: Lists, removes and cleans up the VM images on the computer.
+x-afakt-id: 01mafy08pnevpvzj6kayaacat0
+x-afakt-system-status: draft
+x-afakt-relations:
+  part-of:
+    - command-line-tool.yaml

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mlsbset",
+    srcs = [
+        "mlsbset.go",
+        "power.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/math/mlsbset",
+    importpath = "github.com/cloudflare/circl/math/mlsbset",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/cloudflare/circl/internal/conv"],
+)

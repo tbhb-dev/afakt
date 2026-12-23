@@ -31,7 +31,7 @@ The workload's folder, and the supervisor's memory.
 
 ## When it's destroyed
 
-With the workload.
+With the workload. After a crash, the copy in the folder stays until the user runs `delete`.
 
 ## Controls
 
