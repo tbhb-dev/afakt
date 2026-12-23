@@ -85,11 +85,7 @@ func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.Ser
 // and runs Recover before the server serves requests. Store failures are warned
 // and do not stop the server; a lost lock or broken audit log is fatal.
 func startSecrets(
-	ctx context.Context,
-	log *slog.Logger,
-	sql postgres.Store,
-	lock port.ServerLock,
-	values port.SecretValueStore,
+	ctx context.Context, log *slog.Logger, sql postgres.Store, lock port.ServerLock, values port.SecretValueStore,
 ) error {
 	service := secrets.New(sql, values, sql, lock, log, defaultDeployment)
 
