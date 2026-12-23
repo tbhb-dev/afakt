@@ -37,7 +37,7 @@ A failed attempt leaves a gap in the numbers, so two attempts never write the sa
 
 - **A refresh takes the lock first,** because the vendor's tool spends the current refresh token.
 - **A rotation by a person calls the provider first,** and takes the lock when it has a checked value. A sign-in can take 15 minutes, and refreshes go on in the meantime.
-- **A `create` writes a lock with the new ID and the name first,** and the record last.
+- **A `create` takes no lock.** It writes the [`created` audit entry](access.md#audit-entries) with the new ID first, then the item, and the record last.
 
 **The gateway closes a connection that outlasts its version (proposed).** In a test, Codex ran a whole turn over one WebSocket, and finished it with the old key. After a rotation by a person, or at the end of a grant, the gateway lets the answer under way finish. Then it closes the connection, and Codex connects again.
 
@@ -69,16 +69,20 @@ A 401 from the vendor doesn't prove that the secret is bad. A workload writes th
 
 A **lock** is a row in the database (proposed). It has the reserved version. While a refresh runs, other callers wait for its result, and so do `afakt secret rotate` and `delete`, for 2 minutes at most.
 
-**The lock has no end time, because the first version runs one server.** A second server on the same database refuses to start (proposed):
+**The lock has no end time, because the first version runs one server.** A server has to hold its database's lock before it cleans up after a crash or hands out a value, and a second one fails with `server-already-running`:
 
-- **SQLite:** the server holds a lock on a file beside the database until it ends. After a crash, the system releases it.
-- **PostgreSQL:** the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own. When that connection breaks, it stops writing versions until it has the lock again.
+- **SQLite:** the server holds the system's lock on a file beside the database, named after it with `.lock` added. When the process ends, however it ends, the system releases it.
+- **PostgreSQL:** the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own, without a pooler. It refuses a pooler, which it knows by the process ID that the connection reports. It asks PostgreSQL to notice within about a minute that a holder's machine or network is gone.
+
+**A PostgreSQL server that loses the connection loses the lock for good.** Before it hands out a value or writes a record, the server asks the lock's session to answer. Without an answer it does neither, until it starts again.
 
 An open transaction as the lock lost, because a long one blocks the database's cleanup.
 
 ## After a crash
 
-At its start, the server looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. A lock without a record comes from a `create`: the server deletes the item with that ID, and the name is free again. For a refresh or a rotation, it looks for the new value in this order:
+At its start, the server looks at each item in the store that has no record. A `created` audit entry with the item's ID means an interrupted `create`, so the server deletes the item. An item without that entry stays, because an older backup of the database can lack its record.
+
+The server also looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. For a refresh or a rotation, it looks for the new value in this order:
 
 1. **An item with the reserved version in the store.** The server changes the record to that version.
 2. **The folder of the interrupted refresh.** The server calls [`Refresh`](providers.md#the-interface) with it once more, and gets the newer sign-in from there.
