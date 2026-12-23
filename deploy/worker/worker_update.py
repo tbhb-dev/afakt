@@ -30,7 +30,7 @@ PACKAGE = "ghcr.io/tbhb-dev/afakt"
 IDENTITY = (
     "https://github.com/tbhb-dev/afakt/.github/workflows/release.yml@refs/heads/main"
 )
-# A stopping worker gives its jobs 70 seconds, and the service manager 90.
+# A stopping worker gives its jobs 55 seconds, and a service manager up to 90.
 STOP_WAIT = 120
 LOG = logging.getLogger(__name__)
 

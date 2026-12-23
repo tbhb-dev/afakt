@@ -45,7 +45,7 @@ The worker writes its log to standard error, one JSON object per line.
 
 ## Stopping
 
-On an interrupt or a termination signal, the worker takes no new tasks and gives the running ones up to 60 seconds to finish. It then cancels the rest, which fails them so that Temporal retries them, on this worker or another, as their retry policy says. It exits after the last task has ended. A task that's still running 10 seconds after its cancellation ends with the process, and Temporal retries it only after the task's timeout. A second signal ends the worker at once.
+On an interrupt or a termination signal, the worker takes no new tasks and gives the running ones up to 45 seconds to finish. It then cancels the rest, which fails them so that Temporal retries them, on this worker or another, as their retry policy says. It exits after the last task has ended. A task that's still running 10 seconds after its cancellation ends with the process, and Temporal retries it only after the task's timeout. A second signal ends the worker at once.
 
 On Windows, the signal is Ctrl+C or Ctrl+Break, which is also what the Windows service sends.
 

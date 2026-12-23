@@ -143,11 +143,11 @@ def test_mac_restart_keeps_the_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_service_managers_outwait_the_worker() -> None:
-    # The worker gives jobs 60 seconds and 10 more to end once canceled.
+    # The worker gives jobs 45 seconds and 10 more to end once canceled.
     for name, before in (
         ("afakt-worker.service", r"TimeoutStopSec="),
         ("dev.afakt.worker.plist", r"ExitTimeOut</key>\s*<integer>"),
         ("install-worker.ps1", r"<stoptimeout>"),
     ):
         text = (Path(__file__).resolve().parent / name).read_text()
-        assert [int(n) > 70 for n in re.findall(before + r"(\d+)", text)] == [True]
+        assert [int(n) > 55 for n in re.findall(before + r"(\d+)", text)] == [True]

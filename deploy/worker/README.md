@@ -38,7 +38,7 @@ Keep credentials out of URLs and arguments. Use `AFAKT_POSTGRES_PASSWORD_FILE` a
 
 ## Stopping
 
-On a stop, the worker takes no new jobs and gives the running ones up to 60 seconds. It cancels the rest so that Temporal retries them, and exits. A job that ignores the cancellation ends with the process 10 seconds later. A second signal ends the worker at once. The service managers wait 90 seconds before they end the process themselves. Stopping the worker doesn't wait for a running VM.
+On a stop, the worker takes no new jobs and gives the running ones up to 45 seconds. It cancels the rest so that Temporal retries them, and exits. A job that ignores the cancellation ends with the process 10 seconds later. A second signal ends the worker at once. systemd and the Windows service wait 90 seconds before they end the process themselves, and launchd 60, the most that it allows. Stopping the worker doesn't wait for a running VM.
 
 Hosts installed before this change need the new service definition. The automatic updater replaces the binary and leaves the service definition and the updater scripts alone, so repeat the install steps below:
 

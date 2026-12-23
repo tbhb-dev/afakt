@@ -30,12 +30,12 @@ const (
 	databaseWait = time.Minute
 	// A stop gives the jobs jobLimit to finish, then jobUnwind to end once
 	// canceled. The service managers in deploy/worker wait longer than both.
-	jobLimit  = time.Minute
+	jobLimit  = 45 * time.Second
 	jobUnwind = 10 * time.Second
 )
 
 // Run starts the worker with its resolved configuration. When ctx ends, the
-// worker takes no new jobs, gives the running ones a minute, cancels the rest so
+// worker takes no new jobs, gives the running ones 45 seconds, cancels the rest so
 // that Temporal retries them, and returns once none are left.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	return run(ctx, log, cfg, jobs{

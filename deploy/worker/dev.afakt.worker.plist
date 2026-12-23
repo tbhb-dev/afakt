@@ -10,9 +10,9 @@
     <true/>
     <key>KeepAlive</key>
     <true/>
-    <!-- Longer than the worker gives its jobs. -->
+    <!-- launchd allows no more than 60. -->
     <key>ExitTimeOut</key>
-    <integer>90</integer>
+    <integer>60</integer>
     <key>ProgramArguments</key>
     <array>
         <string>/bin/sh</string>
