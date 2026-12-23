@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/shutdown.json",
+  "title": "shutdown, a request from the host",
+  "$defs": {
+    "ShutdownParams": {
+      "description": "Ends the containers, saves the disks and powers the guest off.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "_meta": {"$ref": "conventions.json#/$defs/Meta"},
+        "grace_ms": {
+          "description": "The time between TERM and KILL. 0 or absent means none.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        }
+      }
+    },
+    "ShutdownResult": {
+      "description": "Sent after the save and before the power goes off. A failed save is an error.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["saved"],
+      "properties": {
+        "saved": {
+          "description": "The disks that are saved, and that nothing can write to anymore.",
+          "type": "array",
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/SavedDisk"}
+        }
+      }
+    },
+    "SavedDisk": {
+      "description": "The role of a disk.",
+      "type": "string",
+      "enum": ["workspace", "home", "scratch"]
+    }
+  }
+}

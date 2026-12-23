@@ -42,7 +42,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "image",
-        choices=("base-alpine", "base-ubuntu", "vm-base-arm64", "vm-base-amd64"),
+        choices=(
+            "base-alpine",
+            "base-ubuntu",
+            "vm-base-arm64",
+            "vm-base-amd64",
+            "workload-alpine",
+        ),
     )
     image = parser.parse_args().image
     path = f"/orgs/tbhb-dev/packages/container/afakt-{image}/versions"

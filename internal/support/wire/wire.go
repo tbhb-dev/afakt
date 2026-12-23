@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -134,12 +135,16 @@ func scan(data []byte, options ...jsontext.Options) error {
 	return nil
 }
 
-// refuse drops the chain of err, so that no caller can print its full text.
+// refuse drops the chain of err, so that no caller can print its full text. It
+// quotes the text, so that nothing from the sender can break a log line. It
+// cuts before it quotes, so that no escape is cut in half.
 func refuse(kind, err error) error {
-	detail := err.Error()
-	if len(detail) > maxDetail {
-		detail = strings.ToValidUTF8(detail[:maxDetail], "")
+	text := err.Error()
+	text = text[:min(len(text), maxDetail)]
+
+	for len(strconv.QuoteToGraphic(text)) > maxDetail {
+		text = text[:len(text)-1]
 	}
 
-	return fmt.Errorf("%w: %s", kind, detail)
+	return fmt.Errorf("%w: %s", kind, strconv.QuoteToGraphic(strings.ToValidUTF8(text, "")))
 }

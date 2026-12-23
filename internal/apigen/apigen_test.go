@@ -150,6 +150,27 @@ func TestDocuments(t *testing.T) {
 	}
 }
 
+// TestEnumNames reads what the generator wrote for two enums that share a value and one that shares none. The type's
+// name is in front of each constant, also of the last, so a new enum with its value renames nothing.
+func TestEnumNames(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile("enum_names.gen")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source := strings.Join(strings.Fields(string(data)), " ")
+
+	for _, want := range []string{
+		`AlphaShared Alpha = "shared"`, `BetaShared Beta = "shared"`, `GammaAlone Gamma = "alone"`,
+	} {
+		if !strings.Contains(source, want) {
+			t.Errorf("want %s in %s", want, data)
+		}
+	}
+}
+
 // decode reads JSON and keeps each number as written.
 func decode(t *testing.T, data []byte) any {
 	t.Helper()

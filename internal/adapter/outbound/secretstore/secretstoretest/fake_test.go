@@ -14,12 +14,14 @@ func TestFake(t *testing.T) {
 	t.Parallel()
 
 	for _, maxBytes := range []int{0, 2560} {
-		secretstoretest.Run(t, func(*testing.T) secretstoretest.Fixture {
-			fake := secretstoretest.NewFake(maxBytes)
+		// One store for all cases shows that each one deletes its items.
+		fake := secretstoretest.NewFake(maxBytes)
 
+		secretstoretest.Run(t, func(*testing.T) secretstoretest.Fixture {
 			return secretstoretest.Fixture{
-				Store: fake,
-				Lock:  func(*testing.T) { fake.Fail(port.ErrSecretStoreLocked) },
+				Store:  fake,
+				Lock:   func(*testing.T) { fake.Fail(port.ErrSecretStoreLocked) },
+				Unlock: func(*testing.T) { fake.Fail(nil) },
 			}
 		})
 	}

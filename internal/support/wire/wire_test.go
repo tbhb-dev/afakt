@@ -5,8 +5,10 @@ package wire_test
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
@@ -100,6 +102,42 @@ func TestErrorTextStaysShort(t *testing.T) {
 		_, err := wire.Decode[guestv1.HelloParams]([]byte(message))
 		if err == nil || len(err.Error()) > 300 {
 			t.Errorf("Decode = %v", err)
+		}
+	}
+}
+
+type textError string
+
+func (text textError) Error() string { return string(text) }
+
+// A cut text is still one whole quoted string, with no escape cut in half.
+func TestLongErrorTextUnquotes(t *testing.T) {
+	t.Parallel()
+
+	for padding := range 6 { // Each puts the cut at another place in an escape.
+		err := wire.Invalid(textError(strings.Repeat("x", padding) + strings.Repeat("\u202e", 100)))
+		_, quoted, _ := strings.Cut(err.Error(), ": ")
+
+		_, unquoted := strconv.Unquote(quoted)
+		if unquoted != nil || len(quoted) > 256 {
+			t.Errorf("error = %s", err)
+		}
+	}
+}
+
+// The text of an error can quote the sender, who mustn't break a log line.
+func TestErrorTextIsEscaped(t *testing.T) {
+	t.Parallel()
+
+	// The decoder's own error quotes the unknown member's name.
+	_, decoded := wire.Decode[guestv1.HelloParams](
+		[]byte(`{"a\nlevel=ERROR\r\u001b[2J\u2028\u202e":1}`),
+	)
+
+	for _, err := range []error{decoded, wire.Invalid(textError("a\nlevel=ERROR\r\x1b[2J\u2028\u202e\xff"))} {
+		if !errors.Is(err, wire.ErrInvalid) || !utf8.ValidString(err.Error()) ||
+			strings.ContainsFunc(err.Error(), func(r rune) bool { return !strconv.IsGraphic(r) }) {
+			t.Errorf("error = %+q", err)
 		}
 	}
 }
