@@ -180,19 +180,11 @@ func TestWriteRefusesWhatIsTooLarge(t *testing.T) {
 	}
 }
 
-type zeros struct{}
-
-func (zeros) Read(p []byte) (int, error) {
-	clear(p)
-
-	return len(p), nil
-}
-
 func TestWriteStopsAnEndlessLayer(t *testing.T) {
 	t.Parallel()
 
 	// Two empty blocks end an archive, and the zeros go on.
-	open := func() (io.ReadCloser, error) { return io.NopCloser(zeros{}), nil }
+	open := func() (io.ReadCloser, error) { return os.Open("/dev/zero") }
 
 	out, err := os.CreateTemp(t.TempDir(), "")
 	if err == nil {

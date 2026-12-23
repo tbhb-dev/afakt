@@ -53,8 +53,9 @@ type tree struct {
 // File contents wait in an unnamed file in tempDir.
 func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 	// A fixed build time, because the clock would change the bytes.
-	writer := erofs.Create(out, erofs.WithTempDir(tempDir), erofs.WithBuildTime(0, 0))
-	image := &tree{writer, 0, 0, 0}
+	var image tree
+
+	image.w = erofs.Create(out, erofs.WithTempDir(tempDir), erofs.WithBuildTime(0, 0))
 	left := int64(maxBytes)
 
 	for number, layer := range layers {
@@ -82,45 +83,44 @@ func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 }
 
 // read passes each entry of a layer to apply, and returns the layer's size, which limit bounds.
-func read(
-	layer Layer, limit int64, apply func(*tar.Header, io.Reader) error,
-) (size int64, err error) {
+func read(layer Layer, limit int64, apply func(*tar.Header, io.Reader) error) (int64, error) {
 	content, err := layer()
 	if err != nil {
 		return 0, fmt.Errorf("open: %w", err)
 	}
 
 	bounded := &io.LimitedReader{R: content, N: limit + 1}
+	err = walk(tar.NewReader(bounded), apply)
 
-	defer func() {
-		// Close judges the whole layer, and tar stops before its end.
-		_, drainErr := io.Copy(io.Discard, bounded)
-		if bounded.N == 0 {
-			drainErr = fmt.Errorf("%w: the layers unpack to more than %d bytes",
-				errRefused, int64(maxBytes))
-		}
+	// Close judges the whole layer, and tar stops before its end.
+	_, drainErr := io.Copy(io.Discard, bounded)
+	if bounded.N == 0 {
+		drainErr = fmt.Errorf("%w: the layers unpack to more than %d bytes",
+			errRefused, int64(maxBytes))
+	}
 
-		size, err = limit+1-bounded.N, errors.Join(err, drainErr, content.Close())
-	}()
+	return limit + 1 - bounded.N, errors.Join(err, drainErr, content.Close())
+}
 
-	for entries := tar.NewReader(bounded); ; {
+func walk(entries *tar.Reader, apply func(*tar.Header, io.Reader) error) error {
+	for {
 		header, err := entries.Next()
 		if errors.Is(err, io.EOF) {
-			return 0, nil
+			return nil
 		}
 
 		if err != nil {
-			return 0, fmt.Errorf("read entry: %w", err)
+			return fmt.Errorf("read entry: %w", err)
 		}
 
 		// Before the entry is read or skipped.
 		if header.Size > maxBytes {
-			return 0, fmt.Errorf("%w: a file is larger than %d bytes", errRefused, int64(maxBytes))
+			return fmt.Errorf("%w: a file is larger than %d bytes", errRefused, int64(maxBytes))
 		}
 
 		err = apply(header, entries)
 		if err != nil {
-			return 0, fmt.Errorf("entry %.200q: %w", header.Name, err)
+			return fmt.Errorf("entry %.200q: %w", header.Name, err)
 		}
 	}
 }
