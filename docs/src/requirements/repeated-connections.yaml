@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zxemetfq7a2epyh1ct
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a program in a workload connects to the supervisor again and again
+  system: supervisor
+  shall: keep the workload reachable
+x-afakt-reason: Otherwise any program inside could lock the person out of their own workload.
+x-afakt-relations:
+  derived-from:
+    - "../needs/unattended-without-risk.yaml"
+    - "../needs/stop-anything.yaml"
+x-afakt-verification:
+  still-answers:
+    method: test
+    level: whole
+    shows: While a program connects without a pause, `exec` still works, and the supervisor hasn't restarted.

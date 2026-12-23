@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3ztfygvjd0p0x8c65b8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: supervisor
+  shall: give each workload a virtual machine and writable disks that no other workload uses
+x-afakt-reason: One hostile workload then can't read or change the work in another.
+x-afakt-relations:
+  derived-from:
+    - "../content/docs/knowledge/engineering/security/guarantees/no-changes-to-other-workloads.md"
+    - "../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  two-workloads:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: Two workloads have different virtual machines and different writable disks.

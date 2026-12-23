@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z6f4s8z619yg9q57fa
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "`run` ends before the command and nobody asked to detach"
+  system: supervisor
+  shall: stop the command
+x-afakt-reason: "`run` is one job that belongs to the person who started it. Without them, it would use the computer for nobody."
+x-afakt-relations:
+  derived-from:
+    - "../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  closed-terminal:
+    method: test
+    level: whole
+    shows: After the terminal closes, the command doesn't run any more.

@@ -1,0 +1,39 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafx7s8mfy0v6w1vsyamydz9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: supervisor
+  shall: hold a workload to the processors, memory and disk space that the person or the defaults gave
+x-afakt-reason: A runaway program can then slow down its own workload, and not everything else on the computer.
+x-afakt-relations:
+  derived-from:
+    - "../needs/desktop-and-commodity-compute.yaml"
+    - "../content/docs/knowledge/engineering/security/threats/mac-exhaustion.md"
+x-afakt-verification:
+  processors:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: A program that keeps every processor busy uses no more than the workload has.
+  memory:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: A program that asks for more memory than the workload has fails inside the workload.
+  disk:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: A program that writes without end gets an error at the size of the disk.

@@ -1,0 +1,38 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3ztffn9t10x6n0vtpng
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: supervisor
+  shall: read a workload's data only in a process without access to the person's files, keys, and network
+x-afakt-reason: The program that reads a hostile workload's data is the likeliest way out.
+x-afakt-relations:
+  derived-from:
+    - "../content/docs/knowledge/engineering/security/threats/host-process-takeover.md"
+x-afakt-verification:
+  file:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: A hostile stand-in for the process can't open a file of the person.
+  key:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: It can't read a key.
+  network:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: It can't open a connection.

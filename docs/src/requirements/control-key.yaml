@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zwekmr65eg4b49060a
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a program sends a control request to a workload without the workload's key
+  system: supervisor
+  shall: refuse the request
+x-afakt-reason: Control means running commands in the workload and stopping it, and another account on the computer must not have that.
+x-afakt-relations:
+  derived-from:
+    - "../content/docs/knowledge/engineering/security/threats/control-from-another-account.md"
+x-afakt-verification:
+  no-key:
+    method: test
+    level: whole
+    shows: A request without a key is refused, and the workload runs on.
+  wrong-key:
+    method: test
+    level: part
+    shows: A request with a wrong key is refused.

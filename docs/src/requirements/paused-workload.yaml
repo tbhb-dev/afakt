@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3znfy9ag01v0zdrq1j7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload stops answering for 30 seconds or less
+  system: supervisor
+  shall: keep the workload running
+x-afakt-reason: A busy or waking computer can pause a virtual machine for a few seconds, and that shouldn't cost the running work.
+x-afakt-relations:
+  derived-from:
+    - "../needs/keeps-running.yaml"
+x-afakt-verification:
+  thirty-seconds:
+    method: test
+    level: part
+    shows: After a pause of 30 seconds, the workload and its commands are still there.
+  new-command:
+    method: test
+    level: part
+    shows: A command that starts during the pause succeeds.
