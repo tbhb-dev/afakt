@@ -188,7 +188,6 @@ go_fix_test(
     data = [
         "//internal/adapter/outbound/store/postgres:embed_files",
         "//internal/adapter/outbound/store/sqlite:embed_files",
-        "//internal/adapter/outbound/vmprovider:images.sh",
         "//test/e2e/af:testdata/pr-size.txt",
         "//test/e2e/af:testdata/usage.txt",
         "//test/e2e/af:testdata/version.txt",
