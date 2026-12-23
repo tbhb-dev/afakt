@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -21,9 +22,10 @@ import (
 )
 
 var errMissingPage = errors.New("no knowledge base page in either view")
+var errOutsideRepository = errors.New("page outside the repository")
 
 // Load checks the current repository view against the merge base, if supplied.
-// Selected paths are relative to dir.
+// Selected paths may be absolute or relative to dir.
 func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 	kblint.Report, *kb.Corpus, *kb.Corpus, error,
 ) {
@@ -86,20 +88,45 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 func relativePages(root, dir string, pages []string) ([]string, error) {
 	names := make([]string, 0, len(pages))
 	for _, name := range pages {
-		absolute, err := filepath.Abs(filepath.Join(dir, name))
+		absolute := name
+		if !filepath.IsAbs(name) {
+			absolute = filepath.Join(dir, name)
+		}
+
+		absolute, err := filepath.Abs(absolute)
 		if err != nil {
-			return nil, fmt.Errorf("resolve page: %w", err)
+			return nil, fmt.Errorf("resolve page %q: %w", name, err)
+		}
+
+		absolute, err = resolvePage(absolute)
+		if err != nil {
+			return nil, fmt.Errorf("resolve page %q: %w", name, err)
 		}
 
 		relative, err := filepath.Rel(root, absolute)
-		if err != nil {
-			return nil, fmt.Errorf("resolve page: %w", err)
+		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("%w: %q", errOutsideRepository, name)
 		}
 
 		names = append(names, filepath.ToSlash(relative))
 	}
 
 	return names, nil
+}
+
+// Resolve existing ancestors even when a page was deleted since the base.
+func resolvePage(name string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(name)
+	if !errors.Is(err, os.ErrNotExist) || filepath.Dir(name) == name {
+		return resolved, errors.Join(err)
+	}
+
+	parent, err := resolvePage(filepath.Dir(name))
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(parent, filepath.Base(name)), nil
 }
 
 func validateSelection(now, before *kb.Corpus, names []string) error {

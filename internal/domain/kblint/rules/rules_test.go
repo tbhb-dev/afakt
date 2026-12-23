@@ -23,6 +23,12 @@ const (
 func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) []kblint.Problem {
 	t.Helper()
 
+	return corpusProblems(t, name, page, &kb.Corpus{Pages: append(peers, page), SitePages: nil})
+}
+
+func corpusProblems(t *testing.T, name kblint.Name, page *kb.Page, corpus *kb.Corpus) []kblint.Problem {
+	t.Helper()
+
 	set, err := kblint.NewSet(rules.All()...)
 	if err != nil || set == nil {
 		t.Fatal(err)
@@ -44,7 +50,7 @@ func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) 
 
 	check(
 		page,
-		&kb.Corpus{Pages: append(peers, page), SitePages: nil},
+		corpus,
 		func(p kblint.Problem) { result = append(result, p) },
 	)
 
@@ -129,6 +135,13 @@ func TestBrokenLink(t *testing.T) {
 		{"/guide/redirect/", true},
 		{"/absent.1/", true},
 		{"/absent", true},
+		{"/status/", false},
+		{"/status/details/", true},
+		{"/status-extra/", true},
+		{"/records/example/", false},
+		{"/records-extra/example/", true},
+		{"/example/", true},
+		{"/records/", true},
 		{"#unknown", false},
 		{"missing.png", false},
 		{"/image.svg", false},
@@ -142,7 +155,9 @@ func TestBrokenLink(t *testing.T) {
 			Links: []kb.Link{{Target: row.target, At: kb.Span{Start: 2, End: 3}}},
 		}
 
-		got := problems(t, "link.broken", page, peers...)
+		got := corpusProblems(t, "link.broken", page, &kb.Corpus{
+			Pages: append(peers, page), SitePages: []string{"status.astro", "records/[id].astro"},
+		})
 		if (len(got) != 0) != row.broken {
 			t.Errorf("%s: %+v", row.target, got)
 		} else if len(got) == 1 && (got[0].At != page.Links[0].At || got[0].Got != row.target) {
