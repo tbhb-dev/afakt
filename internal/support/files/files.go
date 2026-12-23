@@ -2,8 +2,8 @@
 // Copyright Tony Burns
 
 // Package files gives local workloads the same file primitives on Linux, macOS and
-// Windows: locks that pass to a child process, private files, capped writers and
-// the search for data in a sparse file.
+// Windows: locks that pass to a child process, private files and folders, capped
+// writers and the search for data in a sparse file.
 package files
 
 import (
