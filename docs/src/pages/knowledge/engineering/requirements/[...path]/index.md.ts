@@ -5,7 +5,7 @@
 
 import type { APIContext, InferGetStaticPropsType } from "astro"
 import { getCollection } from "astro:content"
-import { ORIGIN } from "../../../../../origin.mjs"
+import { link, page } from "../../../../../records/markdown"
 import { DESCRIPTION, requirement } from "../../../../../records/model"
 
 export async function getStaticPaths() {
@@ -16,11 +16,7 @@ export async function getStaticPaths() {
   ]
 }
 
-const page = (title: string, description: string, body: string) =>
-  new Response(`---\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}\n`)
-
 export async function GET({ props }: APIContext<InferGetStaticPropsType<typeof getStaticPaths>>) {
-  const link = (text: string, href?: string) => href ? `[${text}](${new URL(href, ORIGIN).href})` : text
   const rows = await Promise.all(props.entries.map(requirement))
   if (props.list) {
     return page("Requirements", DESCRIPTION, rows.map(({ sentence, href, part, badge }) => `- ${link(sentence, href)} (${part.join(" › ")}, ${badge.label})`).join("\n"))

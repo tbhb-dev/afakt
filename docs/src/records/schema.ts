@@ -37,6 +37,7 @@ export const collections = {
   }),
   needs: records("needs", {
     title: z.string(),
+    "x-afakt-need-status": z.string(),
     "x-afakt-need": z.object({ who: z.string(), "needs-to": z.string() }),
   }),
   systems: records("systems", {

@@ -40,11 +40,23 @@ try {
   await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Requirements" }).click()
   await page.waitForURL(list)
 
+  // A requirement leads to its need, and the need leads back.
+  await page.goto(`${list}delete-removes-files/`)
+  await page.getByRole("link", { name: /alongside whatever else runs there/ }).click()
+  await page.waitForURL(/\/knowledge\/product\/needs\/#desktop-and-commodity-compute$/)
+  await accessible()
+  const needs = page.locator(".needs section")
+  assert.ok(await needs.filter({ hasText: "No requirements come from this yet." }).count())
+  await needs.filter({ has: page.locator("#desktop-and-commodity-compute") }).getByRole("link", { name: /remove every file of the workload/ }).click()
+  await page.waitForURL(/\/delete-removes-files\/$/)
+
   // The Markdown copies have the same rows and the same parts of a page.
   const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
   assert.equal(copy("").match(/^- \[/gm).length, total)
   assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/delete-removes-files\/\)/)
-  assert.match(copy("delete-removes-files/"), /## Why[\s\S]+- Need: The operator needs to [\s\S]+## Verification\n\n- /)
+  assert.match(copy("delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
+
+  assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
 
   assert.deepEqual(errors, [])
 } finally {
