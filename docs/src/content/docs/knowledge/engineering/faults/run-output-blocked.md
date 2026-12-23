@@ -5,8 +5,8 @@ description: The program or file that receives main process output stalls.
 x-afakt-id: 01mahxtjgxefxrdkh37p61dhmm
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:05:18Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T18:18:04Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
@@ -59,7 +59,7 @@ It waits without a time limit for the output write. The signal handler can still
 
 ### What to do
 
-Let the output destination accept bytes again. If it won't, interrupt the wait twice and check the workload state before repeating the command.
+Let the output destination accept bytes again. If it won't, interrupt `run` twice. That also stops the command, and with `--rm` it deletes the workload and its files. Copy out what you need first. Then check the workload's state before you repeat the command.
 
 ### Not built yet
 

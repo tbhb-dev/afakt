@@ -24,11 +24,11 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 
 | Fault | Area | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
+| [The run command loses its connection](run-client-disconnects.md) | Workloads | Stop | 16, critical | Stand in |
 | [The Mac restarts while workloads are running](mac-restarts.md) | Workloads | Fail | 12, critical | Stand in |
 | [A workload's guest stops answering](guest-stops-answering.md) | Workloads | Stop | 8, critical | No |
 | [A workload's supervisor crashes](supervisor-crash.md) | Workloads | Fail | 8, critical | Stand in |
 | [The Mac's disk fills up](mac-disk-full.md) | Workloads | None | 8, critical | No |
-| [The run command loses its connection](run-client-disconnects.md) | Workloads | Stop | 8, critical | Stand in |
 | [The server gets another program's database](wrong-database.md) | Server | None | 8, critical | Real service |
 
 ## The server or a worker is down
@@ -67,7 +67,6 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 | [A running workload is older than afakt](workload-older-than-afakt.md) | Workloads | Fail | 6, critical | No |
 | [A workload's container service stops](container-service-stops.md) | Workloads | Fail | 6, critical | No |
 | [A workload's supervisor stops answering](supervisor-hangs.md) | Workloads | None | 4 | Stand in |
-| [A workload runs out of guest calls](guest-calls-full.md) | Workloads | Fail | 4 | No |
 | [A workload's workspace fills up](workspace-full.md) | Workloads | None | 4 | No |
 | [The reader of a main process's output stalls](run-output-blocked.md) | Workloads | None | 4 | No |
 | [A main process's output stream ends early](main-output-stream-breaks.md) | Workloads | Retry | 2 | Stand in |
@@ -78,14 +77,13 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 | --- | --- | --- | --- | --- |
 | [A built-in service stops working](built-in-service-fails.md) | Server | None | 4 | No |
 | [A workload ends while a command is using it](workload-ends-during-command.md) | Workloads | Fail | 4 | No |
-| [The supervisor can't save the exit status](exit-record-unwritable.md) | Workloads | None | 4 | No |
 | [The Mac sleeps while workloads are running](mac-sleeps.md) | Workloads | None | 4 | No |
 
 ## Something remains that should end
 
 | Fault | Area | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [Someone leaves a workload running](workload-left-running.md) | Workloads | None | 2 | No |
+| [Someone leaves a workload running](workload-left-running.md) | Workloads | None | 4 | No |
 | [Something ends a create partway](create-interrupted.md) | Workloads | None | 2 | No |
 | [afakt can't delete a workload's files](files-undeletable.md) | Workloads | None | 1 | No |
 
