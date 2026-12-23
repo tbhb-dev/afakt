@@ -33,7 +33,7 @@ After the workload stops, `delete` removes its folder. macOS can refuse, such as
 
 ## Effect
 
-The workload's disks stay on the Mac, with everything that was in them. Someone who deleted the workload for privacy believes that the files don't exist anymore. The folder is open only to the same user, so severity is 2.
+The workload's disks stay on the Mac, with everything that was in them. Someone who deleted the workload for privacy believes that the files don't exist anymore. The folder is open only to the same user, so severity is 1.
 
 ## Cause
 

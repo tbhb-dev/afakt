@@ -34,7 +34,7 @@ The server can use a separate NATS server as its message bus. That server can st
 
 ## Effect
 
-`/readyz` answers 503, and the Docker deployment refuses to update a server that isn't healthy. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until a person restarts the server, so severity is 3.
+`/readyz` answers 503, and the Docker deployment refuses to update a server that isn't healthy. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until a person restarts the server, so severity is 2.
 
 ## Cause
 

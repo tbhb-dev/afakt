@@ -33,11 +33,18 @@ function check(files) {
     if (listed.length !== 1 || listed[0] !== `| [${data.title}](${name}) | ${short} |`) {
       failures.push(`index.md: needs one row | [${data.title}](${name}) | ${short} |`)
     }
+    for (const [said, field, score] of text.matchAll(/\b(severity|probability) is (\d+)/gi)) {
+      const want = data[`x-afakt-fault-${field.toLowerCase()}`]
+      if (Number(score) !== want) failures.push(`${name}: the text says "${said}", but the score is ${want}`)
+    }
     if (ids.has(data["x-afakt-id"])) failures.push(`${name}: ${ids.get(data["x-afakt-id"])} has the same x-afakt-id`)
     ids.set(data["x-afakt-id"], name)
     for (const target of data["x-afakt-relations"]?.["can-cause"] ?? []) {
       if (!pages[target] || target === name) failures.push(`${name}: can-cause names ${target}, which isn't another fault`)
     }
+  }
+  for (const [, target] of index.matchAll(/^\| \[[^\]]*\]\(([^)]+)\)/gm)) {
+    if (!pages[target]) failures.push(`index.md: lists ${target}, which doesn't exist`)
   }
   return failures
 }
@@ -69,6 +76,9 @@ for (const [change, want] of [
   [{ "b.md": page("2").replace("| 4 |", "| 4, critical |") }, /b\.md: the table needs the row/],
   [{ "index.md": row("a.md") }, /index\.md: needs one row.*b\.md/],
   [{ "index.md": row("a.md") + row("b.md").replace("Fail", "Stop") }, /index\.md: needs one row.*b\.md/],
+  [{ "index.md": good["index.md"] + row("c.md") }, /index\.md: lists c\.md/],
+  [{ "b.md": page("2") + "It stops, so severity is 3.\n" }, /b\.md: the text says "severity is 3", but the score is 2/],
+  [{ "b.md": page("2") + "Probability is 1, a guess.\n" }, /b\.md: the text says "Probability is 1", but the score is 2/],
   [{ "b.md": page("1") }, /b\.md: a\.md has the same x-afakt-id/],
   [{ "a.md": page("1", "x-afakt-relations: {can-cause: [c.md]}\n") }, /can-cause names c\.md/],
 ]) assert.match(check({ ...good, ...change }).join("\n"), want)
