@@ -8,7 +8,7 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T19:26:44Z"
 tags: [afakt, faults, architecture]
-sidebar: {label: Responses, order: 5}
+sidebar: {label: Responses, order: 6}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -18,7 +18,7 @@ sidebar: {label: Responses, order: 5}
 
 <!-- cspell:words AUTOSAR -->
 
-The [fault manager](index.md) has three responses. It can stop one kind of new work, stop all new work, or raise an alarm. It never deletes anything, and never ends work that's running.
+The [fault manager](index.md) first tries to have the fault fixed. [Automatic recovery](recovery.md) has a page of its own. This page has the rest: how the fault manager finds the cause, how it stops new work while a fault lasts, and safe mode.
 
 Limits and quarantine for a workload that misbehaves are [containment](../workloads/containment.md). They belong to the workloads subsystem, which reports them like any other fault.
 
@@ -55,7 +55,7 @@ error: function-restricted: afakt isn't starting workloads on this Mac, because 
 
 A caller that can wait, such as a workflow, asks again later. That's not another try, so it doesn't count toward a limit.
 
-**It ends by itself** when the fault ends. If the same one comes back three times in an hour, it stays until an agent or a person ends it (proposed). Otherwise afakt would go back and forth without anyone noticing.
+**It ends by itself** when the fault ends. If the same one comes back three times in an hour, it stays until an agent or a person ends it (proposed), just as [recovery stops](recovery.md#when-it-stops). Otherwise afakt would go back and forth without anyone noticing.
 
 ## Finding a common cause
 
@@ -69,17 +69,17 @@ The [fault catalog](#the-fault-catalog) says what each fault [can cause](../../r
 
 Step 2 follows AUTOSAR's [Diagnostic Event Manager](https://www.autosar.org/fileadmin/standards/R22-11/CP/AUTOSAR_SWS_DiagnosticEventManager.pdf). There, a failure counts as a consequence while a part that it depends on has failed, and a delay leaves time for the cause to arrive (7.3.6).
 
-**A likely cause can only stop new work.** That's safe even if it's wrong. Anything else waits for an agent or a person, who can confirm it.
+**A likely cause gets checked before anything else happens.** If its detector can't tell, only actions that interrupt nothing are allowed. [Recovery](recovery.md#if-the-cause-is-only-likely) has the details.
 
 **A symptom that outlasts its cause gets handled by itself.** It was hidden, not solved.
 
 ## Safe mode
 
-Safe mode is one switch for the whole server (proposed). It's for a fault that makes afakt itself unreliable, when nobody can say which functions still work.
+Safe mode is one switch for the whole server. It's for a fault that makes afakt itself unreliable, when nobody can say which functions still work.
 
 | In safe mode | |
 | --- | --- |
-| Stops | New workloads, agent launches, scheduled work, and work that a webhook would start |
+| Stops | New workloads, agent launches, scheduled work, and work that a webhook would start. Recovery actions too, because they may act on wrong data (proposed) |
 | Goes on | Running workloads and agents, with the secrets and models that they already use |
 | Works | Looking at everything, stopping and deleting it, alarms, and reports |
 
@@ -109,6 +109,7 @@ The fault catalog holds every known fault, with its scores, the faults that it c
 | `x-afakt-fault-success-threshold` | Checks in a row that end it | 2 |
 | `x-afakt-fault-tries` | How often the subsystem tries | 3 |
 | `x-afakt-fault-time-limit` | How long it may take in all | 1 minute |
+| `x-afakt-fault-recovery` | The [recovery actions](recovery.md), in order, or the reason why there's none | None, it's required |
 | `x-afakt-fault-restricts` | Functions to restrict | None |
 | `x-afakt-fault-safe-mode` | Whether it starts safe mode | No |
 | `x-afakt-fault-ends-work` | Why its response may end running work | None, so it may not |
@@ -118,7 +119,10 @@ The fault catalog holds every known fault, with its scores, the faults that it c
 - For each fault that a subsystem can report, a test causes it and sees the report.
 - For each detector, a test shows all three results, and that an unknown one doesn't end the fault.
 - With the database stopped, the fault manager still answers, and `launch-agent` is refused.
-- With three symptoms and no reported cause, there's one alarm, and it names the likely cause.
+- With three symptoms and no reported cause, the fault manager has the likely cause checked first.
+- Each recovery action runs twice with the same result, and leaves running work and its files alone.
+- When an action helps, the restriction ends without an alarm. When none helps, there's one alarm, and it names what was tried.
+- An action that has reached its limit doesn't run again, not even after a restart of the server.
 - After a restart in safe mode, the server is still in safe mode.
 - Work that was running before a restriction, or before safe mode, ends normally.
 - After a worker was disconnected for an hour, the server knows its active faults within 10 seconds.

@@ -53,7 +53,7 @@ type Handler interface {
 }
 ```
 
-A `Handle` that returns no error doesn't end the fault. Only the next checks do.
+A `Handle` that returns no error doesn't end the fault. Only the next checks do. It fixes what's inside its own subsystem. For everything else, there are [recovery actions](recovery.md).
 
 ## The runner
 

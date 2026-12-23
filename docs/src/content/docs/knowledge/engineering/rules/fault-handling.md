@@ -50,6 +50,7 @@ This standard applies to every subsystem of afakt that runs in the server, in a 
 | `fault-handling-020` | `must` | Limit the silence, and not the total time, of a download or a stream. | A slow transfer that still moves goes on, and a dead one ends. | Pull request review |
 | `fault-handling-021` | `must` | Limit how many calls to one dependency run and wait at once. | A slow dependency can't use up the whole process. | Pull request review |
 | `fault-handling-022` | `must` | Add a [fallback](../architecture/fdir/resilience.md#fallbacks) only if a decision record allows it. | A second way that seldom runs hides the fault, and may not work. | Pull request review |
+| `fault-handling-023` | `must` | Give each fault a [recovery action](../architecture/fdir/recovery.md), or a reason on its page why afakt can't fix it by itself. | People get an alarm only for what afakt can't fix. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
@@ -69,7 +70,7 @@ Each rule also gets an automatic check (proposed), together with the code that i
 | 002 | A test fails if no code uses a fault that the catalog says afakt notices. A lint rule refuses an error that's only logged. | An error that nobody treats as a fault |
 | 003, 004 | `Retry`, `Activity`, and the runner set the limits and the waiting time. Lint rules refuse other retry libraries, and loops that sleep. | A loop without a wait |
 | 005 | `Retry` refuses to run inside another one, or in an activity. | A library that tries again by itself |
-| 006 | The shared test runs each activity and handler twice, and compares the results. | An effect outside afakt |
+| 006 | The shared test runs each activity, handler, and recovery action twice, and compares the results. | An effect outside afakt |
 | 007, 008, 009 | The shared code does all three, and has tests with a simulated clock. A lint rule refuses `Report` anywhere else. | |
 | 010 | The check of the code's layers refuses a subsystem that imports another one. | An effect through a shared file or service |
 | 011 | A lint rule refuses deleting files outside the code that deletes workloads. The shared test looks for a marker file after each response. | |
@@ -84,6 +85,7 @@ Each rule also gets an automatic check (proposed), together with the code that i
 | 020 | The shared code for transfers has the limit, and a lint rule refuses reading a body without it. | |
 | 021 | A call to a dependency without a limit in the shared code doesn't compile. | If the number fits |
 | 022 | | All of it. Code can't show that a second way is a fallback. |
+| 023 | The build refuses a fault page that has neither, or that names an action that nobody registered. | If the reason is good |
 
 When a check exists, its rule has it in `enforced_by`.
 

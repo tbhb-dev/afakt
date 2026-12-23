@@ -19,7 +19,7 @@ These pages describe how afakt handles [faults](../../faults/index.md) while it 
 
 ## The whole in five minutes
 
-![The secrets service, the workloads service, and the LLM gateway run inside afakt server and send reports to the fault manager. Workload supervisors on other computers send theirs over their connection to the server. Before new work, each part of the server asks the fault manager whether it may start. The fault manager reads the fault catalog, writes a history to the database, and keeps safe mode in a file. It raises alarms, which go to an agent first, and then to a person.](./overview.d2)
+![The secrets service, the workloads service, and the LLM gateway run inside afakt server and send reports to the fault manager. Workload supervisors on other computers send theirs over their connection to the server. Before new work, each part of the server asks the fault manager whether it may start. The fault manager tells the parts of the server, and the supervisors and workers, to recover. The fault manager reads the fault catalog, writes a history to the database, and keeps safe mode in a file. It raises alarms, which go to an agent first, and then to a person.](./overview.d2)
 
 - **A subsystem handles its own faults first,** within a fixed number of tries and a time limit. The [fault handling standard](../../rules/fault-handling.md) has the rules.
 - **It [reports](reports.md) each one,** even if it fixed it. A report says what's wrong and what the subsystem can't do now. It doesn't say what others should do.
@@ -28,8 +28,8 @@ These pages describe how afakt handles [faults](../../faults/index.md) while it 
 - **[Resilience patterns](resilience.md),** such as retries and circuit breakers, are shared code. Fallbacks aren't one of them.
 - **[Examples](examples.md) show a bad and a good way** for each place where a fault can start.
 - **The fault manager [looks for a common cause](responses.md#finding-a-common-cause),** using the links in the [fault catalog](responses.md#the-fault-catalog). It responds to the cause, and not to each symptom.
-- **Its main response is to [stop new work](responses.md#restrictions)** of one kind until the fault ends. Work that's already running goes on.
-- **[Safe mode](responses.md#safe-mode) stops all new work (proposed).** afakt can start it by itself, but only a person can end it.
+- **It tries to [fix the fault](recovery.md) first,** with the action that interrupts the least. Meanwhile, it [stops new work](responses.md#restrictions) that the fault would hurt. Work that's already running goes on.
+- **[Safe mode](responses.md#safe-mode) stops all new work.** afakt can start it by itself, but only a person can end it.
 - **An alarm asks for help** when afakt can't fix the fault. An agent gets it first, and then a person.
 
 ## An example
@@ -38,9 +38,10 @@ Three things happen on one Mac within two minutes: two [guests stop answering](.
 
 1. Each supervisor turns its machine off and reports the fault. The worker tries the new workload again, and then reports that too.
 2. One fault can cause all three, according to the fault catalog: [the Mac is short of memory](../../faults/mac-memory-short.md). Nothing has reported that, so it's only a likely cause.
-3. The fault manager stops new workloads on that Mac. If the guess is wrong, nobody loses work.
-4. It raises one alarm, with the likely cause and all three reports in it, instead of three alarms.
-5. An agent looks at the Mac's memory. Either it confirms the cause, or it goes on with the next one.
+3. The fault manager stops new workloads on that Mac, and has the detector for short memory check right away. It says that the fault is there.
+4. New workloads start on other workers. On this Mac, nothing can be freed without ending someone's work, so there's no action to try.
+5. When a workload ends, there's enough memory again. The detector says so, and new workloads start on this Mac too.
+6. If that takes too long, there's one alarm, with the cause and all three reports in it, instead of three alarms.
 
 Without a fault manager, each part tries again on its own. That adds load to a Mac that has too much already, and a person has to notice what the three have in common.
 
@@ -49,7 +50,7 @@ Without a fault manager, each part tries again on its own. That adds load to a M
 | Level | Handles | Hands over |
 | --- | --- | --- |
 | Subsystem | Faults that it can fix without affecting another one | After its last try, or at its time limit |
-| Fault manager | Faults that affect several subsystems, or that one couldn't fix | When it has no response, or the response didn't help |
+| Fault manager | Faults that affect several subsystems, or that one couldn't fix | When no recovery action is left, or it has reached a limit |
 | Agent | Alarms, with the actions that it's allowed to take | When it can't fix the fault, or may not |
 | Person | Everything else, and the end of safe mode | |
 
@@ -65,6 +66,8 @@ Decisions exist only for these points. Everything else on these pages is a propo
 - Every other subsystem has to use one standard interface to it.
 - A standard says how a subsystem handles faults inside itself.
 - Alarms go to an agent first, and then to a person.
+- afakt tries to fix a fault by itself first, when that's possible.
+- There's a safe mode, and only a person can end it.
 
 ## Today
 
@@ -89,6 +92,5 @@ Workloads with `--local` have no fault manager. The subsystem's own handling is 
 
 - **Fallbacks.** The fault manager doesn't switch to another secret, model, or store. The [secrets design](../secrets/failures.md#rules) rules that out for secrets, and nothing else has a second choice yet.
 - **Pausing a running agent.** The [secrets design](../secrets/failures.md#running-agents) has the server pause a launch while its secret doesn't work. That's a response across subsystems, so the fault manager would do it.
-- **Restarting a part of the server.** Until then, that's an action for the agent or person who has the alarm.
 - **More than one server.** Each would need the others' reports and restrictions.
 - **Forecasts,** such as a disk that will be full tomorrow.

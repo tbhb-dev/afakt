@@ -73,6 +73,6 @@ So a [detector](detectors.md) in the server looks for workflows that can't go on
 
 ## What isn't a workflow
 
-- **The fault manager.** Temporal can fail too, and then the fault manager has to respond.
+- **The fault manager, and its [recovery actions](recovery.md).** Temporal can fail too, and then something has to fix it.
 - **Most detectors.** They [run as goroutines](detectors.md#goroutines-and-schedules), for the same reason.
 - **The alarm about Temporal.** An agent's answer to an alarm is a workflow. So this alarm goes straight to a person.

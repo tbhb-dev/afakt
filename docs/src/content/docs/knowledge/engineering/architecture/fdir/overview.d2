@@ -21,6 +21,7 @@ server: afakt server {
 
   subsystems -> manager: "reports"
   subsystems <-> manager: "may I start this?"
+  manager -> subsystems: "recover"
 }
 
 catalog: "Fault catalog\n(built into the server)" {
@@ -38,7 +39,8 @@ person: Person {
 }
 
 supervisor -> server.manager: reports
-catalog -> server.manager: "causes and\nrestrictions"
+server.manager -> supervisor: recover
+catalog -> server.manager: "causes and\nrecovery actions"
 server.manager -> database: records
 server.manager <-> file
 server.manager -> agent: alarm

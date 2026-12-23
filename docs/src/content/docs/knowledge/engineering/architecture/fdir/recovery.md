@@ -1,0 +1,107 @@
+---
+type: Architecture
+title: Automatic recovery
+description: How afakt fixes a fault by itself before it asks for help, what makes that safe, and when it stops trying.
+x-afakt-id: 01majbgd5rfbp84kyq1cff1axq
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T21:04:25Z"
+tags: [afakt, faults, architecture]
+sidebar: {label: Recovery, order: 5}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Automatic recovery
+
+afakt tries to fix a fault by itself before it asks for help. That goes for a fault inside one subsystem, and also for one that affects several.
+
+1. **The subsystem tries,** within its limits. The [fault handling standard](../../rules/fault-handling.md) has the rules.
+2. **The fault manager contains it,** if new work would make it worse or fail. It [restricts](responses.md#restrictions) that work, and only while it's needed.
+3. **The fault manager starts a recovery action,** the one that interrupts the least. If that doesn't help, it takes the next one.
+4. **A check says if it worked.** If so, the restriction ends, and nobody gets an alarm.
+5. **An alarm asks an agent** when no action is left. The agent may do more than the fault manager, and asks a person last.
+
+A restriction only buys time. It fixes nothing.
+
+## Recovery actions
+
+The subsystem that owns a part also fixes it. The fault manager only decides when, and in which order. It has no code of its own for any part.
+
+```go
+// Action is one way to fix something.
+type Action interface {
+	Name() string
+	Run(ctx context.Context, subject Subject) error
+}
+```
+
+Each subsystem registers its actions at the start. For a part on another computer, the order goes over the worker's connection. The [fault page](responses.md#the-fault-catalog) lists the actions for its fault, from the smallest to the largest:
+
+| Size | Interrupts | Example (proposed) |
+| --- | --- | --- |
+| Free something | Nothing | [The disk fills up](../../faults/mac-disk-full.md): delete saved images that no workload uses |
+| Restart one part | The work in that part | [Temporal turned the server's workers away](../../faults/temporal-rejects-workers.md): start them again |
+| Restart the server | Every request to it, and the model calls that go through it | [A built-in service stopped](../../faults/built-in-service-fails.md) |
+
+Running workloads survive all three, because each has a process of its own.
+
+**Restarting the server isn't safe yet.** It clears the jobs in the built-in Temporal, which keeps them only in memory. Until that changes, this step is for the agent or person who has the alarm.
+
+Trying the smallest restart first comes from research at Stanford on [microreboots](https://www.usenix.org/legacy/event/osdi04/tech/full_papers/candea/candea_html/). A small restart is so cheap that it's worth a try even if it may not help (sections 1 and 4).
+
+**An action isn't another retry.** The subsystem has already tried the same thing again. An action changes something first.
+
+## What makes an action safe
+
+- **It can run twice,** with the same result.
+- **It never deletes what may be someone's work.** It may delete only what afakt can make or download again.
+- **It deletes only what it has found and named.** If a list is empty or can't be read, it deletes nothing. At Google, automation once wiped a cluster's disks, because it took [a wrong sign for "unused"](https://sre.google/sre-book/automation-at-google/).
+- **It ends running work only if the fault page gives the reason.**
+- **A part that restarts keeps nothing important in memory.** Otherwise the restart itself loses something.
+- **It can't make up for damage.** A restart doesn't repair a broken database file, so that fault has no action, and goes to [safe mode](responses.md#safe-mode).
+
+**Workloads may be hostile,** so a fault that only a workload shows never starts an action on something that it shares with others. Otherwise a workload could have the server restarted.
+
+## If the cause is only likely
+
+The fault manager can find a [likely cause](responses.md#finding-a-common-cause) that nobody reported. Before it does anything about it, it has the cause's [detector](detectors.md) check right away. A check changes nothing, so it's always safe.
+
+| The detector says | The fault manager |
+| --- | --- |
+| Present | Treats it as a fault, with all its actions |
+| Absent | Drops it, and goes on with the next one |
+| Unknown, or there's no detector | Restricts new work, and runs only actions that interrupt nothing |
+
+## When it stops
+
+Automatic recovery can do harm by itself: it can restart something forever, or do the same wrong thing everywhere. So it has limits (proposed):
+
+| Limit | Reason |
+| --- | --- |
+| Each action runs once for a fault. Then the checks decide. | An action that didn't help won't help the second time. |
+| One action at a time for a subject, and for anything that it shares | Two actions can't work against each other. |
+| One worker's computer at a time | A wrong action can't take down all of them. |
+| The same action on the same subject three times in an hour, and the server once in an hour | Something that keeps coming back isn't fixed. |
+
+At a limit, the fault manager raises an alarm, and the restriction stays. The count for the server's restart is in a file, because it has to survive that restart. Erlang's supervisors have [the same kind of limit](https://www.erlang.org/doc/system/sup_princ.html): after too many restarts in a short time, they give up and hand the problem one level up.
+
+**A critical fault raises its alarm at once.** Recovery starts at the same time.
+
+## What people see
+
+- **Every action is in the history,** with its fault, its subject, and the result of the checks after it. One that worked is no secret.
+- **The error that refuses new work says that afakt is fixing it,** and what it's doing.
+- **A fault that afakt fixes again and again becomes an issue.** Recovery keeps things going, but the cause is still there.
+
+## How it grows
+
+Every fault page has recovery actions, or the reason why afakt can't fix the fault by itself. The index of faults shows both, so the gaps are easy to find.
+
+When an agent has fixed the same fault twice in the same way, that's a candidate for a new action. [Triage](../../../processes/fault-management/triage-a-failure.md) files the issue. This way, alarms get rarer over time.
+
+## Recovery isn't a fallback
+
+Recovery brings back the normal way. A [fallback](resilience.md#fallbacks) replaces it with another one, and still needs a decision. Starting a workload on another worker is neither: every worker is the normal way.
