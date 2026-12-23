@@ -11,12 +11,16 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const lostRecord = "lost" // Marks a folder that's never to be booted again.
+const (
+	lostRecord   = "lost"   // Marks a folder that's never to be booted again.
+	exitedRecord = "exited" // Holds the status of a main process that ended.
+)
 
 var (
 	errCrashed = errors.New("its supervisor is gone")
@@ -33,6 +37,23 @@ type Stranded struct {
 // Folder is the state folder of the workload with this ID.
 func (p Provider) Folder(workloadID string) string {
 	return filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(workloadID)))[:24])
+}
+
+// Exited reports whether the main process of a workload has ended, and if so
+// its exit status.
+func (p Provider) Exited(workloadID string) (int, bool, error) {
+	data, err := os.ReadFile(filepath.Join(p.Folder(workloadID), exitedRecord))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, false, nil
+	}
+
+	if err != nil {
+		return 0, false, errors.Join(err)
+	}
+
+	status, err := strconv.Atoi(string(data))
+
+	return status, err == nil, errors.Join(err)
 }
 
 // inspect reads one workload folder. It returns neither value for a released one.
