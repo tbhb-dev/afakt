@@ -53,7 +53,7 @@ type guest struct {
 	dir      string
 	key      []byte
 	done     chan struct{}
-	dialed   func() // Set only by tests, to delay a request.
+	dialed   func()      // Set only by tests, to delay a request.
 	keep     atomic.Bool // A supervisor that ends unasked leaves its folder.
 }
 
@@ -422,7 +422,10 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil, Client: p.client}
+	plan := boot{
+		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec,
+		Key: nil, Client: p.client,
+	}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
@@ -551,6 +554,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
 	cmd.ExtraFiles = []*os.File{lock}
+
 	if p.client != nil {
 		cmd.ExtraFiles = append(cmd.ExtraFiles, p.client.life)
 	}

@@ -80,7 +80,8 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 
 // Guest arguments after the separator are passed through unchanged.
 func completionArgs(args []string) []string {
-	if len(args) > 1 && args[0] == "workload" && slices.Contains([]string{"create", "exec", "run"}, args[1]) {
+	if len(args) > 1 && args[0] == "workload" &&
+		slices.Contains([]string{"create", "exec", "run"}, args[1]) {
 		if dash := slices.Index(args, "--"); dash >= 0 {
 			return args[:dash]
 		}

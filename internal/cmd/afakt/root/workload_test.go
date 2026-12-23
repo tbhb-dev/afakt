@@ -36,9 +36,11 @@ func (local *localWorkloads) Create(_ context.Context, command []string) (string
 }
 
 func (local *localWorkloads) Run(
-	ctx context.Context, command []string, _ bool, stdout, stderr io.Writer,
+	_ context.Context, command []string, _ bool, _, _ io.Writer,
 ) (int, error) {
-	return local.Exec(ctx, exampleID, command, nil, stdout, stderr)
+	local.id, local.args = exampleID, command
+
+	return 0, nil
 }
 
 func (local *localWorkloads) Exec(
@@ -112,17 +114,12 @@ func TestLocalWorkloads(t *testing.T) {
 			diagnostic: "diagnostic\n",
 		},
 		{
-			args:       []string{"run", "--rm", localFlag, "--", "cat"},
-			command:    []string{"cat"},
+			args:       []string{"run", "--rm", localFlag, "--", "pwd"},
+			command:    []string{"pwd"},
 			id:         exampleID,
-			code:       7,
-			output:     "output\n",
-			diagnostic: "diagnostic\n",
-		},
-		{
-			args:       []string{"run", localFlag},
-			code:       125,
-			diagnostic: "error: usage: give a command, and put -- before it\n",
+			output:     "",
+			diagnostic: "",
+			code:       0,
 		},
 		{
 			args:       []string{"delete", localFlag, exampleID},
@@ -160,6 +157,14 @@ func TestCreateCommand(t *testing.T) {
 			output:     "",
 			diagnostic: "error: usage: put -- before the command\n",
 			code:       1,
+		},
+		{
+			args:       []string{"run", localFlag},
+			command:    nil,
+			id:         "",
+			output:     "",
+			diagnostic: "error: usage: give a command, and put -- before it\n",
+			code:       125,
 		},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {

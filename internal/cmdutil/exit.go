@@ -111,6 +111,10 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	}
 
 	exitCode, code := classify(err)
+	if _, ok := errors.AsType[*ToolError](err); ok {
+		exitCode = exitTool
+	}
+
 	if _, silent := errors.AsType[*SilentError](err); exitCode != 0 && !silent {
 		message := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(err.Error())
 		if mode.Format == ModeJSON {
@@ -158,14 +162,6 @@ const (
 func classify(err error) (int, string) {
 	if child, ok := errors.AsType[*ExitError](err); ok {
 		return child.status(), "child-exit"
-	}
-
-	if _, ok := errors.AsType[*ToolError](err); ok {
-		if _, usage := errors.AsType[*FlagError](err); usage {
-			return exitTool, "usage"
-		}
-
-		return exitTool, "failure"
 	}
 
 	if _, ok := errors.AsType[*FlagError](err); ok {

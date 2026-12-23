@@ -38,7 +38,7 @@ type boot struct {
 	Assets  string
 	Spec    workload.WorkloadSpec
 	Key     []byte
-	Client  *Client `json:",omitempty"`
+	Client  *Client `json:"client,omitempty"`
 }
 
 // Client says what a supervisor owes the command that started it and waits for

@@ -39,6 +39,7 @@ func (p Provider) Run(
 
 	launched, err := p.Launch(ctx, spec)
 	handle, ok := launched.(*guest)
+
 	if !ok {
 		return nil, errors.Join(err, lifeEnd.Close())
 	}

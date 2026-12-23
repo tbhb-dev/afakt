@@ -106,7 +106,7 @@ func (Workloads) Create(ctx context.Context, command []string) (string, error) {
 // remove deletes the workload afterwards. Without it, the new ID goes to stderr.
 func (Workloads) Run(ctx context.Context, command []string, remove bool,
 	stdout, stderr io.Writer,
-) (_ int, err error) {
+) (int, error) {
 	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
 
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
@@ -116,14 +116,16 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 
 	// The same signals cancel ctx, and a canceled launch leaves no workload.
 	workloadID, err := create(command,
-		func(local vmprovider.Provider, spec workload.WorkloadSpec) (err error) {
-			attached, err = local.Run(ctx, spec, vmprovider.Client{Remove: remove})
+		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			launched, err := local.Run(ctx, spec, vmprovider.Client{Remove: remove})
+			attached = launched
 
 			return errors.Join(err)
 		})
+
 	if ctx.Err() != nil {
 		if attached != nil {
-			err = attached.Remove(context.WithoutCancel(ctx))
+			err = errors.Join(attached.Remove(context.WithoutCancel(ctx)))
 		}
 
 		return 0, errors.Join(interruption(notStarted), err)
@@ -133,15 +135,7 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 		return 0, err
 	}
 
-	if remove {
-		defer func() {
-			// After another failure the command may still run. The supervisor
-			// then stops it and deletes the workload once afakt is gone.
-			if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, workload.ErrStopped) {
-				err = errors.Join(err, attached.Remove(context.WithoutCancel(ctx)))
-			}
-		}()
-	} else {
+	if !remove {
 		_, err = fmt.Fprintln(stderr, workloadID)
 		if err != nil {
 			return 0, errors.Join(err)
@@ -150,7 +144,19 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 
 	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
 
-	return wait(attached, signals)
+	code, err := wait(attached, signals)
+	if remove && finished(err) {
+		err = errors.Join(err, attached.Remove(context.WithoutCancel(ctx)))
+	}
+
+	return code, err
+}
+
+// finished says whether the wait left nothing running that needs a TERM. After
+// another failure the command may still run, so the supervisor stops it, and
+// deletes the workload, once afakt is gone.
+func finished(err error) bool {
+	return err == nil || errors.Is(err, context.Canceled) || errors.Is(err, workload.ErrStopped)
 }
 
 // create prepares a new workload that runs command, and launch boots it.

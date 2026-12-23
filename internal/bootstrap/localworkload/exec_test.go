@@ -259,6 +259,7 @@ func TestWait(t *testing.T) {
 		// One line says the trap is set, and the next that it ran.
 		for range 2 {
 			_, _ = lines.ReadString('\n')
+
 			signals <- os.Interrupt
 		}
 
