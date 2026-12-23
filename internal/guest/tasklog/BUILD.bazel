@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "tasklog",
+    srcs = [
+        "doc.go",
+        "log.go",
+        "reader.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/guest/tasklog",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "tasklog_test",
+    srcs = ["log_internal_test.go"],
+    embed = [":tasklog"],
+    visibility = ["//:__pkg__"],
+)

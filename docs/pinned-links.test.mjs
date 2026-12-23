@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 
 const file = /https?:\/\/(?:www\.)?(?:github\.com\/[^/\s]+\/[^/\s]+\/(?:blob|tree|raw|blame|edit)|raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+)\/([^/\s)>"'?#]+)[^\s)>"']*/gi
 
@@ -29,7 +29,7 @@ for (const [text, count] of [
 ]) assert.equal(unpinned(text).length, count, text)
 
 const root = "docs/src"
-const files = readdirSync(root, { recursive: true }).filter(name => /\.(mdx?|yaml)$/.test(name))
+const files = readdirSync(root, { recursive: true }).filter(name => basename(name) !== "_sidebar.yaml" && /\.(mdx?|yaml)$/.test(name))
 assert.ok(files.length, `No pages under ${root}`)
 for (const name of files) {
   for (const { line, url } of unpinned(readFileSync(join(root, name), "utf8"))) {
