@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+"""The agents' programs, each from its maker's own address and pinned by SHA-256."""
+
+# Claude Code's hashes are in its release's manifest.json.
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+[
+    http_file(
+        name = "claude_musl_" + arch,
+        downloaded_file_path = "claude",
+        sha256 = sha256,
+        url = "https://downloads.claude.ai/claude-code-releases/2.1.352/linux-%s-musl/claude" % cpu,
+    )
+    for arch, cpu, sha256 in [
+        ("amd64", "x64", "ab4bf3550a626975d2460a1f779ab86458cb953de7c54e7450af44dee4c5cfcb"),
+        ("arm64_v8", "arm64", "25faf184d030daada8f53e358b7d54f6b1f57a2e0937d8d7f1423c9213caede4"),
+    ]
+]
+
+# Codex's hashes are the digests of its GitHub release's assets.
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+[
+    http_archive(
+        name = "codex_musl_" + arch,
+        build_file_content = """exports_files(["codex-%s-unknown-linux-musl"])""" % cpu,
+        sha256 = sha256,
+        url = "https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-%s-unknown-linux-musl.tar.gz" % cpu,
+    )
+    for arch, cpu, sha256 in [
+        ("amd64", "x86_64", "5e71d014a798f154f0bf569f7b3b580b6506ddc3981fadbe8c7947c9bb8ea008"),
+        ("arm64_v8", "aarch64", "4ed8e88d543f90fb5d695303f739f3ec50a515cf1d8cf04f6c24e3d5c9b7409c"),
+    ]
+]

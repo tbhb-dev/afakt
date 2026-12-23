@@ -143,16 +143,12 @@ In tests, all three finished their turns on both distributions and both CPU type
 
 The images with agents are private packages on GitHub's registry, `ghcr.io`, for now. A registry of afakt's own can replace it later, and nothing waits for that.
 
-The repository and its CI are public, so the images can't take the usual path through CI. Anyone with a GitHub account can download the files that jobs of a public repository hand to each other.
+**This repository doesn't publish them.** It's public, and a package that its workflows create is public too. GitHub can't make a public package private again. A workflow in a private repository has to check this one out, then build, test, and push the images (proposed). The source of each image stays here.
 
-1. **One job builds and pushes the image,** without handing over a file. It only runs on `main`.
-2. **It doesn't write to the public build cache.**
-3. It pushes by digest, without a tag. Test jobs pull that digest with the job's own token (proposed).
-4. After the tests, a job signs the digest and moves the tag (proposed).
-
-- **The images need package names of their own** (proposed), such as `afakt-agents-ubuntu`. The packages `afakt-base-ubuntu` and `afakt-base-alpine` are public already, and GitHub can't make a public package private again.
-- **The first push has a harmless image in it.** GitHub's documentation contradicts itself on whether a package from a workflow takes over the visibility of its repository. Somebody checks that the package is private before a real image follows.
-- **Forks may be able to read a private package** that the repository has access to. Before the first real image, somebody checks that too.
+- **No workflow here names such an image,** and a test checks that.
+- **The image doesn't go into a public build cache.** Its targets are `manual` and `no-remote-cache`.
+- **The images need package names of their own** (proposed), such as `afakt-agents-ubuntu`. The packages `afakt-base-ubuntu`, `afakt-base-alpine`, and `afakt-workload-alpine` are public already. The last one only has `base-alpine` in it, and no agent.
+- **Forks of this repository get no access,** because the packages don't belong to it.
 - **Storage and traffic of the registry are free at the moment.** GitHub announces a change a month ahead.
 
 ### Sign-in to a private registry
@@ -299,7 +295,7 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | No image has an agent in it. The code for downloads can't sign in to a registry, so it only gets public images |
+| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex, and nothing publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The guest downloads the image with `ctr images pull`, through a mirror on `127.0.0.1:29174` that the host serves |
 | Unpacking | In the guest, at each start, onto the scratch disk. [A package](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/imagedisk) that writes an image's layers to an EROFS disk exists, and nothing uses it yet. It does that in memory in a process on the host, and not in a virtual machine |
