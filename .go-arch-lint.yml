@@ -42,6 +42,9 @@ components:
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
+  apigen_command: {in: internal/cmd/apigen/apigen}
+  cmd_apigen: {in: cmd/apigen}
+  api: {in: api/**}
   domain: {in: internal/domain/**}  # one component: domain packages may import each other
   app: {in: internal/app/**}
   workflow: {in: internal/workflow}
@@ -73,10 +76,12 @@ components:
   out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
+  out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
+  out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   # support, one each
   s_errs: {in: internal/support/errs}
@@ -120,6 +125,7 @@ vendors:
       - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
   erofs: {in: github.com/erofs/go-erofs}
+  compress: {in: github.com/klauspost/compress/**}
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
@@ -159,7 +165,7 @@ deps:
   in_guestconn: {mayDependOn: [in_guestconn]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
-  out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs]}
+  out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs, compress, oci_registry]}
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
     canUse: [sqlite, migrate]
@@ -174,17 +180,19 @@ deps:
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
+  out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_vmimage, out_vmimagetest, control, s_errs, domain, s_muxconn, guest]
-    canUse: [vz, hcsshim, vsock, xsys]
+    mayDependOn: [out_vmprovider, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain, s_muxconn, guest]
+    canUse: [hcsshim, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, domain, s_files]
     canUse: [xsys]
   out_cloudhypervisor_boot: {mayDependOn: [out_cloudhypervisor, domain, guest]}
+  out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
@@ -199,6 +207,9 @@ deps:
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
+  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  cmd_apigen: {mayDependOn: [apigen_command]}
+  api: {mayDependOn: [api]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,

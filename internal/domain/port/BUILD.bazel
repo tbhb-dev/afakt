@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "doc.go",
         "eventbus.go",
+        "modelprovider.go",
         "outbox.go",
         "vmdriver.go",
         "vmprovider.go",
