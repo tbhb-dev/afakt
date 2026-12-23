@@ -42,8 +42,9 @@ type session struct {
 	adopted atomic.Bool // and was accepted
 	why     atomic.Pointer[error]
 
-	streams sync.RWMutex // each stream holds it to read while it's served
-	over    bool         // no more streams start
+	// Each stream holds this to read while it's served. It's locked for good
+	// once the connection has ended.
+	streams sync.RWMutex
 	settle  func()      // frees the slot of an unready connection
 }
 
@@ -97,10 +98,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	// Serve ends once the connection is closed.
 	_ = server.Serve(&single{session: current}) //nolint:exhaustruct_v5 // not yet accepted
 
-	// Wait for the streams.
-	current.streams.Lock()
-	current.over = true
-	current.streams.Unlock()
+	current.streams.Lock() // waits for the streams
 	s.config.Ended(current.reason())
 }
 
@@ -126,12 +124,11 @@ func (s *session) Close() error {
 // ServeHTTP serves one stream: hello, and after it a CONNECT. Any other one
 // ends the session.
 func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	s.streams.RLock()
-	defer s.streams.RUnlock()
-
-	if s.over {
+	if !s.streams.TryRLock() {
 		panic(http.ErrAbortHandler)
 	}
+
+	defer s.streams.RUnlock()
 
 	switch {
 	case request.Method == http.MethodConnect && s.adopted.Load():

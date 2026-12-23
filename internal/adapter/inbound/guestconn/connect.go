@@ -108,10 +108,17 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 	var uploading sync.WaitGroup
 
 	uploading.Go(func() {
-		if upload(upstream, request.Body) != nil {
+		_, err := io.CopyBuffer(timed{upstream}, plain{request.Body}, make([]byte, maxFrameBytes))
+		if err != nil {
 			broken.Store(true) // before Close, which ends the download
 			_ = upstream.Close()
+
+			return
 		}
+
+		// If this fails, the other side is gone, and the download ends.
+		_ = upstream.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
+		_ = upstream.CloseWrite()
 	})
 
 	out := stream{writer}
@@ -163,15 +170,4 @@ func (s stream) Write(data []byte) (int, error) {
 	}
 
 	return n, err //nolint:wrapcheck // only its being there matters
-}
-
-func upload(upstream Conn, body io.Reader) error {
-	_, err := io.CopyBuffer(timed{upstream}, plain{body}, make([]byte, maxFrameBytes))
-	if err == nil {
-		// If this fails, the other side is gone, and the download ends.
-		_ = upstream.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
-		_ = upstream.CloseWrite()
-	}
-
-	return err //nolint:wrapcheck // only its being there matters
 }

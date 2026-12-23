@@ -208,10 +208,7 @@ func TestBothSidesClose(t *testing.T) {
 		machine := start(t)
 		conn := machine.session(t, "1")
 
-		for i := range 2000 {
-			if i%400 == 0 {
-				time.Sleep(time.Second) // within the guard's limits
-			}
+		for i := range 500 { // as many as the guard lets start at once
 
 			tunnel, other := machine.tunnel(t, conn)
 
