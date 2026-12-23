@@ -32,7 +32,9 @@ func NewCmdList(deps factory.Factory, run Runner) *cobra.Command {
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
 		err := run(command.Context(), images, command.OutOrStdout(), command.ErrOrStderr())
 		if err != nil {
-			return &cmdutil.ModeError{Err: err, Mode: cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false}}
+			return &cmdutil.ModeError{
+				Err: err, Mode: cmdutil.OutputMode{Format: cmdutil.ModeJSON, Agent: false},
+			}
 		}
 
 		return nil
