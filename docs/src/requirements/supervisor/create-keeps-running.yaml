@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3ywf18r6y447sn5r69x
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "`create` ends"
+  system: supervisor
+  shall: keep the new workload running
+x-afakt-reason: People create a workload once, and then run many commands in it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  second-process:
+    method: test
+    level: whole
+    shows: After the process that created a workload has ended, another one runs a command in it.

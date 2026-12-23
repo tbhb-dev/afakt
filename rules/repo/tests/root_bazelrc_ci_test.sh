@@ -58,6 +58,21 @@ if [[ $last_upload != *' --noremote_upload_local_results' ]]; then
   failures=$((failures + 1))
 fi
 
+# Every workspace declaring Zig must use the shared downloader configuration.
+root=${rc%/.bazelrc}
+modules=$(find "$root" -name MODULE.bazel)
+while IFS= read -r module; do
+  if ! grep -Fq '"hermetic_cc_toolchain"' "$module"; then
+    continue
+  fi
+  workspace=${module%/MODULE.bazel}
+  config=$(sed -n 's/^common --downloader_config=//p' "$workspace/.bazelrc")
+  if [[ -z $config || ! "$workspace/$config" -ef "$root/third_party/zig-downloader.cfg" ]]; then
+    echo "FAIL: $module uses Zig without the shared downloader config" >&2
+    failures=$((failures + 1))
+  fi
+done <<<"$modules"
+
 if ((failures > 0)); then
   exit 1
 fi

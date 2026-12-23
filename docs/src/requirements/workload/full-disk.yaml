@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zres99h3r5y0pe1d20
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a command fills a disk of a workload
+  system: workload
+  shall: run the next command
+x-afakt-reason: Freeing the space takes a command.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  full-tmp:
+    method: test
+    level: whole
+    shows: After a command fills `/tmp`, the next one deletes the file.
+  endless-output:
+    method: test
+    level: whole
+    shows: After a command prints until the disk is full, the next one still runs.

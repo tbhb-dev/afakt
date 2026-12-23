@@ -5,8 +5,8 @@ description: Files in /tmp or the kept output of commands fill the guest's syste
 x-afakt-id: 01mafncnx8f4bb66cjj4fsg88h
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T18:18:04Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
@@ -62,7 +62,7 @@ Nothing.
 
 ### What to do
 
-Press Ctrl-C to leave an `exec`, or close the terminal window of a `shell`. With `run`, a second interrupt stops waiting. Omit `--rm` if you need to preserve the files. If the workload no longer takes commands, `delete` still works, but it deletes `/workspace` too. Copy the workload's folder first if you need its files.
+Press Ctrl-C to leave an `exec`, or close the terminal window of a `shell`. With `run`, a second Ctrl-C stops the wait and the command, and with `--rm` it deletes the workload too. Copy the workload's folder before that if you need its files. If the workload no longer takes commands, `delete` still works, but it deletes `/workspace` too. Copy the workload's folder first if you need its files.
 
 ### Not built yet
 

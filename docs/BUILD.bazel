@@ -103,7 +103,7 @@ RECORDS = glob(
     [
         "src/constraints/*",
         "src/needs/*",
-        "src/requirements/*",
+        "src/requirements/**",
         "src/systems/*",
     ],
     allow_empty = True,

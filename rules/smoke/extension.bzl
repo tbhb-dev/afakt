@@ -8,7 +8,7 @@ under it. The `workspaces` repository rule finds each e2e workspace by path
 (a MODULE.bazel in `e2e/` or `e2e/<name>/`), follows the `path = "..."` of its
 local_path_override entries to the modules it consumes, and mirrors those
 files, and only those, into a repository (and the preset every workspace's
-.bazelrc imports). Each workspace gets a filegroup of
+.bazelrc imports and any shared Zig downloader config). Each workspace gets a filegroup of
 its own files and its modules' files, so a change to a module changes the
 inputs of the workspaces that consume it and no others.
 
@@ -26,6 +26,7 @@ _SKIPPED = [".git", ".venv", "__pycache__", "mutants", ".worktrees", ".hypothesi
 
 # Each workspace's .bazelrc imports this preset, which sits above the modules.
 _PRESET = RULES + "/preset.bazelrc"
+_ZIG_DOWNLOADER = "third_party/zig-downloader.cfg"
 
 def _skipped(path):
     name = path.basename
@@ -139,6 +140,10 @@ def _workspaces_impl(rctx):
         srcs = ["module_preset"]
         groups["module_preset"] = [_PRESET]
         mirrored[_PRESET] = True
+        if '"hermetic_cc_toolchain"' in rctx.read(root + "/" + workspace + "/MODULE.bazel"):
+            groups["zig_downloader"] = [_ZIG_DOWNLOADER]
+            mirrored[_ZIG_DOWNLOADER] = True
+            srcs.append("zig_downloader")
         for module in modules:
             group = "module_" + module.replace("/", "_")
             if group not in groups:

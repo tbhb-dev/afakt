@@ -39,13 +39,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: select
+      - name: Select the base image to publish
+        id: select
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/release/select-image.sh >> "$GITHUB_OUTPUT"
       - if: steps.select.outputs.image
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - id: build
+      - name: Build the base image
+        id: build
         if: steps.select.outputs.image
         env:
           EMBED_LABEL: ${{ steps.select.outputs.version }}
@@ -102,7 +104,8 @@ jobs:
         uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
         with:
           version: 1.5.0
-      - env:
+      - name: Publish and sign the base image
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
           repo="ghcr.io/tbhb-dev/afakt-$IMAGE"
@@ -142,13 +145,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: select
+      - name: Select the VM image to publish
+        id: select
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/release/select-image.sh >> "$GITHUB_OUTPUT"
       - if: steps.select.outputs.image
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - id: build
+      - name: Build the VM image for signing
+        id: build
         if: steps.select.outputs.image
         env:
           VERSION: ${{ steps.select.outputs.image }}
@@ -250,7 +255,8 @@ jobs:
           pattern: vm-base-${{ matrix.target }}
           path: ${{ runner.temp }}/vm-base
           merge-multiple: true
-      - id: staged
+      - name: Read the staged version
+        id: staged
         run: |
           if [[ -f $RUNNER_TEMP/vm-base/version ]]; then
             read -r version < "$RUNNER_TEMP/vm-base/version"
@@ -267,13 +273,15 @@ jobs:
           version: 1.5.0
       - if: steps.staged.outputs.version
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
-      - id: verify
+      - name: Attach and verify the signed modules
+        id: verify
         if: steps.staged.outputs.version
         run: |
           openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
           PATH=$openssl:$PATH .github/release/prepare-vm-base.sh publish "$RUNNER_TEMP/vm-base" \
             "$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"
-      - if: steps.verify.outputs.publish == 'true'
+      - name: Publish and sign the VM image
+        if: steps.verify.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.staged.outputs.version }}
