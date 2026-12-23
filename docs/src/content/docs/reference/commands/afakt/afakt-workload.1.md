@@ -87,13 +87,16 @@ afakt workload delete --local "$id"
 `AFAKT_VM_ASSETS`
 : The folder for images, disks, and the state of running workloads. Use the same value for every command on a workload.
 
+`XDG_DATA_HOME`
+: On Linux, afakt keeps workload disks in the data folder, under `$XDG_DATA_HOME/afakt/workloads/`. The default is `~/.local/share/afakt/workloads/`.
+
 `XDG_STATE_HOME`
-: When `AFAKT_VM_ASSETS` isn't set, an absolute path here replaces `~/.local/state`.
+: On a Mac, when `AFAKT_VM_ASSETS` isn't set, an absolute path here replaces `~/.local/state`.
 
 ## Files
 
 `~/.local/state/afakt/workloads/`
-: The images, disks, and state of local workloads.
+: The images, disks, and state of local workloads on a Mac.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.

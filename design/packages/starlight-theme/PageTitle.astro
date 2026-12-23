@@ -3,7 +3,7 @@
 // Copyright Tony Burns
 
 import Title from "@astrojs/starlight/components/PageTitle.astro"
-import { status } from "./status.mjs"
+import { attributes } from "./status.mjs"
 
 // Leave Starlight's original title slot empty in the main column.
 interface Props { inBand?: boolean }
@@ -15,9 +15,7 @@ const route = Astro.locals.starlightRoute as typeof Astro.locals.starlightRoute 
 }
 const crumbs = Astro.props.inBand && route.breadcrumbs
 const tabs = Astro.props.inBand && route.tabs
-const data = route.entry.data as { type?: string; status?: string; updated?: string }
-const state = Astro.props.inBand && data.status ? status(data.type, data.status) : undefined
-const updated = Astro.props.inBand && data.updated
+const { state, updated } = Astro.props.inBand ? attributes(route.entry.data) : {}
 const day = updated && new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(updated + "T00:00:00Z"))
 const schema = crumbs && {
   "@context": "https://schema.org",

@@ -56,16 +56,16 @@ jobs:
         run: bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off //... --jobs=32
       - name: Check Go BUILD files
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
-      # No runner here is arm64, so vet that architecture from this one. Go
-      # leaves testdata out of ./..., so name the probe.
-      - name: Vet linux/arm64
+      # No runner here is arm64, and Windows runs only the tests that the binary
+      # job names, so vet both from this one. Go leaves testdata out of ./...,
+      # so name the probe. It exists only for Linux.
+      - name: Vet the systems that this runner isn't
         env:
           CGO_ENABLED: "0"
-          GOOS: linux
-          GOARCH: arm64
-        run: >-
-          bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet ./...
-          ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
+        run: |
+          vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
+          vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
+          vet windows amd64 ./...
       - name: Check JS BUILD files
         if: hashFiles('design/BUILD.bazel') != ''
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
@@ -285,6 +285,7 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/support/process:process_test
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
         if: runner.os == 'macOS' || runner.os == 'Windows'
@@ -296,6 +297,7 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/support/process:process_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
