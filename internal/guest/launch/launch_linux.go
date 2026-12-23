@@ -49,13 +49,13 @@ func Run(args []string) (int, error) {
 	}
 
 	// Input, output, and error output are the only files that the command gets.
-	err = unix.CloseRange(3, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC)
+	err = unix.CloseRange(uint(unix.Stderr)+1, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC)
 	if err != nil {
 		return exitFailed, fmt.Errorf("mark open files: %w", err)
 	}
 
 	err = os.Chdir(request.Dir)
-	if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR) {
+	if missing(err) {
 		return exitNotFound, fmt.Errorf("working folder: %w", err)
 	}
 
@@ -85,54 +85,57 @@ func parse(args []string) (Request, error) {
 	return request, nil
 }
 
-// execute runs the first program that the command names, as a shell finds it.
-// It tries execve itself, so nothing checks a file before the kernel does.
+// candidates lists the files that a program name can mean, as a shell reads it.
+func candidates(name string) []string {
+	if strings.ContainsRune(name, '/') {
+		return []string{name}
+	}
+
+	var paths []string
+
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		// An empty entry is the working folder.
+		if dir == "" {
+			dir = "."
+		}
+
+		// Not filepath.Join, which resolves ".." without following links.
+		paths = append(paths, dir+"/"+name)
+	}
+
+	return paths
+}
+
+// execute runs the first program that the command names. It tries execve itself,
+// so nothing checks a file before the kernel does.
 func execute(command []string) (int, error) {
 	name := command[0]
-	named := strings.ContainsRune(name, '/')
-
-	paths := []string{name}
-	if !named {
-		paths = paths[:0]
-		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-			// An empty entry is the working folder.
-			if dir == "" {
-				dir = "."
-			}
-
-			// Not filepath.Join, which resolves ".." without following links.
-			paths = append(paths, dir+"/"+name)
-		}
-	}
 
 	var denied error
 
-	for _, path := range paths {
-		// The command is the caller's choice, and runs with the caller's rights.
-		err := unix.Exec(path, command, os.Environ()) //nolint:gosec
+	for _, path := range candidates(name) {
+		err := unix.Exec(path, command, os.Environ())
+		failed := fmt.Errorf("run %s: %w", path, err)
 
 		// execve reports a missing interpreter like a missing program, and an
 		// unreadable folder like a file that may not run. Stat tells them apart.
 		_, statErr := os.Stat(path)
-		if statErr != nil {
-			if named && !errors.Is(statErr, unix.ENOENT) && !errors.Is(statErr, unix.ENOTDIR) {
-				return exitCannotRun, fmt.Errorf("run %s: %w", path, err)
+
+		switch {
+		case missing(statErr):
+		case statErr != nil:
+			// PATH has no program here. A path in the command names one anyway.
+			if path == name {
+				return exitCannotRun, failed
 			}
-
-			continue
-		}
-
-		failed := fmt.Errorf("run %s: %w", path, err)
-		if errors.Is(err, unix.ENOENT) {
-			failed = fmt.Errorf("run %s: its interpreter or loader: %w", path, err)
-		}
-
-		if !errors.Is(err, unix.EACCES) {
+		case errors.Is(err, unix.EACCES):
+			// A later folder in PATH may have a program that can run.
+			denied = failed
+		case errors.Is(err, unix.ENOENT):
+			return exitCannotRun, fmt.Errorf("run %s: its interpreter or loader: %w", path, err)
+		default:
 			return exitCannotRun, failed
 		}
-
-		// A later folder in PATH may have a program that can run.
-		denied = failed
 	}
 
 	if denied != nil {
@@ -140,4 +143,8 @@ func execute(command []string) (int, error) {
 	}
 
 	return exitNotFound, fmt.Errorf("%w: %s", errNotFound, name)
+}
+
+func missing(err error) bool {
+	return errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR)
 }

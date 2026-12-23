@@ -8,7 +8,6 @@ import (
 	"debug/elf"
 	"encoding/json/v2"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,6 +32,17 @@ func launcher(t *testing.T) string {
 	}
 
 	return path
+}
+
+// command runs the launcher with PATH set to path and nothing else.
+func command(t *testing.T, path string, args ...string) *exec.Cmd {
+	t.Helper()
+
+	//nolint:gosec // The test built the program.
+	cmd := exec.CommandContext(t.Context(), launcher(t), args...)
+	cmd.Env = []string{"PATH=" + path}
+
+	return cmd
 }
 
 func request(t *testing.T, dir string, command ...string) string {
@@ -66,7 +76,7 @@ func run(t *testing.T, cmd *exec.Cmd) (int, string, string) {
 func write(t *testing.T, path, content string, mode os.FileMode) {
 	t.Helper()
 
-	err := os.WriteFile(path, []byte(content), mode)
+	err := os.WriteFile(path, []byte(content), mode) //nolint:gosec // A test's own path.
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,39 +100,44 @@ func TestExitCodes(t *testing.T) {
 	write(t, filepath.Join(dir, "no-interpreter"), "#!/missing/shell\n", 0o700)
 	write(t, filepath.Join(dir, "no-format"), "exit 0\n", 0o700)
 
+	const refused = "permission denied"
+
 	for name, test := range map[string]struct {
 		args []string
 		path string
 		code int
 		line string
 	}{
-		"command's own":       {args: []string{request(t, dir, "sh", "-c", "exit 7")}, path: "/bin", code: 7},
-		"no argument":         {code: 125, line: "want 1 argument"},
-		"not JSON":            {args: []string{"sh"}, code: 125, line: "invalid request"},
-		"unknown member":      {args: []string{`{"dir":"/","command":["sh"],"rules":[]}`}, code: 125, line: "rules"},
-		"no command":          {args: []string{request(t, dir)}, code: 125, line: "required"},
-		"not executable":      {args: []string{request(t, dir, "denied/tool")}, code: 126, line: "permission denied"},
-		"only in PATH denied": {args: []string{request(t, dir, "tool")}, path: denied, code: 126, line: "permission denied"},
-		"later in PATH":       {args: []string{request(t, dir, "tool")}, path: denied + ":" + allowed, code: 3},
-		"relative PATH":       {args: []string{request(t, dir, "tool")}, path: "allowed", code: 3},
-		"folder as program":   {args: []string{request(t, dir, "./allowed")}, code: 126, line: "permission denied"},
-		"no interpreter":      {args: []string{request(t, dir, "no-interpreter")}, path: dir, code: 126, line: "no-interpreter"},
-		"no format":           {args: []string{request(t, dir, "./no-format")}, code: 126, line: "exec format error"},
-		"no program":          {args: []string{request(t, dir, "missing")}, path: "/bin", code: 127, line: "not found: missing"},
-		"no named program":    {args: []string{request(t, dir, "./missing")}, code: 127, line: "not found"},
-		"no PATH":             {args: []string{request(t, dir, "sh")}, code: 127, line: "not found: sh"},
-		"no folder":           {args: []string{request(t, dir+"/missing", "/bin/sh")}, code: 127, line: "working folder"},
-		"file as folder":      {args: []string{request(t, dir+"/no-format", "/bin/sh")}, code: 127, line: "working folder"},
+		"command's own":     {[]string{request(t, dir, "sh", "-c", "exit 7")}, "/bin", 7, ""},
+		"no argument":       {nil, "", 125, "want 1 argument"},
+		"not JSON":          {[]string{"sh"}, "", 125, "invalid request"},
+		"unknown member":    {[]string{`{"dir":"/","command":["sh"],"rules":[]}`}, "", 125, "rules"},
+		"no command":        {[]string{request(t, dir)}, "", 125, "required"},
+		"not executable":    {[]string{request(t, dir, "denied/tool")}, "", 126, refused},
+		"denied in PATH":    {[]string{request(t, dir, "tool")}, denied, 126, refused},
+		"later in PATH":     {[]string{request(t, dir, "tool")}, denied + ":" + allowed, 3, ""},
+		"relative PATH":     {[]string{request(t, dir, "tool")}, "allowed", 3, ""},
+		"folder as program": {[]string{request(t, dir, "./allowed")}, "", 126, refused},
+		"no interpreter":    {[]string{request(t, dir, "no-interpreter")}, dir, 126, "interpreter or loader"},
+		"no format":         {[]string{request(t, dir, "./no-format")}, "", 126, "exec format error"},
+		"no program":        {[]string{request(t, dir, "missing")}, "/bin", 127, "not found: missing"},
+		"no named program":  {[]string{request(t, dir, "./missing")}, "", 127, "not found"},
+		"no PATH":           {[]string{request(t, dir, "sh")}, "", 127, "not found: sh"},
+		"no folder":         {[]string{request(t, dir+"/missing", "/bin/sh")}, "", 127, "working folder"},
+		"file as folder":    {[]string{request(t, dir+"/no-format", "/bin/sh")}, "", 127, "working folder"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			cmd := exec.CommandContext(t.Context(), launcher(t), test.args...)
-			cmd.Env = []string{"PATH=" + test.path}
-
-			code, _, stderr := run(t, cmd)
+			code, _, stderr := run(t, command(t, test.path, test.args...))
 			if code != test.code || !strings.Contains(stderr, test.line) {
-				t.Errorf("exit code %d with %q, want %d with %q", code, stderr, test.code, test.line)
+				t.Errorf(
+					"exit code %d with %q, want %d with %q",
+					code,
+					stderr,
+					test.code,
+					test.line,
+				)
 			}
 		})
 	}
@@ -140,20 +155,21 @@ func TestCommandGetsFolderEnvironmentAndOnlyStandardFiles(t *testing.T) {
 
 	t.Cleanup(func() { _ = file.Close() })
 
-	const script = `pwd -P; echo "$GREETING"; for fd in 3 4; do [ -e /proc/self/fd/$fd ] && echo "$fd open"; done; cat`
+	const script = `pwd -P; echo "$GREETING"
+for fd in 3 4; do [ -e /proc/self/fd/$fd ] && echo "$fd open"; done; cat`
 
-	cmd := exec.CommandContext(t.Context(), launcher(t), request(t, dir, "/bin/sh", "-c", script))
-	cmd.Env = []string{"GREETING=hello", "PATH=/usr/bin:/bin"}
+	cmd := command(t, "/usr/bin:/bin", request(t, dir, "/bin/sh", "-c", script))
+	cmd.Env = append(cmd.Env, "GREETING=hello")
 	cmd.ExtraFiles = []*os.File{file, file}
 	cmd.Stdin = strings.NewReader("input\n")
 
-	real, err := filepath.EvalSymlinks(dir)
+	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	code, stdout, stderr := run(t, cmd)
-	if want := real + "\nhello\ninput\n"; code != 0 || stdout != want {
+	if want := resolved + "\nhello\ninput\n"; code != 0 || stdout != want {
 		t.Errorf("exit code %d with output %q and %q, want %q", code, stdout, stderr, want)
 	}
 }
@@ -163,8 +179,7 @@ func TestSignalReachesCommand(t *testing.T) {
 
 	const script = `trap 'exit 42' TERM; echo $$; while :; do sleep 0.1; done`
 
-	cmd := exec.CommandContext(t.Context(), launcher(t), request(t, "/", "/bin/sh", "-c", script))
-	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd := command(t, "/usr/bin:/bin", request(t, "/", "/bin/sh", "-c", script))
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -218,36 +233,27 @@ func TestLauncherIsStatic(t *testing.T) {
 //
 // It isn't parallel: a fork by another test while it writes the copy would
 // make the copy's execve fail with "text file busy".
-func TestRootWithoutShellOrLibc(t *testing.T) { //nolint:paralleltest
+func TestRootWithoutShellOrLibc(t *testing.T) { //nolint:paralleltest // See above.
 	root := t.TempDir()
 
-	source, err := os.Open(launcher(t))
+	program, err := os.ReadFile(launcher(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = source.Close() })
-
-	target, err := os.OpenFile(filepath.Join(root, "launch"), os.O_CREATE|os.O_WRONLY, 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, err = io.Copy(target, source)
-	if err = errors.Join(err, target.Close()); err != nil {
-		t.Fatal(err)
-	}
+	write(t, filepath.Join(root, "launch"), string(program), 0o700)
 
 	// The command is a second launcher, which shows that it ran by its message.
-	cmd := exec.CommandContext(t.Context(), "/launch", request(t, "/", "launch", request(t, "/", "absent")))
+	arg := request(t, "/", "launch", request(t, "/", "absent"))
+	//nolint:gosec // The test's own argument.
+	cmd := exec.CommandContext(t.Context(), "/launch", arg)
 	cmd.Env = []string{"PATH=/"}
 	cmd.Dir = "/"
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Chroot:      root,
-		Cloneflags:  syscall.CLONE_NEWUSER,
-		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
-		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
-	}
+	attr := new(syscall.SysProcAttr)
+	attr.Chroot, attr.Cloneflags = root, syscall.CLONE_NEWUSER
+	attr.UidMappings = []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}}
+	attr.GidMappings = []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}
+	cmd.SysProcAttr = attr
 
 	var stderr strings.Builder
 
@@ -258,7 +264,8 @@ func TestRootWithoutShellOrLibc(t *testing.T) { //nolint:paralleltest
 		t.Skip("this kernel refuses user namespaces:", err)
 	}
 
-	if code := cmd.ProcessState.ExitCode(); code != 127 || !strings.Contains(stderr.String(), "not found: absent") {
+	if code := cmd.ProcessState.ExitCode(); code != 127 ||
+		!strings.Contains(stderr.String(), "not found: absent") {
 		t.Errorf("exit code %d with %q and error %v", code, stderr.String(), err)
 	}
 }

@@ -83,7 +83,7 @@ GO_TARGETS = [
     "//cmd/af",
     "//cmd/afakt:afakt_test",
     "//cmd/afakt-guest-init",
-    "//cmd/afakt-launch:afakt-launch_lib",
+    "//cmd/afakt-launch",
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
     "//internal/adapter/control:control_test",
