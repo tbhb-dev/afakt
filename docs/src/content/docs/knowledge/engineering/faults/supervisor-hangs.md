@@ -5,8 +5,8 @@ description: The supervisor process is still there but doesn't respond, so comma
 x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
@@ -31,7 +31,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | None | 2 | 2 | 4 | Read in code | Stand in |
 
-`exec`, `shell`, and `delete` connect to a workload through its supervisor. If that process hangs, the workload may still run, but nobody can get to it.
+`exec`, `shell`, `run`, and `delete` connect to a workload through its supervisor. If that process hangs, the workload may still run, but nobody can get to it.
 
 ## Effect
 
@@ -39,7 +39,7 @@ x-afakt-code:
 
 ## Cause
 
-A bug in the supervisor or the hypervisor library, or someone pausing the process. Nobody has seen it, so probability is a guess. That `exec` has no time limit here comes from reading the code. Tests with stand-ins reproduced the failed cleanup and the forced stop.
+A bug in the supervisor or the hypervisor library, or someone pausing the process. Nobody has seen it, so probability is a guess. That `exec` has no time limit here comes from reading the code. The `run` follower also connects without a caller cancellation deadline. A second interrupt stops the wait. Tests with stand-ins reproduced the failed cleanup and the forced stop.
 
 ## Prevention
 
@@ -57,7 +57,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What to do
 
-Press Ctrl-C and run `delete`. For a worker's workload, end its `afakt-workload` process by hand.
+Press Ctrl-C (twice for `run` if it's still waiting) and run `delete`. For a worker's workload, end its `afakt-workload` process by hand.
 
 ### Not built yet
 
