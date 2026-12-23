@@ -105,7 +105,7 @@ func viewRef(view *workload.LocalView, dir, name, fallback string) string {
 			continue
 		}
 
-		ref := strings.TrimSpace(string(data))
+		ref := string(data)
 		if err == nil && ref == "" {
 			err = errEmpty
 		}

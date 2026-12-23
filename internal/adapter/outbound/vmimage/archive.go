@@ -37,33 +37,39 @@ const (
 func summed() []string { return []string{archFile, rootFSFile, kernelFile, initrdFile} }
 
 // Archive fetches the VM archive that reference names, verifies it for arch and
-// unpacks its files into dir, a private folder of the caller.
-func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) error {
+// unpacks its files into dir, a private folder of the caller. It returns the
+// digest of the archive's manifest.
+func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (string, error) {
 	puller, err := f.open(reference)
 	// Don't name a reference that didn't parse: it may hold a password.
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	defer puller.finish()
 
-	err = puller.archive(ctx, arch, dir)
+	digest, err := puller.archive(ctx, arch, dir)
 	if err != nil {
-		return fmt.Errorf("fetch %s: %w", reference, err)
+		return "", fmt.Errorf("fetch %s: %w", reference, err)
 	}
 
-	return nil
+	return digest, nil
 }
 
-func (p *pull) archive(ctx context.Context, arch, dir string) error {
+func (p *pull) archive(ctx context.Context, arch, dir string) (string, error) {
 	desc, err := p.resolve(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 
+	return desc.Digest.String(), p.unpackImage(ctx, desc, arch, dir)
+}
+
+// unpackImage places the archive of the manifest desc and unpacks it.
+func (p *pull) unpackImage(ctx context.Context, desc ocispec.Descriptor, arch, dir string) error {
 	var manifest ocispec.Manifest
 
-	err = p.document(ctx, desc, filepath.Join(dir, manifestLocal), &manifest)
+	err := p.document(ctx, desc, filepath.Join(dir, manifestLocal), &manifest)
 	if err != nil {
 		return err
 	}
