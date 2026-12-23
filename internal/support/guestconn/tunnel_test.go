@@ -6,6 +6,7 @@ package guestconn_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"testing"
@@ -15,14 +16,20 @@ import (
 
 func readInput(reader io.Reader) error {
 	_, err := guestconn.ReadInput(reader)
+	if err != nil {
+		return fmt.Errorf("read: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 func readOutput(reader io.Reader) error {
 	_, err := guestconn.ReadOutput(reader)
+	if err != nil {
+		return fmt.Errorf("read: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 func TestFrame(t *testing.T) {
@@ -51,7 +58,8 @@ func TestFrame(t *testing.T) {
 		framed := bytes.Clone(stream.Bytes())
 
 		got, err := test.read(&stream)
-		if err != nil || got.Channel != test.frame.Channel || !bytes.Equal(got.Payload, test.frame.Payload) {
+		if err != nil || got.Channel != test.frame.Channel ||
+			!bytes.Equal(got.Payload, test.frame.Payload) {
 			t.Fatalf("channel %d: read channel %d: %v", test.frame.Channel, got.Channel, err)
 		}
 
@@ -80,7 +88,13 @@ func TestChannelRefused(t *testing.T) {
 			read    func(io.Reader) error
 		}{"input": {inputs, readInput}, "output": {outputs, readOutput}} {
 			err := test.read(bytes.NewReader(framed))
-			if refused := errors.Is(err, guestconn.ErrMalformed); refused == slices.Contains(test.allowed, channel) {
+			if refused := errors.Is(
+				err,
+				guestconn.ErrMalformed,
+			); refused == slices.Contains(
+				test.allowed,
+				channel,
+			) {
 				t.Errorf("%s channel %d: %v", name, number, err)
 			}
 		}
@@ -111,7 +125,10 @@ func TestFrameRefused(t *testing.T) {
 	for _, size := range []int{0, guestconn.MaxPayload + 1} {
 		var stream bytes.Buffer
 
-		err := guestconn.WriteFrame(&stream, guestconn.Frame{Channel: guestconn.Output, Payload: make([]byte, size)})
+		err := guestconn.WriteFrame(
+			&stream,
+			guestconn.Frame{Channel: guestconn.Output, Payload: make([]byte, size)},
+		)
 		if !errors.Is(err, guestconn.ErrMalformed) || stream.Len() != 0 {
 			t.Errorf("wrote %d of %d bytes: %v", stream.Len(), size, err)
 		}

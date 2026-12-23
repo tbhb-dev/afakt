@@ -46,7 +46,8 @@ func WriteMessage(writer io.Writer, message []byte) error {
 		return fmt.Errorf("%w: message of %d bytes", ErrMalformed, len(message))
 	}
 
-	framed := binary.BigEndian.AppendUint32(make([]byte, 0, messageHeader+len(message)), uint32(len(message)))
+	framed := make([]byte, messageHeader, messageHeader+len(message))
+	binary.BigEndian.PutUint32(framed, uint32(len(message))) //nolint:gosec // At most MaxMessage.
 
 	_, err := writer.Write(append(framed, message...))
 	if err != nil {

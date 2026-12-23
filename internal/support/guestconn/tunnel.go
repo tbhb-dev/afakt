@@ -44,7 +44,8 @@ func ReadInput(reader io.Reader) (Frame, error) {
 	frame, err := readFrame(reader, func(channel Channel) bool {
 		return channel == Input || channel == WindowSize || channel == EndOfInput
 	})
-	if err == nil && frame.Channel == EndOfInput && !bytes.Equal(frame.Payload, []byte{byte(Input)}) {
+	if err == nil && frame.Channel == EndOfInput &&
+		!bytes.Equal(frame.Payload, []byte{byte(Input)}) {
 		return Frame{}, fmt.Errorf("%w: end of input closes only the input channel", ErrMalformed)
 	}
 

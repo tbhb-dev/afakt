@@ -10,6 +10,7 @@ path = [
   "internal/adapter/outbound/vmprovider/testdata/fuzz/**",
   "internal/guest/proxy/testdata/fuzz/**",
   "internal/guest/rpc/testdata/fuzz/**",
+  "internal/support/guestconn/testdata/fuzz/**",
   "internal/guest/rpc/testdata/*.bin",
   "images/kernel/gregkh.gpg",
   "images/kernel/production.der",

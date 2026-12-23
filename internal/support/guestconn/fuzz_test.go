@@ -5,6 +5,7 @@ package guestconn_test
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"testing"
 
@@ -38,16 +39,30 @@ func readAndRewrite(t *testing.T, data []byte, limit int, next func(io.Reader, i
 	}
 }
 
+// rewritten wraps the result of writing back what a reader accepted.
+func rewritten(err error) error {
+	if err != nil {
+		return fmt.Errorf("write: %w", err)
+	}
+
+	return nil
+}
+
 func FuzzReadMessage(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
-		readAndRewrite(t, data, 4+guestconn.MaxMessage, func(reader io.Reader, writer io.Writer) error {
-			message, err := guestconn.ReadMessage(reader)
-			if err != nil {
-				return err
-			}
+		readAndRewrite(
+			t,
+			data,
+			4+guestconn.MaxMessage,
+			func(reader io.Reader, writer io.Writer) error {
+				message, err := guestconn.ReadMessage(reader)
+				if err != nil {
+					return fmt.Errorf("read: %w", err)
+				}
 
-			return guestconn.WriteMessage(writer, message)
-		})
+				return rewritten(guestconn.WriteMessage(writer, message))
+			},
+		)
 	})
 }
 
@@ -55,14 +70,19 @@ func fuzzFrames(f *testing.F, read func(io.Reader) (guestconn.Frame, error)) {
 	f.Helper()
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		readAndRewrite(t, data, 3+guestconn.MaxPayload, func(reader io.Reader, writer io.Writer) error {
-			frame, err := read(reader)
-			if err != nil {
-				return err
-			}
+		readAndRewrite(
+			t,
+			data,
+			3+guestconn.MaxPayload,
+			func(reader io.Reader, writer io.Writer) error {
+				frame, err := read(reader)
+				if err != nil {
+					return fmt.Errorf("read: %w", err)
+				}
 
-			return guestconn.WriteFrame(writer, frame)
-		})
+				return rewritten(guestconn.WriteFrame(writer, frame))
+			},
+		)
 	})
 }
 

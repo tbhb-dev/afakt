@@ -6,6 +6,7 @@ package guestconn_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -31,8 +32,11 @@ func checkCuts(t *testing.T, framed []byte, read func(io.Reader) error) {
 
 func readMessage(reader io.Reader) error {
 	_, err := guestconn.ReadMessage(reader)
+	if err != nil {
+		return fmt.Errorf("read: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 func TestMessage(t *testing.T) {
@@ -50,7 +54,13 @@ func TestMessage(t *testing.T) {
 
 		got, err := guestconn.ReadMessage(&stream)
 		if err != nil || !bytes.Equal(got, message) || stream.Len() != 0 {
-			t.Fatalf("read %d of %d bytes with %d left: %v", len(got), len(message), stream.Len(), err)
+			t.Fatalf(
+				"read %d of %d bytes with %d left: %v",
+				len(got),
+				len(message),
+				stream.Len(),
+				err,
+			)
 		}
 
 		if len(message) < 16 {
