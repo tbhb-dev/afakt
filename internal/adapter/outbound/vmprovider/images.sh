@@ -27,6 +27,8 @@ fi
 if ! printf '%s  manifest.json\n' "${digest#sha256:}" | shasum -a 256 -c --status; then
   fail "VM manifest failed verification for $digest"
 fi
+# Kept with the workload, for "afakt workload view".
+printf '%s@%s\n' "$vm" "$digest" >vm-image
 if ! layer=$(jq -er 'select(.layers | length == 1) | .layers[0] | select(.mediaType == "application/vnd.afakt.vm.v1.tar") | .digest' manifest.json) ||
   [[ ! $layer =~ ^sha256:[0-9a-f]{64}$ ]]; then
   fail "Invalid VM archive layer for $digest"

@@ -237,15 +237,37 @@ func lookup(workloadID string) (vmprovider.Provider, bool, error) {
 	}
 
 	lost, err := local.Lost(workloadID)
-	if errors.Is(err, os.ErrNotExist) {
-		return local, false, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
-	}
-
 	if err != nil {
-		return local, false, fmt.Errorf("workload %q: %w", workloadID, err)
+		return local, false, refusal(workloadID, err)
 	}
 
 	return local, lost, nil
+}
+
+// refusal says why a command can't use the workload with this ID.
+func refusal(workloadID string, err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+	}
+
+	return fmt.Errorf("workload %q: %w", workloadID, err)
+}
+
+// View describes one local workload.
+func (Workloads) View(_ context.Context, workloadID string) (workload.LocalView, error) {
+	var view workload.LocalView
+
+	local, err := provider()
+	if err != nil {
+		return view, err
+	}
+
+	view, err = local.View(workloadID)
+	if err != nil {
+		return view, refusal(workloadID, err)
+	}
+
+	return view, nil
 }
 
 // List describes the local workloads, newest first.

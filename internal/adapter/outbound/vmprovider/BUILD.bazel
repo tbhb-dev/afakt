@@ -28,6 +28,7 @@ go_library(
         "provider_darwin.go",
         "stop_darwin.go",
         "unsupported.go",
+        "view_darwin.go",
         "vz_darwin.go",
     ],
     embedsrcs = select({
@@ -82,6 +83,7 @@ go_test(
         "provider_local_darwin_test.go",
         "refusal_darwin_test.go",
         "stop_darwin_test.go",
+        "view_darwin_test.go",
         "vz_darwin_test.go",
     ],
     embed = [":vmprovider"],

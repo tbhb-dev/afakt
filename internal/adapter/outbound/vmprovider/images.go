@@ -28,6 +28,7 @@ const (
 	privateDir  = 0o700
 	bootDir     = "boot"
 	imageFile   = "image"
+	vmImageFile = "vm-image" // images.sh writes it.
 	fetchLimit  = 45 * time.Second
 	reasonFile  = "reason"
 	reasonLimit = 512

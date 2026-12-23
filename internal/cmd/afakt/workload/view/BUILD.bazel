@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "view",
+    srcs = ["view.go"],
+    importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/workload/view",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/cmd/afakt/factory",
+        "//internal/cmdutil",
+        "//internal/domain/workload",
+        "//vendor/github.com/spf13/cobra",
+    ],
+)
+
+go_test(
+    name = "view_test",
+    srcs = ["view_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":view",
+        "//internal/cmd/afakt/factory",
+        "//internal/cmdutil",
+        "//internal/domain/workload",
+    ],
+)

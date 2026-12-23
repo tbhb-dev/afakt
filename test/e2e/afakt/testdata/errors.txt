@@ -120,6 +120,26 @@ stderr '^error: usage: --limit must be at least 1'
 [darwin] afakt workload list --local -q --limit 1
 [darwin] stderr '^Showing 1 of 2 workloads. Use --limit 2 to show all.$'
 
+! afakt workload view --local
+stderr '^error: usage: accepts 1 arg'
+
+! afakt workload view second
+stderr '^error: usage: --local is required'
+
+[darwin] ! afakt workload view --local missing
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "missing"'
+
+# "second" is the lost workload above.
+[darwin] afakt workload view --local second
+[darwin] stdout '^State: +lost$'
+[darwin] stdout 'only delete works: afakt workload delete --local second$'
+[darwin] ! stdout 'Exit status'
+
+[darwin] afakt workload view --local --json second
+[darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"lost","image":"alpine","created_at":"'
+[darwin] ! stdout 'exit_code'
+
 ! afakt workload shell ID
 ! stdout .
 stderr '^error: usage: --local is required; server workloads are not available yet'

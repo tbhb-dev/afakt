@@ -578,6 +578,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 func (handle *guest) reset(dir string) error {
 	for _, name := range []string{
 		workDisk, "scratch", "control", "pid", processRecord, exitedRecord,
+		imageFile, vmImageFile,
 	} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}

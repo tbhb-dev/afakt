@@ -68,6 +68,14 @@ func (local *localWorkloads) List(context.Context) ([]workload.Local, error) {
 	return []workload.Local{}, nil
 }
 
+func (local *localWorkloads) View(_ context.Context, id string) (workload.LocalView, error) {
+	local.id = id
+
+	var view workload.LocalView
+
+	return view, nil
+}
+
 type localWorkloadCase struct {
 	args, command          []string
 	id, output, diagnostic string

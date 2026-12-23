@@ -41,6 +41,7 @@ type LocalWorkloads interface {
 	) (int, error)
 	Delete(ctx context.Context, workloadID string) error
 	List(ctx context.Context) ([]workload.Local, error)
+	View(ctx context.Context, workloadID string) (workload.LocalView, error)
 }
 
 // Factory holds dependencies for one invocation.

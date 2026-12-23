@@ -1,0 +1,140 @@
+---
+type: CLI Reference
+title: afakt-workload-view(1)
+sidebar:
+  label: afakt workload view
+  order: 6.6
+description: Show one workload on this Mac in detail.
+tags: [afakt, cli, workloads]
+status: stable
+updated: "2026-12-23"
+generated:
+  - role: generated
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-23T01:55:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt-workload-view(1)
+
+## Name
+
+afakt-workload-view - show one workload on this Mac in detail
+
+## Synopsis
+
+```text
+afakt workload view --local [--show-command] [--json | --plain | --format FORMAT] ID
+```
+
+## Description
+
+Shows what this Mac knows about one workload, without asking the virtual machine. It changes nothing, starts and stops nothing, and doesn't wait for a workload to boot.
+
+It shows these fields:
+
+`ID`
+: The ID that `afakt workload create` printed.
+
+`State`
+: `running`, `exited`, or `lost`, as in [`afakt workload list`](afakt-workload-list.1.md). It's `unknown` when the records that decide it can't be read.
+
+`Why`
+: What the state means. A `lost` workload can't run commands, and only [`delete`](afakt-workload-delete.1.md) works on it. `view` and `list` still show it.
+
+`Exit status`
+: The exit status of an `exited` workload's main process. Other workloads don't have this line.
+
+`Created`
+: When the workload was created, in UTC, and how long ago.
+
+`Image`
+: The name of the container image, with its digest.
+
+`VM image`
+: The image of the virtual machine, with its digest. It's `unknown` for a workload that an older version of `afakt` created, or one whose images you prepared yourself.
+
+`Command`
+: `none` when you gave `create` no command. A command may hold something private, such as a password, so it's hidden unless you add `--show-command`.
+
+`Disks`
+: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. Each shows the space that it really uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
+
+`Folder`
+: The folder that holds the workload's files.
+
+`Damaged`
+: A record that couldn't be read, with the reason. There's one line for each. Every other field is still shown, and a field that the record would give is `unknown`.
+
+Characters that a terminal wouldn't print appear as escapes, such as `\x1b`.
+
+## Arguments
+
+`ID`
+: The ID of the workload.
+
+## Options
+
+`--local`
+: View a workload on this Mac, without a server. Required.
+
+`--show-command`
+: Show the command that the workload was created with, each argument in quotes.
+
+`--json`
+: Write JSON, the same as `--format json`.
+
+`--plain`
+: Write plain text.
+
+`--format FORMAT`
+: Write `human`, `plain`, or `json`. Without one of these three options, `AFAKT_OUTPUT` sets the format. Without that, the format is `json` for an agent, which `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` marks, `human` in a terminal, and `plain` elsewhere.
+
+## JSON output
+
+One object with `schema_version`, which is `v1`, and `workload`. It uses the same names as [`list`](afakt-workload-list.1.md) for `id`, `state`, `exit_code`, `image`, and `created_at`, and adds these:
+
+`image_digest`
+: The digest of the container image.
+
+`vm_image`
+: The image of the virtual machine, with its digest.
+
+`has_command`
+: Whether you gave `create` a command.
+
+`command`
+: The command, as a list of arguments. It's there only with `--show-command`.
+
+`disks`
+: A list of disks, each with `name`, `size_bytes`, and `used_bytes`.
+
+`folder`
+: The workload's folder.
+
+`damaged`
+: A list of records that couldn't be read, each with `record` and `reason`.
+
+A field that isn't known is left out. A failure to view the workload is also reported as JSON, on standard error.
+
+## Exit status
+
+`0`
+: The workload was shown, even when some of its records are damaged.
+
+`1`
+: There's no workload with that ID, it couldn't be viewed, or an option was wrong.
+
+## Examples
+
+```sh
+id=$(afakt workload create --local)
+afakt workload view --local "$id"
+```
+
+## See also
+
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-list(1)](afakt-workload-list.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
