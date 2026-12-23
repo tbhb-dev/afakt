@@ -48,28 +48,25 @@ func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (stri
 
 	defer puller.finish()
 
-	digest, err := puller.archive(ctx, arch, dir)
+	err = puller.archive(ctx, arch, dir)
 	if err != nil {
 		return "", fmt.Errorf("fetch %s: %w", reference, err)
 	}
 
-	return digest, nil
+	return puller.resolved, nil
 }
 
-func (p *pull) archive(ctx context.Context, arch, dir string) (string, error) {
+func (p *pull) archive(ctx context.Context, arch, dir string) error {
 	desc, err := p.resolve(ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
 
-	return desc.Digest.String(), p.unpackImage(ctx, desc, arch, dir)
-}
+	p.resolved = desc.Digest.String()
 
-// unpackImage places the archive of the manifest desc and unpacks it.
-func (p *pull) unpackImage(ctx context.Context, desc ocispec.Descriptor, arch, dir string) error {
 	var manifest ocispec.Manifest
 
-	err := p.document(ctx, desc, filepath.Join(dir, manifestLocal), &manifest)
+	err = p.document(ctx, desc, filepath.Join(dir, manifestLocal), &manifest)
 	if err != nil {
 		return err
 	}

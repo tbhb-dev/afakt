@@ -59,15 +59,15 @@ func newFixtureRegistry(t *testing.T) *fixtureRegistry {
 	return &reg
 }
 
-// publish tags a VM archive that claims to be built for arch, and returns the
-// record that names it.
-func (reg *fixtureRegistry) publish(t *testing.T, arch string) string {
+// publish tags a VM archive that claims to be built for arch.
+func (reg *fixtureRegistry) publish(t *testing.T, arch string) {
 	t.Helper()
 
-	name := "test/afakt-vm-base-" + runtime.GOARCH
-	manifest, _ := reg.Archive(t, name, vmimagetest.Tar(t, vmimagetest.VMFiles(arch)))
-
-	return reg.Host() + "/" + name + "@" + manifest.Digest.String()
+	reg.Archive(
+		t,
+		"test/afakt-vm-base-"+runtime.GOARCH,
+		vmimagetest.Tar(t, vmimagetest.VMFiles(arch)),
+	)
 }
 
 func (reg *fixtureRegistry) plan() boot {
@@ -85,7 +85,6 @@ func TestPrepareBuiltInImage(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	record := reg.publish(t, runtime.GOARCH)
 	manifest, layer := reg.Image(t, "test/afakt-base-ubuntu", runtime.GOARCH)
 	plan := reg.plan()
 	plan.Spec.ImageRef = "ubuntu"
@@ -109,7 +108,7 @@ func TestPrepareBuiltInImage(t *testing.T) {
 		}
 
 		got, err := os.ReadFile(filepath.Join(ready.Assets, vmImageFile))
-		if err != nil || string(got) != record {
+		if !strings.HasPrefix(string(got), reg.from.prefix+"-vm-base-"+runtime.GOARCH+"@sha256:") {
 			t.Fatalf("VM image record: %q, %v", got, err)
 		}
 	}

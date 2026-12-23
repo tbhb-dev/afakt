@@ -105,8 +105,7 @@ func viewRef(view *workload.LocalView, dir, name, fallback string) string {
 			continue
 		}
 
-		ref := string(data)
-		if err == nil && ref == "" {
+		if err == nil && len(data) == 0 {
 			err = errEmpty
 		}
 
@@ -116,7 +115,7 @@ func viewRef(view *workload.LocalView, dir, name, fallback string) string {
 			return fallback
 		}
 
-		return ref
+		return string(data)
 	}
 
 	return fallback

@@ -43,8 +43,9 @@ type pull struct {
 	Fetcher
 	meter
 
-	name string // The reference as the caller gave it.
-	repo *remote.Repository
+	name     string // The reference as the caller gave it.
+	repo     *remote.Repository
+	resolved string // The digest of the VM archive's manifest.
 }
 
 func (f Fetcher) open(reference string) (*pull, error) {
