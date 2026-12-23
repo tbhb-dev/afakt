@@ -75,9 +75,9 @@ func RenewRoot(current string, rootKey ed25519.PrivateKey, now time.Time) error 
 
 	next.ClearSignatures()
 	next.Signed.Version++
-	name := fmt.Sprintf("%d.root.json", next.Signed.Version)
+	path := filepath.Join(filepath.Dir(current), fmt.Sprintf("%d.root.json", next.Signed.Version))
 
-	return seal(filepath.Join(filepath.Dir(current), name), next, rootKey, previous, now)
+	return seal(path, next, rootKey, previous, now)
 }
 
 // seal signs root and writes it to path, which it never replaces, once it
