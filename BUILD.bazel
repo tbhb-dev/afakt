@@ -135,6 +135,7 @@ GO_TARGETS = [
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
     "//internal/domain/port",
+    "//internal/domain/secret",
     "//internal/domain/typeid",
     "//internal/domain/workload:workload_test",
     "//internal/guest/pid1",
