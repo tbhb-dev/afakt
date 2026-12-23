@@ -49,7 +49,7 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 }
 
 func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
-	provider, err := configureWorkloads(ctx)
+	provider, err := configureWorkloads(ctx, cfg.Folders.Cache)
 	if err != nil {
 		return err
 	}
