@@ -107,6 +107,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/nats",
     "//internal/adapter/outbound/nats:nats_test",
     "//internal/adapter/outbound/oci:oci_test",
+    "//internal/adapter/outbound/llmupstream:llmupstream_test",
     "//internal/adapter/outbound/releaselist:releaselist_test",
     "//internal/adapter/outbound/store/postgres:postgres_test",
     "//internal/adapter/outbound/store/records",
@@ -552,10 +553,11 @@ go_arch_lint_test(
     name = "go_arch_lint_test",
     srcs = GO_TARGETS,
     config = ".go-arch-lint.yml",
-    # Check the Linux packages' imports on every platform.
+    # Check the imports of the packages for one system on every platform.
     files = [
         "//internal/adapter/outbound/cloudhypervisor:repo_files",
         "//internal/adapter/outbound/vmsandbox:repo_files",
+        "//internal/adapter/outbound/vz:repo_files",
     ],
     go_mod = "go.mod",
 )
@@ -567,6 +569,7 @@ golangci_lint_test(
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
     # Only Linux builds the sandbox and its driver, so only Linux expects their files.
+    # The linter can't type-check vz's Objective-C dependency, so nogo alone checks vz.
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
@@ -585,7 +588,12 @@ golangci_lint_test(
             "internal/adapter/outbound/vmsandbox/seccomp.go",
             "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
         ],
-    }),
+    }) + [
+        "internal/adapter/outbound/vz/configuration.go",
+        "internal/adapter/outbound/vz/doc.go",
+        "internal/adapter/outbound/vz/driver.go",
+        "internal/adapter/outbound/vz/driver_test.go",
+    ],
 )
 
 VALE_PACKAGES = {
