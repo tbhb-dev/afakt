@@ -26,6 +26,7 @@ go_test(
     srcs = ["load_test.go"],
     deps = [
         ":kb",
+        "//internal/domain/kb",
         "//internal/domain/kblint",
     ],
 )

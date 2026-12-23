@@ -13,10 +13,17 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/bootstrap/kb"
+	model "go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
-const docs = "docs/src/content/docs/"
+const (
+	docs   = "docs/src/content/docs/"
+	source = docs + "source.md"
+	record = "docs/src/systems/example.yaml"
+	large  = docs + "large.md"
+	bad    = docs + "bad.mdx"
+)
 
 func git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
@@ -73,15 +80,9 @@ func repository(t *testing.T) string {
 	return root
 }
 
-//nolint:paralleltest // Git configuration is isolated through the environment.
-func TestLoad(t *testing.T) {
+func fixture(t *testing.T) string {
+	t.Helper()
 	root := repository(t)
-	const (
-		source = docs + "source.md"
-		record = "docs/src/systems/example.yaml"
-		large  = docs + "large.md"
-		bad    = docs + "bad.mdx"
-	)
 
 	write(t, root, source, "---\ntitle: Old\n---\n")
 	write(t, root, record, "---\ntype: System\n")
@@ -106,30 +107,58 @@ func TestLoad(t *testing.T) {
 	write(t, root, large, strings.Repeat("x", (1<<20)+1))
 	write(t, root, bad, "invalid")
 
+	return root
+}
+
+func requirePage(t *testing.T, corpus *model.Corpus, name string) *model.Page {
+	t.Helper()
+
+	page := corpus.At(name)
+	if page == nil {
+		t.Fatalf("missing page %s", name)
+
+		return new(model.Page)
+	}
+
+	return page
+}
+
+//nolint:paralleltest // Git configuration is isolated through the environment.
+func TestLoad(t *testing.T) {
+	root := fixture(t)
 	report, now, before, err := kb.Load(t.Context(), filepath.Join(root, "docs"), "upstream", false, nil)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || now == nil || before == nil {
+		t.Fatalf("load: %v", err)
+
+		return
 	}
 
 	if report.Pages != 4 || len(before.Pages) != 2 || before.At(docs+"new.md") != nil {
 		t.Fatalf("pages: %d, base: %+v", report.Pages, before)
 	}
 
-	span := now.At(record).Place("type")
-	if string(now.At(record).Source[span.Start:span.End]) != "System" || now.At(record).Type() != "System" {
-		t.Fatalf("record: %+v", now.At(record))
+	parsed := requirePage(t, now, record)
+	span := parsed.Place("type")
+	if string(parsed.Source[span.Start:span.End]) != "System" || parsed.Type() != "System" {
+		t.Fatalf("record: %+v", parsed)
 	}
 
 	if len(report.Findings) != 3 || report.Findings[0].Rule != "page.unreadable" ||
 		report.Findings[0].Page != bad || report.Findings[2].Rule != "link.broken" ||
 		!slices.ContainsFunc(report.Findings, func(finding kblint.Finding) bool {
 			return finding.Page == large && finding.Rule == "page.unreadable" && strings.Contains(finding.Message, "1 MiB")
-		}) || len(now.At(large).Source) != 0 {
+		}) || len(requirePage(t, now, large).Source) != 0 {
 		t.Fatalf("findings: %+v", report.Findings)
 	}
 
-	report, now, before, err = kb.Load(t.Context(), root, "", true, []string{source})
-	if err != nil || now == nil || before != nil || len(report.Findings) != 0 || now.At(source).Data["title"] != "Staged" {
+	checkStagedAndErrors(t, root)
+}
+
+func checkStagedAndErrors(t *testing.T, root string) {
+	t.Helper()
+
+	report, now, before, err := kb.Load(t.Context(), root, "", true, []string{source})
+	if err != nil || now == nil || before != nil || len(report.Findings) != 0 || requirePage(t, now, source).Data["title"] != "Staged" {
 		t.Fatalf("staged: %+v, %v", report, err)
 	}
 
@@ -160,7 +189,6 @@ func TestLoad(t *testing.T) {
 //nolint:paralleltest // Git configuration is isolated through the environment.
 func TestHookAndNonregularFiles(t *testing.T) {
 	root := repository(t)
-	const source = docs + "source.md"
 	write(t, root, source, "---\ntitle: Old\n---\n")
 	if err := os.Symlink("source.md", filepath.Join(root, docs+"alias.md")); err != nil {
 		t.Skipf("symlink: %v", err)
@@ -192,7 +220,7 @@ func TestHookAndNonregularFiles(t *testing.T) {
 	for _, staged := range []bool{false, true} {
 		report, now, before, err := kb.Load(t.Context(), filepath.Join(linked, "docs"), "HEAD", staged, nil)
 		if err != nil || now == nil || before == nil || report.Pages != 1 || len(before.Pages) != 1 ||
-			len(report.Findings) != 0 || now.At(source).Data["title"] != "Alternate" {
+			len(report.Findings) != 0 || requirePage(t, now, source).Data["title"] != "Alternate" {
 			t.Fatalf("hook staged=%v: %+v, %v", staged, report, err)
 		}
 	}

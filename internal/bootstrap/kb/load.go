@@ -140,6 +140,7 @@ func corpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) (*kb.Corpus, er
 	data, readErr := snapshot.ReadAll(ctx, candidates)
 	for _, name := range candidates {
 		if readErr != nil {
+			// Retry individual pages so an unreadable file cannot hide its peers.
 			data, err = snapshot.ReadAll(ctx, []string{name})
 		}
 
