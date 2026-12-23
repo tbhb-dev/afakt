@@ -216,6 +216,7 @@ func TestReaderFollowsRootsAndRecoversFromADamagedState(t *testing.T) {
 		made := time.Now().Add(time.Duration(version-300) * 10 * 24 * time.Hour)
 		_, err := releaselist.RenewRoot(list.rootFile, list.rootKey, nil, made)
 		check(t, err)
+
 		list.rootFile = fmt.Sprintf("%s/%d.root.json", filepath.Dir(list.rootFile), version)
 	}
 
