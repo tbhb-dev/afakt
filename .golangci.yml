@@ -48,6 +48,10 @@ linters:
       check:
         - switch
         - mapliteral
+    gomoddirectives:
+      replace-allow-list:  # go.mod gives the reasons.
+        - github.com/spf13/pflag
+        - go.opentelemetry.io/otel/exporters/prometheus
     gocognit:
       min-complexity: 15
     nolintlint:

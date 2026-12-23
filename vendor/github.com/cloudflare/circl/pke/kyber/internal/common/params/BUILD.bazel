@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "params",
+    srcs = ["params.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/pke/kyber/internal/common/params",
+    importpath = "github.com/cloudflare/circl/pke/kyber/internal/common/params",
+    visibility = ["//vendor/github.com/cloudflare/circl/pke/kyber:__subpackages__"],
+)

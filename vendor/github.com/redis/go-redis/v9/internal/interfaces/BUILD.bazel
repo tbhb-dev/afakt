@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "interfaces",
+    srcs = ["interfaces.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/interfaces",
+    importpath = "github.com/redis/go-redis/v9/internal/interfaces",
+    visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+)

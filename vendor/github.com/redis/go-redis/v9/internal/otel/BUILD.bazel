@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "otel",
+    srcs = ["metrics.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/otel",
+    importpath = "github.com/redis/go-redis/v9/internal/otel",
+    visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+    deps = ["//vendor/github.com/redis/go-redis/v9/internal/pool"],
+)

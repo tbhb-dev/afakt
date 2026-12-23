@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "optional",
+    srcs = ["optional.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/google.golang.org/grpc/internal/optional",
+    importpath = "google.golang.org/grpc/internal/optional",
+    visibility = ["//vendor/google.golang.org/grpc:__subpackages__"],
+)

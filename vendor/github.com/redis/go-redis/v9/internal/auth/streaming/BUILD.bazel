@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "streaming",
+    srcs = [
+        "conn_reauth_credentials_listener.go",
+        "cred_listeners.go",
+        "manager.go",
+        "pool_hook.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/auth/streaming",
+    importpath = "github.com/redis/go-redis/v9/internal/auth/streaming",
+    visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+    deps = [
+        "//vendor/github.com/redis/go-redis/v9/auth",
+        "//vendor/github.com/redis/go-redis/v9/internal",
+        "//vendor/github.com/redis/go-redis/v9/internal/pool",
+    ],
+)

@@ -12,7 +12,7 @@ vendored_library(
         "//vendor/go.opentelemetry.io/otel/exporters/stdout/stdoutmetric/internal",
         "//vendor/go.opentelemetry.io/otel/exporters/stdout/stdoutmetric/internal/x",
         "//vendor/go.opentelemetry.io/otel/metric",
-        "//vendor/go.opentelemetry.io/otel/semconv/v1.40.0:v1_40_0",
-        "//vendor/go.opentelemetry.io/otel/semconv/v1.40.0/otelconv",
+        "//vendor/go.opentelemetry.io/otel/semconv/v1.43.0:v1_43_0",
+        "//vendor/go.opentelemetry.io/otel/semconv/v1.43.0/otelconv",
     ],
 )

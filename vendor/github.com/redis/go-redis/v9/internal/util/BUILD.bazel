@@ -3,6 +3,9 @@ load("//:vendor.bzl", "vendored_library")
 vendored_library(
     name = "util",
     srcs = [
+        "atomic_max.go",
+        "atomic_min.go",
+        "convert.go",
         "strconv.go",
         "type.go",
         "unsafe.go",
@@ -10,4 +13,5 @@ vendored_library(
     importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/util",
     importpath = "github.com/redis/go-redis/v9/internal/util",
     visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+    deps = ["//vendor/go.uber.org/atomic"],
 )

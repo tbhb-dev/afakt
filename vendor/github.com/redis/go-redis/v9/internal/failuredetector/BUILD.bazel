@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "failuredetector",
+    srcs = ["failure_detector.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/failuredetector",
+    importpath = "github.com/redis/go-redis/v9/internal/failuredetector",
+    visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+    deps = [
+        "//vendor/github.com/redis/go-redis/v9/internal/pool",
+        "//vendor/github.com/redis/go-redis/v9/internal/proto",
+    ],
+)

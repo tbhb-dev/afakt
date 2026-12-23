@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "mldsa_eddsa",
+    srcs = ["mldsa_eddsa.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/mldsa_eddsa",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/mldsa_eddsa",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/errors",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/internal/ecc",
+        "//vendor/github.com/cloudflare/circl/sign",
+        "//vendor/github.com/cloudflare/circl/sign/mldsa/mldsa65",
+        "//vendor/github.com/cloudflare/circl/sign/mldsa/mldsa87",
+    ],
+)

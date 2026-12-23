@@ -107,6 +107,7 @@ components:
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
+  out_releasebundle: {in: internal/adapter/outbound/releasebundle}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
@@ -161,6 +162,7 @@ vendors:
   erofs: {in: github.com/erofs/go-erofs}
   compress: {in: github.com/klauspost/compress/**}
   tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
+  sigstore_go: {in: [github.com/sigstore/sigstore-go/**, github.com/sigstore/protobuf-specs/**]}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
@@ -250,6 +252,9 @@ deps:
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
+  out_releasebundle:
+    mayDependOn: [out_releasebundle, out_releaselist]
+    canUse: [sigstore_go, tuf, grpc]
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}

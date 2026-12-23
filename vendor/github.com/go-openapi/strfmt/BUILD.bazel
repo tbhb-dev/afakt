@@ -1,0 +1,36 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "strfmt",
+    srcs = [
+        "bson.go",
+        "country.go",
+        "currency.go",
+        "date.go",
+        "default.go",
+        "doc.go",
+        "duration.go",
+        "duration_iso8601.go",
+        "duration_iso8601_options.go",
+        "errors.go",
+        "format.go",
+        "ifaces.go",
+        "mongo.go",
+        "register.go",
+        "time.go",
+        "ulid.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/strfmt",
+    importpath = "github.com/go-openapi/strfmt",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-openapi/errors",
+        "//vendor/github.com/go-openapi/strfmt/internal/bsonlite",
+        "//vendor/github.com/go-openapi/strfmt/internal/countries",
+        "//vendor/github.com/go-viper/mapstructure/v2:mapstructure",
+        "//vendor/github.com/google/uuid",
+        "//vendor/github.com/oklog/ulid/v2:ulid",
+        "//vendor/golang.org/x/net/idna",
+        "//vendor/golang.org/x/text/currency",
+    ],
+)

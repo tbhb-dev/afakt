@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "regionalaccessboundary",
+    srcs = [
+        "external_accounts_config_providers.go",
+        "regional_access_boundary.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/cloud.google.com/go/auth/internal/regionalaccessboundary",
+    importpath = "cloud.google.com/go/auth/internal/regionalaccessboundary",
+    visibility = ["//vendor/cloud.google.com/go/auth:__subpackages__"],
+    deps = [
+        "//vendor/cloud.google.com/go/auth",
+        "//vendor/cloud.google.com/go/auth/internal",
+        "//vendor/cloud.google.com/go/auth/internal/retry",
+        "//vendor/github.com/googleapis/gax-go/v2/internallog",
+    ],
+)

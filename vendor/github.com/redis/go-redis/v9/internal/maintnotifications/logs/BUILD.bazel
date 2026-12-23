@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "logs",
+    srcs = ["log_messages.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/maintnotifications/logs",
+    importpath = "github.com/redis/go-redis/v9/internal/maintnotifications/logs",
+    visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+    deps = ["//vendor/github.com/redis/go-redis/v9/internal"],
+)

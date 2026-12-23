@@ -4,7 +4,6 @@ vendored_library(
     name = "apiv2",
     srcs = [
         "auxiliary.go",
-        "auxiliary_go123.go",
         "doc.go",
         "helpers.go",
         "storage_client.go",
@@ -18,6 +17,7 @@ vendored_library(
         "//vendor/cloud.google.com/go/storage/internal",
         "//vendor/cloud.google.com/go/storage/internal/apiv2/storagepb",
         "//vendor/github.com/googleapis/gax-go/v2:gax-go",
+        "//vendor/github.com/googleapis/gax-go/v2/callctx",
         "//vendor/github.com/googleapis/gax-go/v2/internallog/grpclog",
         "//vendor/github.com/googleapis/gax-go/v2/iterator",
         "//vendor/google.golang.org/api/iterator",

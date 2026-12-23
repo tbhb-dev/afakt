@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "schutils",
+    srcs = ["flatten_schema.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-openapi/analysis/internal/flatten/schutils",
+    importpath = "github.com/go-openapi/analysis/internal/flatten/schutils",
+    visibility = ["//vendor/github.com/go-openapi/analysis:__subpackages__"],
+    deps = [
+        "//vendor/github.com/go-openapi/spec",
+        "//vendor/github.com/go-openapi/swag/jsonutils",
+    ],
+)

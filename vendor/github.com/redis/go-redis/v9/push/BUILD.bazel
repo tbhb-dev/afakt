@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "push",
+    srcs = [
+        "errors.go",
+        "handler.go",
+        "handler_context.go",
+        "processor.go",
+        "push.go",
+        "registry.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/push",
+    importpath = "github.com/redis/go-redis/v9/push",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/redis/go-redis/v9/internal",
+        "//vendor/github.com/redis/go-redis/v9/internal/proto",
+    ],
+)

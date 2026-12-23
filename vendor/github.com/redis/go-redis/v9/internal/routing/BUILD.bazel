@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "routing",
+    srcs = [
+        "aggregator.go",
+        "policy.go",
+        "shard_picker.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal/routing",
+    importpath = "github.com/redis/go-redis/v9/internal/routing",
+    visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
+)

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "jsoncanonicalizer",
+    srcs = [
+        "es6numfmt.go",
+        "jsoncanonicalizer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer",
+    importpath = "github.com/cyberphone/json-canonicalization/go/src/webpki.org/jsoncanonicalizer",
+    visibility = ["//visibility:public"],
+)

@@ -7,13 +7,12 @@ vendored_library(
         "internal.go",
         "log.go",
         "once.go",
+        "redis.go",
+        "semaphore.go",
         "util.go",
     ],
     importmap = "go.tbhb.dev/afakt/vendor/github.com/redis/go-redis/v9/internal",
     importpath = "github.com/redis/go-redis/v9/internal",
     visibility = ["//vendor/github.com/redis/go-redis/v9:__subpackages__"],
-    deps = [
-        "//vendor/github.com/redis/go-redis/v9/internal/rand",
-        "//vendor/github.com/redis/go-redis/v9/internal/util",
-    ],
+    deps = ["//vendor/github.com/redis/go-redis/v9/internal/util"],
 )
