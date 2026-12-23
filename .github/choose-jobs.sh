@@ -61,7 +61,8 @@ needs() {
   binary)
     global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum 'rules/*' ||
       feeds '//cmd/afakt + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
-        //internal/adapter/outbound/vmprovider:vmprovider_test'
+        //internal/adapter/outbound/vmprovider:vmprovider_test +
+        //internal/adapter/outbound/hcs:hcs_test'
     ;;
   # What goes into the guest images, and the Linux hypervisor's driver.
   kernel)
