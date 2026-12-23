@@ -1,18 +1,18 @@
 ---
 type: Architecture
 title: Add-ons
-description: Containers and services that afakt can add beside the main container of a workload.
+description: Named extras for the virtual machine of a workload, such as Docker, that a container can't bring itself. Covers the manifest, disks, services, start order, grants, and who may publish and use one.
 x-afakt-id: 01mag7azs5eqs8qjmr431dcc4t
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:13:04Z"
+  at: "2026-12-23T01:35:07Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:13:04Z"
+      at: "2026-12-23T01:35:07Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -21,6 +21,183 @@ tags: [afakt, workloads, architecture]
 
 # Add-ons
 
-Containers and services that afakt can add beside the main container of a workload.
+Most software for a workload belongs in a container image, but some of it doesn't work there. The Docker daemon needs root in the virtual machine, and also kernel modules. An **add-on** packages software like that. It has a name, and a workload lists that name in its spec.
 
-This page has no design yet.
+```yaml
+type: empty
+addons: [docker]
+```
+
+Without add-ons, there would be a special switch for Docker, and another one for the next case. With them, one mechanism covers the disk, the services, the rights, and the check that it all works.
+
+[Workload model](model.md) defines the other terms.
+
+## Is it an add-on?
+
+Yes, if it needs at least one of these:
+
+- a process in the virtual machine, outside all containers,
+- a kernel module, a kernel setting for the whole machine, or a device,
+- a right that a container's spec can't express.
+
+| Candidate | Add-on? | Reason |
+| --- | --- | --- |
+| Docker | Yes, the first one | A root service, kernel modules, and a socket |
+| The sandbox of Bazel on Linux | Yes, probably | It needs a system call that containers don't get. It has no disk |
+| Drivers for GPUs | Later | A device and kernel modules. Nobody has tested yet whether the hypervisors can pass a GPU through |
+| A browser for tests | No | It runs in an ordinary container |
+| A database | No | It's a sidecar |
+| A compiler | No | It belongs in an image, or in an `image` volume |
+
+## Manifest
+
+Each add-on has a manifest, a JSON file in the afakt repository beside the build of its disk (proposed). The one for Docker:
+
+```json
+{
+  "schema": "afakt.addon/v1",
+  "name": "docker",
+  "description": "Docker Engine, buildx and Compose, run by the guest.",
+  "level": "privileged",
+  "disk": {"mount": "base-overlay"},
+  "requires": [],
+  "conflicts": [],
+  "kernel": {
+    "modules": ["bridge", "nf_nat", "nft_compat"],
+    "sysctls": {}
+  },
+  "services": [
+    {"name": "dockerd", "type": "longrun", "after": ["containerd"],
+     "ready": {"http_unix": "/run/docker.sock", "path": "/_ping", "timeout": "30s"}}
+  ],
+  "state": [
+    {"path": "/var/lib/docker", "backing": "scratch", "owner": "0:0", "mode": "0710"}
+  ],
+  "grants": [
+    {"type": "socket", "source": "/run/docker.sock", "path": "/var/run/docker.sock",
+     "group": "run", "mode": "0660"}
+  ],
+  "egress": {
+    "at_start": [],
+    "in_use": ["registry-1.docker.io", "auth.docker.io", "production.cloudflare.docker.com"]
+  }
+}
+```
+
+The list of modules is shorter here than in the real file.
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | The version of the format. A build refuses one that it doesn't know |
+| `name` | Lowercase letters, digits, and hyphens. afakt never gives an old name to something else |
+| `level` | The lowest [security preset](security-presets.md) that fits its grants |
+| `disk` | How the disk joins the system. Missing if the add-on is only a grant |
+| `requires`, `conflicts` | Names of other add-ons |
+| `kernel` | Modules and settings that it needs |
+| `services` | Programs that s6 runs, what each comes after, and how to check that it's ready |
+| `state` | Folders that the services write to. They're on the scratch disk |
+| `grants` | What containers get. See [Grants](#grants) |
+| `egress` | Destinations that it needs. This is information for people and policy |
+
+- **Unknown fields and grant types are errors.** That goes for the build and for the guest.
+- **An add-on takes no arguments.** One that needs a variant gets a second name. What people run is then always what the tests ran.
+- **The manifest has no commands in it.** The build compiles the services into the guest image, and the manifest only refers to them.
+- **Containers can read it** at `/.afakt/addons/NAME.json`. A tool can see there what it got.
+
+## Disk
+
+An add-on's files are on a read-only disk with the [`erofs`](https://docs.kernel.org/filesystems/erofs.html) file system, which is part of the signed guest images. The host attaches it at boot, and only for workloads that ask for the add-on.
+
+The guest puts the disk into the file system of the virtual machine, as a layer over the base system. Containers don't see it. They only get what the grants give them.
+
+Kernel modules are never on this disk. They come with the kernel of the guest image, because a module only fits its own kernel.
+
+## Start
+
+| Step | When | What happens |
+| --- | --- | --- |
+| 1 | Build | Add the add-ons from `requires`. A missing name or a circle fails the build, and so do two disks with the same file |
+| 2 | `create` | Check conflicts, the level, and policy. Find a worker that has the add-on |
+| 3 | Boot | Attach the disks and mount them |
+| 4 | Boot | s6 starts the services, after those of the base system and in the order of `after` |
+| 5 | Boot | Wait until each check for readiness passes |
+| 6 | `create` | Create the containers, with their grants |
+
+If a check doesn't pass within its timeout, the workload fails with `addon-not-ready` and the name of the add-on. A workload gets every add-on in its list or doesn't start.
+
+**A service that crashes later** starts again through s6. The condition `AddonsReady` is false until its check passes.
+
+**`stop` leaves add-ons running.** After a `start`, Docker still has its images. Containers that somebody started through Docker keep running too, and `stop` prints a note about them.
+
+A workload with add-ons can't use a virtual machine from the general warm pool if the disk has to be there at boot. A worker can keep warm ones with a common set, such as Docker alone (proposed).
+
+## Grants
+
+A grant is what a container gets from an add-on. These are all the types, and adding one is a change to afakt with a review of its own.
+
+| Type | The container gets | Needs at least |
+| --- | --- | --- |
+| `socket` | A socket of the virtual machine, with its group, and the permission to connect | The `level` of the add-on |
+| `mount` | A read-only folder from the add-on's disk | `strict` |
+| `scratch` | A folder on the scratch disk | `strict` |
+| `device` | One device | `privileged` |
+| `procfs` | Rights for nested sandboxes, as one fixed set | `privileged`, until somebody has measured what's enough |
+
+**The default container gets the grants,** unless another one lists the add-on:
+
+```yaml
+addons: [docker]
+containers:
+  - {name: main, image: "ghcr.io/example/tools:1"}
+  - {name: builder, image: "ghcr.io/example/builder:1", addons: [docker]}
+```
+
+Here, only `builder` can use Docker. Init containers and sidecars never get a grant without asking. A container that lists an add-on which the workload doesn't have makes the spec invalid. The editor and debug containers can't get grants.
+
+Grants from two add-ons add up. If both want the same path, that's a conflict.
+
+## Trust
+
+- **An add-on's services run as root in the virtual machine.** Publishing one takes as much trust as publishing the guest image. For that reason, only afakt publishes add-ons (proposed). They're part of the same signed set, and the host checks the signature before it attaches a disk. A project puts its own needs into an image, a sidecar, or a template.
+- **The set has one version.** The disk, the services, and the kernel belong together, and the tests boot them together. An add-on has no version of its own, and a spec can't ask for one. The workload records what it got in `resolved_addons`, with the digest of the disk and the version of the software in it. `view` shows that.
+- **Policy decides who may use one.** A grant raises the security level of its container. The check sees that level and also the names. A policy can allow `privileged` and still refuse `docker`. For an agent, the highest level in its profile has to cover the add-on.
+- **The host is no less safe with an add-on.** Root in the guest was always possible, and the virtual machine is still the boundary. Inside, there's a difference: a container with Docker's socket controls the whole guest, and with it all other containers of that workload.
+- **Network access doesn't change.** `egress` in a manifest opens nothing. The images that Docker pulls go through the same checks as other traffic. If policy blocks a destination from `at_start`, `create` prints a warning, because the add-on can't become ready.
+- **An update of the guest images can change an add-on.** The release notes show the difference between the manifests. A new grant, a higher level, or a new destination needs an explicit approval in the review.
+
+## Docker
+
+| Part | Value |
+| --- | --- |
+| Contents | Docker Engine with `buildx` and Compose |
+| Disk | 93.7 MB on arm64, 100.7 MB on amd64 |
+| Service | `dockerd`, after containerd |
+| Data | `/var/lib/docker` on the scratch disk. A park doesn't save it |
+| Grant | `/var/run/docker.sock`, for the group of the run user |
+| Level | `privileged`, because the socket gives root in the virtual machine |
+
+- **Containers that Docker starts aren't containers of the workload.** `view` doesn't list them, restart policies and security presets don't apply to them, and they end with the virtual machine.
+- **Their traffic counts as the workload's,** not as that of a launch, because `dockerd` sends it.
+- **It fits development containers that expect Docker in Docker.** They find the socket at the usual place, and don't need to start a daemon of their own.
+- **Its images fill the scratch disk.** A full disk makes a pull fail. It doesn't stop the guest, whose own files are on another disk.
+
+## Errors
+
+| Error | Meaning |
+| --- | --- |
+| `addon-unknown` | No guest image has an add-on with this name |
+| `addon-unavailable` | It exists, but not for this architecture or hypervisor on any worker |
+| `addon-conflict` | Two add-ons exclude each other, or want the same service, path, or folder |
+| `addon-not-ready` | The check for readiness ran out of time |
+| `security-not-allowed` | Policy or the profile doesn't allow the level that a container gets with it |
+
+## In the first iteration
+
+Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The guest images already have a disk with Docker, and `internal/domain/workload/workload.go` has a switch for it, `Resources.Docker`. The `addons` list replaces the switch.
+
+## Open questions
+
+- **May anyone else publish add-ons?** Recommendation: only afakt, for now. Another publisher needs a second signature in the trust policy of the guest images.
+- **Do add-ons need versions of their own?** Recommendation: no. The guest image's version covers them, and other combinations have no tests.
+- **What does Bazel's sandbox need at least?** With the one change that works so far, root in the container can write to kernel settings of the guest. Recommendation: `privileged` until a narrower change passes the tests.
+- **How long does Docker take to start?** Nobody has measured it under s6. Recommendation: keep the timeout of 30 seconds until then.

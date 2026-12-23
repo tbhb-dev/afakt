@@ -177,7 +177,7 @@ A worker that starts looks through the folders of all workloads on its host:
 2. **The boot record.** If it's missing, another process is still preparing the workload, and the worker leaves it alone.
 3. **The adoption.** The worker reads the control key from the launch record, connects, and presents the new lease generation. The supervisor writes that to the fence.
 
-From then on, the supervisor refuses calls with a lower generation. An old worker that still runs can't stop or change the workload. The database refuses its writes too, as [Workload lifecycle](lifecycle.md#lease) explains.
+From then on, the supervisor refuses calls with a lower generation. An old worker that still runs can't stop or change the workload. The database refuses its writes too, as [Workload lifecycle](lifecycle.md) explains.
 
 **Open calls continue as well** (proposed). The supervisor keeps a journal with the ID of each open call and the position in its output. A new worker reads the journal and continues from there. Without one, it would have to guess whether the guest ever got a call.
 

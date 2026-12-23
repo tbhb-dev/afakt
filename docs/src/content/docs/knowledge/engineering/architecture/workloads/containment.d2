@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+server: afakt server
+worker: Worker
+supervisor: afakt-workload
+proxy: afakt-workload-proxy
+vm: Virtual machine
+
+server -> worker: quarantine
+worker -> supervisor: quarantine
+supervisor -> supervisor: 1. write the latch
+supervisor -> vm: 2. pause
+supervisor -> supervisor: 3. refuse connections
+supervisor -> server: 4. close all streams
+server -> server: 4. revoke the launch
+supervisor -> proxy: 5. close the session
+supervisor -> vm: 6. save memory and disks
+supervisor -> vm: 7. destroy
