@@ -43,8 +43,12 @@ var (
 type Config struct {
 	Dial Dial
 	// Ready gets the control stream of a session once it's open, in a goroutine
-	// of its own. It has to return once calls fail.
+	// of its own. Nothing waits for it to return.
 	Ready func(*Control)
+	// Exited is told how a container's first process ended, at most once for
+	// each container.start, and before the Ended of its session. The guest isn't
+	// read until it returns, so it mustn't block or wait for a call.
+	Exited func(guestv1.ContainerExitedParams)
 	// Ended is told why each accepted connection ended. Calls can overlap.
 	Ended func(reason error)
 }
