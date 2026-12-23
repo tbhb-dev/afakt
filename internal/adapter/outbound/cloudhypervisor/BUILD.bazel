@@ -40,7 +40,7 @@ go_test(
     name = "cloudhypervisor_test",
     srcs = [
         "driver_linux_test.go",
-        "export_linux_test.go",
+        "export_test.go",
         "folder_linux_test.go",
     ],
     embed = [":cloudhypervisor"],

@@ -30,7 +30,7 @@ import (
 // The driver looks for the children of the launcher's first thread, because
 // bubblewrap has no other. So the fake launcher stays on it, which only init can
 // ask for.
-func init() {
+func init() { //nolint:gochecknoinits // Only init runs on the first thread.
 	if len(os.Args) > 1 && os.Args[1] == "launch-hypervisor" {
 		runtime.LockOSThread()
 	}
@@ -105,6 +105,11 @@ func fakeLauncher(args []string) int {
 
 	_, _ = fmt.Fprintln(conn, pid)
 
+	return obey(conn, mode)
+}
+
+// obey returns the exit status that the host sends.
+func obey(conn net.Conn, mode string) int {
 	line, _ := bufio.NewReader(conn).ReadString('\n')
 	status, _ := strconv.Atoi(strings.TrimSpace(line))
 
@@ -443,7 +448,8 @@ func TestMissingFromHost(t *testing.T) {
 	}
 	// Root opens a file of any mode.
 	if os.Geteuid() != 0 {
-		cases = append(cases, hostCase{self, self, sealed, passes, "add your user to the kvm group"})
+		cases = append(cases,
+			hostCase{self, self, sealed, passes, "add your user to the kvm group"})
 	}
 
 	for _, test := range cases {

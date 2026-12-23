@@ -74,7 +74,7 @@ func (h host) check(ctx context.Context, program, launcher string) error {
 func checkProgram(path string) error {
 	const executable = 0o111
 
-	info, err := os.Stat(path) //nolint:gosec // A configured program.
+	info, err := os.Stat(path)
 	if err != nil {
 		return fmt.Errorf("find the program: %w", err)
 	}
