@@ -16,5 +16,5 @@ for i in 0 1; do
         (.Volumes | has("/var/lib/afakt")) and
         (.Labels | .["org.opencontainers.image.source"] == "https://github.com/tbhb-dev/afakt" and
         (.["org.opencontainers.image.revision"] | test("^[a-f0-9]{40}$")) and
-        (.["org.opencontainers.image.version"] | length > 0))' "$config"
+        (.["org.opencontainers.image.version"] | length > 0 and . != "dev"))' "$config"
 done

@@ -27,7 +27,7 @@ import (
 const (
 	// probeEnv makes this binary the command that the launcher starts.
 	probeEnv = "AFAKT_PROBE"
-	launcher = "/sbin/afakt-launch"
+	launcher = "/usr/lib/afakt/container/bin/afakt-launch"
 	// The guest program's own listener.
 	gitSocket = "/run/git.sock"
 	// The first kernel version that limits UDP.

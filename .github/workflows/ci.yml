@@ -526,7 +526,7 @@ jobs:
   # Tests the image with the coding agents. Their licenses don't let us publish
   # their programs, so they must not leave the runner: no artifact, no remote or
   # GitHub cache, no push, and no secret. test_workflow_bases.py holds this job
-  # to that.
+  # to that. The arm64 runner also tests the arm64 workload bases.
   agent-image:
     name: Test the agents' image (${{ matrix.runner }})
     needs: choose
@@ -557,10 +557,14 @@ jobs:
       - name: Test the image
         env:
           TEST: ${{ matrix.test }}
-        run: bazel test --config=ci "$GO_ACTION_ENV" --test_output=all "$TEST"
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
+          --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
+          ${{ matrix.runner == 'ubuntu-26.04-arm' && '//images/base-alpine:af_arm64_v8_test
+          //images/base-alpine:user_arm64_v8_test //images/base-ubuntu:af_arm64_v8_test' || '' }} "$TEST"
 
   # GitHub deletes a group's branch when it drops the group, but the group's runs
-  # go on and hold runners, in this workflow and in vz.yml. A merged group's
+  # go on and hold runners. A merged group's
   # branch goes too, and its commit is in main: its runs stay. Nothing needs this
   # job, so nothing waits for it, and it can't fail the merge.
   cancel-dropped:

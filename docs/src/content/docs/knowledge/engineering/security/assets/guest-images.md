@@ -31,7 +31,7 @@ The registry, the image cache, and the workload's folder. The cache also contain
 
 ## When it's destroyed
 
-The workload's copy goes with it. The cache stays.
+The workload's copy goes with it. The cache stays until `create` or `run` cleans it up.
 
 ## Controls
 
