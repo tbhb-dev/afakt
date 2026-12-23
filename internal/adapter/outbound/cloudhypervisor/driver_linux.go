@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmsandbox"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/files"
@@ -49,25 +50,37 @@ var errStart = errors.New("cloud-hypervisor didn't start")
 // folder's ro, disks and run, and Start fails on them. Start can't tell them
 // from those of a running VM, so whoever owns the folder removes the three once
 // this process has died, before the next Start there.
-type Driver struct{ program, launcher, dir string }
+type Driver struct {
+	program, launcher, dir string
+	host                   host
+}
 
 // New returns a driver for one VM. program is the absolute path of a static
 // Cloud Hypervisor, and launcher is a static afakt-workload. The VM's folders
 // and console file go in dir, which must exist and share a file system with the
 // machine's files. Its path must be short enough for a Unix socket below it.
 func New(program, launcher, dir string) *Driver {
-	return &Driver{program: program, launcher: launcher, dir: dir}
+	return &Driver{
+		program: program, launcher: launcher, dir: dir,
+		host: host{kvm: "/dev/kvm", sandbox: vmsandbox.CheckHost},
+	}
 }
 
 // Name names the VMM.
 func (*Driver) Name() string { return "cloud-hypervisor" }
 
-// Start boots machine in the launcher's sandbox. It returns once Cloud
-// Hypervisor runs, before the guest has connected. The VM ends if this process
-// dies.
+// Start checks what the host needs, and boots machine in the launcher's sandbox.
+// An error that wraps ErrUnavailable names what is missing. Start returns once
+// Cloud Hypervisor runs, before the guest has connected. The VM ends if this
+// process dies.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
 func (d *Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, error) {
+	err := d.host.check(ctx, d.program, d.launcher)
+	if err != nil {
+		return nil, err
+	}
+
 	made, err := newFolder(d.dir, machine)
 	if err != nil {
 		return nil, err
