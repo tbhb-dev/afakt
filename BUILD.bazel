@@ -186,6 +186,7 @@ GO_TARGETS = [
     "//internal/support/httphead:httphead_test",
     "//internal/support/muxconn",
     "//internal/support/process:process_test",
+    "//internal/support/wire/guestrules:guestrules_test",
     "//internal/support/wire:wire_test",
     "//internal/support/wirecheck:wirecheck_test",
     "//internal/support/testkit",
