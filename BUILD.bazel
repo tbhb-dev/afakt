@@ -205,6 +205,7 @@ GO_TARGETS = [
 # test that lists it incompatible, and Bazel would skip it.
 LINUX_GO_TARGETS = select({
     "@platforms//os:linux": [
+        "//images/vm-base/limits:limits_test",
         "//internal/adapter/outbound/cloudhypervisor:cloudhypervisor_test",
         "//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test",
         "//internal/adapter/outbound/vmsandbox:vmsandbox_test",

@@ -99,9 +99,11 @@ jobs:
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
-          worker=$(bash images/vm-base/built.sh //images/vm-base:vm-base)
+          outputs=$(bash images/vm-base/built.sh //images/vm-base:vm-base \
+            //images/vm-base/limits:limits_test)
+          { read -r worker && read -r limits; } <<<"$outputs"
           bash images/vm-base/boot.sh "$worker" images/vm-base/vz.plist \
-            "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift | tee "$RUNNER_TEMP/boot.log"
+            "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift "$limits" | tee "$RUNNER_TEMP/boot.log"
       - name: Run the workload supervisor tests
         # A failed boot step must not hide what these tests find.
         if: ${{ !cancelled() }}
