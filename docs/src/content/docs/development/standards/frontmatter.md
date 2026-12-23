@@ -6,7 +6,7 @@ title: Frontmatter reference
 description: The frontmatter fields of a Markdown file, their values, and how they map to commit trailers.
 status: active
 owner: tools
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -150,6 +150,10 @@ title: Frontmatter validation cases
 type: Design Appendix
 ---
 ```
+
+### Sidebar
+
+The sidebar groups pages by their folders. Set `label`, `order`, `flatten: true` (promote the folder's entries into its parent), or `hidden: true` in a folder's `_sidebar.yaml`. A page's frontmatter `sidebar` sets its own `label`, `order`, and `hidden`. Folders and pages sort on the same order scale. Entries without an order follow by name, with an unordered index first. Keep section index labels as "Overview".
 
 ### Site indexes
 
