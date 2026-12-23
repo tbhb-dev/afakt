@@ -113,6 +113,157 @@ jobs:
           .github/release/sign-image.sh "$repo" "$DIGEST" "$version"
           python3 .github/release/prune_bases.py "$IMAGE"
 
+  # The images with agents are private, because of the agents' licenses, and
+  # this repository is public: anyone with an account can download a job's
+  # artifacts. So one job builds and pushes, with no artifact and no shared
+  # cache. That gives up the split above, because code that runs in its build
+  # can use its right to write packages. It runs no code of the agents. No agent
+  # is fetched until the package is private and AFAKT_AGENT_IMAGE is true.
+  workload-select:
+    name: Select workload-alpine
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image: ${{ steps.select.outputs.image }}
+      version: ${{ steps.select.outputs.version }}
+      package: ${{ steps.package.outputs.state }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: workload-alpine
+        run: .github/release/select-image.sh >> "$GITHUB_OUTPUT"
+      - id: package
+        if: steps.select.outputs.image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AFAKT_AGENT_IMAGE: ${{ vars.AFAKT_AGENT_IMAGE }}
+        run: .github/release/agent-package.sh afakt-workload-alpine >> "$GITHUB_OUTPUT"
+
+  # The agents run here, in an image that this job builds and throws away.
+  workload-test:
+    name: Test workload-alpine on ${{ matrix.arch }}
+    needs: workload-select
+    if: needs.workload-select.outputs.image
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64_v8
+            runner: ubuntu-26.04-arm
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.workload-select.outputs.package == 'ready'
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - if: needs.workload-select.outputs.package == 'ready'
+        run: bazel test "//images/workload-alpine:version_${ARCH}_test"
+
+  workload-push:
+    name: Build and push workload-alpine
+    needs: [workload-select, workload-test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: build-workload-alpine
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
+        with:
+          version: 1.5.0
+      # The first push creates the package, so that nobody needs to sign in.
+      - if: needs.workload-select.outputs.package == 'absent'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          base=ghcr.io/tbhb-dev/afakt-base-alpine
+          digest=$(oras resolve "$base:latest")
+          oras cp --to-oci-layout "$base@$digest" "$RUNNER_TEMP/base:first"
+          .github/release/push-built.sh "$RUNNER_TEMP/base" "$digest" ghcr.io/tbhb-dev/afakt-workload-alpine:first
+          echo "Created afakt-workload-alpine with base-alpine at $digest, and no agent." >> "$GITHUB_STEP_SUMMARY"
+      - if: needs.workload-select.outputs.package == 'held'
+        run: |
+          echo "No agent image was pushed: the repository variable AFAKT_AGENT_IMAGE isn't true." \
+            "Check the settings of afakt-workload-alpine before setting it." >> "$GITHUB_STEP_SUMMARY"
+      - if: needs.workload-select.outputs.package == 'ready'
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - if: needs.workload-select.outputs.package == 'ready'
+        env:
+          EMBED_LABEL: ${{ needs.workload-select.outputs.version }}
+        run: |
+          target=//images/workload-alpine:index
+          bazel build --stamp --embed_label="$EMBED_LABEL" "$target" "$target.digest"
+      - id: push
+        if: needs.workload-select.outputs.package == 'ready'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.workload-select.outputs.image }}
+        run: |
+          digest=$(<.bazel-bin/images/workload-alpine/index.json.sha256)
+          .github/release/require-private.sh afakt-workload-alpine
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          repo=ghcr.io/tbhb-dev/afakt-workload-alpine
+          .github/release/push-built.sh .bazel-bin/images/workload-alpine/index "$digest" "$repo:$VERSION"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  # Signs the digest, and downloads nothing.
+  workload-sign:
+    name: Sign workload-alpine
+    needs: [workload-select, workload-push]
+    if: needs.workload-push.outputs.digest && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: image-signing  # Only main may deploy to it.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write  # keyless image signatures
+    concurrency:
+      group: publish-workload-alpine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
+        with:
+          version: 1.5.0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.workload-push.outputs.digest }}
+          VERSION: ${{ needs.workload-select.outputs.image }}
+        run: |
+          .github/release/require-private.sh afakt-workload-alpine
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          .github/release/sign-image.sh ghcr.io/tbhb-dev/afakt-workload-alpine "$DIGEST" "$VERSION"
+          python3 .github/release/prune_bases.py workload-alpine
+
   # vm-base's kernel embeds images/kernel/production.pem and refuses unsigned
   # modules. Linux builds the packs without the key, the signing runner signs
   # them, and Linux checks every signature before publishing. None of these
