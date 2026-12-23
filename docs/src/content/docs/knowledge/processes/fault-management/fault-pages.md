@@ -57,7 +57,7 @@ These come on top of the fields that each page in the knowledge base has. The sc
 | `x-afakt-fault-response` | The [response](#responses), which is what afakt does about it today |
 | `x-afakt-fault-severity`, `x-afakt-fault-probability` | The [scores](#scores), from 1 to 4 |
 | `x-afakt-fault-criticality` | Severity times probability. The schema refuses another value. |
-| `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed`. If the causes have different proof, use the strongest. Say under Cause which one it's for, and at which commit. |
+| `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed`. If the causes have different proof, use the strongest. Say under Cause which one it's for, and at which commit. If the evidence comes from more than one test or commit, say which claim each one supports. |
 | `x-afakt-tests` | Tests in the repository that cause the fault. `shows` says what the test used: `stand-in`, `real-guest`, `real-service`, or `manual`. An empty list is a gap. |
 | `x-afakt-code` | The files and functions where it happens |
 | `x-afakt-relations` | `can-cause` lists the faults that this one can set off. Optional. |
@@ -123,7 +123,7 @@ The first paragraph says what the condition is. These sections follow, in this o
 1. **Effect:** the harm, and the reason for the severity.
 2. **Cause:** how it happens, and the reason for the probability.
 3. **Prevention:** what stops it from happening today.
-4. **Detection:** what shows that it happened, today.
+4. **Detection:** what shows that it happened, today. What afakt does next belongs under Handling.
 5. **Handling,** with three parts:
    - **What afakt does** today.
    - **What to do:** the steps for a person or an agent, today. If a step stops or deletes something, say so before the step.
