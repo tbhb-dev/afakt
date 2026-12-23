@@ -118,8 +118,10 @@ func (s *Session) Wait() error {
 	return s.result
 }
 
-// Terminate releases the guest.
-func (s *Session) Terminate(ctx context.Context) error { return s.end(ctx, workload.Release) }
+// Terminate shuts the guest down.
+func (s *Session) Terminate(ctx context.Context) error {
+	return s.end(ctx, workload.TerminateLease)
+}
 
 // Revoke forcibly withdraws the lease.
 func (s *Session) Revoke(ctx context.Context) error { return s.end(ctx, workload.Revoke) }
@@ -211,11 +213,11 @@ func (s *Session) finish(ctx context.Context, action workload.Action) error {
 	}
 
 	if s.guest != nil {
-		if action == workload.Release {
+		if action == workload.TerminateLease {
 			err = errors.Join(err, s.guest.Shutdown(ctx))
 		}
 
-		if action != workload.Release || err != nil {
+		if action != workload.TerminateLease || err != nil {
 			err = errors.Join(err, s.guest.Kill(cleanup))
 		}
 	}

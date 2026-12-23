@@ -22,7 +22,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
     names: [bootLimit]
   - file: internal/adapter/outbound/vmprovider/provider_darwin.go
-    names: [launchLimit, release]
+    names: [launchLimit, removeFiles]
 ---
 
 # A workload fails to start
