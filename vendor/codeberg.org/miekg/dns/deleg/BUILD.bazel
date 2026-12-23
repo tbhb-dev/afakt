@@ -1,0 +1,23 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "deleg",
+    srcs = [
+        "compat.go",
+        "deleg.go",
+        "delegpack.go",
+        "pack.go",
+        "scan.go",
+        "zdnsutil.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/deleg",
+    importpath = "codeberg.org/miekg/dns/deleg",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/codeberg.org/miekg/dns/internal/dnsstring",
+        "//vendor/codeberg.org/miekg/dns/internal/pack",
+        "//vendor/codeberg.org/miekg/dns/internal/reverse",
+        "//vendor/codeberg.org/miekg/dns/internal/unpack",
+        "//vendor/codeberg.org/miekg/dns/pkg/dnsnet",
+    ],
+)

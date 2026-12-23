@@ -95,6 +95,7 @@ components:
 
 vendors:
   cobra: {in: github.com/spf13/cobra}
+  dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
   grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
@@ -190,7 +191,7 @@ deps:
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_muxconn]
-    canUse: [grpc, netlink, xsys, yamux, vsock, pty]
+    canUse: [dns, grpc, netlink, xsys, yamux, vsock, pty]
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}

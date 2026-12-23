@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pack",
+    srcs = [
+        "errors.go",
+        "pack.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/internal/pack",
+    importpath = "codeberg.org/miekg/dns/internal/pack",
+    visibility = ["//vendor/codeberg.org/miekg/dns:__subpackages__"],
+    deps = ["//vendor/codeberg.org/miekg/dns/internal/ddd"],
+)
