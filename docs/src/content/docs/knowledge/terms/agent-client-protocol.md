@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-23"
 ---
 
-afakt plans to act as the client of the protocol and relay session events to attached clients.
+afakt plans to use the protocol to drive agent harnesses. It will be the only protocol client of each session, and people and other clients will attach through afakt.

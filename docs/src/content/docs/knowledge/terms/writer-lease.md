@@ -2,7 +2,7 @@
 type: Term
 title: writer lease
 x-afakt-id: 01majexb47f51ahdqhbkrqspfz
-description: Permission for one attached client to send input and answer permission requests in an agent session.
+description: Permission for one attached client to prompt, cancel, and answer permission requests in an agent session.
 x-afakt-term-status: approved
 tags: [sessions]
 x-afakt-relations:

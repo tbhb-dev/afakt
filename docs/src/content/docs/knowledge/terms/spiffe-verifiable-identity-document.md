@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-23"
 ---
 
-afakt uses certificates to identify its servers, workers, and workload supervisors.
+afakt issues X.509 certificates from its own certificate authority as these documents. They identify afakt's servers, workers, and workload supervisors.

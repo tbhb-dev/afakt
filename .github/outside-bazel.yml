@@ -91,6 +91,10 @@ renovate.yml:
   Prepare cache directory: Prepares the machine.
   Check Renovate log: Fails the run when Renovate logged a failure; reads this run's log.
   Remove Renovate log: Cleans up the machine.
+storybook-latest.yml:
+  Build Storybook: Deploying; copies the site out of Bazel.
+  Install Wrangler: Deploying.
+  Deploy and check the address: Deploying.
 vz.yml:
   Choose the jobs: Chooses whether to boot.
   Build vm-base, the workspace disk and the workload image: Prepares the boot's inputs and signs them with a test key.
