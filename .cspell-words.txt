@@ -80,6 +80,7 @@ cand
 capfd
 capsys
 capsysbinary
+catatonit
 ccstatusline
 CDPATH
 cdrom
