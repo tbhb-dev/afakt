@@ -49,7 +49,7 @@ An unknown key is an error, and so is a value of the wrong type.
 
 ## Files
 
-On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and `%APPDATA%\afakt\config.toml`, in that order. The second file follows your roaming profile. `afakt` asks Windows for both locations, so changing or clearing those environment variables has no effect. A service that skips these files does not look up their known folders. Windows also ignores `XDG_CONFIG_DIRS` and `XDG_CONFIG_HOME`. The Windows worker installer makes the system file readable by all local users. Keep credentials out of it.
+On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and `%APPDATA%\afakt\config.toml`, in that order. The second file follows your roaming profile. `afakt` asks Windows for both locations through its known-folder API. A required lookup that fails reports the folder name. A service that skips these files does not look up their known folders. Windows also ignores `XDG_CONFIG_DIRS` and `XDG_CONFIG_HOME`. The Windows worker installer makes the system file readable by all local users. Keep credentials out of it.
 
 `/Library/Application Support/dev.afakt/config.toml`
 : The system file on macOS.

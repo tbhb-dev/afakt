@@ -24,7 +24,11 @@ func ResolveFolders(lookup func(string) (string, bool), assets string) (Folders,
 	return resolveFolders(lookup, assets, true)
 }
 
-func resolveFolders(lookup func(string) (string, bool), assets string, includeLocal bool) (Folders, error) {
+func resolveFolders(
+	lookup func(string) (string, bool),
+	assets string,
+	includeLocal bool,
+) (Folders, error) {
 	var folders Folders
 
 	if override, _ := lookup("AFAKT_VM_ASSETS"); override != "" {
