@@ -5,8 +5,8 @@ description: Nobody uses a workload anymore, or its ID is lost, and it keeps its
 x-afakt-id: 01maff46vbexhrhfshxan2pd9j
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6
+  at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: not-cleaned-up
@@ -37,11 +37,11 @@ It uses memory until the Mac restarts, and disk space until someone deletes it. 
 
 ## Cause
 
-A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. The probability is a guess, because nobody has counted.
+A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. The probability is a guess, because nobody has counted. A successful `run` without `--rm` keeps the workload alive even after its main process ends. This comes from reading the code.
 
 ## Prevention
 
-None. The manual page says to keep the ID.
+The manual page says to keep the ID. `run` prints the ID before launch unless the caller requests `--rm`, which asks for automatic deletion.
 
 ## Detection
 

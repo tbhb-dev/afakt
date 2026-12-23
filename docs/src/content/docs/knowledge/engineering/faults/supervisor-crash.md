@@ -5,8 +5,8 @@ description: The process that runs a local workload's virtual machine ends, and 
 x-afakt-id: 01maff46v6f0pv5as0hqastga2
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:02Z"
+  by: codex/gpt-6
+  at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
@@ -49,13 +49,13 @@ None.
 
 ## Detection
 
-afakt doesn't report it when it happens. The next command for that workload reports it as `lost`, and so does `list`.
+A waiting `run` reports a failed call with status 125. That comes from reading the code. Other callers may not see it when it happens. The next command for that workload reports it as `lost`, and so does `list`.
 
 ## Handling
 
 ### What afakt does
 
-`exec` and `shell` refuse the workload and name the `delete` command. afakt keeps the files, and only `delete` removes them.
+`exec` and `shell` refuse the workload and name the `delete` command. afakt keeps the files for ordinary workloads. With `run --rm`, the caller can also remove them when it reaps the crashed supervisor.
 
 ### What to do
 

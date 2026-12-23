@@ -5,8 +5,8 @@ description: Work in /workspace needs more than its 2 GiB disk holds.
 x-afakt-id: 01maff46v6eh8svd10ff496jhk
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6
+  at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
@@ -36,6 +36,8 @@ Programs in the workload fail to write. Work stops until someone deletes files. 
 ## Cause
 
 A large repository or build. How often work needs more is a guess.
+
+The main command of `run` uses the same disk. This comes from reading the code.
 
 ## Prevention
 
