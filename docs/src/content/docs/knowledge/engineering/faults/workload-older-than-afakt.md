@@ -39,7 +39,7 @@ An update that changes where or how `afakt` stores a workload's record, or how i
 
 ## Prevention
 
-`afakt` uses only a few fields of the record, so other changes to it don't matter. No test uses a record from an older version.
+Before you upgrade, save any files you need from your local workloads and delete them with `afakt workload delete`. Create new workloads after the upgrade.
 
 ## Detection
 
@@ -53,8 +53,8 @@ The command fails. The workload keeps running.
 
 ### What to do
 
-If the folder moved, set `AFAKT_VM_ASSETS` to the old one, as [afakt-workload(1)](../../../reference/commands/afakt/afakt-workload.1.md#moving-existing-workloads) describes. For any other change, use the version that created the workload, if you still have it. Otherwise, end its `afakt-workload` process by hand. Its files stay.
+If you already upgraded and the workload is still running, end its `afakt-workload` process by hand. Its files stay. On macOS, afakt no longer reads `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads`. Once you've saved what you need, you can [remove the old folder by hand](../../../reference/commands/afakt/afakt-workload.1.md#before-you-upgrade-on-macos).
 
 ### Not built yet
 
-Nobody has decided how long a new version supports workloads from an old one.
+Nothing.
