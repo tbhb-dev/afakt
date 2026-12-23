@@ -3,16 +3,16 @@ type: Architecture
 title: Container init
 description: The first process in each container. Covers how it starts tasks and ends them, its socket, signals, output, and what happens when it fails.
 x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
-x-afakt-architecture-status: draft
+x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T04:06:59Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T04:06:59Z"
 tags: [afakt, workloads, architecture]
 ---
 

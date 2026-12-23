@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T04:06:59Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T04:06:59Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -1078,7 +1078,7 @@ Most of them need a hostile guest: a program that authenticates correctly and th
 | Floods of resets, header fragments, and `SETTINGS`, with a stalled transfer and a flooded task tunnel at the same time | The guest has a new session before its watchdog ends | Not tested |
 | Honest output at full speed | Nothing ends | 509 MiB/s |
 | An honest, large upload to the guest | Nothing ends. The guest sends many `WINDOW_UPDATE` frames then, which count | Not tested |
-| A flood of network traffic from a real guest, on each hypervisor | The control stream answers within twice its normal time plus 1 ms, until the flood ends the session | The first version failed 18 of 63 cases on real hypervisors. The corrected one passed 60, but only without a virtual machine |
+| A flood of network traffic from a real guest, on each hypervisor | The control stream answers within twice its normal time plus 1 ms, until the flood ends the session | Not tested with network traffic. In 63 other cases with a hostile guest on real hypervisors, the first version failed 18. The corrected one passed 60, but only without a virtual machine |
 | 142 open streams, and 300 at once | Nothing ends. The host refuses 158 of the 300 | Passed |
 | **Tunnels** | | |
 | An ID that the host never issued | The session ends with one violation | Passed |
@@ -1120,7 +1120,7 @@ The new protocol replaces the old one in one step, before networking, because ne
 
 ## Open questions
 
-- **Do main processes need streams of their own?** Their output goes over the guest link too, and the table in [Streams](#streams) counts none for them. A workload with many containers could then use up the streams for tasks, and `exec` would fail. Recommendation: a row of 32 for main processes, one for each main container and sidecar. A spec with more is invalid. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
+- **Do main processes need streams of their own?** Their output goes over the guest link too, and the table in [Streams](#streams) counts none for them. A workload with many containers could then use up the streams for tasks, and `exec` would fail. Recommendation: a row of 32 for main processes, one for each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
 - **How does a guest agent keep its token when it restarts?** Until that's decided, a crash of the guest agent ends the workload. [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
 - **Can the host replace the token of a running guest?** Recommendation: yes, with `rotateGuestLinkToken`, and never after a quarantine. The old token works until the guest dials the next time. The parameters are open until then.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends many `WINDOW_UPDATE` frames, which count. A flood of dropped messages also slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed. A burst below 200 would end it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a few milliseconds.

@@ -3,16 +3,16 @@ type: Architecture
 title: VM hardening
 description: How afakt limits the damage when a guest takes over a process on the host, with a comparison of macOS, Linux, and Windows.
 x-afakt-id: 01mag7azshf418dkgn7vxe7f0d
-x-afakt-architecture-status: draft
+x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T04:06:59Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T04:06:59Z"
 tags: [afakt, workloads, architecture]
 ---
 

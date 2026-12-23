@@ -3,16 +3,16 @@ type: Architecture
 title: Virtual machines on Linux
 description: How afakt runs a workload's virtual machine on Linux with `cloud-hypervisor` and without root, how it confines the processes, and what the host needs.
 x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
-x-afakt-architecture-status: draft
+x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:02:06Z"
+  at: "2026-12-23T04:06:59Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:02:06Z"
+      at: "2026-12-23T04:06:59Z"
 tags: [afakt, workloads, architecture]
 ---
 
