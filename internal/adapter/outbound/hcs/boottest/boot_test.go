@@ -138,24 +138,8 @@ func machine(t *testing.T) workload.Machine {
 	}
 }
 
-// access is the access list of the file at path.
-func access(t *testing.T, path string) string {
-	t.Helper()
-
-	descriptor, err := windows.GetNamedSecurityInfo(
-		path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION,
-	)
-	if err != nil || descriptor == nil {
-		t.Fatalf("read the access list: %v", err)
-
-		return "" // nilaway doesn't know that Fatalf stops.
-	}
-
-	return descriptor.String()
-}
-
-// start boots spec. After the test it destroys the VM, checks that the VM's
-// account lost its files, and logs the console of a failed test.
+// start boots spec. After the test it destroys the VM, and logs the console of a
+// failed test.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
 func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
@@ -191,18 +175,8 @@ func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
 	}
 
 	t.Logf("start: %v", time.Since(began))
-	t.Logf("the kernel's access list while the VM runs: %s", access(t, spec.Kernel))
-	t.Cleanup(func() {
-		destroy(t, running)
-
-		// S-1-5-83 is the authority of the accounts of VMs.
-		list := access(t, spec.Kernel)
-		t.Logf("the kernel's access list after the VM's end: %s", list)
-
-		if strings.Contains(list, "S-1-5-83-") {
-			t.Errorf("the VM's account kept its right: %s", list)
-		}
-	})
+	// It reports what giving back the VM's files failed at.
+	t.Cleanup(func() { destroy(t, running) })
 
 	return running, read
 }
