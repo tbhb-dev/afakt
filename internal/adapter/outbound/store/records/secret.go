@@ -39,14 +39,8 @@ func (s Store) InsertSecret(ctx context.Context, record secret.Secret) error {
 		key, project, record.Name, record.Type, record.State, record.Version,
 		s.timeValue(record.ExpiresAt), record.Expiry,
 	}
-	row := s.db.QueryRowContext(ctx, query, values...)
 
-	err = row.Scan(&key)
-	if errors.Is(err, sql.ErrNoRows) {
-		return secret.ErrNameTaken
-	}
-
-	return errors.Join(err)
+	return writeOne(s.db.QueryRowContext(ctx, query, values...), secret.ErrNameTaken)
 }
 
 // ReadSecret reads a record, deleted or not.
@@ -130,12 +124,24 @@ func (s Store) changeSecret(ctx context.Context, identifier, change string, valu
 	// #nosec G202 -- Only fixed SQL fragments are joined.
 	query := "UPDATE secrets SET " + change + " RETURNING id"
 
-	err = s.db.QueryRowContext(ctx, query, append([]any{key}, values...)...).Scan(&key)
-	if errors.Is(err, sql.ErrNoRows) {
-		return secret.ErrStale
-	}
+	row := s.db.QueryRowContext(ctx, query, append([]any{key}, values...)...)
 
-	return errors.Join(err)
+	return writeOne(row, secret.ErrStale)
+}
+
+// writeOne reads the ID that a write returns, and fails with none without one.
+func writeOne(row *sql.Row, none error) error {
+	var key string
+
+	err := row.Scan(&key)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return none
+	case err != nil:
+		return fmt.Errorf("write secret: %w", err)
+	default:
+		return nil
+	}
 }
 
 func (s Store) now() string {
@@ -176,7 +182,7 @@ func (t *storedTime) Scan(value any) error {
 		err = fmt.Errorf("%w: %T", errTimeColumn, value)
 	}
 
-	return errors.Join(err)
+	return err
 }
 
 var errTimeColumn = errors.New("unexpected time column")

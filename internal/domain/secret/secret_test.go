@@ -13,18 +13,15 @@ import (
 func TestCheckTransition(t *testing.T) {
 	t.Parallel()
 
-	for _, row := range []struct {
-		from, next secret.State
-		want       error
-	}{
-		{secret.Unchecked, secret.Ready, nil},
-		{secret.Deleted, secret.Deleted, nil},
-		{secret.Deleted, secret.Ready, secret.ErrTransition},
-		{secret.Missing, secret.Ready, secret.ErrTransition},
+	for move, want := range map[[2]secret.State]error{
+		{secret.Unchecked, secret.Ready}: nil,
+		{secret.Deleted, secret.Deleted}: nil,
+		{secret.Deleted, secret.Ready}:   secret.ErrTransition,
+		{secret.Missing, secret.Ready}:   secret.ErrTransition,
 	} {
-		err := secret.CheckTransition(row.from, row.next)
-		if !errors.Is(err, row.want) {
-			t.Errorf("transition %q to %q: got %v, want %v", row.from, row.next, err, row.want)
+		err := secret.CheckTransition(move[0], move[1])
+		if !errors.Is(err, want) {
+			t.Errorf("transition %q: got %v, want %v", move, err, want)
 		}
 	}
 }
