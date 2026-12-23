@@ -319,6 +319,7 @@ js_test(
     data = [
         "updated.mjs",
         "updated_check.mjs",
+        "vale_alerts.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",
@@ -333,6 +334,7 @@ js_test(
     name = "updated_check",
     data = [
         "updated.mjs",
+        "vale_alerts.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",

@@ -7,7 +7,11 @@
 # archives under $XDG_CACHE_HOME/vale/packages, named so they sort in the
 # order the rule was given them (NNN/<name>.zip).
 #
-# Usage: vale.sh CONFIG [--include PATTERN]...
+# Usage: vale.sh CONFIG [--baseline FILE] [--include PATTERN]...
+#
+# Every alert fails, a warning too. FILE lists the files that had alerts when
+# the check started to fail, as "COUNT PATH" lines. Such a file fails when its
+# number of alerts differs from its line, so that the list only shrinks.
 #
 # The files to lint are chosen before the packages are synced, so the
 # synced styles are never linted themselves. PATTERN is a bash [[ == ]]
@@ -17,9 +21,14 @@ set -euo pipefail
 
 config=$1
 shift
+baseline=/dev/null
 includes=()
 while (($#)); do
   case $1 in
+  --baseline)
+    baseline=$PWD/$2
+    shift 2
+    ;;
   --include)
     includes+=("$2")
     shift 2
@@ -119,4 +128,53 @@ awk '
 ' "$config" >"$shared_config"
 
 echo "vale: linting ${#files[@]} files with ${#packages[@]} packages"
-exec vale --config="$shared_config" --no-exit --no-wrap "${files[@]}"
+alerts="$TEST_TMPDIR/vale.alerts"
+status=0
+vale --config="$shared_config" --output=line "${files[@]}" >"$alerts" || status=$?
+# Vale exits 1 for alerts, and with another code when it couldn't run.
+if ((status > 1)); then
+  cat "$alerts" >&2
+  exit "$status"
+fi
+
+printf '%s\n' "${files[@]}" >"$TEST_TMPDIR/vale.linted"
+awk -v baseline="$baseline" '
+  FILENAME == baseline {
+    if ($0 !~ /^#/ && NF) {
+      count = $1
+      sub(/^[0-9]+ /, "")
+      allowed[$0] = count
+    }
+    next
+  }
+  FILENAME ~ /vale\.linted$/ { linted[$0] = 1; order[++files] = $0; next }
+  # PATH:LINE:COLUMN:RULE:MESSAGE
+  match($0, /:[0-9]+:[0-9]+:/) {
+    path = substr($0, 1, RSTART - 1)
+    found[path]++
+    text[path] = text[path] $0 "\n"
+    total++
+  }
+  END {
+    for (i = 1; i <= files; i++) {
+      path = order[i]
+      now = found[path] + 0
+      listed = path in allowed
+      if (now == (listed ? allowed[path] + 0 : 0)) continue
+      failed = 1
+      if (!listed || now > allowed[path] + 0) printf "%s", text[path]
+      if (!listed) continue
+      printf "vale: %s has %d alerts, and the baseline says %d. ", path, now, allowed[path]
+      if (now > allowed[path] + 0) print "Fix the new ones."
+      else if (now) printf "Change its line to: %d %s\n", now, path
+      else print "Delete its line."
+    }
+    for (path in allowed) {
+      if (path in linted) continue
+      failed = 1
+      printf "vale: the baseline lists %s, which is not checked. Delete its line, or move it with the file.\n", path
+    }
+    printf "vale: %d alerts in %d files\n", total, files
+    exit failed
+  }
+' "$baseline" "$TEST_TMPDIR/vale.linted" "$alerts"
