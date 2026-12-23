@@ -70,6 +70,49 @@ def _test_binary_without_sources(name):
     util.helper_target(fixture_reports, name = name + "_subject", deps = [":" + name + "_binary"])
     analysis_test(name = name, impl = _expect_reports("clean"), target = name + "_subject")
 
+_DepsInfo = provider(doc = "The names of a target's `deps`.", fields = ["names"])
+
+def _deps_aspect_impl(_target, ctx):
+    return [_DepsInfo(names = [dep.label.name for dep in ctx.rule.attr.deps])]
+
+_deps_aspect = aspect(implementation = _deps_aspect_impl)
+
+def _deps_impl(ctx):
+    target = ctx.attr.targets[0]
+    return [target[_DepsInfo], target[OutputGroupInfo]]
+
+_deps_of = rule(
+    implementation = _deps_impl,
+    attrs = {"targets": attr.label_list(aspects = [_deps_aspect])},
+)
+
+def _go_targets_test(name, platform, names):
+    util.helper_target(_deps_of, name = name + "_subject", targets = [FIXTURE + "/targets:go_targets"], testonly = True)
+
+    def impl(env, target):
+        env.expect.that_collection(target[_DepsInfo].names).contains_exactly(names)
+        env.expect.that_collection(
+            [f.basename for f in target[OutputGroupInfo].linux_only.to_list()],
+        ).contains_exactly(["targets.go"])
+
+    analysis_test(
+        name = name,
+        impl = impl,
+        target = name + "_subject",
+        config_settings = {
+            "//command_line_option:platforms": [str(Label("@rules_go//go/toolchain:" + platform))],
+            str(Label("@rules_go//go/config:pure")): True,
+        },
+    )
+
+# `built` is reached through its binary and `tested` through its test.
+def _test_go_targets_linux(name):
+    _go_targets_test(name, "linux_amd64", ["built_binary", "linux_test", "portable", "portable_test", "run", "tested_test"])
+
+# The rules that only Linux builds drop out, but their sources stay known.
+def _test_go_targets_darwin(name):
+    _go_targets_test(name, "darwin_arm64", ["built_binary", "portable", "run", "tested_test"])
+
 def _test_rule_kinds(name):
     util.helper_target(tests_only_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)
     analysis_test(name = name, impl = _expect_reports("b_test"), target = name + "_subject")
@@ -387,6 +430,8 @@ def analysis_test_suite(name):
             _test_fix_source_outside_module,
             _test_fix_without_go_sources,
             _test_follows_deps_and_embed,
+            _test_go_targets_darwin,
+            _test_go_targets_linux,
             _test_gomutants_flags_by_exec_os,
             _test_gomutants_forwards_gate_attrs,
             _test_gomutants_target_compatible_with,

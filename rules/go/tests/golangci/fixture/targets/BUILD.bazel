@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+repo_files()
+
+# One rule of each shape that `go_targets` treats differently. Only analysis
+# tests read them, so they share a source file.
+[
+    go_library(
+        name = name,
+        srcs = ["targets.go"],
+        importpath = "example.com/fixture/targets/" + name,
+        tags = ["manual"],
+        target_compatible_with = ["@platforms//os:linux"] if name == "linux" else [],
+    )
+    for name in [
+        "built",
+        "linux",
+        "portable",
+        "run",
+        "tested",
+    ]
+]
+
+go_test(
+    name = "tested_test",
+    srcs = ["targets.go"],
+    embed = [":tested"],
+    tags = ["manual"],
+)
+
+go_test(
+    name = "linux_test",
+    srcs = ["targets.go"],
+    embed = [":linux"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Only Linux builds it, so elsewhere the library it embeds needs its own entry.
+go_test(
+    name = "portable_test",
+    srcs = ["targets.go"],
+    embed = [":portable"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+go_binary(
+    name = "built_binary",
+    embed = [":built"],
+    tags = [
+        "go-lint",
+        "manual",
+    ],
+)
+
+go_binary(
+    name = "run_binary",
+    embed = [":run"],
+    tags = ["manual"],
+)

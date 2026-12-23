@@ -3,10 +3,12 @@
 
 """Implementation of `repo_files`."""
 
+load(":go_targets.bzl", "go_targets")
+
 # Internal: consumers load //repo:defs.bzl.
 visibility("//repo/...")
 
-def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], visibility = None, **kwargs):
+def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_exclude_subpackages = [], visibility = None, **kwargs):
     """Every file in this package and, recursively, in its subpackages.
 
     `glob()` stops at package boundaries, so a whole-tree check that globs
@@ -15,6 +17,17 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], visi
     direct subpackage, so calling it in every BUILD file chains the whole
     tree together. The chain fails closed: a subpackage that does not call
     the macro has no such target, and analysis of the parent fails.
+
+    It also declares `go_targets` in the same way: a `testonly`, `manual`
+    target whose `deps` are the package's Go rules and the `go_targets` of its
+    direct subpackages. Give it to `golangci_lint_test`, `go_fix_test` (`srcs`
+    and `data`) or `go_arch_lint_test`, and a new Go package needs no entry
+    anywhere. It lists each go_test, each go_library that no listed rule
+    embeds, and each go_binary that has its own sources or the tag `go-lint`,
+    which lints it under its own `goos` or `pure`. A rule restricted to
+    `@platforms//os:linux` is a dependency on Linux only, and the output group
+    `linux_only` holds the sources of such rules on every platform. No other
+    restriction is supported.
 
     Directories that hold no source (VCS metadata, virtualenvs, caches) are
     best kept out of every package with `ignore_directories` in REPO.bazel;
@@ -27,6 +40,8 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], visi
             chain. Needed for directories in `.bazelignore` that hold BUILD
             files, such as nested modules: `subpackages()` lists them
             anyway, and loading one fails as a deleted package.
+        go_exclude_subpackages: Patterns of subpackages that `go_targets`
+            leaves out as well.
         visibility: Defaults to public, so a parent package can depend on it.
         **kwargs: Passed to the underlying `filegroup`.
     """
@@ -49,6 +64,14 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], visi
         "//{}:{}".format(package + "/" + sub if package else sub, name)
         for sub in native.subpackages(include = ["**"], exclude = skip, allow_empty = True)
     ]
+    go_targets(
+        name = "go_targets",
+        subpackages = [
+            "//{}:go_targets".format(package + "/" + sub if package else sub)
+            for sub in native.subpackages(include = ["**"], exclude = skip + go_exclude_subpackages, allow_empty = True)
+        ],
+        visibility = ["//visibility:public"],
+    )
     native.filegroup(
         name = name,
         srcs = native.glob(["**"], exclude = exclude, allow_empty = True) + subpackages,
