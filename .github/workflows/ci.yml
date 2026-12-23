@@ -13,7 +13,8 @@
 # going finishes and only the newest of the pushes behind it waits, so some
 # commits get no run of their own. The next run checks everything in them, and
 # their merge groups already checked their commit messages and docs dates. Each
-# merge group has a group of its own, so nothing cancels it.
+# merge group has a concurrency group of its own, so no newer run cancels it.
+# Only a group that GitHub dropped has its runs cancelled, by cancel-dropped.
 name: CI
 
 on:
@@ -551,6 +552,48 @@ jobs:
         env:
           TEST: ${{ matrix.test }}
         run: bazel test --config=ci "$GO_ACTION_ENV" --test_output=all "$TEST"
+
+  # GitHub deletes a group's branch when it drops the group, but the group's runs
+  # go on and hold runners, in this workflow and in vz.yml. A merged group's
+  # branch goes too, and its commit is in main: its runs stay. Nothing needs this
+  # job, so nothing waits for it, and it can't fail the merge.
+  cancel-dropped:
+    name: Cancel runs of dropped merge groups
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Cancel the older runs whose group is gone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # One request reads the group's branch and whether main has the commit.
+          QUERY: >-
+            query($owner: String!, $name: String!, $ref: String!, $sha: String!) {
+            repository(owner: $owner, name: $name) {
+            group: ref(qualifiedName: $ref) { target { oid } }
+            main: ref(qualifiedName: "refs/heads/main") { compare(headRef: $sha) { status } } } }
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?event=merge_group&per_page=100")
+          older=$(jq -r --argjson self "$GITHUB_RUN_ID" '.workflow_runs[] |
+            select(.id < $self and .status != "completed" and
+              (.head_branch | startswith("gh-readonly-queue/main/"))) |
+            "\(.id) \(.head_sha) \(.head_branch)"' <<<"$runs")
+          failed=0
+          while read -r id sha branch; do
+            [[ -n $id ]] || continue
+            # Without an answer, the run stays.
+            answer=$(gh api graphql -f query="$QUERY" -f owner="${GITHUB_REPOSITORY%/*}" \
+              -f name="${GITHUB_REPOSITORY#*/}" -f ref="refs/heads/$branch" -f sha="$sha") || { failed=1; continue; }
+            dropped=$(jq --arg sha "$sha" '.data.repository | .group.target.oid != $sha and
+              (.main.compare.status | IN("AHEAD", "DIVERGED"))' <<<"$answer")
+            [[ $dropped == true ]] || continue
+            echo "Cancelling run $id of $branch"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" || failed=1
+          done <<<"$older"
+          exit "$failed"
 
   conclusion:
     name: conclusion
