@@ -16,7 +16,7 @@ x-afakt-verification:
   after-a-disconnect:
     method: test
     level: whole
-    shows: A command whose terminal closed stops, and the other commands go on.
+    shows: After the terminal of a command closed, a person can still stop that command, and the other commands go on.
   frees-the-place:
     method: test
     level: part
