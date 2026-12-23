@@ -60,4 +60,5 @@ mv limits/new limits/init
 chmod 755 limits/init limits/afakt-limits
 (cd limits && printf '%s\n' init afakt-limits | cpio -o -H newc | gzip -1) >>initrd
 LIMITS=1 ./boot 2>&1 | tee limits.log
+grep -q -- '--- PASS: TestLimits ' limits.log
 grep -q 'limits exit=0' limits.log
