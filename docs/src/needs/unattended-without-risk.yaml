@@ -1,0 +1,8 @@
+---
+type: Need
+title: Unattended without risk
+x-afakt-id: 01mafxg407ew29erpksnbgq54j
+x-afakt-need-status: draft
+x-afakt-need:
+  who: operator
+  needs-to: let agents work unattended without risk to their computers, credentials or network

@@ -1,0 +1,8 @@
+---
+type: Need
+title: Agents have what they need
+x-afakt-id: 01mafxg407eaq9mzrjv12xhptn
+x-afakt-need-status: draft
+x-afakt-need:
+  who: agent
+  needs-to: 'start each job with what it needs to finish it: the task, the context, the tools and the access'
