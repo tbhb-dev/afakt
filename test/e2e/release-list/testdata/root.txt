@@ -65,6 +65,8 @@ env RELEASE_ROOT_KEY=not-a-key
 stderr '\Aerror: failure: RELEASE_ROOT_KEY is not one Ed25519 private key in a PKCS #8 PEM block\n\z'
 ! exists list/metadata/2.root.json
 env RELEASE_ROOT_KEY=$ROOT_KEY
+! release-root renew --root none.json
+stderr 'renew: verify current root: '
 ! release-root renew --root list/metadata/1.root.json --key x
 stderr 'unknown flag: --key'
 

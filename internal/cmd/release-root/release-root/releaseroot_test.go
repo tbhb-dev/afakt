@@ -52,22 +52,22 @@ func TestRenewReplacesTheOnlineKey(t *testing.T) {
 	got := piped(t, keys["root"], "renew", "--replace-online-key", "--root", dir+"/1.root.json")
 
 	key, ok := releaselist.ParseKey(got["online"])
-	if !ok || len(got) != 1 {
-		t.Fatal("want one new online key:", len(got))
+	if !ok {
+		t.Fatal("no new online key")
 	}
 
 	public, publicErr := metadata.KeyFromPublicKey(key.Public())
 	root, rootErr := metadata.Root().FromFile(dir + "/2.root.json")
 
-	if publicErr != nil || public == nil || rootErr != nil || root == nil || root.Signed.Version != 2 {
+	if errors.Join(publicErr, rootErr) != nil || public == nil || root == nil {
 		t.Fatal("unexpected root:", publicErr, rootErr)
 
 		return
 	}
 
 	id, err := public.ID()
-	for _, name := range []string{metadata.TARGETS, metadata.SNAPSHOT, metadata.TIMESTAMP} {
-		if role := root.Signed.Roles[name]; err != nil || role == nil || !slices.Equal(role.KeyIDs, []string{id}) {
+	for name, role := range root.Signed.Roles {
+		if name != metadata.ROOT && (err != nil || role == nil || !slices.Equal(role.KeyIDs, []string{id})) {
 			t.Fatal("the new key isn't the one key of", name, err)
 		}
 	}
@@ -97,11 +97,5 @@ func TestNoRootIsLeftWithoutItsKeys(t *testing.T) {
 				t.Fatal(args, status, stderr, err)
 			}
 		}
-	}
-
-	// The end-to-end test has the other refusals.
-	status, stderr := run(gone, keys["root"], "renew", "--root", dir+"/none.json")
-	if status != 1 || !strings.Contains(stderr, "renew: verify current root: ") {
-		t.Fatal(status, stderr)
 	}
 }

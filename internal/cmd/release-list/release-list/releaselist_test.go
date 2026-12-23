@@ -40,7 +40,8 @@ func TestRenewPassesThePreviousRootToTheList(t *testing.T) {
 	status := command.Main(args, &stdout, &stderr, func(string) string { return text })
 
 	// Only the list reads what is in the file.
-	if status != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "renew: verify previous root: ") {
+	want := "renew: verify previous root: "
+	if status != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
 		t.Fatal(status, stderr.String())
 	}
 }
