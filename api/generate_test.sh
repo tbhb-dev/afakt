@@ -18,6 +18,11 @@ done
 # The test has no vendor directory, so Go downloads what go.sum lists.
 export HOME=$TEST_TMPDIR/home GOPATH=$TEST_TMPDIR/gopath GOCACHE=$TEST_TMPDIR/gocache
 export GOFLAGS="-mod=mod -modcacherw" GOTOOLCHAIN=local
+# Bazel passes the outer action environment to tests. This one needs to fetch
+# modules, so keep any configured proxy but allow downloads.
+if [[ ${GOPROXY:-} == off ]]; then
+  unset GOPROXY
+fi
 (cd "$tree" && "$go" generate ./api/...)
 
 written=$TEST_TMPDIR/written
