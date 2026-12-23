@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -24,6 +23,8 @@ const (
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	portKey      = "port"
+	enabled      = "true"
+	disabled     = "false"
 )
 
 func TestLoadFlags(t *testing.T) {
@@ -82,9 +83,10 @@ func TestLoadFlags(t *testing.T) {
 func TestConfigReadErrorOmitsPath(t *testing.T) {
 	t.Parallel()
 
+	path := filepath.Join(t.TempDir(), "SECRET.toml")
 	lookup := func(key string) (string, bool) {
 		if key == configEnv {
-			return "postgres://u:SECRET@db", true
+			return path, true
 		}
 
 		return "", false
@@ -138,7 +140,9 @@ func TestConfigContentErrorsOmitPath(t *testing.T) {
 			return "", false
 		}
 
-		_, err = config.LoadFlags(map[string]string{noUserConfig: "true"}, lookup, 8080, io.Discard)
+		changed := map[string]string{noUserConfig: enabled}
+
+		_, err = config.LoadFlags(changed, lookup, 8080, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), test.want) ||
 			strings.Contains(err.Error(), marker) {
 			t.Errorf("config %q: got %v, want %q without the path", test.body, err, test.want)
@@ -171,19 +175,8 @@ func TestLoadFlagsCredentials(t *testing.T) {
 	}
 }
 
-func TestLoadFlagsUserConfig(t *testing.T) {
-	const (
-		enabled  = "true"
-		disabled = "false"
-	)
-
-	root := t.TempDir()
-	t.Chdir(root)
-
-	dir := "afakt"
-	if runtime.GOOS == "darwin" {
-		dir = macUserDir
-	}
+func testLoadFlagsUserConfig(t *testing.T, root, dir string) {
+	t.Helper()
 
 	err := os.MkdirAll(dir, 0o700)
 	if err != nil {
@@ -265,22 +258,6 @@ func TestLoadFlagsAddresses(t *testing.T) {
 	}
 }
 
-const macUserDir = "Library/Application Support/dev.afakt"
-
-func hostFiles(t *testing.T, write func(string, string)) []string {
-	t.Helper()
-
-	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
-
-	if runtime.GOOS == "darwin" {
-		write(files[0], "invalid")
-		write(files[1], "invalid")
-		files = []string{macUserDir + "/config.toml"}
-	}
-
-	return files
-}
-
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
@@ -312,7 +289,7 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	for index, name := range append(hostFiles(t, write),
+	for index, name := range append(hostFiles(t, write, env),
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",
@@ -343,8 +320,16 @@ func TestFileLayers(t *testing.T) {
 
 func TestServerBinds(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "config.toml")
-	lookup := func(key string) (string, bool) { return path, key == configEnv }
+	root := t.TempDir()
+	path := filepath.Join(root, "config.toml")
+	socket := filepath.Join(root, "api.sock")
+	lookup := func(key string) (string, bool) {
+		if key == configEnv {
+			return path, true
+		}
+
+		return "", false
+	}
 	load := func(body string) config.Server {
 		t.Helper()
 
@@ -360,7 +345,7 @@ func TestServerBinds(t *testing.T) {
 
 		return cfg.Server
 	}
-	defaults := load("[server]\nsocket='/tmp/api.sock'")
+	defaults := load("[server]\nsocket='" + socket + "'")
 
 	checkListeners(t, defaults)
 
@@ -376,7 +361,7 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 		t.Fatal(err)
 	}
 
-	custom.Socket = "/tmp/api.sock"
+	custom.Socket = socket
 	if !errors.Is(custom.Validate(), config.ErrBind) {
 		t.Error("accepted unlisted socket")
 	}

@@ -17,12 +17,34 @@ go_library(
 go_test(
     name = "apigen_test",
     srcs = ["apigen_test.go"],
-    data = glob(["testdata/*.json"]) + ["//api:lint.json"],
+    data = glob(["testdata/*.json"]) + [
+        ":enum_names",
+        "//api:lint.json",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":apigen",
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:jsonschema",
     ],
+)
+
+# The types of two enums that share a value, from the generator and configuration of api/.
+genrule(
+    name = "enum_names",
+    testonly = True,
+    srcs = [
+        "testdata/enums.json",
+        "//api:oapi-codegen.yaml",
+    ],
+    outs = ["enum_names.gen"],
+    cmd = " ".join([
+        "$(execpath @com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen)",
+        "-config $(execpath //api:oapi-codegen.yaml)",
+        "-package enums",
+        "-o $@",
+        "$(execpath testdata/enums.json)",
+    ]),
+    tools = ["@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen"],
 )
 
 exports_files(

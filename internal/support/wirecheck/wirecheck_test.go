@@ -4,9 +4,12 @@
 package wirecheck_test
 
 import (
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,6 +17,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wire"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
+
+var errChanged = errors.New("the generated type changed the message")
 
 func checker(t *testing.T) *wirecheck.Checker {
 	t.Helper()
@@ -27,7 +32,8 @@ func checker(t *testing.T) *wirecheck.Checker {
 }
 
 // TestGolden checks each file of testdata/golden against the definition that its
-// folder names. The file's name starts with what Decode makes of it.
+// folder names. The file's name starts with what Decode makes of it. A good one
+// also comes back unchanged from its generated type.
 func TestGolden(t *testing.T) {
 	t.Parallel()
 
@@ -38,8 +44,21 @@ func TestGolden(t *testing.T) {
 		"malformed": wire.ErrMalformed,
 	}
 	decoders := map[string]func(*wirecheck.Checker, []byte) error{
-		"HelloParams": decoder[guestv1.HelloParams]("HelloParams"),
-		"HelloResult": decoder[guestv1.HelloResult]("HelloResult"),
+		"HelloParams":         decoder[guestv1.HelloParams]("HelloParams"),
+		"HelloResult":         decoder[guestv1.HelloResult]("HelloResult"),
+		"HealthParams":        decoder[guestv1.HealthParams]("HealthParams"),
+		"HealthResult":        decoder[guestv1.HealthResult]("HealthResult"),
+		"SyncClockParams":     decoder[guestv1.SyncClockParams]("SyncClockParams"),
+		"SyncClockResult":     decoder[guestv1.SyncClockResult]("SyncClockResult"),
+		"ShutdownParams":      decoder[guestv1.ShutdownParams]("ShutdownParams"),
+		"ShutdownResult":      decoder[guestv1.ShutdownResult]("ShutdownResult"),
+		"SignalParams":        decoder[guestv1.SignalParams]("SignalParams"),
+		"SignalResult":        decoder[guestv1.SignalResult]("SignalResult"),
+		"CancelRequestParams": decoder[guestv1.CancelRequestParams]("CancelRequestParams"),
+		"Request":             decoder[guestv1.Request]("Request"),
+		"Notification":        decoder[guestv1.Notification]("Notification"),
+		"ResultResponse":      decoder[guestv1.ResultResponse]("ResultResponse"),
+		"ErrorResponse":       decoder[guestv1.ErrorResponse]("ErrorResponse"),
 	}
 	loaded := checker(t)
 
@@ -72,7 +91,22 @@ func TestGolden(t *testing.T) {
 
 func decoder[T any](definition string) func(*wirecheck.Checker, []byte) error {
 	return func(loaded *wirecheck.Checker, data []byte) error {
-		_, err := wirecheck.Decode[T](loaded, definition, data)
+		value, err := wirecheck.Decode[T](loaded, definition, data)
+		if err != nil {
+			return err
+		}
+
+		written, err := json.Marshal(value)
+		if err != nil {
+			return fmt.Errorf("write %s: %w", definition, err)
+		}
+
+		var before, after any
+
+		err = errors.Join(json.Unmarshal(data, &before), json.Unmarshal(written, &after))
+		if err == nil && !reflect.DeepEqual(before, after) {
+			err = fmt.Errorf("%w: %s became %s", errChanged, data, written)
+		}
 
 		return err
 	}

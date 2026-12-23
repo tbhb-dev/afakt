@@ -12,8 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -84,17 +82,10 @@ func (c *Config) load(
 	lookup func(string) (string, bool),
 	invalid error,
 ) (Config, error) {
-	skip, err := skipUserConfig(changed, lookup)
+	err := c.loadFolders(changed, lookup)
 	if err != nil {
 		return Config{}, err
 	}
-
-	err = c.files(lookup, skip)
-	if err != nil {
-		return Config{}, err
-	}
-
-	c.Folders = ResolveFolders(lookup, c.Folders.Assets)
 
 	raw, present := lookup("AFAKT_PORT")
 
@@ -128,6 +119,22 @@ func (c *Config) load(
 	}
 
 	return *c, nil
+}
+
+func (c *Config) loadFolders(changed map[string]string, lookup func(string) (string, bool)) error {
+	skip, err := skipUserConfig(changed, lookup)
+	if err != nil {
+		return err
+	}
+
+	err = c.files(lookup, skip)
+	if err != nil {
+		return err
+	}
+
+	c.Folders, err = resolveFolders(lookup, c.Folders.Assets, false)
+
+	return err
 }
 
 func skipUserConfig(changed map[string]string, lookup func(string) (string, bool)) (bool, error) {
@@ -268,47 +275,6 @@ func configReadError(source string, err error) error {
 	return fmt.Errorf("could not read config file (%s): %w", source, err)
 }
 
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	if runtime.GOOS == "darwin" {
-		home, _ := lookup("HOME")
-		if !filepath.IsAbs(home) {
-			return fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
-		}
-
-		const file = "Library/Application Support/dev.afakt/config.toml"
-
-		err := c.read("/"+file, "host", false)
-		if err != nil {
-			return err
-		}
-
-		return c.read(filepath.Join(home, file), "host", false)
-	}
-
-	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	for _, system := range systemDirs(dirs) {
-		err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	user, _ := lookup("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(user) {
-		home, _ := lookup("HOME")
-		user = filepath.Join(home, ".config")
-	}
-
-	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 // Addresses selects external services. Empty addresses preserve local startup.
 type Addresses struct {
 	TemporalAddress   string `toml:"temporal_address"`
@@ -346,29 +312,6 @@ func checkPostgresURL(raw string) error {
 	return nil
 }
 
-// systemDirs returns the least important file first so later reads win.
-func systemDirs(raw string) []string {
-	var dirs []string
-
-	for dir := range strings.SplitSeq(raw, ":") {
-		if filepath.IsAbs(dir) {
-			dirs = append(dirs, dir)
-
-			if !linuxFolders {
-				break
-			}
-		}
-	}
-
-	if len(dirs) == 0 {
-		return []string{"/etc/xdg"}
-	}
-
-	slices.Reverse(dirs)
-
-	return dirs
-}
-
 type storage struct {
 	Assets *string `toml:"assets"`
 }
@@ -378,7 +321,7 @@ func (c *Config) setAssets(section *storage, source string, committed bool) erro
 		return nil
 	}
 
-	if runtime.GOOS == "darwin" {
+	if allowRelativeAssets {
 		if committed {
 			return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
 		}

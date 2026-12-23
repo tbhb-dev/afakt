@@ -63,5 +63,7 @@ echo "127.0.0.1 localhost" >/new/etc/hosts
 touch /new/etc/resolv.conf
 ln -sf busybox /new/bin/gzip
 cp /guest /new/sbin/afakt-guest-init
+cp /launch /new/sbin/afakt-launch
+cp /usr/bin/catatonit /new/sbin/catatonit
 for dir in proc sys dev; do mount -o move "/$dir" "/new/$dir"; done
 exec switch_root /new /sbin/afakt-guest-init

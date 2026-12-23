@@ -12,7 +12,7 @@ base-*)
 vm-base-*)
   set -- images/vm-base/{BUILD.bazel,build.sh,package.sh,init,load-modules.sh,services.sh} images/kernel \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
-    cmd/afakt-guest-init internal/guest internal/domain/workload \
+    cmd/afakt-guest-init cmd/afakt-launch internal/guest internal/domain/workload \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md'
   ;;
 *) set -- "images/$IMAGE" ;;

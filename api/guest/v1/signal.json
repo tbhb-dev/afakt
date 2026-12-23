@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/signal.json",
+  "title": "signal, a request from the host",
+  "$defs": {
+    "SignalParams": {
+      "description": "Sends a signal to the first process of a container or of a command. It names exactly one of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signal"],
+      "properties": {
+        "_meta": {"$ref": "conventions.json#/$defs/Meta"},
+        "container": {"$ref": "conventions.json#/$defs/ContainerName"},
+        "task_id": {"$ref": "conventions.json#/$defs/TaskId"},
+        "signal": {"$ref": "#/$defs/SignalName"}
+      }
+    },
+    "SignalName": {
+      "description": "A signal's name, without SIG.",
+      "type": "string",
+      "enum": ["HUP", "INT", "KILL", "TERM", "WINCH"]
+    },
+    "SignalResult": {
+      "description": "The signal is sent.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  }
+}
