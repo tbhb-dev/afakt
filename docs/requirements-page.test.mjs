@@ -68,6 +68,17 @@ try {
   await needs.filter({ has: page.locator("#desktop-and-commodity-compute") }).getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(/\/delete-removes-files\/$/)
 
+  // A constraint works the same way.
+  await page.goto(`${list}supervisor/control-socket-path/`)
+  await page.getByRole("link", { name: /^macOS allows 103 bytes/ }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/constraints\/#macos-unix-socket-path$/)
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Constraints"])
+  await accessible()
+  const limit = page.locator(".constraints section").filter({ has: page.locator("#macos-unix-socket-path") })
+  assert.ok(await limit.getByRole("link", { name: /^XNU, / }).isVisible())
+  await limit.locator("ul").getByRole("link").first().click()
+  await page.waitForURL(/\/control-socket-path\/$/)
+
   // The Markdown copies have the same rows and the same parts of a page.
   const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
   assert.equal(copy("").match(/^- \[/gm).length, total)
@@ -75,6 +86,7 @@ try {
   assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/\)/)
   assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
 
+  assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## macOS allows 103 bytes for the path of a Unix socket\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
   assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
 
   assert.deepEqual(errors, [])

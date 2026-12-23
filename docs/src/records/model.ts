@@ -15,6 +15,10 @@ export const capital = (text: string) => (text === "afakt" ? text : text[0]!.toU
 const NEEDS = "/knowledge/product/needs/"
 export const NEEDS_DESCRIPTION = "What people and agents need from afakt, and the requirements that come from each need."
 
+/** Where the list of constraints is. Each constraint has an anchor on it. */
+const CONSTRAINTS = "/knowledge/engineering/constraints/"
+export const CONSTRAINTS_DESCRIPTION = "Limits from outside that afakt can't change, and the requirements that each limit causes."
+
 type Origin = { kind: string; label: string; text: string; href?: string }
 type Requirement = CollectionEntry<"requirements">
 
@@ -37,6 +41,8 @@ export async function systems(): Promise<System[]> {
 
 const needText = ({ data }: CollectionEntry<"needs">) => `The ${data["x-afakt-need"].who} needs to ${data["x-afakt-need"]["needs-to"]}.`
 
+const constraintText = ({ data }: CollectionEntry<"constraints">) => `${data["x-afakt-constraint"]["imposed-by"]} ${data["x-afakt-constraint"].fact}`
+
 /** What the index of a system shows: its requirements, then those of each system below it. Level 1 is the system itself. */
 export async function index({ href, part }: System) {
   const rows = await Promise.all((await getCollection("requirements")).map(requirement))
@@ -55,10 +61,7 @@ async function origin(from: Requirement, link: string): Promise<Origin> {
     if (need) return { kind: "Need", label: need.data.title, text: needText(need), href: `${NEEDS}#${id}` }
   } else if (folder === "constraints") {
     const constraint = await getEntry("constraints", id!)
-    if (constraint) {
-      const { "imposed-by": by, fact } = constraint.data["x-afakt-constraint"]
-      return { kind: "Constraint", label: `${by} ${fact}`, text: `${by} ${fact}.` }
-    }
+    if (constraint) return { kind: "Constraint", label: constraintText(constraint), text: `${constraintText(constraint)}.`, href: `${CONSTRAINTS}#${id}` }
   } else if (folder === "requirements") {
     const other = await getEntry("requirements", id!)
     if (other) return { kind: "Requirement", label: id!, text: sentence(other.data["x-afakt-ears"]), href: `${REQUIREMENTS}${id}/` }
@@ -89,17 +92,35 @@ export async function requirement(entry: Requirement) {
   }
 }
 
+/** Finds the requirements that come from the record at an address. */
+async function causes() {
+  const requirements = await Promise.all((await getCollection("requirements")).map(requirement))
+  return (href: string) => requirements.filter(({ origins }) => origins.some(origin => origin.href === href))
+}
+
 /** Every need by title, each with the requirements that come from it. */
 export async function needs() {
-  const requirements = await Promise.all((await getCollection("requirements")).map(requirement))
-  return (await getCollection("needs")).map(need => {
-    const href = `${NEEDS}#${need.id}`
-    return {
-      id: need.id,
-      title: need.data.title,
-      text: needText(need),
-      badge: status("Need", need.data["x-afakt-need-status"]),
-      requirements: requirements.filter(({ origins }) => origins.some(origin => origin.href === href)),
-    }
-  }).sort((a, b) => a.title.localeCompare(b.title))
+  const from = await causes()
+  return (await getCollection("needs")).map(need => ({
+    id: need.id,
+    title: need.data.title,
+    text: needText(need),
+    badge: status("Need", need.data["x-afakt-need-status"]),
+    requirements: from(`${NEEDS}#${need.id}`),
+  })).sort((a, b) => a.title.localeCompare(b.title))
+}
+
+/** Every constraint by its sentence, which starts with what imposes it, each with the requirements that come from it. */
+export async function constraints() {
+  const from = await causes()
+  return (await getCollection("constraints")).map(constraint => ({
+    id: constraint.id,
+    title: constraintText(constraint),
+    consequence: constraint.data["x-afakt-consequence"],
+    platforms: new Intl.ListFormat("en").format(constraint.data["x-afakt-platforms"]),
+    again: constraint.data["x-afakt-look-again"],
+    sources: constraint.data.sources,
+    badge: status("Constraint", constraint.data["x-afakt-constraint-status"]),
+    requirements: from(`${CONSTRAINTS}#${constraint.id}`),
+  })).sort((a, b) => a.title.localeCompare(b.title))
 }

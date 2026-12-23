@@ -1,0 +1,34 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import Prose from "../../../../components/Prose.astro"
+import { constraints, CONSTRAINTS_DESCRIPTION, plain } from "../../../../records/model"
+
+const rows = await constraints()
+const headings = rows.map(({ id, title }) => ({ depth: 2, slug: id, text: plain(title) }))
+---
+<StarlightPage frontmatter={{ type: "Constraint List", title: "Constraints", description: CONSTRAINTS_DESCRIPTION, header: { note: `${rows.length} constraints`, lead: CONSTRAINTS_DESCRIPTION } }} {headings}>
+  <div class="constraints">
+    {rows.map(({ id, title, consequence, platforms, again, sources, badge, requirements }) => (
+      <section>
+        <h2 id={id}><Prose text={title} /></h2>
+        <p><Prose text={consequence} /></p>
+        <p><span class="page-status-badge" data-variant={badge.variant}>{badge.label}</span></p>
+        <dl>
+          <dt>Applies to</dt>
+          <dd>{platforms}</dd>
+          <dt>Source</dt>
+          {sources.map(({ resource, title }) => <dd><a href={resource}>{title}</a></dd>)}
+          <dt>When to check it again</dt>
+          <dd>{again}</dd>
+        </dl>
+        {requirements.length === 0 ? <p>No requirements come from this yet.</p> : (
+          <p>Requirements that come from this:</p>
+          <ul>{requirements.map(({ href, sentence }) => <li><a {href}><Prose text={sentence} /></a></li>)}</ul>
+        )}
+      </section>
+    ))}
+  </div>
+</StarlightPage>
