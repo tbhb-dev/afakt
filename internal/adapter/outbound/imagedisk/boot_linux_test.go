@@ -46,7 +46,7 @@ func list(device string) error {
 
 	//nolint:wrapcheck // The caller prints it.
 	return filepath.WalkDir(root, func(name string, found fs.DirEntry, err error) error {
-		var st syscall.Stat_t
+		var st syscall.Stat_t //nolint:varnamelen // It fills the line below.
 
 		var data []byte
 
