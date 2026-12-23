@@ -52,6 +52,7 @@ components:
   control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
+  in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_otlp: {in: internal/adapter/inbound/otlp/**}
   in_guestconn: {in: internal/adapter/inbound/guestconn/**}
@@ -96,6 +97,7 @@ components:
 
 vendors:
   cobra: {in: github.com/spf13/cobra}
+  dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
   grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
@@ -151,6 +153,7 @@ deps:
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
+  in_llmproxy: {mayDependOn: [in_llmproxy]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
   in_guestconn: {mayDependOn: [in_guestconn]}
@@ -192,7 +195,7 @@ deps:
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_muxconn]
-    canUse: [grpc, netlink, xsys, yamux, vsock, pty]
+    canUse: [dns, grpc, netlink, xsys, yamux, vsock, pty]
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}

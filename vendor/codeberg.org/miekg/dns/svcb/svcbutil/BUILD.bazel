@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "svcbutil",
+    srcs = ["svcbutil.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/svcb/svcbutil",
+    importpath = "codeberg.org/miekg/dns/svcb/svcbutil",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/codeberg.org/miekg/dns/svcb"],
+)
