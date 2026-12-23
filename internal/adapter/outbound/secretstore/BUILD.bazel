@@ -23,68 +23,10 @@ go_library(
         ],
         "//conditions:default": [],
     }),
-    copts = select({
-        "@rules_go//go/platform:darwin": [
-            "-Wno-deprecated-declarations",
-        ],
-        "@rules_go//go/platform:ios": [
-            "-Wno-deprecated-declarations",
-        ],
-        "//conditions:default": [],
-    }),
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretstore",
     visibility = ["//:__subpackages__"],
-    deps = select({
-        "@rules_go//go/platform:aix": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:android": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:darwin": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:dragonfly": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:freebsd": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:illumos": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:js": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:linux": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:netbsd": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:openbsd": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:osx": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:plan9": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:qnx": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:solaris": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:windows": [
-            "//internal/domain/port",
-        ],
-        "//conditions:default": [],
-    }),
+    # Every build imports the port, and no rule needs one list for each system.
+    deps = ["//internal/domain/port"],  # keep
 )
 
 go_test(
@@ -95,57 +37,9 @@ go_test(
     ],
     embed = [":secretstore"],
     visibility = ["//:__pkg__"],
-    deps = select({
-        "@rules_go//go/platform:aix": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:android": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:darwin": [
-            "//internal/adapter/outbound/secretstore/secretstoretest",
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:dragonfly": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:freebsd": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:illumos": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//internal/adapter/outbound/secretstore/secretstoretest",
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:js": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:linux": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:netbsd": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:openbsd": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:osx": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:plan9": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:qnx": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:solaris": [
-            "//internal/domain/port",
-        ],
-        "@rules_go//go/platform:windows": [
-            "//internal/domain/port",
-        ],
-        "//conditions:default": [],
-    }),
+    # Only the Mac's test uses the suite. One list for all systems does no harm.
+    deps = [
+        "//internal/adapter/outbound/secretstore/secretstoretest",
+        "//internal/domain/port",
+    ],  # keep
 )

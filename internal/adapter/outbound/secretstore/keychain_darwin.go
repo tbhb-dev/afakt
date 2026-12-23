@@ -6,8 +6,9 @@
 package secretstore
 
 /*
-#cgo CFLAGS: -Wno-deprecated-declarations
 #cgo LDFLAGS: -framework CoreFoundation -framework Security
+// The file-based keychain's functions are deprecated, and nothing replaces them.
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #include <stdlib.h>
 #include <Security/Security.h>
 
