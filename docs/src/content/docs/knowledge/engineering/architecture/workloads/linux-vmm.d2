@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+worker: Worker
+
+unit: Unit of one workload {
+  label.near: bottom-left
+  second: Cgroup 2 {
+    label.near: bottom-center
+    proxy: afakt-workload-proxy\n(workload proxy)
+  }
+  first: Cgroup 1 {
+    label.near: top-right
+    supervisor: afakt-workload\n(workload supervisor)
+  }
+  third: Cgroup 3 {
+    label.near: bottom-center
+    sandbox: bubblewrap, Landlock, and seccomp {
+      label.near: bottom-center
+      ch: cloud-hypervisor\n(hypervisor process)
+      guest: Guest
+      ch -> guest: runs
+    }
+  }
+  first.supervisor <-> second.proxy: pipes
+  first.supervisor -> third.sandbox.ch: starts, freezes, kills
+  first.supervisor <- third.sandbox.guest: Unix socket
+}
+
+state: State files and\ncontrol socket
+
+files: Files in the sandbox {
+  label.near: bottom-center
+  ro: ro/\nkernel, images
+  disks: disks/
+  run: run/\nsockets
+}
+
+worker -> unit.first.supervisor: control socket
+unit.first.supervisor -> state: writes
+unit.third.sandbox.ch -> files.ro: reads
+unit.third.sandbox.ch -> files.disks: writes
+unit.third.sandbox.ch -> files.run: creates
