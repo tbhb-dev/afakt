@@ -412,6 +412,7 @@ jobs:
           //internal/adapter/control:control_test //internal/support/files:files_test
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
+          ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt

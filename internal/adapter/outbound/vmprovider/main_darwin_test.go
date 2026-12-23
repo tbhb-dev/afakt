@@ -123,6 +123,22 @@ func TestDisconnect(t *testing.T) {
 	}
 }
 
+// A command that goes before its main process starts leaves nothing to start.
+func TestDisconnectBeforeStart(t *testing.T) {
+	t.Parallel()
+
+	life, lifeEnd := io.Pipe()
+	discarded := make(chan struct{})
+	attached := attach(life, func() { close(discarded) }, nil)
+
+	_ = lifeEnd.Close()
+	<-discarded
+
+	if attached.start() {
+		t.Fatal("started")
+	}
+}
+
 // guestSession is the host's end of a session with a guest that handle answers.
 func guestSession(t *testing.T, handle rpc.Handler) rpc.Session {
 	t.Helper()

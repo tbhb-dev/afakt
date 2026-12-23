@@ -2,6 +2,9 @@
 # Copyright Tony Burns
 
 import %workspace%/rules/preset.bazelrc
+# Names this repository to the remote cache, which then reads its CI results
+# first. It does nothing without --remote_cache.
+common --remote_header=Bazel-Cache-Repository=tbhb-dev/afakt
 common --symlink_prefix=.bazel-
 common --nosandbox_default_allow_network
 # Bound cache waits before execution, which test timeouts cannot cover.
