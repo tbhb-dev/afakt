@@ -81,6 +81,7 @@ release.yml:
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
   Select the CI Xcode toolchain: Prepares the machine.
   Build release binaries: Publishing.
+  Sign, notarize and check: Publishing; uses release credentials to sign and obtain notarization from Apple.
   Sign and verify locally before publishing: Signing.
   Sign worker binaries before publication: Signing.
   Publish command bundles and server: Publishing.
