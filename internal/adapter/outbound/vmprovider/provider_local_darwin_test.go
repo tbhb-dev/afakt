@@ -4,12 +4,16 @@
 package vmprovider //nolint:testpackage // Exercise private supervisor state.
 
 import (
+	"context"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/adapter/control"
 )
 
 func TestSupervisorLog(t *testing.T) {
@@ -18,6 +22,7 @@ func TestSupervisorLog(t *testing.T) {
 	var handle guest
 
 	handle.dir = t.TempDir()
+	handle.logPath = filepath.Join(handle.dir, "supervisor.log")
 
 	for _, message := range []string{"first\n", "second\n"} {
 		log, err := handle.openSupervisorLog()
@@ -52,6 +57,7 @@ func TestSupervisorLogRefusesSymlink(t *testing.T) {
 	var handle guest
 
 	handle.dir = t.TempDir()
+	handle.logPath = filepath.Join(handle.dir, "supervisor.log")
 	target := filepath.Join(t.TempDir(), "target")
 
 	err := os.WriteFile(target, nil, privateFile)
@@ -71,5 +77,57 @@ func TestSupervisorLogRefusesSymlink(t *testing.T) {
 
 	if !errors.Is(err, unix.ELOOP) {
 		t.Fatalf("expected symlink refusal, got %v", err)
+	}
+}
+
+func TestRestoreControlSocket(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // Keep the test path short under Bazel.
+
+	var plan boot
+
+	plan.Socket, plan.Key = t.TempDir()+"/afakt/id/control", make([]byte, control.KeySize)
+
+	stop, err := plan.listen(func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	err = os.RemoveAll(filepath.Dir(plan.Socket))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var handle guest
+
+	handle.socket, handle.key = plan.Socket, plan.Key
+
+	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
+	defer cancel()
+
+	conn, err := handle.askStop(ctx, 'K')
+	if err != nil || conn == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	_ = conn.Close()
+}
+
+func TestSocketDirectory(t *testing.T) {
+	t.Parallel()
+
+	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
+
+	err := errors.Join(socketDirectory(dir), os.Symlink(dir, link))
+	if err != nil || socketDirectory(link) == nil {
+		t.Fatal("expected refusal of a symbolic link", err)
+	}
+
+	//nolint:gosec // Check that a directory open to others fails.
+	err = os.Chmod(dir, 0o755)
+	if err != nil || !errors.Is(socketDirectory(dir), os.ErrPermission) {
+		t.Fatal("expected refusal of a shared directory", err)
 	}
 }

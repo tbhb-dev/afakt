@@ -45,18 +45,3 @@ func PrepareDirectory(path string) error {
 
 	return checkDirectory(path)
 }
-
-func xdg(lookup func(string) (string, bool), name, fallback, child string) string {
-	home, _ := lookup("HOME")
-
-	base, _ := lookup(name)
-	if filepath.IsAbs(base) {
-		return filepath.Join(base, "afakt", child)
-	}
-
-	if fallback != "" && filepath.IsAbs(home) {
-		return filepath.Join(home, fallback, "afakt", child)
-	}
-
-	return ""
-}
