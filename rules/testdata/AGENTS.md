@@ -28,8 +28,6 @@ The two-review requirement for these paths is suspended by operator decision of 
 | `rules/lint/private/tree_check.sh.tpl` | Runs the selected checker over the copied tree and propagates its result. |
 | `rules/lint/private/required_status_checks.bzl` | Wires the required status check to the ruleset and workflow. |
 | `rules/lint/private/required_status_checks/**` | Verifies required status checks and the conclusion's dependencies. |
-| `rules/lint/private/pr-size-exempt.txt` | Defines shared exemptions from the size gate for pull requests. |
-| `rules/lint/private/pr_size*` | Wires the size gate and counts changed lines to enforce size limits. |
 | `rules/repo/private/tier0_approval/**` | The approval code checks the changed paths, check results, and head commit that tier 0 approval relies on, and holds the tests for those checks. |
 | `rules/repo/baseline/files/.claude/settings.json` | The baseline deny and account boundary settings set those restrictions for new repositories. |
 | `rules/repo/baseline/files/.github/CODEOWNERS` | Sets the policy on code ownership for new repositories. |
