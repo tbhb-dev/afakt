@@ -116,6 +116,7 @@ vendors:
       - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
   erofs: {in: github.com/erofs/go-erofs}
+  compress: {in: github.com/klauspost/compress/**}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
@@ -153,7 +154,7 @@ deps:
   in_guestconn: {mayDependOn: [in_guestconn]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
-  out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs]}
+  out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs, compress, oci_registry]}
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
     canUse: [sqlite, migrate]

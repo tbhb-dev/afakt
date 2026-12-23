@@ -129,3 +129,103 @@ func TestWriteAppliesLayers(t *testing.T) {
 		t.Errorf("applied layers differ from the flat tree: %v %v", err, flatErr)
 	}
 }
+
+func TestWriteRefusesWhatIsTooLarge(t *testing.T) {
+	t.Parallel()
+
+	long, huge := strings.Repeat("n", 256), file("huge", "")
+	huge.Typeflag, huge.Size = tar.TypeReg, 9<<30
+	attr := func(name, value string) entry {
+		header := file("f", "")
+		header.PAXRecords = map[string]string{"SCHILY.xattr." + name: value}
+
+		return header
+	}
+	link := func(target string) entry { return node(tar.TypeSymlink, "l", target, 0o777) }
+
+	for name, entries := range map[string][]entry{
+		"name":            {file("a/"+long, "")},
+		"path":            {file(strings.Repeat("a/", 2100)+"f", "")},
+		"link target":     {link(strings.Repeat("a/", 2100))},
+		"through a link":  {link(long), file("l/f", "")},
+		"attribute name":  {attr("user."+long, "")},
+		"attribute value": {attr("user.big", strings.Repeat("v", 1<<16))},
+		"file":            {huge},
+	} {
+		// The header alone, so the huge file takes no room.
+		var packed bytes.Buffer
+
+		writer := tar.NewWriter(&packed)
+		for _, header := range entries {
+			header.Uname, header.Format = "", tar.FormatPAX
+			if writer.WriteHeader(&header) != nil {
+				t.Fatal(name)
+			}
+		}
+
+		open := func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(packed.Bytes())), nil }
+
+		out, err := os.CreateTemp(t.TempDir(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = imagedisk.Write(out, t.TempDir(), open)
+		if err == nil || !strings.Contains(err.Error(), "can't be applied") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) {
+	clear(p)
+
+	return len(p), nil
+}
+
+func TestWriteStopsAnEndlessLayer(t *testing.T) {
+	t.Parallel()
+
+	// Two empty blocks end an archive, and the zeros go on.
+	open := func() (io.ReadCloser, error) { return io.NopCloser(zeros{}), nil }
+
+	out, err := os.CreateTemp(t.TempDir(), "")
+	if err == nil {
+		err = imagedisk.Write(out, t.TempDir(), open)
+	}
+
+	if err == nil || !strings.Contains(err.Error(), "unpack to more than") {
+		t.Error(err)
+	}
+}
+
+// A layer comes from a registry, so none may stop the program.
+func FuzzWrite(f *testing.F) {
+	layers, _ := fixture()
+	for _, layer := range layers {
+		var packed bytes.Buffer
+
+		writer := tar.NewWriter(&packed)
+		for _, header := range layer[:8] {
+			header.Uname, header.Size = "", 0
+			_ = writer.WriteHeader(&header)
+		}
+
+		f.Add(packed.Bytes())
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		out, err := os.CreateTemp(t.TempDir(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		defer func() { _ = out.Close() }()
+
+		open := func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }
+		// An error is a fine answer.
+		_ = imagedisk.Write(out, t.TempDir(), open, open)
+	})
+}
