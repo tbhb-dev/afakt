@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsqeavagytvnafszhd8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:27:23Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:27:23Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -43,7 +43,7 @@ Any Linux image for the host's CPU works, including the ones of other people. Th
 | A project's own image | If the project needs more tools. It can start from one of afakt's, or from any other |
 | Any published image | For a database or another service |
 
-An image doesn't need a shell, an init program, or anything from afakt. `afakt-container-init` [comes from outside](container-init.md).
+An image doesn't need a shell, an init program, or anything from afakt. The two programs that afakt puts into a container, the launcher and `catatonit`, [come from outside](container-init.md#afakts-files-in-a-container).
 
 **For agents, there's one condition:** the agent's harness has to be in the image. If it isn't, the server refuses the launch with a reason.
 
@@ -301,7 +301,7 @@ The guest agent sets these variables for each task:
 | Agents, sign-in | No image has an agent in it. The code for downloads can't sign in to a registry, so it only gets public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The guest downloads the image with `ctr images pull`, through a mirror on `127.0.0.1:29174` that the host serves |
-| Unpacking | In the guest, at each start, onto the scratch disk |
+| Unpacking | In the guest, at each start, onto the scratch disk. [A package](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/imagedisk) that writes an image's layers to an EROFS disk exists, and nothing uses it yet. It does that in memory in a process on the host, and not in a virtual machine |
 | Layers, toolchain snapshots | None |
 | Certificates | Only the ones of the image. The host doesn't end encryption yet |
 
@@ -313,6 +313,6 @@ The guest agent sets these variables for each task:
 - **What type does the secret with the key of the GitHub App have?** The planned types don't fit. The recommendation is a type and a secret provider of its own, `github-app-key`.
 - **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default, and all others the public one (proposed).
 - **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
-- **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others.
+- **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others. A program on the host is the simplest, and today's package works that way: it's Go code that never writes a file of the image to the host's file system. A bug in it would still be a bug in a process with the worker's rights, so it needs a sandbox like the proxy's at least.
 - **Which images does `debug --image` accept?** The recommendation is any image that a container could use, with a message that it takes longer. A list of finished ones would be faster, and too strict for an emergency.
 - **Do the certificate settings work with today's versions?** The tests ran on Alpine, and used older versions of the harnesses. Claude Code was still a Node.js program there, and is a program of its own now. The tests have to run again on both base images. For uv, two settings were on together, and newer versions may use the name `UV_TLS_CA_STORE`.

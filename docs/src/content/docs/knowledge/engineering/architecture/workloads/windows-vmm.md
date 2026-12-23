@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:27:23Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:27:23Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -271,7 +271,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 ## What it doesn't stop
 
 - **A member of the group,** in the first iteration. The access lists for sockets and files don't stop one, because a member can change the machine they belong to.
-- **Reading a few files.** The proxy can read some files of Windows, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile at the termination.
+- **Reading a few files.** The proxy can read some files of Windows, such as `hosts`. It can also write to the folder for temporary files of its own AppContainer. The supervisor deletes that profile when the virtual machine is gone.
 - **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
 
 With the service, the isolation level is `full`, because the system confines each virtual machine by itself and no program of the user controls them.
@@ -302,5 +302,5 @@ The first iteration is `--local`. Windows follows macOS and Linux there, and the
 - **What happens to the virtual machines when the service crashes?** A machine only survives that if somebody else has a handle, or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
 - **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
 - **Can two accounts use one service?** A worker and a person with `--local` could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
-- **When does the service have to be there?** Recommendation: before the first worker on Windows, and before a release offers `--local` on Windows to everyone.
+- **When does the service have to be there?** Recommendation: before the first worker on Windows. Until then, `--local` uses the group.
 - **What's the name of the service?** Recommendation: `afakt-vm-service`. The name shows in the list of services and in the event log.

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:06:59Z"
+  at: "2026-12-23T05:27:23Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:06:59Z"
+      at: "2026-12-23T05:27:23Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -90,7 +90,7 @@ From the outside in, these layers surround the hypervisor process, and an ordina
 
 **`bubblewrap` is the layer that hides other sockets.** In a test without it, a hostile program in place of the hypervisor reached the control sockets of other workloads and of the worker, the sockets of other virtual machines, systemd, and the system's log.
 
-The launcher is `afakt-workload` in another mode, and not a separate program. It has two steps, one outside and one inside of `bubblewrap`:
+The launcher is `afakt-workload` in another mode, and not a separate program. The [launcher in a container](container-init.md#the-launcher) is a different one. This one has two steps, one outside and one inside of `bubblewrap`:
 
 ```sh
 # The supervisor starts this in the third cgroup.
@@ -335,9 +335,9 @@ A prototype passed these on one host, from a systemd service. The first, third, 
 
 ## In the first iteration
 
-The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/cloudhypervisor) prepares the three folders and the options, but it doesn't start a virtual machine yet.
+The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Only its tests use it so far, and no command does.
 
-- **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. No service has started it yet.
+- **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. Only the driver's tests start it.
 - **`afakt-workload check` doesn't exist yet.**
 - **There's no systemd unit and no cgroup.** `afakt` prints `no memory or task limit`. The scope is the last step.
 - **A pause doesn't exist.** A guest that has to go gets killed.

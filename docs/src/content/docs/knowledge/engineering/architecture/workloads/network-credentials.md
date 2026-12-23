@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:27:23Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:27:23Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -338,7 +338,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 
 **For models:**
 
-- A workload has two launches, one after the other. A request on a connection from the first one never gets the secret of the second, because the gateway checks the launch on each request.
+- A workload has two launches, with a `start` between them. A late request on the first one's supervisor connection never gets the secret of the second, because the gateway checks the launch on each request.
 - A request with the placeholder of another workload, and one from a launch that has ended. Both fail.
 - A provider's program sends a request to a logging service. It goes out without the secret.
 - A provider's answer contains the secret, split over two reads at every position. The harness never gets it.
