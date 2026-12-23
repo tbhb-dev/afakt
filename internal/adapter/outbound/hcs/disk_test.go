@@ -81,7 +81,6 @@ func TestAddFooter(t *testing.T) {
 	if err != nil || readErr != nil || !bytes.Equal(again, data) {
 		t.Errorf("a second footer changed the disk: %v, %v", err, readErr)
 	}
-
 }
 
 func TestAddFooterRefuses(t *testing.T) {

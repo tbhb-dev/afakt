@@ -26,7 +26,6 @@ go_test(
             "//internal/domain/port",
             "//internal/domain/workload",
             "//internal/guest/rpc",
-            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),
