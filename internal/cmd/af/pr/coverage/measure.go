@@ -25,6 +25,7 @@ import (
 // emptyTree.
 const module, emptyTree = "go.tbhb.dev/afakt/", "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
+//nolint:tagliatelle // The keys are spelled as af pr size spells its own.
 type report struct {
 	Schema   string   `json:"schema_version"`
 	Covered  int      `json:"covered_lines"`
@@ -40,6 +41,7 @@ type lineSet map[int]bool
 // measure counts the Go lines that the checked-out tree adds or changes since it
 // left base, or every line when base is empty.
 func measure(ctx context.Context, base, profile string) (report, error) {
+	//nolint:exhaustruct_v5 // The counts start at zero.
 	got := report{Schema: "v1", packages: map[string]struct{ covered, runnable int }{}}
 
 	ran, err := readProfile(profile)
@@ -71,17 +73,14 @@ func measure(ctx context.Context, base, profile string) (report, error) {
 	fields := strings.Split(out, "\x00")
 
 	for index, name := range names {
-		if strings.HasSuffix(name, "_test.go") || strings.Contains("/"+name, "/testdata/") {
-			continue
-		}
-
 		if fields[3*index+2] == "unset" {
 			got.skip(name, "-pr-coverage in .gitattributes")
 
 			continue
 		}
 
-		if err = got.file(name, changed[name], ran[name]); err != nil {
+		err = got.file(name, changed[name], ran[name])
+		if err != nil {
 			return got, err
 		}
 	}
@@ -106,7 +105,8 @@ func changedLines(ctx context.Context, from []string) (map[string]lineSet, error
 	found := map[string]lineSet{}
 
 	out, err := git(ctx, "diff", append(from, "-M", "--unified=0", "--no-ext-diff", "--no-color",
-		"--src-prefix=a/", "--dst-prefix=b/", "--", "*.go", ":(exclude)vendor/")...)
+		"--src-prefix=a/", "--dst-prefix=b/", "--", "*.go", ":(exclude)vendor/",
+		":(exclude,glob)**/*_test.go", ":(exclude,glob)**/testdata/**")...)
 
 	var added lineSet // The file that the next hunks belong to.
 
@@ -147,27 +147,38 @@ func readProfile(profile string) (map[string]lineSet, error) {
 			continue
 		}
 
-		// "file:line.column,line.column statements count", with an exclusive end.
-		name, block, _ := strings.Cut(strings.TrimPrefix(line, module), ":")
-
-		var first, column, last, end, statements, count int
-
-		_, err := fmt.Sscanf(block, "%d.%d,%d.%d %d %d", &first, &column, &last, &end, &statements, &count)
+		err = addBlock(found, strings.TrimPrefix(line, module))
 		if err != nil {
-			return nil, fmt.Errorf("invalid profile line %q: %w", line, err)
-		}
-
-		if found[name] == nil {
-			found[name] = lineSet{}
-		}
-
-		// A block that ends in column 1 stops on the line before.
-		for number := first; (number < last || number == last && end > 1) && statements > 0; number++ {
-			found[name][number] = found[name][number] || count > 0
+			return nil, err
 		}
 	}
 
 	return found, nil
+}
+
+// addBlock takes "file:line.column,line.column statements count". The end is
+// exclusive, so a block that ends in column 1 stops on the line before.
+func addBlock(found map[string]lineSet, line string) error {
+	name, block, _ := strings.Cut(line, ":")
+
+	var first, column, last, end, statements, count int
+
+	const format = "%d.%d,%d.%d %d %d"
+
+	_, err := fmt.Sscanf(block, format, &first, &column, &last, &end, &statements, &count)
+	if err != nil {
+		return fmt.Errorf("invalid profile line %q: %w", line, err)
+	}
+
+	if found[name] == nil {
+		found[name] = lineSet{}
+	}
+
+	for number := first; (number < last || number == last && end > 1) && statements > 0; number++ {
+		found[name][number] = found[name][number] || count > 0
+	}
+
+	return nil
 }
 
 func (r *report) file(name string, only, ran lineSet) error {
@@ -220,7 +231,8 @@ func statementLines(files *token.FileSet, parsed *ast.File) lineSet {
 	ast.Inspect(parsed, func(node ast.Node) bool {
 		statement, ok := node.(ast.Stmt)
 		if _, block := node.(*ast.BlockStmt); ok && !block {
-			for number := files.Position(statement.Pos()).Line; number <= files.Position(statement.End()).Line; number++ {
+			first, last := files.Position(statement.Pos()).Line, files.Position(statement.End()).Line
+			for number := first; number <= last; number++ {
 				found[number] = false
 			}
 		}
@@ -316,7 +328,7 @@ func (r *report) shares() []string {
 
 func share(covered, runnable int) int {
 	if runnable == 0 {
-		return 100
+		return 100 //nolint:mnd // A percentage.
 	}
 
 	return covered * 100 / runnable

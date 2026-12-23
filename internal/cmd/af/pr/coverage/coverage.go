@@ -26,32 +26,22 @@ var errUncovered = errors.New("tests run too few of the changed lines, so test t
 // NewCmdCoverage constructs the coverage command.
 func NewCmdCoverage(deps factory.Factory, mode func() (cmdutil.OutputMode, error)) *cobra.Command {
 	cmd := new(cobra.Command)
-
-	var all bool
-
-	cmd.Use, cmd.Short = "coverage BASE PROFILE", "Check that tests run the changed Go lines"
+	cmd.Use, cmd.Short = "coverage [BASE] PROFILE", "Check that tests run the changed Go lines"
 	cmd.Long = fmt.Sprintf(`Check that tests run the changed Go lines.
 
 Run it at the root of the checked-out change, with the go.cover files of bazel
 test --config=cover joined into PROFILE. It fails under %d%% of %d or more changed
-lines that can run. With --all, give PROFILE alone. It doesn't fail for that.`, percent, smallest)
-	cmd.Flags().BoolVar(&all, "all", false, "measure every Go file")
-	cmd.Args = cmdutil.WrapArgs(func(command *cobra.Command, args []string) error {
-		if all {
-			return cobra.ExactArgs(1)(command, args)
-		}
-
-		return cobra.ExactArgs(2)(command, args) //nolint:mnd // BASE and PROFILE.
-	})
+lines that can run. Without BASE, it lists each package instead, and passes.`, percent, smallest)
+	cmd.Args = cmdutil.WrapArgs(cobra.RangeArgs(1, 2)) //nolint:mnd // BASE and PROFILE.
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		output, err := mode()
 		if err != nil {
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		base := args[0]
-		if all {
-			base = ""
+		all, base := len(args) == 1, ""
+		if !all {
+			base = args[0]
 		}
 
 		got, err := measure(command.Context(), base, args[len(args)-1])
@@ -63,9 +53,10 @@ lines that can run. With --all, give PROFILE alone. It doesn't fail for that.`, 
 			got.Details = got.shares()
 		}
 
-		if output.Format == cmdutil.ModeJSON {
+		switch output.Format {
+		case cmdutil.ModeJSON:
 			err = json.NewEncoder(deps.Stdout).Encode(got)
-		} else {
+		default:
 			_, err = io.WriteString(deps.Stdout, got.text())
 		}
 

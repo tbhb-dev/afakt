@@ -176,7 +176,7 @@ jobs:
           mkdir -p "$logs" # No affected test leaves no directory to read.
           find "$logs/" -name go.cover -exec cat {} + >"$RUNNER_TEMP/go.cover"
           bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
-          .bazel-bin/cmd/af/af_/af pr coverage "$BASE_SHA" "$RUNNER_TEMP/go.cover"
+          .bazel-bin/cmd/af/af_/af pr coverage "${BASE_SHA:?}" "$RUNNER_TEMP/go.cover"
       - name: Report coverage
         if: ${{ !cancelled() && github.event_name == 'push' }}
         continue-on-error: true
@@ -184,7 +184,7 @@ jobs:
           logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
           find "$logs/" -name go.cover -exec cat {} + >"$RUNNER_TEMP/go.cover"
           bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
-          .bazel-bin/cmd/af/af_/af pr coverage --all "$RUNNER_TEMP/go.cover" >"$RUNNER_TEMP/coverage.txt"
+          .bazel-bin/cmd/af/af_/af pr coverage "$RUNNER_TEMP/go.cover" >"$RUNNER_TEMP/coverage.txt"
           {
             echo '### Coverage, with the ten weakest packages'
             sed '1!d;s/^/    /' "$RUNNER_TEMP/coverage.txt"
