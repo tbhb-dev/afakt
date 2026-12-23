@@ -86,12 +86,12 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 : The PostgreSQL database to use. It can contain a password, but `AFAKT_POSTGRES_PASSWORD_FILE` keeps the password out of this file.
 
 `nats_url`
-: Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDS_FILE` keeps them out of this file.
+: Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDENTIALS_FILE` keeps them out of this file.
 
 ## The storage table
 
 `assets`
-: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. `AFAKT_VM_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services need no default workload data folder. Windows workload commands do not use it yet.
+: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. `AFAKT_STORAGE_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services need no default workload data folder. Windows workload commands do not use it yet.
 
 ## The server table
 

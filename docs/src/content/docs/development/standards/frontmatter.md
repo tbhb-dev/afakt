@@ -61,6 +61,8 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 
 The allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Standard`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
 
+The [page and record relations standard](relations.md) defines `x-afakt-relations` for typed links.
+
 The pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:cue_test` checks them.
 
 A design's main document uses `Design Draft`. Supporting documents use `Design Appendix` and reference the main document in `parent`.
@@ -153,7 +155,7 @@ type: Design Appendix
 
 ### Sidebar
 
-The sidebar groups pages by their folders. Set `label`, `order`, `flatten: true` (promote the folder's entries into its parent), or `hidden: true` in a folder's `_sidebar.yaml`. A page's frontmatter `sidebar` sets its own `label`, `order`, and `hidden`. Folders and pages sort on the same order scale. Entries without an order follow by name, with an unordered index first. Keep section index labels as "Overview".
+The sidebar groups pages by their folders. Set `label`, `order`, `flatten: true` (promote the folder's entries into its parent), or `hidden: true` in a folder's `_sidebar.yaml`. A page's frontmatter `sidebar` sets its own `label`, `order`, and `hidden`. Folders and pages sort on the same order scale. A decimal, such as `1.5`, puts an entry between two others. On a security page, the order is always the number in its label. Entries without an order follow by name, with an unordered index first. Keep section index labels as "Overview".
 
 ### Site indexes
 

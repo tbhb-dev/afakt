@@ -26,7 +26,6 @@ genrule(
 
 SIDEBAR_CONFIGS = glob(["src/content/docs/**/_sidebar.yaml"]) + [
     "//docs/src/content/docs/development/architecture:sidebar_configs",
-    "//docs/src/content/docs/development/design:sidebar_configs",
     "//docs/src/content/docs/development/standards:sidebar_configs",
     "//docs/src/content/docs/knowledge/design:sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/security:sidebar_configs",
@@ -43,7 +42,6 @@ SITE = glob(
     ":schema",
     "//docs/src/content/docs/development/architecture:pages",
     "//docs/src/content/docs/development/standards:pages",
-    "//docs/src/content/docs/development/design:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
@@ -91,7 +89,6 @@ PAGES = glob(
     allow_empty = True,
 ) + [
     "//docs/src/content/docs/development/architecture:pages",
-    "//docs/src/content/docs/development/design:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
     "//docs/src/content/docs/development/standards:pages",
@@ -286,6 +283,7 @@ js_test(
     name = "updated_test",
     data = [
         "updated.mjs",
+        "updated_check.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",

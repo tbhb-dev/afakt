@@ -6,9 +6,9 @@
 package hcs
 
 import (
+	"context"
 	"fmt"
 	"io"
-	"net"
 	"sync"
 
 	"github.com/Microsoft/go-winio"
@@ -21,32 +21,19 @@ const (
 	consoleChunk   = 4096
 )
 
-// listenConsole serves the pipe that the guest's serial port writes to, and
-// copies one connection to console. account is the SID that owns the pipe, and vm
-// the SID of the account that Windows makes for this VM alone, which may only
-// read and write. Closing the listener ends an unused pipe.
-func listenConsole(pipe, account, vm string, console io.Writer) (net.Listener, error) {
-	var options winio.PipeConfig
-
-	options.SecurityDescriptor = "D:P(A;;GA;;;" + account + ")(A;;GRGW;;;" + vm + ")"
-
-	listener, err := winio.ListenPipe(pipe, &options)
+// dialConsole connects to the pipe of the guest's serial port and copies what it
+// carries to console. Windows makes the pipe, with its own access list, when it
+// creates the VM, so this comes before the VM's start. Closing the result ends
+// the copy.
+func dialConsole(ctx context.Context, pipe string, console io.Writer) (io.Closer, error) {
+	conn, err := winio.DialPipeContext(ctx, pipe)
 	if err != nil {
-		return nil, fmt.Errorf("listen for the console: %w", err)
+		return nil, fmt.Errorf("connect to the console: %w", err)
 	}
 
-	go func() {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
+	go forward(console, conn)
 
-		defer func() { _ = conn.Close() }()
-
-		forward(console, conn)
-	}()
-
-	return listener, nil
+	return conn, nil
 }
 
 // forward copies the guest's output to console until a read fails. It never makes

@@ -213,11 +213,47 @@ try {
       return failures
     }, tokens)
     assert.deepEqual(failures, [])
+
+    // The contents column lights up its divider beside the current entry.
+    const current = page.locator('.right-sidebar-panel a[aria-current="true"]')
+    await current.waitFor()
+    const mark = await current.evaluate((link, tokens) => {
+      const style = getComputedStyle(link)
+      const before = getComputedStyle(link, "::before")
+      const probe = document.createElement("span")
+      document.body.append(probe)
+      const color = name => {
+        probe.style.color = tokens["docs.toc.item.current." + name]
+        return getComputedStyle(probe).color
+      }
+      const result = {
+        border: before.borderInlineStartColor === color("border"),
+        text: style.color === color("fg"),
+        fullHeight: before.height === style.height,
+        onDivider: link.getBoundingClientRect().left + parseFloat(before.left) ===
+          link.closest(".right-sidebar-container").getBoundingClientRect().left,
+        heavier: Number(style.fontWeight) >
+          Number(getComputedStyle(document.querySelector(".right-sidebar-panel a:not([aria-current])")).fontWeight),
+      }
+      probe.remove()
+      return result
+    }, tokens)
+    assert.deepEqual(mark, { border: true, text: true, fullHeight: true, onDivider: true, heavier: true }, `Current contents entry in ${mode}`)
   }
+  // The page opens with a heading. The top entry is current above it, and again after scrolling back.
+  const entry = name => page.locator('.right-sidebar-panel a[aria-current="true"]', { hasText: new RegExp("^\\s*" + name) })
+  await entry("Overview").waitFor()
+  await page.evaluate(() => document.getElementById("requirements-overview").scrollIntoView())
+  await entry("Requirements overview").waitFor()
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await entry("Overview").waitFor()
+  // The contents label is only for screen readers.
+  assert.equal(await page.getByRole("navigation", { name: "On this page" }).count(), 1)
+  assert.equal(await page.locator(".right-sidebar-panel h2").evaluate(node => getComputedStyle(node).clipPath), "inset(50%)")
   await select.selectOption("auto")
   await page.locator('html[data-mode="light"]').waitFor()
 
-  const button = "/development/design/components/actions/button/"
+  const button = "/knowledge/design/components/actions/button/"
   await page.goto(new URL(button + "code/", base).href)
   assert.equal(await items.last().textContent(), "›Button")
   const tabs = sections.locator("ul > li > a")
