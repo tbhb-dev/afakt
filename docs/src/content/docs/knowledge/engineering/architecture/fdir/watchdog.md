@@ -18,7 +18,7 @@ sidebar: {label: Watchdog, order: 7}
 
 <!-- cspell:words WATCHDOG SIGQUIT launchd -->
 
-The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer. Nobody has built it yet, and everything on this page is proposed, except that it's a separate program.
+The [fault manager](index.md) runs inside the server, so it can't notice that the server itself hangs. `afakt-watchdog` does. It's a small program of its own, on the same computer. Nobody has built it yet. Two things are settled: it's a separate program, and it may restart a server that hangs, at most once in an hour. The rest of this page is proposed.
 
 ## Why a separate program
 
@@ -33,6 +33,8 @@ The [fault manager](index.md) runs inside the server, so it can't notice that th
 **It shares as little as possible with the server.** It needs no database, no Temporal, and no message bus, and it isn't a command of `afakt`. A bug that stops the server then can't stop the watchdog as well.
 
 **It changes rarely,** because it knows nothing about workloads, agents, or faults.
+
+**The fault manager stays in the server.** It needs the database, the fault catalog, the connections to the workers, and a way to start agents. In the watchdog, all of that could make the watchdog hang as well. Permits would also have to come from another program, for each piece of new work.
 
 ## What it checks
 
