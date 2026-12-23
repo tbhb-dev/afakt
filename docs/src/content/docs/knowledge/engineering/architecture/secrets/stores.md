@@ -76,13 +76,15 @@ One test suite runs against every adapter. It covers each error, a value of 32 K
 
 The server picks the first four by system, and `secrets.store` in its configuration names another. It never falls back from one store to another by itself. A person who locks the keychain shouldn't find new secrets in a file.
 
+**A new store starts empty.** afakt doesn't copy values from the old one, and after a change of `secrets.store`, the state of each secret is `missing` until a person rotates it.
+
 ### macOS
 
 The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt`. When another program asks for the item, macOS asks the person.
 
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
 - **Sign development builds too.** The list recognizes `afakt` by its code signature, and after each unsigned build macOS asks again.
-- **Apple recommends the newer data protection keychain.** It has no prompts and limits access by entitlement. It needs a signed program in an app bundle with a provisioning profile, which a plain command-line program doesn't have. The adapter moves there once afakt installs the server in an app bundle (proposed).
+- **Apple recommends the newer data protection keychain.** It has no prompts and limits access by entitlement. It needs a signed program in an app bundle with a provisioning profile, which a plain command-line program doesn't have. Once afakt installs the server in an app bundle, that keychain replaces the login keychain (proposed).
 - **A locked keychain** gives `locked`. That happens after a restart until the user logs in, and in an SSH session.
 
 ### Linux desktop

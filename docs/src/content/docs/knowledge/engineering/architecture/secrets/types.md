@@ -59,7 +59,7 @@ A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a lett
 | API | The ID in a path. A list can filter by name |
 | Database records, grants, and gateway profiles | The ID |
 
-A reference never says which store holds the value or which version it wants. A move to another store changes one server setting, and a rotation doesn't change any.
+A reference never says which store holds the value or which version it wants. A move to another store changes one server setting, and a rotation doesn't change any. Profiles and references remain as they are.
 
 If someone deletes `codex-primary` and creates a new secret with that name, the old profiles and grants don't apply to it, because they contain the old ID. A setting of the server itself, such as the secret of a webhook, looks up the name in the project that the setting belongs to. Where a setting has no project, the server uses its default project (proposed).
 
