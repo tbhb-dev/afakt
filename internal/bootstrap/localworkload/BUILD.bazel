@@ -24,12 +24,14 @@ go_library(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
             "//internal/config",
+            "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
             "//internal/config",
+            "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
