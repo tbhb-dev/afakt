@@ -84,7 +84,7 @@ afakt workload delete --local "$id"
 ## Environment
 
 `AFAKT_VM_ASSETS`
-: The folder for images, disks, and the state of running workloads. Use the same value for every command on a workload.
+: The folder for images, disks, and the state of running workloads. Use the same value for every command on a workload. `create` closes this folder to other accounts, so don't name one that you share.
 
 `XDG_DATA_HOME`
 : On Linux, afakt keeps workload disks in the data folder, under `$XDG_DATA_HOME/afakt/workloads/`. The default is `~/.local/share/afakt/workloads/`.

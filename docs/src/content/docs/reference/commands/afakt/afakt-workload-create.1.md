@@ -37,6 +37,8 @@ Starts a new workload and waits until it can run commands. The workload's ID goe
 
 The command gets its images from `ghcr.io`, so it needs network access each time. It keeps the virtual machine image for later workloads. It also needs the `oras` and `jq` programs on your `PATH`.
 
+Each time, `create` sets the mode of the workloads folder and of its `local` folder to `0700`, so other accounts can't open them. That includes a folder that `AFAKT_VM_ASSETS` names, and the command fails if it can't change the mode.
+
 A `COMMAND` becomes the workload's main process. `create` prints the workload's ID after the command starts, and doesn't wait for it to finish. A command that fails, or that isn't found, still leaves a workload, which `delete` removes. When the command ends, the workload is `exited`, and `exec` reports the exit status. That status is 127 for a command that isn't found and 126 for one that can't be executed.
 
 The command gets no input, and no command shows its output yet.

@@ -85,3 +85,38 @@ func (l *Lock) ShareWith(command *exec.Cmd) {
 		command.SysProcAttr.AdditionalInheritedHandles, syscall.Handle(handle),
 	)
 }
+
+// MakePrivate makes folder, or closes it to every other account if it exists. The
+// system's own services keep their access, because they start the VMs.
+func MakePrivate(folder string) error {
+	const doing = "make a private folder"
+
+	err := os.MkdirAll(folder, 0) // Windows doesn't use the mode.
+	if err != nil {
+		return wrap(doing, err)
+	}
+
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return wrap("find this account", err)
+	}
+
+	// "P" cuts off what the folder above grants. "OICI" covers what's made inside.
+	rights, err := windows.SecurityDescriptorFromString(
+		"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;" + user.User.Sid.String() + ")",
+	)
+	if err != nil {
+		return wrap(doing, err)
+	}
+
+	list, _, err := rights.DACL()
+	if err != nil {
+		return wrap(doing, err)
+	}
+
+	return wrap(doing, windows.SetNamedSecurityInfo(
+		folder, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		nil, nil, list, nil,
+	))
+}

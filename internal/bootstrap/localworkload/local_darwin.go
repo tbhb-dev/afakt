@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const workloadLabel = "afakt.workload"
@@ -44,22 +45,18 @@ func assetsFolder() (string, error) {
 	return path, errors.Join(err)
 }
 
-// prepare makes the folder and the disks that a new workload needs.
+// prepare makes the folders and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
 	err := local.CheckControlPath()
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	if os.Getenv("AFAKT_VM_ASSETS") == "" {
-		const private = 0o700
-
-		// A folder that was already there may be open to others.
-		//nolint:gosec // A folder needs the search bit.
-		err = errors.Join(os.MkdirAll(local.Assets, private), os.Chmod(local.Assets, private))
-		if err != nil {
-			return errors.Join(err)
-		}
+	// A folder that was already there, or that AFAKT_VM_ASSETS names, may be
+	// open to others.
+	err = errors.Join(files.MakePrivate(local.Assets), files.MakePrivate(local.State))
+	if err != nil {
+		return errors.Join(err)
 	}
 
 	return errors.Join(vmprovider.PrepareDisks(local.Assets))

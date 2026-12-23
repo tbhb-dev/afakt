@@ -14,6 +14,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const privateDir = 0o700
+
 // Tells the errortype analyzer that unix.Errno is compared by value.
 var _ error = unix.Errno(0)
 
@@ -69,4 +71,10 @@ func (l *Lock) Unlock() error {
 // runs. Call it before command starts.
 func (l *Lock) ShareWith(command *exec.Cmd) {
 	command.ExtraFiles = append(command.ExtraFiles, l.file)
+}
+
+// MakePrivate makes folder, or closes it to every other account if it exists.
+func MakePrivate(folder string) error {
+	//nolint:gosec // A folder needs the search bit.
+	return errors.Join(os.MkdirAll(folder, privateDir), os.Chmod(folder, privateDir))
 }
