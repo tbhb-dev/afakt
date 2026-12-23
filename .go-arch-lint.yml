@@ -78,9 +78,9 @@ components:
   # support, one each
   s_errs: {in: internal/support/errs}
   s_files: {in: internal/support/files}
+  s_guestconn: {in: internal/support/guestconn}
   s_testkit: {in: internal/support/testkit}
   s_muxconn: {in: internal/support/muxconn}
-  s_guestconn: {in: internal/support/guestconn}
   s_process: {in: internal/support/process}
   # guest
   guest: {in: internal/guest/**}
@@ -180,10 +180,10 @@ deps:
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
+  s_guestconn: {mayDependOn: [s_guestconn]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
-  s_guestconn: {mayDependOn: [s_guestconn]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_muxconn]
