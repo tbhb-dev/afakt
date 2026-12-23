@@ -19,19 +19,13 @@ import (
 
 var errContainer = errors.New("container did not start")
 
-// Only serve immutable blobs from the local OCI layout.
-func (b boot) incoming(conn net.Conn, operation string, _ rpc.Request) error {
-	if operation != "Mirror" {
-		return workload.ErrUnsupported
-	}
-
-	return serveMirror(conn, b.Assets)
-}
+// refuse answers every request from the guest: the host serves none.
+func refuse(net.Conn, string, rpc.Request) error { return workload.ErrUnsupported }
 
 func (b boot) prepare(session rpc.Session, attached attachment) error {
 	var req rpc.Request
 
-	req.Image, req.Docker, req.Unix = b.Spec.ImageRef, b.Spec.Resources.Docker, time.Now().Unix()
+	req.Docker, req.Unix = b.Spec.Resources.Docker, time.Now().Unix()
 	for _, operation := range []string{"SyncClock", "EnsureImage"} {
 		start := time.Now()
 
@@ -60,6 +54,7 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 	}
 
 	req.Command.Args = mainProcess(b.Spec.Command)
+	req.Command.Env, req.Command.Dir = b.Image.Env, b.Image.WorkingDir
 
 	job, err := session.Call("RunContainer", req, time.Hour)
 	if err != nil {

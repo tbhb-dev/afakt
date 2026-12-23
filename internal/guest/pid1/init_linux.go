@@ -112,7 +112,7 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 	case "PrepareWorkspace":
 		return operationError(operation, workspace.Prepare(req.Ref))
 	case "EnsureImage":
-		return operationError(operation, runtime.Ensure(req.Image))
+		return operationError(operation, errors.Join(runtime.Ready(), mountImage()))
 	case "RunContainer":
 		err := supervisor.configure(req)
 		if err != nil {
@@ -289,13 +289,6 @@ func boot() error {
 	}
 
 	go supervisor.forward(git, "Git")
-
-	mirror, err := new(net.ListenConfig).Listen(context.Background(), "tcp4", "127.0.0.1:29174")
-	if err != nil {
-		return fmt.Errorf("guest setup: %w", err)
-	}
-
-	go supervisor.forward(mirror, "Mirror")
 
 	return supervisor.connect()
 }

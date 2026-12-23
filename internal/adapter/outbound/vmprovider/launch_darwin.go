@@ -30,10 +30,9 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 		return err
 	}
 
-	// Report an incomplete folder here: a local supervisor's log doesn't last.
-	_, err = plan.finished(dir)
-
-	return err
+	// Report an incomplete folder or an unfit image here: a local supervisor's
+	// log doesn't last.
+	return plan.makeImage(ctx, dir)
 }
 
 // supervisorEnv is the whole environment of a supervisor. It fetches nothing and

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "locker",
+    srcs = ["locker.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/moby/locker",
+    importpath = "github.com/moby/locker",
+    visibility = ["//visibility:public"],
+)
