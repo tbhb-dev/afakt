@@ -302,7 +302,7 @@ The guest agent sets these variables for each task:
 | Agents, sign-in | No image has an agent in it. The code for downloads can't sign in to a registry, so it only gets public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The host makes a read-only EROFS disk from the image and attaches it. The guest lays the scratch disk over it, and starts the container there |
-| Unpacking | On the host, once for each image, into a disk in the cache. [A package](https://github.com/tbhb-dev/afakt/tree/main/internal/adapter/outbound/imagedisk) does that in memory in the process that creates the workload, and not in a virtual machine |
+| Unpacking | On the host, once for each image, into a disk in the cache. [`imagedisk`](../../../../../../../../internal/adapter/outbound/imagedisk/image.go) does that in memory in the process that creates the workload, and not in a virtual machine |
 | Layers, toolchain snapshots | None |
 | Certificates | Only the ones of the image. The host doesn't end encryption yet |
 
