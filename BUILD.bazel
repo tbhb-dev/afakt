@@ -115,6 +115,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
     "//internal/apigen:apigen_test",
     "//internal/app",
+    "//internal/app/llmgateway:llmgateway_test",
     "//internal/app/workload",
     "//internal/bootstrap/localworkload:localworkload_test",
     "//internal/bootstrap/server:server_test",
