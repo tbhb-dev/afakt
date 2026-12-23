@@ -5,8 +5,8 @@ description: A saved part of an image on the Mac is incomplete or was changed.
 x-afakt-id: 01maff46vbefmt8y00hx13vpgs
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
@@ -39,7 +39,7 @@ afakt keeps downloaded images between workloads. A failing disk or another progr
 
 ## Effect
 
-`create` downloads the damaged part again, so it takes longer. Severity is 1. If afakt used the part anyway, a workload could misbehave in confusing ways.
+`create` or `run` downloads the damaged part again, so it takes longer. Severity is 1. If afakt used the part anyway, a workload could misbehave in confusing ways.
 
 ## Cause
 
@@ -47,7 +47,7 @@ A failing disk, or another program that writes to the file. Probability is 1, a 
 
 ## Prevention
 
-`create` checks each saved part against its digest each time.
+`create` and `run` use the same image fetcher, which checks saved parts against their digests. The run path comes from reading the code.
 
 ## Detection
 

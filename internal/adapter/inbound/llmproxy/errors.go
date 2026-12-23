@@ -17,6 +17,9 @@ import (
 // of one gets no answer.
 func (c *connection) refuseHead(err error) {
 	switch {
+	case errors.Is(err, errHeadTimeout):
+		c.refuse("", http.StatusRequestTimeout, "head-timeout",
+			"the request's head didn't arrive in time")
 	case errors.Is(err, httphead.ErrTooLarge):
 		c.refuse("", http.StatusRequestHeaderFieldsTooLarge, "head-too-large",
 			"the request's head is over 64 KiB")

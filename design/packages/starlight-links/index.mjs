@@ -16,7 +16,11 @@ export function resolveLink(value, fileURL, root, base, parse) {
   const file = fileURLToPath(url)
   const entry = path.relative(root, file)
   let href
-  if (entry.startsWith("../") || entry.endsWith(".dsl")) {
+  // A requirement is a YAML file outside the docs folder, with a page of its own.
+  const requirement = /^\.\.\/\.\.\/requirements\/([^/]+)\.yaml$/.exec(entry)?.[1]
+  if (requirement) {
+    href = path.posix.join(base, "knowledge/engineering/requirements", requirement, "/")
+  } else if (entry.startsWith("../") || entry.endsWith(".dsl")) {
     href = "https://github.com/tbhb-dev/afakt/blob/main/" +
       path.relative(path.resolve(".."), file)
   } else if (/\.mdx?$/.test(entry)) {
