@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dnslex",
+    srcs = ["lex.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/internal/dnslex",
+    importpath = "codeberg.org/miekg/dns/internal/dnslex",
+    visibility = ["//vendor/codeberg.org/miekg/dns:__subpackages__"],
+)
