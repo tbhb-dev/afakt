@@ -11,10 +11,10 @@ x-afakt-id: 01mafc4gsxfxjb83b6gvs8cr86
 x-afakt-label: AF4
 x-afakt-asset-class: internal
 x-afakt-relations:
-  boundaries:
+  crosses:
     - ../boundaries/guest-to-supervisor.md
     - ../boundaries/guest-to-terminal.md
-  protected_by:
+  protected-by:
     - ../controls/guest-message-limits.md
     - ../controls/control-key.md
 ---
