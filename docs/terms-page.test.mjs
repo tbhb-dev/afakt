@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import assert from "node:assert/strict"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+import axe from "axe-core"
+import { preview } from "vite"
+
+const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
+const { browsersPath } = await import(pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href)
+process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath(process.env.AFAKT_PLAYWRIGHT_BROWSERS)
+const { chromium } = await import("playwright")
+const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, host: "127.0.0.1" } })
+const base = new URL("knowledge/terms/", server.resolvedUrls.local[0]).href
+const browser = await chromium.launch()
+try {
+  const plain = await browser.newPage({ javaScriptEnabled: false })
+  await plain.goto(base)
+  const plainList = plain.locator("[data-term-list]")
+  assert.equal(await plain.getByLabel("Filter terms").isVisible(), false)
+  await plainList.getByRole("link", { name: "writer lease", exact: true }).click()
+  assert.equal(await plain.locator("h1").textContent(), "writer lease")
+  await plain.goBack()
+  assert.ok(await plainList.getByRole("link", { name: "writer lease", exact: true }).isVisible())
+  console.log("Without JavaScript: alphabetical list and writer lease link work.")
+  await plain.close()
+
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
+  await page.goto(base)
+  const field = page.getByLabel("Filter terms")
+  const status = page.locator("[data-term-filter]").getByRole("status")
+  const names = () => page.locator("[data-term-results] dt a").allTextContents()
+  await field.fill("lease")
+  await status.filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  await page.getByLabel("Sessions").check()
+  assert.deepEqual(await names(), ["owner lease", "writer lease"])
+  await page.locator("[data-term-results]").getByRole("link", { name: "writer lease" }).click()
+  await page.waitForURL(base + "writer-lease/")
+  assert.ok(await page.getByRole("heading", { name: "Not the same as" }).isVisible())
+  await page.goBack()
+  await status.filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  assert.equal(await field.inputValue(), "lease")
+  assert.equal(await page.getByLabel("Sessions").isChecked(), true)
+  console.log("Lease filter + Sessions: owner lease, writer lease; Back restores both filters.")
+
+  await page.getByRole("button", { name: "Clear filters" }).click()
+  await status.filter({ hasText: /^\d+ terms$/ }).waitFor()
+  assert.ok(await field.evaluate(node => node === document.activeElement))
+  await field.fill("ACP")
+  await status.filter({ hasText: /^1 of \d+ terms$/ }).waitFor()
+  assert.deepEqual(await names(), ["Agent Client Protocol"])
+  await field.fill("guest image")
+  await page.locator("[data-term-results] dt a").filter({ hasText: "VM image" }).waitFor()
+  assert.deepEqual(await names(), ["VM image"])
+  await field.fill("zzz")
+  await status.filter({ hasText: "No matches in this view" }).waitFor()
+  await page.goto(base + "?q=lease&area=sessions")
+  await status.filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  assert.deepEqual(await names(), ["owner lease", "writer lease"])
+
+  for (const path of ["", "acp/", "link-generation/", "vm-image/", "container-image/"]) {
+    await page.goto(base + path)
+    await page.evaluate(axe.source)
+    assert.deepEqual((await page.evaluate(() => axe.run())).violations.map(({ id, nodes }) => [id, nodes[0].html]), [], path)
+  }
+  assert.ok(await page.getByRole("heading", { name: "Not the same as" }).isVisible())
+  const sidebar = page.locator(".sidebar-content")
+  assert.deepEqual(await sidebar.locator("[aria-current=page]").allTextContents().then(all => all.map(text => text.trim())), ["container image"])
+  await page.goto(new URL("knowledge/engineering/architecture/", server.resolvedUrls.local[0]).href)
+  assert.equal(await sidebar.getByText("Agent Client Protocol").count(), 0)
+  assert.equal(await sidebar.locator('a[href="/knowledge/terms/"]').count(), 1)
+  await page.goto(base + "link-generation/")
+  assert.ok(await page.locator(".page-status-badge", { hasText: "Draft" }).first().isVisible())
+
+  await page.goto(base)
+  const search = await page.evaluate(async () => {
+    const { results } = await (await import("/pagefind/pagefind.js")).search("SVID")
+    return Promise.all(results.map(async result => (await result.data()).url))
+  })
+  assert.equal(search[0], "/knowledge/terms/spiffe-verifiable-identity-document/")
+  assert.ok(!search.includes("/knowledge/terms/") && !search.includes("/knowledge/terms/svid/"))
+  await page.keyboard.press("Control+k")
+  await page.locator(".pagefind-ui__search-input").fill("SVID")
+  const result = page.locator(".pagefind-ui__result").first().locator(".pagefind-ui__result-title a").first()
+  await result.waitFor()
+  assert.equal(await result.getAttribute("href"), search[0])
+  await result.click()
+  await page.waitForURL(base + "spiffe-verifiable-identity-document/")
+  console.log("Site search SVID:", search[0])
+  await page.goto(base)
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme })
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.reload()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert.ok(await page.locator("[data-term-list] nav a").evaluateAll(links => links.every(link => {
+      const { width, height } = link.getBoundingClientRect()
+      return width >= 24 && height >= 24
+    })))
+    await field.focus()
+    await page.keyboard.press("Tab")
+    assert.ok(await page.locator("[name=area]").first().evaluate(node => node === document.activeElement))
+  }
+  const copy = await (await page.request.get(base + "index.md")).text()
+  assert.match(copy, /\[writer lease\]\(https:\/\/docs.afakt.dev\/knowledge\/terms\/writer-lease\/\)/)
+  assert.deepEqual(errors, [])
+  console.log("Phone layout, keyboard, Markdown copy and accessibility checks passed.")
+} finally {
+  await browser.close()
+  await server.close()
+}
