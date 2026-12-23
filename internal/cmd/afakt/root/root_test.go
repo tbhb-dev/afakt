@@ -20,8 +20,10 @@ import (
 )
 
 const (
-	help   = "--help"
-	server = "server"
+	help            = "--help"
+	server          = "server"
+	serverPortEnv   = "AFAKT_SERVER_PORT"
+	noUserConfigEnv = "AFAKT_NO_USER_CONFIG"
 )
 
 func TestDiagnostics(t *testing.T) {
@@ -97,7 +99,7 @@ func TestRedaction(t *testing.T) {
 		var deps factory.Factory
 
 		deps.Stdout, deps.Stderr, deps.Version = &stdout, &stderr, "dev"
-		settings := map[string]string{"AFAKT_SERVER_PORT": "0"}
+		settings := map[string]string{serverPortEnv: "0"}
 		settings[env] = value
 		deps.LookupEnv = lookup(settings)
 		deps.ServerRun = func(context.Context, *slog.Logger, config.Config) error { return nil }
@@ -127,7 +129,7 @@ func TestRedaction(t *testing.T) {
 		}
 
 		for _, env := range []string{
-			"AFAKT_CONFIG", "AFAKT_SERVER_PORT", "AFAKT_NO_USER_CONFIG", "AFAKT_POSTGRES_URL", "AFAKT_NATS_URL",
+			"AFAKT_CONFIG", serverPortEnv, noUserConfigEnv, "AFAKT_POSTGRES_URL", "AFAKT_NATS_URL",
 			"AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMPORAL_NAMESPACE", "AFAKT_POSTGRES_PASSWORD_FILE", "AFAKT_NATS_CREDENTIALS_FILE",
 		} {
 			check(path, env, "")
@@ -186,7 +188,7 @@ func TestHealthcheck(t *testing.T) {
 
 			deps.Stdout, deps.Stderr = &out, &out
 			port := strings.TrimPrefix(srv.URL, "http://127.0.0.1:")
-			settings := map[string]string{"AFAKT_SERVER_PORT": port, "AFAKT_NO_USER_CONFIG": "true"}
+			settings := map[string]string{serverPortEnv: port, noUserConfigEnv: "true"}
 			deps.LookupEnv = lookup(settings)
 
 			args := []string{server, "healthcheck"}
@@ -256,7 +258,7 @@ nats_url="nats://file"`
 func checkPrecedence(t *testing.T, service, path string) {
 	t.Helper()
 
-	env := map[string]string{"AFAKT_NO_USER_CONFIG": "true"}
+	env := map[string]string{noUserConfigEnv: "true"}
 
 	var deps factory.Factory
 
@@ -301,7 +303,7 @@ func checkPrecedence(t *testing.T, service, path string) {
 
 	check("", "file", 42)
 
-	env["AFAKT_SERVER_PORT"], env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "43", "env", "env"
+	env[serverPortEnv], env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "43", "env", "env"
 	env["AFAKT_POSTGRES_URL"], env["AFAKT_NATS_URL"] = "postgres://env", "nats://env"
 
 	check("", "env", 43)
