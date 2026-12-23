@@ -36,8 +36,8 @@ third_party/** -pr-size
 *.golden.* -pr-size
 *.snap -pr-size
 
-# `af pr coverage` skips paths with -pr-coverage: test helpers, and build tools
-# and rule modules that the tests here don't measure.
+# `af pr coverage` skips paths with -pr-coverage.
+# Test helpers, build tools, and rule modules that the tests here don't measure.
 internal/adapter/outbound/store/storetest/** -pr-coverage
 internal/adapter/outbound/vmimage/vmimagetest/** -pr-coverage
 internal/adapter/outbound/vmprovider/vmprovidertest/** -pr-coverage
@@ -45,6 +45,13 @@ internal/cmdutil/cmdutiltest/** -pr-coverage
 internal/support/testkit/** -pr-coverage
 rules/** -pr-coverage
 third_party/** -pr-coverage
+# internal/domain has its own check, of every condition.
+internal/domain/** -pr-coverage
+# Run only in a VM: PID 1, containerd, network devices, and the workspace mount.
+internal/guest/pid1/** -pr-coverage
+internal/guest/runtime/** -pr-coverage
+internal/guest/tun/** -pr-coverage
+internal/guest/workspace/** -pr-coverage
 
 # Append-only list: keep both sides when two branches add words.
 .cspell-words.txt merge=union

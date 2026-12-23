@@ -50,7 +50,6 @@ components:
   config: {in: internal/config}
   apigen: {in: internal/apigen/**}
   prsize: {in: internal/prsize}
-  prcoverage: {in: internal/prcoverage}
   control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
@@ -135,8 +134,8 @@ deps:
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
-  af_pr: {mayDependOn: [af_factory, af_pr_size, af_pr_coverage, cmdutil, prsize, prcoverage], canUse: [cobra]}
-  af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil, prcoverage], canUse: [cobra]}
+  af_pr: {mayDependOn: [af_factory, af_pr_size, af_pr_coverage, cmdutil, prsize], canUse: [cobra]}
+  af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
@@ -150,7 +149,6 @@ deps:
   config: {mayDependOn: [domain, config], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
-  prcoverage: {mayDependOn: [prcoverage]}
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
@@ -178,7 +176,7 @@ deps:
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
+    mayDependOn: [out_vmprovider, out_vmimage, out_vmimagetest, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, hcsshim, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:

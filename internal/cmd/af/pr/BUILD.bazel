@@ -16,7 +16,6 @@ go_library(
         "//internal/cmd/af/pr/coverage",
         "//internal/cmd/af/pr/size",
         "//internal/cmdutil",
-        "//internal/prcoverage",
         "//internal/prsize",
         "//vendor/github.com/spf13/cobra",
     ],

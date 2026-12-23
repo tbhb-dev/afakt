@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The image download is too slow
-description: The download doesn't finish within the time limit of a create, and the next try starts from nothing.
+description: A download takes a long time, or stops and fails the create.
 x-afakt-id: 01maff46v6e04st7rhdtmpfez4
 x-afakt-fault-status: draft
 generated:
@@ -10,53 +10,57 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
-x-afakt-fault-response: fail
+x-afakt-fault-response: recover
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/images_test.go#TestFetchDeadline"
+  - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageSlowRegistry"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmimage/failure_test.go#TestSilence"
     shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/images.go
-    names: [fetchImages, fetchLimit, prepareAssets]
+  - file: internal/adapter/outbound/vmimage/failure.go
+    names: [silence]
+  - file: internal/workflow/workload.go
+    names: [WorkloadCreate]
 ---
 
 # The image download is too slow
 
 | Area | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 2 | 2 | 4 | Read in code | Stand in |
+| Workloads | Recover | 2 | 2 | 4 | Read in code | Stand in |
 
-`create` has 45 seconds to fetch everything it needs. On a slow connection, that isn't enough.
+On a slow connection, `create` takes a long time. It goes on for as long as bytes arrive, and fails when none arrive for 30 seconds.
 
 ## Effect
 
-No workload starts, and trying again doesn't help. Severity is 2.
+The workload starts late. If the download stops, no workload starts until someone runs `create` again. Severity is 2.
 
 ## Cause
 
-A slow connection or a slow registry. Nobody has measured how fast a connection has to be, so probability is a guess.
+A slow connection or a slow registry. Nobody has counted how often this happens, so probability is a guess.
 
 ## Prevention
 
-After the first download, later workloads reuse the virtual machine image. Each create fetches the container image again.
+Later workloads reuse what's already downloaded, and download only what a new version changes.
 
 ## Detection
 
-`create` fails after 45 seconds. The error doesn't say that time ran out.
+A terminal shows the progress of each download. A stopped download fails with `no data arrived within the time limit`.
 
 ## Handling
 
 ### What afakt does
 
-`create` fails and deletes what it downloaded.
+It waits for a slow download. After 30 seconds of silence, `create` fails and keeps the partial file, and the next `create` continues it. A worker's create allows 2 hours for each attempt.
 
 ### What to do
 
-Try again on a faster connection.
+Wait, or cancel with Ctrl-C and try again on a faster connection.
 
 ### Not built yet
 
-Nobody has decided on a longer limit, or on keeping a partial download.
+A registry that sends a few bytes at a time can hold a `create` until someone cancels it.

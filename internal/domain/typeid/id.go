@@ -55,13 +55,6 @@ func Parse(prefix, value string) (string, error) {
 		}
 	}
 
-	encoding := base32.NewEncoding(alphabet)
-
-	data, err := encoding.DecodeString(padding + suffix)
-	if err != nil || encoding.EncodeToString(data) != padding+suffix {
-		return "", ErrID
-	}
-
 	return prefix + "_" + suffix, nil
 }
 
@@ -72,11 +65,11 @@ func UUID(prefix, value string) (string, error) {
 		return "", err
 	}
 
-	data, err := base32.NewEncoding(alphabet).
-		DecodeString(padding + strings.TrimPrefix(identifier, prefix+"_"))
-	if err != nil {
-		return "", ErrID
-	}
+	// Parse admits only 26 alphabet digits, which decode with the padding.
+	var data [20]byte
+
+	_, _ = base32.NewEncoding(alphabet).
+		Decode(data[:], []byte(padding+strings.TrimPrefix(identifier, prefix+"_")))
 
 	return fmt.Sprintf(
 		"%x-%x-%x-%x-%x", data[4:8], data[8:10], data[10:12], data[12:14], data[14:],

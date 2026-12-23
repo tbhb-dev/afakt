@@ -33,7 +33,7 @@ Ctrl-C cleans up after itself. A `create` that's killed outright, or cut off by 
 
 ## Effect
 
-The workload's folder stays on the disk until someone deletes it, and so does a partial download. Severity is 1.
+The workload's folder stays on the disk until someone deletes it, and so does a partial download in the cache. The next `create` continues that download. Severity is 1.
 
 ## Cause
 

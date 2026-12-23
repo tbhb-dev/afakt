@@ -8,13 +8,15 @@ repo_files()
 
 go_library(
     name = "coverage",
-    srcs = ["coverage.go"],
+    srcs = [
+        "coverage.go",
+        "measure.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/cmd/af/pr/coverage",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/cmd/af/factory",
         "//internal/cmdutil",
-        "//internal/prcoverage",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -27,6 +29,5 @@ go_test(
         ":coverage",
         "//internal/cmd/af/factory",
         "//internal/cmdutil",
-        "//internal/prcoverage",
     ],
 )

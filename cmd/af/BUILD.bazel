@@ -32,7 +32,6 @@ linked_test(
         "github.com/spf13/pflag",
         "go.tbhb.dev/afakt/cmd/af",
         "go.tbhb.dev/afakt/internal/cmdutil",
-        "go.tbhb.dev/afakt/internal/prcoverage",
         "go.tbhb.dev/afakt/internal/prsize",
         "go.tbhb.dev/afakt/internal/support/errs",
     ] + select({

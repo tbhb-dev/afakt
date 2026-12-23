@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+agent: "afakt-guest-agent\n(in the guest)"
+
+guest_connection: "Guest connection, over HTTP/2" {
+  grid-columns: 1
+  hello: "Hello, once"
+  control: "Control stream: calls, answers, notifications"
+  exec: "One stream for each connection to a task"
+  port: "One stream for each port connection"
+  transfer: "One stream for each archive or file"
+  egress: "One stream for each connection to the network"
+}
+
+proxy: "afakt-workload-proxy\n(on the host)"
+
+agent <-> guest_connection
+guest_connection <-> proxy
