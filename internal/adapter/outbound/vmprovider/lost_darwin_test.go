@@ -63,6 +63,9 @@ func TestDiscard(t *testing.T) {
 
 	provider, end := localFolder(t)
 	disk := filepath.Join(provider.Folder("one"), workDisk)
+	provider.Logs = t.TempDir()
+	log := provider.supervisorLog(provider.Folder("one"))
+	writeErr := os.WriteFile(log, nil, privateFile)
 
 	running, err := provider.Lost("one")
 	held := provider.DiscardLost("one")
@@ -76,14 +79,18 @@ func TestDiscard(t *testing.T) {
 	lost, err := provider.Lost("one")
 	_, statErr := os.Stat(disk)
 
-	if !lost || errors.Join(err, statErr) != nil {
+	_, logErr := os.Stat(log)
+
+	if !lost || errors.Join(err, statErr, writeErr, logErr) != nil {
 		t.Fatalf("lost: %v, %v, %v", lost, err, statErr)
 	}
 
 	err = provider.DiscardLost("one")
 	_, unknown := provider.Lost("one")
 
-	if err != nil || !errors.Is(unknown, os.ErrNotExist) {
+	_, logErr = os.Stat(log)
+
+	if err != nil || !errors.Is(unknown, os.ErrNotExist) || !errors.Is(logErr, os.ErrNotExist) {
 		t.Fatalf("discarded: %v, %v", err, unknown)
 	}
 }

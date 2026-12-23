@@ -14,8 +14,8 @@
     <array>
         <string>/bin/sh</string>
         <string>-ec</string>
-        <string>export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
-exec python3 "$HOME/.config/afakt/worker_update.py"</string>
+        <string>export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/Library/Application Support/dev.afakt/bin:$PATH"
+exec python3 "$HOME/Library/Application Support/dev.afakt/worker_update.py"</string>
     </array>
 </dict>
 </plist>
