@@ -69,7 +69,6 @@ js_test(
     data = [
         ":site_files",
         "//docs/src/content/docs/development/design:pages",
-        "//docs/src/content/docs/knowledge/design:pages",
     ],
     entry_point = "docs.test.mjs",
 )
