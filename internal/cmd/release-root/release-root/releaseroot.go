@@ -13,10 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"time"
-
-	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/cmd/release-root/create"
@@ -27,17 +26,16 @@ import (
 )
 
 var (
-	errTerminal = errors.New("standard output is a terminal: pipe the private keys to their store")
+	errNotPipe = errors.New("standard output is not a pipe: pipe the private keys into their store")
 	// It carries no part of its input, which is the key.
 	errKey = errors.New("RELEASE_ROOT_KEY is not one Ed25519 private key in a PKCS #8 PEM block")
 )
 
 // Main runs release-root and returns its process status.
 func Main(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
-	file, ok := stdout.(*os.File)
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Getenv: getenv,
-		Terminal: ok && term.IsTerminal(int(file.Fd())),
+		Pipe: isPipe(stdout),
 	}, runCreate, runRenew)
 	cmd.SetArgs(args)
 
@@ -46,9 +44,22 @@ func Main(args []string, stdout, stderr io.Writer, getenv func(string) string) i
 	return cmdutil.Exit(cmd.Execute(), stderr, plain)
 }
 
+// A pipe leaves no copy of the keys behind, unlike a file or a terminal, and
+// /dev/null and a closed output would lose them.
+func isPipe(stdout io.Writer) bool {
+	file, ok := stdout.(*os.File)
+	if !ok {
+		return false
+	}
+
+	info, err := file.Stat()
+
+	return err == nil && info != nil && info.Mode()&fs.ModeNamedPipe != 0
+}
+
 func runCreate(opts create.Options) error {
-	if opts.Terminal {
-		return errTerminal
+	if !opts.Pipe {
+		return errNotPipe
 	}
 
 	keys, encoded := map[string]ed25519.PrivateKey{}, map[string]string{}

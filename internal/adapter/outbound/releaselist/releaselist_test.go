@@ -691,6 +691,11 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 		return
 	}
 
+	err = releaselist.CreateRoot(dir+"/shared.root.json", list.key, list.key, now)
+	if err == nil || !strings.Contains(err.Error(), "the root key cannot also sign") {
+		t.Fatal("made a root whose key is the online key:", err)
+	}
+
 	// The snapshot role of this root has a second key, which a publish lacks.
 	public, err := metadata.KeyFromPublicKey(list.rootKey.Public())
 	check(t, errors.Join(err, root.Signed.AddKey(public, metadata.SNAPSHOT)))

@@ -10,5 +10,5 @@ import "io"
 type Factory struct {
 	Stdout, Stderr io.Writer
 	Getenv         func(string) string
-	Terminal       bool // Standard output is a terminal.
+	Pipe           bool // Standard output is a pipe.
 }

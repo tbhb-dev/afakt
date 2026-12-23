@@ -24,7 +24,10 @@ import (
 // A yearly renewal has a month to spare.
 const rootLife = 400 * day
 
-var errOnline = errors.New("one key cannot sign every online role of the list")
+var (
+	errOnline = errors.New("one key cannot sign every online role of the list")
+	errShared = errors.New("the root key cannot also sign the list online")
+)
 
 // ParseKey reads one Ed25519 private key in a PKCS #8 PEM block.
 func ParseKey(text string) (ed25519.PrivateKey, bool) {
@@ -110,13 +113,28 @@ func seal(
 		return err
 	}
 
-	// A publish signs every online role with the one key of the targets role.
+	err = fits(trusted, ids)
+	if err != nil {
+		return err
+	}
+
+	return write(path, data, os.O_EXCL)
+}
+
+// fits reports whether the roles of root suit a list whose online key has ids. A
+// publish signs every online role with the one key of the targets role.
+func fits(root *metadata.Metadata[metadata.RootType], ids []string) error {
 	for _, name := range []string{metadata.TARGETS, metadata.SNAPSHOT, metadata.TIMESTAMP} {
-		role := trusted.Signed.Roles[name]
+		role := root.Signed.Roles[name]
 		if role == nil || role.Threshold != 1 || len(ids) != 1 || !slices.Equal(role.KeyIDs, ids) {
 			return errOnline
 		}
 	}
 
-	return write(path, data, os.O_EXCL)
+	signing := root.Signed.Roles[metadata.ROOT]
+	if signing == nil || slices.Contains(signing.KeyIDs, ids[0]) {
+		return errShared
+	}
+
+	return nil
 }

@@ -18,5 +18,7 @@ go_binary(
     name = "release-root",
     embed = [":release-root_lib"],
     pure = "on",
+    # Lint the program as built, without cgo.
+    tags = ["go-lint"],
     visibility = ["//visibility:public"],
 )

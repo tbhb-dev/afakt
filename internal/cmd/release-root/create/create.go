@@ -15,14 +15,14 @@ import (
 
 // Options is one request to create a root.
 type Options struct {
-	Root     string
-	Stdout   io.Writer
-	Terminal bool
+	Root   string
+	Stdout io.Writer
+	Pipe   bool
 }
 
 // NewCmdCreate constructs the create command.
 func NewCmdCreate(deps factory.Factory, run func(Options) error) *cobra.Command {
-	opts := Options{Root: "", Stdout: deps.Stdout, Terminal: deps.Terminal}
+	opts := Options{Root: "", Stdout: deps.Stdout, Pipe: deps.Pipe}
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "create", "Make both keys and the first root file"
 	cmd.Long = "Make both keys and the first root file. Pipe the keys, as JSON, into their store."

@@ -192,7 +192,6 @@ deps:
       - release_root_renew
       - cmdutil
       - out_releaselist
-    canUse: [term]
   release_root_root:
     mayDependOn: [release_root_factory, release_root_create, release_root_renew, cmdutil]
     canUse: [cobra]

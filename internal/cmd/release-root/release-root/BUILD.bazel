@@ -18,6 +18,5 @@ go_library(
         "//internal/cmd/release-root/renew",
         "//internal/cmd/release-root/root",
         "//internal/cmdutil",
-        "//vendor/golang.org/x/term",
     ],
 )

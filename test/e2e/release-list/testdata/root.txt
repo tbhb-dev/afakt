@@ -3,16 +3,30 @@
 
 mkdir list/metadata
 
-# No terminal shows the private keys. A shell makes the terminal its output.
+# Only a pipe takes the private keys, and nothing is written for anything else.
+# A shell makes the terminal or a closed descriptor its output.
 [!windows] ttyin empty
 [!windows] ! exec sh -c '"$ROOT_BINARY" create --root list/metadata/1.root.json >/dev/tty'
-[!windows] stderr 'standard output is a terminal'
+[!windows] stderr 'standard output is not a pipe'
+[!windows] ! exec sh -c '"$ROOT_BINARY" create --root list/metadata/1.root.json >&-'
+[!windows] stderr 'standard output is not a pipe'
+create-into null
+stderr 'standard output is not a pipe'
+create-into file
+stderr 'standard output is not a pipe'
+! grep . file.txt
 ! exists list/metadata/1.root.json
 
-# A root whose keys can't be written is removed.
-[!windows] ! exec sh -c '"$ROOT_BINARY" create --root list/metadata/1.root.json 1</dev/null'
-[!windows] stderr 'write keys: '
+# A reader that has gone fails the write, and the root is removed.
+create-into gone
+stderr '\Aerror: failure: write keys: '
 ! exists list/metadata/1.root.json
+
+# A root whose key also signs the list online isn't renewed.
+env RELEASE_ROOT_KEY=$KEY
+! release-root renew --root root.json
+stderr 'renew: the root key cannot also sign the list online'
+! exists 2.root.json
 
 # create writes the root, and the two keys to standard output alone.
 release-root create --root list/metadata/1.root.json
