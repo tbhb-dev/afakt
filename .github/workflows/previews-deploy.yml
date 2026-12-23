@@ -10,7 +10,8 @@
 # (tbhb-dev/afakt#305, tbhb-dev/afakt#697). It starts two ways:
 # - workflow_run of previews-build.yml: deploys that run's sites.
 # - schedule: deploys for a pull request that opened after its push, which may
-#   conflict with main and so start no run of its own.
+#   conflict with main and so start no run of its own. GitHub can start a
+#   schedule hours late or skip it, so no preview should depend on this one.
 name: Previews deploy
 
 on:
@@ -29,7 +30,7 @@ jobs:
     if: >-
       github.event_name == 'schedule' && github.repository == 'tbhb-dev/afakt' ||
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -155,7 +156,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/deployments" -X POST --input - --jq .id)
           gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -X POST \
             -f state=success -f environment_url="$URL" -F auto_inactive=false >/dev/null
-      # Without this record, the schedule would retry a broken deploy every half hour.
+      # Without this record, the schedule would retry a broken deploy each time it runs.
       - name: Record a failed deployment
         if: failure() && steps.current.outputs.deploy == 'true'
         env:

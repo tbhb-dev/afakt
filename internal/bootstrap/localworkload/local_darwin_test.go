@@ -22,41 +22,67 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-//nolint:paralleltest // Sets the environment.
-func TestAssetsFolder(t *testing.T) {
-	for _, test := range []struct{ assets, state, home, want string }{
-		{"/assets", "/state", "/h", "/assets"},
-		{"", "/state", "/h", "/state/afakt/workloads"},
-		{"", "relative", "/h", "/h/.local/state/afakt/workloads"},
-		{"", "", "/h", "/h/.local/state/afakt/workloads"},
-		{"", "", "", ""},
-		{"", "", "relative", ""},
-	} {
-		t.Setenv("HOME", test.home)
-		t.Setenv("AFAKT_VM_ASSETS", test.assets)
-		t.Setenv("XDG_STATE_HOME", test.state)
+func TestFolders(t *testing.T) {
+	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
+	t.Setenv("XDG_STATE_HOME", "/ignored")
+	t.Setenv("AFAKT_VM_ASSETS", "")
+	file := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv("AFAKT_CONFIG", file)
 
-		got, err := assetsFolder()
-		if got != test.want || (err != nil) != (test.want == "") {
-			t.Fatalf("%+v: %q, %v", test, got, err)
+	err := os.WriteFile(file, nil, 0o600)
+	mac, load := provider(t.Context())
+	lib := os.Getenv("HOME") + "/Library/"
+	data := lib + "Application Support/dev.afakt"
+
+	got := [...]string{mac.Assets, mac.State, mac.Logs, mac.Cache}
+	want := [...]string{data, data + "/state", lib + "Logs/dev.afakt", lib + "Caches/dev.afakt"}
+
+	if errors.Join(err, load, mac.CheckControlPath()) != nil || mac.Sockets == "" || got != want {
+		t.Fatal(mac, err, load)
+	}
+
+	t.Setenv("TMPDIR", "/ignored")
+
+	err = os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
+	alt, load := provider(t.Context())
+
+	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != mac.Sockets {
+		t.Fatal(alt, err, load)
+	}
+}
+
+func TestAssetsOverride(t *testing.T) {
+	t.Setenv("AFAKT_VM_ASSETS", "/assets")
+
+	local, err := provider(t.Context())
+	if err != nil || local.State != "/assets/local" {
+		t.Fatal(local, err)
+	}
+
+	for _, home := range []string{"", "relative"} {
+		t.Setenv("HOME", home)
+
+		_, err = provider(t.Context())
+		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "HOME") {
+			t.Fatal(home, err)
 		}
 	}
 }
 
-// prepare closes an open folder. 70 bytes of state folder fit the socket limit.
+// prepare closes an open folder. 70 bytes of socket folder fit the socket limit.
 func TestPrepare(t *testing.T) {
-	// The state folder is relative, so that its length doesn't depend on where
-	// the test runs.
-	t.Chdir(t.TempDir())
+	t.Parallel()
 
 	var local vmprovider.Provider
 
-	local.Assets, local.State = t.TempDir(), strings.Repeat("a", 70)
+	local.Assets, local.Cache, local.Logs = t.TempDir(), t.TempDir(), t.TempDir()
+	local.State, local.Sockets = filepath.Join(local.Assets, "local"), "/"+strings.Repeat("a", 69)
+
 	//nolint:gosec // The folder starts open to others.
 	err := errors.Join(os.Chmod(local.Assets, 0o755), prepare(local))
 	info, statErr := os.Stat(local.Assets)
 	state, stateErr := os.Stat(local.State)
-	local.State += "a"
+	local.Sockets += "a"
 
 	deep := prepare(local)
 	if errors.Join(err, statErr, stateErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
@@ -235,7 +261,7 @@ func bootKey(t *testing.T, assets string) []byte {
 func TestLostWorkload(t *testing.T) {
 	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
 
-	local, err := provider()
+	local, err := provider(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +336,7 @@ func TestHeldLock(t *testing.T) {
 func heldFolder(t *testing.T, mode int) string {
 	t.Helper()
 
-	local, err := provider()
+	local, err := provider(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -86,19 +86,40 @@ afakt workload delete --local "$id"
 `AFAKT_VM_ASSETS`
 : The folder for images, disks, and the state of running workloads. Use the same value for every command on a workload. `create` closes this folder to other accounts, so don't name one that you share.
 
-`XDG_DATA_HOME`
-: On Linux, afakt keeps workload disks in the data folder, under `$XDG_DATA_HOME/afakt/workloads/`. The default is `~/.local/share/afakt/workloads/`.
-
-`XDG_STATE_HOME`
-: On a Mac, when `AFAKT_VM_ASSETS` isn't set, an absolute path here replaces `~/.local/state`.
+`AFAKT_CONFIG`
+: Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_VM_ASSETS` is empty.
 
 ## Files
 
-`~/.local/state/afakt/workloads/`
-: The images, disks, and state of local workloads on a Mac.
+On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks and cache there and puts state and logs under its `local/` subfolder.
+
+`$XDG_DATA_HOME/afakt/workloads/`
+: Workload disks on Linux. The default is `~/.local/share/afakt/workloads/`.
+
+`~/Library/Application Support/dev.afakt/`
+: Disk templates for local workloads.
+
+`~/Library/Application Support/dev.afakt/state/`
+: Each workload's disks and boot records, including the control key.
+
+`afakt/ID/control`
+: The control socket under the directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name under the state directory. Changing `TMPDIR` or the workload folder leaves this location unchanged. The supervisor restores a missing socket. Both folders under the temporary directory must belong to you and have mode `0700`.
+
+`~/Library/Logs/dev.afakt/`
+: Supervisor logs.
+
+`~/Library/Caches/dev.afakt/`
+: Downloaded images.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
+
+## Moving existing workloads
+
+1. Save files you need from workloads in the new location and delete those workloads. Deletion destroys their writable disks.
+2. Set `AFAKT_VM_ASSETS` to the old folder, usually `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads`. Save your files and delete those workloads too.
+3. Back up both folders. Leave the new configuration file and `state/` folder in place.
+4. Keep the old `local/` folder for recovery. Copy any missing disk templates (`scratch`, `workspace.ext4` and its `.new` marker if present) to `~/Library/Application Support/dev.afakt/`. Never add a marker to an existing disk. Unset `AFAKT_VM_ASSETS`.
 
 ## See also
 
