@@ -96,14 +96,9 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 	// Lost wins, even when the main process had ended before.
 	item.State = workload.LocalLost
 	if !lost {
-		status, ended, err := p.Exited(item.ID)
+		item.State, item.ExitCode, err = p.held(item.ID)
 		if err != nil {
 			return item, err
-		}
-
-		item.State = workload.LocalRunning
-		if ended {
-			item.State, item.ExitCode = workload.LocalExited, &status
 		}
 	}
 
@@ -111,4 +106,14 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 	item.CreatedAt = info.ModTime().UTC().Truncate(time.Second)
 
 	return item, nil
+}
+
+// held returns the state of a workload that still has its supervisor.
+func (p Provider) held(workloadID string) (workload.LocalState, *int, error) {
+	status, ended, err := p.Exited(workloadID)
+	if ended {
+		return workload.LocalExited, &status, nil
+	}
+
+	return workload.LocalRunning, nil, err
 }

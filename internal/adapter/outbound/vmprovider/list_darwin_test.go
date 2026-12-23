@@ -46,6 +46,7 @@ func TestList(t *testing.T) {
 	}{
 		{"one running -", func() {
 			path := filepath.Join(provider.Folder("one"), exitedRecord)
+
 			err := os.WriteFile(path, []byte("7"), privateFile)
 			if err != nil {
 				t.Fatal(err)
