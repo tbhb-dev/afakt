@@ -711,8 +711,11 @@ PROOF_REASONS = {
     "proof_vale_baseline_fewer": "Change its line to: 5 lint/tests/testdata/coined_terms/known_hits.md",
     "proof_vale_baseline_gone": "the baseline lists .*gone.md, which is not checked",
     "proof_vale_baseline_more": "has 5 alerts, and the baseline says 4. Fix the new ones.",
+    "proof_vale_baseline_twice": "a second or empty entry for lint/tests/testdata/coined_terms/known_hits.md",
     # cspell:disable-next-line
     "proof_vale_possessive": "Vale.Spelling:.*Renovatte.s",
+    "proof_vale_skipped": "a rule didn't finish. Give it a longer timeout",
+    "proof_vale_unknown": "Vale printed a line that names no checked file: unknown.md",
 }
 
 [
@@ -778,6 +781,21 @@ vale_test(
         ("proof_vale_baseline_fewer", "fewer", PROOF_TAGS),
         ("proof_vale_baseline_gone", "gone", PROOF_TAGS),
         ("proof_vale_baseline_more", "more", PROOF_TAGS),
+        ("proof_vale_baseline_twice", "twice", PROOF_TAGS),
+    ]
+]
+
+[
+    vale_test(
+        name = "proof_vale_" + name,
+        srcs = ["testdata/vale_stub/{}.md".format(name)],
+        config = "testdata/coined_terms/vale.ini",
+        tags = PROOF_TAGS,
+        tool = "testdata/vale_stub/vale",
+    )
+    for name in [
+        "skipped",
+        "unknown",
     ]
 ]
 

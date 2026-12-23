@@ -11,7 +11,11 @@
 #
 # Every alert fails, a warning too. FILE lists the files that had alerts when
 # the check started to fail, as "COUNT PATH" lines. Such a file fails when its
-# number of alerts differs from its line, so that the list only shrinks.
+# number of alerts differs from its line, so that the list only shrinks. The
+# number can't tell a new alert from an old one that went away with it.
+#
+# Vale skips a rule that takes too long on a file and goes on without it. The
+# check fails then, because it would miss alerts.
 #
 # The files to lint are chosen before the packages are synced, so the
 # synced styles are never linted themselves. PATTERN is a bash [[ == ]]
@@ -130,11 +134,16 @@ awk '
 echo "vale: linting ${#files[@]} files with ${#packages[@]} packages"
 alerts="$TEST_TMPDIR/vale.alerts"
 status=0
-vale --config="$shared_config" --output=line "${files[@]}" >"$alerts" || status=$?
+vale --config="$shared_config" --output=line "${files[@]}" >"$alerts" 2>"$alerts.err" || status=$?
+cat "$alerts.err" >&2
 # Vale exits 1 for alerts, and with another code when it couldn't run.
 if ((status > 1)); then
   cat "$alerts" >&2
   exit "$status"
+fi
+if grep -q 'Skipped ' "$alerts.err"; then
+  echo "vale: a rule didn't finish. Give it a longer timeout in $config, as Vale says above." >&2
+  exit 1
 fi
 
 printf '%s\n' "${files[@]}" >"$TEST_TMPDIR/vale.linted"
@@ -143,19 +152,27 @@ awk -v baseline="$baseline" '
     if ($0 !~ /^#/ && NF) {
       count = $1
       sub(/^[0-9]+ /, "")
+      if (count + 0 < 1 || $0 in allowed) wrong[++faults] = "the baseline has a second or empty entry for " $0
       allowed[$0] = count
     }
     next
   }
   FILENAME ~ /vale\.linted$/ { linted[$0] = 1; order[++files] = $0; next }
   # PATH:LINE:COLUMN:RULE:MESSAGE
-  match($0, /:[0-9]+:[0-9]+:/) {
-    path = substr($0, 1, RSTART - 1)
+  {
+    path = $0
+    sub(/:[0-9]+:[0-9]+:.*$/, "", path)
+    if (!(path in linted)) {
+      wrong[++faults] = "Vale printed a line that names no checked file: " $0
+      next
+    }
     found[path]++
     text[path] = text[path] $0 "\n"
     total++
   }
   END {
+    for (i = 1; i <= faults; i++) print "vale: " wrong[i]
+    failed = faults > 0
     for (i = 1; i <= files; i++) {
       path = order[i]
       now = found[path] + 0
