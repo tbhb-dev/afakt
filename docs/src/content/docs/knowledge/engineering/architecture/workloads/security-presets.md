@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt3e90bgh5d67g8r4dk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:17:43Z"
+  at: "2026-12-23T02:32:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:17:43Z"
+      at: "2026-12-23T02:32:22Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -72,6 +72,7 @@ These are the same in all presets:
 | | Landlock | Narrow rules | Wide rules | Wide rules, plus `/proc` and `/sys` |
 | | `no_new_privs` | On | On | On |
 | Launch | User | From the agent's profile | From the agent's profile | From the agent's profile |
+| | Capabilities, even as root (proposed) | None | None | None |
 | | Landlock | Narrow rules | Narrow rules | Narrow rules |
 | | `no_new_privs` | On | On | On |
 

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:25:46Z"
+  at: "2026-12-23T02:32:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:25:46Z"
+      at: "2026-12-23T02:32:22Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -87,15 +87,15 @@ The settings start from the [defaults of containerd](https://github.com/containe
 
 **When the main process ends, the container stays.** `afakt-container-init` is still there, and so are the files. A restart by the policy runs the command again in the same container.
 
-**`stop` ends `afakt-container-init` too** (proposed). It sends `TERM` to the main process and waits for the grace period. Then it ends all tasks, and itself last. A later `start` runs a new `afakt-container-init` on the same root filesystem. `/run` and `/dev/shm` are empty then, while other changed files are still there. [Lifecycle](lifecycle.md) lists what each step keeps.
+**`stop` ends `afakt-container-init` too** (proposed). It sends `TERM` to every task in the container and waits for the grace period. Then it ends the remaining tasks, and itself last. A later `start` runs a new `afakt-container-init` on the same root filesystem. `/run` and `/dev/shm` are empty then, while other changed files are still there. [Lifecycle](lifecycle.md) lists what each step keeps.
 
-**A container with `hold` has no main process.** `afakt-container-init` waits for launches and commands. This is how an `agent` or `task` workload works.
+**A container with `hold` has no main process.** `afakt-container-init` waits for launches and commands. This is how an `agent` or `empty` workload works.
 
 ## The socket
 
 `afakt-container-init` listens on a Unix socket, `/.afakt/ctl/container-init.sock`. Outside, the folder is under `/run/afakt/ctl`, with one subfolder for each container (proposed). Only root can open it.
 
-**Only the guest agent may connect.** `afakt-container-init` asks the kernel who the caller is, through [`SO_PEERCRED`](https://man7.org/linux/man-pages/man7/unix.7.html). It accepts user 0 with process ID 0. The kernel reports a process ID of 0 when the caller is outside the container's process namespace, so no process in the container can pass this check, not even root.
+**Only the guest agent may connect.** `afakt-container-init` asks the kernel who the caller is, through [`SO_PEERCRED`](https://man7.org/linux/man-pages/man7/unix.7.html). It accepts user 0 with process ID 0. The kernel reports a process ID of 0 when the caller is outside the container's process namespace, so no process in the container should pass this check, not even root. A test on afakt's kernel still has to confirm that.
 
 **The messages:**
 
@@ -121,7 +121,7 @@ If a step fails, the task fails before its program runs. No task starts with few
 | --- | --- | --- |
 | Main process | The container's `user`. Root is possible | `working_dir`, then the image's, then `/` |
 | Launch | The run user, or root if the agent's profile allows it | `/workspace` |
-| Command from `exec` or `shell` | The run user, never root | From `-w`, else `/workspace` |
+| Command from `exec` or `shell` | The run user, never root | From `-w`, else `/workspace`. In a container without that folder, the same as for a main process (proposed) |
 | afakt's own steps, such as collecting the output | What the step needs, root included | What the step needs |
 
 The run user has the user and group ID 1000. **The host enforces the rule against root.** In the guest, a person's command and one of afakt's own look the same. Because of that, the server refuses a command as root. For a local workload, the workload proxy does.
@@ -158,8 +158,7 @@ Each task has a log on the guest's system disk. `afakt-container-init` writes to
 | --- | --- |
 | `INT`, `TERM`, `HUP`, and others from the host | The process group of the task's first process |
 | `KILL` | All processes in the task's cgroup, through [`cgroup.kill`](https://docs.kernel.org/admin-guide/cgroup-v2.html) |
-| `TERM`, when the container stops | The main process. After the grace period, everything in the container gets `KILL` |
-| `TERM`, when the workload ends | The main process and all commands. The rest is the same. [VM init](vm-init.md) has the whole order |
+| `TERM`, when the container stops or the workload ends | Every task: the main process, launches, and commands. After the grace period, everything in the container gets `KILL`. [VM init](vm-init.md) has the whole order for the end of a workload |
 
 No other process stands between `afakt-container-init` and the program. A harness gets the `TERM` itself and can save its work.
 
@@ -235,4 +234,4 @@ A workload has one container, and `afakt-container-init` doesn't exist yet. The 
 | Output | A file for each command in the guest's `/run`, which stays until the guest ends |
 | Number of commands | The main process and all other calls share 16 places. [Issue 632](https://github.com/tbhb-dev/afakt/issues/632) tracks the missing error message |
 
-[Command path](command-path.md) describes how a command runs today. Networking for workloads comes first, then s6 with containerd as its service. `afakt-container-init` needs both.
+[Command path](command-path.md) describes how a command runs today. Networking for workloads comes first. s6, the guest agent, and `afakt-container-init` follow.

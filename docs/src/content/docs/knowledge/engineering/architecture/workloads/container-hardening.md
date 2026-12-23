@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt0f75r6q9fhvsjawvc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:17:43Z"
+  at: "2026-12-23T02:32:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:17:43Z"
+      at: "2026-12-23T02:32:22Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -59,7 +59,7 @@ Linux divides the power of root into [capabilities](https://man7.org/linux/man-p
 
 `AUDIT_WRITE`, `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`, `MKNOD`, `NET_BIND_SERVICE`, `NET_RAW`, `SETFCAP`, `SETGID`, `SETPCAP`, `SETUID`, `SYS_CHROOT`
 
-`afakt-container-init` itself always has at least these. It needs them to change users and to signal tasks. Launches and commands get none: their user isn't root, and `afakt-container-init` empties the bounding set first.
+`afakt-container-init` itself always has at least these. It needs them to change users and to signal tasks. Launches and commands get none, because `afakt-container-init` empties the bounding set first. That includes a launch as root (proposed). It can still use the files that belong to root, as far as Landlock allows.
 
 ### System call filter
 
@@ -126,6 +126,7 @@ Launches always get the narrow rules. Commands get the narrow rules in `strict`,
 **Wide rules** allow reading, writing, and running in every folder at the top of the container, apart from `/.afakt`, `/dev`, `/proc`, and `/sys`. For those four, the narrow rules apply. In `privileged`, `/proc` and `/sys` are open too.
 
 - **Landlock rules only add rights.** A rule for `/` couldn't leave out `/.afakt`. For that reason, `afakt-container-init` lists the folders when a task starts and adds a rule for each. A task can't create another folder at the top.
+- **`afakt-container-init` skips a path that doesn't exist** (proposed). Alpine has no `/lib64`, and a sidecar may have no `/workspace`. A missing rule only makes the limits tighter.
 - **Landlock comes on top of file permissions.** The run user still can't write to `/etc` in `standard`, because the files there belong to root.
 - **The logs of tasks and the control socket** are in `/.afakt/tasks` and `/.afakt/ctl`. No rule allows them, not even for a launch as root.
 

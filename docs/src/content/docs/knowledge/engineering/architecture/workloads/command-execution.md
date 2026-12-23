@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:17:43Z"
+  at: "2026-12-23T02:32:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:17:43Z"
+      at: "2026-12-23T02:32:22Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -59,7 +59,7 @@ Options of `exec`:
 
 - **It runs as the run user,** ID 1000, in any container. `docker exec` takes the container's user instead, which is often root. In afakt, only `debug` gives root.
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
-- **It has the image's `PATH`,** groups, and home folder, and starts in `/workspace`.
+- **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`, or in the container's own working folder if the container doesn't mount `/workspace` (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
 - **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. With a server, `--allow-busy` needs a permission of its own, and the audit record has the ID of the launch.
 
@@ -100,7 +100,7 @@ The server writes a record before a command starts. If it can't, the command doe
 
 - **The record has** the caller, the workload and container, a running launch, the ID, the arguments, and the names of the variables from `-e`. After the end, the server adds the exit code and the time.
 - **It never has** the values of variables, the input, or the output. Arguments are in it, and a password doesn't belong there.
-- **`attach` and `logs` have records too.** They have the caller and the ID of the command. For `attach`, they also say whether the client could send input.
+- **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input.
 - **With `--local`,** the supervisor writes an event log in the workload's folder.
 
 ## The stream
@@ -177,8 +177,9 @@ Each write of a command to its output becomes one entry in the log, and each ent
 **Detaching and disconnecting look different to the host** (proposed):
 
 - After the detach keys, the client sends `detach` and closes the connection. For `run`, this means that the workload goes on.
-- Any other end counts as a disconnect.
-- The server sends a WebSocket `Ping` every 10 seconds. Without an answer for 30 seconds, the client counts as gone.
+- After any other end, the server waits 30 seconds for the client to come back. Until then, `run` goes on, and a short break of the network doesn't stop it. After that, it's a disconnect.
+- Some clients vanish without closing the connection. To notice that, the server sends a WebSocket `Ping` every 10 seconds. The 30 seconds count from its last answer.
+- With `--local`, there's no wait. The control socket only closes when `afakt` ends.
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.
 - A break between the server, the supervisor, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
 
@@ -250,7 +251,7 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 
 | What fails | What happens |
 | --- | --- |
-| **The client loses its connection** | The command goes on. `afakt` connects again by itself for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125 |
+| **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Leave a command](#leave-a-command) says |
 | **The server restarts** | The same |
 | **The worker restarts** | Nothing. The supervisor has its own connection to the server |
 | **The guest agent restarts** | The command goes on. The host connects to the log again at its position |
@@ -291,7 +292,7 @@ Only `exec` and `shell` exist, and only for local workloads. [Command path](comm
 | Logs | No size limit, and nothing deletes them. [Issue 629](https://github.com/tbhb-dev/afakt/issues/629) tracks this |
 | Length of a command | The call ends after an hour, and the process goes on. [Issue 630](https://github.com/tbhb-dev/afakt/issues/630) tracks this |
 | Ctrl-C without a terminal | `INT`, then `KILL` after 3 seconds |
-| Exit code for afakt's own failures | 1 |
+| Exit code for afakt's own failures | 1, or 2 after an interrupt |
 | `-c`, `-d`, `debug`, `kill`, `stats`, `top` | None |
 
 ## Open questions

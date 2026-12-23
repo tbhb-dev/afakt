@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsxexc9nrvc2c1bb06d
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:17:43Z"
+  at: "2026-12-23T02:32:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:17:43Z"
+      at: "2026-12-23T02:32:22Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -53,7 +53,7 @@ Every writable path belongs to a known disk. That way, it's clear what a [park](
 | Scratch volumes | Folders on scratch | `nosuid`, `nodev` | The owner of the image's folder, or the run user |
 | Image volumes | An image disk. If it's writable, changes go to scratch | `nosuid`, `nodev` | The run user, unless it's read-only |
 | `/input`, `/context` | The system disk | Read-only | afakt, before each launch |
-| `/run` | Memory, 64 MiB | `nosuid`, `nodev` | Root |
+| `/run` | Memory, 64 MiB | `nosuid` | Root |
 | `/run/user/1000` | Part of `/run` | Mode 0700 | The run user |
 | `/dev/shm` | Memory, a quarter of the guest's | `nosuid`, `nodev`, `noexec` | All users |
 | `/etc/passwd`, `/etc/group`, `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`, and the certificate bundle | Files that the guest agent makes, in memory | Read-only | Nobody |
@@ -214,7 +214,7 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 | Volumes, `/input`, `/context`, `/.afakt` | None |
 | `/dev/shm` | 64 MiB |
 
-[Workload storage](../../../../explanation/workloads/storage.md) describes the disks of local workloads today. The system disk is the next step, before the sizes.
+[Workload storage](../../../../explanation/workloads/storage.md) describes the disks of local workloads today. The system disk comes after networking, and the sizes follow it.
 
 ## Open questions
 

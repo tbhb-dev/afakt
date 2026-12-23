@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsqeavagytvnafszhd8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:17:43Z"
+  at: "2026-12-23T02:32:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:17:43Z"
+      at: "2026-12-23T02:32:22Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -196,7 +196,7 @@ Programs look for certificates in different places. The guest agent prepares eac
 | `~/.pki/nssdb` | Creates the database, and adds the certificate with the trust `C,,` | Chromium |
 | A copy of Java's `cacerts` | Adds the certificate, if the image has Java. `JAVA_TOOL_OPTIONS` points to the copy | Java |
 
-The files are in memory, in the guest's `/run/afakt/ca`, so the image itself doesn't change. If an image has no list, it gets a new file at the usual path.
+These files are in memory, in the guest's `/run/afakt/ca`, so the image itself doesn't change. Chromium's database is the exception. It's in the home folder, which a [park](lifecycle.md) keeps, while the next workload has another authority. For that reason, the guest agent replaces the certificate there at each start (proposed). If an image has no list, it gets a new file at the usual path.
 
 `afakt-container-init` sets these variables for each task:
 
