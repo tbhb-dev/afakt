@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "exit.go",
         "output.go",
+        "read.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/cmdutil",
     visibility = ["//:__subpackages__"],

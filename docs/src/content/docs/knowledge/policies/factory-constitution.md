@@ -5,7 +5,7 @@ description: "The full text of the factory constitution, from the Laws to the ru
 tags: [constitution]
 status: draft
 owner: Operator
-updated: "2026-12-17"
+updated: "2026-12-22"
 generated:
   - role: generated
     harness: claude-code:2.1.330
@@ -25,13 +25,13 @@ generated:
 
 # Constitution of the Factory
 
-> The binding text is the short version, which the Operator adopted on 2026-11-11 and which [AGENTS.md](https://github.com/tbhb-dev/afakt/blob/main/AGENTS.md) carries. This full text is an unratified draft, kept for reasons, and detail. Where the two differ, the short version governs.
+> The binding text is the short version, which the Operator adopted on 2026-11-11 and which [AGENTS.md](../../../../../../AGENTS.md) carries. This full text is an unratified draft, kept for reasons, and detail. Where the two differ, the short version governs.
 
 **Draft.** The Operator hasn't ratified this text.
 
 ## How to read this text
 
-Each clause has a number that never changes. A new clause takes the next free number or a letter, such as II.3a, and a repealed clause keeps its number and bears the label repealed. The text uses the third person and the present tense, and each clause says whom it binds. Article VI, section 5 defines the capitalized terms. Text that accompanies this Constitution, such as the [short version](https://github.com/tbhb-dev/afakt/blob/main/AGENTS.md) for prompts, is non-normative. Where it disagrees with this text, this text governs.
+Each clause has a number that never changes. A new clause takes the next free number or a letter, such as II.3a, and a repealed clause keeps its number and bears the label repealed. The text uses the third person and the present tense, and each clause says whom it binds. Article VI, section 5 defines the capitalized terms. Text that accompanies this Constitution, such as the [short version](../../../../../../AGENTS.md) for prompts, is non-normative. Where it disagrees with this text, this text governs.
 
 ## Preamble
 
