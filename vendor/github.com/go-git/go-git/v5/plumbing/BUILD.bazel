@@ -1,0 +1,17 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "plumbing",
+    srcs = [
+        "error.go",
+        "hash.go",
+        "memory.go",
+        "object.go",
+        "reference.go",
+        "revision.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/plumbing",
+    importpath = "github.com/go-git/go-git/v5/plumbing",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/go-git/go-git/v5/plumbing/hash"],
+)

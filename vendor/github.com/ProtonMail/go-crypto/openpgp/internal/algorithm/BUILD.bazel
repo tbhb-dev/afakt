@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "algorithm",
+    srcs = [
+        "aead.go",
+        "cipher.go",
+        "hash.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/internal/algorithm",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/internal/algorithm",
+    visibility = ["//vendor/github.com/ProtonMail/go-crypto/openpgp:__subpackages__"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/eax",
+        "//vendor/github.com/ProtonMail/go-crypto/ocb",
+        "//vendor/golang.org/x/crypto/cast5",
+    ],
+)

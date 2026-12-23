@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "x25519",
+    srcs = ["x25519.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/x25519",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/x25519",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/aes/keywrap",
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/errors",
+        "//vendor/github.com/cloudflare/circl/dh/x25519",
+        "//vendor/golang.org/x/crypto/hkdf",
+    ],
+)

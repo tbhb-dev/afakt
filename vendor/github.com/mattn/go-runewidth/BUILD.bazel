@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-runewidth",
+    srcs = [
+        "runewidth.go",
+        "runewidth_js.go",
+        "runewidth_posix.go",
+        "runewidth_table.go",
+        "runewidth_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/mattn/go-runewidth",
+    importpath = "github.com/mattn/go-runewidth",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/clipperhouse/uax29/v2/graphemes"],
+)

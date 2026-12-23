@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "gocodewalker",
+    srcs = [
+        "dir_suffix.go",
+        "file.go",
+        "gitmodule.go",
+        "hidden.go",
+        "hidden_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/boyter/gocodewalker",
+    importpath = "github.com/boyter/gocodewalker",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/boyter/gocodewalker/go-gitignore",
+        "//vendor/golang.org/x/sync/errgroup",
+    ],
+)

@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pathutil",
+    srcs = [
+        "dotgit.go",
+        "hfs.go",
+        "ntfs.go",
+        "tree.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/internal/pathutil",
+    importpath = "github.com/go-git/go-git/v5/internal/pathutil",
+    visibility = ["//vendor/github.com/go-git/go-git/v5:__subpackages__"],
+)

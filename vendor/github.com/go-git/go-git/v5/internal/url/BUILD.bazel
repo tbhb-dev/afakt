@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "url",
+    srcs = ["url.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/internal/url",
+    importpath = "github.com/go-git/go-git/v5/internal/url",
+    visibility = ["//vendor/github.com/go-git/go-git/v5:__subpackages__"],
+)

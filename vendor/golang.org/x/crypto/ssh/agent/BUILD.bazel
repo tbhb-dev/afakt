@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "agent",
+    srcs = [
+        "client.go",
+        "composite.go",
+        "forward.go",
+        "keyring.go",
+        "server.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/ssh/agent",
+    importpath = "golang.org/x/crypto/ssh/agent",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/crypto/ssh"],
+)
