@@ -84,9 +84,11 @@ GO_TARGETS = [
     "//cmd/af",
     "//cmd/afakt:afakt_test",
     "//cmd/afakt-guest-init",
+    "//cmd/afakt-launch",
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
     "//cmd/apigen:apigen_lib",
+    "//cmd/release-list",
     "//internal/adapter/control:control_test",
     "//internal/adapter/inbound/guestconn",
     "//internal/adapter/inbound/guestconn:guestconn_test",
@@ -145,16 +147,22 @@ GO_TARGETS = [
     "//internal/cmd/afakt/workload",
     "//internal/cmd/afakt/workload/list:list_test",
     "//internal/cmd/apigen/apigen:apigen_test",
+    "//internal/cmd/release-list/factory",
+    "//internal/cmd/release-list/publish",
+    "//internal/cmd/release-list/release-list",
+    "//internal/cmd/release-list/root",
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
     "//internal/domain/kb:kb_test",
     "//internal/domain/kblint:kblint_test",
     "//internal/domain/port",
+    "//internal/domain/secret:secret_test",
     "//internal/domain/typeid:typeid_test",
     "//internal/domain/workload:workload_test",
     "//internal/guest/dns",
     "//internal/guest/dns:dns_test",
+    "//internal/guest/launch",
     "//internal/guest/pid1",
     "//internal/guest/pid1:pid1_test",
     "//internal/guest/proxy",
@@ -179,6 +187,7 @@ GO_TARGETS = [
     "//test/e2e/af:af_test",
     "//test/e2e/afakt:afakt_test",
     "//test/e2e/bundle:bundle_test",
+    "//test/e2e/release-list:release-list_test",
 ]
 
 # Targets that only Linux can build. Named elsewhere, one would make the whole
@@ -186,9 +195,11 @@ GO_TARGETS = [
 LINUX_GO_TARGETS = select({
     "@platforms//os:linux": [
         "//internal/adapter/outbound/cloudhypervisor:cloudhypervisor_test",
+        "//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test",
         "//internal/adapter/outbound/vmsandbox:vmsandbox_test",
         "//internal/adapter/outbound/vmsandbox/hostile:hostile_test",
         "//internal/adapter/outbound/vmsandbox/testdata/guestprobe:guestprobe_lib",
+        "//internal/guest/launch:launch_test",
     ],
     "//conditions:default": [],
 })
@@ -209,6 +220,7 @@ go_fix_test(
         "//test/e2e/afakt:testdata/help.txt",
         "//test/e2e/afakt:testdata/services.txt",
         "//test/e2e/afakt:testdata/version.txt",
+        "//test/e2e/release-list:testdata/publish.txt",
         "//vendor:modules.txt",
         "//vendor/github.com/boyter/scc/v4/processor:embed_files",
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
@@ -556,6 +568,7 @@ go_arch_lint_test(
     # Check the imports of the packages for one system on every platform.
     files = [
         "//internal/adapter/outbound/cloudhypervisor:repo_files",
+        "//internal/adapter/outbound/cloudhypervisor/boottest:repo_files",
         "//internal/adapter/outbound/vmsandbox:repo_files",
         "//internal/adapter/outbound/vz:repo_files",
         "//internal/adapter/outbound/vz/boottest:repo_files",
@@ -574,6 +587,8 @@ golangci_lint_test(
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
+            "internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go",
+            "internal/adapter/outbound/cloudhypervisor/boottest/guest_linux_test.go",
             "internal/adapter/outbound/cloudhypervisor/doc.go",
             "internal/adapter/outbound/cloudhypervisor/driver_linux.go",
             "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go",
@@ -588,6 +603,7 @@ golangci_lint_test(
             "internal/adapter/outbound/vmsandbox/launcher_test.go",
             "internal/adapter/outbound/vmsandbox/seccomp.go",
             "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
+            "internal/guest/launch/launch_linux_test.go",
         ],
     }) + [
         "internal/adapter/outbound/vz/boottest/boot_test.go",

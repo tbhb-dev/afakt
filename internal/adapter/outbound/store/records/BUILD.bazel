@@ -12,6 +12,7 @@ go_library(
         "id.go",
         "migrate.go",
         "outbox.go",
+        "secret.go",
         "store.go",
         "workload.go",
     ],
@@ -19,6 +20,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/port",
+        "//internal/domain/secret",
         "//internal/domain/typeid",
         "//internal/domain/workload",
         "//vendor/github.com/golang-migrate/migrate/v4:migrate",
