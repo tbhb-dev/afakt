@@ -74,6 +74,7 @@ components:
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
+  out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   # support, one each
@@ -180,6 +181,7 @@ deps:
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, domain, s_files]
     canUse: [xsys]
+  out_cloudhypervisor_boot: {mayDependOn: [out_cloudhypervisor, domain, guest]}
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}

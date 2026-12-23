@@ -163,7 +163,7 @@ func (g guest) call(operation string, req rpc.Request) (string, error) {
 func (g guest) image(t *testing.T) string {
 	t.Helper()
 
-	data, err := os.ReadFile(filepath.Join(g.layout, "index.json")) //nolint:gosec // As given.
+	data, err := os.ReadFile(filepath.Join(g.layout, "index.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,6 +182,8 @@ func (g guest) image(t *testing.T) string {
 	return "alpine@" + index.Manifests[0].Digest
 }
 
+const head = "HTTP/1.1 200 OK\r\nConnection: close\r\n"
+
 // mirror serves the image layout to the guest, as the supervisor does.
 func (g guest) mirror(conn net.Conn, operation string, _ rpc.Request) error {
 	if operation != "Mirror" {
@@ -194,8 +196,6 @@ func (g guest) mirror(conn net.Conn, operation string, _ rpc.Request) error {
 	}
 	defer func() { _ = req.Body.Close() }()
 
-	const head = "HTTP/1.1 200 OK\r\nConnection: close\r\n"
-
 	if req.URL.Path == "/v2/" {
 		_, err = io.WriteString(conn, head+"Content-Length: 2\r\n\r\n{}")
 		if err != nil {
@@ -205,9 +205,16 @@ func (g guest) mirror(conn net.Conn, operation string, _ rpc.Request) error {
 		return nil
 	}
 
-	hash := filepath.Base(req.URL.Path)
+	return g.sendBlob(conn, req)
+}
 
-	blob, err := os.Open(filepath.Join(g.layout, "blobs/sha256", strings.TrimPrefix(hash, "sha256:")))
+// sendBlob answers a request for one blob of the layout.
+func (g guest) sendBlob(conn net.Conn, req *http.Request) error {
+	hash := filepath.Base(req.URL.Path)
+	name := strings.TrimPrefix(hash, "sha256:")
+
+	//nolint:gosec // The published guest asks for blobs of its own image.
+	blob, err := os.Open(filepath.Join(g.layout, "blobs/sha256", name))
 	if err != nil {
 		return fmt.Errorf("open a blob: %w", err)
 	}

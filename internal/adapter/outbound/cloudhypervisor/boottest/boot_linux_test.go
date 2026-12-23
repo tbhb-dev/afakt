@@ -64,7 +64,7 @@ func copyFile(t *testing.T, source, dest string) {
 func sparse(t *testing.T, path string, size int64) {
 	t.Helper()
 
-	err := os.WriteFile(path, nil, 0o600) //nolint:gosec // The test's own folder.
+	err := os.WriteFile(path, nil, 0o600)
 	if err == nil {
 		err = os.Truncate(path, size)
 	}
@@ -95,7 +95,7 @@ func machine(t *testing.T, dir string) workload.Machine {
 		t.Fatalf("mkfs.ext4: %s: %v", output, err)
 	}
 
-	info, err := os.Stat(base) //nolint:gosec // The test's own folder.
+	info, err := os.Stat(base)
 	if err != nil || info == nil {
 		// A panic, because nilaway doesn't know that t.Fatal ends the test.
 		panic(fmt.Sprint("measure the base disk: ", err))
