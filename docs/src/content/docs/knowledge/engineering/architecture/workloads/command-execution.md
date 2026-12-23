@@ -1,18 +1,18 @@
 ---
 type: Architecture
 title: Command execution
-description: How commands run in a workload. Covers exec, shell, attach, logs, and debug, the path to the container, replay of output, disconnects, exit codes, and limits.
+description: How commands run in a workload. Covers exec, shell, attach, logs, and debug, replay of output, disconnects, exit codes, and limits, and also fs, diff, stats, and top.
 x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:32:22Z"
+  at: "2026-12-23T03:23:40Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:32:22Z"
+      at: "2026-12-23T03:23:40Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -21,7 +21,7 @@ tags: [afakt, workloads, architecture]
 
 # Command execution
 
-People and scripts run commands in a workload while it does its own work. A person opens a shell to look at files, and a script starts the tests. `afakt workload exec` starts such a command, and `shell`, `attach`, `logs`, and `debug` belong to the same family.
+People and scripts run commands in a workload while it does its own work. A person opens a shell to look at files, and a script starts the tests. `afakt workload exec` starts such a command, and `shell`, `attach`, `logs`, and `debug` belong to the same family. Others look into a workload without starting anything, such as `diff`, `fs`, and `stats`.
 
 **The connection isn't the command.** A command keeps running when the terminal closes, the network breaks, or a program of afakt restarts. Its output goes to a log in the guest first and from there to whoever is watching. Someone who comes back gets what they missed.
 
@@ -35,19 +35,24 @@ People and scripts run commands in a workload while it does its own work. A pers
 | --- | --- |
 | `afakt workload exec W -- CMD` | Runs a command and shows its output |
 | `afakt workload shell W` | Opens a shell. Short for `exec -it W -- $SHELL -l` |
-| `afakt workload attach W` | Connects to the main process of a container |
+| `afakt workload attach W` | Connects to the main process of a container. To type into it, the container needs `stdin` in the [spec](model.md#fields-of-a-container) |
 | `afakt workload attach W --exec ID` | Connects to a command that runs already |
 | `afakt workload attach W --launch ID` | Shows the output of a launch, without input |
 | `afakt workload logs W` | Shows the output of the main process. `--exec ID` and `--debug ID` show the one of a command |
 | `afakt workload kill W --exec ID` | Sends a signal to a command |
 | `afakt workload debug W` | Opens a shell as root in a container of its own, next to the workload's |
 | `afakt workload view W --execs` | Lists the running commands with their IDs |
+| `afakt workload fs VERB W` | Works with files in a container. See [Files](#files) |
+| `afakt workload diff W` | Shows what changed. See [Changes](#changes) |
+| `afakt workload stats`, `top` | Show the use of resources, and the processes. See [Resource use](#resource-use) |
+
+[Workload lifecycle](lifecycle.md) has the commands that change a workload or `wait` for it, and [Network ingress](network-ingress.md) has `port`, `preview`, and `editor`. All commands on this page also work with [`--local`](supervision.md#local-workloads).
 
 Options of `exec`:
 
 | Option | Meaning |
 | --- | --- |
-| `-c NAME` | The container. Without it, the `default_container` of the spec, or else its first main container |
+| `-c NAME`, `--container` | The container. See [Choice of the container](#choice-of-the-container) |
 | `-i` | Pass on the input |
 | `-t` | Give the command a terminal |
 | `-d` | Print the ID and return at once |
@@ -55,20 +60,47 @@ Options of `exec`:
 | `--allow-busy` | Run it while an agent's launch is running |
 | `--detach-keys KEYS` | Change the keys for leaving a command. The default is `ctrl-p ctrl-q` |
 
+Options of `attach` and `logs`:
+
+| Option | Meaning |
+| --- | --- |
+| `attach --reader` | Only watch |
+| `attach --take` | Become the writer. See [Writers and readers](#writers-and-readers) |
+| `attach --no-replay` | Skip the earlier output |
+| `logs -f` | Follow the output until the end |
+| `logs --tail N`, `--since T` | Only the last entries, or those since a time |
+| `logs -t` | Show the time of each entry |
+| `logs -p`, `--previous` | The run before the last restart of the container |
+
+### Choice of the container
+
+**Without `-c`, a command goes to the default container.** That's the `default_container` of the spec, or else its first main container. If there are more, `afakt` says on standard error which one it took. Some commands are about the whole workload instead:
+
+| Command | Without `-c` | With `-c NAME` |
+| --- | --- | --- |
+| `exec`, `shell`, `attach`, `logs`, `top`, `fs` | The default container | That container |
+| `debug` | Looks into the default container | Looks into that container |
+| `stats` | All containers, and the virtual machine | One container |
+| `diff` | The workspace | The root filesystem of that container |
+
+- **Names** are those of the spec, and `editor` and `debug-ID` for afakt's own containers.
+- **A plain init container that has ended** still has logs. The other commands refuse it.
+- **`-c` and `--exec` don't go together,** because a command already belongs to a container.
+
 ### Rights of a command
 
-- **It runs as the run user,** ID 1000, in any container. `docker exec` takes the container's user instead, which is often root. In afakt, only `debug` gives root.
+- **It runs as the run user,** ID 1000, in any container. That includes a sidecar whose main process has another user. `docker exec` takes the container's user instead, which is often root. In afakt, only `debug` gives a person root, apart from a container with the [Docker add-on](add-ons.md).
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
 - **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`, or in the container's own working folder if the container doesn't mount `/workspace` (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
-- **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. With a server, `--allow-busy` needs a permission of its own, and the audit record has the ID of the launch.
+- **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command goes on. With a server, `--allow-busy` needs a permission of its own, and the audit record has the ID of the launch.
 
-## The way of a command
+## Path of a command
 
 With a server, the steps are:
 
 1. `afakt` sends `POST /api/v1/workloads/{id}/execs`. After the permission check and the audit record, it gets an ID for the command, `workload_exec_…`.
-2. With this ID, it opens a WebSocket to the server. A terminal in the dashboard does the same.
+2. With this ID, it opens a WebSocket to the server. A terminal in the dashboard does the same, and uses the same route.
 3. Over the connection that the supervisor keeps, the server sends `exec` to the [workload proxy](supervision.md).
 4. The guest agent gets it from there. It has `afakt-container-init` start the command.
 5. To send the output, the guest agent opens a stream to the proxy and begins with the first entry of the log. From the proxy, the output goes through the server to the client.
@@ -87,10 +119,15 @@ The paths continue `/api/v1/workloads/{id}`:
 | --- | --- | --- |
 | `exec` | `POST /execs`, then `GET /execs/{exec_id}/stream` | `workloads.exec`. Also `workloads.exec-busy` during a launch |
 | `attach` | `GET /execs/{exec_id}/stream?role=&offset=` | `workloads.execs.attach` |
-| `logs` | `GET /execs/{exec_id}/logs?follow=&offset=` | `workloads.execs.read` |
+| `logs` | `GET /execs/{exec_id}/logs?follow=&offset=`, as [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) | `workloads.execs.read` |
 | `kill --exec` | `POST /execs/{exec_id}/signal` (proposed) | `workloads.execs.signal` (proposed) |
-| List, view | `GET /execs`, `GET /execs/{exec_id}` | `workloads.execs.list`, `workloads.execs.get` |
+| Commands in `view` | `GET /execs`, `GET /execs/{exec_id}` | `workloads.execs.list`, `workloads.execs.get` |
+| Containers in `view` | `GET /containers`, `GET /containers/{name}` | `workloads.containers.list`, `workloads.containers.get` |
 | `debug` | `POST /debug-containers`, then `GET /debug-containers/{debug_id}/stream` | `workloads.debug` |
+
+- **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a launch (`agent_launch_…`) or of a debug container (`debug_container_…`). A launch only allows readers.
+- **The policy for `attach` sees the role,** so it can allow watching and forbid typing.
+- **Each event of `logs`** has the number of the entry as its ID. Its data has the stream and the output in Base64. A client that comes back continues after the last ID.
 
 The first releases don't have policies for the API. Until then, whoever can use a workload can use every route.
 
@@ -153,14 +190,22 @@ Each write of a command to its output becomes one entry in the log, and each ent
 ### Writers and readers
 
 - **One client is the writer.** It can send input, sizes, and signals. If more than one person typed into a shell, their keys would mix.
-- **All others are readers.** If a reader sends input, the server closes its connection.
+- **All others are readers.** If a reader sends input, the server closes its connection with the WebSocket code `1008`.
 - **`attach --take`** makes you the writer. The one before you becomes a reader and gets a message.
 - **The server keeps one stream to the guest** for each command, and copies the output to all clients. Only a client that wants older output gets a stream of its own, as long as it's catching up.
 - **The guest allows three such extra streams** for a command. The next one fails with `too_many_readers`.
 
-**A launch only has readers.** Its input and output belong to the program that controls the agent.
+**A launch only has readers.** Its input and output belong to the program that controls the agent, and a person's keys would disturb it.
 
-## Leave a command
+The commands for agents show something else than these:
+
+| | `afakt workload attach`, `logs` | `afakt agent attach`, `logs` |
+| --- | --- | --- |
+| Works with | The bytes of a process | The session of the agent, with its messages |
+| Source | The log in the guest | The records of the server |
+| Kept | Until 10 minutes after the end | As long as the server keeps the session |
+
+## Detach from a command
 
 | What happens | Effect on the command |
 | --- | --- |
@@ -183,7 +228,7 @@ Each write of a command to its output becomes one entry in the log, and each ent
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.
 - A break between the server, the supervisor, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
 
-**A forgotten command runs until the workload ends.** It also counts as use, which keeps the workload from parking. `view --execs` finds it, and `kill --exec` ends it.
+**A forgotten command runs until the workload ends.** It also counts as use, which keeps afakt from [suspending](lifecycle.md#suspend-and-resume) the workspace. `view --execs` finds it, and `kill --exec` ends it.
 
 ## Signals and exit codes
 
@@ -216,42 +261,74 @@ The log of a command is a file on the guest's [system disk](container-filesystem
 
 ### Main processes
 
-The output of a main process takes the same way, but the host stores it. [Supervision](supervision.md) describes these files. A limit of 16 MiB would cut off an app after some days. For a main process, and for the program that controls an agent's session, other rules apply (proposed):
+The output of a main process takes the same path, but the host stores it. People read the output of a job after its virtual machine is gone. [Supervision](supervision.md#logs) describes these files. A limit of 16 MiB would cut off an app after some days. For a main process, and for the program that controls an agent's session, other rules apply (proposed):
 
 - The guest agent deletes output that the host has confirmed. The log only has the rest.
 - If 16 MiB wait for the host, `afakt-container-init` stops reading. The program then waits at its next write, as it would with a slow terminal.
 
+## Files
+
+`afakt workload fs` works with the files of any container in the workload. It takes the place of `docker cp`:
+
+| Purpose | Verbs |
+| --- | --- |
+| Look | `list`, `stat`, `glob`, `grep` |
+| Read | `read`, `read-many` |
+| Write | `write-text`, `write-bytes`, `write-many`, `replace` |
+| Copy from this computer | `upload`, `upload-many` |
+| Change folders | `move`, `delete`, `create-directory`, `create-link` |
+
+```bash
+afakt workload fs read W /etc/os-release -c db
+```
+
+- **Paths start at the container's `/`,** and not at `/workspace`. For a relative one, it's the container's working folder. The commands of `afakt workspace fs` have the same verbs, but only see the workspace.
+- **A link can't lead out of the container.** [Container filesystem](container-filesystem.md#access-from-outside) says how the guest agent makes sure of that.
+- **It runs as the run user.** Changing a file that belongs to root takes `debug`.
+- **It also works with a stopped container,** as long as the virtual machine runs. After that, afakt only has the workspace and the home folder.
+
+[VM control API](vm-control-api.md#files-and-git) has the calls and their limits. There's no verb yet that watches a folder.
+
+## Changes
+
+- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output.
+- **`afakt workload diff W -c NAME`** compares the root filesystem of a container with its image, as `docker diff` does. A letter stands before each path: `A` for added, `C` for changed, and `D` for deleted.
+
+## Terminals of the editor
+
+`afakt workload editor` runs an editor in a container of its own. A terminal in it opens in the workload's container, as a command from `exec` (proposed). It has the same user, the same limits, and an audit record. Unlike other commands, it ends when somebody closes it. [Network ingress](network-ingress.md#terminals) describes the steps.
+
 ## Debug containers
 
-A container in the preset `strict` has no root and often no tools. `afakt workload debug` starts a second container next to it, with both:
+A container in the preset `strict` has no root and often no tools. `afakt workload debug` starts a second container next to it, with both. That doesn't change the image of the first one:
 
 | Property | Value |
 | --- | --- |
 | Name | `debug-` and an ID |
-| Image | afakt's [toolbox](container-images.md), with BusyBox, `strace`, `gdb`, `procps`, and `iproute2`. `--image` picks another |
+| Image | afakt's [toolbox](container-images.md), with BusyBox, `strace`, `gdb`, `procps`, and `iproute2`. `--image` picks another. The host attaches either as a read-only disk |
 | User | Root, with the default 14 capabilities and `SYS_PTRACE` |
 | Processes | Sees and can trace those of the target. `-c` picks the target |
 | Files | Its own. Those of the target are in `/proc/1/root` |
 | Network | The one of the workload, as for all containers |
 | Landlock | None |
-| End | The guest agent deletes it when its shell exits |
+| End | The guest agent deletes it when its shell exits, and at the latest when the workload terminates. The status lists it until then |
 
-- **It's the only way for a person to become root.** `workloads.debug` is a permission of its own, and by default only the owner of the workload has it.
-- **During a launch, it needs `--allow-busy`.** Root can change everything that the agent does. The launch gets the mark `debugged`, which its result shows. The workload has the condition `Debugged` from then on.
-- **The record comes first.** It has the image's digest too. Without a record, the container doesn't start.
+- **It's the only command that gives a person root.** `workloads.debug` is a permission of its own, and by default only the owner of the workload has it. The permission makes the use visible, but it isn't a boundary. In a container with the [Docker add-on](add-ons.md), any command can become root through Docker's socket.
+- **During a launch, it needs `--allow-busy`.** Its main use is an agent that hangs. Root can change everything that the agent does. The launch gets the mark `debugged`, which its result shows. The workload has the condition `Debugged` from then on.
+- **The record comes first.** It has the image's digest and the launch too, and later the end and the exit code. Without a record, the container doesn't start.
 - **`afakt-container-init` isn't involved.** The guest agent creates the container through containerd, and writes its log itself.
 - **It can't control `afakt-container-init`.** Its socket only accepts callers from outside the container's process namespace.
 
 ## Resource use
 
-- **`afakt workload stats`** shows the CPU time, memory, and disk traffic of each container, and those of the whole virtual machine. The host measures the virtual machine itself. The numbers for containers come from the guest, and `stats` says so.
-- **`afakt workload top`** lists the processes of one container. The guest agent reads them from `/proc`, so it also works when the image has no `ps`.
+- **`afakt workload stats`** shows the CPU time, memory, and disk traffic of each container, and those of the whole virtual machine. The host measures the virtual machine itself. The numbers for containers come from the guest, and `stats` says so. It updates until you stop it, and `--no-stream` prints once.
+- **`afakt workload top`** lists the processes of one container, with their IDs, users, CPU time, and commands. The guest agent reads them from `/proc`, so it also works when the image has no `ps`.
 
 ## When something fails
 
 | What fails | What happens |
 | --- | --- |
-| **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Leave a command](#leave-a-command) says |
+| **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Detach from a command](#detach-from-a-command) says |
 | **The server restarts** | The same |
 | **The worker restarts** | Nothing. The supervisor has its own connection to the server |
 | **The guest agent restarts** | The command goes on. The host connects to the log again at its position |
@@ -280,24 +357,38 @@ And of `attach` and `logs`:
 | `offset_beyond_log` | The log is shorter than that |
 | `too_many_readers` | The command has three extra streams already |
 
+## Compared with Docker and kubectl
+
+The verbs come from Docker, and `-c` comes from `kubectl`. These commands do something different on purpose:
+
+| Command | In afakt | In Docker | In `kubectl` |
+| --- | --- | --- | --- |
+| `exec` | Runs as the run user under Landlock, never as root | Runs as the container's user | Runs as the container's user |
+| `shell` | Exists | Doesn't exist | Doesn't exist |
+| `attach` | Shows earlier output first. One writer, and `--take` | Shows only new output. Everyone can type | Shows only new output |
+| `logs` | Also for one command | Only the container | Only the container |
+| `debug` | A container of its own, deleted at its end | Mounts tools into a shell | A container that stays in the pod's record |
+| `diff` | The workspace. `-c` compares a container | Compares a container | Compares a file with the cluster |
+| `top` | Fixed columns, without `ps` in the image | Passes options to `ps` | Shows CPU and memory |
+| `kill` | `--exec` reaches one command | Only the container | Doesn't exist |
+| `fs` | Operations on files, from `list` to `upload` | `cp` | `cp` |
+
 ## In the first iteration
 
 Only `exec` and `shell` exist, and only for local workloads. [Command path](command-path.md) describes each step in the code.
 
-| Topic | Now |
-| --- | --- |
-| Path | From `afakt` through the supervisor to the guest. No proxy and no server |
-| How a command starts | `ctr tasks exec`, as user 1000 |
-| Coming back to a command | `attach` is missing, and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. The command goes on, and its output stays in the guest |
-| Logs | No size limit, and nothing deletes them. [Issue 629](https://github.com/tbhb-dev/afakt/issues/629) tracks this |
-| Length of a command | The call ends after an hour, and the process goes on. [Issue 630](https://github.com/tbhb-dev/afakt/issues/630) tracks this |
-| Ctrl-C without a terminal | `INT`, then `KILL` after 3 seconds |
-| Exit code for afakt's own failures | 1, or 2 after an interrupt |
-| `-c`, `-d`, `debug`, `kill`, `stats`, `top` | None |
+- **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. A command starts through `ctr tasks exec`, as user 1000.
+- **`attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and its output stays in the guest.
+- **Logs have no size limit,** and nothing deletes them. [Issue 629](https://github.com/tbhb-dev/afakt/issues/629) tracks this.
+- **The call for a command ends after an hour,** and the process goes on. [Issue 630](https://github.com/tbhb-dev/afakt/issues/630) tracks this.
+- **Ctrl-C without a terminal** sends `INT`, then `KILL` after 3 seconds.
+- **afakt's own failures** have the exit code 1, or 2 after an interrupt.
 
 ## Open questions
 
 - **How does the host confirm the output of a main process?** The recommendation is a call from the host with the number of the last entry in its file. It would send one each second, or after each MiB. Both limits in [Main processes](#main-processes) depend on it.
 - **Is 512 MiB right for all logs together?** The recommendation is to start with that. It's a quarter of the system disk, and leaves space for `/input` and `/context`.
+- **Do `diff` and `fs` have the right defaults?** The recommendation is yes. `diff` shows the workspace, because that's what people want to see after a run. `fs` takes the workload first, like every other command here.
+- **May a terminal of the editor start a command?** The request would come from the guest, and no other request from there starts anything. The recommendation is yes, as the only exception, if the editor has a container of its own. The server decides before the terminal starts. [Network ingress](network-ingress.md#open-questions) has the other choice.
 - **Should commands in `standard` have `sudo`?** The recommendation is yes, for workloads without an agent launch. See [Container hardening](container-hardening.md).
 - **Does an agent's program need to open terminals of its own?** The recommendation is to test each harness first. See [Container hardening](container-hardening.md).

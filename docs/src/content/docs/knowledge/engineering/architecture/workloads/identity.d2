@@ -9,13 +9,13 @@ supervisor: afakt-workload
 worker: Worker
 server: afakt server
 
-worker -> supervisor: control key, launch record
-supervisor -> proxy: hop certificate and token
+worker -> supervisor: control key, workload configuration
+supervisor -> proxy: guest link certificate and token
 supervisor -> supervisor: make a key
 supervisor -> worker: certificate request
 worker -> server: certificate request
 server -> supervisor: certificate, through the worker
 supervisor -> server: supervisor link, with the certificate
-guest -> proxy: TLS, checks the hop certificate
-guest -> proxy: proof of the token
+guest -> proxy: TLS, checks the guest link certificate
+guest -> proxy: HMAC, made with the token
 proxy -> guest: accepted

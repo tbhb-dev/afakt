@@ -1,18 +1,18 @@
 ---
 type: Architecture
 title: Workload identity
-description: The ID and hostname of a workload, its keys, how its guest and its supervisor authenticate, which identity a request gets, and who may use the workload.
+description: The ID and hostname of a workload, its keys, how its guest and its supervisor authenticate, which identity a request gets, who may use the workload, and the tests for all of it.
 x-afakt-id: 01mag7azrzezwszpskp0rny3sc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:39:14Z"
+  at: "2026-12-23T03:26:09Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:39:14Z"
+      at: "2026-12-23T03:26:09Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -43,23 +43,24 @@ A `--name` is a label for people. afakt uses the ID everywhere else.
 
 ## Identities
 
-Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/) ID. The trust domain is one name for the whole deployment, `example.com` in this table. An operator sets it once, and it never changes.
+Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/) ID. The trust domain is one name for the whole deployment, `example.com` in this table. An operator sets it once, and it never changes. Without a choice, it's the DNS name of the server. An installation on one computer gets a generated name, and a test environment gets a name of its own.
 
 | Party | ID | How it proves it |
 | --- | --- | --- |
 | Server | `spiffe://example.com/server/ID` | Certificate |
 | Worker | `spiffe://example.com/worker/HOST` | Certificate |
 | Supervisor | `spiffe://example.com/workload/ID/supervisor` | Certificate, in memory only |
-| Launch | `spiffe://example.com/workload/ID/launch/ID` | A token that the supervisor gets for it |
+| Launch | `spiffe://example.com/workload/ID/launch/ID` | The server's own records, and a token that the supervisor gets for it |
 | Workload | `spiffe://example.com/workload/ID` | Not at all. The supervisor speaks for it |
 
 - **The supervisor and its workload are different parties.** The supervisor's rights cover its own work, such as reporting the state. They don't extend to requests from the guest.
-- **afakt runs its own certificate authority.** An offline root signs an online intermediate, which signs the rest. The CA is part of the server, so a deployment doesn't need another service for it.
-- **Certificates last about an hour.** Each party renews its own near the halfway point, over the connection it already has, with a new key.
+- **afakt runs its own certificate authority.** An offline root signs an online intermediate, which signs the rest. The CA is part of the server, so a deployment doesn't need another service for it. It only serves afakt's own parties, and other programs can't get an identity from it.
+- **Certificates last about an hour.** Each party renews its own near the halfway point, at a slightly random time, over the connection it already has, with a new key.
+- **A worker joins with a grant** that works one time and expires soon. It's for one host only. It sends a certificate request with it. The server takes the worker's ID from the grant and its own records, and ignores the one in the request. The worker that runs inside `afakt server` joins in the same way, without a shortcut.
 
 ### Certificate of a supervisor
 
-![The worker writes the control key and the launch record for the supervisor. The supervisor sends the hop certificate and the token to the proxy, and makes a key for itself. Its certificate request goes to the worker and on to the server. The certificate comes back the same way, and with it, the supervisor opens the supervisor link. Separately, the guest agent connects to the proxy and checks the hop certificate. Then it sends its proof of the token, which the proxy accepts.](./identity.d2)
+![The worker writes the control key and the workload configuration for the supervisor. The supervisor sends the guest link certificate and the token to the proxy, and makes a key for itself. Its certificate request goes to the worker and on to the server. The certificate comes back the same way, and with it, the supervisor opens the supervisor link. Separately, the guest agent connects to the proxy and checks the guest link certificate. Then it sends an HMAC made with the token, which the proxy accepts.](./identity.d2)
 
 1. The supervisor makes a key in memory. The key never leaves the process.
 2. It sends a certificate request to the worker over the control socket.
@@ -69,41 +70,43 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 
 A worker can only vouch for workloads that the server placed on it. A stolen worker certificate doesn't open the workloads of another host.
 
-**After a long sleep, certificates have expired.** The worker has a second, permanent key in the keychain of the operating system. With it, the worker gets a new certificate and then vouches for its supervisors again. Revoking this key removes the host.
+**When a worker adopts a supervisor,** the supervisor keeps its key and certificate. If a second connection claims to be the same workload's supervisor, the server closes the older one before the newer one may do anything.
+
+**After a long sleep, certificates have expired.** The worker has a second, permanent key in the keychain of the operating system, which it registered when it joined. With it, the worker gets a new certificate and then vouches for its supervisors again. Revoking this key removes the host.
 
 ## Keys
 
 | Key | Made by | Kept in | Lifetime | Good for |
 | --- | --- | --- | --- | --- |
-| Control key, 32 random bytes | Worker, or `afakt` with `--local` | Launch record | The workload | Using the control socket |
-| Hop token, 32 random bytes | Supervisor | Proxy and guest | One boot | The guest's proof to the proxy |
-| Hop certificate and its key | Supervisor | Proxy. The guest has only the certificate | One boot | The proxy's proof to the guest |
+| Control key, 32 random bytes | Worker, or `afakt` with `--local` | Workload configuration | The workload | Using the control socket |
+| Guest link token, 32 random bytes | Supervisor | Proxy and guest | One boot | The guest authenticates to the proxy with a hash-based message authentication code (HMAC) that it makes from this |
+| Guest link certificate and its key | Supervisor | Proxy. The guest has only the certificate | One boot | Authenticating the proxy to the guest |
 | Supervisor key | Supervisor | Its memory | About an hour | The supervisor link |
-| Launch token | Server | Supervisor's memory | About 5 minutes | Requests of one launch |
+| Launch token | Server | Supervisor's memory, and maybe the proxy's | About 5 minutes | Requests of one launch |
 | Certificate authority of the workload | Supervisor | Its memory | The workload | Certificates for internal names. See [Network credentials](network-credentials.md) |
-| Disk key | Server | Server, encrypted. A worker gets it for one park or resume | The workspace | Parked disks. See [Virtual machine disks](vm-disks.md) |
+| Disk key | Server | Server, encrypted. A worker gets it to suspend or resume one time | The workspace | Disks of suspended workspaces. See [Virtual machine disks](vm-disks.md) |
 
 - **None of them is in an argument, the environment, or a log.**
-- **The hypervisor process can't read any of them** except the hop material, which is in the boot files of its own guest.
+- **The hypervisor process can't read any of them** except the guest link token and certificate, which are in the boot files of its own guest.
 - **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. People store them on the server with `afakt secret`. [Network credentials](network-credentials.md) has the details.
 
 ## From the guest to the host
 
-Connections always start in the guest, which dials the host. It has no listener for the host.
+Connections always start in the guest, which dials the host. It has no listener for the host. [Containment](containment.md#direction-of-connections) has the reasons.
 
-**The socket identifies the virtual machine.** The hypervisor gives each machine one of its own, and a connection on it can only come from that machine.
+**The socket identifies the virtual machine.** The hypervisor gives each machine one of its own, and a connection on it can only come from that machine. On macOS that's a socket device, on Linux a Unix socket, and on Windows a Hyper-V socket with the machine's ID.
 
-**A proof identifies the guest agent of this boot:**
+**An HMAC identifies the guest agent of this boot:**
 
 1. The supervisor puts the token and the certificate into the files that the guest boots from. Another workload never sees them.
 2. The guest agent connects with Transport Layer Security (TLS) 1.3. It accepts this one certificate and no other.
-3. Next comes the proof, `HMAC-SHA256(token, exporter)`. The exporter is a value that both ends derive from this TLS session, with the label `EXPORTER-afakt-hop-v1` (proposed). A recorded proof is useless in another session.
-4. The proxy compares the proof with its own result, in constant time, and answers with one byte. After a wrong proof, it closes the connection.
+3. Next, the guest authenticates with an HMAC, `HMAC-SHA256(token, exporter)`. The exporter is a value that both ends derive from this TLS session, with the label `EXPORTER-afakt-guest-link-v1` (proposed). A recorded HMAC is useless in another session.
+4. The proxy compares the HMAC with its own result, in constant time, and answers with one byte. If they differ, it closes the connection.
 5. HTTP/2 starts now. Someone without the token never gets as far as that parser.
 
-The proof has to arrive within 4 seconds of the connection, and the first message within 2 seconds after that.
+The HMAC has to arrive within 4 seconds of the connection, and the first message within 2 seconds after that.
 
-**The proof only shows that a program had access to the boot files.** Root in the guest has that too. The check separates the guest agent from ordinary programs in a container, and one workload from the next. It doesn't make the guest trustworthy.
+**The HMAC only shows that a program had access to the boot files.** Root in the guest has that too. The check separates the guest agent from ordinary programs in a container, and one workload from the next. It doesn't make the guest trustworthy.
 
 **Each workload gets new material,** because its virtual machine boots only once. A program can copy the token to the workspace, but it's useless in the next workload that mounts the same files.
 
@@ -112,52 +115,78 @@ The proof has to arrive within 4 seconds of the connection, and the first messag
 A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the supervisor link, which already identifies the workload. More rules apply to the launch in it:
 
 1. **If a launch runs, the request is from that launch.** Otherwise, it's from the workload.
-2. **The server looks that up in its records.** The guest can't influence it.
+2. **The server looks that up in its records,** each time the supervisor opens a stream. The guest can't influence it. When the launch ends or another one replaces it, the server cancels its streams.
 3. **Credentials from the guest don't count.** For internal names, the proxy removes `Authorization`, cookies, and API keys from the request. A token that a person pasted into a workload can't act there.
 4. **A workload can never do more than its launch.** On its own, it may read its record and report its ports and telemetry. A process that a launch left behind gains nothing.
-5. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
+5. **The server checks every request by itself,** also on a connection that's already open. The identity says who asks, and not what they may do.
+6. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
+7. **The supervisor's own requests use a separate interface** on the supervisor link, with types of its own. No request from the guest can get there.
 
 - **All programs in the guest count as one party.** While a launch runs, a command from `exec` acts as that launch too. The guest's kernel could tell them apart, but afakt doesn't trust the guest. [Process identity](process-identity.md) describes what the guest reports for display.
-- **A workload serves one agent.** Later launches of the same agent can use the same workload. Another agent needs a new one, because the first one may have left something behind.
-- **The launch token** has the [token format of SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/), and it only works together with the supervisor's certificate. The supervisor adds it to each stream that it opens for the launch. When the launch ends, the server closes the streams and refuses the token, whatever its expiry time.
+- **A virtual machine serves one party from its boot to its end:** one agent, or the workload without any agent. The host decides which at the boot. For a warm virtual machine, that's when the workload claims it (proposed), because nothing of a workload has run in it before.
+  - Later launches of the same agent can use the same workload. If an earlier one left something behind, it only attacks itself.
+  - Another agent needs a new workload. So does the first agent after a time without one, because a program from that time would get the agent's rights.
+  - The files can move to the new workload. afakt treats them as input that nobody has checked.
+- **An agent's rights are fixed when afakt creates the agent.** Later, they can only shrink. [Network policies](network-policies.md) has the rule for connections. Somebody who approves a request during a launch fulfills a condition that was already there, and doesn't add a right.
+- **Agents that an agent starts share its identity.** afakt shows which of them did something if the harness reports it, and never bases a permission on it.
+- **The launch token** has the [token format of SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/), and it only works together with the supervisor's certificate. Each stream to the server for the launch has it in the `Authorization` header, outside of the guest's own request. The guest never gets it. Whether the supervisor or the proxy adds it is an open question in [Network credentials](network-credentials.md#open-questions). The server checks the certificate and the token, that both name the same workload, and that the launch still runs. When the launch ends, the server closes the streams and refuses the token, whatever its expiry time.
 
 ## Who may use a workload
 
-| Way in | Who decides |
+| Path | Who decides |
 | --- | --- |
 | The server's API | Policy on the server, for each request. It looks at the user, the project, and the operation |
 | `--local` | The file system. Whoever can open the workload's folder can use the workload |
 | Control socket | The control key |
 | Supervisor link | The server refuses a link that doesn't fit its records. The supervisor checks the server's certificate |
 | From another workload | Nobody. Workloads can't connect to each other |
-| From inside | A guest can't call the server's API. The names `api.afakt.internal` and `mcp.afakt.internal` fail until the API has authentication |
+| From inside | A guest can't call the server's API. The names `api.afakt.internal` and `mcp.afakt.internal` fail until the API has authentication. After that, programs in the guest still don't need a token, because the link identifies them |
 
-**The control key protects against accidents and confined processes,** such as a hypervisor process that an attacker took over. It doesn't protect against another program of the same user, which can read the launch record. afakt treats all programs of one user account as one party. See [One person per account](../../security/assumptions/one-person-per-account.md).
+**The control key protects against accidents and confined processes,** such as a hypervisor process that an attacker took over. It doesn't protect against another program of the same user, which can read the workload configuration. afakt treats all programs of one user account as one party. See [One person per account](../../security/assumptions/one-person-per-account.md).
 
 After a wrong key, the supervisor closes the connection. A caller has 1 second to send the key, and 64 callers can be in that phase at once.
+
+## Telemetry
+
+Each span, metric, and log line from the supervisor has the workload's ID as `afakt.workload.id`. While a launch runs, it has `afakt.agent.id` and `afakt.agent_launch.id` as well, and the spans belong to the trace of the launch. Traffic between two launches only has the workload's ID.
 
 ## When something fails
 
 | Failure | Result |
 | --- | --- |
-| The guest's proof is wrong or late | The proxy closes the connection. Without a session after 30 seconds, the workload is `lost` |
+| The guest's HMAC is wrong or late | The proxy closes the connection. Without a session after 30 seconds, the workload is `lost` |
 | The server refuses the certificate request | The workload doesn't start |
 | The supervisor link breaks | The supervisor connects again. Requests to the server fail until then, and the containers run on |
 | The certificate expires during an outage | The worker vouches again |
 | The supervisor crashes | Its keys disappear with it, and the workload is `lost`. The next workload has new keys |
 | A worker loses a workload to another one | The lease generation goes up. The server and the supervisor refuse the old worker |
-| Somebody steals the hop token | It only works from inside the same virtual machine, during the same boot |
+| Somebody steals the guest link token | It only works from inside the same virtual machine, during the same boot |
+
+## Tests that have to pass
+
+These run on all three systems before a release that uses certificates:
+
+- A worker joins two times with the same grant.
+- A worker sends a certificate request for a workload on another host.
+- A certificate request with an old lease generation, or for another role.
+- A restart of the worker, and a crash of the supervisor.
+- A launch that ends or changes while it has an open stream.
+- A worker that missed a change of the root certificate.
+- Certificates that expire during a sleep, and the new ones afterward.
+- The key exchange with a peer that knows the hybrid method against quantum computers, and with one that doesn't. Go's defaults alone don't show which one the two agreed on.
+
+**From inside a guest,** with and without a launch, each of these has to fail: create a launch, reach another workload, run a command through the API, change a provider's secret, and read a secret of the supervisor. The names of the API and of the gateway for tools have to fail too. A test also sends the placeholder of another workload, and one from a launch that has ended.
 
 ## In the first iteration
 
 - **`create` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
-- **The guest doesn't prove anything.** The supervisor accepts one connection for each boot, on the machine's own socket, and then closes the port.
-- **SPIFFE IDs, certificates, and launch tokens** come with the server. Commands in a local workload don't need them.
+- **The guest doesn't authenticate.** The supervisor accepts one connection for each boot, on the machine's own socket, and then closes the port.
+- **SPIFFE IDs, certificates, and launch tokens** come with the server. Commands in a local workload don't need them. Tokens come last. Until then, the server's records alone identify a launch.
 
 ## Open questions
 
 - **How does the supervisor of a local workload authenticate to the server?** It needs the server for the model requests of an agent, and there's no worker to vouch for it. Recommendation: start with a Unix socket that only the same user can open. The server then treats the supervisor as that user's, and certificates come with the worker.
-- **Where does the hop token stay after the boot?** When the guest agent crashes and starts again, it needs the token. Recommendation: in a folder in memory that only root can open. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't prove anything, but nobody can steal the token either.
-- **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. After a quarantine, there's no safe way to deliver one. A guest that an operator releases in place keeps the token of its boot. See [Containment](containment.md#release-in-place).
+- **Where does the guest link token stay after the boot?** When the guest agent crashes and starts again, it needs the token. Recommendation: in `/run/afakt/guest-link/`, a folder in memory that only root can open. No container gets that folder. A keyring in the kernel wouldn't protect it better, because root can read that too. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't authenticate, so any program in the guest could connect in its place, but nobody can steal the token either.
+- **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. The old token works until the guest connects the next time. After a quarantine, there's no safe way to deliver one. If an operator lifts the quarantine, the guest keeps the token of its boot. See [Containment](containment.md#lift-a-quarantine).
 - **Which process adds the token of a forge to a Git request?** [Network credentials](network-credentials.md) covers this. Recommendation: the server, so that no process on the host has the token.

@@ -13,7 +13,7 @@ server -> proxy: signed revision
 proxy -> supervisor: signed revision
 supervisor -> supervisor: check the signature,\nthen swap
 proxy -> supervisor: name, port, protocol
-supervisor -> supervisor: 1. floor
+supervisor -> supervisor: 1. built-in deny list
 supervisor -> supervisor: 2. rules
 supervisor -> site: 3. connect
 supervisor -> proxy: connected, or refused

@@ -4,6 +4,7 @@
 direction: down
 
 registry: Registry
+server: "afakt server"
 
 host: Host {
   label.near: top-left
@@ -11,7 +12,6 @@ host: Host {
   cache: "Cache\nlayers by digest" {shape: cylinder}
   unpack: "Small virtual machine\nunpacks the layers"
   disk: "Image disk\nread-only" {shape: cylinder}
-  harness: "Harness disk\nread-only" {shape: cylinder}
 
   cache -> unpack
   unpack -> disk
@@ -27,5 +27,5 @@ guest: Guest {
 }
 
 registry -> host.cache: "download, check digests"
+server -> host.cache: "short-lived token\nfor private images"
 host.disk -> guest.container: attach
-host.harness -> guest.container: mount for each launch

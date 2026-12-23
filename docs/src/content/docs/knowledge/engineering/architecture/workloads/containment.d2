@@ -11,7 +11,7 @@ vm: Virtual machine
 
 server -> worker: quarantine
 worker -> supervisor: quarantine
-supervisor -> supervisor: 1. write the latch
+supervisor -> supervisor: 1. write the quarantine flag
 supervisor -> vm: 2. pause
 supervisor -> supervisor: 3. refuse connections
 supervisor -> server: 4. close all streams

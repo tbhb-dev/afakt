@@ -26,4 +26,4 @@ worker -> workload.supervisor: control socket
 cli -> workload.supervisor: control socket
 server <-> workload.supervisor: supervisor link
 workload.vmm -> guest: runs
-workload.supervisor <- guest.agent: the hop, as raw bytes
+workload.supervisor <- guest.agent: guest link, as raw bytes

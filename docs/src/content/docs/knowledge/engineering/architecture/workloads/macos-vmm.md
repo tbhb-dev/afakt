@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:18:12Z"
+  at: "2026-12-23T03:22:42Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:18:12Z"
+      at: "2026-12-23T03:22:42Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -27,7 +27,7 @@ Apple runs each virtual machine in a process of its own and confines that proces
 
 This page covers what's special about macOS. [Supervision](supervision.md) explains the processes, and [Virtual machine hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [Linux](linux-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
-![The worker, or the afakt command for a local workload, talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own and exchanges bytes through pipes with afakt-workload-proxy, which has a stricter profile. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects to afakt-workload over a socket. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the records.](./macos-vmm.d2)
+![The worker, or the afakt command for a local workload, talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own and exchanges bytes through pipes with afakt-workload-proxy, which has a stricter profile. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects to afakt-workload over a socket. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the state files.](./macos-vmm.d2)
 
 ## Comparison
 
@@ -61,7 +61,7 @@ This page covers what's special about macOS. [Supervision](supervision.md) expla
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `com.apple.Virtualization.VirtualMachine`, part of macOS | macOS, when the supervisor creates the virtual machine |
 
-Its driver, `vz`, fits the [interface that all three systems share](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go). Nobody picks a hypervisor. There's also no fallback to another one. If this one can't run, the start fails with `vmm-unavailable` and a list of what's missing. The workload's status records the hypervisor, the version of macOS, the digest of the kernel, and the isolation level.
+Its driver, `vz`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor. As its version, the workload's status has the version of macOS.
 
 - **The supervisor gets a session of its own** (proposed). It then stays when the command or the terminal that started it ends. [Open questions](#open-questions) covers `launchd`.
 - **The proxy starts first, and then the supervisor confines itself.** In tests, a child of a supervisor that was already in its sandbox crashed at once. Nobody has found the cause. [Supervision](supervision.md) has the full order.
@@ -77,7 +77,7 @@ Its driver, `vz`, fits the [interface that all three systems share](https://gith
 
 ### Hypervisor process
 
-Apple starts one for each virtual machine, in a sandbox that it doesn't document. afakt can't change that sandbox or read its rules. In a test with two virtual machines, each process was in such a sandbox. Nobody has attacked it from inside for afakt, so its strength is [an assumption](../../security/assumptions/virtual-machine-process-sandbox.md).
+Apple starts one for each virtual machine, in a sandbox that denies by default. Apple doesn't document its rules, and can change them. afakt can't change them, and relies only on the process being separate. In a test with two virtual machines, each process was in such a sandbox. Nobody has attacked it from inside for afakt, so its strength is [an assumption](../../security/assumptions/virtual-machine-process-sandbox.md).
 
 The virtual machine gets few devices, so there's little to attack. [Boot](#boot) lists them. A network interface and shared folders aren't among them.
 
@@ -98,7 +98,7 @@ The proxy applies this profile to itself with `sandbox_init`. It does so once it
 - **`sysctl-read` has to be off.** It returns the arguments and the environment of every process of the same user. Go needs it only while it starts, before the profile applies.
 - **Secrets never go into arguments or the environment.** Other programs of the user can read those, whatever this profile says.
 
-The supervisor starts the proxy with a **memory limit** of 256 MiB, through `taskpolicy -m`. macOS then ends the proxy if it uses more. Threads have no limit, because `ulimit -u` counts all processes of the account. That's an accepted gap. In a test with 1,000 threads, timers in other programs were 1 ms late at most.
+The supervisor starts the proxy with a **memory limit** of 256 MiB, through `taskpolicy -m`. macOS then ends the proxy if it uses more. Nobody has checked yet whether Apple documents the interface behind that tool. Threads have no limit, because `ulimit -u` counts all processes of the account. That's an accepted gap. In a test with 1,000 threads, timers in other programs were 1 ms late at most.
 
 **The proxy tests its sandbox** (proposed). Before it reports that it's ready, it tries to open a file and to read the process list. Then it tries to start a program and to connect to the loopback address. If any of that works, it exits, and no virtual machine starts.
 
@@ -108,7 +108,7 @@ This profile has parameters:
 
 | Parameter | Folder or file |
 | --- | --- |
-| `@WL@` | The workload's folder, with its disks, records, and logs |
+| `@WL@` | The workload's folder, with its disks, configuration, and logs |
 | `@SOCK@` | The folder of its control socket (proposed) |
 | `@SERVER@` | The Unix socket of an afakt server on the same Mac (proposed) |
 | `@ASSETS@` | Kernel and images |
@@ -148,7 +148,7 @@ This profile has parameters:
 
 **Apple has deprecated `sandbox_init`,** and has never documented the language of the profiles. Chromium [relies on the same language](https://chromium.googlesource.com/chromium/src/+/HEAD/sandbox/mac/seatbelt_sandbox_design.md) for its own processes.
 
-Apple's documented alternative is the [App Sandbox](https://developer.apple.com/documentation/security/app-sandbox). It's too weak for the proxy. In tests, a hostile program inside it started a shell, read the supervisor's arguments and environment, reached the system's security service, and read files of another workload. App Sandbox and profile don't combine either, because `sandbox_init` fails within the App Sandbox.
+Apple's documented alternative is the [App Sandbox](https://developer.apple.com/documentation/security/app-sandbox). It's too weak for the proxy. In tests, a hostile program inside it started a shell, read the supervisor's arguments and environment, reached the system's security service, and read files of another workload. All programs with one App Sandbox identity share one folder there. App Sandbox and profile don't combine either, because `sandbox_init` fails within the App Sandbox.
 
 | If Apple | Then | What notices |
 | --- | --- | --- |
@@ -156,7 +156,7 @@ Apple's documented alternative is the [App Sandbox](https://developer.apple.com/
 | Changes what a rule means | A gap can open | The proxy's own test, and a test in CI |
 | Makes a rule stricter | The proxy or the virtual machine doesn't start | A boot test in CI |
 
-**afakt has no fallback for this.** When the profile stops working, workloads stop on that Mac. For that reason, a hostile program tries to break out in CI on each supported version of macOS. A worker accepts a new version only after that test has passed.
+**afakt has no fallback for this.** When the profile stops working, workloads stop on that Mac. For that reason, a hostile program tries to break out in CI on each supported version of macOS. A worker accepts a new version only after that test has passed. The test should also run on Apple's test versions, so that a change doesn't come as a surprise.
 
 ## Boot
 
@@ -171,7 +171,7 @@ The driver configures the framework with these parts:
 | Random numbers | `VZVirtioEntropyDeviceConfiguration` | One |
 
 - **The kernel** is afakt's own, from the target `vz-arm64`. [Virtual machine images](vm-images.md) covers how afakt builds it.
-- **A reboot in the guest restarts the virtual machine in place.** The framework has no option against that. The connection to the guest breaks, though, and the supervisor then ends the virtual machine.
+- **A reboot in the guest restarts the virtual machine in place.** The framework has no option against that. The connection to the guest breaks, though. When the guest comes back, it has another boot ID, and the supervisor destroys the virtual machine (proposed). [Supervision](supervision.md#unresponsive-guest) has the rule. Nobody has checked whether the framework reports such a restart itself.
 - **Virtual machines in the guest don't work.** Apple supports them [from the M3 chip on](https://developer.apple.com/documentation/virtualization/vzgenericplatformconfiguration/isnestedvirtualizationsupported), but afakt's kernel for macOS doesn't contain a hypervisor.
 
 ## Disks
@@ -191,14 +191,14 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 
 - **The supervisor keeps the object** and copies the bytes to the proxy. The object owns the socket, and closes it when it goes away.
 - **The port is open for one connection at a time** (proposed). The supervisor closes it after an accept, and opens it again when that session is over. afakt uses the Go library [`Code-Hex/vz`](https://github.com/Code-Hex/vz). It leaks a socket for each connection that it accepts and nobody takes. A guest that dials in a loop could use up the supervisor's descriptors.
-- **Use version 4 of that library,** never version 3. The old one closed a descriptor twice. The second close could hit the control socket, and the supervisor then stopped answering.
+- **Use version 4 of that library,** never version 3. The old one closed a descriptor twice. The second close could hit the control socket, and the supervisor then stopped answering. In a test, 6 of 240 rounds hung that way, and none of 240 with version 4.
 
 ## Folders
 
 | Folder | Contents |
 | --- | --- |
 | `~/Library/Application Support/dev.afakt/` | Configuration |
-| `state/local/ID/` in that folder | One local workload: its disks, records, and logs |
+| `state/local/ID/` in that folder | One local workload: its disks, configuration, and logs |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
 | `~/Library/Logs/dev.afakt/` | Logs of afakt itself (proposed) |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
@@ -216,7 +216,7 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 | Power off in the guest | The framework reports the new state | Not measured |
 | The supervisor crashes | macOS ends the hypervisor process | 8 ms |
 
-**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A hijacked one could stay and use the CPU, but it can't reach anything. The worker looks for such processes and kills them. With `--local`, the next `afakt` command does it (proposed).
+**The proxy can run on.** macOS sends a process no signal when its parent ends. A normal proxy exits when its pipe closes. A compromised one could stay and use the CPU, but it can't reach anything. The worker looks for such processes and kills them. With `--local`, the next `afakt` command does it (proposed).
 
 ## Host requirements
 
@@ -258,15 +258,30 @@ The list is a proposal. If one check fails, this Mac can't run virtual machines.
 - **Other programs of the same user.** They can open the workload's folder and disks, because macOS separates accounts and not programs. [One person per account](../../security/assumptions/one-person-per-account.md) is an assumption of afakt.
 - **A flaw in Apple's process or its sandbox.** afakt has no layer of its own around it.
 - **A change in macOS that nobody notices.** The tests reduce this risk and don't remove it.
-- **Load.** A hijacked proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
+- **Load.** A compromised proxy can start threads, and a virtual machine can use its CPUs and fill its disks.
 
 The isolation level is `full`, because the system confines each virtual machine by itself.
+
+## Tests that have to pass
+
+[Virtual machine hardening](vm-hardening.md#tests) has the tests for all systems. On macOS, these come before anyone relies on a destroy or a quarantine:
+
+- **The guest connects and disconnects without a pause,** in 1,500 rounds, and each destroy and quarantine arrives. An earlier fault showed up in about 3 of 480 rounds. It also disappeared once without a fix, so this test only counts together with the known cause.
+- **The worker ends a supervisor that hangs** within its 1 second, in 20 of 20 tries. That destroys the virtual machine, and leaves nothing paused.
+- **A new worker adopts the supervisor** after `launchd` has stopped the old one, in 10 of 10 tries.
+
+The hostile program's first run without a sandbox can't use `/usr/bin/open` and `launchctl submit`, because they fail without somebody who is signed in at the screen.
 
 ### Not tested yet
 
 - a supervisor that runs under `launchd`, or that `launchd` stops
 - the profiles with a Developer ID signature and the hardened runtime
 - the proxy's own test
+- the guest's connection through pipes. The tests for the sandbox passed on the socket itself
+- a disk that joins while the supervisor is in its sandbox
+- an address of Internet Protocol version 6 (IPv6) against the [built-in deny list](network-egress.md#built-in-deny-list)
+- a proxy that outlives its supervisor and ignores its closed pipe
+- a system service as the parent, without any login
 - any version of macOS other than 27.2
 
 ## In the first iteration

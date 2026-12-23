@@ -12,8 +12,9 @@ busy -> idle: launch ends
 idle -> exited: stop or exit
 busy -> exited: stop
 exited -> idle: start
-created -> releasing: release
-idle -> releasing: park or release
-busy -> releasing: release
-exited -> releasing: release
-releasing -> released
+created -> terminating: terminate
+idle -> terminating: suspend or terminate
+busy -> terminating: terminate
+exited -> terminating: terminate
+terminating -> terminated
+terminating -> idle: suspend fails

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:31:11Z"
+  at: "2026-12-23T03:19:51Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:31:11Z"
+      at: "2026-12-23T03:19:51Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -21,9 +21,9 @@ tags: [afakt, workloads, architecture]
 
 # VM images
 
-A **guest image** is everything that a workload's virtual machine needs to boot: a Linux kernel, an initial RAM disk (initrd), and a read-only disk with the guest's programs. afakt builds these files itself, so each workload starts from something known, on every kind of host.
+A **VM image** is everything that a workload's virtual machine needs to boot: a Linux kernel, an initial RAM disk (initrd), and a read-only disk with the guest's programs. afakt builds these files itself, so each workload starts from something known, on every kind of host.
 
-It isn't a container image. A [container image](container-images.md) has the tools for the work, and anybody can make one. The guest image is the layer below it. Only afakt publishes it, and a spec can't ask for another one.
+It isn't a container image. A [container image](container-images.md) has the tools for the work, and anybody can make one. The VM image is the layer below it. Only afakt publishes it, and a spec can't ask for another one.
 
 - **It decides what the guest can do.** Networking, [Landlock](container-hardening.md), and [process identity](process-identity.md) all need features that a ready-made kernel often doesn't have.
 - **It has to be the right one.** Somebody who can change the kernel or the base controls all containers of each workload that boots from it. So afakt signs the images, and the host checks them.
@@ -38,12 +38,26 @@ It isn't a container image. A [container image](container-images.md) has the too
 | File | Contents | Size |
 | --- | --- | --- |
 | `kernel` | Linux, built by afakt | Not limited yet |
-| `initrd` | BusyBox, the kernel modules, and `/init`, the script that finds and mounts the disks | Not limited yet |
-| `base.erofs` | Alpine Linux with containerd, runc, Git, and s6 | About 80 MB, and at most 100 MB |
+| `initrd` | BusyBox, `kmod`, the kernel modules, and `/init`, the script that finds and mounts the disks | Not limited yet |
+| `base.erofs` | Alpine Linux with containerd, runc, Git, and s6 | At most 100 MB on both CPU types. A test build had 79.1 MB on arm64 and 82.1 MB on amd64 |
 | `docker.erofs` | The disk of the Docker [add-on](add-ons.md) | 93.7 MB on arm64, 100.7 MB on amd64 |
 | Disk templates | Empty ext4 file systems. See [Virtual machine disks](vm-disks.md) | Nearly nothing, compressed |
 
 **Two programs are missing on purpose:** the guest agent and `afakt-container-init`. They come from the host. See [What the host adds](#what-the-host-adds).
+
+### Sources of a guest's files
+
+The VM image is only one of the sources. The others change at other times, and come from other parts of afakt:
+
+| What | Comes from | Changes when |
+| --- | --- | --- |
+| Kernel, initrd, base with s6 and containerd, add-ons, disk templates | The VM image | afakt publishes a new one |
+| `afakt-guest-agent`, `afakt-container-init` | The installed afakt | Somebody updates afakt |
+| The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
+| A toolchain snapshot | The worker, which builds it from the project's lock file | The lock file changes |
+| The workspace image | A build of the [repository](vm-disks.md#workspace-images) | Somebody pushes |
+| System and scratch disks | Copies of templates | Each workload gets new ones |
+| Workspace and home disks | Copies of templates at first, and then the workload | They stay when afakt suspends the workspace |
 
 ### Targets
 
@@ -59,13 +73,13 @@ A **target** is a kind of host. There's one kernel for each:
 - **The base is the same file for both amd64 targets.** The initrd isn't, because modules belong to one kernel.
 - **afakt only has targets that it can test.** For that reason, there's none for Linux or Windows on arm64. No available runner in CI can boot them.
 - **On macOS, a disk that arrives after the boot is a USB device.** `vz-arm64` needs the drivers for that, which it doesn't have yet. See [Virtual machine disks](vm-disks.md).
-- **A host of another kind gets no guest image,** and `create` says so.
+- **A host of another kind gets no VM image,** and `create` says so.
 
 ## Kernel
 
 afakt builds its own kernel from [kernel.org](https://www.kernel.org/), version 7.3.x, for two reasons:
 
-- **Landlock needs ABI 10 or later.** Older versions can't control UDP or sockets with a path, such as Docker's. Debian's 6.12 has ABI 6.
+- **Landlock needs version 10 or later of its interface, the ABI.** Older versions can't control UDP or sockets with a path, such as Docker's. Linux 7.3.9 has ABI 11 in tests. Debian's 6.12 has ABI 6, and 6.18 has ABI 7, so the ready-made kernels that were an option don't fit.
 - **The networking and the process identity need options** that ready-made small kernels leave out, such as BTF, the BPF security module, and the `dummy` interface.
 
 The price is that afakt has to follow the security fixes of the stable series itself. See [Schedule](#schedule).
@@ -85,6 +99,9 @@ These options carry the design of other pages. A change to one is a change to th
 
 | Area | Setting | Reason |
 | --- | --- | --- |
+| Containers | Namespaces, cgroup v2, and `SECCOMP_FILTER` | What runc needs for a container |
+| Connection to the host | `VIRTIO_VSOCKETS` or `HYPERV_VSOCKETS`, never both | See [Targets](#targets) |
+| Cloud Hypervisor | `PVH` and `HOTPLUG_PCI_ACPI`, in `virtio-amd64` | It only starts a kernel with a PVH entry, and it announces new disks through ACPI |
 | Security modules | `landlock,yama,bpf` | [Container hardening](container-hardening.md) |
 | Terminals | `LEGACY_TIOCSTI` off | A program can't type into its terminal on behalf of the user |
 | Multipath TCP | `MPTCP` off | Its sockets got around Landlock's rules for TCP on Linux 6.12 |
@@ -114,6 +131,7 @@ Most of the kernel is built in. What only some workloads use is a module, in one
 | `kvm-amd64` | KVM, for virtual machines in the guest | The amd64 ones |
 
 - **The `docker` pack isn't only for Docker.** Containers of a test suite need bridges too.
+- **The kernel or the pack has to have everything that `dockerd` loads.** In a test on another kernel, version 29.10 loaded these modules at its start: `bridge`, `llc`, `stp`, `nf_conntrack`, `nf_defrag_ipv4`, `nf_defrag_ipv6`, `nf_nat`, `nf_tables`, `nfnetlink`, `nft_chain_nat`, `nft_compat`, `x_tables`, `xt_MASQUERADE`, `xt_addrtype`, `xt_conntrack`, `xt_set`, `ip_set`, `xfrm_algo`, `xfrm_user`, and two for CRC32C checksums.
 - **The KVM modules load only if the virtual CPU offers the feature.** [Virtual machine hardening](vm-hardening.md) says why the host shouldn't offer it.
 - **Each boot loads all packs, and then sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that at each boot: it tries to load a module again, and continues only if the kernel refuses.
 - **The kernel only accepts signed modules,** through [`MODULE_SIG_FORCE`](https://docs.kernel.org/admin-guide/module-signing.html). It has a single certificate built in, `images/kernel/production.pem`. It refuses a module without a signature, with another key's signature, or with changed bytes.
@@ -125,7 +143,7 @@ The base is a small Alpine Linux. No workload sees it, because [containers](cont
 | Program | Task |
 | --- | --- |
 | containerd and runc | Run the containers |
-| s6, s6-rc, s6-linux-init | Start and supervise the guest's services. See [Guest init](vm-init.md) |
+| s6, s6-rc, s6-linux-init | Start and supervise the guest's services. See [VM init](vm-init.md) |
 | Git | Runs the Git operations of the [control API](vm-control-api.md) |
 | `e2fsprogs`, `iproute2`, BusyBox | Disks, network, and small tools |
 | `ca-certificates-bundle` | The usual certificate authorities |
@@ -148,7 +166,7 @@ The base is a small Alpine Linux. No workload sees it, because [containers](cont
 | 6 | Copies the files that the host added to `/run/afakt`, which is in memory |
 | 7 | Switches to the new root, and starts s6 as PID 1 |
 
-[Guest init](vm-init.md) continues from there.
+[VM init](vm-init.md) continues from there.
 
 The command line carries what `/init` has to know in advance:
 
@@ -169,11 +187,11 @@ Some files are different for each workload, or belong to the installed version o
 | --- | --- |
 | `afakt-guest-agent` | It has to fit the program on the host that it talks to |
 | `afakt-container-init` | It has to fit the guest agent |
-| The token and the certificate for the [control API](vm-control-api.md) | They're secrets of one workload |
+| The token and the certificate for the guest link. See [VM control API](vm-control-api.md) | They're secrets of one workload |
 | The certificate of the workload's own [certificate authority](identity.md) | Each workload has another one |
 
 - **`afakt-workload` contains both programs** (proposed). An update of afakt then brings all three at once, and they always match.
-- **The guest image is the same for everybody.** It has no secret, and nothing in it belongs to one installation.
+- **The VM image is the same for everybody.** It has no secret, and nothing in it belongs to one installation.
 - **Linux [reads several archives](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html) in a row.** Both have the `newc` format of `cpio`. In tests, a compressed archive followed by a plain one failed when the second didn't start at an aligned position. So the initrd is uncompressed, and filled with zeros to a multiple of 512 bytes.
 - **The signed bytes stay unchanged.** The host writes a new file for each workload: the signed initrd first, and then its own archive. It creates that file with mode `0600`, and deletes it when the machine is running.
 
@@ -185,7 +203,7 @@ The host checks a file when it downloads it. The kernel and the initrd get a sec
 2. The host passes the root hash, the salt, and the number of blocks before the tree on the kernel's command line.
 3. The guest's kernel compares each block with the tree. If one is wrong, the machine stops (proposed).
 
-The disk of an add-on works the same way.
+The disk of an add-on works the same way. On Windows, the 512 bytes that Hyper-V needs come after the tree, and the hashes don't cover them.
 
 **This protects against damaged or changed files in the host's cache.** It doesn't protect the guest from its own root user, who can replace programs in memory.
 
@@ -251,7 +269,7 @@ The configuration of a manifest tells the host what it needs to know before it b
 
 - **The digest of the index is the identity.** A workload records it, together with the digest of each file. `view` shows both.
 - **The version is for people.** It's `v0.1.0-dev.COUNT_COMMIT`: the number of commits on `main`, and the short hash of the commit. A higher count is newer.
-- **Two tags move.** `latest` is the newest set, and `contract-N` is the newest one with contract `N` (proposed). An older afakt still finds a set that fits it.
+- **Only the tag `latest` moves.** It refers to the newest set.
 - **The version is independent of afakt's.** A new release of afakt doesn't need a new set, and the other way around.
 
 ### Contract with the guest agent
@@ -265,9 +283,11 @@ The guest agent and the image come from different places, so they have to agree 
 
 The rules:
 
-- **The number goes up when an older agent would no longer work.** An additional module doesn't change it.
-- **Each afakt supports its own contract and the one before.** `afakt-workload` compares the number before the boot, and refuses other sets with both numbers in the message.
-- **CI boots each supported pair,** before either side comes out.
+- **The number goes up when the guest agent of today would no longer work.** A new module doesn't change it.
+- **An afakt supports one contract.** `afakt-workload` compares the number before the boot, and refuses other sets with both numbers in the message. It has no code for older ones.
+- **After an update of afakt with a new contract, the sets on the machine don't fit anymore.** The next `create` downloads a new one. If the newest set has a higher number than this afakt, the message says to update afakt.
+- **Machines that are running go on,** because their supervisor and their guest are both from before the update. If the server refuses such a supervisor, the person deletes the workload and starts again.
+- **CI boots the newest set with the newest guest agent,** before either side comes out.
 
 ## Build
 
@@ -347,7 +367,7 @@ A program that runs during a build can ask for every token that its job may have
 - **Two signed statements go with the set:** the list of software, and the [origin of the build](https://slsa.dev/spec/v1.1/provenance).
 - **`latest` never moves back.** If an older job ends late, the tag stays on the newer version. The answer to a bad set is another one with a higher number, even if its contents are those of an older one.
 - **The registry is GitHub's, `ghcr.io`,** and the images are public. A host needs no account to get them.
-- **The registry keeps the last 10 sets of each contract, and every set for at least 90 days** (proposed). CI can't know which sets the servers of other people use. Their workers have copies in their caches.
+- **The registry keeps the last 10 sets, and every set for at least 90 days** (proposed). The signature, the list of software, and the origin stay as long as their set. CI can't know which sets a server uses, but its workers have copies in their caches.
 
 ## Tests
 
@@ -359,8 +379,9 @@ No set comes out unless each of its targets has booted. The tests run the finish
 | Landlock | The kernel reports [ABI](https://docs.kernel.org/userspace-api/landlock.html) 10 or later. The configuration can't show that, because it depends on the kernel's version |
 | Modules | All packs load. A module without a signature, with another key's, or with changed bytes doesn't. After the lock, not even a good one does |
 | Base | The guest agent answers, a container runs, and a stop saves the disks |
-| Docker | `dockerd` starts, and runs a container |
-| Pairs | Each supported guest agent starts on this image, and this guest agent on each supported image |
+| Docker | With the add-on attached, `dockerd` starts, and runs a container |
+| Disks | The kernel mounts a sample of the [ext4 disks](vm-disks.md#making-a-disk) and of the workspace images |
+| Guest agent | The newest guest agent starts on this image. A change to the guest agent runs the same test on the newest set. [VM init](vm-init.md#tests) lists what it checks |
 
 | Target | Where it boots |
 | --- | --- |
@@ -370,11 +391,24 @@ No set comes out unless each of its targets has booted. The tests run the finish
 
 **A missing hypervisor is a failure, and never a skipped test.** Otherwise, a runner without `/dev/kvm` would let every kernel through.
 
+The kernel test for `virtio-amd64` runs at each change to `images/kernel` and to the versions of the hypervisors, on both of them. CI downloads them in a fixed version and compares the hash with one in the repository.
+
+| Step | Cloud Hypervisor | Firecracker |
+| --- | --- | --- |
+| Boot with BusyBox | `/init` reads the kernel's configuration, and compares the options in question | The same |
+| Disk at boot | It's on the PCI bus and has the serial that the host set | It's on the PCI bus. The host can't set the serial there |
+| Landlock | The version is high enough | The same |
+| Socket | A connection from the guest gets to the host, and the answer comes back | The same |
+| Disk while it runs | It appears with its serial and the right bytes, and disappears again | It appears with the right bytes, and disappears again |
+| End | One boot ends with `poweroff`, another with `reboot`. Both times, the hypervisor exits with code 0 | `reboot` |
+
+This test doesn't cover the confinement of the hypervisor process. [Linux VMM](linux-vmm.md) has the tests for that. afakt has no driver for Firecracker.
+
 ## On the host
 
 ### Download and check
 
-The [worker](model.md) gets the images. With `--local`, `afakt` does it for the user, in the user's own cache.
+The [worker](model.md) gets the images and keeps them in a folder of its own. There's no registry on the host. With `--local`, `afakt` does it for the user with the same code, in the user's own cache, such as `~/Library/Caches/dev.afakt/` on macOS.
 
 1. Get the digest of the set: from the server, or from the tag for a local workload.
 2. Download the index and the signature. Check the digest, and then the signature with [`cosign`'s rules](https://docs.sigstore.dev/cosign/verifying/verify/).
@@ -430,32 +464,33 @@ The signature has to come from exactly this identity. afakt has both values buil
 
 | Step | What happens | It goes on when |
 | --- | --- | --- |
-| 1. Prepare | Each worker downloads and checks the set, and boots it once without a workload. It then reports `ready`, or `failed` with the reason | One worker is ready |
+| 1. Prepare | Each worker downloads and checks the set in the background, and boots it once without a workload. It then reports `ready`, or `failed` with the reason | One worker is ready |
 | 2. Try | That worker uses the set for new workloads | 20 launches have ended without a fault of the guest |
 | 3. Switch | All workers that are ready use it for new workloads | |
 
 - **A worker that isn't ready stays on its set** and keeps working.
-- **The server refuses a set with a contract that its own release doesn't support.**
-- **A workload keeps its set as long as its machine runs.** A restart of the worker doesn't change that. After a [park](lifecycle.md), it gets a new machine, and with it the current set (proposed). Its disks are plain ext4 and don't depend on the set. Its container images stay the same.
-- **Going back is a switch to the digest before.** Each worker still has it, so there's no download and nothing to convert. Workloads on the bad set stay until they end. The server can list them by digest.
+- **The server refuses a set with another contract than its own.** That way, the server, its workers, and the set change together. A worker that hasn't been updated reports `failed` with both numbers, and takes no new workloads until then (proposed).
+- **A workload keeps its set as long as its machine runs.** A restart of the worker doesn't change that. When somebody resumes a [suspended workspace](lifecycle.md), the new machine gets the current set (proposed). Its disks are plain ext4 and don't depend on the set. Its container images stay the same.
+- **Going back is a switch to the digest before.** Each worker still has it, so there's no download and nothing to convert. That works within one contract. Workloads on the bad set stay until they end. The server can list them by digest.
 
 ### On a person's machine
 
-`create` and `run` take the newest set that fits this afakt.
+`create` and `run` take the newest set.
 
 | Situation | Result |
 | --- | --- |
 | The newest is already here | No download. afakt only asks for the digest |
-| No connection | It takes the newest one on the machine, and says so |
-| No connection, and none on the machine | An error |
+| No connection | It takes the newest one on the machine, and says which one |
+| No connection, and none on the machine that fits this afakt | An error |
 | `--offline` | It doesn't use the network at all, and takes the newest one on the machine |
+| The newest has another contract | An error with both numbers. See [Contract](#contract-with-the-guest-agent) |
 | A download with a wrong digest or signature | **An error, and never a reason to take an older set.** Otherwise, somebody could force an old set by breaking the download |
 | `--vm-image VERSION` | This version or digest, with the same checks |
 | `--vm-image-file PATH` | A set from a file, for people who work on the image itself. It's a tar archive with an [OCI layout](https://specs.opencontainers.org/image-spec/image-layout/) (proposed). afakt checks it for damage but not for a signature, and says so. The workload gets a copy |
 
 Using both options is an error.
 
-`afakt vm-image` manages the sets on the machine:
+`afakt vm-image` manages the sets on the machine. It's about what the virtual machine boots, and doesn't show container images:
 
 | Command | Effect |
 | --- | --- |
@@ -465,12 +500,14 @@ Using both options is an error.
 | `afakt vm-image delete VERSION` | Deletes a set. It refuses if a workload uses it, and names the workload |
 | `afakt vm-image prune` | Deletes all sets that no workload uses, except the newest |
 
+`create` takes a new set after each release, and nothing else removes the old ones from a person's machine.
+
 ### Cleanup
 
 A worker keeps four kinds of sets, and deletes the others:
 
 - the current one,
-- the one before it, for the way back,
+- the one before it, for a rollback,
 - one that's being prepared or tried,
 - each one that a running workload uses.
 
@@ -487,7 +524,7 @@ A file goes when no set and no container image needs it. Downloads, cleanup, and
 
 A job looks for new versions and opens a pull request with the new hashes. The tests decide about the rest.
 
-**A fix only reaches new machines.** A workload that has been running for weeks still has the old kernel. `view` shows the version. Somebody has to park or replace the workload to update it.
+**A fix only reaches new machines.** A workload that has been running for weeks still has the old kernel. `view` shows the version. To update it, somebody has to suspend and resume its workspace, or replace the workload.
 
 ## When something fails
 
@@ -509,18 +546,21 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **Each target is a single archive,** `ARCH.tar`, with the kernel, the initrd, the base, and `SHA256SUMS`. They're in two repositories, `afakt-vm-base-arm64` and `afakt-vm-base-amd64`. Each has its own version, and there's no common index, configuration, or contract.
 - **CI doesn't publish the image for Hyper-V yet.** Its kernel has a configuration test, and no boot test.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
-- **`create` always asks for `latest`,** and fails without a connection. tbhb-dev/afakt#645 adds the fallback and `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. Nothing deletes old ones until then.
+- **`create` always asks for `latest`,** and fails without a connection. tbhb-dev/afakt#645 adds the fallback and `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **The initrd is compressed,** because the host doesn't add anything to it yet.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.
 - **There's no Docker disk, no template, and no tree of hashes.** The guest formats its scratch disk at each boot.
-- **The packages are fixed by version, and not by hash.** The build gets them from Alpine's servers, so it can fail when Alpine removes an old version.
+- **The packages are fixed by version, and not by hash.** The build gets them from Alpine's servers, so it can fail when Alpine removes an old version. The tools of the build, such as `mkfs.erofs`, have no fixed version at all.
+- **Two builds of a commit differ,** because the initrd keeps the time of each file. The build doesn't set the ID of the base either.
+- **The kernel doesn't have all modules that `dockerd` loaded in the test.** `ip_set`, `xt_set`, `xfrm_algo`, and `xfrm_user` are missing in the configuration and in the pack.
 - **The size limit only applies to arm64.**
 
 ## Open questions
 
 - **Which program contains the guest agent?** Recommendation: `afakt-workload`. It starts the machine and talks to the agent, so both always have the same version. In the image, each change to the agent would need a new set. In `afakt`, a supervisor that survives an update could start a guest with an agent that's too new for it.
+- **Does `dockerd` start without `ip_set`, `xt_set`, `xfrm_algo`, and `xfrm_user`?** Nobody has tried. Recommendation: test it with the first Docker disk. If it doesn't, add them to the `docker` pack.
 - **Is a set one index for all targets?** Recommendation: yes. One version and one signature then cover everything that was tested together. The price is that a problem with one target holds back the others.
 - **When does the check of the signature on the host become a requirement?** Recommendation: with the change to the new format, and before afakt has users outside the project.
 - **When does `dm-verity` come?** Recommendation: after the server can roll out sets. The root hash is in the configuration from the first set, so nothing has to change in the format.
-- **Does a fix for a serious problem replace machines that are running?** Recommendation: no. afakt shows which workloads are affected, and a person decides, because a park ends their processes.
+- **Does a fix for a serious problem replace machines that are running?** Recommendation: no. afakt shows which workloads are affected, and a person decides, because a new machine ends their processes.

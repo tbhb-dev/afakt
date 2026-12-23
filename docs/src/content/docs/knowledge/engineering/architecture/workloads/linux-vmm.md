@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:18:12Z"
+  at: "2026-12-23T03:22:42Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:18:12Z"
+      at: "2026-12-23T03:22:42Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -27,7 +27,7 @@ A guest that breaks out of its virtual machine controls the hypervisor process. 
 
 This page covers what's special about Linux. [Supervision](supervision.md) explains the processes, and [Virtual machine hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
-![The worker talks to afakt-workload through the control socket. A systemd unit for one workload has three cgroups. The first holds afakt-workload, the second afakt-workload-proxy, and the third the hypervisor process with the guest, inside of three layers of confinement. afakt-workload exchanges bytes with the proxy through pipes. It starts the hypervisor process, and can freeze or end it. The guest connects to afakt-workload through a Unix socket. In the workload's folder, the hypervisor process uses the kernel and the disks, and creates its sockets in the folder named run. Only afakt-workload can open the records and the control socket.](./linux-vmm.d2)
+![The worker talks to afakt-workload through the control socket. A systemd unit for one workload has three cgroups. The first holds afakt-workload, the second afakt-workload-proxy, and the third the hypervisor process with the guest, inside of three layers of confinement. afakt-workload exchanges bytes with the proxy through pipes. It starts the hypervisor process, and can freeze or end it. The guest connects to afakt-workload through a Unix socket. In the workload's folder, the hypervisor process uses the kernel and the disks, and creates its sockets in the folder named run. Only afakt-workload can open the state files and the control socket.](./linux-vmm.d2)
 
 ## Comparison
 
@@ -61,9 +61,9 @@ This page covers what's special about Linux. [Supervision](supervision.md) expla
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `cloud-hypervisor`, version 55.0 | Supervisor, through `bubblewrap` |
 
-afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. A new version goes through the tests first. Its options and seccomp filters may have changed.
+afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. A new version goes through the tests first. Its options and seccomp filters may have changed. The project fixes each version for 14 to 22 weeks only, so afakt has to move to a newer one several times a year.
 
-Its driver, `cloud-hypervisor`, fits the [interface that all three systems share](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go). Nobody picks a hypervisor. There's also no fallback to another one. If this one can't run, the start fails with `vmm-unavailable` and a list of what's missing. The workload's status records the hypervisor, its version, the digest of the kernel, and the isolation level.
+Its driver, `cloud-hypervisor`, fits the [interface that all three systems share](supervision.md#virtual-machine-drivers). If it can't run, the start fails with `vmm-unavailable` and a list of what's missing. There's no fallback to another hypervisor.
 
 ### The systemd unit
 
@@ -77,13 +77,13 @@ Each supervisor gets a transient service from the [user's systemd manager](https
 | `MemoryMax=` the guest's memory and 768 MiB (proposed) | 256 MiB each for the supervisor, the proxy, and the hypervisor process |
 | `TasksMax=512` (proposed) | The supervisor gets what the other two leave |
 
-**The unit has no file system options.** With `PrivateTmp` or `ProtectSystem`, systemd starts the program under an AppArmor label that makes `bubblewrap` fail.
+**The unit has no file system options.** With `PrivateTmp` or `ProtectSystem`, systemd starts the program under an AppArmor label that makes `bubblewrap` fail. The worker's own service can have these options, because a new unit doesn't take them over.
 
 With `--local`, `afakt` asks for a transient **scope** instead of a service. A scope keeps the groups of the shell, so a developer who's in the `kvm` group can start right away.
 
 ### Cgroups
 
-The supervisor creates three cgroups below its unit and moves itself into the first.
+The supervisor creates three cgroups below its unit and moves itself into the first. If the proxy or the hypervisor process runs out of memory, the supervisor stays, 10 of 10 times in a test.
 
 | Cgroup | [Memory](https://docs.kernel.org/admin-guide/cgroup-v2.html) | Swap | Tasks |
 | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ The supervisor creates three cgroups below its unit and moves itself into the fi
 | Proxy | 256 MiB (proposed) | None | 64 (proposed) |
 | Hypervisor process | The guest's memory and 256 MiB (proposed) | None | 64 (proposed). Tests showed 15 at most |
 
-- **Swap has to be off.** With swap, a hypervisor process over its limit moved 250 MiB there and ran on.
+- **Swap has to be off,** with `memory.swap.max=0`. With swap, a hypervisor process over its limit moved 250 MiB there and ran on, 3 of 3 times. Without, the kernel ended it.
 - **The 256 MiB on top** come from a test with a small guest of 512 MiB. A lower limit wasn't part of it, and larger guests need a test of their own. Don't derive the number from `memory.peak`, because the file cache fills whatever is there.
 - **Never start a process in a cgroup after killing it.** The start succeeds, and the kernel then kills the new process at once. Remove the cgroup and create it again.
 
@@ -107,6 +107,8 @@ From the outside in, these layers surround the hypervisor process, and an ordina
 | [`bubblewrap`](https://github.com/containers/bubblewrap) | Gives the process its own [namespaces](https://man7.org/linux/man-pages/man7/user_namespaces.7.html) for users, files, network, processes, and more. The network one is empty |
 | afakt's launcher | Applies [Landlock](https://docs.kernel.org/userspace-api/landlock.html) and a [seccomp](https://docs.kernel.org/userspace-api/seccomp_filter.html) filter, then becomes `cloud-hypervisor` |
 | `cloud-hypervisor` | Applies [filters for each of its threads](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/seccomp.md) and [its own Landlock rules](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/landlock.md) |
+
+**`bubblewrap` is the layer that hides other sockets.** In a test without it, a hostile program in place of the hypervisor reached the control sockets of other workloads and of the worker, the sockets of other virtual machines, systemd, and the system's log.
 
 The launcher is `afakt-workload` in another mode, and not a separate program. It has two steps, one outside and one inside of `bubblewrap`:
 
@@ -127,6 +129,7 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
 - **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses a file that anyone but root can write to. Ubuntu [refuses user namespaces to programs without an AppArmor profile](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces), and its profile covers that path alone.
 - **The environment is empty.** The supervisor passes in one open file, the pipe for the console.
 - **Both binaries are static,** because the sandbox has no libraries.
+- **`--die-with-parent`** ends everything in the sandbox when the supervisor ends.
 
 **Landlock** then allows this much:
 
@@ -141,6 +144,9 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
 | TCP | Nothing |
 | Signals, abstract sockets | Only within the sandbox |
 
+- **`/sockets` allows plain files** because `cloud-hypervisor` makes a lock file there. Its own Landlock rules need the folder too. Without that rule, a reboot in the guest failed.
+- **Newer kernels could do more.** Version 9 of Landlock, in Linux 7.1, has rules for Unix sockets with a path, and version 10, in 7.2, has rules for UDP. Today, `bubblewrap` and the filter cover those.
+
 **The launcher's seccomp filter** refuses these calls:
 
 - `io_uring`, because it gets around filters on single system calls
@@ -148,10 +154,12 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
 - new namespaces, with `unshare`, `setns`, or flags to `clone`. For `clone3` the answer is `ENOSYS`, so programs fall back to `clone`
 - hard links and symbolic links
 - all sockets but Unix ones
-- signals to other processes
+- signals to other processes. `tkill` is the exception, because C libraries use it for threads. Without it, each pause hung in a test. Landlock keeps its signals inside the sandbox
 - system calls of another architecture, 32-bit ones included
 
-In a test, a hostile program ran in place of `cloud-hypervisor`, with every layer on. It couldn't get to another workload's files, sockets, processes, or virtual machine. Neither could it use the network or systemd. Starting it from a user service gave the same result.
+A filter sees numbers only, and can't read the address or path that a call points to. For files and signals, Landlock does that.
+
+In a test, a hostile program ran in place of `cloud-hypervisor`, with every layer on. It couldn't get to another workload's files, sockets, processes, or virtual machine. Neither could it use the network or systemd. Starting it from a user service gave the same result. It could start itself again. The real `cloud-hypervisor` can't, because its own filters refuse `execve`.
 
 ### Proxy
 
@@ -222,14 +230,14 @@ The driver passes these options:
 The guest always connects to the host. The hypervisor turns a connection to vsock port 29173 into one to the [Unix socket](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/96bd3afd6d618102dcd4ca4782276468bb62f3ab/docs/vsock.md) `v.sock_29173`. The host's kernel doesn't have to support vsock.
 
 - **The supervisor listens on the socket before the boot,** so it's ready when the guest is.
-- **Never follow a link into the folder `run/`.** A hijacked hypervisor process can write there. In a test, it swapped a socket for a link, and a plain `connect` ended up in another virtual machine. Open the path with `O_PATH` and `O_NOFOLLOW`, check that it's a socket, and connect through that descriptor.
+- **Never follow a link into the folder `run/`.** A compromised hypervisor process can write there. In a test, it swapped a socket for a link, and a plain `connect` ended up in another virtual machine. Open the path with `O_PATH` and `O_NOFOLLOW`, check that it's a socket, and connect through that descriptor.
 
 ## Folders
 
 | Folder | Contents |
 | --- | --- |
 | `$XDG_DATA_HOME/afakt/` | Disks of local workloads |
-| `$XDG_STATE_HOME/afakt/` | Records and logs |
+| `$XDG_STATE_HOME/afakt/` | State files and logs |
 | `$XDG_CACHE_HOME/afakt/` | Downloaded images and kernels |
 | `$XDG_CONFIG_HOME/afakt/` | Configuration |
 | `$XDG_RUNTIME_DIR/afakt/` | Control sockets. Without that variable, `run/` in the state folder, and `afakt` prints a warning |
@@ -244,7 +252,7 @@ The sandbox contains these folders of the virtual machine:
 | `disks/` | Hard links to the writable disks | Read and write what's there |
 | `run/` | `api.sock`, `v.sock`, and `v.sock_29173` | Create sockets and a lock file |
 
-The records, the control key, and the control socket stay outside.
+The other files of the workload, the control key, and the control socket stay outside.
 
 - **Hard links need one file system.** If the image cache is on another one, the start fails.
 - **The path of a Unix socket** has [107 bytes at most](https://man7.org/linux/man-pages/man7/unix.7.html).
@@ -258,7 +266,7 @@ The records, the control key, and the control socket stay outside.
 | Reboot or power off in the guest | The hypervisor process exits with status 0 | 117 ms |
 | The supervisor crashes | Parent-death signal, passed on by `--die-with-parent` | 86 ms, or 90 ms in a scope |
 
-Each is the worst of 20 tries. The kernel does the freeze alone, so it also works against a hijacked process.
+Each is the worst of 20 tries. The kernel does the freeze alone, so it also works against a compromised process.
 
 **Wait for the empty cgroup.** The outer process of `bubblewrap` exits first, while `cloud-hypervisor` still holds the locks on its disks.
 
@@ -291,10 +299,10 @@ sudo loginctl enable-linger USER
 | 2 | Landlock has version 8 or later | `needs kernel 7.0` |
 | 3 | `bubblewrap` runs with the exact options | Its error, and `install the bubblewrap package` |
 | 4 | In the sandbox, `/dev/kvm` opens and creates an empty virtual machine | `the user manager can't open /dev/kvm`, and how to fix it |
-| 5 | A cgroup takes a memory limit without swap, freezes, and dies | The step that failed |
+| 5 | A cgroup takes a memory limit without swap, freezes, and dies. The check makes one of its own and removes it, so that no virtual machine starts in a killed one | The step that failed |
 | 6 | `cloud-hypervisor` has the pinned digest | `wrong version` |
 
-If one fails, the worker tells the server that this host can't run virtual machines, and why. The check runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
+If one fails, the worker tells the server that this host can't run virtual machines, and why. There's no weaker level. The check doesn't boot a guest. CI does that for each version of the kernel and the hypervisor. The check runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
 
 With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are then only warnings, because a workload can run without a user manager, but without limits.
 
@@ -315,14 +323,33 @@ With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are t
 ## What it doesn't stop
 
 - **Other programs of the same user.** Every virtual machine on the host runs as the same user. A program of that user outside a sandbox can read the memory of each one, and stop it. Never run untrusted code as that user. Because of this gap, the isolation level is `shared user` and not `full`. A small root service could give each virtual machine a user of its own, and afakt may add one later.
-- **Changes to the workload's own disks.** A hijacked hypervisor process can write to them. It can also fill the host's file system through them.
+- **Changes to the workload's own disks.** A compromised hypervisor process can write to them. It can also fill the host's file system through them.
 - **Files in `run/`.** It can write plain files there, but can't run them.
+- **Attacks on the kernel** through the system calls that the proxy and the hypervisor need.
 - **Load on CPUs and storage.** Neither has a limit yet.
+
+## Tests that have to pass
+
+A prototype passed these on one host, from a systemd service. The first, third, and fourth also passed from a scope. The prototype had a stand-in for the supervisor, and another launcher. The rows with a star run again with the real programs (proposed).
+
+| Test | Passes if |
+| --- | --- |
+| Boot, run something, and power off * | 20 of 20, and `cloud-hypervisor` exits with status 0 |
+| Add and remove a read-only and a writable disk | 20 of 20, and the contents match |
+| Freeze, then kill * | 20 of 20, each below 500 ms, and the cgroup is empty |
+| Kill the supervisor with `SIGKILL` * | The virtual machine is gone within 1 second, 20 of 20 |
+| Stop the worker's unit | The virtual machine runs on, 10 of 10 |
+| Make the hypervisor process go over its memory limit * | The kernel ends it, and the supervisor reports the reason |
+| Reboot the guest | `cloud-hypervisor` exits, 20 of 20 |
+| The [hostile program](vm-hardening.md#tests) in its place * | It reaches nothing that isn't on the list of known gaps |
 
 ### Not tested yet
 
 - a distribution other than Ubuntu 26.04, a second host, and WSL2
-- a guest with more than 512 MiB of memory
+- a guest with more than 512 MiB of memory, or one that writes much to its disks while its memory limit is close
+- the whole sandbox on `arm64`, and on Linux 7.1
+- a destroy during the boot
+- a scope on a host where the shell and the systemd manager have different groups
 - joining the `kvm` group on a host that's running
 - the speed of disks without `io_uring`, which the hypervisor replaces with another method
 
@@ -330,7 +357,8 @@ With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are t
 
 The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/cloudhypervisor) prepares the three folders and the options, but it doesn't start a virtual machine yet.
 
-- **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It doesn't pass the two `--remount-ro` options yet, and its filter allows `setns` and `pidfd_open`.
+- **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. No service has started it yet.
+- **`afakt-workload check` doesn't exist yet.**
 - **There's no systemd unit and no cgroup.** `afakt` prints `no memory or task limit`. The scope is the last step.
 - **A pause doesn't exist.** A guest that has to go gets killed.
 - **The driver has no use for the API socket yet,** because all disks are there at boot.

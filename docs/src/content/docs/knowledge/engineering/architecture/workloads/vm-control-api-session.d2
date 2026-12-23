@@ -7,10 +7,10 @@ guest: Guest agent
 proxy: Workload proxy
 
 Connect: {
-  guest -> proxy: "Dial, TLS 1.3, proof"
+  guest -> proxy: "Dial, TLS 1.3, HMAC"
   proxy -> guest: "One byte: accepted"
-  guest -> proxy: "Hello: versions, boot ID, capabilities"
-  proxy -> guest: "200: version, capabilities, max_calls"
+  guest -> proxy: "Hello: build, boot ID"
+  proxy -> guest: "200: max_calls"
   guest -> proxy: "Open the control stream"
   proxy -> guest: syncClock
 }

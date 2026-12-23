@@ -29,7 +29,7 @@ unit: Unit of one workload {
   first.supervisor <- third.sandbox.guest: Unix socket
 }
 
-records: Records and\ncontrol socket
+state: State files and\ncontrol socket
 
 files: Files in the sandbox {
   label.near: bottom-center
@@ -39,7 +39,7 @@ files: Files in the sandbox {
 }
 
 worker -> unit.first.supervisor: control socket
-unit.first.supervisor -> records: writes
+unit.first.supervisor -> state: writes
 unit.third.sandbox.ch -> files.ro: reads
 unit.third.sandbox.ch -> files.disks: writes
 unit.third.sandbox.ch -> files.run: creates
