@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sandbox",
+    srcs = [
+        "bridge.go",
+        "controller.go",
+        "helpers.go",
+        "store.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/sandbox",
+    importpath = "github.com/containerd/containerd/v2/core/sandbox",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/runtime/sandbox/v1:sandbox",
+        "//vendor/github.com/containerd/containerd/api/types",
+        "//vendor/github.com/containerd/containerd/v2/core/mount",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/google.golang.org/grpc",
+    ],
+)

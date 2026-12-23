@@ -51,7 +51,7 @@ The virtual machine has three disks, a socket device, and a source of random num
 
 1. **Launch.** Registry → `afakt`, which checks digests → the workload's folder → supervisor → guest. The guest's kernel comes in this way.
 2. **Guest output.** Guest → supervisor, which copies it → `afakt`, which reads the frames → the user's terminal.
-3. **Guest requests.** Guest → supervisor. During the boot, the guest requests the parts of its container image. The supervisor answers such requests until the workload ends.
+3. **Guest requests.** Guest → supervisor. The supervisor refuses each request that the guest opens. The guest gets its container image as a read-only disk.
 4. **Stop.** `afakt` → supervisor → Apple's virtual machine process.
 
 ---

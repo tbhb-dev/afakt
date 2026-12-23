@@ -15,7 +15,7 @@ x-afakt-threat-risk: low
 x-afakt-layers: [L4, L6]
 x-afakt-asi: [T9, T3]
 x-afakt-relations:
-  actors:
+  carried-out-by:
     - ../actors/another-mac-account.md
 ---
 

@@ -4,9 +4,8 @@
 set -euo pipefail
 
 case "$IMAGE" in
-base-* | workload-*)
-  # workload-alpine starts from base-alpine.
-  set -- "images/$IMAGE" "images/${IMAGE/#workload-/base-}" cmd/af internal/cmd/af internal/cmdutil internal/support/errs \
+base-*)
+  set -- "images/$IMAGE" cmd/af internal/cmd/af internal/cmdutil internal/support/errs \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md'
   ;;
@@ -15,6 +14,13 @@ vm-base-*)
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
     cmd/afakt-guest-init cmd/afakt-launch internal/guest internal/domain/workload \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md'
+  # Skip the kernel configuration that only another host's image reads.
+  if [[ $IMAGE == vm-base-hyperv-amd64 ]]; then
+    set -- "$@" ':(exclude)images/kernel/virtio-amd64.config' ':(exclude)images/kernel/vz-arm64.config' \
+      ':(exclude)images/kernel/gpu-virtio.*'
+  else
+    set -- "$@" ':(exclude)images/kernel/hyperv-amd64.config'
+  fi
   ;;
 *) set -- "images/$IMAGE" ;;
 esac

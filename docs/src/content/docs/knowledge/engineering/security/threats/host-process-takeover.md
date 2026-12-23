@@ -6,7 +6,7 @@ sidebar:
 description: "A guest takes over a process on the Mac that reads its data, and gets the user's rights."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsme3p8kjkbw5cr2s7d
 x-afakt-label: R1
 x-afakt-threat-severity: critical
@@ -15,7 +15,7 @@ x-afakt-threat-risk: high
 x-afakt-layers: [L4]
 x-afakt-asi: [T11, T3]
 x-afakt-relations:
-  actors:
+  carried-out-by:
     - ../actors/hostile-guest-code.md
     - ../actors/image-publisher.md
 ---
@@ -34,7 +34,7 @@ The supervisor reads these:
 
 - the stream protocol
 - the answers during the boot
-- the requests for image parts
+- the requests that it refuses
 - the output and exit status of the workload's main process, until that process ends
 
 `afakt` reads the output frames of each command that `exec` or `shell` runs.
@@ -43,7 +43,7 @@ The supervisor reads these:
 
 - The guest gets one connection for each boot ([C5](../controls/one-connection-per-boot.md)).
 - Each frame has a size limit, checked before the host allocates memory for it, and the number of open requests has a limit too ([C6](../controls/guest-message-limits.md)).
-- The supervisor answers one kind of request, for image parts that it looks up by digest ([C4](../controls/one-kind-of-guest-request.md)).
+- The supervisor refuses every request from the guest ([C4](../controls/one-kind-of-guest-request.md)).
 - The supervisor's environment contains none of the user's tokens ([C8](../controls/minimal-supervisor-environment.md)).
 
 ## Residual

@@ -3,9 +3,7 @@
 
 """Guard the comparison base for each CI event and the boot test's signed image."""
 
-import os
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -38,32 +36,25 @@ SIGNING_LINES = {
     'read -r version < "$RUNNER_TEMP/vm-base/version"',
     'echo "version=$version" >> "$GITHUB_OUTPUT"',
     "fi",
-    "arch=${IMAGE##*-}",
+    "target=${IMAGE#vm-base-}",
     "digest=$(",
     'cd "$RUNNER_TEMP/vm-base/signed"',
     (
         "oras push --format 'go-template={{.digest}}' "
         '"ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \\'
     ),
-    '"$arch.tar:application/vnd.afakt.vm.v1.tar"',
+    '"$target.tar:application/vnd.afakt.vm.v1.tar"',
     ")",
     (
         '.github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" '
         '"$digest" "$VERSION"'
     ),
-    ".github/release/require-private.sh afakt-workload-alpine",
-    (
-        ".github/release/sign-image.sh ghcr.io/tbhb-dev/afakt-workload-alpine "
-        '"$DIGEST" "$VERSION"'
-    ),
-    "python3 .github/release/prune_bases.py workload-alpine",
 }
 SIGNING_SCRIPTS = {
     "bundle.py",
     "prune.py",  # prune_bases.py imports it.
     "prune_bases.py",
     "push-built.sh",
-    "require-private.sh",
     "sign-image.sh",
     "version.sh",
 }
@@ -91,8 +82,54 @@ KNOWN_BUILDERS = {
             "PATH=$openssl:$PATH .github/release/prepare-vm-base.sh publish "
             '"$RUNNER_TEMP/vm-base" \\'
         ),
-        '"$RUNNER_TEMP/signed/modules-${IMAGE##*-}"',
+        '"$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"',
     },
+}
+# The whole job that tests the image with the agents, without the actions' pins.
+AGENT_JOB: dict[str, Any] = {
+    "name": "Test the agents' image (${{ matrix.runner }})",
+    "needs": "choose",
+    "if": (
+        "${{ !cancelled() && (github.event_name == 'push' || "
+        "needs.choose.outputs.agents != 'false') }}"
+    ),
+    "strategy": {
+        "fail-fast": False,
+        "matrix": {
+            "include": [
+                {
+                    "runner": "ubuntu-26.04",
+                    "test": "//images/workload-alpine:version_amd64_test",
+                },
+                {
+                    "runner": "ubuntu-26.04-arm",
+                    "test": "//images/workload-alpine:version_arm64_v8_test",
+                },
+            ]
+        },
+    },
+    "runs-on": "${{ matrix.runner }}",
+    "timeout-minutes": 30,
+    "permissions": {"contents": "read"},
+    "steps": [
+        {
+            "name": "Check out the repository",
+            "uses": "actions/checkout",
+            "with": {"persist-credentials": False},
+        },
+        {
+            "name": "Set up Bazel",
+            "uses": "bazel-contrib/setup-bazel",
+            "with": {"cache-save": False},
+        },
+        {
+            "name": "Test the image",
+            "env": {"TEST": "${{ matrix.test }}"},
+            "run": (
+                'bazel test --config=ci "$GO_ACTION_ENV" --test_output=all "$TEST"'
+            ),
+        },
+    ],
 }
 # These two build in too many lines to list, so only known build tools are named.
 BUILD_TOOLS_ONLY = {"ci.yml:binary", "release.yml:publish"}
@@ -196,7 +233,7 @@ def test_only_main_image_publishers_can_sign() -> None:
     signers = {
         name: job for name, job in workflow["jobs"].items() if can_sign(workflow, job)
     }
-    assert set(signers) == {"publish", "vm-base-publish", "workload-sign"}
+    assert set(signers) == {"publish", "vm-base-publish"}
     for job in signers.values():
         assert "github.ref == 'refs/heads/main'" in job["if"]
         assert job["environment"] == "image-signing"
@@ -206,106 +243,75 @@ def test_only_main_image_publishers_can_sign() -> None:
         assert "latest" not in runs
 
 
-def test_images_with_agents_leave_a_job_only_by_the_push() -> None:
-    # No step that uploads an artifact or a cache is among these.
-    allowed = {
-        "actions/checkout",
-        "bazel-contrib/setup-bazel",
-        "oras-project/setup-oras",
-        "sigstore/cosign-installer",
-    }
-    named = set()
+def check_agent_image(name: str, text: str) -> None:
+    """Allow ci.yml's job that tests the image with the agents, and no more.
+
+    A package that a workflow of this public repository creates is public, and
+    the agents' licenses don't let us publish their programs.
+    """
+    if name == "ci.yml":
+        workflow = yaml.safe_load(text)
+        assert workflow["permissions"] == {"contents": "read"}
+        assert set(workflow["env"]) == {"GO_ACTION_ENV", "BASE_SHA"}
+        assert workflow["env"]["GO_ACTION_ENV"] == "--action_env=GOPROXY=off"
+        assert "defaults" not in workflow
+        job = workflow["jobs"]["agent-image"]
+        for step in job["steps"]:
+            if "uses" in step:
+                step["uses"], pin = step["uses"].split("@")
+                assert re.fullmatch("[0-9a-f]{40}", pin)
+        assert job == AGENT_JOB
+        for entry in AGENT_JOB["strategy"]["matrix"]["include"]:
+            line = f"test: {entry['test']}\n"
+            assert text.count(line) == 1
+            text = text.replace(line, "")
+    assert "workload-alpine" not in text, name
+
+
+def test_workflows_only_test_the_image_with_agents() -> None:
     for path in Path(".github/workflows").glob("*.y*ml"):
-        for name, job in yaml.safe_load(path.read_text())["jobs"].items():
-            steps = job.get("steps", [])
-            if not any("workload-alpine" in step.get("run", "") for step in steps):
-                continue
-            named.add(f"{path.name}:{name}")
-            for step in steps:
-                if action := step.get("uses", "").split("@")[0]:
-                    assert action in allowed, f"{name} uses {action}"
-                if action == "bazel-contrib/setup-bazel":
-                    assert "with" not in step, f"{name} may cache what it builds"
-    # A new job that handles these images has to be added here.
-    assert named == {
-        f"base-images.yml:workload-{job}" for job in ("select", "test", "push", "sign")
-    }
-
-
-def test_images_with_agents_are_pushed_only_to_a_private_package() -> None:
-    jobs = yaml.safe_load(Path(".github/workflows/base-images.yml").read_text())["jobs"]
-    pushes = (("workload-push", "push-built"), ("workload-sign", "sign-image"))
-    for name, push in pushes:
-        run = next(
-            step["run"]
-            for step in jobs[name]["steps"]
-            if "require-private.sh" in step.get("run", "")
-        )
-        assert run.index("require-private.sh") < run.index(f"{push}.sh")
+        check_agent_image(path.name, path.read_text())
 
 
 @pytest.mark.parametrize(
-    ("answer", "status", "variable", "state"),
+    ("old", "new"),
     [
-        ('{"message":"Package not found.","status":"404"}', 1, "", "absent"),
-        ('{"message":"Package not found.","status":"404"}', 1, "true", "absent"),
-        ('{"visibility":"private"}', 0, "", "held"),
-        ('{"visibility":"private"}', 0, "TRUE", "held"),
-        ('{"visibility":"private"}', 0, "true", "ready"),
-        ('{"visibility":"public"}', 0, "", None),
-        ('{"visibility":"public"}', 0, "true", None),
-        ("{}", 0, "true", None),
-        ('{"message":"Forbidden","status":"403"}', 1, "true", None),
-        ('{"message":"Server Error","status":"500"}', 1, "true", None),
-        ('{"message":"Not Found"}', 1, "true", None),
-        ("<html>404</html>", 1, "true", None),
-        ("", 1, "true", None),
+        # More rights, secrets or an environment for the job.
+        ("      contents: read\n", "      contents: read\n      packages: write\n"),
+        ("      contents: read\n", "      contents: read\n      id-token: write\n"),
+        ("    timeout-minutes: 30\n", "    environment: cache\n"),
+        ("TEST: ${{ matrix.test }}", "TEST: ${{ secrets.TOKEN }}"),
+        # A way out for the programs.
+        ('"$TEST"\n', '"$TEST"\n      - uses: actions/upload-artifact@' + "0" * 40),
+        ('"$TEST"\n', '"$TEST"\n      - uses: actions/cache@' + "0" * 40),
+        ('"$TEST"\n', '"$TEST"\n      - run: docker push example.org/x\n'),
+        ('"$TEST"\n', '"$TEST" --remote_cache=https://example.org\n'),
+        ("cache-save: false", "disk-cache: true"),
+        # Any other name of the image.
+        ("version_amd64_test\n", "version_amd64_test_push\n"),
+        ("version_amd64_test\n", "index\n"),
+        ("jobs:\n", "# ghcr.io/tbhb-dev/afakt-workload-alpine\njobs:\n"),
+        ("jobs:\n", "# //images/workload-alpine:version_amd64_test\njobs:\n"),
     ],
 )
-def test_the_agents_package_state(
-    tmp_path: Path, answer: str, status: int, variable: str, state: str | None
-) -> None:
-    gh = tmp_path / "gh"
-    gh.write_text(f"#!/bin/sh\nprintf '%s' '{answer}'\nexit {status}\n")
-    gh.chmod(0o755)
-    result = subprocess.run(
-        ["bash", ".github/release/agent-package.sh", "afakt-workload-alpine"],
-        env={
-            "PATH": f"{tmp_path}:{os.environ['PATH']}",
-            "AFAKT_AGENT_IMAGE": variable,
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == (state is None)
-    assert result.stdout == (f"state={state}\n" if state else "")
+def test_more_than_the_two_tests_is_caught(old: str, new: str) -> None:
+    text = Path(".github/workflows/ci.yml").read_text()
+    head, mark, job = text.partition("\n  agent-image:\n")
+    if old == "jobs:\n":
+        head = head.replace(old, new)
+    else:
+        assert old in job
+        job = job.replace(old, new, 1)
+    with pytest.raises((AssertionError, yaml.YAMLError)):
+        check_agent_image("ci.yml", head + mark + job)
 
 
-def test_each_package_state_runs_only_its_own_steps() -> None:
-    jobs = yaml.safe_load(Path(".github/workflows/base-images.yml").read_text())["jobs"]
-    output = "needs.workload-select.outputs.package == "
-    steps = {
-        state: "".join(
-            step.get("run", "") + step.get("uses", "")
-            for name in ("workload-test", "workload-push")
-            for step in jobs[name]["steps"]
-            if step.get("if") == f"{output}'{state}'"
+def test_another_workflow_cannot_name_the_image_with_agents() -> None:
+    with pytest.raises(AssertionError):
+        check_agent_image(
+            "base-images.yml",
+            "run: bazel test //images/workload-alpine:version_amd64_test\n",
         )
-        for state in ("absent", "held", "ready")
-    }
-    # Nothing but a ready package gets an agent built or fetched.
-    for state in ("absent", "held"):
-        assert "bazel" not in steps[state]
-    assert "afakt-base-alpine" in steps["absent"]
-    assert "GITHUB_STEP_SUMMARY" in steps["held"]
-    assert "push-built.sh" not in steps["held"]
-    for name in ("workload-test", "workload-push"):
-        for step in jobs[name]["steps"]:
-            run = step.get("run", "") + step.get("uses", "")
-            if "bazel" in run or "require-private.sh" in run:
-                assert step["if"] == f"{output}'ready'"
-    assert "needs.workload-push.outputs.digest" in jobs["workload-sign"]["if"]
 
 
 def test_no_job_that_can_sign_runs_a_build() -> None:

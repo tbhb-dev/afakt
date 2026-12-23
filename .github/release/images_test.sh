@@ -52,7 +52,7 @@ check_change() {
   echo change >>"$1"
   git add .
   git commit -qm change
-  for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64; do
+  for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64 vm-base-hyperv-amd64; do
     case_name="selection after changing $1 ($image)"
     actual=$(select_image "$image")
     if [[ $2 == all || $image == "$2"* ]]; then
@@ -69,6 +69,12 @@ check_change images/vm-base/load-modules.sh vm-base
 check_change images/vm-base/services.sh vm-base
 mkdir images/kernel
 check_change images/kernel/build.sh vm-base
+check_change images/kernel/hyperv-amd64.config vm-base-hyperv
+# "vm-base-a" is the images for amd64 and arm64 hosts other than Hyper-V.
+check_change images/kernel/virtio-amd64.config vm-base-a
+check_change images/kernel/vz-arm64.config vm-base-a
+check_change images/kernel/gpu-virtio.modules vm-base-a
+check_change images/kernel/amd64.config vm-base
 check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
 check_change cmd/afakt-launch/main_linux.go vm-base
@@ -100,21 +106,6 @@ check_change internal/support/errs/helper_test.go none
 check_change internal/support/testkit/scripts.go none
 check_change cmd/af/README.md none
 check_change images/base-alpine/BUILD.bazel base-alpine
-# workload-alpine also holds what base-alpine holds.
-mkdir images/workload-alpine
-for path in images/workload-alpine/BUILD.bazel images/base-alpine/rootfs.sh cmd/af/BUILD.bazel README; do
-  case_name="workload-alpine selection after changing $path"
-  PUBLISHED=$(git rev-parse --short HEAD)
-  echo change >>"$path"
-  git add .
-  git commit -qm change
-  actual=$(select_image workload-alpine)
-  if [[ $path == README ]]; then
-    [[ -z $actual ]]
-  else
-    [[ $actual == *image=v0.1.0-dev.* ]]
-  fi
-done
 mkdir images/base-ubuntu
 check_change images/base-ubuntu/base.MODULE.bazel base-ubuntu
 
@@ -170,12 +161,13 @@ find work/modules -type f >staged
 staged=$(wc -l <staged)
 [[ $staged -eq 3 ]]
 
+sign_packs="docker fuse gpu"
 # Sign the staged modules as the signing runner would, with key $1 and cms flags.
 sign() {
   local key=$1 signer=$2 pack
   shift 2
   rm -rf signed
-  for pack in docker fuse gpu; do
+  for pack in $sign_packs; do
     mkdir -p "signed/$pack/lib/modules/test"
     openssl cms -sign -binary "$@" -nocerts -in "work/modules/$pack/lib/modules/test/driver.ko" \
       -signer "$signer" -inkey "$key" -outform DER -out signature
@@ -238,6 +230,27 @@ sign key "$cert" -noattr
 printf stray >signed/docker/extra.ko
 if publish; then exit 1; fi
 grep -q 'Unexpected signed files' notice
+
+# The Hyper-V image is an amd64 target with a name of its own.
+export IMAGE=vm-base-hyperv-amd64
+cat >.github/release/with-btf-tools.sh <<'STUB'
+#!/usr/bin/env bash
+[[ $* == "amd64 build //images/vm-base:hyperv-amd64" ]]
+STUB
+mv packs/gpu.cpio.gz packs/kvm.cpio.gz
+sha256sum packs/* >SHA256SUMS
+printf '%s\n' ./SHA256SUMS ./packs/* | cpio --quiet -o -H newc | gzip >initrd
+echo amd64 >outer/architecture
+cp initrd outer/
+(cd outer && sha256sum architecture base kernel initrd >SHA256SUMS)
+tar -C outer -cf .bazel-bin/images/vm-base/hyperv-amd64.tar SHA256SUMS architecture base kernel initrd
+case_name="publish the signed Hyper-V archive"
+prepare
+sign_packs="docker fuse kvm"
+sign key "$cert" -noattr
+publish
+grep -qx publish=true "$GITHUB_OUTPUT"
+test -s work/signed/hyperv-amd64.tar
 
 # latest moves only after the index and every platform manifest verify.
 cat >bin/cosign <<'STUB'

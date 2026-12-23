@@ -72,6 +72,8 @@ Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_r
 
 List directories without source files, such as `.git`, `.bazel-*` (and the old `bazel-*` links), `.venv`, and tool caches, in `ignore_directories` in `REPO.bazel`, and no glob enters them. `repo_files` takes an `exclude` list for loose files such as `.DS_Store`.
 
+Each call also declares `go_targets`, which gathers the package's Go rules and the `go_targets` of its direct subpackages. Give `//:go_targets` to `golangci_lint_test`, `go_fix_test` or `go_arch_lint_test` in place of a list of packages, and a new Go package needs no entry outside its own directory. Tag a `go_binary` with `go-lint` to lint it under its own `goos` or `pure`, and a rule that the checks can't load with `no-go-lint`. The [`repo_files` docstring](repo/private/repo_files.bzl) says which rules it lists.
+
 ```starlark
 load("@afakt_rules//lint:defs.bzl", "gitleaks_test", "ryl_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
@@ -101,7 +103,7 @@ Notes on individual tools:
 - `actionlint_test` puts the pinned shellcheck on PATH, so the `run:` block checks can't silently vanish.
 - `zizmor_test` runs the offline audits only. The online audits need the network and a token, so they belong outside the test graph.
 - `gitleaks_test` scans the working tree. `gitleaks_history_test` scans the commits of `GITLEAKS_HISTORY_RANGE` (`BASE..HEAD`, full commit IDs): pass the range with `bazel test --test_env=GITLEAKS_HISTORY_RANGE=<base>..<head>`, and a rerun on the same range reuses the cached result. `gitleaks_history` scans the Git history of every branch, with `bazel run` (in CI, after a full-depth checkout). With `GITLEAKS_HISTORY_RANGE=<base>..<head>` set, it scans only those commits. `bazel run //:gitleaks_history -- --log-opts=HEAD` scans the full checked-out history. The private config (`GITLEAKS_CONFIG_TOML`) changes out of band. The next full scan (push to main) applies its changes to old history, the same accepted limit as a rules version bump. The history check fails if gitleaks scans zero commits and the checked-out history has added content. `bazel run @afakt_rules//lint:gitleaks_text < file` scans text, such as a pull request's body, under the workspace's `.gitleaks.toml`. A failing scan also prints `gitleaks_text: rule=<id> line=<n>` for each finding to stderr, never the matched text.
-- `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD` skips merge commits and checks the author and committer of every other commit in `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. Commits with `agent@tonyburns.net` as either email also require valid `Generated-by` or `Assisted-by` identity trailers and forbid sign-off and co-author lines. `Merged-by` is valid only on merge commits. Read the trailer grammar in [Commit identity](https://github.com/tbhb-dev/afakt/blob/main/docs/src/content/docs/development/standards/commit-identity.md).
+- `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD` skips merge commits and checks the author and committer of every other commit in `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. Commits with `agent@tonyburns.net` as either email also require valid `Generated-by` or `Assisted-by` identity trailers and forbid sign-off and co-author lines. `Merged-by` is valid only on merge commits. Read the trailer grammar in [Commit identity](https://github.com/tbhb-dev/afakt/blob/main/docs/src/content/docs/knowledge/engineering/rules/commit-identity.md).
 
 Run `bazelisk run @afakt_rules//lint:pr_merge_base -- main HEAD` to fetch the base branch from `origin` and print its merge base with `HEAD`. The command stops if the fetch fails. To use an exact revision already in your checkout, pass `--ref` before the base commit hash.
 
@@ -123,7 +125,7 @@ For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a loca
 
 Designs have a README and optional appendices. Load `design_test` from `@afakt_rules//lint:defs.bzl` over your repository's files. Supply private terms through `forbidden_terms`.
 
-For a flat `designs/<slug>/README.md` directory, use `designs_index` to generate its table and `designs_index_test` to check freshness, layout, and each design together. See [the content types reference](https://github.com/tbhb-dev/afakt/blob/main/docs/src/content/docs/development/standards/content-types.md) for examples and the full list of checks.
+For a flat `designs/<slug>/README.md` directory, use `designs_index` to generate its table and `designs_index_test` to check freshness, layout, and each design together. See [the content types reference](https://github.com/tbhb-dev/afakt/blob/main/docs/src/content/docs/knowledge/engineering/rules/content-types.md) for examples and the full list of checks.
 
 ### Failure proofs
 

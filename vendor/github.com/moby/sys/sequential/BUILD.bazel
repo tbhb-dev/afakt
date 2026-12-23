@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sequential",
+    srcs = [
+        "doc.go",
+        "sequential_unix.go",
+        "sequential_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/moby/sys/sequential",
+    importpath = "github.com/moby/sys/sequential",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

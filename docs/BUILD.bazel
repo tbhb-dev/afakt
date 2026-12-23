@@ -25,9 +25,9 @@ genrule(
 )
 
 SIDEBAR_CONFIGS = glob(["src/content/docs/**/_sidebar.yaml"]) + [
-    "//docs/src/content/docs/development/architecture:sidebar_configs",
-    "//docs/src/content/docs/development/design:sidebar_configs",
-    "//docs/src/content/docs/development/standards:sidebar_configs",
+    "//docs/src/content/docs/knowledge/engineering/architecture:sidebar_configs",
+    "//docs/src/content/docs/knowledge/design/rules:sidebar_configs",
+    "//docs/src/content/docs/knowledge/engineering/rules:sidebar_configs",
     "//docs/src/content/docs/knowledge/design:sidebar_configs",
     "//docs/src/content/docs/knowledge/engineering/security:sidebar_configs",
 ]
@@ -41,9 +41,9 @@ SITE = glob(
     "public/favicon.svg",
     "tsconfig.json",
     ":schema",
-    "//docs/src/content/docs/development/architecture:pages",
-    "//docs/src/content/docs/development/standards:pages",
-    "//docs/src/content/docs/development/design:pages",
+    "//docs/src/content/docs/knowledge/engineering/architecture:pages",
+    "//docs/src/content/docs/knowledge/design/rules:pages",
+    "//docs/src/content/docs/knowledge/engineering/rules:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
@@ -79,7 +79,7 @@ js_test(
 
 filegroup(
     name = "command_pages",
-    srcs = glob(["src/content/docs/reference/commands/afakt/*.md"]),
+    srcs = glob(["src/content/docs/manual/reference/commands/afakt/*.md"]),
     visibility = ["//internal/cmd/afakt/root:__pkg__"],
 )
 
@@ -90,11 +90,11 @@ PAGES = glob(
     ],
     allow_empty = True,
 ) + [
-    "//docs/src/content/docs/development/architecture:pages",
-    "//docs/src/content/docs/development/design:pages",
+    "//docs/src/content/docs/knowledge/engineering/architecture:pages",
     "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
-    "//docs/src/content/docs/development/standards:pages",
+    "//docs/src/content/docs/knowledge/design/rules:pages",
+    "//docs/src/content/docs/knowledge/engineering/rules:pages",
 ]
 
 RECORDS = glob(
@@ -136,7 +136,7 @@ js_test(
     size = "small",
     data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
         ":node_modules/yaml",
-        "//docs/src/content/docs/development/architecture:model",
+        "//docs/src/content/docs/knowledge/engineering/architecture:model",
         "@afakt_rules//pins:cue",
     ],
     entry_point = "records.test.ts",
@@ -286,6 +286,7 @@ js_test(
     name = "updated_test",
     data = [
         "updated.mjs",
+        "updated_check.mjs",
         ":node_modules/remark-gfm",
         ":node_modules/remark-mdx",
         ":node_modules/remark-parse",

@@ -7,9 +7,16 @@
 import argparse
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 from prune import output
+
+# The Linux boot test boots these by digest, however old they get.
+PINS = (
+    Path(__file__).parents[2]
+    / "internal/adapter/outbound/cloudhypervisor/boottest/images.txt"
+)
 
 
 def expired(versions: list[dict[str, Any]]) -> list[int]:
@@ -21,11 +28,12 @@ def expired(versions: list[dict[str, Any]]) -> list[int]:
             if match := pattern.fullmatch(tag):
                 builds[tag] = int(match[1])
     old = set(sorted(builds, key=builds.get, reverse=True)[10:])
+    pinned = set(re.findall(r"sha256:[0-9a-f]{64}", PINS.read_text()))
     stale = []
     for version in versions:
         tags = set(version["metadata"]["container"]["tags"])
         # Untagged platform manifests and indexes with other tags may still be in use.
-        if tags and tags <= old:
+        if tags and tags <= old and version["name"] not in pinned:
             stale.append(version["id"])
     return stale
 
@@ -39,7 +47,7 @@ def main() -> None:
             "base-ubuntu",
             "vm-base-arm64",
             "vm-base-amd64",
-            "workload-alpine",
+            "vm-base-hyperv-amd64",
         ),
     )
     image = parser.parse_args().image

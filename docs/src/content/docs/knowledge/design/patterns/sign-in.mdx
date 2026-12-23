@@ -1,0 +1,42 @@
+---
+type: Reference
+title: Sign-in
+description: Use GitHub device approval for native sign-in.
+tags: [design-system, patterns]
+status: draft
+updated: "2026-12-20"
+---
+
+## Problem
+
+Use GitHub device approval for native sign-in.
+
+## Rules
+
+Offer biometrics to reopen a live session.
+
+### Request access
+
+Start only on Sign in with GitHub. Show the environment, user code, time left, and [GitHub device page](https://github.com/login/device). Open that exact address on request. Allow another device. Tell people to enter only the code they requested here and check the app and account before approval. Never accept an incoming code.
+
+While waiting, honor the retry interval and pause polling in the background. Cancel invalidates the attempt locally before contacting the service. Ignore late replies. On denial or expiry clear the code and offer a fresh start. Explain a service failure separately.
+
+### Lock and return
+
+After approval, offer Face ID or Touch ID on iOS and Touch ID only on macOS. Explain before opt-out that without biometrics the app holds access in memory and ends it on lock or background. On Mac this includes hiding the app, losing the last visible window, sleep, or switching users. Moving focus alone leaves a visible window active.
+
+With opt-in hide data on lock or background. Require the operator to authenticate through the device Keychain and verify identity with the service before showing work. Cancellation leaves the app locked. After lockout restore biometrics in system settings or sign in again. Don't offer a password override in the app.
+
+Require fresh approval after enrollment changes, revocation, or expiry within eight hours of issue. The expiry time remains fixed. On sign-out clear local access even offline. If remote revocation fails show “Signed out here. Remote sign-out unconfirmed.” Offer device recovery from a trusted web session.
+
+### Across views
+
+Protect every layer, including conversation, together. Recheck access before restoring a linked item. Biometrics alone can't approve work. Web sign-in remains independent.
+
+**Keyboard and speech.** Tab to Copy code, Open GitHub, and Cancel. Support paste. Read code characters on request and announce expiry once without ticking.
+
+**Phone.** Return from the browser to the pending attempt. Check expiry before polling. Hide protected content from the app switcher.
+
+## Components used
+
+[State chip](/knowledge/design/components/status/state-chip/) · [Disclosure](/knowledge/design/components/disclosure/disclosure/) · [common accessibility contract](/knowledge/design/components/#common-contract)

@@ -111,12 +111,12 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
  "params": {"task_id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6", "code": 0}}
 ```
 
-- **IDs are strings:** `c_` and a [ULID](https://github.com/ulid/spec), unique in the workload. `g_` is reserved for requests from the guest, and there aren't any. A number, `null`, or any other form fails with `-32600`.
+- **IDs are strings:** `c_` and a [ULID](https://github.com/ulid/spec), unique in the workload. `g_` is reserved for requests from the guest, and there aren't any. A request with a number, `null`, or any other form gets no answer (proposed), because an error has to carry a valid `id`. The host's call waits until its time runs out.
 - **`jsonrpc` is always `"2.0"`.** A method's name has up to 64 characters. It has letters only, with at most one dot, and may start with `$/`. Each part starts with a lowercase letter.
 - **`params` is always there and always an object,** even an empty one. There are no batches.
 - **An answer has either `result` or `error`.**
 - **Answers come in any order.** Notifications about one task come in the order of the events.
-- **Names in the JSON** use `snake_case`. Only `Width` and `Height` of a terminal don't, because containerd's type has them like that.
+- **Names in the JSON** use `snake_case`.
 - **Each connection has one control stream.** When it ends, for whatever reason, the session is over. The guest closes the connection and dials again. A second way to recover would only be more code.
 
 `_meta` can be in the `params` of each request:
@@ -409,6 +409,7 @@ The host works out everything that depends on policy or on the image's configura
 | --- | --- | --- |
 | `name` | DNS label, up to 63 | Unique in the workload |
 | `image` | 1 to 255 characters | For logs and status |
+| `disk` | Up to 14 characters | The name of the attached disk that holds the image |
 | `digest` | `sha256:` and 64 hex digits | The image. Its disk has to be there already |
 | `hold` | Boolean | No command. `catatonit` is process 1 and holds the container open |
 | `args` | 1 to 4,096 strings of 65,536 | The whole command, already merged with the image's `Entrypoint` and `Cmd`. In an `agent` workload, the one of the launch |
@@ -421,6 +422,8 @@ The host works out everything that depends on policy or on the image's configura
 | `resources` | `cpu_millis` from 10 to 1,024,000, `memory_bytes` from 4 MiB | Limits. A missing one means the size of the virtual machine |
 | `security` | Object | See below |
 | `addons` | Up to 16 names | The [add-ons](add-ons.md) that this container may use |
+
+**The schema so far** has only what the guest applies: no `image`, `shm_bytes`, `mounts`, `resources`, or `addons`, and in `security` only `main.landlock` and `exec.landlock`, each `none`, `launch`, or `wide`. The port list is always `common`. The other fields join with the code that applies them.
 
 All fields are required except `args`, `working_dir`, `image_env`, `env`, `resources`, and `addons`. The host keeps the restart policy, probes, the order of containers, and the spec's `ports` to itself, because the guest decides nothing about them.
 
@@ -555,10 +558,10 @@ A *task* is a process with a log: a main process, a command, or a debug containe
 | Shared field | Contents |
 | --- | --- |
 | `container` | The name. Without it, the default container |
-| `command` | `args` (1 to 4,096), `env` (up to 256, `NAME=value`), and `dir` (up to 4,096 characters). `debug` can leave it out, and starts the image's shell |
-| `tty_size` | `{"Width": 120, "Height": 40}`, each 1 to 65,535 |
+| `command` | `args` (1 to 4,096), `env` (up to 256, `NAME=value`), and `dir` (an absolute path). `debug` can leave it out, and starts the image's shell |
+| `tty_size` | `{"width": 120, "height": 40}`, each 1 to 65,535 |
 | `ports` | The [Landlock](container-hardening.md) rules for ports: `{"preset": "common"}`, `{"preset": "all-but-listeners"}`, or lists with up to 256 entries such as `"8080"` or `"8000-8100"`, in `connect` and `bind`, or in `add_connect` and `add_bind` (proposed). Without it, `common`. The host sends the rules as somebody wrote them, and the guest agent expands them |
-| `tunnel` | `id`, `offset` (0 by default), and `role` (`writer` by default, or `reader`). An `exec` without it is detached |
+| `tunnel` | `id` for the output stream, `input_id` for the input stream, and `offset` (0 by default). An `exec` without it is detached. The schema has no `role` yet, so each tunnel is the writer, and `exec` has no `ports` yet |
 
 - **The guest agent starts and signals each task through containerd,** and writes its log itself. [Container processes](container-init.md#commands-from-exec) has the steps in the container.
 - **A `debug` container is always root.** Everything else is as with `exec`.
@@ -566,11 +569,11 @@ A *task* is a process with a log: a main process, a command, or a debug containe
 - **The answer comes when the launcher has started.** The task itself has no time limit here.
 - **The same ID never starts twice.** The guest keeps a SHA-256 of the request, without `_meta` and `tunnel`. The same request again gets `started: false` and a tunnel to the existing task. A different one with the same ID gets `task_exists`.
 - **Without a tunnel, the output goes to the log.** `attach` can read it at any time.
-- **`next_offset` is the number of the next entry in the log.** With it, a client knows how much is coming before the live output.
+- **`next_offset` is the position of the next byte of output.** With it, a client knows how much is coming before the live output.
 - **`signal` names exactly one of `container` and `task_id`.** With `container`, it goes to that container's main process. It's a call and not a channel, because a task without a tunnel has to get it too.
 - **A signal reaches the first process of the task,** and not its children. When that's the main process, `KILL` ends everything in the container.
 - **`no_such_task` for a `signal`** counts as success for a caller that wanted the task to end.
-- **`confirmOutput`** lets the guest delete the entries before `offset` from the log of a long task.
+- **`confirmOutput`** lets the guest delete the output before `offset` from the log of a long task.
 
 | Error | Code | When |
 | --- | --- | --- |
@@ -594,7 +597,7 @@ The program that controls an agent's session speaks the [Agent Client Protocol](
 - **Only `[255, 0]` closes its input.** To end a session, the server sends that, and the program exits. A tunnel that breaks closes nothing.
 - **The last entry is always an `exit`,** whatever ended the program. If a turn was running, the server marks it as interrupted.
 - **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there.
-- **The number of a log entry isn't a position in the session.** It counts writes of one task in one boot, and a new program starts at 0 again. The server's transcript counts for itself, and goes on across programs, workers, and workloads. An entry can have half a message, or more than one.
+- **A position in a log isn't a position in the session.** It counts bytes of one task in one boot, and a new program starts at 0 again. The server's transcript counts for itself, and goes on across programs, workers, and workloads. A frame can have half a message, or more than one.
 - **Its output has no limit in total.** [Command execution](command-execution.md#main-processes) has the rule that replaces the 16 MiB.
 
 ### Ports
@@ -716,7 +719,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 Bytes don't fit into messages of 64 KiB, and a slow command shouldn't hold up a `shutdown`. So each task, port connection, and file gets a stream of its own.
 
-1. The host picks an ID, `t_` and a ULID, and sends it as `tunnel.id` in the call.
+1. The host picks an ID, `t_` and a ULID, and sends it as `tunnel.id` in the call. A task has a second stream for its input, with the ID `tunnel.input_id` (see [Data in both directions](#data-in-both-directions)).
 2. The guest opens a `POST` with this ID in the header `afakt-tunnel`.
 3. The host accepts it if the ID is waiting, for this kind and this path.
 
@@ -771,21 +774,21 @@ HTTP/2 can split and join the bytes of a stream anywhere. So each message in a t
 A **task's status** is one of these JSON objects, and `exit` is always last:
 
 ```json
-{"type": "truncated", "dropped_after": 16777216}
+{"type": "truncated", "missed_bytes": 8388608}
 {"type": "exit", "code": 137, "lost": false}
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `dropped_after` | The number of bytes that the log kept. The task goes on, and its later output is gone |
+| `missed_bytes` | How much output from the asked `offset` is gone, because the log keeps the newest output. The next byte is that much further |
 | `code` | The exit code. After a signal, 128 plus its number |
-| `lost` | containerd has no record of how the task ended, so nobody knows the real exit code |
+| `lost` | containerd has no record of how the task ended, so nobody knows the real exit code. There's no `code` then |
 
 A **transfer's status** is `{"type": "end", "bytes": 1024, "sha256": "…"}`. The answer to the call repeats both values. If they don't match what the other side counted, the host treats the call as failed, with `transfer_mismatch`. The host also counts the bytes itself. Above its limit, it closes the tunnel and cancels the call. It never relies on the guest's limit.
 
 ### Tunnels of tasks
 
-- **One message is one entry of the log,** in the same order. The first message has the number `offset`, the next one the number after that. So both sides know the position without sending it.
+- **A position counts bytes of output,** across standard output and standard error, from 0. The first output message starts at `offset`, so both sides know the position without sending it.
 - **The guest sends what's in the log first,** and then follows it live, with a look every 10 ms. A tunnel that opens late, or after the end of the task, misses nothing.
 - **One tunnel is the writer.** Only it can send channels 0, 4, and 255. A new writer replaces the old one, whose tunnel the guest closes.
 - **Up to 3 readers can be there too.** They get the same output. A reader that sends something gets closed. The server only opens one for a client that wants older output than the writer's.
@@ -803,7 +806,7 @@ A **transfer's status** is `{"type": "end", "bytes": 1024, "sha256": "…"}`. Th
 
 ### Data in both directions
 
-**Much data in both directions at once needs two streams.** Go's HTTP/2 server sends the permission to send more behind its own data on the same stream. If the guest writes and doesn't read, the stream stops after 64 KiB ([golang/go#82615](https://github.com/golang/go/issues/82615)). Only this one stream hangs, and the write limit of 2 seconds ends it. In a test with 30 such streams, 99% of the calls still had an answer within 3 ms. With a second stream for the other direction, 177 to 1,916 MiB came through in 3 seconds while the first one hung.
+**Much data in both directions at once needs two streams.** A task has two: the guest sends channels 1, 2, and 3 on the stream `tunnel.id`, and the host sends channels 0, 4, and 255 on the stream `tunnel.input_id`. Go's HTTP/2 server sends the permission to send more behind its own data on the same stream. If the guest writes and doesn't read, the stream stops after 64 KiB ([golang/go#82615](https://github.com/golang/go/issues/82615)). Only this one stream hangs, and the write limit of 2 seconds ends it. In a test with 30 such streams, 99% of the calls still had an answer within 3 ms. With a second stream for the other direction, 177 to 1,916 MiB came through in 3 seconds while the first one hung.
 
 The end of a port's direction can't be the end of the HTTP/2 stream either. When a Go server ends its response, it also closes the request that it's still reading. That's why channel 255 exists.
 
@@ -949,6 +952,7 @@ The paths are proposed, and so is the base of each `$id`, `https://schemas.afakt
 - **The library for the check links nothing else,** which matters in a process that reads hostile data. It was also the fastest of three in a test, with 2.5 ms for the worst message against 10 and 269 ms.
 - **Names of types are unique in the folder.** A type that only one method uses is in the method's file. One that two use is in `conventions.json`.
 - **Each value has a limit.** The generator refuses a string without `maxLength` or `enum`, an integer without both bounds, an array without `maxItems`, an object that allows unknown fields, and a field without a description. Its rules are in `api/lint.json`.
+- **Each enum constant in Go starts with its type's name,** such as `ErrorCodeInternal` and `SignalNameINT`. A later enum with the same value renames nothing.
 - **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object does.
 - **The schemas are in the binary.** A `$ref` can't reach a file or the network.
 - **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
@@ -973,7 +977,7 @@ The paths are proposed, and so is the base of each `$id`, `https://schemas.afakt
 | `Path` | Absolute, up to 4,096 characters |
 | `EnvVar` | `NAME=value`, up to 32,768 characters |
 | `TunnelId` | `t_` and a ULID |
-| `ExecTunnel` | `id`, `offset`, and `role`. For tasks |
+| `ExecTunnel` | `id`, `input_id`, and `offset`. For tasks |
 | `PortTunnel`, `TransferTunnel` | `id` only |
 | `Command` | `args`, `env`, and `dir` |
 | `TtySize` | `Width` and `Height`, each 1 to 65,535 |
@@ -1017,7 +1021,7 @@ After the new hello with the same boot ID, the proxy goes in this order:
 
 | Open call | What the proxy does |
 | --- | --- |
-| A task that has started | `attach`, from the last entry plus one. No entry is missing, and none comes twice |
+| A task that has started | `attach`, from the position after the last byte. No byte is missing, and none comes twice |
 | A start of a task or container without an answer | The same call with the same ID |
 | `workspace.populate` | The same call with the same ID. The guest answers from memory or from `populated.json`, or once the work is done. A fetch that was running fails with the session, and the call with it. If the notification went out on the dead connection, it sends it again |
 | `workspaceDiff`, `extractChanges`, `writeRunFiles`, `workspace.export`, and the reading `fs.*` calls | A new call with a new tunnel. A transfer always starts from the beginning |
@@ -1121,6 +1125,8 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 
 Two parts of the new protocol are on the main branch, and nothing uses them yet: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
 
+The host's end also has sessions, network tunnels, and calls on the control stream. The guest's end opens a session and passes control messages. Nothing uses either one yet. So far, a call is `health` or `syncClock`. An answer that no call waits for, a second answer, a message that doesn't fit its schema, or anything else from the guest ends the session. That's stricter than [Checks on the host](#checks-on-the-host). Still to come are the other methods, `$/cancelRequest`, the notifications, and the time limits for reading and writing a control message.
+
 The new protocol replaces the old one in one step, before networking, because networking needs it. They don't run side by side. At first, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. The calls for files, Git, and workspaces come after networking.
 
 ## Open questions
@@ -1130,7 +1136,7 @@ The new protocol replaces the old one in one step, before networking, because ne
 - **Can the host replace the token of a running guest?** Recommendation: yes, with `rotateGuestConnectionToken`, and never after a quarantine. The old token works until the guest dials the next time. The parameters are open until then.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends many `WINDOW_UPDATE` frames, which count. A flood of dropped messages also slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed. A burst below 200 would end it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a few milliseconds.
 - **Do all methods get a group in their names?** `workspace.populate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
-- **Which tunnels need two streams for data in both directions?** Recommendation: none at first. The pair for a port would count as one of its 32. Decide when somebody measures a port or a task that stops because of it.
+- **Which tunnels need two streams for data in both directions?** A task has two. Recommendation for ports: one at first. The pair would count as one of its 32. Decide when somebody measures a port that stops because of it.
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.
 - **How do events from an agent's harness get to the host?** They could be another status on channel 3 of the launch, or a notification. Recommendation: channel 3, because the log then keeps them in order with the output, and `attach` repeats them. The schema has to be there before the server reads them.
 - **How does the server learn which input reached an agent's program before a break?** This page doesn't answer that, and sending input twice could repeat a request. Recommendation: answer it together with the events, before the first agent session.

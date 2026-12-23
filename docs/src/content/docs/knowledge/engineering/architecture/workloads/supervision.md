@@ -353,7 +353,7 @@ The control socket and the supervisor's own log are in other folders. The pages 
 
 ## In the first iteration
 
-The first iteration is `--local`. It starts on macOS, and Linux and Windows follow. [How local workloads work](../../../../explanation/workloads/index.md) describes it.
+The first iteration is `--local`. It starts on macOS, and Linux and Windows follow. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them.

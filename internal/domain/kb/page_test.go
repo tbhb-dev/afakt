@@ -46,13 +46,24 @@ func TestPagePlace(t *testing.T) {
 func TestCorpus(t *testing.T) {
 	t.Parallel()
 
-	const identifier = "one"
+	const (
+		identifier = "one"
+		statusKey  = "x-afakt-guide-status"
+	)
 
 	first := &kb.Page{
 		Path: "a.md",
-		Data: map[string]any{"id": identifier, "type": "Guide", "status": kb.WIP},
+		Kind: kb.Kind{StatusKey: statusKey},
+		Data: map[string]any{
+			"x-afakt-id": identifier,
+			"type":       "Guide",
+			statusKey:    kb.WIP,
+		},
 	}
-	second := &kb.Page{Path: "b.md", Data: map[string]any{"id": identifier, "type": 3}}
+	second := &kb.Page{
+		Path: "b.md",
+		Data: map[string]any{"x-afakt-id": identifier, "type": 3, "status": kb.WIP},
+	}
 	corpus := kb.Corpus{Pages: []*kb.Page{first, second}}
 
 	if first.ID() != identifier || first.Type() != "Guide" || first.Status() != kb.WIP {

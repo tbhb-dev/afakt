@@ -9,17 +9,24 @@ repo_files()
 go_library(
     name = "hcs",
     srcs = [
+        "computecore.go",
         "console.go",
+        "disk.go",
         "doc.go",
         "document.go",
+        "driver.go",
+        "vm.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/hcs",
-    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__subpackages__"],
-    deps = select({
+    deps = [
+        "//internal/domain/workload",
+    ] + select({
         "@rules_go//go/platform:windows": [
-            "//internal/domain/workload",
+            "//internal/domain/port",
             "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),
@@ -27,18 +34,18 @@ go_library(
 
 go_test(
     name = "hcs_test",
-    srcs = ["hcs_test.go"],
+    srcs = [
+        "disk_test.go",
+        "hcs_test.go",
+        "vm_test.go",
+    ],
     embed = [":hcs"],
-    # Only CI's Windows job can run it. Preflight on another system would name it
-    # and fail.
-    tags = ["ci-only"],
-    target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__pkg__"],
-    deps = select({
+    deps = [
+        "//internal/domain/workload",
+    ] + select({
         "@rules_go//go/platform:windows": [
-            "//internal/domain/workload",
             "//vendor/github.com/Microsoft/go-winio",
-            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),

@@ -19,7 +19,7 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/guest/pid1/init_linux.go
     names: [daemon, handle]
-  - file: internal/guest/runtime/container.go
+  - file: internal/guest/runtime/container_linux.go
     names: [command]
 ---
 

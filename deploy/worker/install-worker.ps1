@@ -17,6 +17,13 @@ New-Item -ItemType Directory -Force -Path $root | Out-Null
 # Use well-known SIDs for SYSTEM and Administrators on localized installations.
 icacls.exe $root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${operator}:(OI)(CI)RX"
 if ($LASTEXITCODE) { throw 'Cannot protect the service directory' }
+# Clients open the system file by name without listing the service directory.
+$systemFile = Join-Path $root 'config.toml'
+if (-not (Test-Path -LiteralPath $systemFile -PathType Leaf)) {
+    New-Item -ItemType File -Path $systemFile | Out-Null
+}
+icacls.exe $systemFile /grant:r '*S-1-5-32-545:R'
+if ($LASTEXITCODE) { throw 'Cannot grant system configuration access' }
 New-Item -ItemType Directory -Force -Path $log | Out-Null
 icacls.exe $log /grant:r "${operator}:(OI)(CI)M"
 if ($LASTEXITCODE) { throw 'Cannot grant log access' }
