@@ -6,7 +6,7 @@ title: Database schema standard
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-22"
 ---
 
 <!-- cspell:words fkey varchar xact bytea smallint uuidv pgvector pgvectorscale textsearch -->
@@ -55,7 +55,7 @@ Follow this standard when you create and migrate a Postgres schema in afakt. The
 | `database-028` | `must` | Never edit, rename, or delete a migration file after it reaches the main branch. Fix it with a new migration. | Each database records the versions it has applied. A changed file leaves databases with different schemas at the same version. | Pull request review |
 | `database-029` | `must` | Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number. | golang-migrate orders files by number, and no deploy runs a down file. | Pull request review |
 | `database-030` | `should` | Keep each migration file to one change, such as one new table with its constraints and indexes. | A failed migration points at one change, and a reviewer judges one change at a time. | Pull request review |
-| `database-031` | `must` | Put a `CREATE INDEX CONCURRENTLY` or `DROP INDEX CONCURRENTLY` statement on an existing table alone in its own migration file. | golang-migrate runs a file's statements in one transaction, and Postgres refuses a concurrent index build inside a transaction. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) · [golang-migrate](https://github.com/golang-migrate/migrate/blob/master/database/postgres/README.md) | Pull request review |
+| `database-031` | `must` | Put a `CREATE INDEX CONCURRENTLY` or `DROP INDEX CONCURRENTLY` statement on an existing table alone in its own migration file. | golang-migrate runs a file's statements in one transaction, and Postgres refuses a concurrent index build inside a transaction. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) · [golang-migrate](https://github.com/golang-migrate/migrate/blob/3d5d577b61933c0b7a28cad41058d42dc0c87abb/database/postgres/README.md) | Pull request review |
 | `database-032` | `must` | Add an index to a table that already holds rows with `CREATE INDEX CONCURRENTLY`. | A plain index build blocks writes to the table until it ends. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) | Pull request review |
 | `database-033` | `must` | Add a foreign key or `check` constraint to an existing table as `NOT VALID`, then run `VALIDATE CONSTRAINT` in a later migration. | `VALIDATE CONSTRAINT` takes a lock that lets reads and writes go on. A plain add blocks writes during its scan. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html) | Pull request review |
 | `database-034` | `must` | Keep the owner role's `lock_timeout` of 10 seconds or less in every migration. | A migration waiting on a lock queues every later query on that table, so it must give up fast and retry. | Pull request review |
