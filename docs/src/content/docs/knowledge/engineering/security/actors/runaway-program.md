@@ -1,0 +1,33 @@
+---
+type: Threat Actor
+title: "Runaway program (TA3)"
+sidebar:
+  order: 3
+description: "A program without an attacker behind it, which loops, fills its disk, or never ends."
+tags: [afakt, security, threat-model]
+status: draft
+updated: "2026-12-22"
+x-afakt-id: 01mafc4gsvfh481wpp7awfnqgs
+x-afakt-label: TA3
+x-afakt-threat-actor-priority: medium
+---
+
+# Runaway program (TA3)
+
+A program without an attacker behind it, which loops, fills its disk, or never ends.
+
+| Priority |
+| --- |
+| Medium |
+
+## Starts with
+
+Code execution in the container.
+
+## Wants
+
+Nothing.
+
+## Threats
+
+- Mac exhausted by workloads ([R6](../threats/mac-exhaustion.md))

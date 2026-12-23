@@ -45,7 +45,7 @@ func CheckTree(t *testing.T, cmd *cobra.Command) {
 // vocabulary explicit so adding a word requires reviewing its role.
 const (
 	noun = "(config|server|worker|workload)"
-	verb = "(check|show|start|healthcheck|create|exec|delete|shell)"
+	verb = "(check|show|start|healthcheck|create|exec|delete|shell|list)"
 )
 
 var (

@@ -4,16 +4,15 @@ title: afakt-workload(1)
 sidebar:
   label: afakt workload
   order: 6
-description: Create, use, and delete workloads.
+description: Create, use, list, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
 updated: "2026-12-22"
 generated:
   - role: generated
-    harness: claude-code:2.1.354
-    model: anthropic:claude-opus-5-6
-    surface: cli
-    at: "2026-12-22T16:10:00Z"
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-22T21:36:08Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -23,20 +22,21 @@ generated:
 
 ## Name
 
-afakt-workload - create, use, and delete workloads
+afakt-workload - create, use, list, and delete workloads
 
 ## Synopsis
 
 ```text
-afakt workload create --local
+afakt workload create --local [-- COMMAND [ARG...]]
 afakt workload exec --local ID -- COMMAND [ARG...]
 afakt workload shell --local ID
+afakt workload list --local
 afakt workload delete --local ID
 ```
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. It keeps running until you delete it, even after the terminal that created it closes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. Its main process is the command that you give `create`, and without one the workload keeps running until you delete it. The workload runs on after the terminal that created it closes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No server or worker takes part.
 
@@ -51,7 +51,9 @@ Files
 Network
 : There's no network access, so a command can't download anything.
 
-No command lists workloads yet, so keep the ID that `create` prints.
+When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it.
+
+If you lose the ID that `create` printed, `list` shows it again.
 
 ## Commands
 
@@ -63,6 +65,9 @@ No command lists workloads yet, so keep the ID that `create` prints.
 
 [`afakt workload shell`](afakt-workload-shell.1.md)
 : Open an interactive shell in a workload.
+
+[`afakt workload list`](afakt-workload-list.1.md)
+: List the workloads on this Mac.
 
 [`afakt workload delete`](afakt-workload-delete.1.md)
 : Stop a workload and delete its files.
@@ -81,13 +86,16 @@ afakt workload delete --local "$id"
 `AFAKT_VM_ASSETS`
 : The folder for images, disks, and the state of running workloads. Use the same value for every command on a workload.
 
+`XDG_DATA_HOME`
+: On Linux, afakt keeps workload disks in the data folder, under `$XDG_DATA_HOME/afakt/workloads/`. The default is `~/.local/share/afakt/workloads/`.
+
 `XDG_STATE_HOME`
-: When `AFAKT_VM_ASSETS` isn't set, an absolute path here replaces `~/.local/state`.
+: On a Mac, when `AFAKT_VM_ASSETS` isn't set, an absolute path here replaces `~/.local/state`.
 
 ## Files
 
 `~/.local/state/afakt/workloads/`
-: The images, disks, and state of local workloads.
+: The images, disks, and state of local workloads on a Mac.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.

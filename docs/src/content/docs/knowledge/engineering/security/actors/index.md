@@ -1,0 +1,30 @@
+---
+type: Threat Model
+title: "Threat actors"
+sidebar:
+  label: Overview
+  order: 0
+description: "Who attacks a local workload, what each starts with and what it wants."
+tags: [afakt, security, threat-model, maestro]
+status: draft
+updated: "2026-12-22"
+---
+
+# Threat actors
+
+This part follows MAESTRO's threat actor analysis (playbook 06, phase 3).
+
+| ID | Actor | Priority |
+| --- | --- | --- |
+| [TA1](hostile-guest-code.md) | Hostile code in a guest | High |
+| [TA2](image-publisher.md) | Image publisher | Medium |
+| [TA3](runaway-program.md) | Runaway program | Medium |
+| [TA4](another-mac-account.md) | Another account on the Mac | Low |
+
+An attacker on the internet has no direct way in, because a local workload doesn't listen on a network and the guest has no network interface. Such an attacker has to become [TA1](hostile-guest-code.md) or [TA2](image-publisher.md) first.
+
+Hostile code in a guest also has no network to send data over. Its way out is through the host processes that read what it sends.
+
+---
+
+*An AI model drafted this threat model with the MAESTRO playbook. A qualified security professional must review it before anyone relies on it to decide production risks.*

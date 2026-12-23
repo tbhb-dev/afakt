@@ -16,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Runner starts a configured service.
@@ -23,7 +24,8 @@ type Runner func(context.Context, *slog.Logger, config.Config) error
 
 // LocalWorkloads performs workload operations without a service.
 type LocalWorkloads interface {
-	Create(ctx context.Context) (string, error)
+	// Create runs command as the main process. An empty one never ends.
+	Create(ctx context.Context, command []string) (string, error)
 	Exec(
 		ctx context.Context,
 		workloadID string,
@@ -38,6 +40,7 @@ type LocalWorkloads interface {
 		stdout, stderr io.Writer,
 	) (int, error)
 	Delete(ctx context.Context, workloadID string) error
+	List(ctx context.Context) ([]workload.Local, error)
 }
 
 // Factory holds dependencies for one invocation.
