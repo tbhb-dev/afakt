@@ -38,6 +38,7 @@ func commanded(t *testing.T) *guest {
 	request, _ := http.NewRequestWithContext(
 		t.Context(), http.MethodPost, "http://host/v1/control", body,
 	)
+
 	response, err := machine.session(t, "1").RoundTrip(request)
 	if err != nil || response == nil || response.StatusCode != http.StatusOK {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
