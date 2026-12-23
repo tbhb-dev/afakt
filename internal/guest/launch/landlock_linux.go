@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -15,8 +16,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// RulesLaunch limits files to the folders that a task works with.
-const RulesLaunch = "launch"
+// The file rules.
+const (
+	// RulesLaunch limits files to the folders that a task works with.
+	RulesLaunch = "launch"
+	// RulesWide opens every folder at the top, apart from /.afakt, /dev, /proc
+	// and /sys, which keep the rules of RulesLaunch.
+	RulesWide = "wide"
+)
 
 // Landlock versions, which the kernel calls ABIs.
 const (
@@ -25,8 +32,9 @@ const (
 	udpABI        = 10 // Limits UDP.
 )
 
-// Rights on files. writeAll leaves out connecting to Unix sockets, so a task
-// only reaches the sockets that it made itself.
+// Rights on files. writeAll leaves out RESOLVE_UNIX on purpose. The kernel
+// lets a task connect to the sockets that it made itself without that right, and
+// a rule with it would also open the sockets of other tasks, such as in /tmp.
 const (
 	read    = unix.LANDLOCK_ACCESS_FS_READ_FILE | unix.LANDLOCK_ACCESS_FS_READ_DIR
 	readRun = read | unix.LANDLOCK_ACCESS_FS_EXECUTE
@@ -56,7 +64,7 @@ var (
 // and send to the ports of the list common, and listen on those of its ports
 // that are for servers.
 type Landlock struct {
-	// Rules names the file rules: RulesLaunch.
+	// Rules names the file rules: RulesLaunch or RulesWide.
 	Rules string `json:"rules"`
 	// Home is the home folder, which may be written.
 	Home string `json:"home,omitzero"`
@@ -74,7 +82,9 @@ func (l *Landlock) valid() bool {
 		[]string{cmp.Or(l.Home, "/"), cmp.Or(l.RuntimeDir, "/")})
 	relative := func(path string) bool { return !filepath.IsAbs(path) }
 
-	return l.Rules == RulesLaunch && !slices.ContainsFunc(paths, relative)
+	known := l.Rules == RulesLaunch || l.Rules == RulesWide
+
+	return known && !slices.ContainsFunc(paths, relative)
 }
 
 // CheckLandlock returns the version of the kernel's Landlock, and reports
@@ -193,7 +203,37 @@ func (l *Landlock) allowFiles(rules ruleset) error {
 		}
 	}
 
+	if l.Rules == RulesWide {
+		err := rules.allowTop()
+		if err != nil {
+			return err
+		}
+	}
+
 	return rules.allowDevices()
+}
+
+// allowTop opens the folders at the top. Rules only add rights, so one for "/"
+// couldn't leave a folder out.
+func (r ruleset) allowTop() error {
+	entries, err := os.ReadDir("/")
+	if err != nil {
+		return fmt.Errorf("list the top folders: %w", err)
+	}
+
+	for _, entry := range entries {
+		// The folder behind a link has a rule of its own.
+		if !entry.IsDir() || slices.Contains([]string{".afakt", "dev", "proc", "sys"}, entry.Name()) {
+			continue
+		}
+
+		err = r.allowPath("/"+entry.Name(), unix.O_DIRECTORY, writeAll)
+		if err != nil && !errors.Is(err, unix.ELOOP) {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (r ruleset) allowDevices() error {
