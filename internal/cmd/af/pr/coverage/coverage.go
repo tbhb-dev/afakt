@@ -17,10 +17,8 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
-const (
-	percent  = 80
-	smallest = 10 // Fewer lines that can run are too noisy to judge.
-)
+// Fewer lines that can run than smallest are too noisy to judge.
+const percent, smallest = 80, 10
 
 var errUncovered = errors.New("tests run too few of the changed lines, so test the listed ones")
 
