@@ -16,6 +16,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { parse } from "yaml"
 import inlineDiagrams from "./src/inline-diagrams.mjs"
 import pagefindGuard from "./src/pagefind-guard.mjs"
+import writeSearchIndex from "./src/pagefind-index.mjs"
 import scopeDesignCss from "./src/scope-design-css.mjs"
 
 // Each language folder under Standards is a sidebar group. Starlight would label it
@@ -65,6 +66,17 @@ const componentGroups = readdirSync(new URL(`./src/content/docs/${components}/`,
     items: [{ autogenerate: { directory: `${components}/${name}`, collapsed: true } }],
   }))
 
+// Each request for comments is a group with its number, because more pages can join its index.
+const rfcs = dir => readdirSync(new URL(`./src/content/docs/${dir}/`, import.meta.url), { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && /^\d{4}-/.test(entry.name))
+  .map(entry => entry.name)
+  .sort()
+  .map(name => ({
+    label: `${name.slice(0, 4)} ${name[5].toUpperCase()}${name.slice(6).replaceAll("-", " ")}`,
+    collapsed: true,
+    items: [{ autogenerate: { directory: `${dir}/${name}`, collapsed: true } }],
+  }))
+
 export default {
   // Keep Starlight’s shared stylesheet linked on every built page.
   vite: {
@@ -74,7 +86,7 @@ export default {
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
   markdown: { processor: satteri({ features: { definitionList: true } }) },
-  integrations: [react(), inlineDiagrams(), pagefindGuard(), starlight({
+  integrations: [react(), inlineDiagrams(), pagefindGuard(), writeSearchIndex(starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css", "./src/diagram.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
@@ -112,6 +124,7 @@ export default {
             ],
           },
           { label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "knowledge/policies", collapsed: true } }] },
+          { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
         ],
       },
       {
@@ -134,5 +147,5 @@ export default {
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs,
       asMarkdown({ origin: "https://docs.afakt.dev", registry }),
     ],
-  })],
+  }))],
 }

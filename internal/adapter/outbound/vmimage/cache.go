@@ -75,7 +75,7 @@ func (c Cache) Place(ctx context.Context, blob Blob, dest string, source Source)
 	}
 
 	name := blob.Digest[len("sha256:"):]
-	entry := filepath.Join(c.Dir, "blobs", name)
+	entry := c.entry(blob.Digest)
 
 	if give(ctx, entry, dest, blob) == nil {
 		return nil
@@ -98,6 +98,11 @@ func (c Cache) Place(ctx context.Context, blob Blob, dest string, source Source)
 	}
 
 	return nil
+}
+
+// entry is the file of a checked digest.
+func (c Cache) entry(digest string) string {
+	return filepath.Join(c.Dir, "blobs", digest[len("sha256:"):])
 }
 
 // give replaces dest with the caller's own copy of an entry, once the copy is
