@@ -36,6 +36,9 @@ try {
   assert.match(await page.locator("h1").textContent(), /^When a person deletes a workload, the delete command shall /)
   assert.match(await page.locator("main").textContent(), /Need: The operator needs to /)
   assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())
+  // The sidebar has no link to this page, so it stays open at the list.
+  const current = page.locator('.sidebar-content [aria-current="page"]:visible')
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Requirements"])
   await accessible()
   await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Requirements" }).click()
   await page.waitForURL(list)
