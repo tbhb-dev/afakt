@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package launch
+package launch //nolint:testpackage // Tests the unexported ABI check.
 
 import (
 	"errors"

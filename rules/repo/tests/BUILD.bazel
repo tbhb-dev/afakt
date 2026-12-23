@@ -48,6 +48,7 @@ PROOF_TAGS = ["manual"]
 
 # Each fixture breaks one rule; each proof names the problem it must report.
 PROOF_REASONS = {
+    "proof_go_name": "^docs/a_linux_internal_test\\.go: Go ignores a system or architecture inside a name",
     "proof_extension": "^tools/check\\.py: tools/ scripts carry no file extension$",
     "proof_metadata": "^tools/check-other: must declare inline script metadata",
     "proof_shebang": "^tools/check-other: must start with '#!/usr/bin/env -S uv run --script'$",
