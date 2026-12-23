@@ -6,6 +6,7 @@ package runtime //nolint:testpackage // Replaces containerd with a made-up one.
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -61,13 +62,13 @@ func (m mainTask) Exec(
 	pipes, err := create(id)
 	m.daemon.process = described
 
-	return &process{nil, m.daemon, pipes, shim{
+	return &proc{nil, m.daemon, pipes, shim{
 		in: nil, out: nil, errs: nil,
 		inputEnded: make(chan struct{}), exited: make(chan client.ExitStatus, 1),
 	}}, err
 }
 
-type process struct {
+type proc struct {
 	client.Process
 
 	daemon *containerd
@@ -75,13 +76,9 @@ type process struct {
 	shim   shim
 }
 
-func (p *process) Wait(
-	context.Context,
-) (<-chan client.ExitStatus, error) {
-	return p.shim.exited, nil
-}
+func (p *proc) Wait(context.Context) (<-chan client.ExitStatus, error) { return p.shim.exited, nil }
 
-func (p *process) Start(context.Context) error {
+func (p *proc) Start(context.Context) error {
 	open := func(path string, flags int) *os.File {
 		file, _ := os.OpenFile(path, flags, 0) //nolint:gosec // A pipe that containerd made.
 
@@ -99,15 +96,15 @@ func (p *process) Start(context.Context) error {
 	return nil
 }
 
-func (p *process) CloseIO(context.Context, ...client.IOCloserOpts) error {
+func (p *proc) CloseIO(context.Context, ...client.IOCloserOpts) error {
 	close(p.shim.inputEnded)
 
 	return nil
 }
 
-func (p *process) IO() cio.IO { return p.io } //nolint:ireturn // The client's interface.
+func (p *proc) IO() cio.IO { return p.io } //nolint:ireturn // The client's interface.
 
-func (p *process) Delete(
+func (p *proc) Delete(
 	context.Context, ...client.ProcessDeleteOpts,
 ) (*client.ExitStatus, error) {
 	p.io.Cancel()
@@ -230,20 +227,13 @@ func TestCommand(t *testing.T) {
 
 	<-daemon.deleted
 
-	described(t, daemon.process)
-}
+	described := daemon.process
+	seen := fmt.Sprint(described.Args, described.Cwd, described.User, described.NoNewPrivileges,
+		described.Capabilities, described.Env)
 
-// described checks what a command was started with.
-func described(t *testing.T, process *specs.Process) {
-	t.Helper()
-
-	command := `/.afakt/bin/afakt-launch {"dir":"/src","command":["cat"]}`
-
-	if strings.Join(process.Args, " ") != command || process.Cwd != "/" ||
-		process.User.UID != 1000 || process.User.GID != 1000 || !process.NoNewPrivileges ||
-		process.Capabilities == nil || len(process.Capabilities.Bounding) != 0 ||
-		strings.Join(process.Env, " ") != "PATH=/bin HOME=/home/run" {
-		t.Fatal(process.Args, process.Env, process.User, process.Capabilities)
+	if seen != `[/.afakt/bin/afakt-launch {"dir":"/src","command":["cat"]}]/{1000 1000 <nil> [1000] } `+
+		`true &{[] [] [] [] []} [PATH=/bin HOME=/home/run]` {
+		t.Fatal(seen)
 	}
 }
 

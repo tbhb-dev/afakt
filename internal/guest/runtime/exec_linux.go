@@ -135,8 +135,7 @@ func startCommand(
 // calls release.
 func awaitCommand(
 	ctx context.Context, process client.Process, reader *io.PipeReader,
-	exited <-chan client.ExitStatus, logbook *events, done chan<- struct{},
-	release func() error,
+	exited <-chan client.ExitStatus, logbook *events, done chan<- struct{}, release func() error,
 ) {
 	defer func() { _ = release() }()
 
@@ -210,11 +209,10 @@ func commandProcess(ctx context.Context, spec *oci.Spec, req rpc.Request) (*spec
 		home = entry.Home
 	}
 
-	env := make([]string, 0, 1+len(req.Command.Env))
-	env = append(env, "HOME="+cmp.Or(home, "/"))
+	env := slices.Concat([]string{"HOME=" + cmp.Or(home, "/")}, req.Command.Env)
 
 	process.Env = slices.Clone(process.Env)
-	replace := oci.WithEnv(append(env, req.Command.Env...))
+	replace := oci.WithEnv(env)
 
 	err = replace(ctx, nil, nil, &oci.Spec{Process: &process}) //nolint:exhaustruct_v5 // Env only.
 	if err != nil {
