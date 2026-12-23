@@ -148,6 +148,7 @@ GO_TARGETS = [
     "//internal/cmd/afakt/server/start",
     "//internal/cmd/afakt/workload",
     "//internal/cmd/afakt/workload/list:list_test",
+    "//internal/cmd/afakt/workload/run:run_test",
     "//internal/cmd/apigen/apigen:apigen_test",
     "//internal/cmd/release-list/factory",
     "//internal/cmd/release-list/publish",
