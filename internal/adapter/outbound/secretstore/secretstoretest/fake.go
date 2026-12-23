@@ -14,7 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-// Fake is a port.SecretStore in memory.
+// Fake is a port.SecretValueStore in memory.
 type Fake struct {
 	mu       sync.Mutex
 	items    map[string][]byte
@@ -107,11 +107,11 @@ func (f *Fake) List(_ context.Context, prefix string) ([]string, error) {
 }
 
 // Status reports the size limit and the failure that Fail set.
-func (f *Fake) Status(context.Context) (port.SecretStoreCapabilities, error) {
+func (f *Fake) Status(context.Context) (port.SecretValueStoreCapabilities, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	can := port.SecretStoreCapabilities{
+	can := port.SecretValueStoreCapabilities{
 		GuardsPrograms: false, MayPrompt: false, MaxBytes: f.maxBytes,
 	}
 

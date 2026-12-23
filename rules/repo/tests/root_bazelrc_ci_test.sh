@@ -51,6 +51,12 @@ expect_ci_flag '--announce_rc'
 expect_ci_flag '--flaky_test_attempts=2'
 expect_ci_flag '--remote_download_outputs="?minimal"?'
 expect_flag '--nosandbox_default_allow_network'
+# Hosts with a read-only cache token use this config, so it must not upload.
+last_upload=$(grep -E '^(common|build|test):ci --(no)?remote_upload_local_results$' <<<"$effective" | tail -n 1)
+if [[ $last_upload != *' --noremote_upload_local_results' ]]; then
+  echo 'FAIL: --config=ci turns uploads to the remote cache on' >&2
+  failures=$((failures + 1))
+fi
 
 if ((failures > 0)); then
   exit 1

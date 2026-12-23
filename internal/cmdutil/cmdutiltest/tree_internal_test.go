@@ -21,7 +21,7 @@ func TestCheckPathRejectsUnknownAlias(t *testing.T) {
 
 	start := new(cobra.Command)
 	start.Use = "start"
-	start.Aliases = []string{"run"}
+	start.Aliases = []string{"launch"}
 	start.Run = func(*cobra.Command, []string) {}
 
 	worker.AddCommand(start)
@@ -32,7 +32,7 @@ func TestCheckPathRejectsUnknownAlias(t *testing.T) {
 		got = fmt.Sprintf(format, args...)
 	})
 
-	const want = "afakt worker run: expected one or two nouns and a verb"
+	const want = "afakt worker launch: expected one or two nouns and a verb"
 	if got != want {
 		t.Errorf("checkPath reported %q, want %q", got, want)
 	}

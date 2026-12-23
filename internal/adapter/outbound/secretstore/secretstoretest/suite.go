@@ -24,12 +24,12 @@ const (
 
 // Fixture is one empty store under test.
 type Fixture struct {
-	Store port.SecretStore
+	Store port.SecretValueStore
 	// Lock locks the store, so that a person would have to open it.
 	Lock func(t *testing.T)
 }
 
-// Run checks the contract of port.SecretStore. Each call of open returns a new
+// Run checks the contract of port.SecretValueStore. Each call of open returns a new
 // fixture. All values are made up.
 func Run(t *testing.T, open func(t *testing.T) Fixture) {
 	t.Helper()
@@ -133,7 +133,7 @@ func want(t *testing.T, call string, err, target error) {
 }
 
 // holds fails without printing a value, which callers may search output for.
-func holds(t *testing.T, store port.SecretStore, key string, value []byte) {
+func holds(t *testing.T, store port.SecretValueStore, key string, value []byte) {
 	t.Helper()
 
 	got, err := store.Get(t.Context(), key)
@@ -144,7 +144,7 @@ func holds(t *testing.T, store port.SecretStore, key string, value []byte) {
 	}
 }
 
-func lists(t *testing.T, store port.SecretStore, prefix string, keys ...string) {
+func lists(t *testing.T, store port.SecretValueStore, prefix string, keys ...string) {
 	t.Helper()
 
 	got, err := store.List(t.Context(), prefix)

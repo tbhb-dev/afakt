@@ -9,7 +9,7 @@ import (
 	"strconv"
 )
 
-// Failures that a SecretStore's callers tell apart.
+// Failures that a SecretValueStore's callers tell apart.
 var (
 	// ErrSecretNotFound means that the key has no item.
 	ErrSecretNotFound = errors.New("secret not found")
@@ -26,8 +26,8 @@ var (
 	ErrSecretTooLarge = errors.New("secret too large")
 )
 
-// SecretStoreCapabilities describes what a store does with its items.
-type SecretStoreCapabilities struct {
+// SecretValueStoreCapabilities describes what a store does with its items.
+type SecretValueStoreCapabilities struct {
 	// GuardsPrograms says that other programs of the same user are kept out.
 	GuardsPrograms bool
 	// MayPrompt says that a call can open a window and wait for a person.
@@ -36,9 +36,9 @@ type SecretStoreCapabilities struct {
 	MaxBytes int
 }
 
-// SecretStore keeps the values of secrets. An item never changes: a new value
+// SecretValueStore keeps the values of secrets. An item never changes: a new value
 // gets a new key. A locked or unavailable store never reports an item as missing.
-type SecretStore interface {
+type SecretValueStore interface {
 	// Put writes a new item. It fails with ErrSecretExists if the key has one.
 	Put(ctx context.Context, key string, value []byte) error
 	// Get returns the value.
@@ -50,7 +50,7 @@ type SecretStore interface {
 	List(ctx context.Context, prefix string) ([]string, error)
 	// Status reports what the store can do, and as its error why it doesn't
 	// work right now.
-	Status(ctx context.Context) (SecretStoreCapabilities, error)
+	Status(ctx context.Context) (SecretValueStoreCapabilities, error)
 }
 
 // SecretKey is the key of one version of a secret. The deployment ID keeps two

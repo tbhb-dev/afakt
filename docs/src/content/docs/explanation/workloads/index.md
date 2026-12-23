@@ -43,11 +43,11 @@ Suppose that you run `afakt workload exec --local ID -- ls`. The first three ste
 3. There, the guest init has containerd start `ls` in the container, as user 1000.
 4. The output and the exit status come back the same way. `afakt` prints the output and exits with that status.
 
-Between commands, the container stays up. Its main process only sleeps, unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) a command. A process that you leave in the background keeps running after `exec` returns.
+Between commands, the container stays up. Its main process only sleeps, unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md) a command. A process that you leave in the background keeps running after `exec` returns.
 
 ## Why there's a supervisor for each workload
 
-`afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal.
+`afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal. With `afakt workload run`, it also watches the `afakt` that waits for the command. If that one goes first, the supervisor stops the command. If the command hasn't started yet, the supervisor deletes the workload too.
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 

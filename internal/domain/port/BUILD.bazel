@@ -13,6 +13,7 @@ go_library(
         "eventbus.go",
         "modelprovider.go",
         "outbox.go",
+        "secrets.go",
         "secretstore.go",
         "vmdriver.go",
         "vmprovider.go",
@@ -20,7 +21,10 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/workload"],
+    deps = [
+        "//internal/domain/secret",
+        "//internal/domain/workload",
+    ],
 )
 
 go_test(
