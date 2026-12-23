@@ -11,7 +11,7 @@ set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
 all=false
-if [[ ${GITHUB_EVENT_NAME:?} == push ]] ||
+if [[ ${GITHUB_EVENT_NAME:?} == push && ${GITHUB_REF:?} == refs/heads/main ]] ||
   ! git -c core.quotePath=false diff --raw --no-renames "${BASE_SHA:-}" HEAD >"$work/raw"; then
   all=true
   : >"$work/raw"
@@ -71,6 +71,17 @@ needs() {
       feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
         //images/vm-base:arm64 + //images/vm-base:hyperv-amd64 +
         //internal/adapter/outbound/cloudhypervisor:all'
+    ;;
+  # vz.yml's jobs: the guest, the Mac's supervisor and what the workflow runs.
+  vz)
+    global || touches .github/workflows/vz.yml '.github/release/*' '.github/actions/remote-cache/*' \
+      'images/vm-base/*' go.mod go.sum 'rules/*' ||
+      feeds '//images/vm-base:arm64 + //images/vm-base:vm-base + //cmd/afakt-workload:signed +
+        //internal/bootstrap/worker:worker_test +
+        //internal/bootstrap/localworkload:localworkload_test +
+        //internal/adapter/outbound/vz/boottest:boottest_test +
+        //images/base-alpine:af_arm64_v8_test + //images/base-ubuntu:af_arm64_v8_test +
+        //images/base-alpine:user_arm64_v8_test'
     ;;
   hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
   # The Linux driver's boot test: the driver, the launcher and the pinned guest.
