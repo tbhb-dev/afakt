@@ -48,7 +48,9 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	})
 }
 
-func run(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) (result error) {
+func run(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) error {
+	var result error
+
 	if address := os.Getenv("AFAKT_LINK_ADDRESS"); address != "" {
 		session, err := muxconn.Dial(ctx, address)
 		if err != nil {
@@ -77,10 +79,14 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) (r
 		defer closeAfterDrain(&result, bus.Stop)
 	}
 
-	return serve(ctx, log, cfg, work)
+	result = serve(ctx, log, cfg, work)
+
+	return result
 }
 
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) (result error) {
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) error {
+	var result error
+
 	drain := func() error { return nil }
 
 	if address := cfg.TemporalAddress; address != "" {
@@ -118,9 +124,9 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) 
 
 	cancel()
 
-	err = errors.Join(err, <-drained)
-	if err != nil {
-		return fmt.Errorf("worker: %w", err)
+	result = errors.Join(err, <-drained)
+	if result != nil {
+		return fmt.Errorf("worker: %w", result)
 	}
 
 	return nil
