@@ -7,19 +7,20 @@ package docs
 
 #RFC: {
 	#Common...
-	#status:                    S
-	type:                       "RFC"
-	"x-afakt-label"!:           =~"^RFC-[0-9]{4}$"
-	"x-afakt-rfc-status"~(S)!:  #Approval
-	"x-afakt-rfc-outcome"?:     "completed" | "rejected" | "withdrawn"
+	#status:                   S
+	type:                      "RFC"
+	"x-afakt-relations"?:      #Relations & {#type: "RFC", #retired: S == "retired"}
+	"x-afakt-label"!:          =~"^RFC-[0-9]{4}$"
+	"x-afakt-rfc-status"~(S)!: #Approval
+	"x-afakt-rfc-outcome"?:    "completed" | "rejected" | "withdrawn"
 	if S == "retired" {"x-afakt-rfc-outcome"!: _}
 	if S != "retired" {"x-afakt-rfc-outcome"?: error("only a retired RFC has an outcome")}
 }
 
 #RFCPage: {
 	#Common...
-	type: "RFC Page"
-	"x-afakt-relations"!: "part-of"!: [=~"^((\\.\\./)*index\\.md|\\.|\\.\\.(/\\.\\.)*)$"]
+	type:                 "RFC Page"
+	"x-afakt-relations"!: #Relations & {#type: "RFC Page", #retired: false} & {"part-of"!: [#Folder | =~"^(\\.\\./)*index\\.md$"]}
 }
 
 if frontmatter.type == "RFC" {frontmatter: #RFC}

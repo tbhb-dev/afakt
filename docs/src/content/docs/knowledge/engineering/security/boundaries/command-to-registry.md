@@ -10,11 +10,11 @@ updated: "2026-12-22"
 x-afakt-id: 01mafc4gsrfd08q185d4hv9hah
 x-afakt-label: TB5
 x-afakt-relations:
-  from:
+  goes-from:
     - ../zones/user-account.md
-  to:
+  goes-to:
     - ../zones/image-registry.md
-  protected_by:
+  protected-by:
     - ../controls/image-digests.md
 ---
 
