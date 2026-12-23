@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:08:17Z"
+  at: "2026-12-23T02:09:56Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:08:17Z"
+      at: "2026-12-23T02:09:56Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -61,7 +61,7 @@ This page covers what's special about macOS. [Supervision](supervision.md) expla
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `com.apple.Virtualization.VirtualMachine`, part of macOS | macOS, when the supervisor creates the virtual machine |
 
-The driver is called `vz`, and fits the [interface that all three systems share](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go). Nobody picks a hypervisor, and afakt never falls back to another one. If this one can't run, the start fails with `vmm-unavailable` and a list of what's missing. The workload's status records the hypervisor, the version of macOS, the digest of the kernel, and the isolation level.
+Its driver, `vz`, fits the [interface that all three systems share](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go). Nobody picks a hypervisor. There's also no fallback to another one. If this one can't run, the start fails with `vmm-unavailable` and a list of what's missing. The workload's status records the hypervisor, the version of macOS, the digest of the kernel, and the isolation level.
 
 - **The supervisor gets a session of its own** (proposed). It then stays when the command or the terminal that started it ends. [Open questions](#open-questions) covers `launchd`.
 - **The proxy starts first, and then the supervisor confines itself.** In tests, a child of a supervisor that was already in its sandbox crashed at once. Nobody has found the cause. [Supervision](supervision.md) has the full order.
@@ -77,7 +77,7 @@ The driver is called `vz`, and fits the [interface that all three systems share]
 
 ### Hypervisor process
 
-Apple starts one for each virtual machine, in a sandbox that it doesn't document. afakt can't change that sandbox or read its rules. In a test with two virtual machines, both processes were in one. Nobody has attacked it from inside for afakt, so its strength is [an assumption](../../security/assumptions/virtual-machine-process-sandbox.md).
+Apple starts one for each virtual machine, in a sandbox that it doesn't document. afakt can't change that sandbox or read its rules. In a test with two virtual machines, each process was in such a sandbox. Nobody has attacked it from inside for afakt, so its strength is [an assumption](../../security/assumptions/virtual-machine-process-sandbox.md).
 
 The virtual machine gets few devices, so there's little to attack. [Boot](#boot) lists them. A network interface and shared folders aren't among them.
 

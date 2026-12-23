@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:08:17Z"
+  at: "2026-12-23T02:09:56Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:08:17Z"
+      at: "2026-12-23T02:09:56Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -64,7 +64,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 | Hypervisor process | `vmwp.exe`, part of Windows | HCS |
 | afakt's service, later | No name yet | Windows, at boot |
 
-The driver is called `hcs`, and fits the [interface that all three systems share](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go). Nobody picks a hypervisor, and afakt never falls back to another one. If this one can't run, the start fails with `vmm-unavailable` and a list of what's missing. The workload's status records the hypervisor, the build of Windows, the digest of the kernel, and the isolation level.
+Its driver, `hcs`, fits the [interface that all three systems share](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go). Nobody picks a hypervisor. There's also no fallback to another one. If this one can't run, the start fails with `vmm-unavailable` and a list of what's missing. The workload's status records the hypervisor, the build of Windows, the digest of the kernel, and the isolation level.
 
 - **The short-lived program is necessary** because a service manager can end all children of a service when it stops. A supervisor whose parent has already exited isn't one of them.
 - **The driver calls `computecore.dll` directly.** Microsoft's Go library [`hcsshim`](https://github.com/microsoft/hcsshim) has the same calls in a package that other modules can't import. [`go-winio`](https://github.com/microsoft/go-winio) provides the Hyper-V socket and the named pipe.
@@ -74,13 +74,13 @@ The driver is called `hcs`, and fits the [interface that all three systems share
 
 ### Hypervisor process
 
-HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUAL MACHINE\` and the ID of the machine. In a test with two of them, neither could open the other's disks. Nobody has tested how well this withstands an attack from inside.
+HCS starts one `vmwp.exe` for each virtual machine, under the account `NT VIRTUAL MACHINE\` and the ID of the machine. In a test with two of them, neither could open the other's disks. Nobody has tested an attack from inside.
 
 **Each file needs a grant.** Before the start, the supervisor calls [`HcsGrantVmAccess`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsgrantvmaccess) for the kernel, the `initrd`, and every disk. This call changes the access list of the file itself.
 
 - **The grant gives full control and stays on the file.** At the release, the supervisor takes it back with [`HcsRevokeVmAccess`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsrevokevmaccess).
 - **Workloads never share a file.** Otherwise, a hijacked `vmwp.exe` could replace the kernel for the next one. Each workload gets copies of its own, even of the kernel. For the disks with images, that's a proposal, and a hard link isn't a copy in this sense.
-- **Never grant access to the group `NT VIRTUAL MACHINE\Virtual Machines`.** All of them are in it.
+- **Never grant access to the group `NT VIRTUAL MACHINE\Virtual Machines`.** It contains every one of them, whichever account started it.
 - **Never share a folder of the host with the guest.** HCS can do that over the Plan 9 protocol. It then reads the folder with its own rights and not with those of the caller.
 
 ### Proxy
@@ -102,7 +102,7 @@ This has consequences for the proxy's code:
 - **The supervisor copies bytes, and never passes a socket.** From inside the sandbox, a test program disconnected such a socket and connected it to another address.
 - **Threads have no limit,** because a job object doesn't offer one. A program with 1,000 threads didn't slow others down.
 
-**The sandbox also closes HCS to the proxy.** A test program asked HCS to list, open, and end virtual machines. HCS refused it from inside the sandbox, even though a member of the group had started it. In the first iteration, that refusal is all that separates a hijacked proxy from every other virtual machine. CI repeats the test with the real proxy.
+**The sandbox also closes HCS to the proxy.** A test program asked HCS to list, open, and end virtual machines. HCS refused it from inside the sandbox, even though a member of the group had started it. Without the service, that refusal is all that separates a hijacked proxy from every other virtual machine. CI repeats the test with the real proxy.
 
 **The proxy tests its sandbox** (proposed), as on macOS. Before it reports that it's ready, it tries to open a file and to start a program. Then it tries to connect to the loopback address. If any of that works, it exits, and no virtual machine starts.
 
@@ -131,7 +131,7 @@ At the first start, `afakt` warns that the account controls every virtual machin
 
 A small Windows service takes over what needs rights. It runs as [LocalSystem](https://learn.microsoft.com/en-us/windows/win32/services/localsystem-account), creates, pauses, and destroys virtual machines, and answers to one account.
 
-**A request is a verb and a workload ID.** The caller can't send a path or a setting, because the service chooses those and writes the whole document for HCS. Its kernels are in a folder that only an administrator can write to.
+**A request is a verb and a workload ID.** The caller can't send a path or a setting, because the service chooses those and writes the whole document for HCS. It copies the kernel from a folder that only an administrator can write to.
 
 | Rule | Reason |
 | --- | --- |
@@ -215,7 +215,7 @@ The guest always connects to the host. It uses vsock, which Hyper-V turns into a
 | Service | The port in a fixed pattern. Port 29173 is `000071f5-facb-11e6-bd58-64006a7986d3` |
 
 - **The supervisor listens between creating the machine and starting it.** Before, there's no address, and later, the guest could already be there.
-- **A pause cuts the connection.** The supervisor remembers that it paused, and doesn't take this for a dead guest. In 5 of 5 tries, the guest connected again within 101 ms of the machine going on.
+- **A pause cuts the connection.** The supervisor remembers that it paused, and doesn't take this for a dead guest. Once the machine ran again, the guest connected within 101 ms, in 5 of 5 tries.
 
 ## Folders
 
@@ -299,20 +299,21 @@ With the service, the isolation level is `full`, because the system confines eac
 - the service's refusals on Windows
 - a person who signs in at the desktop. The tests ran over SSH
 - any edition other than Windows 11 Pro
-- the proxy's own test
+- the proxy's own test, and the end of the proxy after a crash of the supervisor
 
 ## In the first iteration
 
 The first iteration is `--local`. Windows follows macOS and Linux there, and the driver isn't on the main branch yet.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
-- **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too.
+- **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.
 - **The control socket is a Unix socket,** which Windows supports too, and not a named pipe.
 - **Disks only attach at boot,** and there's no pause.
 
 ## Open questions
 
 - **How does the service learn the size of a machine, and add a disk?** A verb and an ID aren't enough for either. Recommendation: `create` gets two numbers for CPUs and memory, with an upper limit in the service. `attach` gets the name of a disk from a fixed list, and the service builds the path from it.
+- **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
 - **Can two accounts use one service?** A worker and a person with `--local` could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
 - **When does the service have to be there?** Recommendation: before the first worker on Windows, and before a release offers `--local` on Windows to everyone.
 - **What's the name of the service?** Recommendation: `afakt-vm-service`. The name shows in the list of services and in the event log.

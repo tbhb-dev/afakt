@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:08:17Z"
+  at: "2026-12-23T02:09:56Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:08:17Z"
+      at: "2026-12-23T02:09:56Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -61,9 +61,9 @@ This page covers what's special about Linux. [Supervision](supervision.md) expla
 | Proxy | `afakt-workload-proxy` | Supervisor |
 | Hypervisor process | `cloud-hypervisor`, version 55.0 | Supervisor, through `bubblewrap` |
 
-afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. Its options and seccomp filters can change between versions, so a new one goes through the tests first.
+afakt installs `cloud-hypervisor` beside `afakt-workload`, as a static binary with a pinned version and digest. A new version goes through the tests first. Its options and seccomp filters may have changed.
 
-The driver is called `cloud-hypervisor`, and fits the [interface that all three systems share](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go). Nobody picks a hypervisor, and afakt never falls back to another one. If this one can't run, the start fails with `vmm-unavailable` and a list of what's missing. The workload's status records the hypervisor, its version, the digest of the kernel, and the isolation level.
+Its driver, `cloud-hypervisor`, fits the [interface that all three systems share](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go). Nobody picks a hypervisor. There's also no fallback to another one. If this one can't run, the start fails with `vmm-unavailable` and a list of what's missing. The workload's status records the hypervisor, its version, the digest of the kernel, and the isolation level.
 
 ### The systemd unit
 
@@ -125,7 +125,7 @@ afakt-workload launch-hypervisor $HYPERVISOR $VM/ro $VM/disks $VM/run <options>
 ```
 
 - **`bubblewrap` always comes from `/usr/bin/bwrap`.** The launcher refuses a file that anyone but root can write to. Ubuntu [refuses user namespaces to programs without an AppArmor profile](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces), and its profile covers that path alone.
-- **The environment is empty,** and the only open file that the supervisor passes in is the pipe for the console.
+- **The environment is empty.** The supervisor passes in one open file, the pipe for the console.
 - **Both binaries are static,** because the sandbox has no libraries.
 
 **Landlock** then allows this much:
@@ -201,7 +201,7 @@ The driver passes these options:
 | Option | Reason |
 | --- | --- |
 | `image_type=raw` | The hypervisor doesn't guess the format from contents that the guest wrote |
-| `thp=off` | With `thp`, large memory pages, guests froze for a while on a host with fragmented memory |
+| `thp=off` | This turns large memory pages off. With them, guests froze for a while on a host with fragmented memory |
 | `--guest-reset-action exit-vmm` | A reboot in the guest ends the virtual machine. Without it, the guest would restart in place |
 | `--serial tty` | The console goes through a pipe to a file with a size limit |
 
@@ -296,13 +296,15 @@ sudo loginctl enable-linger USER
 
 If one fails, the worker tells the server that this host can't run virtual machines, and why. The check runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
 
+With `--local`, `afakt` runs these checks in its own scope. A missing user manager is then only a warning, as the next section explains.
+
 ## When something fails
 
 [Supervision](supervision.md) has the general rules. On Linux, these come on top:
 
 | Failure | Result |
 | --- | --- |
-| One of the six checks fails | No virtual machine starts. There's no weaker mode |
+| One of the checks fails | No virtual machine starts. There's no weaker mode |
 | The hypervisor process goes over its memory limit | The kernel kills it. The supervisor reads `oom_kill` in `memory.events` before it removes the cgroup. Exit status 137 alone says only that something sent `SIGKILL` |
 | The proxy makes a call outside its list | The kernel kills it, and the supervisor destroys the virtual machine |
 | The supervisor crashes, with a worker | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
