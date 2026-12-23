@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ubc",
+    srcs = [
+        "const.go",
+        "ubc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pjbgf/sha1cd/ubc",
+    importpath = "github.com/pjbgf/sha1cd/ubc",
+    visibility = ["//visibility:public"],
+)

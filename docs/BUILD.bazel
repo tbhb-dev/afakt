@@ -86,6 +86,16 @@ PAGES = glob(
     "//docs/src/content/docs/development/standards:pages",
 ]
 
+RECORDS = glob(
+    [
+        "src/constraints/*",
+        "src/needs/*",
+        "src/requirements/*",
+        "src/systems/*",
+    ],
+    allow_empty = True,
+)
+
 genrule(
     name = "shared_cue_schema",
     srcs = ["@afakt_rules//docs/schemas:docs.cue"],
@@ -107,6 +117,18 @@ js_test(
         "@afakt_rules//pins:cue",
     ],
     entry_point = "cue.test.ts",
+    env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
+)
+
+js_test(
+    name = "records_test",
+    size = "small",
+    data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
+        ":node_modules/yaml",
+        "//docs/src/content/docs/development/architecture:model",
+        "@afakt_rules//pins:cue",
+    ],
+    entry_point = "records.test.ts",
     env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
 )
 
@@ -219,6 +241,13 @@ js_test(
         "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
     },
     patch_node_fs = False,
+)
+
+js_test(
+    name = "faults_test",
+    size = "small",
+    data = PAGES + [":node_modules/yaml"],
+    entry_point = "faults.test.mjs",
 )
 
 js_test(

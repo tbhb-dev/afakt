@@ -507,14 +507,9 @@ async def pr_size(revisions: Revisions, checkout: Path) -> None:
             head = await git(
                 *commit, f"{head}^{{tree}}", "-p", base, "-m", "Pull request head tree"
             )
-    branch = await git("branch", "--show-current")
-    env = {
-        **os.environ,
-        "PR_SIZE_HEAD_BRANCH": branch,
-        "PR_SIZE_POLICY_BASE": policy_base,
-    }
-    target = "@afakt_rules//lint:pr_size"
-    await run(*BAZEL_RUN, target, "--", base, head, cwd=checkout, env=env)
+    here = f"--run_under=cd {shlex.quote(str(Path.cwd()))} &&"
+    command = ("//cmd/af", "--", "pr", "size", base, head)
+    await run(*BAZEL_RUN, here, *command, cwd=checkout)
 
 
 async def go_metrics(workspace: Path, report: Path) -> None:

@@ -118,7 +118,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
-: Where to find the system and user configuration files. See [afakt.toml(5)](afakt.toml.5.md#files).
+: Where to find the system and user configuration files outside macOS. See [afakt.toml(5)](afakt.toml.5.md#files).
 
 `AFAKT_GITHUB_WEBHOOK_SECRET`
 : The secret that signs GitHub webhooks sent to `/webhooks/github`. Without it, the server rejects every webhook with status 401.
@@ -128,6 +128,12 @@ An option takes precedence over its variable, and a variable takes precedence ov
 
 `STATE_DIRECTORY`
 : On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_VM_ASSETS` or `storage.assets`. On Linux, the server refuses to use a database folder owned by another user. It sets permissions on its own folder to `0700` and warns if it changes them.
+
+`LOGS_DIRECTORY`
+: On Linux, afakt uses the first log directory that systemd supplies. Logs default to the state directory.
+
+`RUNTIME_DIRECTORY`, `XDG_RUNTIME_DIR`
+: On Linux, afakt uses the first runtime directory that systemd supplies for sockets. Otherwise it uses `$XDG_RUNTIME_DIR/afakt/`. If neither variable supplies an absolute path, afakt uses a private `run/` folder under the state directory.
 
 `AFAKT_LINK_STUB`
 : The address of a service that receives the worker's outbound connections to `pass.test`. The server drops connections to any other name. Setting it makes the server listen for a worker on a free port of `127.0.0.1`. The log shows the address. The server then also needs the three files below.

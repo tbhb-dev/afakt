@@ -16,12 +16,12 @@
         <string>-ec</string>
         <string>while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in AFAKT_*=*) export "$line" ;; esac
-done &lt; "$HOME/.config/afakt/worker.env"
-exec "$HOME/.local/bin/afakt" worker</string>
+done &lt; "$HOME/Library/Application Support/dev.afakt/worker.env"
+exec "$HOME/Library/Application Support/dev.afakt/bin/afakt" worker</string>
     </array>
     <key>StandardOutPath</key>
-    <string>__HOME__/Library/Logs/afakt/worker.out.log</string>
+    <string>__HOME__/Library/Logs/dev.afakt/worker.out.log</string>
     <key>StandardErrorPath</key>
-    <string>__HOME__/Library/Logs/afakt/worker.err.log</string>
+    <string>__HOME__/Library/Logs/dev.afakt/worker.err.log</string>
 </dict>
 </plist>

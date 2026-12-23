@@ -1,0 +1,9 @@
+---
+type: System
+title: exec command
+description: Carries out a command in a workload that exists.
+x-afakt-id: 01mafy08pme3f96rejfcf9wme0
+x-afakt-system-status: draft
+x-afakt-relations:
+  part-of:
+    - workload-commands.yaml

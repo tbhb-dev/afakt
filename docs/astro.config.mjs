@@ -53,6 +53,19 @@ const securityItems = [
   })),
 ]
 
+// The pages stay in one folder, so a page can change groups and keep its address.
+const workloads = dir => [
+  { label: "Overview", slug: dir },
+  ...[
+    ["Basics", ["model", "lifecycle", "supervision", "identity", "containment", "add-ons"]],
+    ["VM", ["vm-init", "vm-images", "vm-disks", "vm-hardening", "vm-control-api"]],
+    ["Container", ["container-images", "container-init", "container-filesystem", "container-hardening", "security-presets", "command-execution"]],
+    ["Network", ["network-egress", "network-ingress", "network-policies", "network-credentials", "process-identity"]],
+    ["Systems", ["macos-vmm", "linux-vmm", "windows-vmm"]],
+    ["The code today", ["command-path"]],
+  ].map(([label, names]) => ({ label, collapsed: true, items: names.map(name => ({ slug: `${dir}/${name}` })) })),
+]
+
 // Each folder under Components is a sidebar group. Starlight would label it with
 // the folder name, so give it a sentence-case label instead.
 const components = "development/design/components"
@@ -112,7 +125,19 @@ export default {
         label: "Knowledge",
         collapsed: true,
         items: [
-          { label: "Engineering", collapsed: true, items: [{ label: "Security", collapsed: true, items: securityItems }] },
+          {
+            label: "Engineering",
+            collapsed: true,
+            items: [
+              {
+                label: "Architecture",
+                collapsed: true,
+                items: [{ label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") }],
+              },
+              { label: "Faults", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/faults" } }] },
+              { label: "Security", collapsed: true, items: securityItems },
+            ],
+          },
           {
             label: "Design",
             collapsed: true,
@@ -124,6 +149,11 @@ export default {
             ],
           },
           { label: "Policies", collapsed: true, items: [{ autogenerate: { directory: "knowledge/policies", collapsed: true } }] },
+          {
+            label: "Processes",
+            collapsed: true,
+            items: [{ label: "Fault management", collapsed: true, items: [{ autogenerate: { directory: "knowledge/processes/fault-management" } }] }],
+          },
           { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
         ],
       },
