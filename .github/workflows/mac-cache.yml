@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Builds the Go packages and tests on macOS after a merge, so that a Mac finds
+# them in the remote cache. An action's key holds the Xcode version and the
+# flags, so this job uses the Xcode that .bazelrc pins and the flags of a plain
+# `bazel build`. CI's other macOS builds differ in one or both. No pull request
+# waits for it.
+name: Mac cache
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "*.md"]
+
+permissions: {}
+
+# The running one finishes, and only the newest push waits behind it.
+concurrency:
+  group: mac-cache
+  cancel-in-progress: false
+
+jobs:
+  queue:
+    name: Let the merge queue go first
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/merge-queue.sh wait
+
+  build:
+    name: Build for Macs
+    needs: queue
+    runs-on: xcode-27
+    environment: cache
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The image's default is another Xcode than the pin.
+      - name: Select the Xcode that .bazelrc pins
+        run: |
+          version=$(sed -n 's/^build:macos --xcode_version=//p' .bazelrc)
+          source=/Applications/Xcode_$version.app
+          test -x "$source/Contents/Developer/usr/bin/xcodebuild"
+          sudo ln -sfn "$source" /Applications/Xcode.app
+          echo "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer" >> "$GITHUB_ENV"
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+        with:
+          # Fetching alone reads this, so it changes no action's key.
+          bazelrc: |
+            build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+      - uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+      # No --action_env and no pure mode: either one would change the keys.
+      - name: Build the Go packages and tests
+        run: |
+          bazel query --config=ci --output=label \
+            'kind("go_(library|binary|test) rule", //...) except attr(tags, manual, //...)' \
+            > "$RUNNER_TEMP/targets"
+          bazel build --config=ci --jobs=32 --keep_going --skip_incompatible_explicit_targets \
+            --target_pattern_file="$RUNNER_TEMP/targets"

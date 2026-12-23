@@ -31,8 +31,24 @@ jobs:
           .github/release/version_test.sh
           .github/release/version.sh >> "$GITHUB_OUTPUT"
 
+  # A release can wait for a macOS runner, and a queued pull request can't.
+  queue:
+    name: Let the merge queue go first
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/merge-queue.sh wait
+
   build:
-    needs: version
+    needs: [version, queue]
     strategy:
       matrix:
         os: [ubuntu-26.04, macos-latest]

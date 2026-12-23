@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Checks merge-queue.sh against a stand-in for GitHub.
+set -euo pipefail
+script=$PWD/.github/merge-queue.sh
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+export PATH="$scratch:$PATH" GITHUB_OUTPUT=$scratch/output GITHUB_REPOSITORY=o/r GITHUB_SHA=abc
+export WAIT_SECONDS=0 POLL_SECONDS=0
+
+# One run, with the one job that JOB names.
+cat >"$scratch/gh" <<'MOCK'
+#!/usr/bin/env bash
+[[ -z ${FAIL_GH:-} ]] || exit 1
+case $2 in
+*/jobs\?*) echo "$JOB" ;;
+*head_sha=abc* | *status=in_progress*) echo 1 ;;
+esac
+MOCK
+chmod +x "$scratch/gh"
+
+all='os=["ubuntu-26.04","macos-latest","windows-latest"]'
+rest='os=["ubuntu-26.04","windows-latest"]'
+# matrix EVENT WANT
+matrix() {
+  local got
+  got=$(GITHUB_EVENT_NAME=$1 bash "$script" matrix)
+  diff -u <(echo "$2") <(echo "$got")
+}
+# A skipped matrix job keeps the unexpanded name.
+# shellcheck disable=SC2016 # GitHub's expression, not a variable.
+skipped='completed skipped afakt (${{ matrix.os }})'
+export JOB='completed success afakt (macos-latest)'
+matrix push "$rest"
+matrix merge_group "$all"
+FAIL_GH=1 matrix push "$all"
+JOB='completed failure afakt (macos-latest)' matrix push "$all"
+JOB=$skipped matrix push "$all"
+
+# busy WANT: whether the wait ran out of time.
+busy() {
+  local got=no said
+  said=$(bash "$script" wait)
+  [[ $said != *'stayed busy'* ]] || got=yes
+  [[ $got == "$1" ]] || { echo "JOB=$JOB: busy=$got, want $1" >&2 && exit 1; }
+}
+busy no
+JOB=$skipped busy no
+JOB='queued null afakt (macos-latest)' busy yes
+JOB='in_progress null Choose jobs' busy yes
+FAIL_GH=1 busy no
+echo 'merge-queue: every answer matched'
