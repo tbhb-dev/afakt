@@ -10,7 +10,7 @@ updated: "2026-12-22"
 x-afakt-id: 01mafc4gswedbrs5wft4tynwws
 x-afakt-label: A7
 x-afakt-relations:
-  boundaries:
+  relied-on-by:
     - ../boundaries/guest-to-terminal.md
 ---
 

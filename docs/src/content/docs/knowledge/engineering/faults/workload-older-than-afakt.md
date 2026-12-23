@@ -53,7 +53,7 @@ The command fails. The workload keeps running.
 
 ### What to do
 
-If you already upgraded and the workload is still running, end its `afakt-workload` process by hand. Its files stay. On macOS, afakt no longer reads `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads`. Once you've saved what you need, you can [remove the old folder by hand](../../../reference/commands/afakt/afakt-workload.1.md#before-you-upgrade-on-macos).
+If you already upgraded and the workload is still running, end its `afakt-workload` process by hand. Its files stay. On macOS, afakt no longer reads `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads`. Once you've saved what you need, you can [remove the old folder by hand](../../../manual/reference/commands/afakt/afakt-workload.1.md#before-you-upgrade-on-macos).
 
 ### Not built yet
 

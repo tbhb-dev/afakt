@@ -205,6 +205,19 @@ func TestWorkersThroughPgBouncer(t *testing.T) {
 	})
 }
 
+func TestServerLockRefusesAPooler(t *testing.T) {
+	t.Parallel()
+
+	direct := emptySchema(t)
+
+	_, err := postgres.LockServer(t.Context(), pooled(t, direct), "")
+	if err == nil || !strings.Contains(err.Error(), "without a pooler") {
+		t.Errorf("through a pooler: %v", err)
+	}
+
+	checkUnlocked(t, storetest.OpenSQL(t, "pgx", direct))
+}
+
 func checkNoTables(t *testing.T, database *sql.DB) {
 	t.Helper()
 
