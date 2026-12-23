@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "client",
+    srcs = ["client.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/plumbing/transport/client",
+    importpath = "github.com/go-git/go-git/v5/plumbing/transport/client",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-git/go-git/v5/plumbing/transport",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/transport/file",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/transport/git",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/transport/http",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/transport/ssh",
+    ],
+)

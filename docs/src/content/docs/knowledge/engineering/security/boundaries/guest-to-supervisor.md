@@ -26,7 +26,7 @@ From [Z1](../zones/guest.md) to [Z3](../zones/user-account.md).
 
 ## What crosses
 
-The stream protocol, answers during the boot, and requests for image parts.
+The stream protocol, answers during the boot, and requests for image parts. The output and exit status of the workload's main command also cross.
 
 ## What protects it
 

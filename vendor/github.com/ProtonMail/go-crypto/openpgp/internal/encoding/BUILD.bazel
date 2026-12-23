@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "encoding",
+    srcs = [
+        "encoding.go",
+        "mpi.go",
+        "oid.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/internal/encoding",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/internal/encoding",
+    visibility = ["//vendor/github.com/ProtonMail/go-crypto/openpgp:__subpackages__"],
+    deps = ["//vendor/github.com/ProtonMail/go-crypto/openpgp/errors"],
+)
