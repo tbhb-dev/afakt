@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+sources: "Harnesses, supervisors,\nworkers, and the web UI"
+
+server: afakt server {
+  label.near: top-left
+  style.font-size: 16
+  code: "The server's own code"
+  collector: Collector {
+    style.bold: true
+  }
+  reader: Reader
+  faults: Fault manager
+
+  code -> collector
+  code -> faults: "fault reports"
+  reader -> faults: "detectors"
+}
+
+store: "Built-in store\n(embedded mode)" {
+  shape: cylinder
+}
+stack: "Operator's stack\n(hosted mode)" {
+  shape: cylinder
+}
+database: "Database\n(audit, faults)" {
+  shape: cylinder
+}
+users: "Agents and\nthe web UI"
+
+sources -> server.collector: telemetry
+sources -> server.faults: "fault reports"
+server.collector -> store
+server.collector -> stack
+store -> server.reader
+stack -> server.reader
+server.reader -> users
+server.faults -> database
