@@ -28,13 +28,13 @@ const (
 var errDamaged = errors.New("it holds data but no ext4 superblock. " +
 	"afakt will not format it: move it aside to get an empty disk")
 
-// CheckControlPath reports a state folder too deep to hold a control socket.
+// CheckControlPath reports a folder too deep to hold a control socket.
 func (p Provider) CheckControlPath() error {
-	length := len(filepath.Join(p.State, strings.Repeat("x", dirNameLength), "control"))
+	length := len(filepath.Join(p.Sockets, strings.Repeat("x", dirNameLength), "control"))
 	if length > maxSocketPath {
-		return fmt.Errorf("state folder %s is too deep: the control socket path "+
+		return fmt.Errorf("socket folder %s is too deep: the control socket path "+
 			"would be %d bytes and macOS allows %d: %w",
-			p.State, length, maxSocketPath, os.ErrInvalid)
+			p.Sockets, length, maxSocketPath, os.ErrInvalid)
 	}
 
 	return nil
