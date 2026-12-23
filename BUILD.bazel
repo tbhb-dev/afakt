@@ -122,7 +122,6 @@ go_fix_test(
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
-        "//vendor/golang.org/x/net/publicsuffix:embed_files",
         "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
     ],
     go_mod = "go.mod",
