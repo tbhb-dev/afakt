@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package imagecache keeps the cache of downloads and image disks under a size limit. A file's
+// modification time says when a workload last used it, so whoever reuses one sets that time.
+package imagecache
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"go.tbhb.dev/afakt/internal/support/files"
+)
+
+const (
+	// Limit is the most bytes that the cache keeps.
+	Limit = 50_000_000_000
+
+	// UsesFile is the record in a workload's folder that names what it uses of the cache,
+	// one path on each line.
+	UsesFile = "cache-uses"
+
+	lockFile = "lock"
+	// workloads holds a link to the folder of each workload that recorded its uses.
+	workloads = "workloads"
+
+	private = 0o600
+)
+
+// Use keeps [Clean] away from the cache in dir until the lock ends. Hold it while fetching, and
+// until [Record] has named what the workload uses.
+func Use(dir string) (*files.Lock, error) {
+	name := filepath.Join(dir, lockFile)
+
+	err := errors.Join(os.MkdirAll(filepath.Join(dir, workloads), 0o700), //nolint:mnd // Private.
+		files.Create(name))
+	if err != nil {
+		return nil, fmt.Errorf("prepare the image cache: %w", err)
+	}
+
+	held, err := files.WaitLock(name, files.Shared)
+	if err != nil {
+		return nil, fmt.Errorf("lock the image cache: %w", err)
+	}
+
+	return held, nil
+}
+
+// Record says that the workload in folder uses the files at these slash-separated paths in the
+// cache in dir. They stay while the folder says so.
+func Record(dir, folder string, uses []string) error {
+	folder, err := filepath.Abs(folder)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	err = os.WriteFile(filepath.Join(folder, UsesFile), []byte(strings.Join(uses, "\n")), private)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	sum := sha256.Sum256([]byte(folder))
+
+	err = os.Symlink(folder, filepath.Join(dir, workloads, hex.EncodeToString(sum[:])))
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+
+	return errors.Join(err)
+}
+
+type entry struct {
+	name string // Slash-separated, in the cache.
+	info fs.FileInfo
+}
+
+// Clean removes partial downloads, and then the files that nobody used for the longest time until
+// the cache has at most limit bytes. What a workload uses stays. It does nothing while anyone holds
+// [Use]. Under the limit it reads no file's content.
+func Clean(dir string, limit int64) error {
+	held, err := files.TryLock(filepath.Join(dir, lockFile), files.Exclusive)
+	if errors.Is(err, files.ErrLocked) {
+		return nil
+	}
+
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	defer func() { _ = held.Unlock() }()
+
+	err = errors.Join(removePartials(filepath.Join(dir, "partial")), forget(dir))
+	if err != nil {
+		return err
+	}
+
+	found, total, err := entries(dir)
+	if err != nil {
+		return err
+	}
+
+	if total <= limit {
+		return nil
+	}
+
+	return remove(dir, found, total-limit)
+}
+
+// remove removes the oldest of found that no workload uses, until excess bytes are gone.
+func remove(dir string, found []entry, excess int64) error {
+	kept, err := used(dir)
+	if err != nil {
+		return err
+	}
+
+	slices.SortFunc(found, func(a, b entry) int {
+		return cmp.Or(a.info.ModTime().Compare(b.info.ModTime()), cmp.Compare(a.name, b.name))
+	})
+
+	for _, old := range found {
+		if excess <= 0 {
+			break
+		}
+
+		if !kept[old.name] {
+			removeErr := os.Remove(filepath.Join(dir, filepath.FromSlash(old.name)))
+			if removeErr == nil {
+				excess -= old.info.Size()
+			}
+
+			err = errors.Join(err, removeErr)
+		}
+	}
+
+	return err
+}
+
+// entries lists what can go, with the size of all of it.
+func entries(dir string) ([]entry, int64, error) {
+	var (
+		found []entry
+		total int64
+	)
+
+	for _, folder := range []string{"blobs", "images"} {
+		list, err := os.ReadDir(filepath.Join(dir, folder))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, 0, errors.Join(err)
+		}
+
+		for _, file := range list {
+			info, err := file.Info()
+			if err != nil {
+				return nil, 0, errors.Join(err)
+			}
+
+			found = append(found, entry{path.Join(folder, file.Name()), info})
+			total += info.Size()
+		}
+	}
+
+	return found, total, nil
+}
+
+// removePartials removes what broken downloads left. A writer holds a lock on its file.
+func removePartials(folder string) error {
+	list, err := os.ReadDir(folder)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+
+	for _, file := range list {
+		name := filepath.Join(folder, file.Name())
+
+		held, lockErr := files.TryLock(name, files.Exclusive)
+		if errors.Is(lockErr, files.ErrLocked) {
+			continue
+		}
+
+		if lockErr == nil {
+			lockErr = errors.Join(os.Remove(name), held.Unlock())
+		}
+
+		err = errors.Join(err, lockErr)
+	}
+
+	return errors.Join(err)
+}
+
+// forget drops the links to workload folders that are gone.
+func forget(dir string) error {
+	list, err := os.ReadDir(filepath.Join(dir, workloads))
+	for _, link := range list {
+		name := filepath.Join(dir, workloads, link.Name())
+
+		_, statErr := os.Stat(name)
+		if errors.Is(statErr, fs.ErrNotExist) {
+			statErr = os.Remove(name)
+		}
+
+		err = errors.Join(err, statErr)
+	}
+
+	return errors.Join(err)
+}
+
+// used is what the workloads use.
+func used(dir string) (map[string]bool, error) {
+	list, err := os.ReadDir(filepath.Join(dir, workloads))
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	kept := make(map[string]bool)
+
+	for _, link := range list {
+		folder := filepath.Join(dir, workloads, link.Name())
+
+		held, err := holds(folder)
+
+		var data []byte
+
+		if err == nil && held {
+			//nolint:gosec // A record in the workload's private folder.
+			data, err = os.ReadFile(filepath.Join(folder, UsesFile))
+		}
+
+		// Its folder can go at any time.
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, errors.Join(err)
+		}
+
+		for name := range strings.SplitSeq(string(data), "\n") {
+			kept[name] = true
+		}
+	}
+
+	return kept, nil
+}
+
+// holds reports whether the workload in folder still needs what it uses. It does while its
+// supervisor holds the lock on its owner file, and a managed one also while it's stopped. An
+// unmanaged workload without a supervisor is lost, and can only be deleted.
+func holds(folder string) (bool, error) {
+	_, err := os.Stat(filepath.Join(folder, "managed"))
+	if !errors.Is(err, fs.ErrNotExist) {
+		return true, errors.Join(err)
+	}
+
+	held, err := files.TryLock(filepath.Join(folder, "owner"), files.Shared)
+	if errors.Is(err, files.ErrLocked) {
+		return true, nil
+	}
+
+	if err != nil {
+		return false, errors.Join(err)
+	}
+
+	return false, errors.Join(held.Unlock())
+}

@@ -106,7 +106,7 @@ func fetch(t *testing.T) published {
 	ctx, cancel := context.WithTimeout(t.Context(), fetchLimit)
 	defer cancel()
 
-	_, err = fetcher.Archive(ctx, refs[0], "amd64", got.dir)
+	_, _, err = fetcher.Archive(ctx, refs[0], "amd64", got.dir)
 	if err != nil {
 		fetchFailed(t, refs[0], err)
 	}
