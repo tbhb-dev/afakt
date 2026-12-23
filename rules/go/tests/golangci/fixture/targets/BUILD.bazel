@@ -14,7 +14,7 @@ repo_files()
         srcs = ["targets.go"],
         importpath = "example.com/fixture/targets/" + name,
         tags = ["manual"],
-        target_compatible_with = ["@platforms//os:linux"] if name == "linux" else [],
+        target_compatible_with = ["@platforms//os:" + name] if name in ("linux", "windows") else [],
     )
     for name in [
         "built",
@@ -22,6 +22,7 @@ repo_files()
         "portable",
         "run",
         "tested",
+        "windows",
     ]
 ]
 

@@ -8,6 +8,7 @@ require (
 	codeberg.org/miekg/dns v0.6.158
 	fillmore-labs.com/errortype v0.0.12
 	github.com/Code-Hex/vz/v4 v4.0.0
+	github.com/Microsoft/go-winio v0.6.4
 	github.com/boyter/scc/v4 v4.1.0
 	github.com/creack/pty v1.1.24
 	github.com/distribution/distribution/v3 v3.1.2
@@ -62,7 +63,6 @@ require (
 	github.com/Masterminds/goutils v1.1.1 // indirect
 	github.com/Masterminds/semver/v3 v3.4.0 // indirect
 	github.com/Masterminds/sprig/v3 v3.3.0 // indirect
-	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
 	github.com/agnivade/levenshtein v1.2.2-0.20250519083737-420867539855 // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect

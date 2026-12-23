@@ -19,6 +19,9 @@ _BINARY_TAG = "go-lint"
 # `unlinted`. It is for a package that the checks can't load.
 _SKIP_TAG = "no-go-lint"
 
+# The systems that a rule can be restricted to.
+_SYSTEMS = ("linux", "windows")
+
 _KINDS = ("go_binary", "go_library", "go_test")
 
 _GoTargetsInfo = provider(
@@ -26,6 +29,7 @@ _GoTargetsInfo = provider(
     fields = {
         "data": "depset of the files the Go rules embed and the Go files they generate.",
         "linux_srcs": "depset of the sources of the rules that only Linux builds.",
+        "windows_srcs": "depset of the sources of the rules that only Windows builds.",
         "unlinted_srcs": "depset of the sources of the rules tagged `no-go-lint`.",
     },
 )
@@ -37,11 +41,12 @@ def _impl(ctx):
         transitive = [i.data for i in infos],
     )
     linux_srcs = depset(ctx.files.linux_srcs, transitive = [i.linux_srcs for i in infos])
+    windows_srcs = depset(ctx.files.windows_srcs, transitive = [i.windows_srcs for i in infos])
     unlinted_srcs = depset(ctx.files.unlinted_srcs, transitive = [i.unlinted_srcs for i in infos])
     return [
         DefaultInfo(files = data),
-        OutputGroupInfo(linux_only = linux_srcs, unlinted = unlinted_srcs),
-        _GoTargetsInfo(data = data, linux_srcs = linux_srcs, unlinted_srcs = unlinted_srcs),
+        OutputGroupInfo(linux_only = linux_srcs, unlinted = unlinted_srcs, windows_only = windows_srcs),
+        _GoTargetsInfo(data = data, linux_srcs = linux_srcs, unlinted_srcs = unlinted_srcs, windows_srcs = windows_srcs),
     ]
 
 _go_targets = rule(
@@ -54,6 +59,7 @@ _go_targets = rule(
         "linux_srcs": attr.label_list(allow_files = True),
         "srcs": attr.label_list(allow_files = True),
         "unlinted_srcs": attr.label_list(allow_files = True),
+        "windows_srcs": attr.label_list(allow_files = True),
     },
 )
 
@@ -76,13 +82,15 @@ def _union(rules, attr):
         result = result + value
     return result
 
-def _linux_only(rule):
+def _only_on(rule):
+    """The one system that builds a restricted rule, or None for any other."""
     constraints = [str(c) for c in rule.get("target_compatible_with") or []]
     if not constraints:
-        return False
-    if len(constraints) == 1 and constraints[0].endswith("//os:linux"):
-        return True
-    fail("go_targets: {} is restricted to {}; only @platforms//os:linux is supported".format(rule["name"], constraints))
+        return None
+    for system in _SYSTEMS:
+        if len(constraints) == 1 and constraints[0].endswith("//os:" + system):
+            return system
+    fail("go_targets: {} is restricted to {}; only @platforms//os:linux or @platforms//os:windows is supported".format(rule["name"], constraints))
 
 def _go_targets_impl(name, visibility, subpackages):
     rules = [r for r in native.existing_rules().values() if r["kind"] in _KINDS]
@@ -91,8 +99,8 @@ def _go_targets_impl(name, visibility, subpackages):
 
     # Tests, tagged binaries and binaries with their own sources are listed as
     # themselves. A library one of them embeds is reached through it, in its
-    # configuration. Only Linux builds a restricted rule, so such a rule
-    # stands in for a restricted library alone.
+    # configuration. Only one system builds a restricted rule, so such a rule
+    # stands in for a library with the same restriction alone.
     roots = [
         r
         for r in rules
@@ -101,27 +109,33 @@ def _go_targets_impl(name, visibility, subpackages):
     embedded = {}
     for r in roots:
         for label in r.get("embed") or []:
-            embedded.setdefault(str(label).rpartition(":")[2], []).append(_linux_only(r))
+            embedded.setdefault(str(label).rpartition(":")[2], []).append(_only_on(r))
     for r in rules:
         if r["kind"] == "go_library":
             by = embedded.get(r["name"], [])
-            if not by or (all(by) and not _linux_only(r)):
+            if not by or (all(by) and not _only_on(r)):
                 roots.append(r)
 
     # A dependency that a platform can't build would make this target, and
     # every check above it, incompatible there.
-    deps = [":" + r["name"] for r in roots if not _linux_only(r)]
-    linux_deps = [":" + r["name"] for r in roots if _linux_only(r)]
+    deps = [":" + r["name"] for r in roots if not _only_on(r)] + subpackages
+    only = {}
+    for system in _SYSTEMS:
+        restricted = [":" + r["name"] for r in roots if _only_on(r) == system]
+        if restricted:
+            deps = deps + select({
+                "@platforms//os:" + system: restricted,
+                "//conditions:default": [],
+            })
+        only[system] = _union([r for r in rules if _only_on(r) == system], "srcs")
     _go_targets(
         name = name,
         data = _union(rules, "embedsrcs"),
-        deps = deps + subpackages + (select({
-            "@platforms//os:linux": linux_deps,
-            "//conditions:default": [],
-        }) if linux_deps else []),
-        linux_srcs = _union([r for r in rules if _linux_only(r)], "srcs"),
+        deps = deps,
+        linux_srcs = only["linux"],
         srcs = _union(rules, "srcs"),
         unlinted_srcs = _union(skipped, "srcs"),
+        windows_srcs = only["windows"],
         # Wildcard builds have no use for it.
         tags = ["manual"],
         # Test libraries are among the dependencies.

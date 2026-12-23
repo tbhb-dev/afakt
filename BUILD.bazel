@@ -84,13 +84,20 @@ repo_layout_test(
 
 # `repo_files` declares a `go_targets` in every package, which gathers its Go
 # rules and those below it, so a new Go package needs no entry here. These
-# filegroups hold the sources of the targets that only Linux builds, and of
-# those tagged no-go-lint.
+# filegroups hold the sources of the targets that only Linux or only Windows
+# builds, and of those tagged no-go-lint.
 filegroup(
     name = "linux_only_go_srcs",
     testonly = True,
     srcs = [":go_targets"],
     output_group = "linux_only",
+)
+
+filegroup(
+    name = "windows_only_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "windows_only",
 )
 
 filegroup(
@@ -455,6 +462,7 @@ go_arch_lint_test(
     files = [
         ":linux_only_go_srcs",
         ":unlinted_go_srcs",
+        ":windows_only_go_srcs",
     ],
     go_mod = "go.mod",
 )
@@ -468,10 +476,14 @@ golangci_lint_test(
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
     expect_linted_exclude = ["third_party/analyzers.go"],
-    # Only Linux builds some targets, so only Linux expects their files.
+    # Only Linux or only Windows builds some targets, so only that system
+    # expects their files.
     expect_linted_exclude_files = [":unlinted_go_srcs"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [":linux_only_go_srcs"],
+    }) + select({
+        "@platforms//os:windows": [],
+        "//conditions:default": [":windows_only_go_srcs"],
     }),
 )
 

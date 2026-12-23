@@ -95,6 +95,9 @@ def _go_targets_test(name, platform, names):
             [f.basename for f in target[OutputGroupInfo].linux_only.to_list()],
         ).contains_exactly(["targets.go"])
         env.expect.that_collection(
+            [f.basename for f in target[OutputGroupInfo].windows_only.to_list()],
+        ).contains_exactly(["targets.go"])
+        env.expect.that_collection(
             [f.basename for f in target[OutputGroupInfo].unlinted.to_list()],
         ).contains_exactly(["targets.go"])
 
@@ -112,7 +115,7 @@ def _go_targets_test(name, platform, names):
 def _test_go_targets_linux(name):
     _go_targets_test(name, "linux_amd64", ["built_binary", "linux_test", "portable", "portable_test", "run", "tested_test"])
 
-# The rules that only Linux builds drop out, but their sources stay known.
+# The restricted rules drop out, but their sources stay known.
 def _test_go_targets_darwin(name):
     _go_targets_test(name, "darwin_arm64", ["built_binary", "portable", "run", "tested_test"])
 
