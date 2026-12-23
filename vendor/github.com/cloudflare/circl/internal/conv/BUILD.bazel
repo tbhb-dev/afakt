@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "conv",
+    srcs = ["conv.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/internal/conv",
+    importpath = "github.com/cloudflare/circl/internal/conv",
+    visibility = ["//vendor/github.com/cloudflare/circl:__subpackages__"],
+    deps = ["//vendor/golang.org/x/crypto/cryptobyte"],
+)

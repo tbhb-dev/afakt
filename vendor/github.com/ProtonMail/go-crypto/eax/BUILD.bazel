@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "eax",
+    srcs = [
+        "eax.go",
+        "eax_test_vectors.go",
+        "random_vectors.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/eax",
+    importpath = "github.com/ProtonMail/go-crypto/eax",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/ProtonMail/go-crypto/internal/byteutil"],
+)

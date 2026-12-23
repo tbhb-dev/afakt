@@ -1,0 +1,81 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dotgit",
+    srcs = [
+        "dotgit.go",
+        "dotgit_rewrite_packed_refs.go",
+        "dotgit_setref.go",
+        "reader.go",
+        "repository_filesystem.go",
+        "writers.go",
+        "writers_unix.go",
+        "writers_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/storage/filesystem/dotgit",
+    importpath = "github.com/go-git/go-git/v5/storage/filesystem/dotgit",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-git/go-billy/v5:go-billy",
+        "//vendor/github.com/go-git/go-billy/v5/helper/chroot",
+        "//vendor/github.com/go-git/go-git/v5/internal/pathutil",
+        "//vendor/github.com/go-git/go-git/v5/plumbing",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/format/idxfile",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/format/objfile",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/format/packfile",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/hash",
+        "//vendor/github.com/go-git/go-git/v5/storage",
+        "//vendor/github.com/go-git/go-git/v5/utils/ioutil",
+    ] + select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:js": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:osx": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/go-git/go-git/v5/utils/trace",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

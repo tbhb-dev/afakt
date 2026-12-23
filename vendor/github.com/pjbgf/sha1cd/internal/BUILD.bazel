@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "internal",
+    srcs = ["const.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pjbgf/sha1cd/internal",
+    importpath = "github.com/pjbgf/sha1cd/internal",
+    visibility = ["//vendor/github.com/pjbgf/sha1cd:__subpackages__"],
+)
