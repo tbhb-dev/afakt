@@ -95,30 +95,26 @@ func viewBoot(view *workload.LocalView, dir string) {
 	view.VMImage = viewRef(view, dir, vmImageFile, "")
 }
 
-// viewRef reads an image record from the workload folder, or else from its boot
-// assets. Without either, it returns fallback.
+// viewRef reads an image record from the workload folder. Without one, it
+// returns fallback.
 func viewRef(view *workload.LocalView, dir, name, fallback string) string {
-	for _, path := range []string{name, filepath.Join(bootDir, name)} {
-		//nolint:gosec // The record lives in the private workload directory.
-		data, err := os.ReadFile(filepath.Join(dir, path))
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-
-		if err == nil && len(data) == 0 {
-			err = errEmpty
-		}
-
-		if err != nil {
-			damage(view, path, err)
-
-			return fallback
-		}
-
-		return string(data)
+	//nolint:gosec // The record lives in the private workload directory.
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return fallback
 	}
 
-	return fallback
+	if err == nil && len(data) == 0 {
+		err = errEmpty
+	}
+
+	if err != nil {
+		damage(view, name, err)
+
+		return fallback
+	}
+
+	return string(data)
 }
 
 // viewDisks lists the disks that are in the workload folder.

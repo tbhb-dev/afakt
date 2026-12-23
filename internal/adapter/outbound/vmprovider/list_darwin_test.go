@@ -82,20 +82,15 @@ func checkDamagedExit(t *testing.T, provider Provider) {
 	// Only an ended main process leaves an exit record, even a damaged one.
 	dir := provider.Folder("older")
 	//nolint:gosec // The owner lock is inside the test directory.
-	lock, err := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	lock, openErr := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
 
 	defer func() { _ = lock.Close() }()
 
-	err = errors.Join(unix.Flock(int(lock.Fd()), unix.LOCK_EX),
+	err := errors.Join(openErr, unix.Flock(int(lock.Fd()), unix.LOCK_EX),
 		os.WriteFile(filepath.Join(dir, exitedRecord), []byte("?"), privateFile))
-	if err != nil {
-		t.Fatal(err)
-	}
+	view, viewErr := provider.View("older")
 
-	view, err := provider.View("older")
+	err = errors.Join(err, viewErr)
 	if err != nil || view.State != workload.LocalExited || len(view.Damaged) != 1 {
 		t.Fatalf("damaged exit record: %+v, %v", view, err)
 	}
