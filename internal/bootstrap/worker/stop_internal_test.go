@@ -162,7 +162,7 @@ func (temporal harness) checkStop(t *testing.T, stop, ended func()) {
 	// A second worker, as another host would run.
 	other := testJobs("other", time.Minute)
 
-	drain, err := other.start(t.Context(), slog.Default(), temporal.conn)
+	drain, err := other.take(t.Context(), slog.Default(), temporal.conn)
 	if err != nil {
 		t.Fatal(err)
 	}

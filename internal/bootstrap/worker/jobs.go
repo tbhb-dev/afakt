@@ -26,10 +26,10 @@ type jobs struct {
 	register      func(worker.Worker)
 }
 
-// start takes jobs from the compute queue until the returned drain is called.
+// take takes jobs from the compute queue until the returned drain is called.
 // Drain returns after the last job has ended and reported its result, or with
 // errStuck when a job ignored its cancel. Ending the process then ends the job.
-func (j jobs) start(ctx context.Context, log *slog.Logger, api client.Client) (func() error, error) {
+func (j jobs) take(ctx context.Context, log *slog.Logger, api client.Client) (func() error, error) {
 	// A stop must not cancel the jobs, which only drain does, after the limit.
 	running, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
 

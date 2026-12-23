@@ -95,7 +95,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) 
 		}
 		defer conn.Close()
 
-		drain, err = work.start(ctx, log, conn)
+		drain, err = work.take(ctx, log, conn)
 		if err != nil {
 			return err
 		}
