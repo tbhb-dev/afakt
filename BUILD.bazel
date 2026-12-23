@@ -166,6 +166,17 @@ pytest_test(
 )
 
 pytest_test(
+    name = "crypto_imports_test",
+    srcs = [
+        ".golangci.yml",
+        "test_crypto_imports.py",
+        ":repo_files",
+    ],
+    args = ["test_crypto_imports.py"],
+    coverage = ["test_crypto_imports"],
+)
+
+pytest_test(
     name = "watchdog_test",
     srcs = [
         ".github/workflows/ci.yml",
