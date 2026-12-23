@@ -15,9 +15,14 @@ import (
 )
 
 const (
-	mebibyte    = 1 << 20
+	mebibyte  = 1 << 20
+	bootFiles = 2 // The kernel and the initrd.
+
+	// LinuxKernelDirect is new in schema 2.2, which Windows has from version
+	// 1903, build 18362:
+	// https://learn.microsoft.com/en-us/virtualization/api/hcs/schemareference#schema-version-map
 	schemaMajor = 2
-	bootFiles   = 2 // The kernel and the initrd.
+	schemaMinor = 2
 )
 
 type object = map[string]any
@@ -25,6 +30,11 @@ type object = map[string]any
 // document describes the VM to the compute service. Only account may reach the
 // guest's sockets, and the VM ends when the last handle to it closes.
 func document(machine workload.Machine, pipe, account string) (string, error) {
+	err := checkNames(machine.Disks)
+	if err != nil {
+		return "", err
+	}
+
 	attachments := object{}
 	luns := make([]string, 0, len(machine.Disks))
 
@@ -41,7 +51,7 @@ func document(machine workload.Machine, pipe, account string) (string, error) {
 	access := "D:P(A;;FA;;;" + account + ")"
 
 	text, err := json.Marshal(object{
-		"SchemaVersion":                     object{"Major": schemaMajor, "Minor": 1},
+		"SchemaVersion":                     object{"Major": schemaMajor, "Minor": schemaMinor},
 		"Owner":                             "afakt",
 		"ShouldTerminateOnLastHandleClosed": true,
 		"VirtualMachine": object{
