@@ -33,7 +33,8 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	var secret []byte
 
 	if cfg.WebhookSecretFile != "" {
-		secret, err = os.ReadFile(cfg.WebhookSecretFile) // #nosec G304 -- Operator-provided secret path.
+		// #nosec G304 -- Operator-provided secret path.
+		secret, err = os.ReadFile(cfg.WebhookSecretFile)
 		if err != nil {
 			return fmt.Errorf("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: %w", err)
 		}

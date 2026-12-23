@@ -85,7 +85,9 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 
 	root := t.TempDir()
 	path := filepath.Join(root, "config.toml")
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
+
+	err := os.WriteFile(path, nil, 0o600)
+	if err != nil {
 		t.Fatal(err)
 	}
 
