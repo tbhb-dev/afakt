@@ -23,6 +23,7 @@ internal/guest/rpc/testdata/*.bin binary
 vendor/** -text linguist-vendored
 
 # `af pr size` skips paths with -pr-size.
+docs/src/content/docs/knowledge/engineering/architecture/** -pr-size
 docs/src/content/docs/knowledge/rfcs/** -pr-size
 third_party/** -pr-size
 **/testdata/** -pr-size
