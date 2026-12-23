@@ -1,0 +1,44 @@
+---
+type: Component Reference
+title: Approval request
+description: Describe the proposed change before asking for consent.
+tags: [design-system, components, actions]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RetryRequest from "@afakt/ui/ApprovalRequest/RetryRequest.example.tsx"
+import retryRequestSource from "@afakt/ui/ApprovalRequest/RetryRequest.example.tsx?raw"
+import RetryUnavailable from "@afakt/ui/ApprovalRequest/RetryUnavailable.example.tsx"
+import retryUnavailableSource from "@afakt/ui/ApprovalRequest/RetryUnavailable.example.tsx?raw"
+
+Describe the proposed change before asking for consent. Show the delegation limit in a conversation, the affected cards on a board and the permissions a role change would grant in an access form.
+
+<Example source={retryRequestSource}>
+  <RetryRequest client:visible />
+</Example>
+
+## When to use
+
+Review a proposed change in authority.
+
+## Anatomy
+
+Pair scope and duration with the decision controls.
+
+## States
+
+Keep the receipt after a decision.
+
+Follow the [common contract](/knowledge/design/components/#common-contract).
+
+Actor, boundary, scope, revision, consequence, evidence, verb, receipt. Eligible, unavailable with reason, submitting, rejected, accepted, executing, verified, undone, expired.
+
+<Example source={retryUnavailableSource}>
+  <RetryUnavailable client:visible />
+</Example>
+
+## Phone
+
+On wide screens, place actions beside the checks. On phones, put full-width actions directly after the evidence.
