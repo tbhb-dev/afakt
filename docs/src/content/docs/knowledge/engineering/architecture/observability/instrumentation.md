@@ -25,7 +25,7 @@ Most code in afakt never has to think about telemetry. A few shared wrappers rec
 | HTTP middleware | Each request that a server receives | A span, one log line at the end, and a count and a duration |
 | `faults.Call` and `faults.Retry` (proposed) | Each call that leaves the process | A span for each call, with its tries, and a count and a duration |
 | Temporal interceptors | Each workflow and activity | A span, a count, and a duration |
-| Command wrapper | Each `afakt` command that uses the server | The trace ID that it sends along, and shows with an error |
+| Command wrapper | Each command of `afakt` and our other programs | A span, with the command's name, its exit code, and the version. It starts the trace that the server goes on with. |
 
 One wrapper per boundary is enough. The same one also has the deadline, the tries, and the fault, so nobody can add one and forget the other.
 
@@ -85,8 +85,21 @@ OpenTelemetry [names the levels](https://opentelemetry.io/docs/specs/otel/logs/d
 
 **Work that starts later gets a trace of its own,** such as a schedule or a recovery. It has a link to the trace that caused it. Otherwise a trace would never end.
 
+## Commands
+
+A command sees things that the server can't: that the server didn't answer, that the connection was slow, or what happened before the request. With `--local`, there's no server at all. So each command records its own part (proposed):
+
+- **One span for the command,** and one for each call to the server or to another program. The shared wrappers do both.
+- **The name of the command and of its flags, but never their values.** A value may be a secret, or say what someone works on.
+- **It goes to the person's own server,** and nowhere else. afakt never reports to us how people use it.
+- **Without a server, it goes into a file** on the computer, with a limit on its size. The same goes for `--local`, and for a server that doesn't answer. `OTEL_EXPORTER_OTLP_ENDPOINT` sends it to a collector instead.
+- **It never makes a command slow.** Sending may hold up the end of a command by half a second at most.
+- **A command that stays connected,** such as `afakt workload run`, ends its span when the connection stands. What comes later is a log line.
+
+An error shows the trace ID, so a person can hand it to an agent, and the agent finds the whole story.
+
 ## When sending fails
 
 - **Sending happens in the background,** and has a limit on memory. When that's full, it drops the oldest data.
-- **Nothing waits for it,** except the end of a process, for at most two seconds (proposed).
+- **Nothing waits for it,** except the end of a process. A server waits for at most two seconds (proposed), and a command for half a second.
 - **The count of what was dropped is a metric,** and is also read directly by a detector. It reports `telemetry-lost` (proposed).

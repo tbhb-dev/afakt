@@ -78,6 +78,23 @@ return faults.Retry(ctx, faults.ImageRegistryUnreachable, registry, pull)
 
 **Check:** `depguard` refuses the OpenTelemetry packages outside the wrappers.
 
+## A command
+
+**Bad:** the arguments may hold a secret, and if the server is away, nobody ever sees this.
+
+```go
+ctx, span := tracer.Start(ctx, strings.Join(os.Args, " "))
+defer span.End()
+```
+
+**Good:** nothing to write. The wrapper around all commands does it, with the fixed name of the command.
+
+```go
+return s.client.CreateWorkload(ctx, spec)
+```
+
+**Check:** a test runs each command with a known secret as an argument, and looks for it in the output. It also looks for the command's span.
+
 ## A workflow
 
 **Bad:** after a restart, Temporal runs this code again, and it counts and logs the launch twice.

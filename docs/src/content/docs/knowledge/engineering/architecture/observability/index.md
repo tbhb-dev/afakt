@@ -17,7 +17,7 @@ Logs, traces, and metrics show what afakt did, and why. They're a part of the pr
 
 ## The whole in five minutes
 
-![Harnesses in workloads, supervisors, workers, and the web UI send telemetry to the collector in afakt server, and the server's own code does too. In embedded mode the collector writes to a store that afakt brings along. In hosted mode it sends everything to the operator's own stack. Agents, the web UI, and fault detectors read it back through one interface in the server. Fault reports and audit entries take their own way to the database, without the collector.](./overview.d2)
+![Harnesses in workloads, supervisors, workers, commands, and the web UI send telemetry to the collector in afakt server, and the server's own code does too. In embedded mode the collector writes to a store that afakt brings along. In hosted mode it sends everything to the operator's own stack. Agents, the web UI, and fault detectors read it back through one interface in the server. Fault reports and audit entries take their own way to the database, without the collector.](./overview.d2)
 
 - **Everything goes through one collector in the server.** A part of afakt doesn't know where its telemetry ends up.
 - **One trace ID follows a request** from the command, through the server and its workflows, to the worker and the workload. Logs and errors have it too.
@@ -62,8 +62,8 @@ The fault manager is the planned part of the server that collects faults, and st
 | Workload supervisors | The same, over their own connection | The server |
 | Harnesses in a workload | An address on the worker, which passes it on | The worker. It replaces whatever the workload claims |
 | The web UI | The server | The server, from the session |
-| `afakt` commands that use the server | Nothing of their own (proposed). They start the trace, and the server records it | |
-| `afakt` with `--local`, and its supervisor | No collector. Logs go into the workload's log | |
+| `afakt` commands that use the server | The server, over the connection that they already have | The server, from the sign-in |
+| `afakt` with `--local`, and its supervisor | [A file on the computer](instrumentation.md#commands), and a collector if the person has set one | |
 
 **Telemetry from a workload can't be trusted.** It may be false, too much, or contain a secret. The worker limits its size and rate. Prompts and tool output are left out unless the agent's profile asks for them. No detector may start a recovery from it.
 
@@ -98,7 +98,6 @@ Everything else on these pages is a proposal.
 | --- | --- |
 | Which store embedded mode uses | VictoriaLogs for logs and spans, and VictoriaMetrics for metrics, as two programs that the server starts. Nobody has tested them on all three systems yet. |
 | Whether the collector is the official one, linked into the server | Yes. It adds about 18 MB, and its latest version conflicts with a library of the built-in Temporal. |
-| Whether `afakt` commands send telemetry | No. The server sees everything that they do there. |
 
 **None of these has to be decided before the code gets its wrappers.** Those only need an address to send to. Adding them later to finished code would be much more work.
 
