@@ -11,8 +11,8 @@ x-afakt-ears:
 x-afakt-reason: Files left behind fill the disk, and they may be private.
 x-afakt-relations:
   derived-from:
-    - "../needs/desktop-and-commodity-compute.yaml"
-    - "../needs/unattended-without-risk.yaml"
+    - "../../../../needs/desktop-and-commodity-compute.yaml"
+    - "../../../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   running:
     method: test

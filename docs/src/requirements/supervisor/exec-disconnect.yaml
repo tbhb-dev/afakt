@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: "`exec` starts work in a place that stays, so a closed terminal shouldn't cost hours of work."
 x-afakt-relations:
   derived-from:
-    - "../needs/keeps-running.yaml"
+    - "../../needs/keeps-running.yaml"
 x-afakt-verification:
   closed-terminal:
     method: test

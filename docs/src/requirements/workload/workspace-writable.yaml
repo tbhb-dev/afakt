@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zmem49xty6bp2raexh
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: workload
+  shall: give each command write access to `/workspace`
+x-afakt-reason: The workspace is where the work goes.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  new-file:
+    method: test
+    level: whole
+    shows: In a new workload, `touch /workspace/x` succeeds.

@@ -1,7 +1,7 @@
 ---
 type: System
 title: supervisor
-description: One process for each workload. Holds its virtual machine and its keys.
+description: One process for each workload. Runs its virtual machine, holds its keys, and makes its network connections.
 x-afakt-id: 01mafy08pnewjb8fbxpep1eyh9
 x-afakt-system-status: draft
 x-afakt-relations:

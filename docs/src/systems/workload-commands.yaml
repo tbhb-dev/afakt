@@ -1,7 +1,7 @@
 ---
 type: System
 title: workload commands
-description: The commands under `afakt workload`.
+description: The commands that create workloads and work with them.
 x-afakt-id: 01mafy08pmf10vvh9v77g6b2t7
 x-afakt-system-status: draft
 x-afakt-relations:
