@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,9 +63,12 @@ func newFixture(t *testing.T) *fixture {
 	}
 
 	list := &fixture{
-		t: t, dir: t.TempDir(), url: "", seen: t.TempDir(), root: nil, rootKey: rootKey, key: online,
+		t: t, dir: t.TempDir(), url: "", seen: t.TempDir(),
+		root: nil, rootKey: rootKey, key: online,
 	}
+
 	list.sign(root)
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.FileServer(http.Dir(list.dir)).ServeHTTP(w, r)
 	}))
@@ -237,9 +241,11 @@ func rewrite(role string, from int, old, changed string) func(*fixture) {
 // older version of the file called name.
 func repoint(pattern, name string) func(*fixture) {
 	return func(list *fixture) {
-		folder := filepath.Join(list.dir, "metadata")
-		named, namedErr := filepath.Glob(filepath.Join(folder, "*."+name))
-		edited, editedErr := filepath.Glob(filepath.Join(folder, pattern))
+		dir, openErr := os.OpenRoot(list.dir)
+		check(list.t, openErr)
+
+		named, namedErr := fs.Glob(dir.FS(), "metadata/*."+name)
+		edited, editedErr := fs.Glob(dir.FS(), "metadata/"+pattern)
 		check(list.t, errors.Join(namedErr, editedErr))
 
 		if len(named) != 2 || len(edited) == 0 {
@@ -248,13 +254,13 @@ func repoint(pattern, name string) func(*fixture) {
 			return
 		}
 
-		older, _, _ := strings.Cut(filepath.Base(named[0]), ".")
-		newer, _, _ := strings.Cut(filepath.Base(named[1]), ".")
-		path, meta := edited[len(edited)-1], `"`+name+`":{"version":`
+		older, _, _ := strings.Cut(path.Base(named[0]), ".")
+		newer, _, _ := strings.Cut(path.Base(named[1]), ".")
+		last, meta := edited[len(edited)-1], `"`+name+`":{"version":`
 
-		data, err := os.ReadFile(filepath.Clean(path))
+		data, err := dir.ReadFile(last)
 		data = bytes.ReplaceAll(data, []byte(meta+newer), []byte(meta+older))
-		check(list.t, errors.Join(err, os.WriteFile(path, data, 0o600)))
+		check(list.t, errors.Join(err, dir.WriteFile(last, data, 0o600), dir.Close()))
 	}
 }
 
