@@ -85,7 +85,7 @@ change cmd/af/main.go binary agents gazelle
 change .github/workflows/ci.yml "${checks[@]}"
 change README.md
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main chosen "${checks[@]}"
-# A push of another branch chooses by its diff; mac stays narrow to pull requests.
+# A push of another branch chooses by its diff and still picks mac.
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen mac
 
 # A deleted file counts for its package.
@@ -152,8 +152,10 @@ change rules/lint/tests/okf_docs/testdata/tree/docs/schemas/frontmatter.schema.j
 change rules/go/BUILD.bazel binary mac agents vz gazelle gazelle_js
 change rules/go/defs.bzl binary mac agents vz gazelle gazelle_js
 change .github/workflows/previews-deploy.yml binary mac
-# A merge group takes the macOS runner as before, even for one page.
-GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md mac
+# A merge group applies the same macOS selection as a pull request.
+GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
+GITHUB_EVENT_NAME=merge_group change internal/app/app.go binary gazelle
+GITHUB_EVENT_NAME=merge_group change internal/byname/shared.go mac gazelle
 
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go gazelle

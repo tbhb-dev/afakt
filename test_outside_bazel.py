@@ -68,7 +68,7 @@ def problems(
     for (name, step), reason in sorted(entries.items()):
         if (name, step) not in outside:
             found.append(f"{LIST}: {name}: {step!r} has no such step. Delete the entry")
-        if not reason or "\n" in reason.strip():
+        if not reason or not reason.strip() or "\n" in reason.strip():
             found.append(f"{LIST}: {name}: {step!r} needs a reason of one line")
     return [f"bazel-010: {problem}" for problem in found]
 
@@ -119,6 +119,7 @@ def test_anything_else_is_caught(script: str) -> None:
         ([], {"a": "Why."}, "Delete the entry"),
         ([{"name": "a", "run": "bazel test //a"}], {"a": "Why."}, "Delete the entry"),
         ([{"name": "a", "run": "make"}], {"a": ""}, "needs a reason"),
+        ([{"name": "a", "run": "make"}], {"a": "   "}, "needs a reason"),
         ([{"name": "a", "run": "make"}], {"a": "One.\nTwo."}, "needs a reason"),
     ],
 )

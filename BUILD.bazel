@@ -312,13 +312,14 @@ pytest_test(
 pytest_test(
     name = "previews_test",
     srcs = [
-        ".github/previews/docs/wrangler.json",
         ".github/previews/docs/wrangler.latest.json",
         ".github/previews/resolve.py",
-        ".github/previews/storybook/wrangler.json",
         ".github/previews/test_previews.py",
         ".github/workflows/docs-latest.yml",
-    ] + glob([".github/workflows/previews-*.yml"]),
+    ] + glob([
+        ".github/previews/*/wrangler.json",
+        ".github/workflows/previews-*.yml",
+    ]),
     args = [".github/previews/test_previews.py"],
     # No floor yet: the tests reach 84% of resolve.py, and pytest_test wants 100%.
     coverage = None,

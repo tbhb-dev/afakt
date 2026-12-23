@@ -35,7 +35,7 @@ ci.yml:
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
   Select the pinned Xcode before Bazel starts: Prepares the machine.
-  Build the workload supervisor and check cache keys: Compares the action keys of two Bazel servers.
+  Check workload supervisor cache keys: Reads Bazel action keys and environment, then builds with a second server.
   Test the provider and the keychain with cgo: Runs bazel test, then fails on a skipped or missing test.
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Stage the pinned static BusyBox: Prepares the machine.
