@@ -10,10 +10,9 @@ load("//images/af:test.bzl", "af_tests")
 repo_files()
 
 genrule(
-    name = "labels",
-    outs = ["labels.txt"],
-    cmd = """echo org.opencontainers.image.source=https://github.com/tbhb-dev/afakt >$@
-    awk '/^STABLE_GIT_COMMIT / {print "org.opencontainers.image.revision=" $$2}' bazel-out/stable-status.txt >>$@""",
+    name = "revision",
+    outs = ["revision.txt"],
+    cmd = """awk '/^STABLE_GIT_COMMIT / {print "org.opencontainers.image.revision=" $$2}' bazel-out/stable-status.txt >$@""",
     stamp = 1,
 )
 
@@ -43,15 +42,30 @@ genrule(
     ]
 ]
 
+# The private images build on these: a source label would link their package to
+# this public repository.
 [
     oci_image(
-        name = arch,
+        name = "unlinked_" + arch,
         base = "@alpine_linux_" + arch,
-        labels = ":labels",
+        labels = ":revision",
         tars = [
             ":layer_" + arch,
             "//cmd/af:layer_" + arch,
         ],
+        visibility = ["//images/workload-alpine:__pkg__"],
+    )
+    for arch in [
+        "amd64",
+        "arm64_v8",
+    ]
+]
+
+[
+    oci_image(
+        name = arch,
+        base = ":unlinked_" + arch,
+        labels = {"org.opencontainers.image.source": "https://github.com/tbhb-dev/afakt"},
     )
     for arch in [
         "amd64",

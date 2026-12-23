@@ -35,7 +35,7 @@ afakt-launch REQUEST
 
 A static Linux program that needs no file from a container image. It takes one request, sets up what the command needs, and replaces itself with the command by `execve`. The command keeps the process ID, the user, the environment, and the input and output of the launcher. No other open file reaches it.
 
-Nothing in afakt starts the launcher yet, and no VM image contains it.
+The VM image has the launcher as `/sbin/afakt-launch`. Nothing in afakt starts it yet.
 
 `REQUEST` is one JSON object. Both members are required, and any other member is an error.
 

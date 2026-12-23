@@ -19,7 +19,7 @@ git init -q -b main
 git config user.name test
 git config user.email test@example.org
 git config commit.gpgsign false
-mkdir -p .github/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-guest-init
+mkdir -p .github/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-{guest-init,launch}
 cp "$root/.github/release/version.sh" .github/release/
 git add .
 git commit -qm initial
@@ -71,6 +71,7 @@ mkdir images/kernel
 check_change images/kernel/build.sh vm-base
 check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
+check_change cmd/afakt-launch/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
 check_change .bazelrc all
 check_change .github/release/sign-image.sh all
@@ -99,6 +100,21 @@ check_change internal/support/errs/helper_test.go none
 check_change internal/support/testkit/scripts.go none
 check_change cmd/af/README.md none
 check_change images/base-alpine/BUILD.bazel base-alpine
+# workload-alpine also holds what base-alpine holds.
+mkdir images/workload-alpine
+for path in images/workload-alpine/BUILD.bazel images/base-alpine/rootfs.sh cmd/af/BUILD.bazel README; do
+  case_name="workload-alpine selection after changing $path"
+  PUBLISHED=$(git rev-parse --short HEAD)
+  echo change >>"$path"
+  git add .
+  git commit -qm change
+  actual=$(select_image workload-alpine)
+  if [[ $path == README ]]; then
+    [[ -z $actual ]]
+  else
+    [[ $actual == *image=v0.1.0-dev.* ]]
+  fi
+done
 mkdir images/base-ubuntu
 check_change images/base-ubuntu/base.MODULE.bazel base-ubuntu
 
