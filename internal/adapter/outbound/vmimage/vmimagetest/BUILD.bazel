@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "vmimagetest",
-    srcs = ["registry.go"],
+    srcs = [
+        "archive.go",
+        "registry.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest",
     visibility = ["//:__subpackages__"],
     deps = [
