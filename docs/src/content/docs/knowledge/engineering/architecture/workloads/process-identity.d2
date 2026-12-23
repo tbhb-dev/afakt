@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+gh: Program gh
+kernel: Guest kernel
+agent: afakt-guest-agent
+proxy: afakt-workload-proxy
+supervisor: afakt-workload
+
+gh -> kernel: connect
+kernel -> kernel: Landlock checks the port
+kernel -> kernel: hook notes the program\nand changes the address
+kernel -> agent: connection
+agent -> agent: find the program,\ncompute its hash
+agent -> proxy: CONNECT with Afakt-Process
+proxy -> supervisor: name, port, process
+supervisor -> supervisor: check the rules
+supervisor -> agent: connected, or refused
+agent -> kernel: remember a refusal
