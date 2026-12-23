@@ -3,7 +3,7 @@
 
 // Package files gives local workloads the same file primitives on Linux, macOS and
 // Windows: locks that pass to a child process, private files and folders, capped
-// writers and the search for data in a sparse file.
+// writers, whole-file replacement and the search for data in a sparse file.
 package files
 
 import (
@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
 const private = 0o600
@@ -60,6 +61,27 @@ func Place(from, to string) error {
 	}
 
 	return wrap("place", err)
+}
+
+// Replace writes data to path for this account alone. A reader sees the old file
+// or the whole new one.
+func Replace(path string, data []byte) error {
+	// CreateTemp makes a private file.
+	file, err := os.CreateTemp(filepath.Dir(path), ".new-*")
+	if err != nil {
+		return wrap("replace", err)
+	}
+
+	defer func() { _ = os.Remove(file.Name()) }() // Nothing is left after the rename.
+
+	_, written := file.Write(data)
+
+	err = errors.Join(written, file.Sync(), file.Close())
+	if err == nil {
+		err = os.Rename(file.Name(), path)
+	}
+
+	return wrap("replace", err)
 }
 
 // Limit returns a writer that forwards at most limit bytes to to, then discards

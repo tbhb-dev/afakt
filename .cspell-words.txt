@@ -838,3 +838,5 @@ ZDOTDIR
 zizmor
 zqxw
 ziglang
+afaktup
+osservice
