@@ -33,3 +33,10 @@ check_proxy direct direct
 check_proxy '' ''
 proxy='https://proxy.example.com,direct'
 check_proxy "$proxy" "$proxy"
+
+mkdir -p "$TEST_TMPDIR/mirror/third_party"
+printf '%s\n' mirror >"$TEST_TMPDIR/mirror/third_party/zig-downloader.cfg"
+cat >>"$BIT_BAZEL_BINARY" <<'MOCK'
+test "$(cat ../../third_party/zig-downloader.cfg)" = mirror
+MOCK
+check_proxy off '<unset>'
