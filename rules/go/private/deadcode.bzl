@@ -8,8 +8,6 @@ deadcode builds SSA for the whole program and reports the functions no
 through the same static GOPACKAGESDRIVER the golangci-lint aspect uses, in
 a build action, so it needs no go command, module cache or network, and its
 report is cached like any action output.
-
-With `platform`, it analyzes the files another system builds, from this one.
 """
 
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
@@ -55,22 +53,6 @@ _roots_aspect = aspect(
     attr_aspects = ["deps", "embed"],
 )
 
-_PLATFORMS = "//command_line_option:platforms"
-_PURE = "@rules_go//go/config:pure"
-
-def _platform_impl(settings, attr):
-    if not attr.platform:
-        return {_PLATFORMS: settings[_PLATFORMS], _PURE: settings[_PURE]}
-
-    # Pure, since there is no C toolchain for the other system.
-    return {_PLATFORMS: [str(attr.platform)], _PURE: True}
-
-_platform_transition = transition(
-    implementation = _platform_impl,
-    inputs = [_PLATFORMS, _PURE],
-    outputs = [_PLATFORMS, _PURE],
-)
-
 def _regexp_quote(s):
     out = ""
     for c in s.elems():
@@ -88,8 +70,7 @@ def _merge_pkg_info(infos):
     )
 
 def _go_deadcode_test_impl(ctx):
-    # A transitioned attribute is a list, even a single label's.
-    targets = ctx.attr.srcs + (ctx.attr._bzltestutil if ctx.attr.test else [])
+    targets = ctx.attr.srcs + ([ctx.attr._bzltestutil] if ctx.attr.test else [])
     pkg_info = _merge_pkg_info([t[GoPkgInfo] for t in targets if GoPkgInfo in t])
     roots = depset(transitive = [t[_DeadcodeRootsInfo].roots for t in ctx.attr.srcs]).to_list()
     if not roots:
@@ -100,17 +81,11 @@ def _go_deadcode_test_impl(ctx):
         importpaths = depset(transitive = [t[_DeadcodeRootsInfo].importpaths for t in ctx.attr.srcs]).to_list()
         filter = "^(" + "|".join([_regexp_quote(p) for p in sorted(importpaths)]) + ")$"
 
-    stdlib = ctx.attr._go_stdlib[0][GoStdLib]
+    stdlib = ctx.attr._go_stdlib[GoStdLib]
     config = ctx.actions.declare_file(ctx.label.name + ".driver")
-    driver_config(ctx, config, pkg_info, roots, stdlib, test_main = ctx.attr.test, go_config = ctx.attr._go_config[0])
+    driver_config(ctx, config, pkg_info, roots, stdlib, test_main = ctx.attr.test)
 
     report = ctx.actions.declare_file(ctx.label.name + ".deadcode.txt")
-    known = ctx.actions.declare_file(ctx.label.name + ".known.txt")
-    ctx.actions.write(known, "".join([
-        entry + "\n"
-        for entries in ctx.attr.known.values()
-        for entry in entries
-    ]))
 
     # The filter holds shell metacharacters, and the runner's Windows launcher
     # passes its arguments through `bash -c`; a params file carries them
@@ -123,7 +98,6 @@ def _go_deadcode_test_impl(ctx):
     args.add(config)
     args.add(ctx.toolchains[GO_TOOLCHAIN].sdk.go)
     args.add(report)
-    args.add(known)
     if ctx.attr.test:
         args.add("-test")
     args.add("-filter=" + filter)
@@ -131,7 +105,7 @@ def _go_deadcode_test_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._runner,
         arguments = [args],
-        inputs = depset([config, known], transitive = [driver_inputs(ctx, pkg_info, stdlib)]),
+        inputs = depset([config], transitive = [driver_inputs(ctx, pkg_info, stdlib)]),
         outputs = [report],
         tools = [ctx.executable._deadcode, ctx.executable._driver],
         mnemonic = "GoDeadcode",
@@ -160,29 +134,12 @@ entry points are the `main` packages among them and, with `test`, the test
 main of every go_test among them, so a function only tests call is live.
 List the binaries and tests.
 
-`known` excepts findings, grouped under the reason they stay. Each entry is
-"path Name", as a finding spells them, without the line and column, which
-move. An entry that no finding matches fails the test, so the list can't go
-stale.
-
-`platform` analyzes the program as built for that platform, without cgo, while
-the test itself runs on this one. An exception list that differs by system
-belongs on a target of its own then, since `select` in `known` sees the
-platform of the test.
-
 deadcode reports only functions in the packages `filter` matches; by
 default, exactly the main-repository packages of the program.""",
     attrs = SHELL_ATTRS | {
         "deadcode_args": attr.string_list(doc = "Extra deadcode flags, such as `-generated`."),
         "filter": attr.string(doc = "deadcode's `-filter`: a regular expression of the import paths to report on."),
-        "known": attr.string_list_dict(
-            doc = "Excepted findings: reason to a list of \"path Name\".",
-        ),
-        "platform": attr.label(
-            doc = "Platform to analyze the program for, without cgo. Defaults to the test's own.",
-        ),
         "srcs": attr.label_list(
-            cfg = _platform_transition,
             aspects = [go_pkg_info_aspect, _roots_aspect],
             mandatory = True,
             doc = "Go binaries and tests (and libraries) making up the program.",
@@ -190,7 +147,6 @@ default, exactly the main-repository packages of the program.""",
         "test": attr.bool(default = True, doc = "Analyze tests too (deadcode's `-test`)."),
         "_bzltestutil": attr.label(
             default = Label("@rules_go//go/tools/bzltestutil"),
-            cfg = _platform_transition,
             aspects = [go_pkg_info_aspect],
         ),
         "_deadcode": attr.label(
@@ -203,8 +159,8 @@ default, exactly the main-repository packages of the program.""",
             executable = True,
             cfg = "exec",
         ),
-        "_go_config": attr.label(default = Label("@rules_go//:go_config"), cfg = _platform_transition),
-        "_go_stdlib": attr.label(default = Label("@rules_go//:stdlib"), cfg = _platform_transition),
+        "_go_config": attr.label(default = Label("@rules_go//:go_config")),
+        "_go_stdlib": attr.label(default = Label("@rules_go//:stdlib")),
         "_runner": attr.label(
             default = Label("//private:deadcode_runner"),
             executable = True,

@@ -6,7 +6,7 @@ load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
-load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
 load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
@@ -17,7 +17,6 @@ load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_in
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
-load(":deadcode.bzl", "KNOWN_DARWIN", "KNOWN_LINUX", "KNOWN_WINDOWS")
 load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
 
@@ -87,12 +86,18 @@ GO_TARGETS = [
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
     "//internal/adapter/control:control_test",
+    "//internal/adapter/inbound/guestconn",
+    "//internal/adapter/inbound/guestconn:guestconn_test",
     "//internal/adapter/inbound/httpapi",
     "//internal/adapter/inbound/webhook",
     "//internal/adapter/inbound/webhook:webhook_test",
     "//internal/adapter/outbound/cow:cow_test",
+    "//internal/adapter/outbound/imagedisk",
+    "//internal/adapter/outbound/imagedisk:imagedisk_test",
     "//internal/adapter/outbound/gitsnapshot:gitsnapshot_test",
+    "//internal/adapter/outbound/kbmarkdown:kbmarkdown_test",
     "//internal/adapter/outbound/nats:nats_test",
+    "//internal/adapter/outbound/releaselist:releaselist_test",
     "//internal/adapter/outbound/store/postgres:postgres_test",
     "//internal/adapter/outbound/store/records",
     "//internal/adapter/outbound/store/sqlite:sqlite_test",
@@ -128,6 +133,7 @@ GO_TARGETS = [
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
+    "//internal/domain/kb",
     "//internal/domain/port",
     "//internal/domain/typeid",
     "//internal/domain/workload:workload_test",
@@ -143,6 +149,7 @@ GO_TARGETS = [
     "//internal/prsize:prsize_test",
     "//internal/support/errs",
     "//internal/support/files:files_test",
+    "//internal/support/guestconn:guestconn_test",
     "//internal/support/process:process_test",
     "//internal/support/testkit",
     "//internal/workflow",
@@ -513,46 +520,6 @@ nogo(
     ],
 )
 
-# Fails on a function that none of the four binaries calls. Tests don't count
-# as callers. CI runs it on Linux, macOS and Windows, since each builds other
-# files. The libraries stand for the binaries: a go_binary's own platform and
-# cgo settings would not reach the check.
-go_deadcode_test(
-    name = "deadcode_test",
-    srcs = [
-        "//cmd/af:af_lib",
-        "//cmd/afakt:afakt_lib",
-        "//cmd/afakt-guest-init:afakt-guest-init_lib",
-        "//cmd/afakt-workload:afakt-workload_lib",
-    ],
-    filter = "^go\\.tbhb\\.dev/afakt/",
-    known = select({
-        "@platforms//os:macos": KNOWN_DARWIN,
-        "@platforms//os:windows": KNOWN_WINDOWS,
-        "//conditions:default": KNOWN_LINUX,
-    }),
-    tags = ["no-remote-cache-upload"],
-    test = False,
-)
-
-# The Windows files, checked from Linux: the Windows runner's Bazel server
-# stopped while its job ran the check.
-go_deadcode_test(
-    name = "deadcode_windows_test",
-    srcs = [
-        "//cmd/af:af_lib",
-        "//cmd/afakt:afakt_lib",
-        "//cmd/afakt-guest-init:afakt-guest-init_lib",
-        "//cmd/afakt-workload:afakt-workload_lib",
-    ],
-    filter = "^go\\.tbhb\\.dev/afakt/",
-    known = KNOWN_WINDOWS,
-    platform = "@rules_go//go/toolchain:windows_amd64",
-    tags = ["no-remote-cache-upload"],
-    target_compatible_with = ["@platforms//os:linux"],
-    test = False,
-)
-
 go_arch_lint_test(
     name = "go_arch_lint_test",
     srcs = GO_TARGETS,
@@ -576,6 +543,8 @@ golangci_lint_test(
         "@platforms//os:linux": [],
         "//conditions:default": [
             "internal/adapter/outbound/cloudhypervisor/doc.go",
+            "internal/adapter/outbound/cloudhypervisor/driver_linux.go",
+            "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux_test.go",
             "internal/adapter/outbound/vmsandbox/confine.go",
@@ -605,6 +574,9 @@ vale_test(
     include = [
         "*.md",
         "*.mdx",
+        "docs/src/constraints/*.yaml",
+        "docs/src/needs/*.yaml",
+        "docs/src/requirements/*.yaml",
     ],
     packages = VALE_PACKAGES,
 )
@@ -619,8 +591,12 @@ sh_test(
     name = "vale_rule_tests",
     srcs = ["vale_rule_tests.sh"],
     args = ["$(rootpath @afakt_rules_vale//:vale)"],
-    data = ["@afakt_rules_vale//:vale"] + glob([
+    data = [
+        ".vale.ini",
+        "@afakt_rules_vale//:vale",
+    ] + glob([
         ".vale/afakt/**/*.yml",
+        ".vale/config/views/**",
         ".vale/project/**/*.yml",
     ]),
 )

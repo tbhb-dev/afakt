@@ -45,7 +45,7 @@ def _path(f):
 def _pkg_json_line(f):
     return "pkg_json=" + f.path
 
-def driver_config(ctx, out, pkg_info, roots, stdlib, test_main = False, go_config = None):
+def driver_config(ctx, out, pkg_info, roots, stdlib, test_main = False):
     """Writes the static driver's config file.
 
     Args:
@@ -57,11 +57,9 @@ def driver_config(ctx, out, pkg_info, roots, stdlib, test_main = False, go_confi
         stdlib: The GoStdLib provider.
         test_main: Also answer with the generated main package of each root
             that is a go_test.
-        go_config: The `go_config` target that names the platform, for a rule
-            that transitions `_go_config`. Defaults to `ctx.attr._go_config`.
     """
     toolchain = ctx.toolchains[GO_TOOLCHAIN]
-    mode = (go_config or ctx.attr._go_config)[GoConfigInfo]
+    mode = ctx.attr._go_config[GoConfigInfo]
 
     # rules_go installs instrumented archives under a suffixed directory.
     install_dir = mode.goos + "_" + mode.goarch

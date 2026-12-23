@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package cloudhypervisor //nolint:testpackage // Nothing is exported until the driver starts VMs.
+package cloudhypervisor //nolint:testpackage // The folder and the options are unexported.
 
 import (
 	"errors"

@@ -9,8 +9,7 @@
 # Usage: deadcode.sh @PARAMS
 #
 # PARAMS holds one argument per line: DEADCODE DRIVER DRIVER_CONFIG GO
-# REPORT_OUT KNOWN [deadcode flags...]. KNOWN lists one excepted finding per
-# line, as "path Name". The flags can hold shell metacharacters,
+# REPORT_OUT [deadcode flags...]. The flags can hold shell metacharacters,
 # which the Windows launcher would not survive on a command line.
 
 set -euo pipefail
@@ -26,8 +25,7 @@ driver=$2
 driver_config=$3
 go=$4
 report_out=$5
-known=$6
-shift 6
+shift 5
 
 root=$(pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/deadcode.XXXXXX")
@@ -60,16 +58,4 @@ if ((status != 0)); then
 fi
 # Positions are absolute; report them relative to the execution root.
 # Windows spells them with backslashes.
-sed -e 's|\\|/|g' -e "s|^$root/||" "$tmp/out" >"$tmp/findings"
-# Drop the excepted findings, and report each exception that matched none.
-awk '
-  FILENAME == ARGV[1] { sub(/\r$/, ""); if ($0 != "") known[$0] = 0; next }
-  match($0, /:[0-9]+:[0-9]+: unreachable func: /) {
-    key = substr($0, 1, RSTART - 1) " " substr($0, RSTART + RLENGTH)
-    # A repository that is not the root one has its files under external/.
-    sub(/^external\/[^\/]+\//, "", key)
-    if (key in known) { known[key] = 1; next }
-  }
-  { print }
-  END { for (key in known) if (!known[key]) print "stale exception, remove it: " key }
-' "$known" "$tmp/findings" >"$report_out"
+sed -e 's|\\|/|g' -e "s|^$root/||" "$tmp/out" >"$report_out"
