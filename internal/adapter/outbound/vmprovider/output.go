@@ -15,14 +15,16 @@ import (
 // doneFrame ends a guest call that succeeded.
 const doneFrame = "done"
 
+var errCut = errors.New("the output stream ended early")
+
 //nolint:cyclop // Decode one case per guest event kind.
-func readOutput(conn io.Reader, out, stderr io.Writer) (workload.Exit, error) {
+func readOutput(conn io.Reader, out, stderr io.Writer, next ...*uint64) (workload.Exit, error) {
 	var exit workload.Exit
 
 	for {
 		frame, err := rpc.Read(conn)
 		if err != nil {
-			return exit, errors.Join(err)
+			return exit, errors.Join(errCut, err)
 		}
 
 		switch frame.Kind {
@@ -48,6 +50,10 @@ func readOutput(conn io.Reader, out, stderr io.Writer) (workload.Exit, error) {
 
 		if err != nil {
 			return exit, errors.Join(err)
+		}
+
+		for _, offset := range next { // Where a replay goes on from.
+			*offset = frame.Offset + 1
 		}
 	}
 }

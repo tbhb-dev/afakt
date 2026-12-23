@@ -28,6 +28,7 @@ afakt-workload - create, use, list, and delete workloads
 
 ```text
 afakt workload create --local [-- COMMAND [ARG...]]
+afakt workload run --local [--rm] -- COMMAND [ARG...]
 afakt workload exec --local ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
@@ -36,7 +37,7 @@ afakt workload delete --local ID
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. Its main process is the command that you give `create`, and without one the workload keeps running until you delete it. The workload runs on after the terminal that created it closes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. A command from `run` is stopped then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No server or worker takes part.
 
@@ -56,12 +57,15 @@ Network
 
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it.
 
-If you lose the ID that `create` printed, `list` shows it again.
+If you lose the ID that `create` or `run` printed, `list` shows it again.
 
 ## Commands
 
 [`afakt workload create`](afakt-workload-create.1.md)
 : Create a workload and print its ID.
+
+[`afakt workload run`](afakt-workload-run.1.md)
+: Run a command in a new workload and wait for it.
 
 [`afakt workload exec`](afakt-workload-exec.1.md)
 : Run a command in a workload.
