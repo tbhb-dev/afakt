@@ -15,7 +15,7 @@ x-afakt-relations:
     - ../threats/mac-exhaustion.md
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [configuration, defaultMemory]
+    names: [machine, defaultMemory]
   - file: internal/adapter/outbound/vmprovider/disks_darwin.go
     names: [diskSize]
 x-afakt-requirements:
@@ -57,4 +57,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`configuration` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin.go). `TestPrepareDisksTogether` in [`disks_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin_test.go) checks the size of the two empty disks that afakt prepares once. No test checks the copies that each workload gets.
+`machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `diskSize` in [`disks_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin.go). `TestPrepareDisksTogether` in [`disks_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks_darwin_test.go) checks the size of the two empty disks that afakt prepares once. No test checks the copies that each workload gets.

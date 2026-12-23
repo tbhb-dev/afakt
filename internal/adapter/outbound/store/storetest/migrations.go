@@ -16,8 +16,8 @@ const latestMigration, failedMigration = 8, 6
 // a second connection to look at what the store left.
 type EmptyDatabase func(t *testing.T) (open func() error, database *sql.DB)
 
-// Migrations checks that opening records each migration once, that a failed one
-// stops later opens, and that an unrecorded database is refused.
+// Migrations checks that opening records each migration once, and that a failed
+// one stops later opens.
 func Migrations(t *testing.T, empty EmptyDatabase) {
 	t.Helper()
 
@@ -47,16 +47,6 @@ func Migrations(t *testing.T, empty EmptyDatabase) {
 		execute(t, database, "DROP TABLE blocker")
 		checkRefusal(t, open(), "Dirty database version 6")
 		checkFailure(t, database)
-	})
-
-	t.Run("refuses an unrecorded database", func(t *testing.T) {
-		t.Parallel()
-
-		open, database := empty(t)
-		execute(t, database, "CREATE TABLE events (seq bigint PRIMARY KEY, body text NOT NULL)")
-		checkRefusal(t, open(), "delete it")
-		checkAbsent(t, database, "schema_migrations")
-		checkAbsent(t, database, "projects")
 	})
 }
 

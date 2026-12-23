@@ -49,6 +49,20 @@ go_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+go_library(
+    name = "skipped",
+    srcs = ["targets.go"],
+    importpath = "example.com/fixture/targets/skipped",
+    tags = [
+        "manual",
+        "no-go-lint",
+    ],
+    target_compatible_with = select({
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
 go_binary(
     name = "built_binary",
     embed = [":built"],

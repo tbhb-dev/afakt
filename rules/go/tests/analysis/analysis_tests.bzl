@@ -94,6 +94,9 @@ def _go_targets_test(name, platform, names):
         env.expect.that_collection(
             [f.basename for f in target[OutputGroupInfo].linux_only.to_list()],
         ).contains_exactly(["targets.go"])
+        env.expect.that_collection(
+            [f.basename for f in target[OutputGroupInfo].unlinted.to_list()],
+        ).contains_exactly(["targets.go"])
 
     analysis_test(
         name = name,

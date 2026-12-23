@@ -21,13 +21,14 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
     It also declares `go_targets` in the same way: a `testonly`, `manual`
     target whose `deps` are the package's Go rules and the `go_targets` of its
     direct subpackages. Give it to `golangci_lint_test`, `go_fix_test` (`srcs`
-    and `data`) or `go_arch_lint_test`, and a new Go package needs no entry
+    and `data`, which gets the files that rules embed or generate) or `go_arch_lint_test`, and a new Go package needs no entry
     anywhere. It lists each go_test, each go_library that no listed rule
     embeds, and each go_binary that has its own sources or the tag `go-lint`,
     which lints it under its own `goos` or `pure`. A rule restricted to
     `@platforms//os:linux` is a dependency on Linux only, and the output group
-    `linux_only` holds the sources of such rules on every platform. No other
-    restriction is supported.
+    `linux_only` holds the sources of such rules on every platform. A rule tagged
+    `no-go-lint` stays out, whatever its restriction, and its sources are in
+    the output group `unlinted`. No other restriction is supported.
 
     Directories that hold no source (VCS metadata, virtualenvs, caches) are
     best kept out of every package with `ignore_directories` in REPO.bazel;

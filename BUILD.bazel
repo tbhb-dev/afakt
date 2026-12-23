@@ -83,8 +83,9 @@ repo_layout_test(
 )
 
 # `repo_files` declares a `go_targets` in every package, which gathers its Go
-# rules and those below it, so a new Go package needs no entry here. This
-# filegroup holds the sources of the targets that only Linux builds.
+# rules and those below it, so a new Go package needs no entry here. These
+# filegroups hold the sources of the targets that only Linux builds, and of
+# those tagged no-go-lint.
 filegroup(
     name = "linux_only_go_srcs",
     testonly = True,
@@ -92,12 +93,19 @@ filegroup(
     output_group = "linux_only",
 )
 
+filegroup(
+    name = "unlinted_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "unlinted",
+)
+
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
     srcs = [":go_targets"],
     data = [
-        # The files that Go rules embed.
+        # The files that Go rules embed, and the Go files they generate.
         ":go_targets",
         "//vendor:modules.txt",
         "//vendor/github.com/boyter/scc/v4/processor:embed_files",
@@ -443,8 +451,11 @@ go_arch_lint_test(
     name = "go_arch_lint_test",
     srcs = [":go_targets"],
     config = ".go-arch-lint.yml",
-    # Check the Linux packages' imports on every platform.
-    files = [":linux_only_go_srcs"],
+    # Check the imports of the packages for one system on every platform.
+    files = [
+        ":linux_only_go_srcs",
+        ":unlinted_go_srcs",
+    ],
     go_mod = "go.mod",
 )
 
@@ -458,7 +469,7 @@ golangci_lint_test(
     # The tools build tag records dependencies for go mod vendor only.
     expect_linted_exclude = ["third_party/analyzers.go"],
     # Only Linux builds some targets, so only Linux expects their files.
-    expect_linted_exclude_files = select({
+    expect_linted_exclude_files = [":unlinted_go_srcs"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [":linux_only_go_srcs"],
     }),
@@ -541,6 +552,9 @@ sh_test(
         ".github/workflows/ci.yml",
         "go.mod",
         "go.sum",
+        # The go command reads each go.mod that go_deps reads.
+        "//third_party/oapi-codegen:go.mod",
+        "//third_party/oapi-codegen:go.sum",
         "@rules_go//go",
     ],
     tags = ["requires-network"],

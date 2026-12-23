@@ -21,6 +21,16 @@ const (
 	whiteoutPrefix = ".wh."
 	opaque         = ".wh..wh..opq" // hides everything that a folder held before
 	maxLinks       = 255
+	xattrPrefix    = "SCHILY.xattr."
+
+	// The longest name, path and attributes of one entry that the guest's kernel can use.
+	maxName, maxPath, maxAttrs = 255, 4095, 65535
+
+	// Limits on one image. One with three coding agents unpacks to about 3 GB. maxBytes bounds the
+	// temporary files, the others bound what stays in memory until the disk is written.
+	maxBytes   = 8 << 30 // the unpacked layers, and apart from that the sizes of their files
+	maxEntries = 500_000
+	maxText    = 64 << 20 // names, link targets and attributes together
 
 	// Linux's file type bits, the same on every host.
 	charDevice, blockDevice, fifo = 0o020000, 0o060000, 0o010000
@@ -28,26 +38,40 @@ const (
 
 var errRefused = errors.New("the image can't be applied")
 
-// Layer opens one uncompressed layer. Write reads each layer twice, and Close reports a bad one.
+// Layer opens one uncompressed layer. Write reads each layer twice, to its end, and Close reports a
+// bad one.
 type Layer func() (io.ReadCloser, error)
 
 // tree is the file system of the image while its layers are applied.
-type tree struct{ w *erofs.Writer }
+type tree struct {
+	w                    *erofs.Writer
+	entries, text, bytes int64
+}
 
-// Write applies the layers in order and writes the disk to out. The same layers give the same bytes.
+// Write applies the layers in order and writes the disk to out. The same layers give the same
+// bytes.
 // File contents wait in an unnamed file in tempDir.
 func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 	// A fixed build time, because the clock would change the bytes.
-	image := tree{erofs.Create(out, erofs.WithTempDir(tempDir), erofs.WithBuildTime(0, 0))}
+	var image tree
 
-	for i, layer := range layers {
+	image.w = erofs.Create(out, erofs.WithTempDir(tempDir), erofs.WithBuildTime(0, 0))
+	left := int64(maxBytes)
+
+	for number, layer := range layers {
+		var size int64
+
 		// Whiteouts go first: they hide only what earlier layers added.
 		for _, apply := range []func(*tar.Header, io.Reader) error{image.whiteout, image.add} {
-			err := read(layer, apply)
+			var err error
+
+			size, err = read(layer, left, apply)
 			if err != nil {
-				return fmt.Errorf("layer %d: %w", i, err)
+				return fmt.Errorf("layer %d: %w", number, err)
 			}
 		}
+
+		left -= size
 	}
 
 	err := image.w.Close()
@@ -58,16 +82,28 @@ func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 	return nil
 }
 
-// read passes each entry of a layer to apply.
-func read(layer Layer, apply func(*tar.Header, io.Reader) error) (err error) {
+// read passes each entry of a layer to apply, and returns the layer's size, which limit bounds.
+func read(layer Layer, limit int64, apply func(*tar.Header, io.Reader) error) (int64, error) {
 	content, err := layer()
 	if err != nil {
-		return fmt.Errorf("open: %w", err)
+		return 0, fmt.Errorf("open: %w", err)
 	}
 
-	defer func() { err = errors.Join(err, content.Close()) }()
+	bounded := &io.LimitedReader{R: content, N: limit + 1}
+	err = walk(tar.NewReader(bounded), apply)
 
-	for entries := tar.NewReader(content); ; {
+	// Close judges the whole layer, and tar stops before its end.
+	_, drainErr := io.Copy(io.Discard, bounded)
+	if bounded.N == 0 {
+		drainErr = fmt.Errorf("%w: the layers unpack to more than %d bytes",
+			errRefused, int64(maxBytes))
+	}
+
+	return limit + 1 - bounded.N, errors.Join(err, drainErr, content.Close())
+}
+
+func walk(entries *tar.Reader, apply func(*tar.Header, io.Reader) error) error {
+	for {
 		header, err := entries.Next()
 		if errors.Is(err, io.EOF) {
 			return nil
@@ -77,16 +113,27 @@ func read(layer Layer, apply func(*tar.Header, io.Reader) error) (err error) {
 			return fmt.Errorf("read entry: %w", err)
 		}
 
+		// Before the entry is read or skipped.
+		if header.Size > maxBytes {
+			return fmt.Errorf("%w: a file is larger than %d bytes", errRefused, int64(maxBytes))
+		}
+
 		err = apply(header, entries)
 		if err != nil {
-			return fmt.Errorf("entry %q: %w", header.Name, err)
+			return fmt.Errorf("entry %.200q: %w", header.Name, err)
 		}
 	}
 }
 
 // locate turns a name from a layer into the path that it means in the image. It follows the links
 // in the folders as a process inside the image would, so neither a link nor ".." leads outside.
-func (t tree) locate(name string) (string, error) {
+//
+//nolint:cyclop // One loop over the components, with a case for each kind.
+func (t *tree) locate(name string) (string, error) {
+	if len(name) > maxPath {
+		return "", fmt.Errorf("%w: a path is longer than %d bytes", errRefused, maxPath)
+	}
+
 	name = path.Clean("/" + name)
 	done, rest, links := "/", strings.Split(path.Dir(name), "/"), 0
 
@@ -126,7 +173,7 @@ func (t tree) locate(name string) (string, error) {
 // whiteout removes what a whiteout entry hides. Other entries are left to add.
 //
 //nolint:cyclop // Both kinds of marker end in the same removal.
-func (t tree) whiteout(header *tar.Header, _ io.Reader) error {
+func (t *tree) whiteout(header *tar.Header, _ io.Reader) error {
 	if !strings.HasPrefix(path.Base(header.Name), whiteoutPrefix) {
 		return nil
 	}
@@ -165,16 +212,64 @@ func (t tree) whiteout(header *tar.Header, _ io.Reader) error {
 	return nil
 }
 
+// charge counts one entry against the limits, and refuses what the disk can't hold.
+//
+//nolint:cyclop // One case for each limit.
+func (t *tree) charge(name string, header *tar.Header) error {
+	longest, attrs := 0, 0
+
+	for part := range strings.SplitSeq(name, "/") {
+		longest = max(longest, len(part))
+	}
+
+	for key, value := range header.PAXRecords {
+		if attr, ok := strings.CutPrefix(key, xattrPrefix); ok {
+			longest = max(longest, len(attr))
+			attrs += len(attr) + len(value)
+		}
+	}
+
+	if longest > maxName || len(header.Linkname) > maxPath || attrs > maxAttrs {
+		return fmt.Errorf("%w: a name, link target or extended attribute is too long", errRefused)
+	}
+
+	// The folders that the entry's path brings with it count too.
+	for folder := path.Dir(name); folder != "/"; folder = path.Dir(folder) {
+		_, err := t.w.Stat(folder)
+		if err == nil {
+			break
+		}
+
+		t.entries++
+	}
+
+	t.entries++
+	t.text += int64(len(name) + len(header.Linkname) + attrs)
+
+	// A sparse file is larger than what the layer holds of it.
+	if t.entries > maxEntries || t.text > maxText || header.Size > maxBytes-t.bytes {
+		return fmt.Errorf("%w: the image has too many or too large files", errRefused)
+	}
+
+	t.bytes += header.Size
+
+	return nil
+}
+
 // add puts one entry into the tree, over whatever an earlier one left there.
 //
 //nolint:cyclop // Each kind of entry has a rule.
-func (t tree) add(header *tar.Header, content io.Reader) error {
+func (t *tree) add(header *tar.Header, content io.Reader) error {
 	global := header.Typeflag == tar.TypeXGlobalHeader
 	if global || strings.HasPrefix(path.Base(header.Name), whiteoutPrefix) {
 		return nil
 	}
 
 	name, err := t.locate(header.Name)
+	if err == nil {
+		err = t.charge(name, header)
+	}
+
 	if err != nil {
 		return err
 	}
@@ -204,7 +299,7 @@ func (t tree) add(header *tar.Header, content io.Reader) error {
 	)
 
 	for key, value := range header.PAXRecords {
-		if attr, ok := strings.CutPrefix(key, "SCHILY.xattr."); ok {
+		if attr, ok := strings.CutPrefix(key, xattrPrefix); ok {
 			err = errors.Join(err, t.w.Setxattr(name, attr, value))
 		}
 	}
@@ -213,7 +308,7 @@ func (t tree) add(header *tar.Header, content io.Reader) error {
 }
 
 //nolint:wrapcheck // add wraps what this returns.
-func (t tree) create(name string, header *tar.Header, content io.Reader) error {
+func (t *tree) create(name string, header *tar.Header, content io.Reader) error {
 	err := t.w.RemoveAll(name) // It refuses the root, which stays a folder.
 	if err != nil {
 		return fmt.Errorf("replace: %w", err)
