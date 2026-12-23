@@ -35,6 +35,8 @@ const (
 type boot struct {
 	Managed bool
 	Assets  string
+	Cache   string `json:"-"`
+	Socket  string `json:"socket,omitempty"`
 	Spec    workload.WorkloadSpec
 	Key     []byte
 }
@@ -152,7 +154,7 @@ func (plan boot) fetchImages(parent context.Context, dir, script string) (string
 
 	//nolint:gosec // Embedded script, with launch data passed only as arguments.
 	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", script,
-		"images", plan.Assets, runtime.GOARCH, plan.Spec.ImageRef)
+		"images", plan.Assets, runtime.GOARCH, plan.Spec.ImageRef, plan.Cache)
 	// Kill registry clients too, including children holding the output pipe.
 	cmd.SysProcAttr = new(syscall.SysProcAttr)
 	cmd.SysProcAttr.Setpgid = true
