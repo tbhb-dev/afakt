@@ -15,6 +15,7 @@ components:
   release_list_root: {in: internal/cmd/release-list/root}
   release_list_factory: {in: internal/cmd/release-list/factory}
   release_list_publish: {in: internal/cmd/release-list/publish}
+  release_list_renew: {in: internal/cmd/release-list/renew}
   release_list_e2e: {in: test/e2e/release-list}
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
@@ -43,6 +44,7 @@ components:
   afakt_workload_list: {in: internal/cmd/afakt/workload/list}
   afakt_workload_run: {in: internal/cmd/afakt/workload/run}
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
+  afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
@@ -83,6 +85,7 @@ components:
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
   out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
+  out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
@@ -98,6 +101,8 @@ components:
   s_guestconn: {in: internal/support/guestconn}
   s_httphead: {in: internal/support/httphead}
   s_testkit: {in: internal/support/testkit}
+  s_wire: {in: internal/support/wire}
+  s_wirecheck: {in: internal/support/wirecheck}
   s_muxconn: {in: internal/support/muxconn}
   s_process: {in: internal/support/process}
   # guest
@@ -144,6 +149,7 @@ vendors:
   yaml: {in: go.yaml.in/yaml/v3}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
+  jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
@@ -151,10 +157,19 @@ deps:
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
-    mayDependOn: [release_list_factory, release_list_root, release_list_publish, cmdutil, out_releaselist]
-  release_list_root: {mayDependOn: [release_list_factory, release_list_publish, cmdutil], canUse: [cobra]}
+    mayDependOn:
+      - release_list_factory
+      - release_list_root
+      - release_list_publish
+      - release_list_renew
+      - cmdutil
+      - out_releaselist
+  release_list_root:
+    mayDependOn: [release_list_factory, release_list_publish, release_list_renew, cmdutil]
+    canUse: [cobra]
   release_list_factory: {mayDependOn: [release_list_factory]}
   release_list_publish: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
+  release_list_renew: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
   release_list_e2e: {mayDependOn: [s_testkit], canUse: [testscript, tuf]}
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
@@ -182,7 +197,7 @@ deps:
   in_guestconn: {mayDependOn: [in_guestconn]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
-  out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs, compress, oci_registry]}
+  out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
     canUse: [sqlite, migrate]
@@ -194,6 +209,7 @@ deps:
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
+  out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
@@ -215,6 +231,8 @@ deps:
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
+  s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
+  s_wirecheck: {mayDependOn: [api, s_wire, s_wirecheck], canUse: [jsonschema_go]}
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
@@ -241,7 +259,8 @@ deps:
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
   afakt_workload:
     mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
-                  afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell]
+                  afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell,
+                  afakt_workload_view]
     canUse: [cobra]
   afakt_workload_create: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_delete: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
@@ -251,6 +270,9 @@ deps:
     canUse: [cobra]
   afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
+  afakt_workload_view:
+    mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
+    canUse: [cobra]
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
