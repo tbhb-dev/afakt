@@ -143,9 +143,9 @@ In tests, all three finished their turns on both distributions and both CPU type
 
 The images with agents are private packages on GitHub's registry, `ghcr.io`, for now. A registry of afakt's own can replace it later, and nothing waits for that.
 
-**This repository doesn't publish them.** It's public, and a package that its workflows create is public too. GitHub can't make a public package private again. A workflow in a private repository has to check this one out, then build, test, and push the images (proposed). The source of each image stays here.
+**This repository doesn't publish them.** It's public, and a package that its workflows create is public too. GitHub can't make a public package private again. The source of each image stays here, and CI here tests `images/workload-alpine` on both CPU types and publishes nothing of it. A private repository checks this one out to build and publish it.
 
-- **No workflow here names such an image,** and a test checks that.
+- **A workflow here names such an image only to run its two tests,** and a test checks that.
 - **The image doesn't go into a public build cache.** Its targets are `manual` and `no-remote-cache`.
 - **The images need package names of their own** (proposed), such as `afakt-agents-ubuntu`. The packages `afakt-base-ubuntu`, `afakt-base-alpine`, and `afakt-workload-alpine` are public already. The last one only has `base-alpine` in it, and no agent.
 - **Forks of this repository get no access,** because the packages don't belong to it.
@@ -295,7 +295,7 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex, and nothing publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
+| Agents, sign-in | `images/workload-alpine` builds `base-alpine` with Claude Code and Codex. CI here tests it, and a private repository builds and publishes it. This repository is public, and a package that its workflows create [is public too](#private-packages). The image has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The guest downloads the image with `ctr images pull`, through a mirror on `127.0.0.1:29174` that the host serves |
 | Unpacking | In the guest, at each start, onto the scratch disk. [A package](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/imagedisk) that writes an image's layers to an EROFS disk exists, and nothing uses it yet. It does that in memory in a process on the host, and not in a virtual machine |
