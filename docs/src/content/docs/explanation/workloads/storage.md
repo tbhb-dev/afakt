@@ -7,7 +7,7 @@ sidebar:
 description: Where a workload's files are, how much room they have, and what's left on your Mac after you delete it.
 tags: [afakt, workloads, storage]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -57,7 +57,11 @@ Scratch and work begin as copies of two empty disks in the same folder. macOS ma
 afakt workload exec --local "$id" -- cat /workspace/report.txt >report.txt
 ```
 
-Some files stay in `~/Library/Application Support/dev.afakt/` (empty disks) and `~/Library/Caches/dev.afakt/` (virtual machine images), or in the folder that [`AFAKT_VM_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) names:
+Some files stay for the next workload:
 
-- **Empty disks** for the next workload. They take almost no room.
-- **Virtual machine images,** at about 90 MB each. `afakt` downloads one when a new version is out, and it never deletes the old ones. You can delete the `.tar` files yourself while no workload is starting. `afakt` downloads the one it needs again.
+- **Empty disks,** in `~/Library/Application Support/dev.afakt/`. They take almost no room.
+- **Downloaded images,** in `~/Library/Caches/dev.afakt/`, about 100 MB at first. `afakt` downloads only what a new version changes, and it never deletes the old parts. You can delete the folder yourself while no workload is starting. `afakt` downloads what it needs again.
+
+If [`AFAKT_VM_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) or `storage.assets` names a folder, the empty disks are there. The downloaded images stay in the cache.
+
+Earlier versions kept each virtual machine image as a `.tar` file, in the cache folder or in the folder for the empty disks. `afakt` doesn't read these files anymore, so you can delete them.

@@ -12,6 +12,6 @@ import (
 )
 
 //nolint:ireturn // The worker takes the provider port.
-func configureWorkloads(context.Context) (port.VMProvider, error) {
+func configureWorkloads(context.Context, string) (port.VMProvider, error) {
 	return nil, nil //nolint:nilnil // This platform runs no guests.
 }
