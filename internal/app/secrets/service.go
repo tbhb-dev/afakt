@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package secrets owns the use cases of secrets.
+package secrets
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+)
+
+// Refusals of the service. Its other errors come from the ports.
+var (
+	// ErrAuditUnavailable means that the audit entry couldn't be written, so
+	// nothing else happened.
+	ErrAuditUnavailable = errors.New("audit-unavailable")
+	// ErrNotAllowed means that the type doesn't allow this use.
+	ErrNotAllowed = errors.New("not-allowed")
+	// ErrUnusable means that the secret's state rules out its value.
+	ErrUnusable = errors.New("secret-unusable")
+)
+
+// Service is the only part of the server that reaches secret values. It makes one
+// call at a time, because a call to the store can wait for a person at a prompt.
+type Service struct {
+	records    port.SecretStore
+	values     port.SecretValueStore
+	audit      port.SecretAuditLog
+	log        *slog.Logger
+	deployment string
+	turn       chan struct{}
+}
+
+// New returns the service of the deployment with this ID.
+func New(
+	records port.SecretStore, values port.SecretValueStore, audit port.SecretAuditLog,
+	log *slog.Logger, deployment string,
+) *Service {
+	return &Service{records, values, audit, log, deployment, make(chan struct{}, 1)}
+}
+
+// Create keeps a new value and then its record, whose project, name, type and
+// expiry come from the caller.
+func (s *Service) Create(
+	ctx context.Context, actor string, record secret.Secret, value []byte,
+) (secret.Secret, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return secret.Secret{}, err
+	}
+	defer done()
+
+	record.ID, record.Version, record.Revision = secret.NewID(time.Now()), 1, 1
+	record.State = secret.Unchecked
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID, entry.Version, entry.Actor = secret.Created, record.ID, 1, actor
+
+	err = s.record(ctx, entry)
+	if err != nil {
+		return secret.Secret{}, err
+	}
+
+	key := port.SecretKey(s.deployment, record.ID, record.Version)
+
+	err = s.values.Put(ctx, key, value)
+	if err != nil {
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	err = s.records.InsertSecret(ctx, record)
+	if err != nil {
+		// A write can fail after it happened. What stays unknown waits for Recover.
+		_, readErr := s.records.ReadSecret(ctx, record.ID)
+		if errors.Is(readErr, secret.ErrNotFound) {
+			err = errors.Join(err, s.values.Delete(ctx, key))
+		}
+
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
+	}
+
+	return record, nil
+}
+
+// Grant lets one part of the server use one version of a secret for one purpose.
+type Grant struct {
+	ID, SecretID string
+	Version      uint64
+	value        func() []byte // A function, so that printing a grant shows no value.
+}
+
+// Value returns the secret's value.
+func (g Grant) Value() []byte { return g.value() }
+
+// GrantModelRequests lets the LLM gateway use a secret for the model requests of
+// one launch.
+func (s *Service) GrantModelRequests(
+	ctx context.Context, secretID, launchID string,
+) (Grant, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return Grant{}, err
+	}
+	defer done()
+
+	record, err := s.records.ReadSecret(ctx, secretID)
+
+	switch {
+	case err != nil:
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	case record.State == secret.Deleted:
+		return Grant{}, secret.ErrNotFound
+	case !record.Type.ForGateway():
+		return Grant{}, ErrNotAllowed
+	case record.State != secret.Ready && record.State != secret.Unchecked:
+		return Grant{}, fmt.Errorf("%w: %s", ErrUnusable, record.State)
+	}
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID, entry.Version = secret.Granted, record.ID, record.Version
+	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now()), launchID
+	entry.Part, entry.Purpose = secret.LLMGateway, secret.ModelRequests
+
+	err = s.record(ctx, entry)
+	if err != nil {
+		return Grant{}, err
+	}
+
+	value, err := s.values.Get(ctx, port.SecretKey(s.deployment, record.ID, record.Version))
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	return Grant{entry.GrantID, record.ID, record.Version, func() []byte { return value }}, nil
+}
+
+// Recover deletes the values that an interrupted Create left without a record.
+// It's safe only while nothing else writes to the database. A value that the audit
+// log can't explain stays, because an older backup of the database can lack its record.
+func (s *Service) Recover(ctx context.Context) error {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+
+	prefix := "afakt/" + s.deployment + "/"
+
+	keys, err := s.values.List(ctx, prefix)
+	if err != nil {
+		return fmt.Errorf("recover secrets: %w", err)
+	}
+
+	var failures []error
+
+	for _, key := range keys {
+		id, _, _ := strings.Cut(strings.TrimPrefix(key, prefix), "/")
+		failures = append(failures, s.sweep(ctx, id, key))
+	}
+
+	return errors.Join(failures...)
+}
+
+func (s *Service) sweep(ctx context.Context, secretID, key string) error {
+	_, err := s.records.ReadSecret(ctx, secretID)
+	if !errors.Is(err, secret.ErrNotFound) {
+		return err //nolint:wrapcheck // Recover's caller gets the store's error.
+	}
+
+	created, err := s.audit.HasSecretCreation(ctx, secretID)
+
+	switch {
+	case err != nil:
+		return fmt.Errorf("%w: %w", ErrAuditUnavailable, err)
+	case !created:
+		s.log.WarnContext(ctx, "kept a secret value without a record", "secret", secretID)
+
+		return nil
+	}
+
+	return s.values.Delete(ctx, key) //nolint:wrapcheck // As above.
+}
+
+// wait blocks until it's the caller's turn, and returns what ends the turn.
+func (s *Service) wait(ctx context.Context) (func(), error) {
+	select {
+	case s.turn <- struct{}{}:
+		return func() { <-s.turn }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, ctx.Err())
+	}
+}
+
+func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {
+	err := s.audit.AppendSecretAudit(ctx, entry)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrAuditUnavailable, err)
+	}
+
+	return nil
+}

@@ -127,6 +127,7 @@ GO_TARGETS = [
     "//internal/app",
     "//internal/app/kbcheck:kbcheck_test",
     "//internal/app/llmgateway:llmgateway_test",
+    "//internal/app/secrets:secrets_test",
     "//internal/app/workload",
     "//internal/bootstrap/localworkload:localworkload_test",
     "//internal/bootstrap/server:server_test",
