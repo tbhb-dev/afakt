@@ -4,6 +4,7 @@
 package kbmarkdown_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -14,17 +15,15 @@ import (
 func TestParse(t *testing.T) {
 	t.Parallel()
 
-	src := "---\nmeta: {é: 'it''s', next: \"a\\nb\"}\nitems:\n  - file: path.go\nsummary: |\n  line\n" +
-		"binary: !!binary YQ==\n---\n" +
-		"import Thing from './thing'\n\n<Thing>\n## A *title*\n</Thing>\n\n" +
-		"#literal\n-----------\n\n##\n\n" +
-		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] [a]() [![i](p.png)]()\n" +
-		"[![i]()]() [<a title=\"](\">]() [a\\](]() ![empty image]() [angle](<>)\n\n" +
-		"[ref]: dest.md\n[empty]: <>\n\n" +
-		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
+	src, err := os.ReadFile("testdata/page.mdx")
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for _, ending := range []string{"\n", "\r\n"} {
-		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(src, "\n", ending)))
-		if page.Unreadable != "" || len(page.Headings) != 3 || len(page.Links) != 15 {
+		page := kbmarkdown.Parse("a.mdx", []byte(strings.ReplaceAll(string(src), "\n", ending)))
+		if page.Unreadable != "" || len(page.Headings) != 3 || len(page.Links) != 15 ||
+			page.Headings[0].Title+"|"+page.Headings[1].Title != "A title|#literal" {
 			t.Fatal(page.Unreadable, page.Headings, page.Links)
 		}
 
@@ -36,27 +35,31 @@ func TestParse(t *testing.T) {
 			checkSpan(t, page, page.Place(key), want)
 		}
 
-		if page.Headings[0].Title+"|"+page.Headings[1].Title != "A title|#literal" {
-			t.Fatal(page.Headings)
-		}
-
 		checkSpan(t, page, page.Headings[0].At, "## A *title*")
 		checkSpan(t, page, page.Headings[1].At, "#literal"+ending+"-----------")
 		checkSpan(t, page, page.Headings[2].At, "##")
 
+		sources := []string{
+			"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]",
+			"[a]()", "[![i](p.png)]()", "p.png", "[![i]()]()", "![i]()",
+			`[<a title="](">]()`, `[a\](]()`, "![empty image]()", "[angle](<>)",
+		}
+
+		const dest = "dest.md"
+
+		targets := [15]string{"a.md", "pic.png", dest, dest, dest, 8: "p.png"}
+		lengths := [15]int{4, 7, 16, 7, 5, 7, 8: 5}
+
 		cursor := strings.Index(string(page.Source), "[a](a.md)")
-		for i, want := range []struct{ target, raw, emptyAt string }{
-			{"a.md", "a.md", ""}, {"pic.png", "pic.png", ""}, {"dest.md", "[reference][ref]", ""},
-			{"dest.md", "[ref][]", ""}, {"dest.md", "[ref]", ""}, {"", "[empty]", ""},
-			{"", "", "[a]()"}, {"", "", "[![i](p.png)]()"}, {"p.png", "p.png", ""},
-			{"", "", "[![i]()]()"}, {"", "", "![i]()"}, {"", "", `[<a title="](">]()`},
-			{"", "", `[a\](]()`}, {"", "", "![empty image]()"}, {"", "", "[angle](<>)"},
-		} {
-			start := cursor + strings.Index(string(page.Source[cursor:]), want.raw+want.emptyAt)
-			end := start + len(want.raw)
-			if expected := (kb.Link{Target: want.target, At: kb.Span{Start: start, End: end}}); page.Links[i] != expected {
-				t.Errorf("link %d = %v, want %v", i, page.Links[i], expected)
+		for index, source := range sources {
+			start := cursor + strings.Index(string(page.Source[cursor:]), source)
+			end := start + lengths[index]
+
+			expected := kb.Link{Target: targets[index], At: kb.Span{Start: start, End: end}}
+			if page.Links[index] != expected {
+				t.Errorf("link %d = %v, want %v", index, page.Links[index], expected)
 			}
+
 			cursor = max(start+1, end)
 		}
 	}
@@ -72,26 +75,32 @@ func checkSpan(t *testing.T, page *kb.Page, span kb.Span, want string) {
 
 func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, src []byte) {
-		for _, name := range []string{"page.md", "page.mdx"} {
-			page := kbmarkdown.Parse(name, src)
-			for _, span := range page.Fields {
-				_ = src[span.Start:span.End]
-			}
-
-			for _, h := range page.Headings {
-				_ = src[h.At.Start:h.At.End]
-			}
-
-			for _, link := range page.Links {
-				raw := string(src[link.At.Start:link.At.End])
-				invalidEmpty := raw == "" && !strings.HasPrefix(strings.TrimPrefix(string(src[link.At.Start:]), "!"), "[")
-				invalidTarget := raw != link.Target && !strings.HasPrefix(strings.TrimPrefix(raw, "!"), "[")
-				if invalidEmpty || invalidTarget {
-					t.Fatalf("%s: link span %v does not locate %q in %q", name, link.At, link.Target, src)
-				}
-			}
-		}
+		checkFuzzPage(t, kbmarkdown.Parse("page.md", src))
+		checkFuzzPage(t, kbmarkdown.Parse("page.mdx", src))
 	})
+}
+
+func checkFuzzPage(t *testing.T, page *kb.Page) {
+	t.Helper()
+
+	src := page.Source
+	for _, span := range page.Fields {
+		_ = src[span.Start:span.End]
+	}
+
+	for _, h := range page.Headings {
+		_ = src[h.At.Start:h.At.End]
+	}
+
+	for _, link := range page.Links {
+		raw := string(src[link.At.Start:link.At.End])
+		suffix := strings.TrimPrefix(string(src[link.At.Start:]), "!")
+
+		if raw == "" && !strings.HasPrefix(suffix, "[") ||
+			raw != link.Target && !strings.HasPrefix(strings.TrimPrefix(raw, "!"), "[") {
+			t.Fatalf("%s: link %v in %q", page.Path, link, src)
+		}
+	}
 }
 
 func TestUnreadable(t *testing.T) {

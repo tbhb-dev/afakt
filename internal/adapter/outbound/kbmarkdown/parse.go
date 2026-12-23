@@ -110,11 +110,11 @@ func markdown(page *kb.Page, offset int) {
 				At:    headingSpan(node, body, offset),
 			})
 		case *ast.Link:
-			addLink(page, node.Destination, node.Reference, offset, node)
+			addLink(page, node.Destination, node.Reference, offset, node.Pos())
 		case *ast.Image:
-			addLink(page, node.Destination, node.Reference, offset, node)
+			addLink(page, node.Destination, node.Reference, offset, node.Pos())
 		case *ast.AutoLink:
-			addLink(page, node.Label, nil, offset, node)
+			addLink(page, node.Label, nil, offset, node.Pos())
 		}
 
 		return ast.WalkContinue, nil
@@ -186,13 +186,13 @@ func title(node ast.Node, body []byte) string {
 	return plain.String()
 }
 
-func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off int, node ast.Node) {
+func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off, pos int) {
 	index := dst.Index()
 	if ref != nil && len(ref.Value.Indices()) > 0 {
 		indices := ref.Value.Indices()
-		index = text.NewIndex(node.Pos(), indices[len(indices)-1].Stop+1)
+		index = text.NewIndex(pos, indices[len(indices)-1].Stop+1)
 	} else if ref == nil && dst.IsEmpty() {
-		index = text.NewIndex(node.Pos(), node.Pos())
+		index = text.NewIndex(pos, pos)
 	}
 
 	span := kb.Span{Start: off + index.Start, End: off + index.Stop}
