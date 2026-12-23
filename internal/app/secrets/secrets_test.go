@@ -63,7 +63,7 @@ func panicInGoroutine(ctx context.Context) error {
 func wait(ctx context.Context) error {
 	<-ctx.Done()
 
-	return ctx.Err()
+	return fmt.Errorf("waited: %w", ctx.Err())
 }
 
 type testCase struct {
@@ -84,7 +84,8 @@ func create(t *testing.T, test testCase) {
 	}
 
 	start := time.Now()
-	result, err := secrets.Create(ctx, test.run, 0, "", nil, port.SecretOptions{})
+	options := port.SecretOptions{ClientID: "", Browser: false}
+	result, err := secrets.Create(ctx, test.run, 0, "", nil, options)
 	took := time.Since(start)
 
 	// A cancelled or late call still has to end inside the bubble.
@@ -109,7 +110,6 @@ func create(t *testing.T, test testCase) {
 
 //nolint:paralleltest // It reads the default logger, which is global.
 func TestCreate(t *testing.T) {
-	succeed := func(context.Context) error { return nil }
 	crash := func(context.Context) error { panic(madeUp) }
 	fail := func(err error) provider { return func(context.Context) error { return err } }
 	hang := func(context.Context) error {
@@ -120,7 +120,7 @@ func TestCreate(t *testing.T) {
 	known, internal := errKnown.Code, port.SecretInternal
 	late, gone := port.SecretTimeout, port.SecretCancelled
 	tests := map[string]testCase{
-		"success":       {run: succeed, cancel: 0, code: "", took: 0},
+		"success":       {run: fail(nil), cancel: 0, code: "", took: 0},
 		"error":         {run: fail(errKnown), cancel: 0, code: known, took: 0},
 		"unknown error": {run: fail(errVendor), cancel: 0, code: internal, took: 0},
 		"panic":         {run: crash, cancel: 0, code: internal, took: 0},

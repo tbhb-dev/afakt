@@ -15,13 +15,16 @@ func TestSecretValueAndErrorText(t *testing.T) {
 	data := []byte("made-up")
 	value := port.NewSecretValue(data)
 	data[0] = 'x'
+
 	copy(value.Reveal(), "xx")
+
 	if got := string(value.Reveal()); got != "made-up" || new(port.SecretValue).Reveal() != nil {
 		t.Errorf("Reveal() = %q, or a zero value reveals bytes", got)
 	}
 
 	bare := &port.SecretError{Code: port.SecretTimeout, Detail: "", Granted: false}
 	full := &port.SecretError{Code: port.SecretTimeout, Detail: "late", Granted: false}
+
 	if bare.Error() != "timeout" || full.Error() != "timeout: late" {
 		t.Errorf("Error() = %q and %q", bare, full)
 	}
