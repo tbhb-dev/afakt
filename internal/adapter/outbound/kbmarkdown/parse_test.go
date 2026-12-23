@@ -18,7 +18,8 @@ func TestParse(t *testing.T) {
 		"binary: !!binary YQ==\n---\n" +
 		"import Thing from './thing'\n\n<Thing>\n## A *title*\n</Thing>\n\n" +
 		"#literal\n-----------\n\n##\n\n" +
-		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] [a]() [![i](p.png)]() [![i]()]() [<a title=\"](\">]() [a\\](]() ![empty image]() [angle](<>)\n\n" +
+		"[a](a.md) ![image](pic.png) [reference][ref] [ref][] [ref] [empty] [a]() [![i](p.png)]()\n" +
+		"[![i]()]() [<a title=\"](\">]() [a\\](]() ![empty image]() [angle](<>)\n\n" +
 		"[ref]: dest.md\n[empty]: <>\n\n" +
 		"`[ignored](bad.md)`\n\n~~~\n# nope\n[x](bad.md)\n~~~\n"
 	for _, ending := range []string{"\n", "\r\n"} {
@@ -43,25 +44,20 @@ func TestParse(t *testing.T) {
 		checkSpan(t, page, page.Headings[1].At, "#literal"+ending+"-----------")
 		checkSpan(t, page, page.Headings[2].At, "##")
 
-		const destination = "dest.md"
-
-		raw := []string{
-			"a.md", "pic.png", "[reference][ref]", "[ref][]", "[ref]", "[empty]", "", "", "p.png", "", "", "", "", "", "",
-		}
-
-		for i, want := range []string{"a.md", "pic.png", destination, destination, destination, "", "", "", "p.png", "", "", "", "", "", ""} {
-			if page.Links[i].Target != want {
-				t.Fatal(page.Links)
+		cursor := strings.Index(string(page.Source), "[a](a.md)")
+		for i, want := range []struct{ target, raw, emptyAt string }{
+			{"a.md", "a.md", ""}, {"pic.png", "pic.png", ""}, {"dest.md", "[reference][ref]", ""},
+			{"dest.md", "[ref][]", ""}, {"dest.md", "[ref]", ""}, {"", "[empty]", ""},
+			{"", "", "[a]()"}, {"", "", "[![i](p.png)]()"}, {"p.png", "p.png", ""},
+			{"", "", "[![i]()]()"}, {"", "", "![i]()"}, {"", "", `[<a title="](">]()`},
+			{"", "", `[a\](]()`}, {"", "", "![empty image]()"}, {"", "", "[angle](<>)"},
+		} {
+			start := cursor + strings.Index(string(page.Source[cursor:]), want.raw+want.emptyAt)
+			end := start + len(want.raw)
+			if expected := (kb.Link{Target: want.target, At: kb.Span{Start: start, End: end}}); page.Links[i] != expected {
+				t.Errorf("link %d = %v, want %v", i, page.Links[i], expected)
 			}
-
-			checkSpan(t, page, page.Links[i].At, raw[i])
-		}
-
-		for i, label := range map[int]string{6: "[a]()", 7: "[![i](p.png)]()", 9: "[![i]()]()", 10: "![i]()", 11: `[<a title="](">]()`, 12: `[a\](]()`, 13: "![empty image]()", 14: "[angle](<>)"} {
-			start := strings.Index(string(page.Source), label)
-			if want := (kb.Span{Start: start, End: start}); page.Links[i].At != want {
-				t.Errorf("%s: span %v, want %v", label, page.Links[i].At, want)
-			}
+			cursor = max(start+1, end)
 		}
 	}
 }
@@ -86,13 +82,12 @@ func FuzzParse(f *testing.F) {
 				_ = src[h.At.Start:h.At.End]
 			}
 
-			for _, l := range page.Links {
-				raw := string(src[l.At.Start:l.At.End])
-				if raw == "" && !strings.HasPrefix(string(src[l.At.Start:]), "[") && !strings.HasPrefix(string(src[l.At.Start:]), "![") {
-					t.Fatalf("%s: empty link at %d in %q", name, l.At.Start, src)
-				}
-				if raw != l.Target && !strings.HasPrefix(raw, "[") && !strings.HasPrefix(raw, "![") {
-					t.Fatalf("link span %q does not locate %q", raw, l.Target)
+			for _, link := range page.Links {
+				raw := string(src[link.At.Start:link.At.End])
+				invalidEmpty := raw == "" && !strings.HasPrefix(strings.TrimPrefix(string(src[link.At.Start:]), "!"), "[")
+				invalidTarget := raw != link.Target && !strings.HasPrefix(strings.TrimPrefix(raw, "!"), "[")
+				if invalidEmpty || invalidTarget {
+					t.Fatalf("%s: link span %v does not locate %q in %q", name, link.At, link.Target, src)
 				}
 			}
 		}

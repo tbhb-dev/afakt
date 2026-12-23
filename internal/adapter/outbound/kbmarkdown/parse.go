@@ -186,19 +186,17 @@ func title(node ast.Node, body []byte) string {
 	return plain.String()
 }
 
-func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off int, n ast.Node) {
-	body := doc.Source[off:]
-
+func addLink(doc *kb.Page, dst text.SingleLineValue, ref *ast.ReferenceLink, off int, node ast.Node) {
 	index := dst.Index()
 	if ref != nil && len(ref.Value.Indices()) > 0 {
 		indices := ref.Value.Indices()
-		index = text.NewIndex(n.Pos(), indices[len(indices)-1].Stop+1)
+		index = text.NewIndex(node.Pos(), indices[len(indices)-1].Stop+1)
 	} else if ref == nil && dst.IsEmpty() {
-		index = text.NewIndex(n.Pos(), n.Pos())
+		index = text.NewIndex(node.Pos(), node.Pos())
 	}
 
 	span := kb.Span{Start: off + index.Start, End: off + index.Stop}
-	doc.Links = append(doc.Links, kb.Link{Target: dst.Str(body), At: span})
+	doc.Links = append(doc.Links, kb.Link{Target: dst.Str(doc.Source[off:]), At: span})
 }
 
 type fields struct {
