@@ -31,7 +31,7 @@ type Reporter interface {
 
 | Field | Meaning | Example |
 | --- | --- | --- |
-| `fault` | The name of the [fault page](../../faults/index.md) | `guest-boot-fails` |
+| `fault` | The fault's name in the [fault catalog](responses.md#the-fault-catalog) | `guest-boot-fails` |
 | `subject` | What has the fault | A workload, a worker, a secret, or a service such as the database |
 | `state` | `handling`, `unresolved`, or `ended` | `unresolved` |
 | `unavailable` | The [functions](responses.md#functions) that the subsystem can't offer for this subject now | `create-workload` |
@@ -48,7 +48,7 @@ type Reporter interface {
 
 **A report doesn't ask for a response.** The subsystem doesn't know what else is failing. It does know what it can't do anymore, and others may depend on that. In [_GN&C Fault Protection Fundamentals_](https://d2pn8kiwq2w21t.cloudfront.net/documents/GNC_Fault_Protection_Fundamentals.pdf), Robert Rasmussen gives both reasons: finding a fault is separate from deciding what to do, and the loss of an ability is the one effect that never stays local.
 
-**A fault without a page can't be reported.** The names are Go constants, which the build makes from the fault pages. For an error that nobody expected, there's `unknown-failure` (proposed), with the subsystem as its subject. [Triage](../../../processes/fault-management/triage-a-failure.md) then finds out whether it needs a page.
+**A fault that isn't in the catalog can't be reported.** The build makes a Go constant for the name of each one that is. For an error that nobody expected, there's `unknown-failure` (proposed), with the subsystem as its subject. [Triage](../../../processes/fault-management/triage-a-failure.md) then finds out whether it needs a fault page, which adds it to the catalog.
 
 ## When to report
 

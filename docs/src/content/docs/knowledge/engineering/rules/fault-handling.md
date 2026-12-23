@@ -28,7 +28,7 @@ This standard applies to every subsystem of afakt that runs in the server, in a 
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `fault-handling-001` | `must` | Give each fault that the code handles a fault page, and use the page's name in the code. | Reports, tests, and people mean the same fault. | Pull request review |
+| `fault-handling-001` | `must` | Give each fault that the code handles a fault page, and use its name from the [fault catalog](../architecture/fdir/responses.md#the-fault-catalog) in the code. | Reports, tests, and people mean the same fault. | Pull request review |
 | `fault-handling-002` | `must` | Report every fault through the [`Reporter` interface](../architecture/fdir/reports.md), including one that the subsystem fixed. | A fault that keeps coming back shows, and the fault manager sees what several have in common. | Pull request review |
 | `fault-handling-003` | `must` | Limit every automatic retry by a number of tries and by a total time. | A subsystem can't hide a fault by trying forever. | Pull request review |
 | `fault-handling-004` | `must` | Wait longer after each failed try, with a random part. | Many callers don't all come back at once and add to an overload. | Pull request review |
@@ -49,7 +49,7 @@ This standard applies to every subsystem of afakt that runs in the server, in a 
 
 A reviewer compares each change that handles a failure with this page, and cites the rule in a finding. The review looks at the fault page, the limits, the report, and the test.
 
-Once the `Reporter` interface exists, three rules get automatic checks. For rule 001, the names are constants made from the fault pages, so another name doesn't compile. For rule 002, a test fails if a fault page names code that never reports it. For rule 014, a test fails if a fault that's reported has no test on its page.
+Once the `Reporter` interface exists, three rules get automatic checks. For rule 001, the names are constants made from the fault catalog, so another name doesn't compile. For rule 002, a test fails if the catalog names code that never reports the fault. For rule 014, a test fails if a fault that's reported has no test in the catalog.
 
 ## Exceptions
 

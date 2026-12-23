@@ -59,7 +59,7 @@ A caller that can wait, such as a workflow, asks again later. That's not another
 
 ## Finding a common cause
 
-Fault pages already say what a fault [can cause](../../rules/relations.md). The fault manager follows these links backward from the reported faults.
+The [fault catalog](#the-fault-catalog) says what each fault [can cause](../../rules/relations.md). The fault manager follows these links backward from the reported faults.
 
 1. **It waits 10 seconds (proposed)** after a new report, because a symptom often arrives before its cause. A restriction for an unavailable function doesn't wait.
 2. **If a reported fault can cause others that came after it or shortly before,** those are its symptoms. They stay in the history, but don't get an alarm or a response of their own.
@@ -85,7 +85,7 @@ Safe mode is one switch for the whole server (proposed). It's for a fault that m
 
 **What starts it:**
 
-- **A fault whose page says so.** The first two would be a [damaged database file](../../faults/database-file-damaged.md) and [another program's database](../../faults/wrong-database.md), if the server notices it while it runs. At the start, the server refuses to run instead.
+- **A fault that's marked for it in the [catalog](#the-fault-catalog).** The first two would be a [damaged database file](../../faults/database-file-damaged.md) and [another program's database](../../faults/wrong-database.md), if the server notices it while it runs. At the start, the server refuses to run instead.
 - **A person or an agent,** with a command.
 - **Doubt.** If the server can't read whether it was in safe mode, it's in safe mode.
 
@@ -95,12 +95,13 @@ Safe mode is one switch for the whole server (proposed). It's for a fault that m
 
 **It's always visible:** in `/readyz`, in the output of each command that talks to the server, and as an alarm that stays until safe mode ends.
 
-## What a fault page adds
+## The fault catalog
 
-The fault manager gets its settings from the fault pages, and the build puts them into the server. The code has no list of its own. New fields (proposed):
+The fault catalog holds every known fault, with its scores, the faults that it can cause, and the settings for the fault manager. The build makes it from the [fault pages](../../faults/index.md), one for each fault, and puts it into the server. The code has no list of its own. Each fault page gets these new fields (proposed):
 
 | Field | Meaning | Default |
 | --- | --- | --- |
+| `handled-by`, a [relation](../../rules/relations.md) | The [subsystem](index.md#who-handles-what) that handles and reports the fault. Replaces `x-afakt-fault-area`. | None, it's required |
 | `x-afakt-fault-tries` | How often the subsystem tries | 3 |
 | `x-afakt-fault-time-limit` | How long it may take in all | 1 minute |
 | `x-afakt-fault-restricts` | Functions to restrict | None |

@@ -23,7 +23,7 @@ server: afakt server {
   subsystems <-> manager: "may I start this?"
 }
 
-pages: "Fault pages\n(built into the server)" {
+catalog: "Fault catalog\n(built into the server)" {
   shape: page
 }
 file: "Safe mode file" {
@@ -38,7 +38,7 @@ person: Person {
 }
 
 supervisor -> server.manager: reports
-pages -> server.manager: "causes and\nrestrictions"
+catalog -> server.manager: "causes and\nrestrictions"
 server.manager -> database: records
 server.manager <-> file
 server.manager -> agent: alarm
