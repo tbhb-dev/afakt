@@ -27,7 +27,7 @@ mkdir list/metadata
 # A root whose key also signs the list online isn't renewed.
 env RELEASE_ROOT_KEY=$KEY
 ! release-root renew --root root.json
-stderr 'renew: the root key cannot also sign the list online'
+stderr 'renew: the online roles need one key, and the root role another'
 ! exists 2.root.json
 
 # create writes the root, and the two keys to standard output alone.

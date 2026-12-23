@@ -702,7 +702,7 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 	check(t, os.WriteFile(dir+"/odd.json", list.root, 0o600))
 
 	err = releaselist.RenewRoot(dir+"/odd.json", list.rootKey, now)
-	if err == nil || !strings.Contains(err.Error(), "cannot sign every online role") {
+	if err == nil || !strings.Contains(err.Error(), "the online roles need one key") {
 		t.Fatal("renewed a root that release-list can't use:", err)
 	}
 }
