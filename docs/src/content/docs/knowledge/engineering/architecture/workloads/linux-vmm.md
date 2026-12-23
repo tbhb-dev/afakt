@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:15Z"
+  at: "2026-12-23T02:18:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:15:15Z"
+      at: "2026-12-23T02:18:12Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -48,7 +48,7 @@ This page covers what's special about Linux. [Supervision](supervision.md) expla
 | Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
 | Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
 | Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
-| Destroy | 11 ms at most | 63 ms at most | 31 ms at most |
+| Destroy | 11 ms at most | 76 ms at most | 31 ms at most |
 | End after a crash of the supervisor | 8 ms | 90 ms at most | 34 ms at most |
 | Work for an administrator | None | One time, for `bubblewrap`, `/dev/kvm`, and lingering | One time, for Hyper-V and the group, and later the service |
 | Biggest gap | Apple can change the sandbox interface at any time | The virtual machines share one user | At first, the account controls every virtual machine and file |
@@ -89,7 +89,7 @@ The supervisor creates three cgroups below its unit and moves itself into the fi
 | --- | --- | --- | --- |
 | Supervisor | The unit's limit | The unit's limit | The unit's limit |
 | Proxy | 256 MiB (proposed) | None | 64 (proposed) |
-| Hypervisor process | The guest's memory and 256 MiB | None | 64 (proposed). Tests showed 15 at most |
+| Hypervisor process | The guest's memory and 256 MiB (proposed) | None | 64 (proposed). Tests showed 15 at most |
 
 - **Swap has to be off.** With swap, a hypervisor process over its limit moved 250 MiB there and ran on.
 - **The 256 MiB on top** come from a test with a small guest of 512 MiB. A lower limit wasn't part of it, and larger guests need a test of their own. Don't derive the number from `memory.peak`, because the file cache fills whatever is there.
@@ -232,7 +232,7 @@ The guest always connects to the host. The hypervisor turns a connection to vsoc
 | `$XDG_STATE_HOME/afakt/` | Records and logs |
 | `$XDG_CACHE_HOME/afakt/` | Downloaded images and kernels |
 | `$XDG_CONFIG_HOME/afakt/` | Configuration |
-| `$XDG_RUNTIME_DIR/afakt/` | Control sockets |
+| `$XDG_RUNTIME_DIR/afakt/` | Control sockets. Without that variable, `run/` in the state folder, and `afakt` prints a warning |
 
 These variables come from the [specification for base directories](https://specifications.freedesktop.org/basedir/latest/). A worker that runs as a system service takes `STATE_DIRECTORY`, `LOGS_DIRECTORY`, and `RUNTIME_DIRECTORY` from [systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) instead.
 
@@ -241,7 +241,7 @@ The sandbox contains these folders of the virtual machine:
 | Folder | Contents | Rights of the hypervisor process |
 | --- | --- | --- |
 | `ro/` | Hard links to all read-only files, such as the kernel | Read |
-| `disks/` | Writable disks | Read and write what's there |
+| `disks/` | Hard links to the writable disks | Read and write what's there |
 | `run/` | `api.sock`, `v.sock`, and `v.sock_29173` | Create sockets and a lock file |
 
 The records, the control key, and the control socket stay outside.
@@ -296,7 +296,7 @@ sudo loginctl enable-linger USER
 
 If one fails, the worker tells the server that this host can't run virtual machines, and why. The check runs when the worker starts, and after each start that fails before the guest connects. `afakt doctor` prints the same report.
 
-With `--local`, `afakt` runs these checks in its own scope. A missing user manager is then only a warning, as the next section explains.
+With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are then only warnings, because a workload can run without a user manager, but without limits.
 
 ## When something fails
 
@@ -304,7 +304,8 @@ With `--local`, `afakt` runs these checks in its own scope. A missing user manag
 
 | Failure | Result |
 | --- | --- |
-| One of the checks fails | No virtual machine starts. There's no weaker mode |
+| Check 2, 3, 4, or 6 fails | No virtual machine starts. There's no weaker mode |
+| Check 1 or 5 fails | The same for a worker. With `--local`, see the last row |
 | The hypervisor process goes over its memory limit | The kernel kills it. The supervisor reads `oom_kill` in `memory.events` before it removes the cgroup. Exit status 137 alone says only that something sent `SIGKILL` |
 | The proxy makes a call outside its list | The kernel kills it, and the supervisor destroys the virtual machine |
 | The supervisor crashes, with a worker | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
@@ -327,10 +328,10 @@ With `--local`, `afakt` runs these checks in its own scope. A missing user manag
 
 ## In the first iteration
 
-The first iteration is `--local`. Linux follows macOS there, and the driver isn't on the main branch yet.
+The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/cloudhypervisor) prepares the three folders and the options, but it doesn't start a virtual machine yet.
 
 - **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It doesn't pass the two `--remount-ro` options yet, and its filter allows `setns` and `pidfd_open`.
 - **There's no systemd unit and no cgroup.** `afakt` prints `no memory or task limit`. The scope is the last step.
 - **A pause doesn't exist.** A guest that has to go gets killed.
-- **The API socket is off,** because all disks are there at boot.
+- **The driver has no use for the API socket yet,** because all disks are there at boot.
 - **There's no proxy.** The supervisor reads the guest's messages itself.

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:15Z"
+  at: "2026-12-23T02:18:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:15:15Z"
+      at: "2026-12-23T02:18:12Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -50,7 +50,7 @@ This page covers what's special about Windows. [Supervision](supervision.md) exp
 | Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
 | Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
 | Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
-| Destroy | 11 ms at most | 63 ms at most | 31 ms at most |
+| Destroy | 11 ms at most | 76 ms at most | 31 ms at most |
 | End after a crash of the supervisor | 8 ms | 90 ms at most | 34 ms at most |
 | Work for an administrator | None | One time, for `bubblewrap`, `/dev/kvm`, and lingering | One time, for Hyper-V and the group, and later the service |
 | Biggest gap | Apple can change the sandbox interface at any time | The virtual machines share one user | At first, the account controls every virtual machine and file |
@@ -246,7 +246,7 @@ The guest always connects to the host. It uses vsock, which Hyper-V turns into a
 | Need | Reason | Set up by |
 | --- | --- | --- |
 | Windows 10 or 11, Pro or Enterprise, on amd64 | The Home editions [don't have Hyper-V](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/get-started/install-hyper-v) | Owner of the computer |
-| Hyper-V turned on | HCS alone can't start a machine | An administrator, once, with a restart |
+| Hyper-V turned on | The tests ran with it. Whether the smaller feature Virtual Machine Platform is enough is untested | An administrator, once, with a restart |
 | First iteration: membership of the group | The right to use HCS | An administrator, once |
 | Later: afakt's service | The same | An administrator, at each version |
 

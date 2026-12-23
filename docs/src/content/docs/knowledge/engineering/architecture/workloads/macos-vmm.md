@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:15Z"
+  at: "2026-12-23T02:18:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:15:15Z"
+      at: "2026-12-23T02:18:12Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -48,7 +48,7 @@ This page covers what's special about macOS. [Supervision](supervision.md) expla
 | Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
 | Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
 | Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
-| Destroy | 11 ms at most | 63 ms at most | 31 ms at most |
+| Destroy | 11 ms at most | 76 ms at most | 31 ms at most |
 | End after a crash of the supervisor | 8 ms | 90 ms at most | 34 ms at most |
 | Work for an administrator | None | One time, for `bubblewrap`, `/dev/kvm`, and lingering | One time, for Hyper-V and the group, and later the service |
 | Biggest gap | Apple can change the sandbox interface at any time | The virtual machines share one user | At first, the account controls every virtual machine and file |
@@ -104,7 +104,15 @@ The supervisor starts the proxy with a **memory limit** of 256 MiB, through `tas
 
 ### Supervisor
 
-In this one, `@WL@` is the workload's folder, `@ASSETS@` the folder with the kernel and images, and `@CACHE@` the user's cache folder.
+This profile has parameters:
+
+| Parameter | Folder or file |
+| --- | --- |
+| `@WL@` | The workload's folder, with its disks, records, and logs |
+| `@SOCK@` | The folder of its control socket (proposed) |
+| `@SERVER@` | The Unix socket of an afakt server on the same Mac (proposed) |
+| `@ASSETS@` | Kernel and images |
+| `@CACHE@` | The user's cache folder |
 
 ```scheme
 (version 1)
@@ -126,11 +134,14 @@ In this one, `@WL@` is the workload's folder, `@ASSETS@` the folder with the ker
   (global-name "com.apple.dnssd.service") (global-name "com.apple.bsd.dirhelper"))
 (allow file-read* file-write* (subpath "@CACHE@/com.apple.Virtualization"))
 (allow network-outbound (remote ip) (literal "/private/var/run/mDNSResponder"))
-(allow network-bind network-inbound (subpath "@WL@"))
+(allow file-read* file-write* (subpath "@SOCK@"))
+(allow network-bind network-inbound (subpath "@SOCK@"))
+(allow network-outbound (literal "@SERVER@"))
 ```
 
 - **`file-issue-extension`** lets the framework pass the files on to the hypervisor process.
 - **`(target children)`** lets the supervisor end the proxy. Without it, the proxy ran on in 6 of 6 tries.
+- **The last three rules are untested as written.** The tests had the control socket in `@WL@`, and no server.
 - **A profile has no rule for public addresses alone.** The supervisor may connect anywhere, and checks the network rules itself.
 
 ### The interface behind it
@@ -186,14 +197,15 @@ The guest always connects to the host. The supervisor listens on vsock port 2917
 
 | Folder | Contents |
 | --- | --- |
-| `~/Library/Application Support/dev.afakt/` | Disks and configuration, with the records of each workload in `state/` |
+| `~/Library/Application Support/dev.afakt/` | Configuration |
+| `state/local/ID/` in that folder | One local workload: its disks, records, and logs |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
-| `~/Library/Logs/dev.afakt/` | Logs |
+| `~/Library/Logs/dev.afakt/` | Logs of afakt itself (proposed) |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
-| `dev.afakt` in the user's folder for temporary files | Control sockets |
+| `afakt/ID/` in the user's folder for temporary files | The control socket of a workload |
 
 - **These follow [Apple's rules for folders](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html).** afakt ignores variables such as `XDG_DATA_HOME` on macOS.
-- **The folder for sockets** comes from `confstr` with `_CS_DARWIN_USER_TEMP_DIR`, and not from `TMPDIR`, which a shell can change. The path of a Unix socket has 103 bytes at most, and `Application Support` alone would use up much of that.
+- **The folder for sockets** comes from `confstr` with `_CS_DARWIN_USER_TEMP_DIR`, and not from `TMPDIR`, which a shell can change. The path of a Unix socket has 103 bytes at most, and a long user name would make it too long in `Application Support`. If macOS cleans up the socket, the supervisor creates it again.
 
 ## Pause and end
 
@@ -265,11 +277,12 @@ The first iteration is `--local`, and it starts on macOS. [How local workloads w
 - **The supervisor has no sandbox** until the code contains the profiles. A guest that takes it over has the rights of your account.
 - **Each virtual machine has 4 virtual CPUs and 6 GiB of memory.** Nobody can change that yet.
 - **Disks only attach at boot.** A pause and a console don't exist yet.
+- **The folder is `~/.local/state/afakt/workloads`,** with the control socket in it.
 - **The guest connects once.** The supervisor closes the port after the first connection of each boot. If that connection ends, so does the virtual machine.
 
 ## Open questions
 
 - **Which versions of macOS does afakt support?** Recommendation: the newest two major versions. macOS 15 is the oldest possible one, because it brought disks for running machines. Each one needs a Mac in CI that runs the hostile program.
 - **Does the supervisor keep running when `launchd` stops the worker?** A session of its own may not be enough. Recommendation: test that first. If it fails, each supervisor becomes a `launchd` job.
-- **Do all disks attach at boot?** Recommendation: yes. USB is only for disks that nobody knew of at the start. Machines that boot before anyone asks for them would then need all their disks from the beginning.
+- **Do all disks attach at boot?** Recommendation: yes. macOS then has no virtual machines that boot in advance, as [Virtual machine disks](vm-disks.md) explains.
 - **How does the guest connect again without a leak?** Recommendation: open the port for one connection at a time, as described in this page. A fix in the library would be better, and wouldn't change the design.
