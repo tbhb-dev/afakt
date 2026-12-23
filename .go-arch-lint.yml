@@ -30,6 +30,7 @@ components:
   af_kb_check: {in: internal/cmd/af/kb/check}
   af_pr: {in: internal/cmd/af/pr}
   af_pr_size: {in: internal/cmd/af/pr/size}
+  af_pr_coverage: {in: internal/cmd/af/pr/coverage}
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
@@ -118,6 +119,7 @@ components:
   guest: {in: internal/guest/**}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # composition roots
+  boot_kb: {in: internal/bootstrap/kb}
   boot_server: {in: internal/bootstrap/server}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
@@ -201,7 +203,8 @@ deps:
   af_factory: {mayDependOn: [af_factory]}
   af_kb: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
   af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
-  af_pr: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
+  af_pr: {mayDependOn: [af_factory, af_pr_size, af_pr_coverage, cmdutil, prsize], canUse: [cobra]}
+  af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
@@ -218,9 +221,9 @@ deps:
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
-  in_llmproxy: {mayDependOn: [in_llmproxy]}
+  in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
-  in_guestconn: {mayDependOn: [in_guestconn, s_guestconn, s_wire, s_wirecheck, api]}
+  in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, api]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
@@ -272,7 +275,7 @@ deps:
     mayDependOn: [s_errs, domain, guest, api, s_guestconn, s_wire, s_guestrules]
     canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
-  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn]}
+  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
@@ -313,6 +316,7 @@ deps:
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
 
+  boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, boot_kb]}
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, out_vmprovider,

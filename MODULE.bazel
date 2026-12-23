@@ -98,6 +98,11 @@ rule_sources = use_repo_rule("//:files.bzl", "rule_sources")
 
 rule_sources(name = "rule_sources")
 
+# The Go packages whose lint and go fix findings the tests check.
+lint_selection = use_repo_rule("//:files.bzl", "lint_selection")
+
+lint_selection(name = "lint_selection")
+
 # Pinned copies of the SchemaStore schemas that pyproject.toml's embedded
 # tombi schema refers to by URL, so //:tombi_test validates offline. One
 # archive of a SchemaStore commit, which Renovate can move, because
@@ -131,11 +136,16 @@ http_archive(
 ]
 
 # Backport the rules_go #4791 nogo fix for golang.org/x/tools v0.53.0.
-# Remove the patch when the rules_go release includes the fix.
+# Remove that patch when the rules_go release includes the fix. The other one
+# lets an ordinary test run collect Go coverage.
 single_version_override(
     module_name = "rules_go",
     patch_strip = 1,
-    patches = ["//:third_party/rules_go_nogo.patch"],
+    patches = [
+        "//:third_party/rules_go_cover.patch",
+        "//:third_party/rules_go_nogo.patch",
+    ],
+    version = "0.65.0",
 )
 
 bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")
