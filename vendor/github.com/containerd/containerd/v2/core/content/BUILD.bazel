@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "content",
+    srcs = [
+        "adaptor.go",
+        "content.go",
+        "helpers.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/content",
+    importpath = "github.com/containerd/containerd/v2/core/content",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/internal/randutil",
+        "//vendor/github.com/containerd/containerd/v2/pkg/filters",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+    ],
+)

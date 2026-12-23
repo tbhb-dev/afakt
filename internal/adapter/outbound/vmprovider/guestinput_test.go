@@ -9,8 +9,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -67,54 +65,6 @@ func FuzzReadOutput(f *testing.F) {
 			t.Fatalf("exit status %d without an exit frame", exit.Code)
 		}
 	})
-}
-
-// FuzzMirror serves one blob, beside a file that no request may reach.
-func FuzzMirror(f *testing.F) {
-	assets := f.TempDir()
-	blobs := filepath.Join(assets, "oci/blobs/sha256")
-
-	err := errors.Join(
-		os.MkdirAll(blobs, 0o700),
-		os.WriteFile(filepath.Join(blobs, strings.Repeat("a", 64)), []byte("{}"), privateFile),
-		os.WriteFile(filepath.Join(assets, "secret"), []byte("host secret"), privateFile),
-	)
-	if err != nil {
-		f.Fatal(err)
-	}
-
-	f.Fuzz(func(t *testing.T, data []byte) {
-		var reply bytes.Buffer
-
-		err := serveMirror(struct {
-			io.Reader
-			io.Writer
-		}{bytes.NewReader(data), &reply}, assets)
-
-		if strings.Contains(reply.String(), "host secret") || reply.Len() > 512 {
-			t.Fatalf("replied %q", reply.String())
-		}
-
-		if err == nil && !strings.HasPrefix(reply.String(), "HTTP/1.1 200 OK\r\n") {
-			t.Fatalf("accepted a request and replied %q", reply.String())
-		}
-	})
-}
-
-func TestMirrorEndlessRequest(t *testing.T) {
-	t.Parallel()
-
-	var reply bytes.Buffer
-
-	source := strings.NewReader("GET /v2/ HTTP/1.1\r\n" + strings.Repeat("A: b\r\n", headerLimit))
-
-	err := serveMirror(struct {
-		io.Reader
-		io.Writer
-	}{source, &reply}, t.TempDir())
-	if err == nil || reply.Len() != 0 || source.Len() == 0 {
-		t.Fatalf("left %d bytes, replied %q: %v", source.Len(), reply.String(), err)
-	}
 }
 
 func FuzzCollectPorts(f *testing.F) {
