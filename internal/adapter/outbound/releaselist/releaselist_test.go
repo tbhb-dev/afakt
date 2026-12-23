@@ -738,6 +738,27 @@ func (f *fixture) serve(version int, data []byte) {
 	check(f.t, errors.Join(dir.WriteFile(name, data, 0o600), dir.Close()))
 }
 
+// raise signs the timestamp again, with another version.
+func (f *fixture) raise(version int64) {
+	f.t.Helper()
+
+	name := filepath.Join(f.dir, "metadata/timestamp.json")
+	stamp, stampErr := metadata.Timestamp().FromFile(name)
+	signer, signerErr := signature.LoadSigner(f.key, crypto.Hash(0))
+
+	if stampErr != nil || stamp == nil {
+		f.t.Fatal("no timestamp:", stampErr)
+
+		return
+	}
+
+	stamp.Signed.Version = version
+	stamp.ClearSignatures()
+
+	_, err := stamp.Sign(signer)
+	check(f.t, errors.Join(signerErr, err, stamp.ToFile(name, false)))
+}
+
 func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	t.Parallel()
 
@@ -745,7 +766,8 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	check(t, list.publish(now, 1, "a"))
 	check(t, os.CopyFS(history, os.DirFS(list.dir)))
 	// Whoever has the old key signs versions 300 days ahead of the clock.
-	check(t, list.publish(now.Add(300*day), 1000, "b"))
+	list.raise(now.Add(300 * day).Unix())
+	check(t, list.publish(now, 1000, "b"))
 	list.want("dev/latest.json", `"sequence":1000`)
 
 	first := list.root
