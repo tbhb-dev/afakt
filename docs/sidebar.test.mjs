@@ -7,7 +7,7 @@
 // Design components collapse into one sidebar link for all their tabs.
 // A program's manual pages open with the program's own page, such as afakt.1.md.
 
-import { readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { parse } from "yaml"
 import { SECTIONS, TABS } from "./src/design-tabs.ts"
@@ -28,7 +28,10 @@ function check(dir) {
   const entries = readdirSync(dir, { withFileTypes: true })
   const pages = entries.filter(e => e.isFile() && page.test(e.name))
   const manual = pages.some(e => e.name === `${basename(dir)}.1.md`)
-  if (dir !== root && pages.length > 0 && !manual && !isComponent(dir, pages)) {
+  const config = join(dir, "_sidebar.yaml")
+  const custom = existsSync(config) && parse(readFileSync(config, "utf8"))?.link === true &&
+    existsSync(join(dir.replace("/content/docs", "/pages"), "index.astro"))
+  if (dir !== root && pages.length > 0 && !manual && !custom && !isComponent(dir, pages)) {
     const index = pages.find(e => /^index\.mdx?$/.test(e.name))
     if (!index) {
       // The two CLI rules form a group without a separate overview page.

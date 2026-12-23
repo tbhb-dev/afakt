@@ -1,0 +1,17 @@
+---
+type: Term
+title: Agent Client Protocol
+x-afakt-id: 01majexb46eb6v6q2wwptw9wcm
+description: A protocol for communication between an editor or other client and a coding agent.
+x-afakt-term-status: approved
+tags: [sessions]
+sources:
+  - resource: https://agentclientprotocol.com/overview/introduction
+    title: Agent Client Protocol introduction
+generated:
+  by: codex/gpt-6
+  at: "2026-12-23T22:03:54Z"
+updated: "2026-12-23"
+---
+
+afakt plans to act as the client of the protocol and relay session events to attached clients.
