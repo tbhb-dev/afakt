@@ -82,3 +82,11 @@ regexes = [
   '(?m)^github\.com/moby/moby/api v1\.55\.0 h1:2/sexvQyqIWS8pRSCFddBfpW2qE7vR7FCL\+vN8pxwMc=$',
   '(?m)^google\.golang\.org/api v0\.287\.0 h1:CQDMqUiqZZ0U/Yge3zyjAhNQ0OSYEH0PaA7l4xtEen4=$',
 ]
+
+[[allowlists]]
+description = "Public Go module checksum for github.com/getkin/kin-openapi v0.153.0"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['^third_party/oapi-codegen/go\.sum$']
+regexTarget = "line"
+regexes = ['(?m)^github\.com/getkin/kin-openapi v0\.153\.0 h1:Qo4qWW\+Pj8o90LUTE6MDyG5TJAtWnfvrcWOBcWg7eBw=$']

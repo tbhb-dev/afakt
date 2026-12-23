@@ -246,6 +246,8 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
+          # go vet reads the source tree, which lacks the generated files.
+          bazel run --config=ci "$GO_ACTION_ENV" //api:generate
           vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
           vet windows amd64 ./...
 
