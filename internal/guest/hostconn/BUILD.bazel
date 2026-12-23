@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "hostconn",
     srcs = [
+        "calls.go",
         "doc.go",
         "session.go",
     ],
@@ -18,15 +19,20 @@ go_library(
         "//api/guest/v1",
         "//internal/support/guestconn",
         "//internal/support/wire",
+        "//internal/support/wire/guestrules",
     ],
 )
 
 go_test(
     name = "hostconn_test",
-    srcs = ["session_test.go"],
+    srcs = [
+        "calls_test.go",
+        "session_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":hostconn",
+        "//api/guest/v1",
         "//internal/support/guestconn",
     ],
 )

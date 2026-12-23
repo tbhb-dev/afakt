@@ -1,0 +1,38 @@
+---
+type: Component Reference
+title: Side panel
+description: Keep the source in view.
+tags: [design-system, components, overlays]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RunNotes from "@afakt/ui/SidePanel/RunNotes.example.tsx"
+import runNotesSource from "@afakt/ui/SidePanel/RunNotes.example.tsx?raw"
+
+Keep the source in view. Show a thread beside its linked record, a board beside the selected card or a passage beside its citation. Preserve the draft and reading position when the panel closes.
+
+<Example source={runNotesSource}>
+  <RunNotes client:visible />
+</Example>
+
+## When to use
+
+Compare detail with the list that opened it.
+
+## Anatomy
+
+Keep the title and close control ahead of the detail.
+
+## States
+
+Restore selection on close.
+
+Follow the [common contract](/knowledge/design/components/#common-contract).
+
+Identify the selection and show its scope, holds, evidence link, and next step. Distinguish an empty selection from a record that's loading, current, or unavailable.
+
+## Phone
+
+Keep the panel beside the selection. On phones insert it after the selection or before the route for a decision.

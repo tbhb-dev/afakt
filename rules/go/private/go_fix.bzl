@@ -1,20 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""`go_fix_test`: `go fix -diff ./...`, offline."""
+"""`go_fix_test`: `go fix -diff` over a module or some of its packages, offline."""
 
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load(":go_srcs.bzl", "GoSrcsInfo", "go_srcs_aspect")
 load(":go_unit.bzl", "GO_TOOLCHAIN", "MODULE_ATTRS", "go_module", "sdk_files")
+load(":golangci_lint.bzl", "selected")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
 
 def _go_fix_test_impl(ctx):
-    if not depset(transitive = [t[GoSrcsInfo].srcs for t in ctx.attr.srcs]).to_list():
+    srcs = depset(transitive = [t[GoSrcsInfo].srcs for t in ctx.attr.srcs]).to_list()
+    if not srcs:
         fail("srcs reach no Go source of the main repository")
     module = go_module(ctx, "checked")
+
+    # The directories, relative to the module's, of the selected packages' files.
+    prefix = ctx.file.go_mod.short_path[:-len("go.mod")]
+    patterns = ["./..."]
+    if "*" not in ctx.attr.packages:
+        patterns = sorted({
+            "./" + f.short_path[len(prefix):].rpartition("/")[0]: True
+            for f in srcs
+            if f.short_path.startswith(prefix) and selected(f, ctx.attr.packages)
+        })
     roots = [f for f in ctx.files.proxy if f.basename == "go_mod_proxy.root"]
     proxy_rel = shell.quote(roots[0].short_path.rpartition("/")[0]) if roots else "''"
 
@@ -26,6 +38,7 @@ def _go_fix_test_impl(ctx):
         substitutions = {
             "@@GO@@": sdk.go.short_path,
             "@@MANIFEST@@": module.manifest.short_path,
+            "@@PATTERNS@@": " ".join([shell.quote(p) for p in patterns]),
             "@@PROXY@@": proxy_rel,
         },
         is_executable = True,
@@ -44,8 +57,13 @@ go_fix_test = rule(
 
 The test copies the module (`go_mod`, optional `go_sum`, `data`, `siblings`,
 and the main-repository Go sources `srcs` reach through `deps` and `embed`)
-into a scratch tree and runs the SDK's `go fix -diff ./...` offline.""",
+into a scratch tree and runs the SDK's `go fix -diff` offline, over `./...`
+or over the `packages` that hold Go files.""",
     attrs = SHELL_ATTRS | MODULE_ATTRS | {
+        "packages": attr.string_list(
+            default = ["*"],
+            doc = "Bazel packages to check, or `*` for every one.",
+        ),
         "srcs": attr.label_list(
             aspects = [go_srcs_aspect],
             mandatory = True,

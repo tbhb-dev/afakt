@@ -123,6 +123,7 @@ components:
   guest: {in: internal/guest/**}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # composition roots
+  boot_kb: {in: internal/bootstrap/kb}
   boot_server: {in: internal/bootstrap/server}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
@@ -226,10 +227,10 @@ deps:
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
-  in_llmproxy: {mayDependOn: [in_llmproxy]}
+  in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
-  in_guestconn: {mayDependOn: [in_guestconn, s_guestconn, s_wire, s_wirecheck, api]}
+  in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, api]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
@@ -285,7 +286,7 @@ deps:
     mayDependOn: [s_errs, domain, guest, s_muxconn, api, s_guestconn, s_wire, s_guestrules]
     canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
-  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn]}
+  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
@@ -326,6 +327,7 @@ deps:
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
 
+  boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, boot_kb]}
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp, out_vmprovider,

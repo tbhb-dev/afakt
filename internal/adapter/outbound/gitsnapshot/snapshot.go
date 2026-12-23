@@ -33,7 +33,10 @@ func git(ctx context.Context, dir, input string, args ...string) ([]byte, error)
 	//nolint:gosec // Git receives a fixed operation and separate arguments.
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
+	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+		return strings.HasPrefix(entry, "GIT_DIR=")
+	})
+	cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0", "GIT_NO_LAZY_FETCH=1")
 	cmd.Stdin = strings.NewReader(input)
 
 	var stderr bytes.Buffer
@@ -62,7 +65,11 @@ func Root(ctx context.Context, dir string) (string, error) {
 func resolveCommit(ctx context.Context, root, rev string) (string, error) {
 	data, err := git(ctx, root, "", "rev-parse", "--verify", "--end-of-options", rev+"^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("resolve commit %q (it may be missing from this clone): %w", rev, err)
+		return "", fmt.Errorf(
+			"resolve commit %q (it may be missing from this clone; fetch the commit and retry): %w",
+			rev,
+			err,
+		)
 	}
 
 	return strings.TrimSuffix(string(data), "\n"), nil
@@ -90,7 +97,7 @@ func OpenWorktree(ctx context.Context, root string) (*Snapshot, error) {
 
 // OpenIndex lists files in the index.
 func OpenIndex(ctx context.Context, root string) (*Snapshot, error) {
-	return open(ctx, root, ":0:", "ls-files", "-z", "--cached")
+	return open(ctx, root, ":0:", "ls-files", "-z", "--stage")
 }
 
 // OpenCommit lists files at the resolved commit.
@@ -100,7 +107,7 @@ func OpenCommit(ctx context.Context, root, rev string) (*Snapshot, error) {
 		return nil, err
 	}
 
-	return open(ctx, root, id+":", "ls-tree", "-rz", "--name-only", id)
+	return open(ctx, root, id+":", "ls-tree", "-rz", id)
 }
 
 func open(ctx context.Context, root, prefix string, args ...string) (*Snapshot, error) {
@@ -116,22 +123,31 @@ func open(ctx context.Context, root, prefix string, args ...string) (*Snapshot, 
 			break
 		}
 
-		if prefix == "" {
-			// A tracked path may have been removed from disk.
-			info, err := os.Lstat(filepath.Join(root, name))
-			if errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()) {
+		if prefix != "" {
+			metadata, file, _ := strings.Cut(name, "\t")
+			if !strings.HasPrefix(metadata, "100644 ") && !strings.HasPrefix(metadata, "100755 ") {
 				continue
 			}
 
-			if err != nil {
-				return nil, fmt.Errorf("inspect %q: %w", name, err)
-			}
+			name = file
+		} else if !worktreeFile(root, name) {
+			continue
 		}
 
 		snapshot.files[name] = true
 	}
 
 	return snapshot, errors.Join(ctx.Err())
+}
+
+// Keep inspection failures so readers can report the unreadable file.
+func worktreeFile(root, name string) bool {
+	info, err := os.Lstat(filepath.Join(root, name))
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+
+	return info.Mode().IsRegular()
 }
 
 // Has reports whether name was present when the view was opened.
