@@ -24,3 +24,25 @@ const { toc, entry } = Astro.locals.starlightRoute
   )}
   <div class="main-pane"><slot /></div>
 </div>
+
+<script>
+  // Starlight tracks the current contents entry only inside <main>. The title
+  // band sits above it, so the band selects the top entry while it's in view.
+  type Contents = HTMLElement & { current: Element }
+  const band = document.querySelector(".page-title-band")
+  const header = document.querySelector("header")
+  if (band && header) {
+    // Starlight starts to look 32px below the header.
+    const top = header.getBoundingClientRect().height + 32
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.at(-1)?.isIntersecting) return
+      for (const contents of document.querySelectorAll<Contents>("starlight-toc, mobile-starlight-toc")) {
+        const link = contents.querySelector('a[href="#_top"]')
+        if (link) contents.current = link
+      }
+    }, { rootMargin: `-${top}px 0px 0px` })
+    // An element accepts the entry only once its class is defined.
+    Promise.all(["starlight-toc", "mobile-starlight-toc"].map(name => customElements.whenDefined(name)))
+      .then(() => observer.observe(band))
+  }
+</script>

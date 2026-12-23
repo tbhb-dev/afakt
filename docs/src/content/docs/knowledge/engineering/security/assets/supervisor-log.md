@@ -11,7 +11,7 @@ x-afakt-id: 01mafc4gsxe3qa73c295y63ztm
 x-afakt-label: AF6
 x-afakt-asset-class: internal
 x-afakt-relations:
-  protected_by:
+  protected-by:
     - ../controls/control-key.md
 ---
 
