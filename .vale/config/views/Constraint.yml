@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The fields of a constraint that hold prose. tests/constraint.yaml has a word to find in each.
+---
+engine: dasel
+scopes:
+  - name: fact
+    expr: x-afakt-constraint.fact
+    type: md
+  - name: consequence
+    expr: x-afakt-consequence
+    type: md
+  - name: look-again
+    expr: x-afakt-look-again
+    type: md
