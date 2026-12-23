@@ -54,4 +54,4 @@ It doesn't open connections for the guest.
 
 ## Source files
 
-`incoming` in [`prepare_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go) passes each request to `serveMirror` in [`mirror.go`](../../../../../../../../internal/adapter/outbound/vmprovider/mirror.go). No test checks either requirement. `FuzzMirror` in [`guestinput_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/guestinput_test.go) checks that no reply holds a file from beside the image's parts.
+`incoming` in [`prepare_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go) passes each request to `serveMirror` in [`mirror.go`](../../../../../../../../internal/adapter/outbound/vmprovider/mirror.go). Neither row above has a test. `FuzzMirror` in [`guestinput_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/guestinput_test.go) checks that a reply never contains a file from outside the folder with the image's parts.
