@@ -29,6 +29,7 @@ go_library(
         "prepare_darwin.go",
         "provider_darwin.go",
         "references.go",
+        "run_darwin.go",
         "snapshot.go",
         "socket_darwin.go",
         "stop_darwin.go",
@@ -59,7 +60,7 @@ go_library(
         ],
         "//conditions:default": [],
     }) + select({
-        ":darwin_cgo": ["//vendor/github.com/Code-Hex/vz/v4:vz"],
+        ":darwin_cgo": ["//internal/adapter/outbound/vz"],
         "//conditions:default": [],
     }),
 )

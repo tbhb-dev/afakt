@@ -24,3 +24,8 @@ go_test(
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:jsonschema",
     ],
 )
+
+exports_files(
+    ["apigen.go"],
+    visibility = ["//api:__pkg__"],
+)

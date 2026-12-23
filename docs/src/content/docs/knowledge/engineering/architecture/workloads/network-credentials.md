@@ -14,6 +14,7 @@ generated:
       effort: medium
       at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
+sidebar: {order: 21}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

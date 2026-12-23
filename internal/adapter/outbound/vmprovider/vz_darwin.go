@@ -17,13 +17,15 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/Code-Hex/vz/v4"
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vz"
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
@@ -38,55 +40,46 @@ const (
 	silenceLimit = 3 * time.Second
 	// At most 7 checks wait at once, under the guest's 16 stream slots.
 	probePeriod = 500 * time.Millisecond
-	statePoll   = 10 * time.Millisecond
 )
 
-func (plan boot) machine() (*vz.VirtualMachine, error) {
-	args := "console=hvc0 panic=1"
+var errVMFailed = errors.New("the VM failed")
+
+// machine clones the workload's disks and describes the VM to boot.
+func (plan boot) machine() (workload.Machine, error) {
+	var none workload.Machine
 
 	if plan.Spec.Egress == workload.EgressPolicy {
-		return nil, workload.ErrUnsupported
+		return none, workload.ErrUnsupported
 	}
 
 	disks, diskArgs, err := plan.storage()
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 
-	args, err = plan.firstBoot(args + diskArgs)
+	args, err := plan.firstBoot("panic=1" + diskArgs)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 
-	loader, err := vz.NewLinuxBootLoader(
-		filepath.Join(plan.Assets, "kernel"),
-		vz.WithInitrd(filepath.Join(plan.Assets, "initrd")),
-		vz.WithCommandLine(args),
-	)
-	if err != nil {
-		return nil, errors.Join(err)
+	resources := plan.Spec.Resources
+	if resources.VCPUs == 0 {
+		resources.VCPUs = 4
 	}
 
-	config, err := plan.configuration(loader)
-	if err != nil {
-		return nil, err
+	if resources.MemoryBytes == 0 {
+		resources.MemoryBytes = defaultMemory
 	}
 
-	err = plan.attachDevices(config)
-	if err != nil {
-		return nil, err
-	}
-
-	config.SetStorageDevicesVirtualMachineConfiguration(disks)
-
-	_, err = config.Validate()
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	machine, err := vz.NewVirtualMachine(config)
-
-	return machine, errors.Join(err)
+	return workload.Machine{
+		Kernel:      filepath.Join(plan.Assets, "kernel"),
+		Initrd:      filepath.Join(plan.Assets, "initrd"),
+		CommandLine: args,
+		VCPUs:       resources.VCPUs,
+		MemoryBytes: resources.MemoryBytes,
+		Disks:       disks,
+		GuestPort:   controlPort,
+	}, nil
 }
 
 // Serve runs in a private workload directory. The worker can disconnect without
@@ -119,6 +112,37 @@ func Serve() error {
 
 	defer func() { _ = os.RemoveAll(bootDir) }()
 
+	var attached attachment
+
+	if plan.Client != nil {
+		// The command may be gone, so the supervisor deletes the folder of a
+		// --rm workload, and of one whose main process never started.
+		var discard atomic.Bool
+
+		discard.Store(plan.Client.Remove)
+
+		if dir, err := os.Getwd(); err == nil {
+			log, socket := plan.Log, plan.Socket // The boot replaces plan.
+
+			// This runs after the socket is closed.
+			defer func() {
+				if discard.Load() {
+					_ = removeLocal(dir, log, socket)
+				}
+			}()
+		}
+
+		// The first file after the owner lock.
+		attached = attach(os.NewFile(4, "life"), func() {
+			discard.Store(true)
+			stopping.request(true, nil)
+		}, func() {
+			if plan.Client.Remove {
+				stopping.request(true, nil)
+			}
+		})
+	}
+
 	ready := make(chan struct{})
 	var session rpc.Session
 	var fence *authority
@@ -150,7 +174,7 @@ func Serve() error {
 	defer closeSocket()
 
 	ended := make(chan error, 1)
-	go func() { ended <- plan.run(stopping, &session, ready) }()
+	go func() { ended <- plan.run(stopping, &session, ready, attached) }()
 
 	select {
 	case err = <-ended:
@@ -180,7 +204,9 @@ func Serve() error {
 }
 
 // run boots the guest, closes ready, and supervises it until a stop.
-func (plan *boot) run(stopping *halt, session *rpc.Session, ready chan<- struct{}) error {
+func (plan *boot) run(
+	stopping *halt, session *rpc.Session, ready chan<- struct{}, attached attachment,
+) error {
 	ctx := stopping.stopped
 
 	var err error
@@ -190,30 +216,20 @@ func (plan *boot) run(stopping *halt, session *rpc.Session, ready chan<- struct{
 		return err
 	}
 
-	machine, err := plan.machine()
+	spec, err := plan.machine()
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	if ctx.Err() != nil {
-		return errors.Join(ctx.Err())
-	}
+	var driver vz.Driver
 
-	err = machine.Start()
+	vm, err := driver.Start(ctx, spec)
 	if err != nil {
 		return errors.Join(err)
 	}
-	defer func() {
-		if machine.CanStop() {
-			_ = machine.Stop()
-		}
-	}()
+	defer func() { _ = vm.Destroy(context.WithoutCancel(ctx)) }()
 
-	sockets, err := machine.SocketDevices()[0].Listen(controlPort)
-	if err != nil {
-		return errors.Join(err)
-	}
-	defer func() { _ = sockets.Close() }()
+	sockets := vm.Guest()
 	defer context.AfterFunc(ctx, func() { _ = sockets.Close() })()
 
 	conn, err := acceptGuest(sockets, bootLimit)
@@ -230,7 +246,7 @@ func (plan *boot) run(stopping *halt, session *rpc.Session, ready chan<- struct{
 
 	go func() { _ = session.Serve(plan.incoming) }()
 
-	err = plan.prepare(*session)
+	err = plan.prepare(*session, attached)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -241,7 +257,7 @@ func (plan *boot) run(stopping *halt, session *rpc.Session, ready chan<- struct{
 
 	close(ready)
 
-	return supervise(machine, *session, stopping)
+	return supervise(vm, *session, stopping)
 }
 
 // stopFunc stops the guest. kill skips the guest's sync. Otherwise it writes
@@ -308,20 +324,34 @@ func acceptGuest(listener net.Listener, limit time.Duration) (net.Conn, error) {
 	return conn, errors.Join(err)
 }
 
-func supervise(machine *vz.VirtualMachine, session rpc.Session, stopping *halt) error {
+func supervise(vm port.VM, session rpc.Session, stopping *halt) error {
 	select {
 	case <-stopping.stopped.Done():
 	case <-session.CloseChan():
 		stopping.force()
 	}
 
-	saved := stopping.forced.Err() == nil && pause(machine, session, stopping.forced)
+	saved := stopping.forced.Err() == nil && save(session, stopping.forced)
 
-	var err error
-	if machine.State() != vz.VirtualMachineStateStopped {
+	// A guest that saved gets a moment to power off.
+	wait := time.Duration(0)
+	if saved {
+		wait = powerLimit
+	}
+
+	exit, ended := awaitEnd(vm.Exited(), wait, stopping.forced)
+	if !ended {
 		fmt.Fprintln(os.Stderr, "forcing vz stop")
+	}
 
-		err = machine.Stop() // The hypervisor doesn't wait on the guest.
+	// The hypervisor doesn't wait on the guest.
+	err := vm.Destroy(context.WithoutCancel(stopping.forced))
+	if !ended {
+		exit, _ = awaitEnd(vm.Exited(), 0, stopping.forced)
+	}
+
+	if exit.Reason == workload.VMFailed {
+		err = errors.Join(errVMFailed, err)
 	}
 
 	stopping.settle(saved)
@@ -329,26 +359,29 @@ func supervise(machine *vz.VirtualMachine, session rpc.Session, stopping *halt) 
 	return errors.Join(err)
 }
 
-// pause asks the guest to sync and power off. It reports whether the guest
-// confirmed the sync. A forced stop ends the wait.
-func pause(machine *vz.VirtualMachine, session rpc.Session, forced context.Context) bool {
-	if !save(session, forced) {
-		return false
+// awaitEnd waits for the VM to end by itself. A forced stop ends the wait.
+func awaitEnd(
+	exited <-chan workload.VMExit, limit time.Duration, forced context.Context,
+) (workload.VMExit, bool) {
+	// An end that's already there counts, even once the wait is over.
+	select {
+	case exit := <-exited:
+		return exit, true
+	default:
 	}
 
-	timeout := time.After(powerLimit)
-
-	for machine.State() != vz.VirtualMachineStateStopped {
+	if limit > 0 {
 		select {
-		case <-time.After(statePoll):
+		case exit := <-exited:
+			return exit, true
 		case <-forced.Done():
-			return true
-		case <-timeout:
-			return true
+		case <-time.After(limit):
 		}
 	}
 
-	return true
+	var none workload.VMExit
+
+	return none, false
 }
 
 // save asks the guest to sync. A guest that keeps answering health checks has
@@ -442,8 +475,8 @@ func probe(session rpc.Session, answered chan<- struct{}) {
 	}
 }
 
-func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {
-	var disks []vz.StorageDeviceConfiguration
+func (plan boot) storage() ([]workload.Disk, string, error) {
+	var disks []workload.Disk
 
 	var diskArgs strings.Builder
 
@@ -460,22 +493,7 @@ func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {
 
 		fmt.Fprintf(&diskArgs, " afakt.%s=%d", serial, info.Size())
 
-		a, err := vz.NewDiskImageStorageDeviceAttachment(path, serial == baseDisk)
-		if err != nil {
-			return nil, "", errors.Join(err)
-		}
-
-		disk, err := vz.NewVirtioBlockDeviceConfiguration(a)
-		if err != nil {
-			return nil, "", errors.Join(err)
-		}
-
-		err = disk.SetBlockDeviceIdentifier("afakt-" + serial)
-		if err != nil {
-			return nil, "", errors.Join(err)
-		}
-
-		disks = append(disks, disk)
+		disks = append(disks, workload.Disk{Name: serial, Path: path, ReadOnly: serial == baseDisk})
 	}
 
 	return disks, diskArgs.String(), nil
@@ -505,34 +523,6 @@ func handleRequest(
 	}
 }
 
-func (plan boot) configuration(
-	loader *vz.LinuxBootLoader,
-) (*vz.VirtualMachineConfiguration, error) {
-	resources := plan.Spec.Resources
-	if resources.VCPUs == 0 {
-		resources.VCPUs = 4
-	}
-
-	if resources.MemoryBytes == 0 {
-		resources.MemoryBytes = defaultMemory
-	}
-
-	if resources.VCPUs < 1 || resources.MemoryBytes < 1 {
-		return nil, os.ErrInvalid
-	}
-
-	config, err := vz.NewVirtualMachineConfiguration(
-		loader,
-		uint(resources.VCPUs),
-		uint64(resources.MemoryBytes),
-	)
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	return config, nil
-}
-
 func (plan boot) clone(serial string) (string, error) {
 	name := serial
 
@@ -556,25 +546,6 @@ func (plan boot) clone(serial string) (string, error) {
 	}
 
 	return path, nil
-}
-
-func (plan boot) attachDevices(config *vz.VirtualMachineConfiguration) error {
-	sock, err := vz.NewVirtioSocketDeviceConfiguration()
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	entropy, err := vz.NewVirtioEntropyDeviceConfiguration()
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	config.SetSocketDevicesVirtualMachineConfiguration([]vz.SocketDeviceConfiguration{sock})
-	config.SetEntropyDevicesVirtualMachineConfiguration(
-		[]*vz.VirtioEntropyDeviceConfiguration{entropy},
-	)
-
-	return nil
 }
 
 // authority orders adoption and termination at the VM, even across workers.

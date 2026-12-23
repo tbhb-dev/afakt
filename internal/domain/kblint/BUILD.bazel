@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "kblint",
+    srcs = ["rule.go"],
+    importpath = "go.tbhb.dev/afakt/internal/domain/kblint",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/kb"],
+)
+
+go_test(
+    name = "kblint_test",
+    srcs = ["rule_test.go"],
+    visibility = [
+        "//:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
+    deps = [
+        ":kblint",
+        "//internal/domain/kb",
+    ],
+)

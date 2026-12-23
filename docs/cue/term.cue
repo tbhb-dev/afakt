@@ -29,6 +29,7 @@ import (
 #TermWriter: =~"^((human|process):[a-z0-9][a-z0-9._-]*|[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)$"
 
 #TermFrontmatter: {
+	sidebar?:       #PageSidebar
 	type!:          "Term"
 	title!:         #TermName
 	description!:   #TermSentence
@@ -56,6 +57,7 @@ import (
 }
 
 #TermAliasFrontmatter: {
+	sidebar?:                    #PageSidebar
 	type!:                        "Term Alias"
 	title!:                       #TermName
 	description!:                 #TermSentence

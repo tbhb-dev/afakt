@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "dns",
+    srcs = [
+        "doc.go",
+        "server.go",
+        "table.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/guest/dns",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//vendor/codeberg.org/miekg/dns",
+        "//vendor/codeberg.org/miekg/dns/dnsutil",
+    ],
+)
+
+go_test(
+    name = "dns_test",
+    srcs = ["server_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":dns",
+        "//vendor/codeberg.org/miekg/dns",
+    ],
+)

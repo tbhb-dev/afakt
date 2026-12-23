@@ -48,6 +48,3 @@ func Terminate(target *os.Process) error {
 // Group does nothing: ending a command here leaves the ones that it started. Give
 // it a job object before a command on Windows starts others.
 func Group(*exec.Cmd) {}
-
-// Resume does nothing: no signal stops a process here.
-func Resume(*os.Process) error { return nil }
