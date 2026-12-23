@@ -11,8 +11,8 @@ x-afakt-ears:
 x-afakt-reason: A file with a damaged end after a good shutdown costs work without anyone knowing.
 x-afakt-relations:
   derived-from:
-    - "../needs/keeps-running.yaml"
-    - "../needs/trust-finished-work.yaml"
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/trust-finished-work.yaml"
 x-afakt-verification:
   constant-writer:
     method: test

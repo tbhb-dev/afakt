@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Freeing the space takes a command.
 x-afakt-relations:
   derived-from:
-    - "../needs/keeps-running.yaml"
+    - "../../needs/keeps-running.yaml"
 x-afakt-verification:
   full-tmp:
     method: test

@@ -10,7 +10,7 @@ x-afakt-ears:
 x-afakt-reason: The workspace is where the work goes.
 x-afakt-relations:
   derived-from:
-    - "../needs/agents-have-what-they-need.yaml"
+    - "../../needs/agents-have-what-they-need.yaml"
 x-afakt-verification:
   new-file:
     method: test

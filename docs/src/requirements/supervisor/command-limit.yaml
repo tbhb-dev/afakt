@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A refusal without a reason looks like a broken workload, and people then delete one that works. Each `exec` and each `shell` counts as one command.
 x-afakt-relations:
   derived-from:
-    - "../needs/easy-to-run.yaml"
+    - "../../needs/easy-to-run.yaml"
 x-afakt-verification:
   one-too-many:
     method: test

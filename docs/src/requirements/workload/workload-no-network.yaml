@@ -12,8 +12,8 @@ x-afakt-ears:
 x-afakt-reason: A program that nobody trusts could send data out, or attack other computers on the same network.
 x-afakt-relations:
   derived-from:
-    - "../content/docs/knowledge/engineering/security/guarantees/no-network.md"
-    - "../needs/unattended-without-risk.yaml"
+    - "../../content/docs/knowledge/engineering/security/guarantees/no-network.md"
+    - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   no-network-device:
     method: test

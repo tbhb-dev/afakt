@@ -11,8 +11,8 @@ x-afakt-ears:
 x-afakt-reason: Otherwise any program inside could lock the person out of their own workload.
 x-afakt-relations:
   derived-from:
-    - "../needs/unattended-without-risk.yaml"
-    - "../needs/stop-anything.yaml"
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../needs/stop-anything.yaml"
 x-afakt-verification:
   still-answers:
     method: test

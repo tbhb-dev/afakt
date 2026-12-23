@@ -10,8 +10,8 @@ x-afakt-ears:
 x-afakt-reason: A runaway program can then slow down its own workload, and not everything else on the computer.
 x-afakt-relations:
   derived-from:
-    - "../needs/desktop-and-commodity-compute.yaml"
-    - "../content/docs/knowledge/engineering/security/threats/mac-exhaustion.md"
+    - "../../needs/desktop-and-commodity-compute.yaml"
+    - "../../content/docs/knowledge/engineering/security/threats/mac-exhaustion.md"
 x-afakt-verification:
   processors:
     method: test

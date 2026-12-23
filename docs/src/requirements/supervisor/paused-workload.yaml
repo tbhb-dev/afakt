@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A busy or waking computer can pause a virtual machine for a few seconds, and that shouldn't cost the running work.
 x-afakt-relations:
   derived-from:
-    - "../needs/keeps-running.yaml"
+    - "../../needs/keeps-running.yaml"
 x-afakt-verification:
   thirty-seconds:
     method: test

@@ -10,7 +10,7 @@ x-afakt-ears:
 x-afakt-reason: A mistake or a hostile program then can't change the workload's own system.
 x-afakt-relations:
   derived-from:
-    - "../needs/unattended-without-risk.yaml"
+    - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   user-id:
     method: test

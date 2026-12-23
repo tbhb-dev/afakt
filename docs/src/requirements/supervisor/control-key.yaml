@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Control means running commands in the workload and stopping it, and another account on the computer must not have that.
 x-afakt-relations:
   derived-from:
-    - "../content/docs/knowledge/engineering/security/threats/control-from-another-account.md"
+    - "../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md"
 x-afakt-verification:
   no-key:
     method: test

@@ -10,7 +10,7 @@ x-afakt-ears:
 x-afakt-reason: People run programs that they don't trust in a workload to protect these files.
 x-afakt-relations:
   derived-from:
-    - "../needs/unattended-without-risk.yaml"
+    - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   no-shared-folder:
     method: test

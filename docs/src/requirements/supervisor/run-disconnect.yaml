@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: "People run one command with `run` and wait for it, so they expect it to end when they close the terminal."
 x-afakt-relations:
   derived-from:
-    - "../needs/easy-to-run.yaml"
+    - "../../needs/easy-to-run.yaml"
 x-afakt-verification:
   closed-terminal:
     method: test

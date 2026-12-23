@@ -10,7 +10,7 @@ x-afakt-ears:
 x-afakt-reason: People and agents look a command up before they use it.
 x-afakt-relations:
   derived-from:
-    - "../needs/easy-to-run.yaml"
+    - "../../needs/easy-to-run.yaml"
 x-afakt-verification:
   same-options:
     method: test

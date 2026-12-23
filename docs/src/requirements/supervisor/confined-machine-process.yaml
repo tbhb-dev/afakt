@@ -10,7 +10,7 @@ x-afakt-ears:
 x-afakt-reason: A guest that breaks out of its virtual machine controls this process.
 x-afakt-relations:
   derived-from:
-    - "../content/docs/knowledge/engineering/security/threats/virtual-machine-process-takeover.md"
+    - "../../content/docs/knowledge/engineering/security/threats/virtual-machine-process-takeover.md"
 x-afakt-verification:
   other-files:
     method: test

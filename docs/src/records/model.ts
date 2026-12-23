@@ -26,10 +26,10 @@ async function partOf(title: string) {
   return path
 }
 
-// An origin is a record beside the requirements, or a Markdown page such as a threat.
+// An origin is another record, or a Markdown page such as a threat.
 async function origin(from: Requirement, link: string): Promise<Origin> {
-  const path = new URL(link, `file:///requirements/${from.id}.yaml`).pathname
-  const [, folder, id] = /^\/(\w+)\/(.+)\.(?:yaml|mdx?)$/.exec(path) ?? []
+  const path = new URL(link, `file:///${from.filePath}`).pathname
+  const [, folder, id] = /^\/src\/(\w+)\/(.+)\.(?:yaml|mdx?)$/.exec(path) ?? []
   if (folder === "needs") {
     const need = await getEntry("needs", id!)
     if (need) {
@@ -43,8 +43,8 @@ async function origin(from: Requirement, link: string): Promise<Origin> {
       return { kind: "Constraint", label: `${by} ${fact}`, text: `${by} ${fact}.` }
     }
   } else if (folder === "requirements") {
-    const other = await getEntry("requirements", id!)
-    if (other) return { kind: "Requirement", label: id!, text: sentence(other.data["x-afakt-ears"]), href: `${REQUIREMENTS}${id}/` }
+    const other = await getEntry("requirements", id!.replace(/^.*\//, ""))
+    if (other) return { kind: "Requirement", label: other.id, text: sentence(other.data["x-afakt-ears"]), href: `${REQUIREMENTS}${other.id}/` }
   } else if (folder === "content") {
     const page = await getEntry("docs", id!.replace(/^docs\//, ""))
     if (page) return { kind: page.data.type, label: page.data.title, text: page.data.title, href: `/${page.id}/` }
