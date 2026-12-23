@@ -3,7 +3,7 @@ type: Fault
 title: A program that create needs is missing
 description: The Mac doesn't have a program that afakt needs to fetch an image.
 x-afakt-id: 01maff46v6eqzaj8nxdv68ypy8
-x-afakt-fault-status: draft
+x-afakt-fault-status: retired
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-22T23:27:03Z"
@@ -17,7 +17,6 @@ x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/images.sh
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchImages]
 ---
@@ -28,7 +27,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Fail | 2 | 4 | 8, critical | Read in code | No |
 
-`create` runs a script that needs `oras` and `jq`. afakt doesn't install them.
+This fault is retired: `create` fetches its images itself, so it can't happen anymore. The rest of the page describes versions that ran a script with `oras` and `jq`.
 
 ## Effect
 
