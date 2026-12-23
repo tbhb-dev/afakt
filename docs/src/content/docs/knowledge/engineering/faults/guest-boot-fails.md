@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: boot
 x-afakt-fault-leads-to: cannot-start
-x-afakt-fault-disposition: fail
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 2
@@ -28,7 +28,7 @@ x-afakt-code:
 
 # A workload fails to start
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Fail | Medium | 3 | 3 | 2 | Read in code | Stand in |
 

@@ -11,7 +11,7 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: wrong-answer
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 4
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 4
@@ -31,9 +31,9 @@ x-afakt-code:
 
 # A worker's workload ends by itself
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Ignore | High | 4 | 3 | 4 | Reproduced | No |
+| Workloads | None | High | 4 | 3 | 4 | Reproduced | No |
 
 Once a workload has started, the worker records it as `idle` and stops watching it. Its virtual machine can end later.
 

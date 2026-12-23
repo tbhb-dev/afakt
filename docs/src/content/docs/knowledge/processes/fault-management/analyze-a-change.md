@@ -59,7 +59,7 @@ Use something else in these cases:
 9. Sort each finding with [the table of findings](fault-pages.md#fault-or-defect). A condition that afakt handles well is still a fault, so keep it. Then group the faults into [one page for each condition](fault-pages.md#one-page-for-each-condition).
 10. Search the fault pages for each one. If a page covers it, add your cause to that page.
 11. Search the open issues and the open pull requests, once each. Read the pull requests that change the same files, because a title doesn't say everything that a fix covers.
-12. Write a page for each new fault. Give it the disposition and the scores that are true now. Missing handling goes under Not built yet. Look in the design first, and don't make up a plan.
+12. Write a page for each new fault. Give it the response and the scores that are true now. Missing handling goes under Not built yet. Look in the design first, and don't make up a plan.
 13. File a defect for each thing that's wrong in the code. If it's about a fault, link the fault's page from the issue.
 14. Check the pages. Put them in the same pull request as the change, or in one of their own if there's no change.
 

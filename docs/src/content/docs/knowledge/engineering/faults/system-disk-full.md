@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 4
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 5
@@ -26,9 +26,9 @@ x-afakt-code:
 
 # A workload's system disk fills up
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Ignore | High | 4 | 3 | 5 | Observed | No |
+| Workloads | None | High | 4 | 3 | 5 | Observed | No |
 
 The container's files, `/tmp` and the output of every command share one system disk. When it's full, commands lose their output, fail, or hang.
 

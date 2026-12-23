@@ -15,7 +15,7 @@ const word = value => (value[0].toUpperCase() + value.slice(1)).replaceAll("-", 
 function cells(data) {
   const get = name => data[`x-afakt-fault-${name}`]
   const shows = [...new Set(data["x-afakt-tests"].map(({ shows }) => word(shows)))].sort().join(", ")
-  return [word(get("area")), word(get("disposition")), word(get("priority")), get("severity"), get("occurrence"), get("detection"), word(get("evidence")), shows || "No"]
+  return [word(get("area")), word(get("response")), word(get("priority")), get("severity"), get("occurrence"), get("detection"), word(get("evidence")), shows || "No"]
 }
 
 function check(files) {
@@ -48,7 +48,7 @@ const page = (id, more = "") => `---
 title: Example
 x-afakt-id: ${id}
 x-afakt-fault-area: server
-x-afakt-fault-disposition: fail
+x-afakt-fault-response: fail
 x-afakt-fault-priority: low
 x-afakt-fault-severity: 2
 x-afakt-fault-occurrence: 3

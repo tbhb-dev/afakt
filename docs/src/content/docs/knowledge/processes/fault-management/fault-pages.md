@@ -52,7 +52,7 @@ These come on top of the fields that each page in the knowledge base has. The sc
 | `x-afakt-fault-step` | The step that fails, such as `fetch` or `boot` |
 | `x-afakt-fault-dormant` | `true` if the code is in place but nothing in afakt starts it yet. Leave it out otherwise. |
 | `x-afakt-fault-leads-to` | The worst [outcome](#outcomes) |
-| `x-afakt-fault-disposition` | The [disposition](#dispositions), which is what afakt does about it today |
+| `x-afakt-fault-response` | The [response](#responses), which is what afakt does about it today |
 | `x-afakt-fault-severity`, `x-afakt-fault-occurrence`, `x-afakt-fault-detection` | The [scores](#scores), from 1 to 5 |
 | `x-afakt-fault-priority` | `high`, `medium`, or `low`. The scores decide it, and the schema refuses another value. |
 | `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed` |
@@ -74,18 +74,18 @@ Each outcome is one of afakt's duties going wrong, such as keeping someone's wor
 | `wrong-answer` | afakt gives a wrong or missing answer, or a program that relies on it does |
 | `not-cleaned-up` | Something remains that should end |
 
-## Dispositions
+## Responses
 
-A disposition says what happens now, not what should happen. When the handling changes, change it in the same pull request. If commands handle a fault in different ways, use the most common one and explain the rest in the text.
+The response says what happens now, not what should happen. When the handling changes, change it in the same pull request. If commands handle a fault in different ways, use the most common one and explain the rest in the text.
 
-| Disposition | What afakt does today |
+| Response | What afakt does today |
 | --- | --- |
 | `recover` | Puts it right by itself, and work goes on |
 | `retry` | Tries again for a while, then gives up |
 | `stop` | Shuts something down on purpose |
 | `fail` | Reports an error, and leaves the rest to a person or an agent |
 | `panic` | Crashes |
-| `ignore` | Doesn't notice, or doesn't do anything about it |
+| `none` | Doesn't notice, or doesn't do anything about it |
 
 ## Scores
 

@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 3
@@ -24,9 +24,9 @@ x-afakt-code:
 
 # The database password changes while the server runs
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Ignore | Medium | 3 | 3 | 3 | Reproduced | No |
+| Server | None | Medium | 3 | 3 | 3 | Reproduced | No |
 
 The server reads the password file when it starts and never again. After the password changes, it keeps using the old one.
 

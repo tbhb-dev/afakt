@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 5
@@ -28,9 +28,9 @@ x-afakt-code:
 
 # A built-in service stops working
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Ignore | Medium | 3 | 3 | 5 | Reproduced | No |
+| Server | None | Medium | 3 | 3 | 5 | Reproduced | No |
 
 By default, Temporal, the message bus and the database all run inside the server's process. One of them can fail while the process goes on.
 

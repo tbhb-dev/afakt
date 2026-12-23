@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: work-lost
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 5
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 4
@@ -30,9 +30,9 @@ x-afakt-code:
 
 # The server gets another program's database
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Ignore | High | 5 | 3 | 4 | Reproduced | Real service |
+| Server | None | High | 5 | 3 | 4 | Reproduced | Real service |
 
 Someone gives the server a wrong PostgreSQL address, or shares one database between programs. The server recognizes its own database by two table names, `events` and `schema_migrations`. Other programs use those names too.
 

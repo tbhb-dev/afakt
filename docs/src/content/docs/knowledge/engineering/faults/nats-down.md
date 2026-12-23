@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-disposition: retry
+x-afakt-fault-response: retry
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 3
@@ -27,7 +27,7 @@ x-afakt-code:
 
 # The server loses its connection to NATS
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Server | Retry | Medium | 3 | 3 | 3 | Reproduced | No |
 

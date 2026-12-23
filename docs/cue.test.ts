@@ -344,7 +344,7 @@ generated: {by: claude-code/claude-opus-5-6, at: "2026-12-22T19:00:00Z"}
 x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-disposition: fail
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 2
@@ -391,8 +391,8 @@ for (const [s, o, d, priority] of [
 }
 for (const [source, want] of [
   [fault.replace("severity: 3", "severity: 6"), /x-afakt-fault-severity/],
-  [fault.replace("disposition: fail", "disposition: hope"), /x-afakt-fault-disposition/],
-  [fault.replace(/x-afakt-fault-disposition.*\n/, ""), /x-afakt-fault-disposition.*required/],
+  [fault.replace("response: fail", "response: hope"), /x-afakt-fault-response/],
+  [fault.replace(/x-afakt-fault-response.*\n/, ""), /x-afakt-fault-response.*required/],
   [fault.replace("a_test.go#TestA", "a.go#TestA"), /x-afakt-tests/],
   [fault.replace("can-cause", "causes"), /can-cause.*required/],
   [fault.replace("## Prevention\n\n", ""), /outline\.sections/],

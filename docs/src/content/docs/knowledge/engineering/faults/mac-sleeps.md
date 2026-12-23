@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 2
 x-afakt-fault-occurrence: 4
 x-afakt-fault-detection: 5
@@ -26,9 +26,9 @@ x-afakt-code:
 
 # The Mac sleeps while workloads are running
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Ignore | High | 2 | 4 | 5 | Assumed | No |
+| Workloads | None | High | 2 | 4 | 5 | Assumed | No |
 
 When the Mac sleeps, its workloads stop too. afakt sets the guest's clock when the workload starts and never again.
 

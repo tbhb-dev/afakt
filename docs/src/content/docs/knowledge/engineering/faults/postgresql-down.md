@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-disposition: recover
+x-afakt-fault-response: recover
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 3
@@ -23,7 +23,7 @@ x-afakt-code:
 
 # PostgreSQL goes away while the server runs
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Server | Recover | Medium | 3 | 3 | 3 | Reproduced | No |
 

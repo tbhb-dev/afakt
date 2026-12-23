@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 5
@@ -24,9 +24,9 @@ x-afakt-code:
 
 # A workload's workspace fills up
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Ignore | Medium | 3 | 3 | 5 | Read in code | No |
+| Workloads | None | Medium | 3 | 3 | 5 | Read in code | No |
 
 `/workspace` holds 2 GiB, and there's no option for a larger one. The [system disk](system-disk-full.md) is a separate one.
 

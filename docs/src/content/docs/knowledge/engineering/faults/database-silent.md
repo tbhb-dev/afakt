@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 5
@@ -26,9 +26,9 @@ x-afakt-code:
 
 # The database accepts a connection but doesn't answer
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Ignore | Medium | 3 | 3 | 5 | Reproduced | No |
+| Server | None | Medium | 3 | 3 | 5 | Reproduced | No |
 
 The server connects to PostgreSQL before it does anything else that shows. Something can accept the connection and then say nothing.
 

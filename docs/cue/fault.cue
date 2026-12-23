@@ -23,7 +23,7 @@ import "list"
 	"x-afakt-fault-leads-to"!: "work-lost" | "exposed" | "service-down" | "cannot-start" | "work-blocked" | "wrong-answer" | "not-cleaned-up"
 
 	// What afakt does about it today. The body says what isn't built yet.
-	"x-afakt-fault-disposition"!: "recover" | "retry" | "stop" | "fail" | "panic" | "ignore"
+	"x-afakt-fault-response"!: "recover" | "retry" | "stop" | "fail" | "panic" | "none"
 
 	"x-afakt-fault-severity"~(S)!:   #FaultScore
 	"x-afakt-fault-occurrence"~(O)!: #FaultScore

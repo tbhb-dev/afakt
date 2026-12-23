@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
-x-afakt-fault-disposition: fail
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 4
 x-afakt-fault-detection: 2
@@ -25,7 +25,7 @@ x-afakt-code:
 
 # A program that create needs is missing
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Fail | Medium | 3 | 4 | 2 | Read in code | No |
 

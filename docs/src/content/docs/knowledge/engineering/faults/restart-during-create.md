@@ -11,7 +11,7 @@ x-afakt-fault-area: workers
 x-afakt-fault-step: restart
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: not-cleaned-up
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 4
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 5
@@ -31,9 +31,9 @@ x-afakt-code:
 
 # The server restarts during a create
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Workers | Ignore | High | 4 | 3 | 5 | Reproduced | No |
+| Workers | None | High | 4 | 3 | 5 | Reproduced | No |
 
 The server's built-in Temporal keeps its jobs in memory, but the database is a file. If the server restarts during a create or its cleanup, it forgets the job, and the record stays.
 

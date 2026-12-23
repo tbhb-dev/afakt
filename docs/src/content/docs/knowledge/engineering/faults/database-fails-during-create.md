@@ -11,7 +11,7 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: record
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
-x-afakt-fault-disposition: retry
+x-afakt-fault-response: retry
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 2
@@ -27,7 +27,7 @@ x-afakt-code:
 
 # The database fails during a create
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Retry | Medium | 3 | 3 | 2 | Reproduced | No |
 

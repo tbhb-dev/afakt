@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: connect-services
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-disposition: fail
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 2
@@ -30,7 +30,7 @@ x-afakt-code:
 
 # A service that the server needs is down when it starts
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Server | Fail | Medium | 3 | 3 | 2 | Reproduced | No |
 

@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 5
@@ -28,9 +28,9 @@ x-afakt-code:
 
 # A workload's supervisor stops answering
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Ignore | Medium | 3 | 3 | 5 | Read in code | Stand in |
+| Workloads | None | Medium | 3 | 3 | 5 | Read in code | Stand in |
 
 `exec`, `shell`, and `delete` connect to a workload through its supervisor. If that process hangs, the workload may still run, but nobody can get to it.
 

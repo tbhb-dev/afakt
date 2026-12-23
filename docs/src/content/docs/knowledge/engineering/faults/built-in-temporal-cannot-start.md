@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: start-temporal
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-disposition: panic
+x-afakt-fault-response: panic
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 2
@@ -26,7 +26,7 @@ x-afakt-code:
 
 # The built-in Temporal can't start
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Server | Panic | Medium | 3 | 3 | 2 | Reproduced | No |
 

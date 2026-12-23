@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 3
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 5
@@ -26,9 +26,9 @@ x-afakt-code:
 
 # The Mac runs short of memory
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Ignore | Medium | 3 | 3 | 5 | Assumed | No |
+| Workloads | None | Medium | 3 | 3 | 5 | Assumed | No |
 
 Every workload can use up to 6 GiB of memory and 4 CPUs. `create` starts another one without counting those that already run.
 

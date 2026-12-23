@@ -29,7 +29,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 | --- | --- |
 | Someone builds or changes a feature | [Analyze a change](analyze-a-change.md) |
 | Someone finds a bug, or afakt fails in use | [Triage a failure](triage-a-failure.md) |
-| A change alters how afakt handles a fault | Update the disposition, the scores, the Prevention, Detection, and Handling sections of the fault's page in the same pull request |
+| A change alters how afakt handles a fault | Update the response, the scores, the Prevention, Detection, and Handling sections of the fault's page in the same pull request |
 | An alarm goes off | Follow the alarm's own response. afakt doesn't have alarms yet. |
 
 ## Who does what
@@ -37,7 +37,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 | Who | Does |
 | --- | --- |
 | The author of a change | Analyzes it, and updates the fault pages in the same pull request |
-| The reviewer | Checks the disposition, the scores, and what each test shows |
+| The reviewer | Checks the response, the scores, and what each test shows |
 | Whoever looks into a bug | Links it to a fault page, or says that it's only a defect |
 | The maintainer | Decides whether to accept a high-priority fault |
 

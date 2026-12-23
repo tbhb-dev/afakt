@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
-x-afakt-fault-disposition: stop
+x-afakt-fault-response: stop
 x-afakt-fault-severity: 5
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 3
@@ -28,7 +28,7 @@ x-afakt-code:
 
 # A workload's guest stops answering
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Stop | High | 5 | 3 | 3 | Reproduced | No |
 

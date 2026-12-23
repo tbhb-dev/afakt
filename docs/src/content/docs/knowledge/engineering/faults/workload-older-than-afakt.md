@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-disposition: fail
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 4
 x-afakt-fault-occurrence: 2
 x-afakt-fault-detection: 2
@@ -24,7 +24,7 @@ x-afakt-code:
 
 # A running workload is older than afakt
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Fail | Low | 4 | 2 | 2 | Read in code | No |
 

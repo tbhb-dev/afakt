@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: not-cleaned-up
-x-afakt-fault-disposition: ignore
+x-afakt-fault-response: none
 x-afakt-fault-severity: 2
 x-afakt-fault-occurrence: 3
 x-afakt-fault-detection: 5
@@ -26,9 +26,9 @@ x-afakt-code:
 
 # Something ends a create partway
 
-| Area | Disposition | Priority | Severity | Occurrence | Detection | Evidence | Tested |
+| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Ignore | Low | 2 | 3 | 5 | Read in code | No |
+| Workloads | None | Low | 2 | 3 | 5 | Read in code | No |
 
 Ctrl-C cleans up after itself. A `create` that's killed outright, or cut off by a power loss, can't.
 
