@@ -59,4 +59,4 @@ This standard has no recorded breaches. Add one here with its rule ID, scope, an
 - [Standard for writing standards](standards.md)
 - [Configuration standard](configuration.md)
 - [Go standard](go/index.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Repository instructions](../../../../../../../AGENTS.md)

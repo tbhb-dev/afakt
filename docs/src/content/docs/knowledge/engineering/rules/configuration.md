@@ -164,4 +164,4 @@ Help and version skip configuration file discovery.
 ## Related
 
 - [Standard for writing standards](standards.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Repository instructions](../../../../../../../AGENTS.md)

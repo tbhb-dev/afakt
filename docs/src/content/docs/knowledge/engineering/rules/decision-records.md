@@ -92,7 +92,7 @@ Set each `generated` entry from its contributor's identity and the time of the l
 | In force | `stable` | Absent. |
 | Superseded or withdrawn | `deprecated` | Superseded: the integer number of the replacement record. Withdrawn: absent. |
 
-A repository without a docs bundle creates it (index and schemas) with its first record and copies the [frontmatter schema](../../../../../../rules/docs/schemas/frontmatter.schema.json) then.
+A repository without a docs bundle creates it (index and schemas) with its first record and copies the [frontmatter schema](../../../../../../../rules/docs/schemas/frontmatter.schema.json) then.
 
 ## Exceptions
 
