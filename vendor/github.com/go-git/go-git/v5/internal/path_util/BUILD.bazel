@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "path_util",
+    srcs = ["path_util.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/internal/path_util",
+    importpath = "github.com/go-git/go-git/v5/internal/path_util",
+    visibility = ["//vendor/github.com/go-git/go-git/v5:__subpackages__"],
+)
