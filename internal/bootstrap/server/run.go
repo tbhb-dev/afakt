@@ -37,7 +37,7 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return err
 	}
 
-	lock, err := lockServer(ctx, cfg)
+	lock, err := lockServer(ctx, log, cfg)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -68,6 +68,12 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	defer func() { _ = store.Close() }()
+
+	// Without the lock, an orphaned value looks like one that another server is
+	// creating, so this server leaves secrets alone.
+	if _, none := lock.(noLock); none {
+		return runServer(ctx, log, cfg, store, secret)
+	}
 
 	err = startSecrets(ctx, log, store, lock, secretstore.New())
 	if err != nil {

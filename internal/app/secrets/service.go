@@ -138,7 +138,7 @@ func (s *Service) GrantModelRequests(
 	}
 	defer done()
 
-	record, err := s.records.ReadSecret(ctx, secretID)
+	record, err := s.readHeld(ctx, secretID)
 
 	switch {
 	case err != nil:
@@ -244,6 +244,17 @@ func (s *Service) wait(ctx context.Context) (func(), error) {
 	case <-ctx.Done():
 		return nil, fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, ctx.Err())
 	}
+}
+
+// readHeld reads a record for a server that holds the lock, so that one without
+// it reads nothing and logs no grant.
+func (s *Service) readHeld(ctx context.Context, secretID string) (secret.Secret, error) {
+	err := s.lock.Held(ctx)
+	if err != nil {
+		return secret.Secret{}, err //nolint:wrapcheck // The caller wraps it.
+	}
+
+	return s.records.ReadSecret(ctx, secretID) //nolint:wrapcheck // As above.
 }
 
 func (s *Service) checkCreate(ctx context.Context, value []byte) error {

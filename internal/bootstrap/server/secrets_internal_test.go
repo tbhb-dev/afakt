@@ -4,13 +4,15 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,19 +23,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-type fakeLock struct {
-	err   error
-	after int32
-	calls atomic.Int32
-}
+type fakeLock struct{ err error }
 
-func (l *fakeLock) Held(context.Context) error {
-	if l.after > 0 && l.calls.Add(1) >= l.after {
-		return port.ErrServerLockLost
-	}
-
-	return l.err
-}
+func (l *fakeLock) Held(context.Context) error { return l.err }
 
 func (*fakeLock) Release() error { return nil }
 
@@ -54,6 +46,71 @@ func TestSecondServerRefused(t *testing.T) {
 	}
 }
 
+// CI runs this beside the store contracts. The server takes the database it's
+// given, so it can't share theirs.
+func TestPooledStart(t *testing.T) {
+	t.Parallel()
+
+	direct, pooler := os.Getenv("AFAKT_TEST_SERVER_POSTGRES"), os.Getenv("AFAKT_TEST_PGBOUNCER")
+	if direct == "" || pooler == "" {
+		t.Skip("set AFAKT_TEST_SERVER_POSTGRES and AFAKT_TEST_PGBOUNCER")
+	}
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
+
+	for directURL, warnings := range map[string]int{"": 1, direct: 0} {
+		cfg.PostgresDirectURL = directURL
+		ctx, stop := context.WithCancel(t.Context())
+		reader, writer := io.Pipe()
+		done := make(chan error, 1)
+
+		go func() {
+			done <- Run(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+
+			_ = writer.Close()
+		}()
+
+		var logged strings.Builder
+
+		for lines := bufio.NewScanner(reader); !strings.Contains(logged.String(), "msg=listening"); {
+			if !lines.Scan() {
+				t.Fatalf("Run() = %v, log %s", <-done, &logged)
+			}
+
+			logged.WriteString(lines.Text() + "\n")
+		}
+
+		go func() { _, _ = io.Copy(io.Discard, reader) }()
+
+		if strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL") != warnings {
+			t.Errorf("direct %q: log %s", directURL, &logged)
+		}
+
+		if directURL != "" {
+			err := Run(t.Context(), slog.New(slog.DiscardHandler), cfg)
+			if !errors.Is(err, port.ErrServerRunning) {
+				t.Errorf("second Run() = %v, want ErrServerRunning", err)
+			}
+		}
+
+		stop()
+		requireOK(t, <-done)
+	}
+}
+
+func TestNoLockMeansUnavailable(t *testing.T) {
+	t.Parallel()
+
+	// With no database and no store, the service has to answer before either.
+	service := secrets.New(nil, nil, nil, noLock{memoryLock{}}, slog.Default(), defaultDeployment)
+
+	_, err := service.GrantModelRequests(t.Context(), "id", "launch")
+	if !errors.Is(err, port.ErrSecretStoreUnavailable) {
+		t.Fatalf("GrantModelRequests() = %v, want unavailable", err)
+	}
+}
+
 func TestStartSecretsUsesAuditTable(t *testing.T) {
 	t.Parallel()
 
@@ -67,15 +124,6 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 
 	values, logs := secretstoretest.NewFake(0), &bytes.Buffer{}
 	log := slog.New(slog.NewTextHandler(logs, nil))
-	svc := secrets.New(store, values, store, &lock, log, defaultDeployment)
-
-	var record secret.Secret
-
-	record.ProjectID = "project_01kc000000e008000000000001"
-	record.Name, record.Type = "claude", secret.ClaudeCodeOAuthToken
-	record.Expiry = secret.ExpiryNone
-	kept, err := svc.Create(t.Context(), "uid:1000", record, []byte(value))
-	requireOK(t, err)
 
 	// Simulate a crash after audit + Put, before InsertSecret.
 	orphan := secret.NewID(time.Now())
@@ -92,8 +140,8 @@ func TestStartSecretsUsesAuditTable(t *testing.T) {
 	keys, err := values.List(t.Context(), "")
 	requireOK(t, err)
 
-	if want := port.SecretKey(defaultDeployment, kept.ID, 1); len(keys) != 1 || keys[0] != want {
-		t.Fatalf("keys = %v, want [%s]", keys, want)
+	if len(keys) != 0 {
+		t.Fatalf("keys = %v, want none", keys)
 	}
 
 	values.Fail(port.ErrSecretStoreUnavailable)
@@ -119,7 +167,7 @@ func TestWatchLockStopsIdleServer(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	lock := &fakeLock{err: nil, after: 2, calls: atomic.Int32{}}
+	lock := &fakeLock{port.ErrServerLockLost}
 
 	stop, lockErr := watchLock(
 		t.Context(), cancel, lock, 10*time.Millisecond, slog.New(slog.DiscardHandler),

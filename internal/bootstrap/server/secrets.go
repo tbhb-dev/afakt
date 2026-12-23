@@ -4,6 +4,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -31,11 +32,16 @@ type memoryLock struct{}
 func (memoryLock) Held(context.Context) error { return nil }
 func (memoryLock) Release() error             { return nil }
 
-//nolint:ireturn // Returns SQLite, PostgreSQL, or in-memory lock.
-func lockServer(ctx context.Context, cfg config.Config) (port.ServerLock, error) {
+// noLock stands for the lock of a server that reaches PostgreSQL only through a
+// pooler. Whatever needs the lock is unavailable.
+type noLock struct{ memoryLock }
+
+func (noLock) Held(context.Context) error { return port.ErrSecretStoreUnavailable }
+
+//nolint:ireturn // Returns SQLite, PostgreSQL, in-memory, or no lock.
+func lockServer(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
 	if cfg.PostgresURL != "" {
-		//nolint:wrapcheck // Callers wrap with server context.
-		return postgres.LockServer(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile)
+		return lockVia(ctx, log, cfg)
 	}
 
 	if cfg.Folders.Store == "" {
@@ -53,6 +59,26 @@ func lockServer(ctx context.Context, cfg config.Config) (port.ServerLock, error)
 
 	//nolint:wrapcheck // Callers wrap with server context.
 	return sqlite.LockServer(filepath.Join(cfg.Folders.Store, "server.db"))
+}
+
+// lockVia takes the lock over the direct address, or else over the only one.
+//
+//nolint:ireturn // As lockServer.
+func lockVia(ctx context.Context, log *slog.Logger, cfg config.Config) (port.ServerLock, error) {
+	address := cmp.Or(cfg.PostgresDirectURL, cfg.PostgresURL)
+	lock, err := postgres.LockServer(ctx, address, cfg.PostgresPasswordFile)
+
+	if cfg.PostgresDirectURL == "" && errors.Is(err, postgres.ErrPooled) {
+		log.WarnContext(ctx, "secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
+
+		return noLock{memoryLock{}}, nil
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
+	}
+
+	return lock, nil
 }
 
 // startSecrets wires the database records and audit log into the secrets service

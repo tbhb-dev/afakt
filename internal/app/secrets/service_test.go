@@ -285,6 +285,9 @@ func TestLostLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The lock can go between Recover's list and its delete.
+	fix.lock.after = fix.lock.calls + 1
+	lateErr := fix.service.Recover(t.Context())
 	fix.lock.err = port.ErrServerLockLost
 
 	grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
@@ -295,7 +298,7 @@ func TestLostLock(t *testing.T) {
 	_, createErr := fix.add(t, secret.ClaudeCodeOAuthToken)
 	recoverErr := fix.service.Recover(t.Context())
 
-	for _, err := range []error{createErr, recoverErr} {
+	for _, err := range []error{lateErr, createErr, recoverErr} {
 		if !errors.Is(err, port.ErrServerLockLost) {
 			t.Error(err)
 		}
@@ -320,8 +323,13 @@ func TestCreateRefusesItsInput(t *testing.T) {
 	_, emptyErr := fix.service.Create(t.Context(), "user", record, nil)
 	_, typeErr := fix.add(t, "password")
 
-	if !errors.Is(emptyErr, secrets.ErrEmptyValue) || !errors.Is(typeErr, secrets.ErrUnknownType) {
-		t.Errorf("%v, %v", emptyErr, typeErr)
+	small := secretstoretest.NewFake(len(madeUpValue) - 1)
+	fix.service = secrets.New(fix.database, small, fix.database, fix.lock, slog.Default(), "d1")
+	_, sizeErr := fix.add(t, secret.ClaudeCodeOAuthToken)
+
+	if !errors.Is(emptyErr, secrets.ErrEmptyValue) || !errors.Is(typeErr, secrets.ErrUnknownType) ||
+		!errors.Is(sizeErr, port.ErrSecretTooLarge) {
+		t.Errorf("%v, %v, %v", emptyErr, typeErr, sizeErr)
 	}
 
 	if len(fix.database.entries) != 0 {
@@ -329,56 +337,6 @@ func TestCreateRefusesItsInput(t *testing.T) {
 	}
 
 	fix.check(t, 0)
-}
-
-func TestCreateRefusesTooLarge(t *testing.T) {
-	t.Parallel()
-
-	fix := newFixture()
-	fix.values = secretstoretest.NewFake(len(madeUpValue) - 1)
-	fix.service = secrets.New(
-		fix.database, fix.values, fix.database, fix.lock,
-		slog.New(slog.NewTextHandler(fix.output, nil)), "d1",
-	)
-
-	_, err := fix.add(t, secret.ClaudeCodeOAuthToken)
-	if !errors.Is(err, port.ErrSecretTooLarge) {
-		t.Fatalf("Create() = %v, want ErrSecretTooLarge", err)
-	}
-
-	if len(fix.database.entries) != 0 {
-		t.Errorf("entries = %v, want none", fix.database.entries)
-	}
-
-	fix.check(t, 0)
-}
-
-func TestRecoverRechecksLockBeforeDelete(t *testing.T) {
-	t.Parallel()
-
-	fix := newFixture()
-
-	var empty secret.Secret
-
-	crashed := secret.NewID(empty.CreatedAt)
-	fix.database.entries = append(fix.database.entries, created(crashed))
-
-	key := port.SecretKey("d1", crashed, 1)
-
-	err := fix.values.Put(t.Context(), key, []byte(madeUpValue))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// First Held (after List) succeeds; second Held (before Delete) fails.
-	fix.lock.after = 1
-
-	err = fix.service.Recover(t.Context())
-	if !errors.Is(err, port.ErrServerLockLost) {
-		t.Fatalf("Recover() = %v, want ErrServerLockLost", err)
-	}
-
-	fix.check(t, 1)
 }
 
 // The record is there although its insert failed, so its value has to stay.

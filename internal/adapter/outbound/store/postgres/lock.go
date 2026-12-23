@@ -18,7 +18,8 @@ import (
 // lockTimeout bounds each exchange on the lock's connection.
 const lockTimeout = 5 * time.Second
 
-var errPooled = errors.New("the server's lock needs a connection to PostgreSQL without a pooler")
+// ErrPooled means that the address reaches a pooler, so it can't hold the lock.
+var ErrPooled = errors.New("the server's lock needs a connection to PostgreSQL without a pooler")
 
 // LockServer takes the session advisory lock that keeps a second server off the
 // database. The address must reach PostgreSQL directly: a pooler would hand the
@@ -57,7 +58,7 @@ func takeLock(ctx context.Context, connection *pgx.Conn) error {
 
 	// A pooler gives its clients process IDs of its own.
 	if backend != connection.PgConn().PID() {
-		return errPooled
+		return ErrPooled
 	}
 
 	// The lock lasts as long as the session. The role's timeout mustn't end an
