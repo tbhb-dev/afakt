@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 
@@ -32,14 +33,16 @@ func NewCmdCoverage(deps factory.Factory, mode func() (cmdutil.OutputMode, error
 	cmd.Long = fmt.Sprintf(`Check that tests run the changed Go lines.
 
 Run it at the root of the checked-out change, with the go.cover files of bazel
-test --config=cover joined into PROFILE. It fails when tests ran under %d%% of the
-lines changed since BASE that can run. Fewer than %d such lines pass. It lists the
-lines that no test ran and the files that don't count.
-
-With --all, give PROFILE alone. It prints the total and each package, and doesn't
-fail for low coverage.`, percent, smallest)
+test --config=cover joined into PROFILE. It fails under %d%% of %d or more changed
+lines that can run. With --all, give PROFILE alone. It doesn't fail for that.`, percent, smallest)
 	cmd.Flags().BoolVar(&all, "all", false, "measure every Go file")
-	cmd.Args = cmdutil.WrapArgs(cobra.RangeArgs(1, 2)) //nolint:mnd // BASE and PROFILE.
+	cmd.Args = cmdutil.WrapArgs(func(command *cobra.Command, args []string) error {
+		if all {
+			return cobra.ExactArgs(1)(command, args)
+		}
+
+		return cobra.ExactArgs(2)(command, args) //nolint:mnd // BASE and PROFILE.
+	})
 	cmd.RunE = func(command *cobra.Command, args []string) error {
 		output, err := mode()
 		if err != nil {
@@ -48,10 +51,6 @@ fail for low coverage.`, percent, smallest)
 
 		base := ""
 		if !all {
-			if len(args) < 2 { //nolint:mnd // As above.
-				return cmdutil.FlagErrorFunc(command, errors.New("give BASE and PROFILE"))
-			}
-
 			base = args[0]
 		}
 
@@ -67,7 +66,7 @@ fail for low coverage.`, percent, smallest)
 		if output.Format == cmdutil.ModeJSON {
 			err = json.NewEncoder(deps.Stdout).Encode(got)
 		} else {
-			_, err = deps.Stdout.Write(got.text())
+			_, err = io.WriteString(deps.Stdout, got.text())
 		}
 
 		if err != nil {

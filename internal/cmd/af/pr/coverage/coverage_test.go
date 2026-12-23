@@ -42,7 +42,6 @@ func run(t *testing.T, format string, args ...string) (string, error) {
 	t.Helper()
 
 	var out bytes.Buffer
-
 	cmd := coverage.NewCmdCoverage(factory.Factory{Stdout: &out},
 		func() (cmdutil.OutputMode, error) { return cmdutil.OutputMode{Format: format}, nil })
 	cmd.SetArgs(args)

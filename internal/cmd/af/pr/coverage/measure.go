@@ -4,7 +4,6 @@
 package coverage
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"fmt"
@@ -124,13 +123,9 @@ func changedLines(ctx context.Context, from []string) (map[string]lineSet, error
 		} else if strings.HasPrefix(line, "@@ ") && added != nil {
 			// "@@ -a,b +first,count @@"; a count of one is left out.
 			span := strings.TrimPrefix(strings.Fields(line)[2], "+")
-			start, length, ranged := strings.Cut(span, ",")
+			start, length, _ := strings.Cut(span, ",")
 			first, _ := strconv.Atoi(start)
-			count := 1
-
-			if ranged {
-				count, _ = strconv.Atoi(length)
-			}
+			count, _ := strconv.Atoi(cmp.Or(length, "1"))
 
 			for number := first; number < first+count; number++ {
 				added[number] = true
@@ -143,8 +138,8 @@ func changedLines(ctx context.Context, from []string) (map[string]lineSet, error
 
 // readProfile adds up the go.cover files of the tests, joined into one. A line
 // ran if any test ran it.
-func readProfile(name string) (map[string]lineSet, error) {
-	content, err := os.ReadFile(name) //nolint:gosec // The caller names the profile.
+func readProfile(profile string) (map[string]lineSet, error) {
+	content, err := os.ReadFile(profile) //nolint:gosec // The caller names the profile.
 	if err != nil {
 		return nil, fmt.Errorf("read profile: %w", err)
 	}
@@ -152,41 +147,31 @@ func readProfile(name string) (map[string]lineSet, error) {
 	found := map[string]lineSet{}
 
 	for line := range strings.Lines(string(content)) {
-		if !strings.HasPrefix(line, "mode:") {
-			if err = addBlock(found, strings.TrimPrefix(line, module)); err != nil {
-				return nil, err
-			}
+		if strings.HasPrefix(line, "mode:") {
+			continue
+		}
+
+		// "file:line.column,line.column statements count", with an exclusive end.
+		name, block, _ := strings.Cut(strings.TrimPrefix(line, module), ":")
+
+		var first, column, last, end, statements, count int
+
+		_, err := fmt.Sscanf(block, "%d.%d,%d.%d %d %d", &first, &column, &last, &end, &statements, &count)
+		if err != nil {
+			return nil, fmt.Errorf("invalid profile line %q: %w", line, err)
+		}
+
+		if found[name] == nil {
+			found[name] = lineSet{}
+		}
+
+		// A block that ends in column 1 stops on the line before.
+		for number := first; (number < last || number == last && end > 1) && statements > 0; number++ {
+			found[name][number] = found[name][number] || count > 0
 		}
 	}
 
 	return found, nil
-}
-
-// addBlock takes "file:line.column,line.column statements count". The end is
-// exclusive, so a block that ends in column 1 stops on the line before.
-func addBlock(found map[string]lineSet, line string) error {
-	name, block, _ := strings.Cut(line, ":")
-
-	var first, column, last, end, statements, count int
-
-	_, err := fmt.Sscanf(block, "%d.%d,%d.%d %d %d", &first, &column, &last, &end, &statements, &count)
-	if err != nil {
-		return fmt.Errorf("invalid profile line %q: %w", line, err)
-	}
-
-	if end == 1 {
-		last--
-	}
-
-	if found[name] == nil {
-		found[name] = lineSet{}
-	}
-
-	for number := first; number <= last && statements > 0; number++ {
-		found[name][number] = found[name][number] || count > 0
-	}
-
-	return nil
 }
 
 func (r *report) file(name string, only, ran lineSet) error {
@@ -342,14 +327,7 @@ func share(covered, runnable int) int {
 }
 
 // text is the report for people.
-func (r *report) text() []byte {
-	var out bytes.Buffer
-
-	fmt.Fprintf(&out, "coverage %d of %d lines (%d%%)\n", r.Covered, r.Runnable, share(r.Covered, r.Runnable))
-
-	for _, line := range r.Details {
-		fmt.Fprintln(&out, line)
-	}
-
-	return out.Bytes()
+func (r *report) text() string {
+	return fmt.Sprintf("coverage %d of %d lines (%d%%)\n%s", r.Covered, r.Runnable,
+		share(r.Covered, r.Runnable), strings.Join(append(r.Details, ""), "\n"))
 }
