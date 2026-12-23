@@ -13,11 +13,15 @@ go_library(
         "eventbus.go",
         "modelprovider.go",
         "outbox.go",
+        "secrets.go",
         "vmdriver.go",
         "vmprovider.go",
         "workloadstore.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/workload"],
+    deps = [
+        "//internal/domain/secret",
+        "//internal/domain/workload",
+    ],
 )
