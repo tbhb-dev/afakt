@@ -109,7 +109,11 @@ import (
 	#SecurityItem...
 	status~(S)!:          _
 	type!:                "Security Assumption"
-	"x-afakt-relations"?: #Relations & {#type: "Security Assumption", #retired: S == "deprecated"} & {"relied-on-by"!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]}
+	"x-afakt-relations"?: #Relations & {#type: "Security Assumption", #retired: S == "deprecated"} & {
+		"relied-on-by"?: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]
+		if S != "deprecated" {"relied-on-by"!: _}
+	}
+	if S != "deprecated" {"x-afakt-relations"!: _}
 }
 
 #Asset: {

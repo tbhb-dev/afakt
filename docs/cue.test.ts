@@ -227,6 +227,35 @@ for (const [from, to, message] of [
   assert.throws(() => vet("bad-control.md", control.replace(from, to)), message)
 }
 
+const assumption = (status: string, relations = "") => `---
+type: Security Assumption
+title: "Example (A1)"
+description: A sample assumption.
+tags: [security]
+status: ${status}
+updated: "2026-12-23"
+sidebar:
+  order: 1
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwkc
+x-afakt-label: A1
+${relations}---
+# Example (A1)
+
+A summary.
+
+## If it's wrong
+`
+const reliedOn = "x-afakt-relations: {relied-on-by: [../boundaries/example.md]}\n"
+const replacedAssumption = "x-afakt-relations: {superseded-by: [replacement.md]}\n"
+for (const status of ["draft", "stable"]) {
+  vet("assumption.md", assumption(status, reliedOn))
+  assert.throws(() => vet("assumption.md", assumption(status)), /x-afakt-relations.*required/)
+  assert.throws(() => vet("assumption.md", assumption(status, "x-afakt-relations: {}\n")), /relied-on-by.*required/)
+}
+vet("assumption.md", assumption("deprecated", replacedAssumption))
+vet("assumption.md", assumption("deprecated", reliedOn))
+vet("assumption.md", assumption("deprecated"))
+
 const term = (more = "", description = "One thing.", state = "approved") => `---
 type: Term
 title: one
