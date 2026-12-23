@@ -203,7 +203,7 @@ deps:
   in_llmproxy: {mayDependOn: [in_llmproxy]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
-  in_guestconn: {mayDependOn: [in_guestconn, s_guestconn, s_wire, s_wirecheck, api]}
+  in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, api]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
