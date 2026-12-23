@@ -41,6 +41,8 @@ var (
 	errList     = errors.New("published list is incomplete")
 	errRoot     = errors.New("root is expired or unsuitable")
 	errClock    = errors.New("clock is behind the newest release")
+	errStopped  = errors.New("no timestamp.json: a first publish may have stopped, " +
+		"so discard the directory")
 )
 
 // Platform locates one platform's bundle.
@@ -68,8 +70,9 @@ type entry struct {
 // Publish adds a release to the list in dir as the newest one of the channel
 // dev. It does nothing when the list holds it with the same digests.
 //
-// It can't tell that all of dir was put back to an older state, so dir must come
-// from the protected repository's history, never from a download of the website.
+// It can't tell that all of dir, or only its signed timestamp.json, was put back
+// to an older state, which rewinds the list. So dir must come from the protected
+// repository's history, never from a download of the website.
 func Publish(
 	dir string, rootData []byte, key ed25519.PrivateKey, release Release, now time.Time,
 ) error {
@@ -80,7 +83,7 @@ func Publish(
 		return err
 	}
 
-	entries, version, err := listed(dir, root)
+	entries, version, err := listed(dir, root, now)
 	if err != nil {
 		return err
 	}
@@ -152,7 +155,9 @@ func sameDigest(a, b Platform) bool { return a.Digest == b.Digest }
 
 // listed reads the releases that the published list holds, and the highest
 // version of its files. A directory without metadata holds no list yet.
-func listed(dir string, root *metadata.Metadata[metadata.RootType]) ([]entry, int64, error) {
+func listed(
+	dir string, root *metadata.Metadata[metadata.RootType], now time.Time,
+) ([]entry, int64, error) {
 	folder := filepath.Join(dir, "metadata")
 
 	found, err := os.ReadDir(folder)
@@ -165,9 +170,15 @@ func listed(dir string, root *metadata.Metadata[metadata.RootType]) ([]entry, in
 		return nil, 0, errors.Join(errList, err, devErr)
 	}
 
+	// No role file is further ahead than the clock or the signed timestamp.
+	limit := max(version, now.Add(day).Unix())
+
 	for _, file := range found {
-		prefix, _, _ := strings.Cut(file.Name(), ".")
-		number, _ := strconv.ParseInt(prefix, 10, 64) // Zero without a version.
+		number := fileVersion(file.Name())
+		if number > limit {
+			return nil, 0, fmt.Errorf("%w: %s is ahead of the clock", errList, file.Name())
+		}
+
 		version = max(version, number)
 	}
 
@@ -188,6 +199,18 @@ func listed(dir string, root *metadata.Metadata[metadata.RootType]) ([]entry, in
 	return entries, version, nil
 }
 
+// fileVersion is the version in the name of a role file, or zero for any other.
+func fileVersion(name string) int64 {
+	prefix, rest, _ := strings.Cut(name, ".")
+
+	number, err := strconv.ParseInt(prefix, 10, 64)
+	if err != nil || !slices.Contains([]string{channel + ".json", "targets.json", "snapshot.json"}, rest) {
+		return 0
+	}
+
+	return number
+}
+
 // devRole reads the published dev role and the timestamp's version. Like a
 // client, it takes each file's version from the signed file before it.
 func devRole(
@@ -195,6 +218,10 @@ func devRole(
 ) (*metadata.Metadata[metadata.TargetsType], int64, error) {
 	timestamp, err := open[metadata.TimestampType](root, metadata.TIMESTAMP,
 		filepath.Join(folder, "timestamp.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, 0, errStopped
+	}
+
 	if err != nil || timestamp.Signed.Meta["snapshot.json"] == nil {
 		return nil, 0, errors.Join(errList, err)
 	}
@@ -225,8 +252,11 @@ func open[T metadata.Roles](
 	root *metadata.Metadata[metadata.RootType], role, path string,
 ) (*metadata.Metadata[T], error) {
 	file, err := new(metadata.Metadata[T]).FromFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read metadata: %w", err)
+	}
 
-	return file, errors.Join(err, root.VerifyDelegate(role, file))
+	return file, errors.Join(root.VerifyDelegate(role, file))
 }
 
 // target writes a descriptor under the name that starts with its digest.

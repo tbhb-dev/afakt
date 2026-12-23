@@ -227,6 +227,11 @@ func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 	otherKey := func(f *fixture) { f.key = newFixture(f.t).key }
 	unstamp := func(f *fixture) { check(f.t, os.Remove(f.dir+"/metadata/timestamp.json")) }
 
+	future := func(f *fixture) {
+		name := fmt.Sprintf("%s/metadata/%d.dev.json", f.dir, time.Now().Add(2*day).Unix())
+		check(f.t, os.WriteFile(name, []byte("half"), 0o600))
+	}
+
 	for name, refused := range map[string]struct {
 		damage   func(*fixture)
 		later    time.Duration
@@ -239,7 +244,8 @@ func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 		"changed release":   {rewrite("dev", 1, "abc1234", "def5678"), 0, 3, "Verifying targets failed"},
 		"old dev file":      {rewrite("dev", 0, "", ""), 0, 3, incomplete},
 		"old snapshot file": {rewrite("snapshot", 0, "", ""), 0, 3, incomplete},
-		"no timestamp":      {unstamp, 0, 3, incomplete},
+		"no timestamp":      {unstamp, 0, 3, "discard the directory"},
+		"future file":       {future, 0, 3, "ahead of the clock"},
 		"clock behind":      {none, -time.Second, 3, "clock is behind"},
 		"expired root":      {none, 366 * day, 3, "root is expired"},
 	} {
@@ -268,7 +274,10 @@ func TestPublishPassesWhatAStoppedRunLeft(t *testing.T) {
 	check(t, list.publish(now, 1, "a"))
 
 	folder := filepath.Join(list.dir, "metadata")
-	for _, name := range []string{fmt.Sprintf("%d.dev.json", now.Unix()+1), "timestamp.json.tmp"} {
+	for _, name := range []string{
+		fmt.Sprintf("%d.dev.json", now.Unix()+1), "timestamp.json.tmp",
+		"9223372036854775806.x", // Not a role file, so its number doesn't count.
+	} {
 		check(t, os.WriteFile(filepath.Join(folder, name), []byte("half"), 0o600))
 	}
 
