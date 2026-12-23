@@ -103,4 +103,4 @@ done
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-run(1)](afakt-workload-run.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-run(1)](afakt-workload-run.1.md), [afakt-workload-view(1)](afakt-workload-view.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
