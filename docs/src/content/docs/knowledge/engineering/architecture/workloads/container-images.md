@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsqeavagytvnafszhd8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:19:51Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:19:51Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -37,7 +37,7 @@ Any Linux image for the host's CPU works, including the ones of other people. Th
 
 | Image | When |
 | --- | --- |
-| `base-ubuntu`, from afakt | The default. It has Ubuntu 26.04, and most tools work there |
+| `base-ubuntu`, from afakt | The default for every type but `agent` (proposed). It has Ubuntu 26.04, and most tools work there |
 | `base-alpine`, from afakt | For a small image. It has Alpine 3.25, and not every tool works there |
 | One of the two with the agents in it, from afakt | For a workload that runs an agent. See [Images with agents](#images-with-agents) |
 | A project's own image | If the project needs more tools. It can start from one of afakt's, or from any other |
@@ -61,7 +61,7 @@ An image doesn't need a shell, an init program, or anything from afakt. `afakt-c
 
 ## Base images
 
-Others build on the images from afakt. Their source is in `images/base-ubuntu` and `images/base-alpine`, and the ones without agents are public on GitHub's registry, `ghcr.io`. Each has layers, and a project only takes the ones that it needs:
+Others build on the images from afakt. Their source is in `images/base-ubuntu` and `images/base-alpine`, and the ones without agents are public today on GitHub's registry, `ghcr.io`. A workload of type `agent` gets the private image by default, and all others the public one (proposed). Each has layers, and a project only takes the ones that it needs:
 
 | Layer | Contents |
 | --- | --- |
@@ -201,7 +201,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 
 - **With `--local`,** `afakt` does the steps of the server and the worker. It uses the cache of the user.
 - **A tag can't change a running workload.** A resumed workspace uses the recorded digest, not the tag. `create` is the moment for a newer image.
-- **Containers with the same image share the disk.** Workloads on one host can share it too, because nobody can write to it. [Windows VMM](windows-vmm.md) has the exception.
+- **Containers with the same image share the disk.** Workloads on one host can share it too, because nobody can write to it. [Virtual machines on Windows](windows-vmm.md) has the exception.
 - **The virtual machine only boots when all its image disks are there.** Without them, a claim waits.
 - **On a warm host, this saves about 7 seconds.** In a test on macOS, the first command ran after about 4.9 seconds with a finished disk, and after 11.5 to 13.3 seconds with a download in the guest.
 
@@ -223,7 +223,7 @@ Each worker has a cache in a folder. It's not a registry: only the worker writes
 | `snapshots/` | Finished disks for images | The digest of all layers in order, with the CPU type | Virtual machines |
 | `toolchains/` | Toolchain snapshots | The toolchain, the project's lock file, the CPU type, and the C library | [Image volumes](container-filesystem.md#image-volumes) |
 | `workspaces/` | [Workspace images](vm-disks.md#workspace-images) | The digest | Virtual machines |
-| `sessions/` | [Saved disks](vm-disks.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
+| `workspace-disks/` | [Saved disks](vm-disks.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
 | `guest/`, `templates/` | [VM images](vm-images.md#cache) and empty disks | The digest, or the size | Virtual machines |
 
 - **The worker has a limit in bytes,** 50 GB by default (proposed). When it's full, the parts that nobody used for the longest time go first.
@@ -311,7 +311,7 @@ These files are in memory, in the guest's `/run/afakt/ca`, so the image itself d
 
 - **Does GitHub's registry accept the token of a GitHub App outside of GitHub Actions?** The recommendation is to test it before anything else here. If it doesn't, the server stores a classic personal access token with the scope `read:packages` as a secret, and gives it to the worker for each pull. That one works until somebody revokes it.
 - **What type does the secret with the key of the GitHub App have?** The planned types don't fit. The recommendation is a type and a secret provider of its own, `github-app-key`.
-- **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default.
+- **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default, and all others the public one (proposed).
 - **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
 - **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others.
 - **Which images does `debug --image` accept?** The recommendation is any image that a container could use, with a message that it takes longer. A list of finished ones would be faster, and too strict for an emergency.

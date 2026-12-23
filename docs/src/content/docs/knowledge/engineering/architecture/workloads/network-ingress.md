@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:20:10Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:20:10Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -190,7 +190,7 @@ The supervisor gets its copy with the signed revisions that [Network policies](n
 | HTTP/2 without encryption, such as for gRPC | An option of the published port: `upstream: h2c`. The server speaks HTTP/2 from the first byte, because nothing negotiates the version |
 | HTTPS in the workload | An option: `upstream: https`. The server doesn't check the certificate, because it comes from the guest anyway |
 | UDP | Later, for forwards and other workloads. Each packet is one message in the tunnel. A preview never uses it |
-| HTTP/3 | Not to the program. An installation can offer it to browsers, and it ends at the gateway in front of the server |
+| HTTP/3 | Not to the program. A deployment can offer it to browsers, and it ends at the gateway in front of the server |
 
 ## Port forwards
 
@@ -263,7 +263,7 @@ The address alone doesn't open anything. For each request, the server needs to k
 
 **The API doesn't rely on the cookie alone** (proposed). It refuses a request with a preview in `Origin`, one with `Sec-Fetch-Site: same-site`, and one whose `Host` isn't a name from its configuration. It does that without authentication too. A page in a preview could otherwise call the API through the browser of the person who looks at it.
 
-**An installation can give previews a domain of their own.** The browser then treats them as another site than the dashboard. If that domain is also on the [Public Suffix List](https://publicsuffix.org/), each preview is a site of its own, and the last gap in the table closes.
+**A deployment can give previews a domain of their own.** The browser then treats them as another site than the dashboard. If that domain is also on the [Public Suffix List](https://publicsuffix.org/), each preview is a site of its own, and the last gap in the table closes.
 
 ### Requests that the server allows
 
@@ -333,7 +333,7 @@ When there's nothing to show from the program, the server answers with a page of
 
 ### Container of the editor
 
-The editor runs in a container of its own, with the name `editor`. afakt adds it on request, with the calls `startEditor` (`id`, `image`, and `digest`) and `stopEditor` to the guest agent (proposed).
+The editor runs in a container of its own, with the name `editor`. afakt adds it on request, with the calls `container.create` and `container.start` to the guest agent, and ends it with `container.stop` (proposed). On this container, `container.stop` also ends the terminals that the editor opened in the workload's container (proposed).
 
 | | Own container | In a container of the workload |
 | --- | --- | --- |
@@ -343,7 +343,7 @@ The editor runs in a container of its own, with the name `editor`. afakt adds it
 
 - **Image.** afakt builds it on its own [Ubuntu base image](container-images.md#base-images), with a fixed version of code-server, 4.151.0 at first. The build checks the package's SHA-256. The host attaches the image as a disk. code-server's own image isn't usable, because it contains a `setuid` program and listens on all addresses.
 - **User.** The run user, 1000, so that saved files have the same owner as the agent's.
-- **Files.** `/workspace` and `/output` are writable, and `/input` and `/context` are read-only. Its home folder is `/home/editor` on the workload's disk. It stays when the editor stops, until the workload ends. The root filesystem is read-only. The container has no access to `/.afakt/ctl`, the logs of tasks, or Docker's socket.
+- **Files.** `/workspace` and `/output` are writable, and `/input` and `/context` are read-only. Its home folder is `/home/editor` on the scratch disk. It stays when the editor stops, until the workload ends. The root filesystem is read-only. The container has no access to `/.afakt/ctl`, the logs of tasks, or Docker's socket.
 - **Network.** The workload's own, so downloads of extensions follow the [network policies](network-policies.md).
 - **Socket.** code-server doesn't open a port. It listens on a Unix socket, `/.afakt/editor/code-server.sock`, with mode 0600. Only this container mounts the folder, which is `/run/afakt/editor/ID/` in the guest. In step 5 of the [path](#path-of-a-connection), the guest agent connects to this socket. `openPort` only knows port numbers so far, and needs a way to say that.
 - **Options.** `--auth none`, `--disable-proxy`, `--disable-telemetry`, and `--disable-update-check`. Without `--disable-proxy`, code-server's path `/proxy/PORT` would lead to every port in the workload, past the published ports. In a test, it returned `403` with the option. afakt's image also leaves out the Copilot runtime that code-server starts by itself.
@@ -358,10 +358,10 @@ The editor runs in a container of its own, with the name `editor`. afakt adds it
 A terminal in the editor should open in the workload's container, where the tools are. VS Code can use any program as its terminal, and doesn't need an extension for that. The editor's machine settings have `/.afakt/bin/afakt-term` in `terminal.integrated.profiles.linux`, and select it with `defaultProfile.linux` and `automationProfile.linux`. The last one is for tasks and debugging. In a test, these settings won over those of the person and of the folder.
 
 1. `afakt-term` connects to `/.afakt/term.sock`, where the guest agent listens for this editor. It sends the size of the terminal and the working folder.
-2. The guest agent asks the host with `openTerminal`, which has `editor_id`, `dir`, and `tty_size`. The proxy passes that to the server.
+2. The guest agent asks the host with `openTerminal`, which has `editor_id`, `dir`, and `tty_size`. The `editor_id` is the ID that the guest agent made for this start of the editor's container (proposed). The proxy passes that to the server.
 3. The server treats it as an ordinary [`exec`](command-execution.md). The editor has to be running. The person who started it still needs `workloads.editor.start`, and `workloads.exec-busy` during a launch. The audit record has `via: editor`.
 4. The server sends the `exec`, and the guest agent connects its terminal to `afakt-term`.
-5. When the terminal closes, the guest agent sends `HUP`, and `KILL` after 5 seconds. `stopEditor` does that for all terminals. Closed tabs would otherwise use up the 16 tasks.
+5. When the terminal closes, the guest agent sends `HUP`, and `KILL` after 5 seconds. `container.stop` on the editor's container does that for all of its terminals (proposed). Closed tabs would otherwise use up the 16 tasks.
 
 If the server refuses, `afakt-term` prints the reason, such as `workload-busy`, and exits with 125.
 
@@ -391,7 +391,7 @@ If the server refuses, `afakt-term` prints the reason, such as `workload-busy`, 
 | `external`: people with an email address | A link to that address, which works once. It makes them a guest user for this share only | 7 days | Off. Later |
 | `public`: anyone with the link | Not at all | 24 hours | Off. Later. A rule has to allow each share |
 
-An installation can lower these times.
+A deployment can lower these times.
 
 - **For the first two, anyone may know the link,** because it only has the preview's address. A person who opens it has to sign in first.
 - **For a public share, the link has to contain a token.** It's in the part after `#`, as in `/_afakt/share#t=TOKEN`. Browsers don't send that part to servers, and leave it out of `Referer`. A page of afakt reads it and exchanges it for a cookie. The token is still in the browser's history, and in the chat where somebody pasted it. The short time limits the damage.
@@ -408,18 +408,18 @@ All shares of a published port end when somebody unpublishes it or the workload 
 
 ### People outside the network
 
-**To share with people outside the server's network,** an installation needs a public address, or a tunnel service that the server connects to. On a private network, people can use the server's own address.
+**To share with people outside the server's network,** a deployment needs a public address, or a tunnel service that the server connects to. On a private network, people can use the server's own address.
 
-- **A tunnel only transports bytes. It never decides who gets in.** It ends at the server's port for previews, so afakt still checks each request.
+- **The service's tunnel only transports bytes. It never decides who gets in.** It ends at the server's port for previews, so afakt still checks each request.
 - **The tunnel service can read the traffic,** because the encryption from the browser ends there.
-- **There's one tunnel for the installation,** for `*.preview.example.com`. A tunnel for each preview would make every share wait for the service.
+- **The service has one tunnel for the deployment,** for `*.preview.example.com`. One for each preview would make every share wait for the service.
 - **The service has to offer a certificate for the right level.** One for `*.example.com` doesn't cover `NAME.preview.example.com`.
 
 Cloudflare Tunnel is the first candidate. WebSockets worked through it in a test on one computer, but the test in public didn't get that far. Tailscale Funnel didn't start inside the server on macOS.
 
 ## Agents and other programs in the workload
 
-**A program in the same workload doesn't need any of this.** It connects to `localhost`. An agent that tests its page with a browser in the workload does the same. A browser in a container that Docker started uses Docker's bridge, or its name `host-gateway`. Tests that start their own containers get random ports from Docker. They appear in the list of ports, but nobody publishes them without a request.
+**A program in the same workload doesn't need any of this.** It connects to `localhost`. An agent that tests its page with a browser in the workload does the same. A browser in a container that Docker started uses the address of Docker's bridge, or a name that `docker run --add-host NAME:host-gateway` sets. Tests that start their own containers get random ports from Docker. They appear in the list of ports, but nobody publishes them without a request.
 
 **An agent can't use the preview's address.** The server is on the built-in deny list, and the agent has no session. It never gets one.
 
@@ -465,7 +465,7 @@ Both sides have a say that way: B's rules can forbid the connection, and A's pub
 **Some checks are in the code,** and come before the rules:
 
 - Nothing opens while the workload is in quarantine or terminated, or the published port is `disabled`.
-- There's no public share unless the installation allows them.
+- There's no public share unless the deployment allows them.
 - Each share has an end.
 - A preview's host name never belongs to another one.
 

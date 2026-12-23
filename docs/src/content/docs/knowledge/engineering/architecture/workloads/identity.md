@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrzezwszpskp0rny3sc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:26:09Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:26:09Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -43,7 +43,7 @@ A `--name` is a label for people. Inside afakt, only the ID counts. A command al
 
 ## Identities
 
-Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/) ID. The trust domain is one name for the whole deployment, `example.com` in this table. An operator sets it once, and it never changes. Without a choice, it's the DNS name of the server. An installation on one computer gets a generated name, and a test environment gets a name of its own.
+Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/) ID. The trust domain is one name for the whole deployment, `example.com` in this table. An operator sets it once, and it never changes. Without a choice, it's the DNS name of the server. A deployment on one computer gets a generated name, and a test environment gets a name of its own.
 
 | Party | ID | How it proves it |
 | --- | --- | --- |
@@ -81,13 +81,14 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Control key, 32 random bytes | Worker, or `afakt` with `--local` | Workload configuration | The workload | Using the control socket |
 | Guest link token, 32 random bytes | Supervisor | Proxy and guest | One boot | The guest authenticates to the proxy with a hash-based message authentication code (HMAC) that it makes from this |
 | Guest link certificate and its key | Supervisor | Proxy. The guest has only the certificate | One boot | Authenticating the proxy to the guest |
+| Certificate and key for `dns.afakt.internal` | Supervisor | Guest | One boot | Encrypted name lookups inside the guest (proposed) |
 | Supervisor key | Supervisor | Its memory | About an hour | The supervisor link |
 | Launch token | Server | Supervisor's memory, and maybe the proxy's | About 5 minutes | Requests of one launch |
 | Certificate authority of the workload | Supervisor | Its memory | The workload | Certificates for internal names. See [Network credentials](network-credentials.md) |
-| Disk key | Server | Server, encrypted. A worker gets it to suspend or resume one time | The workspace | Disks of suspended workspaces. See [Virtual machine disks](vm-disks.md) |
+| Disk key | Server | Server, encrypted. A worker gets it to suspend or resume one time | The workspace | Disks of suspended workspaces. See [VM disks](vm-disks.md) |
 
 - **None of them is in an argument, the environment, or a log.**
-- **The hypervisor process can't read any of them** except the guest link token and certificate, which are in the boot files of its own guest.
+- **The hypervisor process can't read any of them** except the guest link token, its certificate, and the certificate and key for `dns.afakt.internal`. Those are in the boot files of its own guest.
 - **Credentials for models, forges, and other services are never on this list.** They don't enter the workload. People store them on the server with `afakt secret`. [Network credentials](network-credentials.md) has the details.
 
 ## From the guest to the host
@@ -166,14 +167,14 @@ Each span, metric, and log line from the supervisor has the workload's ID as `af
 
 These run on all three systems before a release that uses certificates:
 
-- A worker joins two times with the same grant.
-- A worker sends a certificate request for a workload on another host.
-- A certificate request with an old lease generation, or for another role.
-- A restart of the worker, and a crash of the supervisor.
-- A launch that ends or changes while it has an open stream.
-- A worker that missed a change of the root certificate.
-- Certificates that expire during a sleep, and the new ones afterward.
-- The key exchange with a peer that knows the hybrid method against quantum computers, and with one that doesn't. Go's defaults alone don't show which one the two agreed on.
+- A worker joins two times with the same grant. The second join fails.
+- A worker sends a certificate request for a workload on another host. The server refuses it.
+- A certificate request has an old lease generation, or is for another role. The server refuses both.
+- The worker restarts, or the supervisor crashes. After the restart, the worker vouches for the supervisor again. After the crash, the workload is `lost`.
+- A launch ends or changes while it has an open stream. The server closes the stream (proposed).
+- A worker missed a change of the root certificate. It joins again with its permanent key (proposed).
+- Certificates expire during a sleep. The connections fail during the sleep, and work after the worker has a new certificate.
+- One peer knows the hybrid key exchange against quantum computers, and another doesn't. Both connect, and a record says which method they used (proposed). Go's defaults alone don't show that.
 
 **From inside a guest,** with and without a launch, each of these has to fail: create a launch, reach another workload, run a command through the API, change a provider's secret, and read a secret of the supervisor. The names of the API and of the gateway for tools have to fail too. A test also sends the placeholder of another workload, and one from a launch that has ended.
 

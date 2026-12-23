@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrse4ra5pqpesrtrr8e
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:24:57Z"
+  at: "2026-12-23T04:02:20Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:24:57Z"
+      at: "2026-12-23T04:02:20Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -30,7 +30,7 @@ Most of the design follows from these rules:
 
 ## States
 
-![A workload starts in provisioning. create moves it to created, and a launch moves it straight to busy. Resuming without a launch moves it to idle. start moves it from created or exited to idle. A launch moves it from idle to busy and back. It gets to exited from idle or busy, by a stop or because its main processes ended. From created, idle, busy, and exited, a termination moves it to terminating, and then to terminated. A suspend does the same from idle. If the suspend fails, the workload goes from terminating back to idle.](./lifecycle.d2)
+![A workload starts in provisioning. create moves it to created, and a launch moves it straight to busy. Resuming without a launch moves it to idle. start moves it from created or exited to idle. A launch moves it from idle to busy and back. It gets to exited from idle or busy, by a stop or because its main processes ended. From provisioning, created, idle, busy, and exited, a termination moves it to terminating, and then to terminated. A suspend does the same from idle. If the suspend fails, the workload goes from terminating back to idle.](./lifecycle.d2)
 
 | State | Meaning | What runs |
 | --- | --- | --- |
@@ -48,7 +48,6 @@ Most of the design follows from these rules:
 - **A launch can only claim a workload that belongs to its agent.** A virtual machine serves one agent, or the workload without any agent, from its boot to its end. For a machine from the [warm pool](#warm-pool), that's fixed when the workload claims it (proposed). Another agent needs a new workload, and so does the first agent after a time without one. The new workload can take over the workspace. So `create` has to name the agent if a launch comes later (proposed). See [Workload identity](identity.md#from-the-workload-to-the-server).
 - **Any state except `terminated` can turn into `lost`,** and all but these two into `quarantined`. The diagram leaves both states out.
 - **`quarantined` ends in one of two ways.** When afakt destroys the virtual machine, the workload is `lost`, with the reason `quarantined`. When an operator accepts the risk and lifts the quarantine, it returns to its earlier state. Without its launch, a `busy` one becomes `idle`.
-- **`provisioning` can go to `terminating` too,** when somebody deletes the workload or a step fails.
 - **A failed suspend goes from `terminating` back to `idle`.** The files are still in the virtual machine, and the worker tries again later.
 
 `exited` also has an outcome:
@@ -95,13 +94,10 @@ The commands take their names from Docker. Most act on the whole workload, and `
 | --- | --- | --- |
 | `start`, `stop`, `restart`, `kill`, `pause`, `unpause` | The whole workload | One main container or sidecar. A plain init container isn't possible |
 | `wait` | The default container, or all main containers with `--all` | That container |
-| `exec`, `shell`, `attach`, `logs`, `top`, `debug`, `fs` | The default container | That container |
-| `stats` | All containers and the virtual machine | That container |
-| `diff` | The changes in the workspace | The changes in that container's root, compared to its image |
 | `update` | The lease and the restart policy | Limits for CPU and memory |
 | `create`, `run`, `delete`, `prune`, `view`, `list`, `port`, `preview`, `editor` | The workload, or all of them | Not possible |
 
-[Command execution](command-execution.md) has the commands for programs and output, and [Network ingress](network-ingress.md) has `port` and `preview`.
+[Command execution](command-execution.md#choice-of-the-container) has the others, for programs, output, and files, and [Network ingress](network-ingress.md) has `port` and `preview`.
 
 ### Path of a command
 
@@ -110,13 +106,16 @@ With a server, a command takes one of these paths:
 | Commands | Path from the server | Reason |
 | --- | --- | --- |
 | `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them, and each leaves a record of the change |
-| `exec`, `attach`, `logs`, `stats`, `top`, `fs`, `port`, `debug` | The supervisor link | They only read, or send data back and forth |
+| `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor link | They only read, or send data back and forth |
 | `kill`, `pause`, `unpause` | The supervisor link, after the audit record (proposed) | They work at once and don't change the spec |
 | Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor link, and a guest could control the proxy |
+| `view`, `list` | The server's own records | They work without the workload |
+
+`run` is a `create`, a `start`, and an `attach` or a launch (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
 
 With `--local`, `afakt` uses the control socket for everything. The flags and the output are the same. `preview` and `editor` need a server.
 
-In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the command: `start`, `stop`, `restart`, `kill`, `pause`, `unpause`, and `wait`. For `delete`, the verb is `terminate` (proposed), because the record stays. A container has the path `/workloads/{id}/containers/{name}`, with `/logs`, `/top`, `/stats`, `/changes`, and `/files` below it.
+In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the command: `start`, `stop`, `restart`, `kill`, `pause`, `unpause`, and `wait`. For `delete`, the verb is `terminate` (proposed), because the record stays. A container has the path `/workloads/{id}/containers/{name}`, with `/top`, `/stats`, `/changes`, and `/files` below it. [Command execution](command-execution.md#routes-and-permissions) has the routes for `attach` and `logs`.
 
 ## Create
 
@@ -152,7 +151,7 @@ The supervisor reports the end of step 7, and the server records the workload as
 
 Booting takes time, so a worker keeps virtual machines that are ready before anybody asks (proposed):
 
-- **They're alike in groups.** A group has one image, one CPU architecture, one hypervisor, and one size. For each group, the worker keeps at least one free machine, unless its configuration says otherwise.
+- **They're alike in groups.** A group has one set of container images, one CPU architecture, one hypervisor, and one size (proposed). A workload with any other container image boots a machine of its own. For each group, the worker keeps at least one free machine, unless its configuration says otherwise. On macOS there's no pool (proposed), because each disk that arrives after the boot takes over a second.
 - **A claim takes one out of the pool,** and the worker boots a replacement at once. Until then, nothing of any workload has run in the machine, so the claim can still decide which agent it serves. No machine goes back to the pool, because processes, memory, and secrets of the workload could still be in it.
 - **After 1 hour, a free machine is too old,** and the worker replaces it. That way, new images get into the pool.
 - **They count against what the worker can run,** as machines with a workload do.
@@ -229,7 +228,7 @@ When a main process ends, the restart policy either runs it again or doesn't. A 
 3. The virtual machine stays up. People can still read its logs and copy files out.
 4. A `delete` or the end of its lease terminates it. With `run --rm`, that happens at once.
 
-An `app` or `worker` workload gets to `exited` in the same way if its policy isn't `always`. In an `empty` or `agent` workload, the container has no main process that could end. It gets there only by a `stop`.
+An `app` or `temporal-worker` workload gets to `exited` in the same way if its policy isn't `always`. In an `empty` or `agent` workload, the container has no main process that could end. It gets there only by a `stop`.
 
 **The exit code** of the whole workload is the one of the default container. `run` returns it, and `wait` prints it.
 
@@ -258,7 +257,7 @@ A terminal closes, a laptop goes to sleep, or somebody kills `afakt`. What happe
 | `run --rm` | afakt also deletes the workload (proposed) |
 | `run -d`, or `run` after the detach keys | The workload goes on (proposed) |
 | `exec` | The command goes on. `attach --exec` connects to it again |
-| `shell` | Like `exec` (proposed) |
+| `shell` | Like `exec` |
 | `attach`, `logs` | Only the viewer goes away |
 
 The reason for the difference is what people expect. `run` stands for one command in the foreground, and closing the terminal means that nobody waits for it anymore. `exec` starts work in a workload that exists anyway.
@@ -360,7 +359,7 @@ The lease covers the rest. The workspace of an `exited` workload is never suspen
 - **Until step 5, a suspend can fail.** That happens when the supervisor refuses, or an unmount fails or takes more than 30 seconds. The guest mounts the disks again, and the proxy starts the containers again (proposed). Both records go back to where they were.
 - **From step 5 on, it can't go back.** The disks are on the host. If the worker crashes, the next one repeats steps 6 and 7 (proposed).
 
-[Virtual machine disks](vm-disks.md) describes the stored format and the encryption.
+[VM disks](vm-disks.md) describes the stored format and the encryption.
 
 **The disk generation** is a second counter, on the workspace. Each suspend raises it by one. The number is also in a file on the disk. On resuming, afakt compares the two, and refuses an old copy of a disk. It has nothing to do with the lease generation. afakt keeps the stored disks of the last suspend until the next one replaces them.
 
@@ -423,7 +422,7 @@ A workload is `lost` when afakt can't tell anymore what's in the virtual machine
 - **`lost` is final.** afakt doesn't start the workload again by itself, because it can't tell which work already happened.
 - **An `attached` workspace becomes `lost` too** (proposed). An older stored copy would be behind the agent's conversation, so afakt never falls back to it by itself. An operator can restore the copy as a new workspace (proposed).
 - **If a removed host comes back,** the server refuses its worker. The worker then destroys the virtual machines that still run there, and keeps their disks (proposed).
-- **The disks and logs stay until somebody deletes the workload,** when the host still has them. Neither a worker nor a later command removes them on its own.
+- **The disks and logs stay until somebody deletes the workload,** when the host still has them. Neither a worker nor a later command removes them on its own (proposed).
 
 ## Compared with Docker
 
@@ -437,7 +436,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 | `stop` | It has an order: main containers first, then sidecars |
 | `kill` | `--exec` sends a signal to one command |
 | `pause` | Nothing for a container. The virtual machine runs on |
-| `wait` | `--for` replaces `--condition`, and `ready` is new |
+| `wait` | Docker's command only waits for the end. `--for` can pick something else, such as `ready` |
 | `delete`, `prune` | Docker has `rm`. In afakt, the record stays |
 | `view`, `list` | Docker has `inspect` and `ps`. `list` has a line for each workload, and not for each container |
 | `update` | It also changes the lease |

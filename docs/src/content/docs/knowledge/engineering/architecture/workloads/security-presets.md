@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt3e90bgh5d67g8r4dk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:23:40Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:23:40Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -212,6 +212,7 @@ Some containers come from afakt. **They're as hardened as their job allows,** wh
 | Container | Exception | Reason |
 | --- | --- | --- |
 | [Editor](network-ingress.md#container-of-the-editor) | A home folder and the workspace are writable mounts | It saves settings and edits files |
+| Editor | No Landlock for the editor itself. Its terminals are commands, and have it | Extensions and language servers need more paths |
 | Debug | Root, with the default 14 capabilities and `SYS_PTRACE`. It sees the processes of the other container, and has no Landlock | Its purpose is to look into another container |
 | Debug | A writable root filesystem, which goes away with the container | People install tools there |
 | Setup in a [builder](model.md) workload | A writable root filesystem | Setup scripts install packages. The container lasts for one build |
@@ -263,7 +264,7 @@ Presets don't exist yet, and a spec can't change these settings:
 - **The root filesystem is writable.** Everything runs as user 1000, commands too, so most of it isn't writable for them.
 - **The container has the default 14 capabilities,** and its processes have none.
 - **`no_new_privs` is on.** There's no system call filter and no Landlock.
-- **Docker** is a yes-or-no field on a launch, and nothing checks the level.
+- **Docker** is a switch in the workload's resources, `Resources.Docker`, and nothing checks the level.
 
 ## Open questions
 

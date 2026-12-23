@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztqe7estr81dtm9sk6j
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:24:19Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:24:19Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -29,13 +29,13 @@ It has two uses. People see in a log which program did something. And a rule can
 
 [Workload model](model.md) defines the terms. This whole page is a proposal. It comes after networking and after s6.
 
-![A program calls connect. In the guest's kernel, Landlock checks the port first. Then a hook stores the program's identity and changes the address, so that the connection goes to afakt-guest-agent. The agent finds the program and computes its hash. It sends the request with this information to afakt-workload-proxy, which passes the name, the port, and the process to afakt-workload. The supervisor checks the rules, and the guest agent learns whether it's connected or refused. The agent stores a refusal in the kernel.](./process-identity.d2)
+![A program calls connect. In the guest's kernel, Landlock checks the port first. Then a hook stores the program's identity and changes the address, so that the connection goes to afakt-guest-agent. The guest agent finds the program and computes its hash. It sends the request with this information to afakt-workload-proxy, which passes the name, the port, and the process to afakt-workload. The supervisor checks the rules, and the guest agent learns whether it's connected or refused. The guest agent stores a refusal in the kernel.](./process-identity.d2)
 
 ## Capture in the kernel
 
 The capture with `nftables` in [Network egress](network-egress.md) delivers a connection, but it doesn't say which program is behind it. Process identity replaces it with the [Berkeley Packet Filter (BPF)](https://docs.kernel.org/bpf/). These are small programs in the kernel that run at fixed points, called hooks. Because they run while a program makes its call, they see which program that was. They read the kernel's own copy of the address, so the program can't change it afterwards.
 
-A filter for system calls (seccomp) could hold a call until the guest agent has decided. Each connection would then wait for the agent, though, and containers from Docker would need the filter too.
+A filter for system calls (seccomp) could hold a call until the guest agent has decided. Each connection would then wait for the guest agent, though, and containers from Docker would need the filter too.
 
 | Hook | Runs when | Does |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ Landlock checks a connection before the hook changes it. It sees the port that t
 
 **A process ID isn't enough.** Between the hook and the guest agent's look at `/proc`, the process could end, or start another program. To notice that, afakt compares the device and the `inode` of `/proc/PID/exe` with those in the entry, and sets `verified` to false if they differ. In that case, the other fields are empty. An `inode` alone wouldn't do, because it's only unique within its file system.
 
-**The guest agent sends this in the header `Afakt-Process`,** as JSON. It's in each request for a TCP connection, a UDP stream, or a name lookup. The limit is 4 KiB. If necessary, the guest agent leaves out the oldest ancestors. The proxy checks the size and the format, and passes it to the supervisor.
+**The guest agent sends this in the header `Afakt-Process`,** as JSON. It's in each request for a TCP connection, a UDP stream, or a name lookup. The limit is 4 KiB. If necessary, the guest agent leaves out the oldest ancestors. The proxy checks the size, and then the content against a [JSON Schema](vm-control-api.md#schemas) that refuses unknown fields. After that, it passes the header to the supervisor.
 
 ### Name lookups
 
@@ -142,7 +142,7 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 | UDP other than name lookups | A test didn't find the program in every case |
 | Packets that Docker forwards between networks | The hook runs in the container's network, and the target there needs a listener |
 | IPv6 | Nobody has tested it |
-| `io_uring`, another way to make system calls | Nobody has tested it. The system call filter refuses it in containers |
+| `io_uring`, another way to make system calls | Nobody has tested it. The system call filter refuses it in containers, except in `privileged` ones, which have no filter |
 | A container with Docker's socket and the host's network | It can connect to the guest agent's port directly. Nobody has checked which program the information names then |
 | Scripts | The program is the interpreter, such as `python3`. The script's name isn't in the information |
 

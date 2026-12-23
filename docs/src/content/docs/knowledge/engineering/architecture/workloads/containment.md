@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs2fn4a1n0158nztnmw
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:26:09Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:26:09Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -62,7 +62,7 @@ Each time a breaker opens, a block starts, or a quarantine starts, afakt writes 
 
 | Where | Limit |
 | --- | --- |
-| The guest link | Streams, bytes in flight, and frames per second. The last one stops known floods of HTTP/2, such as [rapid resets](https://nvd.nist.gov/vuln/detail/CVE-2023-44487), endless headers, pings, and settings. [Control API](vm-control-api.md) has the numbers |
+| The guest link | Streams, bytes in flight, and frames per second. The last one stops known floods of HTTP/2, such as [rapid resets](https://nvd.nist.gov/vuln/detail/CVE-2023-44487), endless headers, pings, and settings. [VM control API](vm-control-api.md) has the numbers |
 | All traffic of a workload | Bytes per second in each direction, new connections per second, open connections, name lookups per second, and packets per second for the User Datagram Protocol (UDP) |
 | Destinations | Different ones per minute. A high number looks like a scan |
 | One destination | A circuit breaker |
@@ -94,7 +94,7 @@ A breaker stops a workload from hammering a destination that's down.
 | --- | --- |
 | One with `inspect` | HTTP status `503` from the proxy, with `Retry-After` set to the rest of the pause. A program that follows this header tries again at the right time |
 | Models | An error that the harness understands. See [Network credentials](network-credentials.md) |
-| Any other | A connection that fails at once. The proxy can't put an answer into an encrypted connection |
+| Any other | A connection that opens and resets at once. The proxy can't put an answer into an encrypted connection |
 
 ## Egress block
 
@@ -131,7 +131,7 @@ Quarantine assumes the worst: an attacker controls the guest, root included. The
 
 ### Quarantine flag
 
-The quarantine flag is a small file that only the supervisor writes, and a field in the server's record. Before each accept, the supervisor reads it. A worker or a server that takes over the workload also reads it first. That way, a quarantine outlasts a restart of each of them.
+The quarantine flag is a small file that only the supervisor writes, and a field in the server's record. Before each accept, the supervisor reads it. A worker or a server that takes over the workload also reads it first. That way, a quarantine outlasts a restart of the worker or the server.
 
 **Unknown counts as quarantined.** If the supervisor can't read the file, or the file and the record differ, the workload is in quarantine. A mistake in that direction loses a workload. In the other direction, it frees an attacker.
 
@@ -201,7 +201,7 @@ A quarantine that ends with a destroy doesn't have this problem, because that gu
 - **Data that leaves through an allowed connection.** Limits slow that down. A workload with open network access can send what it can read, to any public address. UDP on port 443 can carry anything.
 - **Another site behind an allowed address.** Many sites share one address. After connecting to an allowed name, a program can ask the same server for another one, inside the encryption. Rules about names protect the host and the private network. They don't keep data in.
 - **Lies.** A hostile guest can report a successful test. Only the host's own observations are reliable.
-- **An attack on the hypervisor.** The confinement of the host's processes is the next layer. See [Virtual machine hardening](vm-hardening.md).
+- **An attack on the hypervisor.** The confinement of the host's processes is the next layer. See [VM hardening](vm-hardening.md).
 
 ### A profile that keeps data in
 
@@ -216,13 +216,13 @@ Some workloads may only talk to certain sites. For them, a list of names isn't e
 
 ## Tests that have to pass
 
-- The supervisor crashes between each pair of steps of a quarantine, and starts again. The workload stays in quarantine.
+- The supervisor crashes between each pair of steps of a quarantine. The virtual machine is gone, and the next worker reports the workload as `lost`, with the reason `quarantined`.
 - A worker and a server restart during a quarantine. Both read the flag before they do anything.
-- A program connects with the old token, during and after a quarantine. The supervisor refuses it.
-- The guest floods the guest link when the quarantine starts.
+- A program connects with the right token during a quarantine. The supervisor refuses it. After an operator lifts the quarantine, the guest agent gets in with the same token.
+- The guest floods the guest link when the quarantine starts. The workload is still cut off in the usual time.
 - The disk or the queue for audit records is full. The quarantine isn't slower, and the workload stays cut off.
 - The save fails. The supervisor destroys the machine and records why.
-- The pause takes longer than 500 milliseconds.
+- The pause takes longer than 500 milliseconds. The supervisor destroys the virtual machine (proposed).
 - The proxy crashes just before and just after the supervisor sets the flag.
 - During an egress block, new connections get a `403`, and commands still work.
 

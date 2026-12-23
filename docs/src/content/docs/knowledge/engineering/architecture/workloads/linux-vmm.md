@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv0evfbd3kvdrvf2qb3
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:22:42Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:22:42Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -25,33 +25,13 @@ On Linux, afakt runs each workload in a virtual machine of [`cloud-hypervisor`](
 
 A guest that breaks out of its virtual machine controls the hypervisor process. Linux doesn't confine that process by itself, so afakt has to, and it does so without root. `bubblewrap` hides the host from it, Landlock limits its files, seccomp limits its system calls, and a cgroup limits its memory.
 
-This page covers what's special about Linux. [Supervision](supervision.md) explains the processes, and [Virtual machine hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Windows](windows-vmm.md) have the same sections.
+This page covers what's special about Linux. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
 ![The worker talks to afakt-workload through the control socket. A systemd unit for one workload has three cgroups. The first holds afakt-workload, the second afakt-workload-proxy, and the third the hypervisor process with the guest, inside of three layers of confinement. afakt-workload exchanges bytes with the proxy through pipes. It starts the hypervisor process, and can freeze or end it. The guest connects to afakt-workload through a Unix socket. In the workload's folder, the hypervisor process uses the kernel and the disks, and creates its sockets in the folder named run. Only afakt-workload can open the state files and the control socket.](./linux-vmm.d2)
 
 ## Comparison
 
-| Subject | macOS | Linux | Windows |
-| --- | --- | --- | --- |
-| Architecture | `arm64` | `amd64` | `amd64` |
-| Hypervisor | Virtualization framework | `cloud-hypervisor` | Host Compute Service |
-| Name of the driver | `vz` | `cloud-hypervisor` | `hcs` |
-| Hypervisor process | Apple's, one for each virtual machine | Comes with afakt, one for each | `vmwp.exe`, one for each |
-| What confines it | Apple's sandbox | `bubblewrap`, Landlock, and seccomp, set up by afakt | An account for each virtual machine |
-| Isolation level | `full` | `shared user` | `Hyper-V group` at first, later `full` |
-| What confines the proxy | A sandbox profile | A seccomp allow list and Landlock | A less privileged AppContainer and a job object |
-| What confines the supervisor | A sandbox profile | Limits on memory and tasks | Nothing at first, later an account without rights |
-| Memory limit for the hypervisor process | None | The guest's memory and 256 MiB | None |
-| The guest connects to | A socket object of the framework | A Unix socket | A Hyper-V socket |
-| Disk file | Raw | Raw | Raw, with the footer of a Virtual Hard Disk (VHD) |
-| The guest finds a disk by | Serial number | Serial number | Number on the controller |
-| Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
-| Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
-| Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
-| Destroy | 11 ms at most | 76 ms at most | 31 ms at most |
-| End after a crash of the supervisor | 8 ms | 90 ms at most | 34 ms at most |
-| Work for an administrator | None | One time, for `bubblewrap`, `/dev/kvm`, and lingering | One time, for Hyper-V and the group, and later the service |
-| Biggest gap | Apple can change the sandbox interface at any time | The virtual machines share one user | At first, the account controls every virtual machine and file |
+[VM hardening](vm-hardening.md#the-three-systems) compares macOS, Linux, and Windows.
 
 ## Processes
 
@@ -214,11 +194,11 @@ The driver passes these options:
 | `--serial tty` | The console goes through a pipe to a file with a size limit |
 
 - **Start the hypervisor process from a thread that doesn't end before it.** The kernel sends the [parent-death signal](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html) when the thread that started the child ends, even if its process goes on. In Go, that means a goroutine with `runtime.LockOSThread`.
-- **The kernel** is afakt's own, from the target `virtio-amd64`. It needs `CONFIG_PVH` for the direct boot, and `CONFIG_HOTPLUG_PCI_ACPI` for disks that arrive later. [Virtual machine images](vm-images.md) covers how afakt builds it.
+- **The kernel** is afakt's own, from the target `virtio-amd64`. It needs `CONFIG_PVH` for the direct boot, and `CONFIG_HOTPLUG_PCI_ACPI` for disks that arrive later. [VM images](vm-images.md) covers how afakt builds it.
 
 ## Disks
 
-[Virtual machine disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Linux:
+[VM disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Linux:
 
 - **Each disk is a raw file** and a block device. The guest finds it by its serial number, `afakt-` and the name of the disk. The device allows 20 bytes for that, so a name has up to 14 characters.
 - **A copy shares its blocks** with the original if the file system can do that, through [`FICLONE`](https://man7.org/linux/man-pages/man2/ioctl_ficlone.2.html). The file systems `xfs` and `btrfs` can. On ext4, afakt copies only the parts with data.
@@ -236,7 +216,7 @@ The guest always connects to the host. The hypervisor turns a connection to vsoc
 
 | Folder | Contents |
 | --- | --- |
-| `$XDG_DATA_HOME/afakt/` | Disks of local workloads |
+| `$XDG_DATA_HOME/afakt/workloads/` | Disks of local workloads |
 | `$XDG_STATE_HOME/afakt/` | State files and logs |
 | `$XDG_CACHE_HOME/afakt/` | Downloaded images and kernels |
 | `$XDG_CONFIG_HOME/afakt/` | Configuration |
@@ -317,7 +297,7 @@ With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are t
 | The hypervisor process goes over its memory limit | The kernel kills it. The supervisor reads `oom_kill` in `memory.events` before it removes the cgroup. Exit status 137 alone says only that something sent `SIGKILL` |
 | The proxy makes a call outside its list | The kernel kills it, and the supervisor destroys the virtual machine |
 | The supervisor crashes, with a worker | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
-| The supervisor crashes, with `--local` | The hypervisor process gets its signal. The proxy ends when its pipe closes, and gets a signal as well (proposed). systemd removes the empty scope, and the folder stays until a `delete` |
+| The supervisor crashes, with `--local` | The hypervisor process gets its signal. The proxy ends when its pipe closes, and gets a signal as well (proposed). systemd removes the empty scope, and the folder stays until a `delete` (proposed) |
 | The user has no systemd manager | With `--local`, the workload runs, and `afakt` prints `no memory or task limit` at each start. To destroy the virtual machine, the supervisor kills `bubblewrap`, and the kernel ends everything in its process namespace. A pause goes through the hypervisor's API. If that fails, the supervisor destroys the virtual machine (proposed) |
 
 ## What it doesn't stop

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:26:09Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:26:09Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -96,7 +96,7 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 | 4 | Take over the lock, and open the control socket | Supervisor |
 | 5 | Make the token and the certificate for the guest link, and write the guest's part into the files that it boots from | Supervisor |
 | 6 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
-| 7 | Give up all rights and tell the supervisor. On macOS and Windows, the proxy tests the result first | Proxy |
+| 7 | Give up all rights and tell the supervisor. On macOS and Windows, the proxy tests the result first (proposed) | Proxy |
 | 8 | Get a certificate through the worker, and open the link to the server. [Local workloads](#local-workloads) have no certificate, and need the server for an agent's model requests | Supervisor |
 | 9 | Give up the rights that the supervisor doesn't need | Supervisor |
 | 10 | Boot the virtual machine | Supervisor |
@@ -108,7 +108,7 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 - **Step 9 can't come earlier on macOS.** There, a child of a supervisor that's already in its sandbox crashes.
 - **A failed step ends the supervisor,** and what it had started. The worker reports the step.
 - **After the boot, the guest has 30 seconds** to introduce itself.
-- **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and no spec, and its supervisor waits. When the worker claims it for a workload, it sends the ID and the spec through the control socket. The supervisor does step 8 then, and the worker prepares the disks for it to attach.
+- **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and a set of container images, but no spec, and its supervisor waits. When the worker claims it for a workload, it sends the ID and the spec through the control socket. The supervisor does step 8 then, and the worker prepares the disks for it to attach.
 
 **Step 3 depends on the system,** because each has its own way to end the children of a stopped service:
 
@@ -135,9 +135,10 @@ Each workload has a folder that only its user can open:
 | Journal of calls (proposed) | The ID of each open call, and the position in its output | Supervisor, with contents from the proxy |
 | Quarantine flag | Whether the workload is in quarantine. See [Containment](containment.md) | Supervisor |
 | Logs | Output of main processes | Supervisor |
+| Console log | Messages of the guest's boot and its services, with a size limit | Supervisor |
 
 - **A boot configuration means that the preparation is complete.** The worker writes it under another name and renames it.
-- **The hypervisor process can write to its disks only.** The other files and the control socket are in a part of the folder that it can't open.
+- **The hypervisor process can write to its disks only.** It can't open the other files. The control socket is outside the folder, and the hypervisor process can't open it either.
 - **The worker trusts no file that the hypervisor process can write.**
 
 ## Control socket
@@ -234,7 +235,7 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 - **A command** goes out again with its task ID. If the task exists, the guest agent connects to it and doesn't start a second one.
 - **Changes to files, and Git commands that write,** fail with an error (proposed). A second try could repeat the change.
 
-[Control API](vm-control-api.md) lists the messages and their limits.
+[VM control API](vm-control-api.md) lists the messages and their limits.
 
 ## Dead processes
 
@@ -273,7 +274,7 @@ From then on, the supervisor refuses calls with a lower generation. An old worke
 
 **Open calls continue as well** (proposed). The supervisor keeps a journal with the ID of each open call and the position in its output. A new worker reads the journal and continues from there. Without one, it would have to guess whether the guest ever got a call.
 
-**An update of afakt leaves running supervisors alone.** It replaces the programs on disk, and a running supervisor keeps its version until its workload ends. The calls on the control socket have a version number too, which only goes up when they change (proposed). If the numbers differ, the worker or `afakt` refuses the workload and says so. afakt doesn't translate between two versions. The workload runs on within its time limits, and the person deletes it and starts again. A `delete` doesn't need the calls: it ends the supervisor's process, and the virtual machine ends with it (proposed).
+**An update of afakt leaves running supervisors alone.** It replaces the programs on disk, and a running supervisor keeps its version until its workload ends. The calls on the control socket have a version number (proposed). It isn't the build, because each update would then cut the worker off from all running workloads. It only goes up when the calls change. If the numbers differ, the worker or `afakt` refuses the workload and says so. afakt doesn't translate between two versions. The workload runs on within its time limits, and the person deletes it and starts again. A `delete` doesn't need the calls: it ends the supervisor's process, and the virtual machine ends with it (proposed).
 
 ## Logs
 
@@ -281,7 +282,7 @@ From then on, the supervisor refuses calls with a lower generation. An old worke
 | --- | --- | --- |
 | Main processes | On the host. Each restart of a container starts a new file | Until some time after the termination |
 | Commands and launches | In the guest, up to 16 MiB each | 10 minutes after the command ends |
-| The supervisor itself | On the host, in the workload's folder | With the folder |
+| The supervisor itself | On the host, in the user's folder for logs. On macOS, that's `~/Library/Logs/dev.afakt/` | Until a `delete` |
 
 - **The host keeps the logs of main processes,** because people read the output of a job after its virtual machine is gone. A guest also can't change what it has already sent.
 - **The format** is that of [Kubernetes' container runtimes](https://kubernetes.io/docs/concepts/cluster-administration/logging/). Each line has a time, the stream, and a mark for partial lines before its text.
@@ -312,13 +313,15 @@ The folder is in the user's own data:
 
 | System | Folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/dev.afakt/` |
-| Linux | `$XDG_DATA_HOME/afakt/` for disks, and `$XDG_STATE_HOME/afakt/` for logs |
+| macOS | `~/Library/Application Support/dev.afakt/`, with a folder for each workload in `state/` |
+| Linux | `$XDG_DATA_HOME/afakt/workloads/` for disks, and `$XDG_STATE_HOME/afakt/` for logs |
 | Windows | `afakt` in the user's folder for [local app data](https://learn.microsoft.com/en-us/windows/win32/shell/knownfolderid) |
+
+The control socket and the supervisor's own log are in other folders. The pages for [macOS](macos-vmm.md#folders), [Linux](linux-vmm.md#folders), and [Windows](windows-vmm.md#folders) list them all.
 
 **Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones. They share the memory and CPUs of the host, and nothing divides those between them.
 
-**Only `delete` removes the folder of a dead workload,** and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
+**Only `delete` removes the folder of a dead workload** (proposed), and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
 
 **A later command takes the ID or the name.** `afakt` finds a `--name` by reading the specs in the folders of the local workloads (proposed).
 
@@ -340,7 +343,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
 - **The drivers aren't all there.** The Mac's code still calls Apple's framework directly, without the interface.
 - **The supervisor downloads images itself,** with a script. That work moves to the worker, or to `afakt` for `--local`.
-- **The code has older names.** The workload configuration and the boot configuration are one file, the boot record, and the lock file is the owner lock.
+- **The code has older names.** The workload configuration and the boot configuration are one file, `spec`, and the lock file is `owner`.
 - **Windows has no code yet.** At first, afakt is going to need the user's account in the Hyper-V Administrators group. That group [controls Hyper-V](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups), with every virtual machine on the computer. A service with fewer rights for the user replaces this later.
 
 ## Open questions

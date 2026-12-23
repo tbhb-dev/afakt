@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:23:40Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:23:40Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -59,7 +59,7 @@ The guest agent creates containers once the workspace is complete, because they 
 | `container.start` | Starts `afakt-container-init`, or finds it running. Then has it start the main process, unless the container has `hold` |
 | `container.exited`, from the guest | Reports the end of the main process: its exit code or signal, and whether memory ran out |
 | `container.stop` | Ends all tasks and then `afakt-container-init` |
-| `container.pause`, `container.resume` | Freezes the container's cgroup, and thaws it |
+| `container.pause`, `container.unpause` | Freezes the container's cgroup, and thaws it |
 | `container.remove` | Deletes the container and its writable layer. It fails while the container runs |
 
 **A container's mounts are final once it exists,** and the workspace is one of them. The guest doesn't pull an image either, because the host attached a disk for each one at boot.
@@ -89,9 +89,9 @@ The settings start from the [defaults of containerd](https://github.com/containe
 
 **When the main process ends, the container stays.** `afakt-container-init` is still there, and so are the files. A restart by the policy runs the command again in the same container. Launches share the container too, so one can find files that an earlier one left in `/tmp`. Such leftovers give it no rights that it doesn't have already.
 
-**`stop` ends `afakt-container-init` too** (proposed). It sends `TERM` to every task in the container and waits for the grace period. Then it ends the remaining tasks, and itself last. A later `start` runs a new `afakt-container-init` on the same root filesystem. `/run` and `/dev/shm` are empty then, while other changed files are still there. [Lifecycle](lifecycle.md) lists what each step keeps.
+**`stop` ends `afakt-container-init` too** (proposed). It sends `TERM` to every task in the container and waits for the grace period. Then it ends the remaining tasks, and itself last. A later `start` runs a new `afakt-container-init` on the same root filesystem. `/run` and `/dev/shm` are empty then, while other changed files are still there. [Workload lifecycle](lifecycle.md) lists what each step keeps.
 
-**When the workload terminates,** the guest agent stops each container in the same way. If one is still there after the grace period, it has containerd send `KILL`. It waits for the end of the container and removes it with its writable layer. Only then does the guest [shut down](vm-init.md).
+**When the workload terminates,** the guest agent stops each container in the same way. If one is still there after the grace period, it ends everything in the container's cgroup with `cgroup.kill`. It waits for the end of the container and removes it with its writable layer. Only then does the guest [shut down](vm-init.md).
 
 **A container with `hold` has no main process.** `afakt-container-init` waits for launches and commands. This is how an `agent` or `empty` workload works. In the terms of [development containers](https://containers.dev/implementors/json_reference/), that's `overrideCommand: true` with `init: true`. A container without `hold` is `overrideCommand: false`. [Security presets](security-presets.md#development-containers) has more on them.
 
@@ -139,11 +139,13 @@ A task inherits nothing from `afakt-container-init`. `afakt-container-init` buil
 | Order | Source | Contents |
 | --- | --- | --- |
 | 1 | The image | Its `Env` |
-| 2 | afakt | `HOME` and `USER` from the task's entry in the image's `/etc/passwd`, `TERM`, `LANG`, `AFAKT_SERVER`, the [variables for certificates](container-images.md), and the [folders of a launch](container-filesystem.md#input-context-and-output): `AFAKT_INPUT_DIR`, `AFAKT_CONTEXT_DIR`, and `AFAKT_OUTPUT_DIR` |
+| 2 | afakt | `HOME` and `USER` from the task's entry in the image's `/etc/passwd`, `TERM`, `LANG`, `XDG_RUNTIME_DIR` (proposed), `AFAKT_SERVER`, the [variables for certificates](container-images.md), and the [folders of a launch](container-filesystem.md#input-context-and-output): `AFAKT_INPUT_DIR`, `AFAKT_CONTEXT_DIR`, and `AFAKT_OUTPUT_DIR` |
 | 3 | The container's `env` | From the spec, for all tasks |
 | 4 | The request | The command's own variables. For a launch, also the settings for the LLM gateway |
 
 **afakt keeps the image's `PATH`** (proposed). It adds its own folder at the end, `/.afakt/bin`. For a launch, it also adds the folder of the [harness](container-images.md#images-with-agents), which is part of the image. Some images keep Go or Node.js in a folder of their own, and a fixed `PATH` would hide those.
+
+`AFAKT_SERVER` is the address of the server's API, for `af`, the command for agents. The API [refuses requests from a workload](network-egress.md#internal-names) for now.
 
 A command from `exec` doesn't get the gateway settings of a launch.
 
@@ -214,20 +216,7 @@ The guest agent counts the tasks, because each container has its own `afakt-cont
 | **The socket connection breaks** | The guest agent dials again. A task whose connection for input breaks keeps running |
 | **A container runs out of memory** | The kernel ends a process in it. If that's the main process, the report says `oom_killed` |
 
-Errors of `container.create`:
-
-| Error | Cause |
-| --- | --- |
-| `invalid_params` | A field breaks the format |
-| `container_exists` | Another container has this name |
-| `unknown_user` | The image has no such user or group |
-| `image_not_attached` | The guest has no disk with this image |
-| `workspace_not_hydrated` | The workspace isn't complete yet |
-| `home_seed_too_large` | The image's home takes more than half of the home disk |
-| `scratch_full` | The scratch disk has no space for the writable layer |
-| `unknown_addon`, `addon_not_ready` | The VM image doesn't have the add-on, or its check failed |
-| `containerd_not_ready` | containerd didn't answer in time |
-| `create_failed` | Any other failure |
+[VM control API](vm-control-api.md#containers) lists the errors of `container.create`.
 
 ## Tests that have to pass
 
@@ -241,7 +230,7 @@ Errors of `container.create`:
 
 ## In the first iteration
 
-`afakt-container-init` doesn't exist yet, and a workload has one container. `afakt-guest-init`, process 1 of the guest, runs `ctr` for each step. That's the command-line client of containerd. [Command path](command-path.md) describes it.
+`afakt-container-init` doesn't exist yet, and a workload has one container. `afakt-guest-init`, process 1 of the guest, runs `ctr` for each step. That's the command-line client of containerd. [The path of a command](command-path.md) describes it.
 
 - **Process 1 in the container** is the container's own command.
 - **A command** runs through `ctr tasks exec`, with the settings of the container. When it ends, its children in the container can stay.

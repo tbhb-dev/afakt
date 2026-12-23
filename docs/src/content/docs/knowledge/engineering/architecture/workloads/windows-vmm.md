@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azv4e8ks4pj72k41e9yk
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:22:42Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:22:42Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -27,33 +27,13 @@ Windows runs each virtual machine in a process with an account of its own, so on
 
 > **The first iteration accepts that.** It works for accounts in the Hyper-V Administrators group. Membership in effect gives an account every virtual machine and every file on the computer. Treat a member like an administrator. A small service replaces the group later, and the user's account then doesn't need such rights.
 
-This page covers what's special about Windows. [Supervision](supervision.md) explains the processes, and [Virtual machine hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Linux](linux-vmm.md) have the same sections.
+This page covers what's special about Windows. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [macOS](macos-vmm.md) and [Linux](linux-vmm.md) have the same sections.
 
 ![The worker, or the afakt command for a local workload, talks to afakt-workload through the control socket. afakt-workload exchanges bytes through pipes with afakt-workload-proxy, which runs in a sandbox and a job object. In the first iteration, afakt-workload calls the Host Compute Service itself, through membership of the group. Later, it sends a verb and a workload ID to afakt's service, and that sends the whole configuration to the Host Compute Service. The Host Compute Service starts vmwp.exe under an account for this one virtual machine. The guest in it connects to afakt-workload over a Hyper-V socket.](./windows-vmm.d2)
 
 ## Comparison
 
-| Subject | macOS | Linux | Windows |
-| --- | --- | --- | --- |
-| Architecture | `arm64` | `amd64` | `amd64` |
-| Hypervisor | Virtualization framework | `cloud-hypervisor` | Host Compute Service |
-| Name of the driver | `vz` | `cloud-hypervisor` | `hcs` |
-| Hypervisor process | Apple's, one for each virtual machine | Comes with afakt, one for each | `vmwp.exe`, one for each |
-| What confines it | Apple's sandbox | `bubblewrap`, Landlock, and seccomp, set up by afakt | An account for each virtual machine |
-| Isolation level | `full` | `shared user` | `Hyper-V group` at first, later `full` |
-| What confines the proxy | A sandbox profile | A seccomp allow list and Landlock | A less privileged AppContainer and a job object |
-| What confines the supervisor | A sandbox profile | Limits on memory and tasks | Nothing at first, later an account without rights |
-| Memory limit for the hypervisor process | None | The guest's memory and 256 MiB | None |
-| The guest connects to | A socket object of the framework | A Unix socket | A Hyper-V socket |
-| Disk file | Raw | Raw | Raw, with the footer of a Virtual Hard Disk (VHD) |
-| The guest finds a disk by | Serial number | Serial number | Number on the controller |
-| Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
-| Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
-| Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
-| Destroy | 11 ms at most | 76 ms at most | 31 ms at most |
-| End after a crash of the supervisor | 8 ms | 90 ms at most | 34 ms at most |
-| Work for an administrator | None | One time, for `bubblewrap`, `/dev/kvm`, and lingering | One time, for Hyper-V and the group, and later the service |
-| Biggest gap | Apple can change the sandbox interface at any time | The virtual machines share one user | At first, the account controls every virtual machine and file |
+[VM hardening](vm-hardening.md#the-three-systems) compares macOS, Linux, and Windows.
 
 ## Processes
 
@@ -122,9 +102,10 @@ Microsoft describes the members as having [complete and unrestricted access to a
 | Pause, change, and end the machines of other accounts | Yes |
 | Save the memory of another account's machine to a file, and find secrets in it | Yes |
 | Read a file, and create one, in a folder that the account can't open. A virtual machine with a shared folder does it | Yes |
-| Attach a file that the account can't open as a disk | Yes. Windows refused it |
-| The same with any file on the computer, and through that become an administrator | Not tried, but it follows |
+| Read or create any file on the computer through a shared folder, and so become an administrator | Not tried, but it follows |
 | Reach the virtual machine of the Windows Subsystem for Linux | Not tried, but it follows |
+
+Windows refused to attach a file as a disk that the account can't open.
 
 **This applies to every program of that person,** and not to afakt alone. For that reason, only `--local` may use the group. A worker waits for the service.
 
@@ -134,18 +115,17 @@ At the first start, `afakt` warns that the account controls every virtual machin
 
 A small Windows service takes over what needs rights. It runs as [LocalSystem](https://learn.microsoft.com/en-us/windows/win32/services/localsystem-account), creates, pauses, and destroys virtual machines, and answers to one account.
 
-**A request is a verb and a workload ID.** The verbs are `create`, `pause`, `stop`, and `status`. The caller can't send a path or a setting, because the service chooses those and writes the whole document for HCS. It copies the kernel from a folder that only an administrator can write to.
+**A request is a verb and a workload ID.** The verbs are `create`, `pause`, `resume` (proposed), `save` (proposed), `destroy`, and `status`. `resume` continues a paused machine after a [lifted quarantine](containment.md#lift-a-quarantine), and `save` writes its memory to a file. The caller can't send a path or a setting, because the service chooses those and writes the whole document for HCS. It copies the kernel from a folder that only an administrator can write to.
 
 | Rule | Reason |
 | --- | --- |
 | The caller's account comes first, before the service reads a byte | Silent callers blocked a prototype that read first for 6 seconds |
 | A request has 256 bytes at most | There's little to parse |
 | Each virtual machine belongs to the supervisor process that asked. When that process exits, the service destroys the machine | A virtual machine never runs without its supervisor |
-| The list of machines is on disk, where only the service can write | After a restart, it takes the virtual machines back |
 
 **It refuses** other accounts, programs that aren't the installed supervisor, unknown verbs and extra fields, a wrong ID or size, a second machine with the same ID, more machines than allowed, and requests about a machine of another process. The check of the program is no protection by itself, because the account can start the real one. What protects is the account and the proxy's sandbox.
 
-**Installation** (proposed) is one step for an administrator. It checks the signature of the release and puts the program into a folder that only administrators can write to. Windows itself shows the program as unsigned, because afakt has no Windows signature for now. The administrator also chooses the account that may call the service. An update is the same step again, because the service never updates itself. While its protocol version differs from the supervisor's, running workloads continue and new ones don't start. Each request gets a line in the Windows event log, refused ones too. It has the caller's account, process, and program, the verb, the ID, and the result.
+**Installation** (proposed) is one step for an administrator. It checks the signature of the release and puts the program into a folder that only administrators can write to. Windows itself shows the program as unsigned, because afakt has no Windows signature for now. The administrator also chooses the account that may call the service. An update is the same step again, because the service never updates itself. While its build differs from the supervisor's, running workloads continue and new ones don't start. Each request gets a line in the Windows event log, refused ones too. It has the caller's account, process, and program, the verb, the ID, and the result.
 
 A prototype on Windows created, paused, and destroyed virtual machines, and worked on after its own restart. The refusals and the tie to the supervisor have only run in a prototype on Linux.
 
@@ -168,7 +148,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
       "LinuxKernelDirect": {
         "KernelFilePath": "C:\\…\\kernel",
         "InitRdPath": "C:\\…\\initrd",
-        "KernelCmdLine": "console=ttyS0 afakt.luns=base,scratch,work …"
+        "KernelCmdLine": "console=ttyS0 afakt.luns=base,system,scratch,workspace,home …"
       }
     },
     "ComputeTopology": {
@@ -191,19 +171,19 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 | Field | Reason |
 | --- | --- |
-| `ShouldTerminateOnLastHandleClosed` | The virtual machine ends when the supervisor does. Only the supervisor may hold a handle. With a second one open elsewhere, the machine would run on. Without the setting, it runs on in any case |
+| `ShouldTerminateOnLastHandleClosed` | The virtual machine ends when the supervisor does. At first, only the supervisor may hold a handle. Later, only the service may. With a second one open elsewhere, the machine would run on. Without the setting, it runs on in any case |
 | `StopOnReset` | A reboot in the guest ends the virtual machine |
 | `ComPorts` | The console goes through a named pipe to a file with a size limit. Besides the account, the pipe admits `S-1-5-83-0`, the group of all virtual machines, because `vmwp.exe` opens it |
 | `HvSocketConfig` | Only this account can listen for the guest. The document allows it, so the usual [entry in the registry](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/user-guide/make-integration-service) isn't necessary |
 
 - **Leave `AllowWildcardBinds` off.** With it, any account on the computer could take the guest's connection, even though the access list names one account. The list also has to name the account itself. One with only `SYSTEM` and the administrators refused the supervisor.
-- **The kernel** is afakt's own, from the target `hyperv-amd64`, as an uncompressed `vmlinux` file. It can't be the same kernel as on Linux hosts, because the guest's drivers for the two kinds of socket conflict. [Virtual machine images](vm-images.md) covers how afakt builds it.
+- **The kernel** is afakt's own, from the target `hyperv-amd64`, as an uncompressed `vmlinux` file. It can't be the same kernel as on Linux hosts, because the guest's drivers for the two kinds of socket conflict. [VM images](vm-images.md) covers how afakt builds it.
 
 ## Disks
 
-[Virtual machine disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Windows:
+[VM disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On Windows:
 
-- **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed VHD](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a workspace moves to another system, the worker cuts the footer off. In the other direction, it adds one.
+- **Each disk is a raw file with 512 more bytes at its end.** This footer turns it into a [fixed Virtual Hard Disk (VHD)](https://learn.microsoft.com/en-us/windows/win32/vstor/about-vhd), and the file has to have the extension `.vhd`. When a workspace moves to another system, the worker cuts the footer off. In the other direction, it adds one.
 - **The guest finds a disk by its number** on the virtual disk controller, the logical unit number. Hyper-V disks have no serial number that the host could choose. The argument `afakt.luns=` on the kernel's command line lists the names in the order of their numbers.
 - **A copy shares its blocks** with the original on [ReFS](https://learn.microsoft.com/en-us/windows-server/storage/refs/block-cloning). On other file systems, afakt copies only the parts with data.
 - **A disk can join a running virtual machine** within 53 ms, through [`HcsModifyComputeSystem`](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcsmodifycomputesystem). A machine that boots before anyone asks for it keeps a number free for each disk that comes later.
@@ -269,7 +249,7 @@ Add-LocalGroupMember -SID S-1-5-32-578 -Member "DOMAIN\name"
 | # | Check | Message if it fails |
 | --- | --- | --- |
 | 1 | Hyper-V is on | The first command |
-| 2 | The account is in the group, or later, the service has the right protocol version | The second command, with the name of the account |
+| 2 | The account is in the group, or later, the service has the same build as `afakt-workload` | The second command, with the name of the account |
 | 3 | The shell isn't elevated | `don't run afakt as an administrator` |
 | 4 | The folder's access list is right | The entry that's wrong |
 
@@ -286,7 +266,7 @@ The list is a proposal. If one check fails, this computer can't run virtual mach
 | The hypervisor process crashes | HCS reports the exit. The supervisor records the reason and exits |
 | The supervisor crashes | HCS ends the virtual machine, and the job object ends the proxy |
 | The proxy crashes during a pause | A lock in the supervisor puts the two in order. [Supervision](supervision.md) has the rule |
-| The service crashes, later | Virtual machines run on. It takes them back when it starts again. Until then, no new one starts |
+| The service crashes, later | All its virtual machines end, because it has the only handles. The workloads are `lost` (proposed). Until the service is back, no new virtual machine starts |
 
 ## What it doesn't stop
 
@@ -319,6 +299,7 @@ The first iteration is `--local`. Windows follows macOS and Linux there, and the
 ## Open questions
 
 - **How does the service learn the size of a machine, and add a disk?** A verb and an ID aren't enough for either. Recommendation: `create` gets two numbers for CPUs and memory, with an upper limit in the service. `attach` gets the name of a disk from a fixed list, and the service builds the path from it.
+- **What happens to the virtual machines when the service crashes?** A machine only survives that if somebody else has a handle, or if the setting that ends it with its last handle is off. If the supervisor has a handle, the account still controls the machine, which the service should prevent. If nobody has one, the machine of a dead supervisor runs on until the service is back. Recommendation: only the service has a handle, and the machines end with it. A test has to show that. The alternative is a list of the machines on disk, where only the service can write, so that it takes them back after a restart.
 - **What may run on Windows before the proxy exists?** Recommendation: only code that the person trusts. A guest that takes over the supervisor controls the whole computer until then.
 - **Can two accounts use one service?** A worker and a person with `--local` could share a computer. Recommendation: the administrator lists both at the installation. The service stores the account with each machine and lets nobody act on another account's.
 - **When does the service have to be there?** Recommendation: before the first worker on Windows, and before a release offers `--local` on Windows to everyone.

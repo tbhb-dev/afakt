@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:23:40Z"
+  at: "2026-12-23T04:00:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:23:40Z"
+      at: "2026-12-23T04:00:10Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -125,7 +125,7 @@ The paths continue `/api/v1/workloads/{id}`:
 | Containers in `view` | `GET /containers`, `GET /containers/{name}` | `workloads.containers.list`, `workloads.containers.get` |
 | `debug` | `POST /debug-containers`, then `GET /debug-containers/{debug_id}/stream` | `workloads.debug` |
 
-- **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a launch (`agent_launch_…`) or of a debug container (`debug_container_…`). A launch only allows readers.
+- **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a launch (`agent_launch_…`), of a debug container (`debug_container_…`), or of a main process (proposed). `view` shows it. A launch only allows readers.
 - **The policy for `attach` sees the role,** so it can allow watching and forbid typing.
 - **Each event of `logs`** has the number of the entry as its ID. Its data has the stream and the output in Base64. A client that comes back continues after the last ID.
 
@@ -157,12 +157,7 @@ A message has at most 32 KiB after the channel byte.
 
 Between the host and the guest, the same messages go over an HTTP/2 stream. Because such a stream has no message boundaries, a length of two bytes, big-endian, follows the channel byte there. [VM control API](vm-control-api.md) has the rules for all streams.
 
-**The status messages:**
-
-| Status | Fields | Meaning |
-| --- | --- | --- |
-| `truncated` | `dropped_after`: the number of bytes kept | The log is full. The command goes on, and afakt drops the rest of its output |
-| `exit` | `code`, `signal`, `lost` | The command has ended. This is the last message |
+**The status messages** `truncated` and `exit` are the same as [between the host and the guest](vm-control-api.md#frames).
 
 **Text messages** are JSON, and only go between the client and the server:
 
@@ -194,7 +189,7 @@ Each write of a command to its output becomes one entry in the log, and each ent
 - **When the last client leaves,** the server closes its stream to the guest. The command goes on, and its output goes to the log.
 - **`attach --take`** makes you the writer. The one before you becomes a reader and gets a message.
 - **The server keeps one stream to the guest** for each command, and copies the output to all clients. Only a client that wants older output gets a stream of its own, as long as it's catching up.
-- **The guest allows three such extra streams** for a command. The next one fails with `too_many_readers`.
+- **The guest allows three such extra streams** for a command. The next one fails with `too-many-readers`.
 
 **A launch only has readers.** Its input and output belong to the program that controls the agent, and a person's keys would disturb it.
 
@@ -218,7 +213,7 @@ The commands for agents show something else than these:
 
 **The end of a connection never closes the input.** Only `[255, 0]` does. A program that reads from its input doesn't notice that its client is gone, and waits.
 
-**`run` is different.** When the client of a foreground `run` disconnects, the workload's command stops. [Lifecycle](lifecycle.md) has the reasons and the exact steps.
+**`run` is different.** When the client of a foreground `run` disconnects, the workload's command stops. [Workload lifecycle](lifecycle.md) has the reasons and the exact steps.
 
 **Detaching and disconnecting look different to the host** (proposed):
 
@@ -345,18 +340,18 @@ Errors of a start:
 | `workload-busy` | A launch is running, and `--allow-busy` is missing |
 | `container-not-running` | The container has stopped |
 | `container-paused` | Someone paused the container |
-| `too_many_tasks` | 16 commands and launches are running already |
-| `task_exists` | This ID belongs to a different command |
-| `landlock_unavailable` | The guest's kernel is too old. See [Container hardening](container-hardening.md) |
-| `start_failed` | The program couldn't start. The exit code is 126 or 127 |
+| `too-many-tasks` | 16 commands and launches are running already |
+| `task-exists` | This ID belongs to a different command |
+| `landlock-unavailable` | The guest's kernel is too old. See [Container hardening](container-hardening.md) |
+| `start-failed` | The program couldn't start. The exit code is 126 or 127 |
 
 And of `attach` and `logs`:
 
 | Error | Cause |
 | --- | --- |
-| `no_such_task`, `log-gone` | The ID is wrong, or the guest agent has deleted the log |
-| `offset_beyond_log` | The log is shorter than that |
-| `too_many_readers` | The command has three extra streams already |
+| `no-such-task`, `log-gone` | The ID is wrong, or the guest agent has deleted the log |
+| `offset-beyond-log` | The log is shorter than that |
+| `too-many-readers` | The command has three extra streams already |
 
 ## Compared with Docker and kubectl
 
@@ -376,7 +371,7 @@ The verbs come from Docker, and `-c` comes from `kubectl`. These commands do som
 
 ## In the first iteration
 
-Only `exec` and `shell` exist, and only for local workloads. [Command path](command-path.md) describes each step in the code.
+Only `exec` and `shell` exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
 
 - **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. A command starts through `ctr tasks exec`, as user 1000.
 - **`attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and its output stays in the guest.
@@ -387,7 +382,7 @@ Only `exec` and `shell` exist, and only for local workloads. [Command path](comm
 
 ## Open questions
 
-- **How does the host confirm the output of a main process?** The recommendation is a call from the host with the number of the last entry in its file. It would send one each second, or after each MiB. Both limits in [Main processes](#main-processes) depend on it.
+- **How often does the host confirm the output of a main process?** The call is `confirmOutput`. The recommendation is one each second, or after each MiB. Both limits in [Main processes](#main-processes) depend on it.
 - **Is 512 MiB right for all logs together?** The recommendation is to start with that. It's a quarter of the system disk, and leaves space for `/input` and `/context`.
 - **Do `diff` and `fs` have the right defaults?** The recommendation is yes. `diff` shows the workspace, because that's what people want to see after a run. `fs` takes the workload first, like every other command here.
 - **May a terminal of the editor start a command?** The request would come from the guest, and no other request from there starts anything. The recommendation is yes, as the only exception, if the editor has a container of its own. The server decides before the terminal starts. [Network ingress](network-ingress.md#open-questions) has the other choice.

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztgf29vtpfavnya6qht
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:24:19Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:24:19Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -101,7 +101,7 @@ While a launch runs, it's the principal for all traffic of the workload. Otherwi
 | `resolve` | May it look up this name? The answer comes before any query leaves the host | `Net::Name` | Supervisor |
 | `connect` | May it open this TCP connection? | `Net::Endpoint` | Supervisor |
 | `associate` | May it send UDP to this destination? | `Net::Endpoint` | Supervisor |
-| `route` | May it open an IP stream? Each connection in it then needs `connect` or `associate` | `Net::Tunnel` | Supervisor |
+| `route` | May it open an IP stream? Each connection in it then needs `connect` or `associate` | `Net::IpStream` | Supervisor |
 | `inspect` | Does afakt decrypt this traffic? | `Net::Endpoint` | Supervisor |
 | `inject` | May afakt add a credential here? | `Net::Endpoint` | Server (proposed) |
 | `publish`, `unpublish` | May somebody open this port to the outside, or close it? | `Net::Listener`, `Net::PublishedPort` | Server |
@@ -112,7 +112,7 @@ While a launch runs, it's the principal for all traffic of the workload. Otherwi
 | --- | --- |
 | `Net::Name` | `name`, `record_type`, `internal` |
 | `Net::Endpoint` | `protocol`, `name` (optional), `ip` (the address for the connection), `port`, `internal` |
-| `Net::Tunnel` | `workload` |
+| `Net::IpStream` | `workload` |
 | `Net::Listener` | `workload`, `protocol`, `port`, `loopback_only`, `declared` (whether the spec has this port) |
 | `Net::PublishedPort` | `workload`, `port`, `protocol`, `kind`, `created_by_user` or `created_by_launch`, `viewers`, `viewer_groups`, `state` |
 
@@ -199,14 +199,9 @@ when { context has listener && context.listener.container like "*postgres*" };
 
 For the [editor](network-ingress.md#editor), there are three more `forbid` rules (proposed). Nobody can `share` an editor, and a launch can't `unpublish` it. `open` with `via` set to `editor` needs the permission `workloads.editor.start`. They come with the editor, and not before.
 
-`external` and `public` shares have no rule here. An installation that wants them adds a `permit`.
+`external` and `public` shares have no rule here. A deployment that wants them adds a `permit`.
 
-Some checks for ports are in the code, like the built-in deny list, and no rule can change them:
-
-- A port doesn't open if its workload is in quarantine or `terminated`, or if afakt has disabled the published port.
-- Public shares don't work unless the installation allows them.
-- Each share has an end.
-- The address of a published port never belongs to another one later.
+Some checks for ports are in the code, like the built-in deny list, and no rule can change them. [Network ingress](network-ingress.md#decisions-and-records) lists them.
 
 ## Where decisions happen
 
@@ -238,7 +233,7 @@ The server watches its store for changes, a [key-value bucket in NATS JetStream]
 - **A supervisor only gets the parts for its own workload.** The server picks them by the certificate of the supervisor link, and not by anything in a request. The supervisor has no account at the store.
 - **Both ends check it.** Before sending, the server checks the rules against the types, and against the ban on `permit` rules about processes. The supervisor repeats that before it uses them. If its check fails, it keeps the old revision and reports the error. A refused revision doesn't extend the [age limit](#age-limit-of-the-rules).
 - **The server signs each revision** (proposed). The link ends in the proxy, which could be under the guest's control. With a signature, the proxy can hold back a revision but can't forge one. The signature covers the workload's ID, the number of the revision, and the time. The supervisor refuses a lower number than the one it has.
-- **The guest doesn't see the rules,** and has no connection to the store. It only learns results. One of them is the list of programs that may use a name, which [Process identity](process-identity.md) describes.
+- **The guest doesn't get the rules,** and has no connection to the store. It learns the answers to its requests. The answer to a name lookup includes the programs that may use the name, as [Process identity](process-identity.md) describes.
 
 ### Effect on open connections
 
@@ -280,7 +275,7 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 - **Some programs fail with it.** They accept only the real certificate of their site.
 - **HTTP/3 to such a destination fails,** so that programs go back to TCP.
 
-**A profile that has to keep data in** needs more than a list of names (proposed). It turns on `inspect` for each allowed name, and refuses connections to plain addresses, UDP, IP streams, and public DNS services. The proxy checks the name on each request, also on a connection that's already open, and traffic that it can't read fails. [Containment](containment.md#a-profile-that-keeps-data-in) has the full list. Even then, an allowed site can receive data.
+**A profile that has to keep data in** needs more than a list of names (proposed). [Containment](containment.md#a-profile-that-keeps-data-in) has the list.
 
 ## Audit
 

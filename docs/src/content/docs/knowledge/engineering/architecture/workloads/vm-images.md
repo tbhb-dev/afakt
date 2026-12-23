@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:19:51Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:19:51Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -41,7 +41,7 @@ It isn't a container image. A [container image](container-images.md) has the too
 | `initrd` | BusyBox, `kmod`, the kernel modules, and `/init`, the script that finds and mounts the disks | Not limited yet |
 | `base.erofs` | Alpine Linux with containerd, runc, Git, and s6 | At most 100 MB on both CPU types. A test build had 79.1 MB on arm64 and 82.1 MB on amd64 |
 | `docker.erofs` | The disk of the Docker [add-on](add-ons.md) | 93.7 MB on arm64, 100.7 MB on amd64 |
-| Disk templates | Empty ext4 file systems. See [Virtual machine disks](vm-disks.md) | Nearly nothing, compressed |
+| Disk templates | Empty ext4 file systems. See [VM disks](vm-disks.md) | Nearly nothing, compressed |
 
 **Two programs are missing on purpose:** the guest agent and `afakt-container-init`. They come from the host. See [What the host adds](#what-the-host-adds).
 
@@ -54,7 +54,7 @@ The VM image is only one of the sources. The others change at other times, and c
 | Kernel, initrd, base with s6 and containerd, add-ons, disk templates | The VM image | afakt publishes a new one |
 | `afakt-guest-agent`, `afakt-container-init` | The installed afakt | Somebody updates afakt |
 | The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
-| A toolchain snapshot | The worker, which builds it from the project's lock file | The lock file changes |
+| A [toolchain snapshot](container-filesystem.md#image-volumes) | The worker, which builds it from the project's lock file | The lock file changes |
 | The workspace image | A build of the [repository](vm-disks.md#workspace-images) | Somebody pushes |
 | System and scratch disks | Copies of templates | Each workload gets new ones |
 | Workspace and home disks | Copies of templates at first, and then the workload | They stay when afakt suspends the workspace |
@@ -72,7 +72,7 @@ A **target** is a kind of host. There's one kernel for each:
 - **The two amd64 targets have separate kernels.** Linux lets one driver carry connections from a guest to its host. With the drivers for virtio and Hyper-V both built in, the virtio driver takes that place, and `hv_sock` can't register. In a test, a setting on the kernel's command line got around that. With two kernels, nobody can forget the setting, and neither kernel has drivers that it doesn't need.
 - **The base is the same file for both amd64 targets.** The initrd isn't, because modules belong to one kernel.
 - **afakt only has targets that it can test.** For that reason, there's none for Linux or Windows on arm64. No available runner in CI can boot them.
-- **On macOS, a disk that arrives after the boot is a USB device.** `vz-arm64` needs the drivers for that, which it doesn't have yet. See [Virtual machine disks](vm-disks.md).
+- **On macOS, a disk that arrives after the boot is a USB device.** `vz-arm64` needs the drivers for that, which it doesn't have yet. See [VM disks](vm-disks.md).
 - **A host of another kind gets no VM image,** and `create` says so.
 
 ## Kernel
@@ -109,7 +109,7 @@ These options carry the design of other pages. A change to one is a change to th
 | BPF | On, but not for users without rights | [Process identity](process-identity.md) |
 | Type information | `DEBUG_INFO_BTF` on | One BPF program fits every kernel. See [BTF](https://docs.kernel.org/bpf/btf.html) |
 | Network | `nftables` with TPROXY, `dummy`, TUN, and policy routing | [Network egress](network-egress.md) |
-| File systems | EROFS with LZ4, ext4, and overlay | [Virtual machine disks](vm-disks.md) |
+| File systems | EROFS with LZ4, ext4, and overlay | [VM disks](vm-disks.md) |
 | Device mapper | `DM_VERITY` and `DM_INIT` built in | [Integrity while it runs](#integrity-while-it-runs) |
 | Modules | Only signed ones, and no unloading | [Modules](#modules) |
 | CPU bugs | All countermeasures on | `allnoconfig` would turn them off |
@@ -132,7 +132,7 @@ Most of the kernel is built in. What only some workloads use is a module, in one
 
 - **The `docker` pack isn't only for Docker.** Containers of a test suite need bridges too.
 - **The kernel or the pack has to have everything that `dockerd` loads.** In a test on another kernel, version 29.10 loaded these modules at its start: `bridge`, `llc`, `stp`, `nf_conntrack`, `nf_defrag_ipv4`, `nf_defrag_ipv6`, `nf_nat`, `nf_tables`, `nfnetlink`, `nft_chain_nat`, `nft_compat`, `x_tables`, `xt_MASQUERADE`, `xt_addrtype`, `xt_conntrack`, `xt_set`, `ip_set`, `xfrm_algo`, `xfrm_user`, and two for CRC32C checksums.
-- **The KVM modules load only if the virtual CPU offers the feature.** [Virtual machine hardening](vm-hardening.md) says why the host shouldn't offer it.
+- **The KVM modules load only if the virtual CPU offers the feature.** [VM hardening](vm-hardening.md) says why the host shouldn't offer it.
 - **Each boot loads all packs, and then sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that at each boot: it tries to load a module again, and continues only if the kernel refuses.
 - **The kernel only accepts signed modules,** through [`MODULE_SIG_FORCE`](https://docs.kernel.org/admin-guide/module-signing.html). It has a single certificate built in, `images/kernel/production.pem`. It refuses a module without a signature, with another key's signature, or with changed bytes.
 
@@ -144,7 +144,7 @@ The base is a small Alpine Linux. No workload sees it, because [containers](cont
 | --- | --- |
 | containerd and runc | Run the containers |
 | s6, s6-rc, s6-linux-init | Start and supervise the guest's services. See [VM init](vm-init.md) |
-| Git | Runs the Git operations of the [control API](vm-control-api.md) |
+| Git | Runs the Git operations of the [VM control API](vm-control-api.md) |
 | `e2fsprogs`, `iproute2`, BusyBox | Disks, network, and small tools |
 | `ca-certificates-bundle` | The usual certificate authorities |
 
@@ -188,10 +188,11 @@ Some files are different for each workload, or belong to the installed version o
 | `afakt-guest-agent` | It has to fit the program on the host that it talks to |
 | `afakt-container-init` | It has to fit the guest agent |
 | The token and the certificate for the guest link. See [VM control API](vm-control-api.md) | They're secrets of one workload |
+| The certificate and key for `dns.afakt.internal` (proposed) | The guest agent answers encrypted name lookups with it |
 | The certificate of the workload's own [certificate authority](identity.md) | Each workload has another one |
 
 - **`afakt-workload` contains both programs** (proposed). An update of afakt then brings all three at once, and they always match.
-- **The VM image is the same for everybody.** It has no secret, and nothing in it belongs to one installation.
+- **The VM image is the same for everybody.** It has no secret, and nothing in it belongs to one deployment.
 - **Linux [reads several archives](https://docs.kernel.org/driver-api/early-userspace/buffer-format.html) in a row.** Both have the `newc` format of `cpio`. In tests, a compressed archive followed by a plain one failed when the second didn't start at an aligned position. So the initrd is uncompressed, and filled with zeros to a multiple of 512 bytes.
 - **The signed bytes stay unchanged.** The host writes a new file for each workload: the signed initrd first, and then its own archive. It creates that file with mode `0600`, and deletes it when the machine is running.
 
@@ -277,7 +278,7 @@ The configuration of a manifest tells the host what it needs to know before it b
 The guest agent and the image come from different places, so they have to agree on some things. The **contract** is a number for that agreement (proposed). It covers
 
 - the path of the guest agent, its environment variables, and the command `bpf-pin`, which the [services](vm-init.md) use,
-- the modules and kernel options that the agent relies on,
+- the modules and kernel options that the guest agent relies on,
 - the main versions of containerd and runc,
 - the names on the kernel's command line and the folders in `/run/afakt`.
 
@@ -385,7 +386,7 @@ No set comes out unless each of its targets has booted. The tests run the finish
 
 | Target | Where it boots |
 | --- | --- |
-| `virtio-amd64` | On a public runner with KVM, with Cloud Hypervisor. The kernel test also uses [Firecracker](https://firecracker-microvm.github.io/), as a second opinion |
+| `virtio-amd64` | On a public runner with KVM, with Cloud Hypervisor. The kernel test also uses [Firecracker](https://firecracker-microvm.github.io/) as a second opinion, only about the kernel, because afakt has no driver for Firecracker |
 | `vz-arm64` | On a Mac of the project, after the merge. Public Mac runners can't start virtual machines |
 | `hyperv-amd64` | On a public Windows runner, or on a Windows machine of the project if that doesn't work |
 
@@ -402,7 +403,7 @@ The kernel test for `virtio-amd64` runs at each change to `images/kernel` and to
 | Disk while it runs | It appears with its serial and the right bytes, and disappears again | It appears with the right bytes, and disappears again |
 | End | One boot ends with `poweroff`, another with `reboot`. Both times, the hypervisor exits with code 0 | `reboot` |
 
-This test doesn't cover the confinement of the hypervisor process. [Linux VMM](linux-vmm.md) has the tests for that. afakt has no driver for Firecracker.
+This test doesn't cover the confinement of the hypervisor process. [Virtual machines on Linux](linux-vmm.md) has the tests for that.
 
 ## On the host
 
@@ -444,7 +445,7 @@ The signature has to come from exactly this identity. afakt has both values buil
 | `vhd/HASH.vhd` | Only on Windows: the read-only disks with the 512 bytes that Hyper-V needs, by the digest of the original |
 
 - **The folder has mode `0700`, and the files have `0400`.** Files get replaced, and never changed.
-- **On Windows, each workload gets a copy** of the kernel, the initrd, and the disks. The [grant for a file](windows-vmm.md) always includes writing there, so a guest that broke out could change the kernel for others.
+- **On Windows, each workload gets a copy** of the kernel and the initrd, and of the disks (proposed). The [grant for a file](windows-vmm.md) always includes writing there, so a guest that broke out could change the kernel for others.
 - **Elsewhere, all workloads share the files.** The hypervisor process can only read them.
 
 ### Before each boot
@@ -558,7 +559,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 
 ## Open questions
 
-- **Which program contains the guest agent?** Recommendation: `afakt-workload`. It starts the machine and talks to the agent, so both always have the same version. In the image, each change to the agent would need a new set. In `afakt`, a supervisor that survives an update could start a guest with an agent that's too new for it.
+- **Which program contains the guest agent?** Recommendation: `afakt-workload`. It starts the machine and talks to the guest agent, so both always have the same version. In the image, each change to the guest agent would need a new set. In `afakt`, a supervisor that survives an update could start a guest with a guest agent that's too new for it.
 - **Does `dockerd` start without `ip_set`, `xt_set`, `xfrm_algo`, and `xfrm_user`?** Nobody has tried. Recommendation: test it with the first Docker disk. If it doesn't, add them to the `docker` pack.
 - **Is a set one index for all targets?** Recommendation: yes. One version and one signature then cover everything that was tested together. The price is that a problem with one target holds back the others.
 - **When does the check of the signature on the host become a requirement?** Recommendation: with the change to the new format, and before afakt has users outside the project.

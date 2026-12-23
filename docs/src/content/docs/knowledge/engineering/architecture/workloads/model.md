@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrped3v7j98jabr98qy
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:25:17Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:25:17Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -64,11 +64,13 @@ All workload pages use these words in this sense.
 | **Reconcile loop** | The part of the proxy that compares the spec with the containers and has the guest agent change what differs. It decides about the start order, restarts, probes, and completion |
 | **Guest** | Everything inside the virtual machine. afakt trusts none of it |
 | **Guest agent** | `afakt-guest-agent`, the program in the guest that carries out the host's requests |
-| **Guest link** | The HTTP/2 connection from the guest agent to the proxy. Everything between the virtual machine and the host goes over it. See [Control API](vm-control-api.md) |
+| **`af`** | The command for agents, inside a container. People use `afakt` |
+| **Guest link** | The HTTP/2 connection from the guest agent to the proxy. Everything between the virtual machine and the host goes over it. See [VM control API](vm-control-api.md) |
 | **Control stream** | The stream on the guest link for requests to the guest agent. Unrelated to the control socket |
 | **Supervisor link** | The connection from the supervisor to the server |
 | **Control socket** | The supervisor's private Unix socket, or named pipe on Windows. The worker and the `afakt` command use it |
 | **Control key** | The secret that a caller of the control socket has to present. See [Workload identity](identity.md) |
+| **Forge** | A service that hosts Git repositories, such as GitHub |
 
 ### Life of a workload
 
@@ -84,7 +86,7 @@ All workload pages use these words in this sense.
 | **Suspend** | Save a workspace and terminate its workload, which frees the memory. The files stay, and the contents of the memory don't |
 | **Resume** | Continue with a suspended workspace, in a new workload |
 | **Termination** | The planned end of a workload. Its virtual machine goes, and its record stays. The command is `delete` |
-| **`lost`** | The unplanned end of a workload, because its guest or its supervisor stopped answering |
+| **`lost`** | The unplanned end of a workload, for example because its guest or its supervisor stopped answering |
 
 [Workload lifecycle](lifecycle.md) describes these, and [Supervision](supervision.md) describes adoption.
 
@@ -119,8 +121,9 @@ init_containers:
     image: docker.io/library/postgres:18
     restart_policy: always
     ports: [5432]
+    env: [POSTGRES_PASSWORD=test]
     startup_probe: {tcp: 5432}
-    mounts: [{volume: pgdata, path: /var/lib/postgresql/data}]
+    mounts: [{volume: pgdata, path: /var/lib/postgresql}]
   - name: migrate
     image: ghcr.io/example/tools:1
     command: [make, migrate]
@@ -174,7 +177,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 | `startup_probe`, `readiness_probe` | See [Probes](#probes) |
 | `resources` | `vcpus` and `memory` limits inside the virtual machine |
 | `security` | Replaces the workload's setting for this container. afakt doesn't merge the two |
-| `addons` | The add-ons that this container may use. Once a container lists one, only the containers that list it can use it (proposed). See [Add-ons](add-ons.md#grants) |
+| `addons` | The add-ons that this container may use. If no container lists an add-on, only the default container can use it. If one does, only the containers that list it can (proposed). See [Add-ons](add-ons.md#grants) |
 
 ### Rules
 
@@ -239,13 +242,13 @@ The type sets the defaults, and it can't change later.
 | `agent` | One without a main process, for launches | At its termination | None | `strict` |
 | `job` | One or more, each with its command | When every main container has ended | `never` | `standard` |
 | `app` | One or more | At a stop or its termination | `always` | `standard` |
-| `worker` | One, with a [Temporal worker](https://docs.temporal.io/workers) | At a stop or its termination | `always` | `standard` |
+| `temporal-worker` (proposed) | One, with a [Temporal worker](https://docs.temporal.io/workers) | At a stop or its termination | `always` | `standard` |
 
 An `empty` or `agent` workload can leave out `containers`. afakt then adds one with the name `main`. Its `hold` is always true.
 
-The type also picks the image of a main container that names none. In an `agent` workload, that's afakt's private image with the harnesses. In the others, it's the public `base-ubuntu`, and init containers without an image get that one too (proposed). See [Container images](container-images.md#images-with-agents).
+The type also picks the image of a main container that names none (proposed). In an `agent` workload, that's afakt's private image with the harnesses. In the others, it's the public `base-ubuntu`, and init containers without an image get that one too. See [Container images](container-images.md#images-with-agents).
 
-**Only a `job` completes by itself.** The others end at a stop, when their lease runs out, or as `lost`. [Workload lifecycle](lifecycle.md#exit) has the rules and the exit codes.
+**A `job` completes by itself,** and so does an `app` or a `temporal-worker` whose `restart_policy` isn't `always`. The others end at a stop, when their lease runs out, or as `lost`. [Workload lifecycle](lifecycle.md#exit) has the rules and the exit codes.
 
 ## Containers
 
@@ -318,11 +321,11 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 - **afakt doesn't lock the workspace** when more than one container writes to it. The status shows which containers can write.
 - **Only the guest agent mounts disks.** The host attaches them, at the boot or later. The guest never fetches an image, so a volume can only use a disk that the worker already has.
 
-[Virtual machine disks](vm-disks.md) has the disks behind the volumes, and [Container filesystem](container-filesystem.md) has what a container sees.
+[VM disks](vm-disks.md) has the disks behind the volumes, and [Container filesystem](container-filesystem.md) has what a container sees.
 
 ## Resources
 
-**The size of the virtual machine is the size of the workload.** `create` sets it once. Because the host enforces it, a program in the guest can't exceed it. The machine can't grow later. Machines in the warm pool boot before anybody knows the spec, so a worker keeps some of each common size and picks a matching one.
+**The size of the virtual machine is the size of the workload.** `create` sets it once. Because the host enforces it, a program in the guest can't exceed it. The machine can't grow later. Machines in the warm pool boot before anybody knows the spec, so a worker keeps some of each common size and set of images, and picks a matching one (proposed).
 
 Limits on a container are different: the guest's own kernel applies them. They protect the main container from a sidecar that uses too much. Against a hostile guest they do nothing. `afakt workload update -c NAME` changes them while the container runs.
 
@@ -336,7 +339,7 @@ Limits on a container are different: the guest's own kernel applies them. They p
 - **Each container has its own process IDs.** Only a debug container joins those of another.
 - **Containers that somebody starts through Docker** have Docker's own networks inside the virtual machine. They aren't containers of the workload.
 - **Name lookups** of every container go to the guest agent, through `/etc/resolv.conf`.
-- **Commands and launches may connect to the declared `ports` of other containers** (proposed). Other ports follow the list in [Process identity](process-identity.md). A spec can't declare a port that the guest agent uses.
+- **Commands and launches may connect to the declared `ports` of other containers** (proposed). Other ports follow the list in [Container hardening](container-hardening.md#ports). A spec can't declare a port that the guest agent uses.
 
 ## Status
 

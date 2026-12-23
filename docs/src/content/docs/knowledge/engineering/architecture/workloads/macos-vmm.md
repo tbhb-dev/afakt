@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztxff6t5jjq2whjt8ve
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:22:42Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:22:42Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -25,33 +25,13 @@ On a Mac, afakt runs each workload in a virtual machine of Apple's [Virtualizati
 
 Apple runs each virtual machine in a process of its own and confines that process, so afakt only has to confine its own two. A hostile guest attacks the proxy first, because that reads everything the guest sends. One mechanism of macOS confines it well enough: a sandbox profile that denies by default.
 
-This page covers what's special about macOS. [Supervision](supervision.md) explains the processes, and [Virtual machine hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [Linux](linux-vmm.md) and [Windows](windows-vmm.md) have the same sections.
+This page covers what's special about macOS. [Supervision](supervision.md) explains the processes, and [VM hardening](vm-hardening.md) explains what the confinement has to stop. The pages for [Linux](linux-vmm.md) and [Windows](windows-vmm.md) have the same sections.
 
 ![The worker, or the afakt command for a local workload, talks to afakt-workload through the control socket. afakt-workload runs under a sandbox profile of its own and exchanges bytes through pipes with afakt-workload-proxy, which has a stricter profile. Through the Virtualization framework, afakt-workload starts the hypervisor process, which runs in Apple's sandbox. The guest in it connects to afakt-workload over a socket. The hypervisor process reads and writes the disks in the workload's folder, and only afakt-workload writes the state files.](./macos-vmm.d2)
 
 ## Comparison
 
-| Subject | macOS | Linux | Windows |
-| --- | --- | --- | --- |
-| Architecture | `arm64` | `amd64` | `amd64` |
-| Hypervisor | Virtualization framework | `cloud-hypervisor` | Host Compute Service |
-| Name of the driver | `vz` | `cloud-hypervisor` | `hcs` |
-| Hypervisor process | Apple's, one for each virtual machine | Comes with afakt, one for each | `vmwp.exe`, one for each |
-| What confines it | Apple's sandbox | `bubblewrap`, Landlock, and seccomp, set up by afakt | An account for each virtual machine |
-| Isolation level | `full` | `shared user` | `Hyper-V group` at first, later `full` |
-| What confines the proxy | A sandbox profile | A seccomp allow list and Landlock | A less privileged AppContainer and a job object |
-| What confines the supervisor | A sandbox profile | Limits on memory and tasks | Nothing at first, later an account without rights |
-| Memory limit for the hypervisor process | None | The guest's memory and 256 MiB | None |
-| The guest connects to | A socket object of the framework | A Unix socket | A Hyper-V socket |
-| Disk file | Raw | Raw | Raw, with the footer of a Virtual Hard Disk (VHD) |
-| The guest finds a disk by | Serial number | Serial number | Number on the controller |
-| Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
-| Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
-| Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
-| Destroy | 11 ms at most | 76 ms at most | 31 ms at most |
-| End after a crash of the supervisor | 8 ms | 90 ms at most | 34 ms at most |
-| Work for an administrator | None | One time, for `bubblewrap`, `/dev/kvm`, and lingering | One time, for Hyper-V and the group, and later the service |
-| Biggest gap | Apple can change the sandbox interface at any time | The virtual machines share one user | At first, the account controls every virtual machine and file |
+[VM hardening](vm-hardening.md#the-three-systems) compares macOS, Linux, and Windows.
 
 ## Processes
 
@@ -170,18 +150,18 @@ The driver configures the framework with these parts:
 | Console (proposed) | `VZVirtioConsoleDeviceSerialPortConfiguration` | Output to a file with a size limit |
 | Random numbers | `VZVirtioEntropyDeviceConfiguration` | One |
 
-- **The kernel** is afakt's own, from the target `vz-arm64`. [Virtual machine images](vm-images.md) covers how afakt builds it.
+- **The kernel** is afakt's own, from the target `vz-arm64`. [VM images](vm-images.md) covers how afakt builds it.
 - **A reboot in the guest restarts the virtual machine in place.** The framework has no option against that. The connection to the guest breaks, though. When the guest comes back, it has another boot ID, and the supervisor destroys the virtual machine (proposed). [Supervision](supervision.md#unresponsive-guest) has the rule. Nobody has checked whether the framework reports such a restart itself.
 - **Virtual machines in the guest don't work.** Apple supports them [from the M3 chip on](https://developer.apple.com/documentation/virtualization/vzgenericplatformconfiguration/isnestedvirtualizationsupported), but afakt's kernel for macOS doesn't contain a hypervisor.
 
 ## Disks
 
-[Virtual machine disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On macOS:
+[VM disks](vm-disks.md) lists the disks, their sizes, and how the host makes them. On macOS:
 
 - **Each disk is a raw file.** The guest finds it by its [identifier](https://developer.apple.com/documentation/virtualization/vzvirtioblockdeviceconfiguration/blockdeviceidentifier), `afakt-` and the name of the disk. Apple allows 20 bytes for that, so a name has up to 14 characters.
 - **A copy is a [clone](https://developer.apple.com/documentation/foundation/about-apple-file-system),** which shares its blocks with the original until one of them changes. Cloning 1 GB took 0.2 ms. Apple File System (APFS) can do this, and only within one volume. afakt needs it, and refuses other file systems.
 - **A disk that joins a running virtual machine is a USB device,** through [`VZUSBMassStorageDevice`](https://developer.apple.com/documentation/virtualization/vzusbmassstoragedevice). That needs macOS 15. It took 1,334 ms for each disk, compared to 13 ms for a disk at boot. The guest gets a USB location for it and not a serial number.
-- **afakt attaches all disks at boot** (proposed). Over USB, three disks would add 4 seconds to each start.
+- **afakt attaches all disks at boot** (proposed). Over USB, four disks would add over 5 seconds to each start.
 - **Deleted files don't give their space back** in tests so far. Nobody knows yet whether the framework passes on the guest's discards. Deleting the workload frees everything.
 - **The framework's network disks aren't an option.** In a test, 4 of 6 attempts worked.
 
@@ -190,22 +170,22 @@ The driver configures the framework with these parts:
 The guest always connects to the host. The supervisor listens on vsock port 29173 of the virtual machine's [socket device](https://developer.apple.com/documentation/virtualization/vzvirtiosocketdevice), and gets each connection from the framework as an object. Other processes of the host can't reach that port.
 
 - **The supervisor keeps the object** and copies the bytes to the proxy. The object owns the socket, and closes it when it goes away.
-- **The port is open for one connection at a time** (proposed). The supervisor closes it after an accept, and opens it again when that session is over. afakt uses the Go library [`Code-Hex/vz`](https://github.com/Code-Hex/vz). It leaks a socket for each connection that it accepts and nobody takes. A guest that dials in a loop could use up the supervisor's descriptors.
+- **At most 4 connections wait to authenticate at a time** (proposed). The supervisor accepts every connection at once and closes any above that limit, so the library never holds one that nobody takes. afakt uses the Go library [`Code-Hex/vz`](https://github.com/Code-Hex/vz). It leaks a socket for each connection that it accepts and nobody takes. A guest that dials in a loop could use up the supervisor's descriptors.
 - **Use version 4 of that library,** never version 3. The old one closed a descriptor twice. The second close could hit the control socket, and the supervisor then stopped answering. In a test, 6 of 240 rounds hung that way, and none of 240 with version 4.
 
 ## Folders
 
 | Folder | Contents |
 | --- | --- |
-| `~/Library/Application Support/dev.afakt/` | Configuration |
-| `state/local/ID/` in that folder | One local workload: its disks, configuration, and logs |
+| `~/Library/Application Support/dev.afakt/` | Configuration, and the templates of the disks |
+| `state/ID/` in that folder | One local workload: its disks, its configuration, and the logs of its main processes |
 | `~/Library/Caches/dev.afakt/` | Downloaded images and kernels |
-| `~/Library/Logs/dev.afakt/` | Logs of afakt itself (proposed) |
+| `~/Library/Logs/dev.afakt/` | One log for each supervisor |
 | `/Library/Application Support/dev.afakt/config.toml` | Configuration for all users |
 | `afakt/ID/` in the user's folder for temporary files | The control socket of a workload |
 
 - **These follow [Apple's rules for folders](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html).** afakt ignores variables such as `XDG_DATA_HOME` on macOS.
-- **The folder for sockets** comes from `confstr` with `_CS_DARWIN_USER_TEMP_DIR`, and not from `TMPDIR`, which a shell can change. The path of a Unix socket has 103 bytes at most, and a long user name would make it too long in `Application Support`. If macOS cleans up the socket, the supervisor creates it again.
+- **The folder for sockets** comes from `confstr` with `_CS_DARWIN_USER_TEMP_DIR`, and not from `TMPDIR`, which a shell can change. The path of a Unix socket has 103 bytes at most, and a long user name would make it too long in `Application Support`. If macOS cleans up the socket, the supervisor creates it again. Both folders, `afakt/` and `ID/`, have to belong to the user and have mode `0700`. Otherwise, the supervisor doesn't open the socket.
 
 ## Pause and end
 
@@ -264,7 +244,7 @@ The isolation level is `full`, because the system confines each virtual machine 
 
 ## Tests that have to pass
 
-[Virtual machine hardening](vm-hardening.md#tests) has the tests for all systems. On macOS, these come before anyone relies on a destroy or a quarantine:
+[VM hardening](vm-hardening.md#tests) has the tests for all systems. On macOS, these come before anyone relies on a destroy or a quarantine:
 
 - **The guest connects and disconnects without a pause,** in 1,500 rounds, and each destroy and quarantine arrives. An earlier fault showed up in about 3 of 480 rounds. It also disappeared once without a fix, so this test only counts together with the known cause.
 - **The worker ends a supervisor that hangs** within its 1 second, in 20 of 20 tries. That destroys the virtual machine, and leaves nothing paused.
@@ -292,12 +272,12 @@ The first iteration is `--local`, and it starts on macOS. [How local workloads w
 - **The supervisor has no sandbox** until the code contains the profiles. A guest that takes it over has the rights of your account.
 - **Each virtual machine has 4 virtual CPUs and 6 GiB of memory.** Nobody can change that yet.
 - **Disks only attach at boot.** A pause and a console don't exist yet.
-- **The folder is `~/.local/state/afakt/workloads`,** with the control socket in it.
+- **The folders are those in [Folders](#folders),** and `ID` in them is a hash of the workload's ID. The variable `AFAKT_VM_ASSETS` or the setting `storage.assets` can name another folder for the disks and the downloads. The workloads and the logs of their supervisors are then in `local/` below it, and the control socket stays in its place.
 - **The guest connects once.** The supervisor closes the port after the first connection of each boot. If that connection ends, so does the virtual machine.
 
 ## Open questions
 
 - **Which versions of macOS does afakt support?** Recommendation: the newest two major versions. macOS 15 is the oldest possible one, because it brought disks for running machines. Each one needs a Mac in CI that runs the hostile program.
 - **Does the supervisor keep running when `launchd` stops the worker?** A session of its own may not be enough. Recommendation: test that first. If it fails, each supervisor becomes a `launchd` job.
-- **Do all disks attach at boot?** Recommendation: yes. macOS then has no virtual machines that boot in advance, as [Virtual machine disks](vm-disks.md) explains.
-- **How does the guest connect again without a leak?** Recommendation: open the port for one connection at a time, as described in this page. A fix in the library would be better, and wouldn't change the design.
+- **Do all disks attach at boot?** Recommendation: yes. macOS then has no virtual machines that boot in advance, as [VM disks](vm-disks.md) explains.
+- **How does the guest connect again without a leak?** Recommendation: accept each connection at once, and close all above the limit. A test has to show that the library then leaks nothing. A fix in the library would be better, and wouldn't change the design.

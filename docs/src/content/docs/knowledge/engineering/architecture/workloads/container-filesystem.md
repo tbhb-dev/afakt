@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsxexc9nrvc2c1bb06d
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:23:40Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:23:40Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -67,7 +67,7 @@ Every writable path belongs to a known disk. That way, it's clear what afakt sav
 - **Programs can run from every disk.** `go test` builds a program in `/tmp` and starts it from there. Mounting `/tmp` with `noexec`, as some tools do, breaks that. Whoever can write to the home folder can run programs of their own anyway. `noexec` stays where containerd sets it: on `/dev/shm`, `/dev/mqueue`, `/proc`, and `/sys`.
 - **Folders of the host aren't available.** Each path is on a disk of the workload, or in its memory.
 
-Paths in memory last as long as `afakt-container-init` runs. If it ends and starts again, they're empty. [Lifecycle](lifecycle.md#files) has a table of what each path keeps after a stop, a suspend, and a delete.
+Paths in memory last as long as `afakt-container-init` runs. If it ends and starts again, they're empty. [Workload lifecycle](lifecycle.md#files) has a table of what each path keeps after a stop, a suspend, and a delete.
 
 ### Input, context, and output
 
@@ -150,7 +150,7 @@ A scratch volume is a folder on the scratch disk at a path of your choice. It ha
 | --- | --- |
 | Keep a large cache out of what a suspend saves | `~/.cache/bazel` |
 | Let an agent write to a folder of the image | `/go` |
-| Share files between containers | A socket folder |
+| Share files between containers | A socket folder, for main processes without [Landlock](container-hardening.md#landlock) |
 | Data of a database that nobody needs later | `/var/lib/postgresql` |
 
 ```json
@@ -190,7 +190,7 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 5. `afakt-container-init` creates `/run/user/1000`.
 6. Before each launch, afakt writes `/input` and `/context` again.
 
-**At a suspend,** the guest agent goes the other way. It unmounts the volumes in the home folder first, then the home disk. Before that, it tells the disk which blocks are free, so that the suspend doesn't save deleted files. [Lifecycle](lifecycle.md) has the other steps.
+**At a suspend,** the guest agent goes the other way. It unmounts the volumes in the home folder first, then the home disk. Before that, it tells the disk which blocks are free, so that the suspend doesn't save deleted files. [Workload lifecycle](lifecycle.md) has the other steps.
 
 ### Access from outside
 
@@ -205,16 +205,16 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 | System | Only afakt writes there, within [limits](command-execution.md). If it's full, that's a bug in afakt |
 
 - **One container can fill scratch for all.** There's no limit for each folder. Later, [project quotas](https://man7.org/linux/man-pages/man5/ext4.5.html) of ext4 could add one. The template of the disk and the guest's kernel would both have to support them. `afakt workload view` shows how much each container and each volume uses. The numbers come from the guest, and are only as trustworthy as the guest.
-- **`afakt workload view` warns** when the home disk is 80% full.
+- **`afakt workload view` warns** when the workspace, home, or scratch disk is 80% full.
 - **ext4's reserve for root isn't a safety net.** In a test, a normal user could use it up through an overlay.
 
 ## Other failures
 
 | Situation | Result |
 | --- | --- |
-| The image's home folder is too large | `home_seed_too_large`. Take a larger home disk, or a smaller image |
-| Scratch has no space for the first contents of a volume | `container.create` fails with `scratch_full` |
-| A container's `user` isn't in the image | `unknown_user` |
+| The image's home folder is too large | `home-seed-too-large`. Take a larger home disk, or a smaller image |
+| Scratch has no space for the first contents of a volume | The create fails with `scratch-full` |
+| A container's `user` isn't in the image | `unknown-user` |
 | The home folder in the image belongs to another user | A warning. The run user may not be able to write to it |
 | A program can't write to the root in `strict` | `Read-only file system`. Use a scratch volume, or `read_only_root: false` |
 
@@ -241,7 +241,7 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 
 ## In the first iteration
 
-- **A workload has two disks,** a work disk and a scratch disk, with 2 GiB each. The guest's own files are on scratch too.
+- **A workload has two writable disks,** a work disk and a scratch disk, with 2 GiB each. The guest's own files are on scratch too.
 - **A full scratch disk stops commands** for the whole workload. [Issue 646](https://github.com/tbhb-dev/afakt/issues/646) tracks this, and the system disk solves it.
 - **The root is writable,** and `/tmp`, `/var/tmp`, and the home folder are part of it. Processes run as user 1000.
 - **`/workspace` is empty at the start.** Results are in `/result` instead of `/output`.

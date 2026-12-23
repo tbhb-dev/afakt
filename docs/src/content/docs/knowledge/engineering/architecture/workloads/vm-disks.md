@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsefmmazgdbw3vxtktv
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:19:51Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:19:51Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -27,7 +27,7 @@ This page describes which disks a workload has, how the host makes them, how lar
 
 - **Nothing that a container can write shares a disk with what the guest needs** to run the next command. A command that fills a disk then hurts only itself, and the next command can clean up.
 - **The host never mounts a disk that a guest has written.** It copies, compresses, encrypts, and attaches the file, and doesn't read the file system in it. A hostile guest could prepare a file system that attacks whoever reads it.
-- **Only the guest agent and the initrd mount disks.** Containers get folders from them. [Container file system](container-filesystem.md) lists the paths that a container sees.
+- **Only the guest agent and the initrd mount disks.** Containers get folders from them. [Container filesystem](container-filesystem.md) lists the paths that a container sees.
 
 [Workload model](model.md) defines the terms.
 
@@ -62,7 +62,7 @@ The guest agent makes these folders the first time it mounts a disk. The root of
 | --- | --- | --- | --- | --- |
 | Workspace | `/work/.afakt/upper` | `upper/`, `work/` | Run user, root | The two folders of the overlay for `/workspace` |
 | | | `output/` | Run user | `/output` in the container |
-| | | `hydrated.json` | Root | The generation, the image, the commit, and the report of the first start |
+| | | `populated.json` | Root | The generation, the image, the commit, and the report of the first start |
 | | | `launch-trees/` | Root | The state of the files at the start of each launch, for comparing single launches |
 | Home | `/work/home` | `home/` | Run user | The home folder |
 | | | `seed.json` | Root | The image that the home folder started from |
@@ -71,17 +71,15 @@ The guest agent makes these folders the first time it mounts a disk. The root of
 | | | `containerd/` | Root | Snapshots of containerd, with the changes to container roots |
 | | | `docker/` | Root | `/var/lib/docker` |
 | System | `/` | | Root | Changes to the base, as an overlay |
+| | `/work` | `input/`, `context/` | Root | `/input` and `/context` in the container |
+
+The guest agent mounts the workspace at `/work/workspace` and the output at `/work/output` (proposed).
 
 `/tmp` and `/var/tmp` are folders of their own and not part of a container's overlay. ext4 keeps some blocks for root, so that a user can't take the last block. That works for these folders. In a test, it didn't work through an [overlay](https://docs.kernel.org/filesystems/overlayfs.html): a user wrote 40 MiB more than the disk showed as free. Probably, the overlay writes with the rights of root, who mounted it. Quotas for each user or project could fail in the same way. afakt doesn't use them, and they aren't in the guest's kernel.
 
 **The workspace** is an overlay when there's a workspace image: the image below, and the workspace disk on top. Without an image, `upper/` is the workspace itself. The disk only makes sense on the image that it started with, so a resume always uses that one.
 
-**The home folder starts as a copy** of the one in the default container's image. A new disk would hide what the image has there, such as shell settings or tools:
-
-1. After the guest has filled the workspace and before it creates a container, the guest agent measures the folder in the image. If it needs more than half the home disk, `container.create` fails with `home_seed_too_large`.
-2. The agent copies it to `home.partial/`, with modes, numeric owners, links, and extended attributes. It doesn't follow symbolic links, and leaves out devices and sockets.
-3. It syncs, renames the folder to `home/`, and writes `seed.json`.
-4. With `seed.json` there, it never copies again, even if the image is newer. After a crash halfway, there's only `home.partial/`, and the next attempt deletes that.
+**The home folder starts as a copy** of the one in the default container's image. [Container filesystem](container-filesystem.md#first-contents) has the steps.
 
 The home folder of an image for development containers had 15 MB in one test. An image that keeps a whole language in there costs that much at the first start, and again when afakt first suspends the workspace. Nobody has measured how long the first copy takes.
 
@@ -246,7 +244,7 @@ Suspending a workspace saves the workspace and home disks, and deletes everythin
 
 1. Stop the containers, as in a shutdown.
 2. Run `fstrim` on both disks, so that deleted files don't take up space. In a test on Linux, that took 36 ms and cut the saved disks from 108.3 to 7.6 MB.
-3. Write the new generation to `hydrated.json`, and sync.
+3. Write the new generation to `populated.json`, and sync.
 4. Unmount the overlay, and then both disks. This has a limit of 30 seconds.
 5. Answer with the generation.
 
@@ -267,7 +265,7 @@ The format is proposed as a whole. It has to be settled before people keep files
 | Associated data | Workspace ID, role, and number of the chunk |
 | Blob | 16 chunks, so 64 MiB of the disk |
 | Manifest, one for each disk and generation | The digest of each chunk, the number of chunks, and the size of the disk. Encrypted in the same way, with the workspace ID, the generation, and the role as associated data |
-| Storage | One [OCI artifact](https://github.com/opencontainers/image-spec/blob/147f9c13cedb47a0c4d9a11a222961073d585877/manifest.md) for each disk, in the repository `sessions/WORKSPACE_ID` with the tag `gN` for generation N |
+| Storage | One [OCI artifact](https://github.com/opencontainers/image-spec/blob/147f9c13cedb47a0c4d9a11a222961073d585877/manifest.md) for each disk, in the repository `workspace-disks/WORKSPACE_ID` with the tag `gN` for generation N |
 | Record in the database | The generation and the digest of each manifest |
 
 - **The same content gives the same encrypted chunk.** When afakt suspends a workspace again, it stores and sends only what changed. In a test, one working session changed 81 to 145 of 2,560 chunks. With blobs of 64 MiB, that's 162 to 286 MB instead of 1.5 GB.
@@ -294,7 +292,7 @@ That last point only holds if no copy of the key got onto a disk. A Go program c
 2. It decrypts the manifest with the generation from the record. An older manifest fails here.
 3. It checks each chunk against the manifest, decrypts it, and unpacks it into a new file.
 4. It checks the number of chunks and the size of the disk.
-5. In the guest, the generation in `hydrated.json` has to be the one that the host names.
+5. In the guest, the generation in `populated.json` has to be the one that the host names.
 
 A chunk from another disk or workspace, a missing chunk, a changed order, or a shorter disk fails at one of these steps. A copy that fails counts as missing. The worker then tries the server's registry, and after that the resume fails.
 

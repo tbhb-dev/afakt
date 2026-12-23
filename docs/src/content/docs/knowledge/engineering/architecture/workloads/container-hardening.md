@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt0f75r6q9fhvsjawvc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:23:40Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T03:23:40Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -115,7 +115,7 @@ Landlock's version is the number of its Application Binary Interface (ABI), and 
 
 | ABI | What it adds | Without it |
 | --- | --- | --- |
-| 6 | Limits for signals and abstract sockets. Files and TCP are older | The task doesn't start: `landlock_unavailable` |
+| 6 | Limits for signals and abstract sockets. Files and TCP are older | The task doesn't start: `landlock-unavailable` |
 | 9 | Connecting to Unix sockets by path | A task can connect to each socket that it can see |
 | 10 | User Datagram Protocol (UDP) | A task can send UDP to any port |
 
@@ -138,7 +138,7 @@ Launches always get the narrow rules. Commands get the narrow rules in `strict`,
 **Wide rules** allow reading, writing, and running in every folder at the top of the container, apart from `/.afakt`, `/dev`, `/proc`, and `/sys`. For those four, the narrow rules apply. In `privileged`, `/proc` and `/sys` are open too.
 
 - **Landlock rules only add rights.** A rule for `/` couldn't leave out `/.afakt`. For that reason, `afakt-container-init` lists the folders when a task starts and adds a rule for each. A task can't create another folder at the top.
-- **A volume in the home folder doesn't need a rule of its own.** The rule for the home folder covers it, because Landlock's rules [follow bind mounts](https://docs.kernel.org/userspace-api/landlock.html#bind-mounts-and-overlayfs). Anywhere else, the mount brings its rule.
+- **A volume in the home folder doesn't need a rule of its own.** The rule for the home folder covers it, because Landlock's rules [follow bind mounts](https://docs.kernel.org/userspace-api/landlock.html#bind-mounts-and-overlayfs). Anywhere else, the mount brings its rule. For an image volume, which is an overlay, a test still has to show this.
 - **The stricter side wins.** A program in `/dev/shm` can't run, although Landlock allows it, because the mount has `noexec`.
 - **`afakt-container-init` skips a path that doesn't exist** (proposed). Alpine has no `/lib64`, and a sidecar may have no `/workspace`. A missing rule only makes the limits tighter.
 - **Landlock comes on top of file permissions.** The run user still can't write to `/etc` in `standard`, because the files there belong to root.
@@ -273,7 +273,7 @@ For that reason, a container with the Docker add-on counts as `privileged` for a
 
 | Situation | Result |
 | --- | --- |
-| The kernel has no Landlock, or less than ABI 6 | The task doesn't start: `landlock_unavailable`. afakt never runs it without the rules |
+| The kernel has no Landlock, or less than ABI 6 | The task doesn't start: `landlock-unavailable`. afakt never runs it without the rules |
 | A list has a reserved port, or has more than 256 entries | The server refuses the profile or the launch: `sandbox-ports-invalid` |
 | A program touches a forbidden file or port | The program gets `Permission denied`, as with file permissions. afakt doesn't get a report |
 | `sudo` in a command | `sudo` fails with a message about the `no new privileges` flag |

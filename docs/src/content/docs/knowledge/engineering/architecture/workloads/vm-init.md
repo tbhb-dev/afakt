@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs8e41s7wcbgckwse6a
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:19:51Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:19:51Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -36,23 +36,23 @@ afakt uses [s6](https://skarnet.org/software/s6/) for it. s6 is a small set of p
 
 | Program | Task | User |
 | --- | --- | --- |
-| [`s6-svscan`](https://skarnet.org/software/s6/s6-svscan.html) | PID 1. Starts the supervisors, and collects processes whose parent has ended | root |
+| [`s6-svscan`](https://skarnet.org/software/s6/s6-svscan.html) | PID 1. Starts the `s6-supervise` processes, and collects processes whose parent has ended | root |
 | [`s6-supervise`](https://skarnet.org/software/s6/s6-supervise.html) | One for each service. Starts it, and starts it again when it ends | root |
 | [`s6-log`](https://skarnet.org/software/s6/s6-log.html) | Keeps the output of all services, in memory | `log`, without rights |
 | `containerd` | Runs the containers | root |
-| `afakt-guest-agent` | The guest's side of the [control API](vm-control-api.md) | root |
+| `afakt-guest-agent` | The guest's side of the [VM control API](vm-control-api.md) | root |
 | Services of [add-ons](add-ons.md) | For example `dockerd` | root |
 
 - **A container is never an s6 service.** The guest agent creates containers through containerd. Each container has a shim, a small process of containerd that stays when containerd itself restarts.
 - **[`afakt-container-init`](container-init.md) isn't one either.** It's PID 1 inside a container, and ends with it.
-- **All of this counts as untrusted.** Root in the guest can stop or replace any of these programs. The host's safety doesn't depend on them. See [Virtual machine hardening](vm-hardening.md).
+- **All of this counts as untrusted.** Root in the guest can stop or replace any of these programs. The host's safety doesn't depend on them. See [VM hardening](vm-hardening.md).
 
 ## Boot
 
 | Step | What happens | Who does it |
 | --- | --- | --- |
 | 1 | Load the kernel and the initial RAM disk, the initrd | Host |
-| 2 | Load the kernel modules, and then lock the kernel against more. Find the disks, check them, and mount the base with the system disk on top. [Virtual machine images](vm-images.md) has the details | `/init` in the initrd |
+| 2 | Load the kernel modules, and then lock the kernel against more. Find the disks, check them, and mount the base with the system disk on top. [VM images](vm-images.md) has the details | `/init` in the initrd |
 | 3 | [Switch](https://man7.org/linux/man-pages/man8/switch_root.8.html) to the mounted system, and start `/etc/s6-linux-init/current/bin/init` | `/init` |
 | 4 | Start `s6-svscan` as PID 1, with the logger | [s6-linux-init](https://skarnet.org/software/s6-linux-init/) |
 | 5 | Start all services in their order | [s6-rc](https://skarnet.org/software/s6-rc/) |
@@ -69,7 +69,7 @@ s6-rc knows two types. A **oneshot** runs once and ends. A **longrun** keeps run
 | `early` | Oneshot | Nothing | It has ended with code 0 | 10 seconds (proposed) |
 | `bpf` | Oneshot | `early` | It has ended with code 0 | 10 seconds (proposed) |
 | `containerd` | Longrun | `bpf` (proposed) | It has sent `READY=1` | 20 seconds (proposed) |
-| `afakt-guest-agent` | Longrun | `bpf`, `containerd` | It runs. The host sees more when the agent dials | None |
+| `afakt-guest-agent` | Longrun | `bpf`, `containerd` | It runs. The host sees more when the guest agent dials | None |
 | Services of add-ons | As the manifest says | `containerd`, and what the manifest lists | Its check in the [manifest](add-ons.md) passes | The timeout in the manifest |
 
 ### The service `early`
@@ -87,7 +87,7 @@ Nothing has to turn off Multipath TCP, which could go around the network rules o
 
 It runs `afakt-guest-agent bpf-pin`. That command loads the [BPF](https://docs.kernel.org/bpf/) programs that watch the connections of processes, attaches them to the topmost cgroup, and pins them under `/sys/fs/bpf/afakt`. [Process identity](process-identity.md) describes them.
 
-**A pin keeps the programs in the kernel when no process uses them.** While the guest agent is down, connections still go to the agent's port. Nobody listens there, so they fail with `ECONNREFUSED`. Without the pins, 4 to 5 connections in each crash went out unseen in a test. With them, none did.
+**A pin keeps the programs in the kernel when no process uses them.** While the guest agent is down, connections still go to the guest agent's port. Nobody listens there, so they fail with `ECONNREFUSED`. Without the pins, 4 to 5 connections in each crash went out unseen in a test. With them, none did.
 
 As long as the capture works with `nftables` rules alone, there's nothing to load, and the command ends at once. The service exists from the start anyway, so that the order never changes.
 
@@ -99,15 +99,15 @@ containerd reports that it's ready with [`sd_notify`](https://www.freedesktop.or
 
 ### The service `afakt-guest-agent`
 
-The program isn't part of the VM image. The host adds it to the initrd of each workload, and [Virtual machine images](vm-images.md) explains why. The run script of the service
+The program isn't part of the VM image. The host adds it to the initrd of each workload, and [VM images](vm-images.md) explains why. The run script of the service
 
-- moves the agent into a cgroup of its own, because the BPF programs and the watch on open ports leave the agent's own connections out,
-- sets the environment that tells the agent that s6 supervises it,
+- moves the guest agent into a cgroup of its own, because the BPF programs and the watch on open ports leave the guest agent's own connections out,
+- sets the environment that tells the guest agent that s6 supervises it,
 - starts the program.
 
-If containerd doesn't answer, the agent dials its socket again until it does. That happens after each restart of containerd.
+If containerd doesn't answer, the guest agent dials its socket again until it does. That happens after each restart of containerd.
 
-These parts of the agent need a process, so they stay in the agent, and stop working while it's down:
+These parts of the guest agent need a process, so they stay in the guest agent, and stop working while it's down:
 
 | Listener | Address |
 | --- | --- |
@@ -115,7 +115,7 @@ These parts of the agent need a process, so they stay in the agent, and stop wor
 | Captured connections, from `nftables` | Port 15001, TCP and UDP |
 | Captured connections, from BPF | Port 14443 |
 
-The agent also mounts the disks that arrive after the boot, fills the workspace, and creates the containers, because the host asks for each of these in a call. See [Virtual machine disks](vm-disks.md) and [VM control API](vm-control-api.md).
+The guest agent also mounts the disks that arrive after the boot, fills the workspace, and creates the containers, because the host asks for each of these in a call. See [VM disks](vm-disks.md) and [VM control API](vm-control-api.md).
 
 ## Files and versions
 
@@ -134,48 +134,48 @@ These settings differ from the defaults, which are for servers:
 | `-u` | `log` | The logger doesn't need root |
 | Ctrl-Alt-Del, signal `INT` | Power off. The default is a reboot | afakt never reboots a guest |
 | Scripts `crash` and `finish` of `s6-svscan` | Power off. The default is a reboot | The same |
-| `oom_score_adj` | -1000 for PID 1 and the supervisors | See below |
+| `oom_score_adj` | -1000 for PID 1 and the `s6-supervise` processes | See below |
 
-**When memory runs out,** the kernel ends the process with the [highest score](https://man7.org/linux/man-pages/man5/proc_pid_oom_score_adj.5.html). It must not be a supervisor: s6 would start a new one, and that one would start its service a second time beside the first. So `/init` sets the score to -1000 before it starts s6, and every run script sets it back to 0 for its own service.
+**When memory runs out,** the kernel ends the process with the [highest score](https://man7.org/linux/man-pages/man5/proc_pid_oom_score_adj.5.html). It must not be an `s6-supervise` process: s6 would start a new one, and that one would start its service a second time beside the first. So `/init` sets the score to -1000 before it starts s6, and every run script sets it back to 0 for its own service.
 
 **The logger's folder has to keep its owner.** If the build gives all files of the image to root, the logger can't write, and crashes again and again.
 
-**The image and the agent have to fit each other,** because the scripts are in the image and the agent isn't. Both sides rely on the path of the program, the names of its environment variables, and the command `bpf-pin`. A number in the image's configuration, the [contract](vm-images.md#contract-with-the-guest-agent), covers them (proposed). If it isn't the one that `afakt-workload` expects, the machine doesn't boot. afakt has no code for older numbers.
+**The image and the guest agent have to fit each other,** because the scripts are in the image and the guest agent isn't. Both sides rely on the path of the program, the names of its environment variables, and the command `bpf-pin`. A number in the image's configuration, the [contract](vm-images.md#contract-with-the-guest-agent), covers them (proposed). If it isn't the one that `afakt-workload` expects, the machine doesn't boot. afakt has no code for older numbers.
 
 ## Restarts
 
 | What ends | What s6 does | What else happens |
 | --- | --- | --- |
-| containerd | Starts it again, after 0.2 to 1.1 seconds in tests | Containers run on. The agent connects again and loads its list of containers. Tasks and their output go on |
+| containerd | Starts it again, after 0.2 to 1.1 seconds in tests | Containers run on. The guest agent connects again and loads its list of containers. Tasks and their output go on |
 | The guest agent | Starts it again, after about 1 second | See the next section |
 | A service of an add-on | Starts it again | The condition `AddonsReady` is false until the service's check passes |
 | A process whose parent has ended | Collects it | Nothing |
 | A main process of a container | Nothing | The reconcile loop decides about it. See [Supervision](supervision.md) |
 
-- **At most one start each second, and without a limit on the number.** The host counts the starts of the agent, and gives up after the third in 10 minutes (proposed). The guest doesn't count, because afakt doesn't leave that decision to it.
-- **Dependencies are for starting and stopping only.** When containerd restarts, s6 doesn't restart the agent.
-- **s6 doesn't notice a program that hangs.** A hung agent doesn't answer the host's `PING`, and the host ends the workload after 30 seconds.
+- **At most one start each second, and without a limit on the number.** The host counts the starts of the guest agent, and gives up after the third in 10 minutes (proposed). The guest doesn't count, because afakt doesn't leave that decision to it.
+- **Dependencies are for starting and stopping only.** When containerd restarts, s6 doesn't restart the guest agent.
+- **s6 doesn't notice a program that hangs.** A hung guest agent doesn't answer the host's `PING`, and the host ends the workload after 30 seconds.
 
 ### When the guest agent crashes
 
-For the host, it's a broken session and not a lost guest, because the boot ID stays the same. Containers, their output, containerd, and the pinned BPF programs survive. The agent's memory doesn't:
+For the host, it's a broken session and not a lost guest, because the boot ID stays the same. Containers, their output, containerd, and the pinned BPF programs survive. The guest agent's memory doesn't:
 
 | Lost | What happens then |
 | --- | --- |
-| The session with the host, and all streams on it | The agent dials again. The proxy continues streams from the last position |
+| The session with the host, and all streams on it | The guest agent dials again. The proxy continues streams from the last position |
 | The list of the last 64 answers | The proxy sees from the number of starts that the list is gone. [Supervision](supervision.md) describes which calls it repeats |
-| The timer of 30 seconds | The new agent starts it at once |
+| The timer of 30 seconds | The new guest agent starts it at once |
 | Connections to the standard input of commands | The proxy opens them again |
 | The listeners from the table before | Connections fail for about a second |
 | Watches on ports | The proxy asks for them again |
-| The token for the guest link | The agent reads it again, if it's still there. See [Open questions](#open-questions) |
+| The token for the guest link | The guest agent reads it again, if it's still there. See [Open questions](#open-questions) |
 
-The new agent takes these steps (proposed):
+The new guest agent takes these steps (proposed):
 
 1. Start the timer of 30 seconds, as after a broken session.
 2. Raise the number of its starts, in a file under `/run/afakt/agent/`. The number of the session is in the same folder.
 3. Open the pinned BPF programs and their maps. It never loads them itself. If they're missing, the captured connections fail.
-4. Remove old sockets, and listen again.
+4. Listen again on the ports from the table before.
 5. Load the containers and tasks from containerd, and connect to each `afakt-container-init` again.
 6. Read the token for the guest link again, dial the host, and authenticate.
 7. Send the first message, with the boot ID from `/proc/sys/kernel/random/boot_id`, the number of starts, and the number of the session. The proxy accepts it. If the old session is still open, the proxy closes that one.
@@ -183,7 +183,7 @@ The new agent takes these steps (proposed):
 
 Then it's the proxy's turn. It sets the guest's clock first. After that, it repeats the calls that had no answer yet, and the streams continue from their last position.
 
-Each step has to work when the last agent's files are still there.
+Each step has to work when the last guest agent's files are still there.
 
 ## Shutdown
 
@@ -197,7 +197,7 @@ This order matters more than the choice of the init. In tests, the host cut the 
 | Answer, then let the init stop everything | 22 | Every disk needed a repair. In the later runs, the file was gone |
 | End the processes, unmount, sync, then answer | 104 | Every disk was clean, and nothing was missing |
 
-![The host starts its timer and sends the shutdown request to the guest agent. The agent sends TERM to the containers. After the grace period it kills what is left. When no process remains, it unmounts the disks and syncs. Only then does it answer that everything is saved. From here on, the host may cut the power. The agent also asks s6 to power off, which stops the services in reverse order.](./vm-init-shutdown.d2)
+![The host starts its timer and sends the shutdown request to the guest agent. The guest agent sends TERM to the containers. After the grace period it kills what is left. When no process remains, it unmounts the disks and syncs. Only then does it answer that everything is saved. From here on, the host may cut the power. The guest agent also asks s6 to power off, which stops the services in reverse order.](./vm-init-shutdown.d2)
 
 | Step | What the guest agent does |
 | --- | --- |
@@ -224,17 +224,17 @@ The host doesn't have to wait for any of that. If the guest never answers, the s
 - **A disk that can't be unmounted, or an error while writing, makes the answer an error.** It names the disk. The host then knows that the save isn't confirmed. On a termination, it still destroys the virtual machine, and the record says so (proposed).
 - **Time:** the median save took about 0.5 seconds. The slowest took 1.4 seconds, with a grace period of 0.5 seconds. The supervisor's timer is the grace period and 10 seconds (proposed). [Workload lifecycle](lifecycle.md) lists the limits.
 - **The scratch and system disks don't matter here.** The host deletes them.
-- **Suspending a workspace isn't a shutdown,** but it uses steps 1 to 9 too. [Virtual machine disks](vm-disks.md) has the differences.
+- **Suspending a workspace isn't a shutdown,** but it uses steps 1 to 9 too. [VM disks](vm-disks.md) has the differences.
 
 **When the guest agent powers the machine off by itself, it takes the same path.** It never calls `reboot` in the kernel directly, because that would skip the save:
 
 | Cause | Grace period |
 | --- | --- |
 | The host's `shutdown` | From the call |
-| The guest couldn't reach the host for 30 seconds | 10 seconds (proposed) |
-| The host refused the guest's version | None. No container runs yet |
+| The guest couldn't reach the host for 30 seconds | 1 second (proposed), because the host destroys the machine 10 seconds later |
+| The host refused the guest, because the builds don't match | None. No container runs yet |
 
-**Signals to PID 1 go to s6, without the agent.** `INT` and `PWR` make it stop all processes, unmount, and power off, with 1 second between `TERM` and `KILL`. `TERM` has no effect. `ABRT` ends the virtual machine without a save, and only root in the guest can send it.
+**Signals to PID 1 go to s6, without the guest agent.** `INT` and `PWR` make it stop all processes, unmount, and power off, with 1 second between `TERM` and `KILL`. `TERM` has no effect. `ABRT` ends the virtual machine without a save, and only root in the guest can send it.
 
 ## When something fails
 
@@ -244,7 +244,7 @@ The host doesn't have to wait for any of that. If the guest never answers, the s
 | `s6-svscan` gives up | The guest powers off |
 | PID 1 crashes | The kernel panics, and the virtual machine ends without a save. The workload is `lost` |
 | The guest reboots | The host sees the restart or another boot ID, and destroys the virtual machine. The workload is `lost` (proposed) |
-| containerd hangs | The guest agent's calls to it time out. A `shutdown` still works, because the agent can empty the cgroups without containerd |
+| containerd hangs | The guest agent's calls to it time out. A `shutdown` still works, because the guest agent can empty the cgroups without containerd |
 | The guest agent hangs | The host ends the workload after 30 seconds. The files on the disks are as after a power cut |
 | Memory runs out | The kernel ends a process in a container, or a service. s6 starts a service again |
 | The system disk is full | Only afakt can fill it. The services still restart, and a save still works |
@@ -264,13 +264,13 @@ A person gets there with `afakt workload debug`. See [Command execution](command
 Mistakes in this area are in settings and in the order, where unit tests don't find them. That's why CI boots each new image with the current guest agent, and each new guest agent on the newest image. It checks:
 
 - each service starts, and the guest agent answers,
-- a killed agent and a killed containerd come back, and the container is still the same one. Its tasks and their streams go on,
-- after a crash of the agent, the proxy has a session again, with the same boot ID. After the third start in 10 minutes, the host ends the workload,
+- a killed guest agent and a killed containerd come back, and the container is still the same one. Its tasks and their streams go on,
+- after a crash of the guest agent, the proxy has a session again, with the same boot ID. After the third start in 10 minutes, the host ends the workload,
 - a container writes without a pause while the host asks for a `shutdown` and cuts the power at the answer. The disk is clean and has every line,
 - the same with a container that ignores `TERM`,
 - a failed `early` or `bpf` powers the guest off,
 - `INT` powers off and doesn't reboot,
-- no connection gets out while the agent is down.
+- no connection gets out while the guest agent is down.
 
 ## In the first iteration
 
@@ -284,7 +284,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 
 ## Open questions
 
-- **Where does the token for the guest link stay, so that a restarted agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guest-link/`, a folder in memory that only root can open and that no container gets. Without an answer, a restart of the agent can't save the workload.
-- **What happens to captured connections while the agent is down, with `nftables` alone?** The rules stay and the port has no listener, so they should fail, but nobody has tested it. Recommendation: test it in CI before the guest agent becomes a service.
-- **Does a session continue after a crash of the agent?** The tests used stand-ins for the proxy and the agent, without a token, and without calls to repeat. Recommendation: run the crash test with the real programs before s6 becomes PID 1.
+- **Where does the token for the guest link stay, so that a restarted guest agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guest-link/`, a folder in memory that only root can open and that no container gets. Without an answer, a restart of the guest agent can't save the workload.
+- **What happens to captured connections while the guest agent is down, with `nftables` alone?** The rules stay and the port has no listener, so they should fail, but nobody has tested it. Recommendation: test it in CI before the guest agent becomes a service.
+- **Does a session continue after a crash of the guest agent?** The tests used stand-ins for the proxy and the guest agent, without a token, and without calls to repeat. Recommendation: run the crash test with the real programs before s6 becomes PID 1.
 - **Does all of this work on every hypervisor?** The current versions of s6 have only run on macOS, with an arm64 guest. Recommendation: the boot test covers Cloud Hypervisor and Hyper-V before an image for them comes out.

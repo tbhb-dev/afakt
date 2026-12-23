@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:24:19Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:24:19Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -62,16 +62,16 @@ afakt secret create PROVIDER NAME
 | --- | --- | --- |
 | `claude-code-oauth-token` | A sign-in for Claude Code | No |
 | `codex-login` | A sign-in for Codex | Yes |
-| `agy-login` | A sign-in for agy | Yes |
+| `agy-login` | A sign-in for Antigravity (`agy`) | Yes |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | An API key | No |
 
 For the types that change in use, the gateway writes each new version back to the store. How people list, rotate, and delete secrets gets pages of its own, which tbhb-dev/afakt#716 tracks. `af`, the command for agents, has nothing for secrets.
 
 ## A model request
 
-A **harness** is the program that talks to the model, such as Claude Code, Codex, or agy. Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. The harness's vendor documents that setting, so afakt doesn't have to change the harness.
+A **harness** is the program that talks to the model, such as Claude Code, Codex, or Antigravity (`agy`). Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. The harness's vendor documents that setting, so afakt doesn't have to change the harness.
 
-![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor link that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its profile, and replaces the placeholder. The request with the secret goes to the model provider. In the answer, the gateway looks for the secret before it sends the answer to the harness.](./network-credentials.d2)
+![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor link that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its gateway profile, and replaces the placeholder. The request with the secret goes to the model provider. In the answer, the gateway looks for the secret before it sends the answer to the harness.](./network-credentials.d2)
 
 | Step | What happens | Who |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 3 | End the encrypted session, with a certificate for this name | Proxy |
 | 4 | Read the request's head and check it. The names in `CONNECT`, in the handshake, and in `Host` have to match | Proxy |
 | 5 | Send one `POST /v1/llm/requests` over the supervisor link, with the harness's request as its body | Proxy |
-| 6 | Find the workload, its running launch, and the launch's profile | Gateway |
+| 6 | Find the workload, its running launch, and the launch's [gateway profile](#profiles) | Gateway |
 | 7 | Write a record of the request. Without the record, the request fails | Gateway |
 | 8 | Look up the path in the list of allowed routes | Gateway |
 | 9 | Read the whole body, up to 32 MiB | Gateway |
@@ -88,7 +88,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 11 | Replace the placeholder with the secret, and send the request to the provider | Gateway |
 | 12 | Check each part of the answer for the secret, and pass it on at once | Gateway |
 
-**The harness's request doesn't say who it's from.** Step 6 uses the supervisor link and the server's own records. A copied placeholder or a forged header can't change the profile.
+**The harness's request doesn't say who it's from.** Step 6 uses the supervisor link and the server's own records. A copied placeholder or a forged header can't change the gateway profile.
 
 **The harness's request is the body of another one,** which keeps their headers apart (proposed):
 
@@ -121,7 +121,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 **A gateway profile pairs an LLM provider with a secret,** and has a name such as `claude-code:primary` or `codex:primary`. A second sign-in for the same provider gets another profile, such as `claude-code:secondary`. Whoever starts a launch picks the profile. The server stores the choice with the launch, and it doesn't change until the launch ends (proposed).
 
 - **The agent profile can limit the choice.** It has a list of the allowed ones (proposed).
-- **afakt never switches to another profile by itself.** Picking one automatically may come later.
+- **afakt never switches to another gateway profile by itself.** Picking one automatically may come later.
 - **A new version of the secret** applies from the next request. The launch doesn't restart.
 
 ### Settings in the guest
@@ -131,7 +131,7 @@ The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provid
 | Claude Code | `ANTHROPIC_BASE_URL=https://llm.afakt.internal`. A placeholder in `CLAUDE_CODE_OAUTH_TOKEN`, or in `ANTHROPIC_API_KEY` for an API key |
 | Codex with a sign-in | In `config.toml`: `openai_base_url` with the path `/backend-api/codex`, `chatgpt_base_url` with `/backend-api`, and `cli_auth_credentials_store = "file"`. An `auth.json` with placeholders, as described after this table |
 | Codex with an API key | `openai_base_url` with the path `/v1`, and the placeholder stored with `codex login --with-api-key` |
-| Gemini's command-line tool | `GOOGLE_GEMINI_BASE_URL=https://llm.afakt.internal`, and a placeholder in `GEMINI_API_KEY` |
+| Gemini's command-line tool, which no image of afakt has yet | `GOOGLE_GEMINI_BASE_URL=https://llm.afakt.internal`, and a placeholder in `GEMINI_API_KEY` |
 
 - **For a sign-in, the placeholder is a constant.** It says nothing about the account.
 - **Codex would try to renew an old sign-in.** The `auth.json` prevents that. It has `auth_mode: "chatgpt"`, a `last_refresh` in the year 2099, and an access token that looks valid for longer than the launch may run. The other tokens and the account ID are placeholders too.
@@ -237,7 +237,7 @@ A guest can provoke a `401` from a provider with a strange request. One refused 
 
 1. The harness gets the `401`.
 2. The server runs the provider's own program once, in a [temporary home folder](#home-folder-for-a-providers-program). The program sends one small request through the gateway, which adds the secret. This happens at most every 10 minutes for each secret.
-3. If that fails too, the server marks the secret as broken. New launches with the profile fail, and an alarm tells the operator.
+3. If that fails too, the server marks the secret as broken. New launches with the gateway profile fail, and an alarm tells the operator.
 
 | Type | Renewal | What an operator has to do |
 | --- | --- | --- |
@@ -247,7 +247,7 @@ A guest can provoke a `401` from a provider with a strange request. One refused 
 
 **A renewal that broke off counts as failed.** Tokens for renewal work once. After a crash, nobody knows whether the provider has already used the old one up.
 
-**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this profile fail until then. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
+**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this gateway profile fail until then. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
 
 ### Home folder for a provider's program
 
@@ -312,7 +312,7 @@ To read a request, the proxy has to be the other end of the encrypted session. T
 
 **Each grant gets an audit record.** These are grants:
 
-- a launch that starts with a profile,
+- a launch that starts with a gateway profile,
 - each renewal of a secret,
 - each check of a secret,
 - each use for a report about usage and cost,
@@ -357,19 +357,19 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 - **The first agent in a workload runs with `--local`,** and already uses the LLM gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
 - **The supervisor connects to the server's Unix socket** (proposed), because the server's API has no authentication yet. There's no launch token either.
-- **`afakt` tells the server about the launch and its profile first** (proposed). Without that, the gateway couldn't know which secret to use.
+- **`afakt` tells the server about the launch and its gateway profile first** (proposed). Without that, the gateway couldn't know which secret to use.
 
 ## Open questions
 
 - **Who adds the forge's token?** Recommendation: the server, so that no process on the host has it. All clones then go through the server, so measure a large one first. If that's too slow, the supervisor could add the token to a request that the proxy writes in a small and fixed form. As a third way, the proxy could have the token itself, limited to reading one repository until the workload ends. That would put it into the process that reads the guest's data.
 - **How does the launch token get into a request?** Recommendation: the supervisor gives it to the proxy. Otherwise the supervisor would have to write HTTP/2 itself, which the split avoids.
 - **How does the gateway serve agy?** Recommendation: pass connections to Google's hosts to the model endpoint. That applies to launches with agy only, and a list limits the routes. Without this, agy can't run in a workload.
-- **How does the server recognize a local workload?** The binding of a launch to a profile depends on this. Recommendation: by the Unix socket, which only the same user can open. [Workload identity](identity.md) has the details.
+- **How does the server recognize a local workload?** The binding of a launch to a gateway profile depends on this. Recommendation: by the Unix socket, which only the same user can open. [Workload identity](identity.md) has the details.
 - **Can a launch use another model than its own?** Harnesses do that for small tasks. Recommendation: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
 - **What happens with compressed answers?** A provider may compress a stream, and the gateway would have to hold it back until the end. Recommendation: remove `Accept-Encoding` from requests for model answers.
 - **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and turn them off in its settings. Later, add built-in rules that refuse a provider's sign-in hosts.
 - **Does Codex work without a WebSocket?** Recommendation: refuse WebSockets, and test a full session with an API key.
 - **Does an operator's limit for spending follow the calendar month?** Recommendation: yes, in UTC.
-- **How does a launch name its profile?** Recommendation: it uses the profile's name, such as `claude-code:primary`. An agent profile can set a default. The commands for secrets are part of tbhb-dev/afakt#716.
+- **How does a launch name its gateway profile?** Recommendation: it uses the gateway profile's name, such as `claude-code:primary`. An agent profile can set a default. The commands for secrets are part of tbhb-dev/afakt#716.
 - **May other people use afakt with a sign-in?** afakt runs for one person at the moment, with that person's own sign-ins. Recommendation: ask each provider before more people use it, or give them API keys.
 - **How does afakt know how much of an account's usage limit is left?** The gateway can read the limit headers in the provider's answers. Recommendation: also read the usage report of each account on a schedule, and skip that while the headers are fresh.

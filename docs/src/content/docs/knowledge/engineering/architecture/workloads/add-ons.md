@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs5eqs8qjmr431dcc4t
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:24:57Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:24:57Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -112,7 +112,7 @@ An add-on's files are on a read-only disk with the [`erofs`](https://docs.kernel
 
 The guest puts the disk into the file system of the virtual machine, as a layer over the base system. With more than one add-on, the disks go on in the order of their names. That order never decides anything, because two disks with the same file fail the build. Containers don't see it. They only get what the grants give them.
 
-Kernel modules are never on this disk. They come with the kernel of the VM image, because a module only fits its own kernel. The build fails when that kernel lacks a module from a manifest. In afakt's own kernel, the modules for Docker are built in.
+Kernel modules are never on this disk. They come with the kernel of the VM image, because a module only fits its own kernel. The build fails when that kernel lacks a module from a manifest. In afakt's own kernel, those for Docker are in the `docker` pack, and each boot [loads all packs](vm-images.md#modules).
 
 ## Start
 
@@ -163,7 +163,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 - **An add-on's services run as root in the virtual machine.** Publishing one takes as much trust as publishing the VM image. For that reason, only afakt publishes add-ons (proposed). They're part of the same signed set, and the host checks the signature before it attaches a disk. A project puts its own needs into an image, a sidecar, or a template.
 - **Each worker reports which add-ons it has,** for its architecture and hypervisor. The server only places a workload where every one of them exists, and otherwise refuses it before anything boots.
 - **The set has one version.** The disk, the services, and the kernel belong together, and the tests boot them together. An add-on has no version of its own, and a spec can't ask for one. The workload records what it got in `resolved_addons`, with the digest of the disk and the version of the software in it, such as `docker 29.10.2`. `view` shows that.
-- **A resumed workspace can get a newer add-on,** because its new workload boots from the current VM images. That's safe: the add-on's own data is on scratch, and a suspend never saves it.
+- **A resumed workspace can get a newer add-on,** because its new workload boots from the current VM images (proposed). That's safe: the add-on's own data is on scratch, and a suspend never saves it.
 - **Policy decides who may use one.** A grant raises the security level of its container. The check for `workloads.create` sees that level and also the names. A policy can allow `privileged` and still refuse `docker`. For an agent, the `max` in its profile has to cover the add-on.
 - **The host is no less safe with an add-on.** Root in the guest was always possible, and the virtual machine is still the boundary. Inside, there's a difference: a container with Docker's socket controls the whole guest, and with it all other containers of that workload.
 - **Network access doesn't change.** `egress` in a manifest opens nothing. The images that Docker pulls go through the same checks as other traffic. If policy blocks a destination from `at_start`, `create` prints a warning, because the add-on can't become ready.
@@ -207,7 +207,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 
 ## In the first iteration
 
-Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have the kernel modules that Docker needs, and `internal/domain/workload/workload.go` has a switch for it, `Resources.Docker`. The `addons` list replaces the switch.
+Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have most of the kernel modules that Docker loads, and `internal/domain/workload/workload.go` has a switch for it, `Resources.Docker`. The `addons` list replaces the switch.
 
 Add-ons come after network access and after s6, which runs their services.
 

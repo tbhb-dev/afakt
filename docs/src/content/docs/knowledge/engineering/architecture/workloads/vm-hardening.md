@@ -1,18 +1,18 @@
 ---
 type: Architecture
 title: VM hardening
-description: How afakt limits the damage when a guest takes over a process on the host, on macOS, Linux, and Windows.
+description: How afakt limits the damage when a guest takes over a process on the host, with a comparison of macOS, Linux, and Windows.
 x-afakt-id: 01mag7azshf418dkgn7vxe7f0d
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:22:42Z"
+  at: "2026-12-23T04:02:06Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:22:42Z"
+      at: "2026-12-23T04:02:06Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -104,8 +104,8 @@ No layer inside the guest is in this list. The guest's own hardening catches acc
 
 On all three, a workload's process gets files of its own workload only. A few rules make that true:
 
-- **Nothing that one workload can write is the input of another.** Kernels, base disks, and images are read-only for the hypervisor process. On Windows, the grant for a file always includes writing, so each workload gets a copy of its own there.
-- **The workload's folder has two parts.** The hypervisor process has access to the one with its disks. The workload's configuration, the quarantine flag, the control key, and the control socket are in the other one.
+- **Nothing that one workload can write is the input of another.** Kernels, base disks, and images are read-only for the hypervisor process. On Windows, the grant for a file always includes writing, so each workload gets a copy of its own there (proposed for the read-only disks).
+- **The workload's folder has two parts.** The hypervisor process has access to the one with its disks. The workload's configuration, the quarantine flag, and the control key are in the other one. The control socket is outside the folder.
 - **On Linux, `bubblewrap` comes from `/usr/bin/bwrap`** and from nowhere else, and only root may be able to change it. A program in the user's `PATH` could otherwise replace the sandbox.
 - **The filter around `cloud-hypervisor` refuses new namespaces,** even though `bubblewrap` does so too. The hypervisor's own filter allows them, and one layer isn't enough for something that opens so much of the kernel.
 
@@ -156,11 +156,37 @@ These orders only come through the control socket, never through the connection 
 
 ## The afakt command
 
-`afakt exec`, `shell`, `logs`, and the messages of `run` show text that a guest wrote. The command runs with all the rights of the person, so it's a target too:
+`afakt workload exec`, `shell`, `logs`, and the messages of `run` show text that a guest wrote. The command runs with all the rights of the person, so it's a target too:
 
 - **It reads a small, fixed format** from the supervisor, with a limit on each message, and a fuzz test covers the code. It never sees the guest link.
 - **It replaces control characters** in the output of `exec` and `logs` when that goes to a terminal, and always in names and error messages (proposed). A terminal runs commands in the text that it shows, such as those that change its title or its clipboard. `shell` and `attach` pass everything through, because programs with a full screen need it.
 - **On Windows, it refuses to run from an administrator's shell.** Only `create` can be told otherwise, with `AFAKT_ALLOW_ELEVATED=1`, for throwaway machines. `run`, `exec`, `shell`, and `logs` always refuse.
+
+## The three systems
+
+This table compares macOS, Linux, and Windows. The page of each system has the details:
+
+| Subject | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Architecture | `arm64` | `amd64` | `amd64` |
+| Hypervisor | Virtualization framework | `cloud-hypervisor` | Host Compute Service |
+| Name of the driver | `vz` | `cloud-hypervisor` | `hcs` |
+| Hypervisor process | Apple's, one for each virtual machine | Comes with afakt, one for each | `vmwp.exe`, one for each |
+| What confines it | Apple's sandbox | `bubblewrap`, Landlock, and seccomp, set up by afakt | An account for each virtual machine |
+| Isolation level | `full` | `shared user` | `Hyper-V group` at first, later `full` |
+| What confines the proxy | A sandbox profile | A seccomp allow list and Landlock | A less privileged AppContainer and a job object |
+| What confines the supervisor | A sandbox profile | Limits on memory and tasks | Nothing at first, later an account without rights |
+| Memory limit for the hypervisor process | None of its own, only the guest's size | The guest's memory and 256 MiB | None of its own, only the guest's size |
+| The guest connects to | A socket object of the framework | A Unix socket | A Hyper-V socket |
+| Disk file | Raw | Raw | Raw, with the footer of a Virtual Hard Disk (VHD) |
+| The guest finds a disk by | Serial number | Serial number | Number on the controller |
+| Copy of a disk | Clone | Clone, or a copy without holes | Clone on ReFS, or a copy without holes |
+| Adding a disk while running | 1,334 ms, over USB | 106 ms at most | 53 ms |
+| Pause | 6.5 ms at most | 1.2 ms at most | 11 ms at most, and it cuts the connection |
+| Destroy | 11 ms at most | 76 ms at most | 31 ms at most |
+| End after a crash of the supervisor | 8 ms | 90 ms at most | 34 ms at most |
+| Work for an administrator | None | One time, for `bubblewrap`, `/dev/kvm`, and lingering | One time, for Hyper-V and the group, and later the service |
+| Biggest gap | Apple can change the sandbox interface at any time | The virtual machines share one user | At first, the account controls every virtual machine and file |
 
 ## Isolation levels
 
@@ -192,7 +218,7 @@ The systems don't all separate two workloads equally well. afakt says so instead
 | **The hypervisor process and its sandbox** | macOS: the user's account. Linux: the same, with all virtual machines. Windows: an account without rights | The host's own separation of accounts |
 | **The proxy and its sandbox** | The user's account, on macOS and Linux. On Windows, that of the supervisor | The same |
 | **The supervisor** | This workload's keys and unlimited network access. Its account's rights, within its sandbox | On macOS, the profile. On Windows with the service, other machines. The server still limits the workload's identity to this workload |
-| **The Windows service** | Every virtual machine, and the host | Nothing. That's why it takes only a verb, an ID, and a memory size |
+| **The Windows service** | Every virtual machine, and the host | Nothing. That's why it takes only a verb and an ID |
 
 Nobody has attacked Apple's process or `vmwp.exe` from inside for afakt. For both, afakt relies on the vendor.
 
@@ -247,8 +273,8 @@ Prototypes in place of afakt's programs went through this list. On all three sys
 | In the tests | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Memory for the second process | 8.5 to 12.3 MiB | About 15 MiB | 11.2 MiB |
-| Slowest pause | 1.2 ms | 6.5 ms | Below 1 s |
-| Slowest destroy | 63 ms | 11 ms | 31 ms |
+| Slowest pause | 1.2 ms | 6.5 ms | 11 ms |
+| Slowest destroy | 63 ms, or 76 ms in a scope | 11 ms | 31 ms |
 
 ## When something fails
 

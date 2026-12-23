@@ -39,7 +39,7 @@ Each design page shows its status at the top:
 | [VM init](vm-init.md) | How the guest starts its programs, restarts them, and saves its disks before it stops. |
 | [VM images](vm-images.md) | What a virtual machine boots from, and how afakt builds, signs, tests, publishes, and updates it. |
 | [VM disks](vm-disks.md) | The disks of a virtual machine, how afakt makes and attaches them, their sizes, workspace images, and the format of a saved disk. |
-| [VM hardening](vm-hardening.md) | How afakt limits the damage when a guest takes over a process on the host, on macOS, Linux, and Windows. |
+| [VM hardening](vm-hardening.md) | How afakt limits the damage when a guest takes over a process on the host, with a comparison of macOS, Linux, and Windows. |
 | [VM control API](vm-control-api.md) | The connection between the host and the guest, its calls, streams, and limits, and what happens when it breaks. |
 | [Container images](container-images.md) | The images that containers start from. Covers afakt's base images with the agents in them, private packages, a project's own images, the path from a registry to a container, and trusted certificates. |
 | [Container init](container-init.md) | The first process in each container. Covers how it starts tasks and ends them, its socket, signals, output, and what happens when it fails. |

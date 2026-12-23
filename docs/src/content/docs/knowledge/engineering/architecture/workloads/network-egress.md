@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:24:19Z"
+  at: "2026-12-23T03:58:34Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:24:19Z"
+      at: "2026-12-23T03:58:34Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -108,7 +108,7 @@ A wider range would make each start of a task slower. With Linux's usual range o
 - **`HTTPS` and `SVCB` records** contain addresses too, in `ipv4hint` and `ipv6hint`, and browsers use them to find HTTP/3. The supervisor replaces those with the virtual IP address. It removes keys for Encrypted Client Hello (ECH), which would hide the name of the site.
 - **`CNAME` records** lead from one name to another. Both the first and the last name have to pass the rules.
 - **For programs that speak DNS over HTTPS themselves,** the guest agent answers at `https://dns.afakt.internal/dns-query`. The supervisor signs a certificate for this one name and puts it into the boot files (proposed).
-- **The guest agent and the supervisor** use version 2 of the Go library [`miekg/dns`](https://codeberg.org/miekg/dns). DNS over HTTPS is a small handler of afakt's own on top of Go's standard library.
+- **The guest agent, the proxy, and the supervisor** use version 2 of the Go library [`miekg/dns`](https://codeberg.org/miekg/dns). The supervisor only parses answers of the host's name server. DNS over HTTPS is a small handler of afakt's own on top of Go's standard library.
 
 ### Saved answers
 
@@ -139,7 +139,7 @@ Refusing names protects private networks and the host. To keep data in a workloa
 
 ## Requests on the guest link
 
-All traffic shares one connection from the guest agent to the proxy, the guest link. It's HTTP/2 inside TLS 1.3, over the [socket between the virtual machine and its host](https://man7.org/linux/man-pages/man7/vsock.7.html). For its setup and its limits, see [Control API](vm-control-api.md). [Workload identity](identity.md) describes how the guest authenticates.
+All traffic shares one connection from the guest agent to the proxy, the guest link. It's HTTP/2 inside TLS 1.3, over the [socket between the virtual machine and its host](https://man7.org/linux/man-pages/man7/vsock.7.html). For its setup and its limits, see [VM control API](vm-control-api.md). [Workload identity](identity.md) describes how the guest authenticates.
 
 | Traffic | Request |
 | --- | --- |
@@ -225,7 +225,7 @@ Until there's an MCP gateway, afakt starts Claude Code with `--strict-mcp-config
 
 Requests for the server share one connection, the supervisor link. The supervisor opens it to the server. It's HTTP/2 over TLS, and both ends show a certificate. [Workload identity](identity.md) describes these certificates. A local workload has none, and uses the server's Unix socket on the same computer (proposed). See [Network credentials](network-credentials.md#in-the-first-iteration).
 
-- **Model requests come first.** Later, new rules, name lookups for the server's resolver, telemetry, and audit records follow. Each of these is an ordinary HTTP request. Commands and ports use the same link, with the [streams that Control API describes](vm-control-api.md#from-the-guest-to-the-server).
+- **Model requests come first.** Later, new rules, name lookups for the server's resolver, telemetry, and audit records follow. Each of these is an ordinary HTTP request. Commands and ports use the same link, with the [streams that VM control API describes](vm-control-api.md#from-the-guest-to-the-server).
 - **It doesn't pass through the worker.** An answer from a model goes on while the worker restarts.
 - **It's the same for a worker on another machine.** The server has one address for all supervisor links.
 - **It uses HTTP/2 only.** HTTP/3 didn't get a connection in any of six tries in a test.
@@ -260,7 +260,7 @@ Requests for the server share one connection, the supervisor link. The superviso
 
 [Containment](containment.md) describes the limits on speed and on new connections, and the circuit breaker for a site that's down.
 
-**The limits for the whole guest link apply here too.** [Control API](vm-control-api.md#limits) has them, such as the number of frames per second. If a guest goes over one, the whole link closes, and not only one connection.
+**The limits for the whole guest link apply here too.** [VM control API](vm-control-api.md#limits) has them, such as the number of frames per second. If a guest goes over one, the whole link closes, and not only one connection.
 
 **Browsers and package managers open dozens of connections.** Nobody has checked with real ones whether 64 streams are enough. When those are in use, new connections wait in the guest agent (proposed).
 
@@ -319,7 +319,6 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## Open questions
 
-- **Does all traffic share one connection on the guest link?** The alternative is a second one, so that heavy traffic can't delay control messages. Recommendation: one, if control messages still arrive in time while a hostile guest sends as much as it can. The first version failed that test, and a fixed one hasn't run in a virtual machine yet.
 - **Do connections leave from the host of the workload?** Recommendation: yes, directly. The other way is through the server, which would be a bottleneck.
 - **Is `POST` fast enough for UDP?** Recommendation: measure DNS, HTTP/3, and echo with it on all hypervisors before writing the rest. Do the same with `ping` before IP streams.
 - **What happens after 64 open connections?** Recommendation: new ones wait for up to 10 seconds and then fail. Test the number with a browser and with package managers.
