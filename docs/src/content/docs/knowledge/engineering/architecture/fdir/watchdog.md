@@ -62,7 +62,7 @@ The [fault manager](index.md) runs inside the server, so it can't notice that th
 
 ## Its alarm
 
-Other alarms go to an agent first. This one goes straight to a person, because the server would have to start that agent. It needs a way that doesn't lead through the server, such as a push message. Nobody has chosen one.
+The server can't pass this alarm on, and it can't start an agent to answer it. So the alarm needs a way that doesn't lead through the server. Who gets it, and how, is a question for alarm management, which has no design yet.
 
 ## Planned stops
 

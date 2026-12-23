@@ -93,7 +93,7 @@ Safe mode is one switch for the whole server. It's for a fault that makes afakt 
 
 **It survives a restart.** The server keeps it in a file of its own, because the database may be what's broken.
 
-**It's always visible:** in `/readyz`, in the output of each command that talks to the server, and as an alarm that stays until safe mode ends.
+**It's always visible:** in `/readyz`, in the output of each command that talks to the server, and as an alarm.
 
 ## The fault catalog
 
