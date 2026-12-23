@@ -416,7 +416,7 @@ jobs:
       # These need cgo but no VM. A hosted runner costs nothing to a public
       # repository and runs on pull requests. The vz workflow's runner only
       # boots on main. This job already has Xcode, Bazel and the cache.
-      - name: Test the provider with cgo
+      - name: Test the provider and the keychain with cgo
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         timeout-minutes: 10
         run: bash .github/macos-cgo-test.sh --config=ci
