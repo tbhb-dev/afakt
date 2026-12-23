@@ -1,0 +1,10 @@
+---
+type: System
+title: workload
+description: The small virtual machine where a job runs. Nothing in it is trusted.
+x-afakt-id: 01mafy08ppfwms7qqxcy08wbys
+x-afakt-system-status: draft
+x-afakt-relations:
+  part-of:
+    - afakt.yaml
+x-afakt-model: guest

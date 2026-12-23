@@ -6,11 +6,22 @@
 Each Cloudflare token reaches one script, and this is a second guard: every
 Wrangler config names an allowed Worker with workers.dev off, and every wrangler
 call in the preview workflows creates or deletes a pr-N Preview, never a Worker.
+
+It also runs the build's affected step and resolve.py, to check what a push
+builds and deploys (tbhb-dev/afakt#697).
 """
 
+import datetime as dt
+import importlib.util
 import json
+import os
 import pathlib
 import re
+import subprocess
+import tempfile
+import textwrap
+import types  # noqa: TC003 - a script, so nothing gains from a lazy import
+import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PREVIEWS = ROOT / ".github" / "previews"
@@ -45,6 +56,217 @@ def test_workflows_use_allowed_sites_and_preview_calls() -> None:
             assert PREVIEW_CALL.match(call), (path, call)
 
 
+def workflow(name: str) -> str:
+    return (ROOT / ".github" / "workflows" / f"previews-{name}.yml").read_text()
+
+
+def step_script(text: str, step: str) -> str:
+    """The run block of one named step."""
+    body = text.split(f"- name: {step}\n", 1)[1].split("        run: |\n", 1)[1]
+    return textwrap.dedent(re.split(r"\n(?= {0,8}\S)", body, maxsplit=1)[0])
+
+
+def test_build_runs_at_once_without_secrets() -> None:
+    text = workflow("build")
+    triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert re.findall(r"^  (\w+):", triggers, re.MULTILINE) == ["push", "pull_request"]
+    assert "types: [opened, reopened, synchronize]" in triggers
+    assert '"!main"' in triggers
+    assert "secrets." not in text
+    assert ": write" not in text
+    # Both events build the branch's own commit, and a fork's never builds.
+    head = "${{ github.event.pull_request.head.sha || github.sha }}"
+    assert text.count(head) == 2
+    assert "pull_request.head.repo.full_name == github.repository" in text
+    for name in ("build", "deploy", "closed", "cleanup"):
+        assert not re.search(r"^  pull_request_target:", workflow(name), re.MULTILINE)
+
+
+def affected(main_file: str, branch_file: str, event: str = "pull_request") -> str:
+    """Run the affected step for a branch after main has moved on."""
+    with tempfile.TemporaryDirectory() as tmp:
+        repo, temp = pathlib.Path(tmp, "repo"), pathlib.Path(tmp, "temp")
+        repo.mkdir()
+        temp.mkdir()
+        bazel = temp / "bazel"
+        bazel.write_text("#!/bin/sh\necho //docs:page.md\n")
+        bazel.chmod(0o755)
+        env = os.environ | {
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.com",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.com",
+            "PATH": f"{temp}:{os.environ['PATH']}",
+            "RUNNER_TEMP": str(temp),
+            "GITHUB_OUTPUT": str(temp / "output"),
+            "EVENT": event,
+            "TARGET": "//docs:dist",
+        }
+
+        def git(*args: str) -> None:
+            command = ["git", *args]
+            subprocess.run(command, cwd=repo, env=env, check=True, capture_output=True)
+
+        def commit(path: str, text: str) -> None:
+            (repo / path).parent.mkdir(exist_ok=True)
+            (repo / path).write_text(text)
+            git("add", path)
+            git("commit", "-m", path)
+
+        git("init", "-b", "main")
+        commit("docs/page.md", "start\n")
+        git("branch", "work")
+        commit(main_file, "main\n")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        git("switch", "work")
+        commit(branch_file, "branch\n")
+        step = "Decide whether the change reaches ${{ matrix.site }}"
+        script = step_script(workflow("build"), step)
+        command = ["bash", "-euo", "pipefail", "-c", script]
+        subprocess.run(command, cwd=repo, env=env, check=True)
+        return (temp / "output").read_text().strip()
+
+
+def test_a_push_builds_only_a_branch_that_conflicts_with_main() -> None:
+    assert affected("docs/page.md", "docs/page.md", "push") == "affected=true"
+    assert affected("other", "docs/page.md", "push") == "affected=false"
+
+
+def test_a_pull_request_builds_the_sites_it_changes() -> None:
+    assert affected("other", "docs/page.md") == "affected=true"
+    assert affected("docs/page.md", "other") == "affected=false"
+    assert affected("pnpm-lock.yaml", "other") == "affected=false"
+
+
+def load_resolve() -> types.ModuleType:
+    spec = importlib.util.spec_from_file_location("resolve", PREVIEWS / "resolve.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+REPO = "tbhb-dev/afakt"
+NOW = dt.datetime.now(dt.UTC)
+
+
+class GitHub:
+    """The API answers that resolve.py reads."""
+
+    def __init__(self) -> None:
+        self.pulls: list[dict] = []
+        self.deployments: list[dict] = []  # Newest first, as GitHub lists them.
+        self.artifacts = [{"name": "preview-docs", "expired": False}]
+
+    def open(
+        self, number: int, sha: str, repo: str = REPO, state: str = "open"
+    ) -> None:
+        head = {"sha": sha, "ref": "work", "repo": {"full_name": repo}}
+        pull = {"number": number, "state": state, "base": {"ref": "main"}}
+        self.pulls.append(pull | {"head": head})
+
+    def record(
+        self, pr: int, sha: str, state: str = "success", suffix: str = ""
+    ) -> None:
+        record = {"id": len(self.deployments), "sha": sha, "state": state}
+        record["description"] = f"pr-{pr} preview of docs{suffix}"
+        self.deployments.insert(0, record)
+
+    def __call__(self, path: str) -> object:
+        url = urllib.parse.urlsplit(path)
+        query = dict(urllib.parse.parse_qsl(url.query))
+        parts = url.path.removeprefix(f"repos/{REPO}/").split("/")
+        if parts == ["pulls"]:
+            found = [p for p in self.pulls if p["state"] == "open"]
+            if "head" in query:
+                head = query["head"]
+                found = [p for p in found if f"tbhb-dev:{p['head']['ref']}" == head]
+            return found
+        if parts[0] == "pulls":
+            return next(p for p in self.pulls if p["number"] == int(parts[1]))
+        if parts == ["deployments"]:
+            docs = query["environment"] == "preview-docs"
+            found = self.deployments if docs else []
+            return [d for d in found if query.get("sha", d["sha"]) == d["sha"]]
+        if parts[0] == "deployments":
+            number = int(parts[1])
+            state = next(d["state"] for d in self.deployments if d["id"] == number)
+            return [{"state": state}]
+        if parts[-1] == "artifacts":
+            return {"artifacts": self.artifacts}
+        if parts[-1] == "runs":
+            run = {"id": 7, "head_branch": "work", "created_at": NOW.isoformat()}
+            return {"workflow_runs": [run | {"head_repository": {"full_name": REPO}}]}
+        raise AssertionError(path)
+
+
+def test_a_push_before_its_pull_request_deploys_once() -> None:
+    resolve, api = load_resolve(), GitHub()
+    previews = resolve.Previews(api, REPO)
+    want = [{"pr": 5, "site": "docs", "sha": "a", "run": 7}]
+    assert previews.after_build(7, "work", "a") == []
+    assert previews.sweep(NOW) == []
+    # The pull request opens. It may conflict with main: nothing here asks.
+    api.open(5, "a")
+    assert previews.sweep(NOW) == want
+    assert previews.sweep(NOW + resolve.RETENTION) == []
+    api.record(5, "a")
+    assert previews.sweep(NOW) == []
+    assert previews.after_build(7, "work", "a") == []
+    # Cleanup marks it inactive on close; a reopened pull request deploys again.
+    api.deployments[0]["state"] = "inactive"
+    assert previews.sweep(NOW) == want
+    # A force push back to an earlier commit deploys it again.
+    api.deployments[0]["state"] = "success"
+    api.record(5, "b")
+    assert previews.sweep(NOW) == want
+
+
+def test_the_schedule_does_not_retry_a_failed_deploy() -> None:
+    api = GitHub()
+    previews = load_resolve().Previews(api, REPO)
+    api.open(5, "a")
+    api.record(5, "a", "failure", " failed")
+    assert previews.sweep(NOW) == []
+    assert previews.after_build(7, "work", "a")
+
+
+def test_only_an_open_pull_request_of_this_repository_deploys() -> None:
+    api = GitHub()
+    previews = load_resolve().Previews(api, REPO)
+    api.open(1, "a", repo="someone/afakt")
+    api.open(2, "old")
+    api.open(3, "a", state="closed")
+    assert previews.after_build(7, "work", "a") == []
+    # The schedule takes the fork's pull request out too.
+    assert [t["pr"] for t in previews.sweep(NOW)] == [2]
+
+
+def test_an_artifact_cannot_name_another_pull_request() -> None:
+    resolve, api = load_resolve(), GitHub()
+    api.open(5, "a")
+    api.open(6, "b")
+    api.artifacts = [
+        {"name": "preview-docs", "expired": False, "pr": 6},
+        {"name": "preview-6", "expired": False},
+    ]
+    targets = resolve.Previews(api, REPO).after_build(7, "work", "a")
+    assert [(t["pr"], t["sha"]) for t in targets] == [(5, "a")]
+    text = workflow("deploy")
+    assert "pull_requests[" not in text
+    assert re.findall(r"^ +PR: (.*)$", text, re.MULTILINE) == ["${{ matrix.pr }}"]
+    with tempfile.NamedTemporaryFile("r") as out:
+        env = {"GITHUB_REPOSITORY": REPO, "GITHUB_OUTPUT": out.name}
+        env |= {"EVENT": "workflow_run", "GITHUB_RUN_ATTEMPT": "1"}
+        for pr in ("5", "6"):
+            resolve.main(
+                "check", env | {"PR": pr, "SITE": "docs", "HEAD_SHA": "a"}, api
+            )
+        assert out.read().split() == ["deploy=true", "deploy=false"]
+
+
 if __name__ == "__main__":
-    test_configs_name_only_allowed_workers()
-    test_workflows_use_allowed_sites_and_preview_calls()
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()

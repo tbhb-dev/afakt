@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package process
+
+import (
+	"fmt"
+
+	"golang.org/x/sys/unix"
+)
+
+// SZOMB in <sys/proc.h>: ended, and not yet collected by its parent.
+const zombie = 5
+
+func identity(pid int) (string, error) {
+	// The slice form answers a missing process with no entry. The single form
+	// answers EIO, which other failures share.
+	found, err := unix.SysctlKinfoProcSlice("kern.proc.pid", pid)
+	if err != nil {
+		return "", fmt.Errorf("process %d: %w", pid, err)
+	}
+
+	if len(found) == 0 || found[0].Proc.P_stat == zombie {
+		return "", fmt.Errorf("process %d: %w", pid, ErrGone)
+	}
+
+	return fmt.Sprintf("%d %d.%06d", pid,
+		found[0].Proc.P_starttime.Sec, found[0].Proc.P_starttime.Usec), nil
+}

@@ -25,11 +25,11 @@ What a supervisor writes about its workload.
 
 ## Location
 
-The workload's folder.
+`~/Library/Logs/dev.afakt/` by default, or the workload's folder when you set a custom data directory.
 
 ## When it's destroyed
 
-With the workload.
+With the workload. After a crash, it stays until the user runs `delete`.
 
 ## Controls
 

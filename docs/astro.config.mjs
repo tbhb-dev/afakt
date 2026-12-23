@@ -16,6 +16,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { parse } from "yaml"
 import inlineDiagrams from "./src/inline-diagrams.mjs"
 import pagefindGuard from "./src/pagefind-guard.mjs"
+import writeSearchIndex from "./src/pagefind-index.mjs"
 import scopeDesignCss from "./src/scope-design-css.mjs"
 
 // Each language folder under Standards is a sidebar group. Starlight would label it
@@ -52,6 +53,19 @@ const securityItems = [
   })),
 ]
 
+// The pages stay in one folder, so a page can change groups and keep its address.
+const workloads = dir => [
+  { label: "Overview", slug: dir },
+  ...[
+    ["Basics", ["model", "lifecycle", "supervision", "identity", "containment", "add-ons"]],
+    ["VM", ["vm-init", "vm-images", "vm-disks", "vm-hardening", "vm-control-api"]],
+    ["Container", ["container-images", "container-init", "container-filesystem", "container-hardening", "security-presets", "command-execution"]],
+    ["Network", ["network-egress", "network-ingress", "network-policies", "network-credentials", "process-identity"]],
+    ["Systems", ["macos-vmm", "linux-vmm", "windows-vmm"]],
+    ["The code today", ["command-path"]],
+  ].map(([label, names]) => ({ label, collapsed: true, items: names.map(name => ({ slug: `${dir}/${name}` })) })),
+]
+
 // Each folder under Components is a sidebar group. Starlight would label it with
 // the folder name, so give it a sentence-case label instead.
 const components = "development/design/components"
@@ -65,6 +79,17 @@ const componentGroups = readdirSync(new URL(`./src/content/docs/${components}/`,
     items: [{ autogenerate: { directory: `${components}/${name}`, collapsed: true } }],
   }))
 
+// Each request for comments is a group with its number, because more pages can join its index.
+const rfcs = dir => readdirSync(new URL(`./src/content/docs/${dir}/`, import.meta.url), { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && /^\d{4}-/.test(entry.name))
+  .map(entry => entry.name)
+  .sort()
+  .map(name => ({
+    label: `${name.slice(0, 4)} ${name[5].toUpperCase()}${name.slice(6).replaceAll("-", " ")}`,
+    collapsed: true,
+    items: [{ autogenerate: { directory: `${dir}/${name}`, collapsed: true } }],
+  }))
+
 export default {
   // Keep Starlight’s shared stylesheet linked on every built page.
   vite: {
@@ -74,7 +99,7 @@ export default {
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
   markdown: { processor: satteri({ features: { definitionList: true } }) },
-  integrations: [react(), inlineDiagrams(), pagefindGuard(), starlight({
+  integrations: [react(), inlineDiagrams(), pagefindGuard(), writeSearchIndex(starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css", "./src/diagram.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
@@ -104,7 +129,25 @@ export default {
         label: "Knowledge",
         collapsed: true,
         items: [
-          { label: "Engineering", collapsed: true, items: [{ label: "Security", collapsed: true, items: securityItems }] },
+          {
+            label: "Engineering",
+            collapsed: true,
+            items: [
+              {
+                label: "Architecture",
+                collapsed: true,
+                items: [{ label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") }],
+              },
+              { label: "Faults", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/faults" } }] },
+              { label: "Security", collapsed: true, items: securityItems },
+            ],
+          },
+          {
+            label: "Processes",
+            collapsed: true,
+            items: [{ label: "Fault management", collapsed: true, items: [{ autogenerate: { directory: "knowledge/processes/fault-management" } }] }],
+          },
+          { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
         ],
       },
       {
@@ -128,5 +171,5 @@ export default {
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs,
       asMarkdown({ origin: "https://docs.afakt.dev", registry }),
     ],
-  })],
+  }))],
 }

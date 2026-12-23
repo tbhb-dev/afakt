@@ -6,7 +6,7 @@ title: Markdown links
 description: How the Markdown link check resolves relative and in-page links, and how exclusions work.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-22"
 ---
 
 # Markdown links
@@ -17,17 +17,24 @@ Readers can follow references.
 
 ## Scope
 
-Relative links in tracked Markdown.
+Relative links in tracked Markdown, and links to GitHub in the docs.
 
 ## Rules
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
 | `markdown-links-001` | `must` | Link to an existing path and heading. | Readers can follow references. | Pull request review |
+| `markdown-links-002` | `must` | Link to a file or folder on GitHub at an exact commit. | A branch or a tag can move, and then the link shows something other than what the writer read. | `//docs:pinned_links_test` |
 
 ## How it's checked
 
 `//repo/tests:markdown_links_test` runs in `//:baseline_tests`, which `//:all` includes. It asks Git for the tracked files and reads every tracked `.md` file. A relative link has to point at a tracked file or directory. The check drops a `?query` from the destination before the lookup. It splits the destination at the first `#` and the first `?` before it decodes percent escapes, so `%23` and `%3F` in a name remain part of the name. A `#fragment` on a link to another file fails, so link to the file only. External links pass unchecked: a destination that starts with `scheme://` or `//`, or with `mailto:` or `tel:`. Any other colon belongs to a relative path: the check looks up `C:foo` and `notes:2026.md` as files. The check ignores code spans, fenced code blocks, indented code blocks, and frontmatter. An indented block starts after a blank line outside a list item, and ends at the next line with fewer than four spaces of indent. Network access stays off.
+
+### Links to GitHub
+
+`//docs:pinned_links_test` reads each page and YAML file under `docs/src`, including the frontmatter. It fails on a link to a file or folder on GitHub without a full commit. A branch and a tag both fail. To get the full link, press `y` on the file's page on GitHub.
+
+For a file in this repository, use a relative link. The site turns it into a link to the file on `main`.
 
 ### Anchors
 

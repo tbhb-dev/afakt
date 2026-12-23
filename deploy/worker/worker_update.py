@@ -20,7 +20,12 @@ from update import FAILED, blocked, desired, run
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 ROOT = Path(__file__).resolve().parent
-BINARY = ROOT / "bin/afakt.exe" if WINDOWS else Path.home() / ".local/bin/afakt"
+if WINDOWS:
+    BINARY = ROOT / "bin/afakt.exe"
+elif MAC:
+    BINARY = ROOT / "bin/afakt"
+else:
+    BINARY = Path.home() / ".local/bin/afakt"
 PACKAGE = "ghcr.io/tbhb-dev/afakt"
 IDENTITY = (
     "https://github.com/tbhb-dev/afakt/.github/workflows/release.yml@refs/heads/main"
@@ -151,7 +156,7 @@ def update() -> None:
 if __name__ == "__main__":
     os.chdir(BINARY.parent if WINDOWS else ROOT)
     if MAC or WINDOWS:
-        logs = ROOT / "logs" if WINDOWS else Path.home() / "Library/Logs/afakt"
+        logs = ROOT / "logs" if WINDOWS else Path.home() / "Library/Logs/dev.afakt"
         name = "afakt-worker.update.log" if WINDOWS else "worker.update.log"
         logging.basicConfig(
             level=logging.INFO,

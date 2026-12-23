@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -31,18 +32,6 @@ var errBooting = errors.New("still booting: wait for it to start, then run the c
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
-// assetsFolder is AFAKT_VM_ASSETS, or else a folder of the user's state.
-func assetsFolder() (string, error) {
-	assets := config.ResolveFolders(os.LookupEnv, "").Assets
-	if assets == "" {
-		return "", fmt.Errorf("no absolute HOME or XDG_STATE_HOME: %w", os.ErrInvalid)
-	}
-
-	path, err := filepath.Abs(assets)
-
-	return path, errors.Join(err)
-}
-
 // prepare makes the folder and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
 	err := local.CheckControlPath()
@@ -50,12 +39,16 @@ func prepare(local vmprovider.Provider) error {
 		return errors.Join(err)
 	}
 
-	if os.Getenv("AFAKT_VM_ASSETS") == "" {
+	if local.Cache == "" {
+		return errors.Join(vmprovider.PrepareDisks(local.Assets))
+	}
+
+	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
 		const private = 0o700
 
 		// A folder that was already there may be open to others.
 		//nolint:gosec // A folder needs the search bit.
-		err = errors.Join(os.MkdirAll(local.Assets, private), os.Chmod(local.Assets, private))
+		err = errors.Join(os.MkdirAll(folder, private), os.Chmod(folder, private))
 		if err != nil {
 			return errors.Join(err)
 		}
@@ -64,21 +57,22 @@ func prepare(local vmprovider.Provider) error {
 	return errors.Join(vmprovider.PrepareDisks(local.Assets))
 }
 
-func provider() (vmprovider.Provider, error) {
+func provider(ctx context.Context) (vmprovider.Provider, error) {
 	var local vmprovider.Provider
 
-	assets, err := assetsFolder()
+	paths, err := config.LocalFolders(ctx, os.LookupEnv)
 	if err != nil {
-		return local, err
+		return local, errors.Join(err)
 	}
+
+	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
+	local.Cache, local.Sockets = paths.Cache, paths.Runtime
 
 	exe, err := os.Executable()
 	if err != nil {
 		return local, errors.Join(err)
 	}
 
-	local.Assets = assets
-	local.State = filepath.Join(assets, "local")
 	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
 
 	return local, nil
@@ -92,7 +86,7 @@ func (Workloads) Create(ctx context.Context, command []string) (string, error) {
 		return "", err
 	}
 
-	local, err := provider()
+	local, err := provider(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -168,7 +162,7 @@ func enter(ctx context.Context, workloadID string) (port.Guest, error) {
 		return nil, err
 	}
 
-	local, err := provider()
+	local, err := provider(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +181,8 @@ func enter(ctx context.Context, workloadID string) (port.Guest, error) {
 }
 
 //nolint:ireturn // The provider returns the Guest port.
-func find(_ context.Context, workloadID string) (port.Guest, error) {
-	local, lost, err := lookup(workloadID)
+func find(ctx context.Context, workloadID string) (port.Guest, error) {
+	local, lost, err := lookup(ctx, workloadID)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +210,7 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 		return nil, err
 	}
 
-	local, err := provider()
+	local, err := provider(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -229,8 +223,8 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 }
 
 // lookup says whether the workload with this ID is lost.
-func lookup(workloadID string) (vmprovider.Provider, bool, error) {
-	local, err := provider()
+func lookup(ctx context.Context, workloadID string) (vmprovider.Provider, bool, error) {
+	local, err := provider(ctx)
 	if err != nil {
 		return local, false, err
 	}
@@ -245,6 +239,21 @@ func lookup(workloadID string) (vmprovider.Provider, bool, error) {
 	}
 
 	return local, lost, nil
+}
+
+// List describes the local workloads, newest first.
+func (Workloads) List(ctx context.Context) ([]workload.Local, error) {
+	local, err := provider(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	found, skipped, err := local.List()
+	for _, left := range skipped {
+		slog.Warn("local workload folder not listed", "folder", left.Dir, "reason", left.Reason)
+	}
+
+	return found, errors.Join(err)
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
@@ -270,7 +279,7 @@ func (Workloads) Exec(
 // Delete stops a running local workload, or discards a lost one. Either way,
 // its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
-	local, lost, err := lookup(workloadID)
+	local, lost, err := lookup(ctx, workloadID)
 	if err != nil {
 		return err
 	}
