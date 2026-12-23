@@ -38,7 +38,7 @@ afakt secret create TYPE NAME [--description TEXT] [--expires DATE]
 
 Creates a secret of the type `TYPE` with the name `NAME`. You can't change either later. A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a letter.
 
-Your terminal shows links and questions, and never the value. A key gets a check with the service before the server stores it. If any step fails, the server doesn't store anything, and the name is still free.
+Your terminal shows links and questions, and never the value. The service has to accept a key or a Claude token before the server stores it. If any step fails, the server doesn't store anything, and the name is still free.
 
 ## Types
 
@@ -70,7 +70,7 @@ The server's machine needs the service's own tool for a sign-in or a check: `cla
 : Print the link without opening it.
 
 `--no-check`
-: Store a key without a check. Until the first use, the state is `unchecked`.
+: Store a key or a Claude token without a check. Until the first use, the state is `unchecked`.
 
 `--timeout DURATION`
 : Give up after this time, such as `5m`. The default is `15m`.

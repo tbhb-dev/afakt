@@ -22,7 +22,7 @@ sidebar: {label: Store, order: 4}
 
 # Secret store
 
-The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or an adapter.
+The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or an adapter. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled).
 
 ## Interface
 

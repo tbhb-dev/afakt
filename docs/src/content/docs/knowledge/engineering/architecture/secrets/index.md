@@ -20,7 +20,7 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 ![A person uses afakt secret, which calls the secrets service in afakt server. The service starts a secret provider, which runs the vendor's tool and returns a new or checked value. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds the credential to a workload's model request. As a proposal, afakt with the option for local workloads gets an image token.](./overview.d2)
 
 - **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
-- **A [secret provider](providers.md) creates it.** The server starts this small program for `afakt secret create codex-login codex-primary`. It runs the vendor's own sign-in, or asks for a key and checks it.
+- **A [secret provider](providers.md) creates it.** The server starts this small program for `afakt secret create codex-login codex-primary`. It runs the vendor's own sign-in or asks for a key, and checks the value.
 - **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
 - **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
 - **The server [refreshes](rotation.md) a Codex or `agy` sign-in,** and stores each new version before anyone uses it.
@@ -37,6 +37,8 @@ The server has to be running, because `afakt secret` never opens the store itsel
 
 ## What's settled
 
+Decisions exist only for these points. Treat everything else on these pages as a proposal. The mark (proposed) shows the choices to look at first.
+
 - Secrets have types, and each type has a provider binary of its own.
 - The types for models have their names, and so do the gateway's LLM providers. A gateway profile pairs one of those with a secret.
 - Values go into the system's keychain, behind an interface that other stores fit too.
@@ -44,8 +46,6 @@ The server has to be running, because `afakt secret` never opens the store itsel
 - Each grant has an audit entry, and a model request points to its grant.
 - The first version runs one server, and images with agents in them are private.
 - The command group is `afakt secret`.
-
-The mark (proposed) stands beside the other choices. What follows from one is open too.
 
 ## Names
 

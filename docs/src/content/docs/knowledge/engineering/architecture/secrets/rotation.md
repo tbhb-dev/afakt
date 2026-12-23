@@ -22,7 +22,7 @@ sidebar: {label: Rotation, order: 5}
 
 # Rotation and versions
 
-To give a secret a new value, a person **rotates** it. The server also does it alone when it **refreshes** a sign-in that changes in use. Both write a new version. This page is for people and agents who build the secrets service or the gateway.
+To give a secret a new value, a person **rotates** it. The server also does it alone when it **refreshes** a sign-in that changes in use. Both write a new version. This page is for people and agents who build the secrets service or the gateway. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled).
 
 ## Versions
 
@@ -73,7 +73,7 @@ An open transaction as the lock lost, because a long one blocks the database's c
 
 ## After a crash
 
-At its start, the server looks at each lock that's left. A lock without a record comes from a `create`: the server deletes the item with that ID, and the name is free again. For a refresh or a rotation, it looks for the new value in this order:
+At its start, the server looks at each lock that's left. When only the provider crashed, it does the same right away. A lock without a record comes from a `create`: the server deletes the item with that ID, and the name is free again. For a refresh or a rotation, it looks for the new value in this order:
 
 1. **An item with the reserved version in the store.** The server changes the record to that version.
 2. **The folder of the interrupted refresh.** If the sign-in there differs from the current version, the server stores it as the next one.

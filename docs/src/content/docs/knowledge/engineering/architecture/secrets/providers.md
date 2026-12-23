@@ -22,7 +22,7 @@ sidebar: {label: Providers, order: 3}
 
 # Secret providers
 
-A secret provider is a Go binary that creates, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that runs one.
+A secret provider is a Go binary that creates, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that runs one. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled).
 
 ## Location
 
@@ -90,15 +90,15 @@ This is the form of [Docker's credential helpers](https://github.com/docker/dock
 
 ### Checks
 
-**The provider that gets a value also checks it, before the server stores it (proposed).** For a stored value, after a [refused request](rotation.md#refused-requests), the server starts the same provider with the operation `check`.
+**The provider that gets a value also checks it, before the server stores it (proposed).** For a stored value, after a [refused request](rotation.md#refused-requests), the server starts the same provider again. The operation is `check`, or `refresh` for `codex-login` and `agy-login`, because the vendor's tool can change those during a check.
 
 | Type | Check | Of a new value | Cost |
 | --- | --- | --- | --- |
-| `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | No, it comes from the vendor | A little of the plan |
-| `codex-login`, `agy-login` | A [refresh](rotation.md#sign-ins-that-change-in-use), which asks for the account's limits or usage | No, it comes from the vendor | None |
+| `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | Yes, because the provider read it from a terminal | A little of the plan |
+| `codex-login`, `agy-login` | A [refresh](rotation.md#sign-ins-that-change-in-use), which asks for the account's limits or usage | No, the vendor's tool wrote the file | None |
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | Yes | Less than a cent |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | Yes | Less than a cent |
-| `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY` | Yes | Less than a cent |
+| `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings. Nobody has tested this | Yes | Less than a cent |
 | `github-app-key` (proposed) | The provider asks GitHub [which App](https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app) the key belongs to | Yes | None |
 
 - **The vendor's own tool sends each model request.** Asking the vendor for its list of models lost, because afakt doesn't send requests of its own there.

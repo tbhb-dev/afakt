@@ -22,7 +22,7 @@ sidebar: {label: Access, order: 6}
 
 # Access to secrets
 
-This page is for people and agents who build the API, the audit log, or a part of the server that needs a secret.
+This page is for people and agents who build the API, the audit log, or a part of the server that needs a secret. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled).
 
 ## Who can do what
 

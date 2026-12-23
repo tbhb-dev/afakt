@@ -22,7 +22,7 @@ sidebar: {label: Exposure, order: 9}
 
 # Exposure of secrets
 
-This page says what an attacker gets, and what limits it. It's for people who review the design, and for people and agents who change a part that touches a value. For the attackers that the design expects, see the [threat model](../../security/threat-model/index.md).
+This page says what an attacker gets, and what limits it. It's for people who review the design, and for people and agents who change a part that touches a value. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled). For the attackers that the design expects, see the [threat model](../../security/threat-model/index.md).
 
 ## Effects of a break-in
 

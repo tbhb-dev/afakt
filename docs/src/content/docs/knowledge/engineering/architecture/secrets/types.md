@@ -22,11 +22,11 @@ sidebar: {label: Types, order: 2}
 
 # Secrets and their types
 
-A secret is a credential that afakt keeps for one project and uses for its own calls to a service. This page is for people and agents who build the secrets service, or a part that uses a secret.
+A secret is a credential that afakt keeps for one project and uses for its own calls to a service. This page is for people and agents who build the secrets service, or a part that uses a secret. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled).
 
 ## Record and value
 
-afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` use one form of it, and [afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields (proposed). There's no field for the value, not even an empty one. Some fields need more words:
+afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` use one form of it, and [afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields. There's no field for the value, not even an empty one. Some fields need more words:
 
 | Field | Meaning |
 | --- | --- |
