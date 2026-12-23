@@ -85,6 +85,8 @@ components:
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
   s_testkit: {in: internal/support/testkit}
+  s_wire: {in: internal/support/wire}
+  s_wirecheck: {in: internal/support/wirecheck}
   s_muxconn: {in: internal/support/muxconn}
   s_process: {in: internal/support/process}
   # guest
@@ -131,6 +133,7 @@ vendors:
   yaml: {in: go.yaml.in/yaml/v3}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
+  jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
@@ -191,6 +194,8 @@ deps:
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
+  s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
+  s_wirecheck: {mayDependOn: [api, s_wire, s_wirecheck], canUse: [jsonschema_go]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}

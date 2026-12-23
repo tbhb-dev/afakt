@@ -168,6 +168,8 @@ GO_TARGETS = [
     "//internal/support/guestconn:guestconn_test",
     "//internal/support/muxconn",
     "//internal/support/process:process_test",
+    "//internal/support/wire:wire_test",
+    "//internal/support/wirecheck:wirecheck_test",
     "//internal/support/testkit",
     "//internal/workflow",
     "//internal/workflow/activities",
