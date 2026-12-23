@@ -8,7 +8,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
-  TestDisconnect TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync TestMainProcess
+  TestDisconnect TestDisconnectBeforeStart TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync TestMainProcess
   TestOwnerProtocol TestRelease TestSave TestSaveOutlastsTheCommand
   TestSignalRetriesUnregisteredProcess TestStartRefusesSize TestSuperviseEndsTheVM)
 status=0
