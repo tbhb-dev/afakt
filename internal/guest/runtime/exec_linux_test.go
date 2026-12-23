@@ -233,7 +233,7 @@ func TestCommandsKeepNoFilesOpen(t *testing.T) {
 	t.Parallel()
 
 	daemon := made(t, func(side shim) {
-		_, _ = side.out.Close(), side.errs.Close()
+		_, _, _ = side.in.Close(), side.out.Close(), side.errs.Close()
 		side.exit(0)
 	})
 	dir := t.TempDir() // Holds the logs and the pipes.
