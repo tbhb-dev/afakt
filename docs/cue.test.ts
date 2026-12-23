@@ -247,14 +247,13 @@ A summary.
 `
 const reliedOn = "x-afakt-relations: {relied-on-by: [../boundaries/example.md]}\n"
 const replacedAssumption = "x-afakt-relations: {superseded-by: [replacement.md]}\n"
-for (const status of ["draft", "stable"]) {
+for (const status of ["draft", "stable", "deprecated"]) {
   vet("assumption.md", assumption(status, reliedOn))
-  assert.throws(() => vet("assumption.md", assumption(status)), /x-afakt-relations.*required/)
-  assert.throws(() => vet("assumption.md", assumption(status, "x-afakt-relations: {}\n")), /relied-on-by.*required/)
+  vet("assumption.md", assumption(status))
+  assert.throws(() => vet("assumption.md", assumption(status, "x-afakt-relations: {relied-on-by: []}\n")), /relied-on-by/)
+  assert.throws(() => vet("assumption.md", assumption(status, reliedOn.replace("boundaries", "zones"))), /relied-on-by/)
 }
 vet("assumption.md", assumption("deprecated", replacedAssumption))
-vet("assumption.md", assumption("deprecated", reliedOn))
-vet("assumption.md", assumption("deprecated"))
 
 const term = (more = "", description = "One thing.", state = "approved") => `---
 type: Term
