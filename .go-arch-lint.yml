@@ -94,6 +94,7 @@ components:
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_secretstore: {in: internal/adapter/outbound/secretstore}
+  out_secretprovider_githubapp: {in: internal/adapter/outbound/secretprovider/githubapp}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_llmlink: {in: internal/adapter/outbound/llmlink}
@@ -167,6 +168,7 @@ vendors:
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  jwt: {in: github.com/golang-jwt/jwt/v5}
 
 deps:
   cmd_af: {mayDependOn: [af]}
@@ -242,6 +244,9 @@ deps:
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
+  out_secretprovider_githubapp:
+    mayDependOn: [domain, out_secretprovider_githubapp]
+    canUse: [jwt]
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
