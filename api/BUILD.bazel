@@ -2,23 +2,10 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 
 # Every folder of schemas with Go types.
 _FOLDERS = ["guest/v1"]
-
-# Everything that go generate reads.
-_SOURCES = [
-    "lint.json",
-    "oapi-codegen.yaml",
-    "//:go.mod",
-    "//:go.sum",
-    "//cmd/apigen:main.go",
-    "//internal/apigen:apigen.go",
-    "//internal/cmd/apigen/apigen:apigen.go",
-    "//third_party/oapi-codegen:go.mod",
-    "//third_party/oapi-codegen:go.sum",
-] + ["//api/%s:sources" % folder for folder in _FOLDERS]
 
 repo_files()
 
@@ -30,11 +17,9 @@ exports_files(
     visibility = ["//:__subpackages__"],
 )
 
-sh_test(
-    name = "generate_test",
-    size = "medium",
-    srcs = ["generate_test.sh"],
-    args = ["$(rootpath @rules_go//go)"] + ["$(rootpaths %s)" % source for source in _SOURCES],
-    data = _SOURCES + ["@rules_go//go"] + ["//api/%s:generated" % folder for folder in _FOLDERS],
-    tags = ["requires-network"],
+# Writes every folder's generated files into the source tree, for the tools outside Bazel.
+write_source_files(
+    name = "generate",
+    additional_update_targets = ["//api/%s:generate" % folder for folder in _FOLDERS],
+    diff_test = False,
 )

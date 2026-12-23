@@ -22,14 +22,6 @@ load(":lint.bzl", "golangci_lint_test")
 
 npm_link_all_packages(name = "node_modules")
 
-exports_files(
-    [
-        "go.mod",
-        "go.sum",
-    ],
-    visibility = ["//api:__pkg__"],
-)
-
 python_tool(
     name = "preflight",
     main = "@afakt_rules//lint:preflight/preflight.py",

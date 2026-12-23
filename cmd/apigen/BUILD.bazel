@@ -19,8 +19,3 @@ go_binary(
     embed = [":apigen_lib"],
     visibility = ["//visibility:public"],
 )
-
-exports_files(
-    ["main.go"],
-    visibility = ["//api:__pkg__"],
-)

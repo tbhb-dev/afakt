@@ -3,33 +3,34 @@
 
 """The generated files of one folder under api/."""
 
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+
 _APIGEN = "//cmd/apigen"
 _GENERATOR = "@com_github_oapi_codegen_oapi_codegen_v2//cmd/oapi-codegen"
 
 def api_types():
     """Writes gen/schema.json, gen/openapi.json and types.gen.go from the folder's *.json files.
 
-    The go:generate lines in the folder's schema.go run the same programs in the same order.
+    `bazel run` on the folder's generate target copies them into the source tree.
     """
     folder = native.package_name().removeprefix("api/")
 
-    # For //api:generate_test, which compares both builds.
-    native.filegroup(
-        name = "sources",
-        srcs = ["schema.go"] + native.glob(["*.json"]),
-        visibility = [
-            "//:__pkg__",
-            "//api:__pkg__",
-        ],
-    )
-    native.filegroup(
-        name = "generated",
-        srcs = [
+    write_source_files(
+        name = "generate",
+        diff_test = False,
+        files = {file: ":" + file for file in [
             "gen/openapi.json",
             "gen/schema.json",
             "types.gen.go",
-        ],
+        ]},
         visibility = ["//api:__pkg__"],
+    )
+
+    # For //:go_fix_test, which type-checks the package.
+    native.filegroup(
+        name = "sources",
+        srcs = ["schema.go"] + native.glob(["*.json"]),
+        visibility = ["//:__pkg__"],
     )
 
     native.genrule(

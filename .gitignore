@@ -26,6 +26,6 @@ bazel-*
 /docs/dist/
 /docs/.cache/
 
-# Written by go generate from api/. Bazel writes its own copies.
+# Copied from Bazel's outputs by go generate ./api/...
 /api/**/gen/
 /api/**/types.gen.go

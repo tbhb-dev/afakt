@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package apigen is the apigen command, which the Bazel rules and go generate both run.
+// Package apigen is the apigen command, which the Bazel rules run.
 package apigen
 
 import (
@@ -17,7 +17,6 @@ import (
 
 const (
 	usage    = 2     // The exit status for arguments that don't parse.
-	dirMode  = 0o750 // The mode of a directory that save makes.
 	fileMode = 0o600 // The mode of a file that save makes.
 )
 
@@ -81,13 +80,8 @@ func gofmt(file string) error {
 	return save(file, data)
 }
 
-// save makes the file's directory, which go generate doesn't find on a clean checkout.
 func save(file string, data []byte) error {
-	err := os.MkdirAll(filepath.Dir(file), dirMode)
-	if err == nil {
-		err = os.WriteFile(file, data, fileMode) //nolint:gosec // The build names the file.
-	}
-
+	err := os.WriteFile(file, data, fileMode) //nolint:gosec // The build names the file.
 	if err != nil {
 		return fmt.Errorf("write %s: %w", file, err)
 	}

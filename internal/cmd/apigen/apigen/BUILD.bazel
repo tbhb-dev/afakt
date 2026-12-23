@@ -20,8 +20,3 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [":apigen"],
 )
-
-exports_files(
-    ["apigen.go"],
-    visibility = ["//api:__pkg__"],
-)
