@@ -179,11 +179,6 @@ func removePartials(folder string) error {
 	}
 
 	for _, file := range list {
-		// No download makes a folder, and one can't be locked.
-		if file.IsDir() {
-			continue
-		}
-
 		name := filepath.Join(folder, file.Name())
 
 		held, lockErr := files.TryLock(name, files.Exclusive)
