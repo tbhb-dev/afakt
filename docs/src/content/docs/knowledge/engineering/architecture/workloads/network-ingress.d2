@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+person: Browser, or port forward
+server: afakt server
+proxy: afakt-workload-proxy
+supervisor: afakt-workload
+agent: afakt-guest-agent
+app: Program in a container
+
+person -> server: connection
+server -> server: may this person\nopen the port?
+server -> proxy: openPort
+proxy -> supervisor: published port, generation
+supervisor -> proxy: allowed
+proxy -> agent: openPort
+agent -> app: connect
+agent -> proxy: answer, then tunnel\non the guest connection
+proxy -> server: tunnel on the\nsupervisor connection
+person <-> app: bytes

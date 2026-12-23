@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "config",
+    srcs = ["config.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/theupdateframework/go-tuf/v2/metadata/config",
+    importpath = "github.com/theupdateframework/go-tuf/v2/metadata/config",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/cenkalti/backoff/v5:backoff",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/fetcher",
+    ],
+)

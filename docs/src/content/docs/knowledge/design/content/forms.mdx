@@ -1,0 +1,27 @@
+---
+type: Reference
+title: Forms
+description: Keep a noun label visible throughout entry.
+tags: [design-system, content-engineering]
+status: draft
+updated: "2026-12-23"
+---
+
+import DoDont from "../../../../../components/DoDont.astro"
+import RetryLimitField from "@afakt/ui/Label/RetryLimitField.example.tsx"
+
+Keep a noun label visible throughout entry. Append the muted word “Optional” to optional labels. Leave required labels unmarked. Only controls with `disabled` have dashed borders. Show the format and units before the reader begins. When validation fails, associate the [error](/knowledge/design/content/messages/errors/) with the field and keep the value.
+
+| Part | Example |
+| --- | --- |
+| Label | Timeout |
+| Help | Enter whole seconds. |
+| Input | 2.5 |
+| Error | Enter a whole number of seconds for the timeout. |
+
+See the form pattern for placement and behavior.
+
+<DoDont rule="Keep the label, units and correction visible during entry">
+  <RetryLimitField slot="do" guided />
+  <RetryLimitField slot="dont" guided={false} />
+</DoDont>

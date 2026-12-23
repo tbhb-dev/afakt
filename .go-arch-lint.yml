@@ -52,6 +52,7 @@ components:
   control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
+  in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_otlp: {in: internal/adapter/inbound/otlp/**}
   in_guestconn: {in: internal/adapter/inbound/guestconn/**}
@@ -75,13 +76,14 @@ components:
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
+  out_releaselist: {in: internal/adapter/outbound/releaselist}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_files: {in: internal/support/files}
+  s_guestconn: {in: internal/support/guestconn}
   s_testkit: {in: internal/support/testkit}
   s_muxconn: {in: internal/support/muxconn}
-  s_guestconn: {in: internal/support/guestconn}
   s_process: {in: internal/support/process}
   # guest
   guest: {in: internal/guest/**}
@@ -95,6 +97,7 @@ components:
 
 vendors:
   cobra: {in: github.com/spf13/cobra}
+  dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
   grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
@@ -117,6 +120,7 @@ vendors:
       - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
   erofs: {in: github.com/erofs/go-erofs}
+  tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
@@ -149,6 +153,7 @@ deps:
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
+  in_llmproxy: {mayDependOn: [in_llmproxy]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
   in_guestconn: {mayDependOn: [in_guestconn]}
@@ -166,13 +171,14 @@ deps:
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
+  out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
+    mayDependOn: [out_vmprovider, out_vmimage, out_vmimagetest, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, winio, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
@@ -182,14 +188,14 @@ deps:
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
+  s_guestconn: {mayDependOn: [s_guestconn]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
-  s_guestconn: {mayDependOn: [s_guestconn]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_muxconn]
-    canUse: [grpc, netlink, xsys, yamux, vsock, pty]
+    canUse: [dns, grpc, netlink, xsys, yamux, vsock, pty]
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
