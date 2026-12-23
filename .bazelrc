@@ -29,3 +29,6 @@ build --workspace_status_command=cmd/afakt/status.sh
 common:cover --@rules_go//go/config:cover_packages=internal
 common:cover --nozip_undeclared_test_outputs
 common:cover --remote_download_regex=.*/test\.outputs/go\.cover$
+# That job writes `common --config=cover` here. A test that starts its own Bazel
+# reads ~/.bazelrc too, in a workspace without this config, but not this file.
+try-import /etc/afakt-ci.bazelrc

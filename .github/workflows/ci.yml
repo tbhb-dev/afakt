@@ -59,7 +59,8 @@ jobs:
       # Main stores results for one setting, so every build and test of this job
       # uses it, on each event. Nothing that gets released builds here.
       - name: Turn on Go coverage
-        run: printf '\ncommon --config=cover\n' >>"$HOME/.bazelrc"
+        # The repository's .bazelrc imports the file, so no later step names it.
+        run: echo 'common --config=cover' | sudo tee /etc/afakt-ci.bazelrc
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
         run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
