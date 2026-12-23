@@ -81,6 +81,24 @@ try {
   await limit.locator("ul").getByRole("link").first().click()
   await page.waitForURL(/\/control-socket-path\/$/)
 
+  // A requirement leads to the page of its system, which has the systems around it and a link to its requirements.
+  await page.goto(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
+  await page.locator("main dd").getByRole("link", { name: "command-line tool", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/systems\/command-line-tool\/$/)
+  assert.equal(await page.locator("h1").textContent(), "Command-line tool")
+  assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Systems"])
+  assert.equal(await page.locator("main li li").getByRole("link", { name: "Delete command", exact: true }).count(), 1)
+  await accessible()
+  await page.locator("main").getByRole("link", { name: "afakt", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/systems\/$/)
+  assert.equal(await page.locator("main li li li").getByRole("link", { name: "Delete command", exact: true }).count(), 1)
+  await accessible()
+  await page.locator("main").getByRole("link", { name: `${total} requirements`, exact: true }).click()
+  await page.waitForURL(list)
+  await page.getByRole("link", { name: "About afakt", exact: true }).click()
+  await page.waitForURL(/\/knowledge\/engineering\/systems\/$/)
+
   // The Markdown copies have the same rows and the same parts of a page.
   const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
   assert.equal(copy("").match(/^- \[/gm).length, total)
@@ -89,6 +107,7 @@ try {
   assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: \[The operator needs to [\s\S]+## Verification\n\n- /)
 
   assert.match(readFileSync("dist/knowledge/engineering/constraints/index.md", "utf8"), /## macOS allows 103 bytes for the path of a Unix socket\n\nA longer path fails [\s\S]+\*\*Source:\*\* \[XNU, [\s\S]+\n- \[/)
+  assert.match(readFileSync("dist/knowledge/engineering/systems/index.md", "utf8"), /\n- \[Command-line tool\]\(\S+\): [\s\S]+\n  - \[Workload commands\]\(\S+\): [\s\S]+\n    - \[Delete command\]\(/)
   assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
 
   assert.deepEqual(errors, [])

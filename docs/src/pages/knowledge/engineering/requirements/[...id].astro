@@ -22,7 +22,7 @@ const headings = [
   <p><Prose text={reason} /></p>
   <dl>
     <dt>Part of afakt</dt>
-    <dd>{part.map(({ title, href }, i) => <>{i > 0 && " › "}<a {href}>{title}</a></>)}</dd>
+    <dd>{part.map(({ title, page }, i) => <>{i > 0 && " › "}<a href={page}>{title}</a></>)}</dd>
     <dt>Comes from</dt>
     {origins.map(({ kind, text, href }) => (
       <dd>{kind}: {href ? <a {href}><Prose {text} /></a> : <Prose {text} />}</dd>

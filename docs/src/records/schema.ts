@@ -48,6 +48,7 @@ export const collections = {
   systems: records("systems", {
     title: z.string(),
     description: z.string(),
+    "x-afakt-system-status": z.string(),
     "x-afakt-relations": z.object({ "part-of": paths }).optional(),
   }),
 }

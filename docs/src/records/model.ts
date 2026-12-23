@@ -22,7 +22,11 @@ export const CONSTRAINTS_DESCRIPTION = "Limits from outside that afakt can't cha
 type Origin = { kind: string; label: string; text: string; href?: string }
 type Requirement = CollectionEntry<"requirements">
 
-type System = { path: string; title: string; description: string; href: string; part: { title: string; href: string }[] }
+/** The page of afakt as a system. The pages of the other systems are below it, and nest as they do. */
+const SYSTEMS = "/knowledge/engineering/systems/"
+
+/** `href` is the index of its requirements, and `page` is the page of the system itself. */
+type System = { path: string; title: string; description: string; state: string; href: string; page: string; part: { title: string; href: string; page: string }[] }
 
 /** Each system, with the ones that it's a part of. A system comes right before its own parts. */
 export async function systems(): Promise<System[]> {
@@ -30,10 +34,11 @@ export async function systems(): Promise<System[]> {
   const partsOf = (up?: string, above?: System): System[] => all
     .filter(({ data }) => data["x-afakt-relations"]?.["part-of"][0]?.replace(/\.yaml$/, "") === up)
     .sort((a, b) => a.data.title.localeCompare(b.data.title))
-    .flatMap(({ id, data: { title, description } }) => {
+    .flatMap(({ id, data: { title, description, "x-afakt-system-status": state } }) => {
       const path = above ? `${above.path}${id}/` : ""
       const href = REQUIREMENTS + path
-      const system = { path, title, description, href, part: [...(above?.part ?? []), { title, href }] }
+      const page = SYSTEMS + path
+      const system = { path, title, description, state, href, page, part: [...(above?.part ?? []), { title, href, page }] }
       return [system, ...partsOf(id, system)]
     })
   return partsOf()
