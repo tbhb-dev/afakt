@@ -179,9 +179,11 @@ func TestAnswers(t *testing.T) {
 
 		header := http.Header(response.Header)
 
-		limited := strings.Contains(test.reply, "Ratelimit")
 		if header.Get("Set-Cookie")+header.Get("Connection")+header.Get("X-Trailer") != "" ||
-			limited != (header.Get("Anthropic-Ratelimit-Remaining") == "9") {
+			strings.Contains(
+				test.reply,
+				"Ratelimit",
+			) != (header.Get("Anthropic-Ratelimit-Remaining") == "9") {
 			t.Errorf("%s: header %v", name, header)
 		}
 	}
@@ -242,14 +244,13 @@ func TestBlocked(t *testing.T) {
 			_, _ = reader.ReadByte()
 		}
 	}
-	deaf := func(net.Conn, *bufio.Reader) { time.Sleep(time.Hour) }
 
 	for name, test := range map[string]struct {
 		script play
 		limit  time.Duration
 	}{
 		"dialing": {nil, 10 * time.Minute},
-		"writing": {deaf, 10 * time.Minute},
+		"writing": {func(net.Conn, *bufio.Reader) { time.Sleep(time.Hour) }, 10 * time.Minute},
 		"headers": {stall(""), 10 * time.Minute},
 		"body":    {stall(chunked), 5 * time.Minute},
 	} {
