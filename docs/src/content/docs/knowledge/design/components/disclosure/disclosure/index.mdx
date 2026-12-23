@@ -1,0 +1,58 @@
+---
+type: Component Reference
+title: Disclosure
+description: Reveal supporting detail without losing the summary.
+tags: [design-system, components, disclosure]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import BuildLog from "@afakt/ui/Disclosure/BuildLog.example.tsx"
+import buildLogSource from "@afakt/ui/Disclosure/BuildLog.example.tsx?raw"
+
+Reveal supporting detail without losing the summary. Follow the [common contract](/knowledge/design/components/#common-contract).
+
+<Example source={buildLogSource}>
+  <BuildLog client:visible />
+</Example>
+
+## When to use
+
+Reveal evidence only when needed.
+
+## Anatomy
+
+Pair the summary trigger with its content.
+
+## States
+
+Keep the summary visible while collapsed.
+
+Label the hidden evidence and include its count in the summary.
+
+### Collapsible
+
+Use native details for independent text. Choose Collapsible when the app controls one panel’s expanded state across refreshes.
+
+### Accordion
+
+Group related sections under labelled heading buttons. Allow more than one section to be open when readers compare evidence. Use arrow keys between headings and Enter or Space to expand the focused section.
+
+### Earlier attempts
+
+Reveal optional detail within the row it explains.
+
+#### Rules and states
+
+Show the current cause, deadline, required proof, and next action outside. Describe the hidden content and count, such as “3 earlier attempts.” Open only on request.
+
+Keep the summary in place when open. Fetch large evidence on demand. Show loading, a dated result, or a local Retry below it. Preserve expansion by record through refresh. Use a panel for a separate investigation.
+
+#### Across views
+
+An agent step and a factory attempt expose the same evidence. A new alarm updates the visible summary even when closed.
+
+## Phone
+
+Open below the row. Use the full width on phones.
