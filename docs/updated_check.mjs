@@ -6,7 +6,7 @@
 // `updated` date forward.
 
 import { execFileSync } from "node:child_process"
-import { stale } from "./updated.mjs"
+import { stale, unchangedMove } from "./updated.mjs"
 
 const { BASE_SHA: base, GITHUB_SHA: head, GITHUB_WORKSPACE: repo } = process.env
 if (!base || !head || !repo) {
@@ -20,12 +20,22 @@ const pages = /^docs\/src\/content\/docs\/.+\.mdx?$/
 
 const changes = []
 const moved = new Map()
-for (const line of git("diff", "--name-status", "-M", base, head, "--", "docs/src/content/docs").split("\n")) {
+for (const line of git("diff", "--name-status", "-M30%", base, head, "--", "docs/src/content/docs").split("\n")) {
   const [status, from, to] = line.split("\t")
   const path = to ?? from
-  if (to) moved.set(from, to)
+  if (to && Number(status.slice(1)) >= 50) moved.set(from, to)
   if (!status || status === "D" || !pages.test(path)) continue
   changes.push({ status, path, from, before: status === "A" ? "" : show(base, from), after: show(head, path) })
+}
+for (const change of changes) {
+  if (!change.status.startsWith("R") || Number(change.status.slice(1)) >= 50) continue
+  if (unchangedMove(change, moved)) {
+    moved.set(change.from, change.path)
+  } else {
+    // Treat an unconfirmed candidate as a new page, as the default Git threshold would.
+    change.status = "A"
+    change.before = ""
+  }
 }
 
 // The head commit's UTC date is the day of this change.

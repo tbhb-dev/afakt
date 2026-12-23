@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
-import { stale, updated } from "./updated.mjs"
+import { stale, unchangedMove, updated } from "./updated.mjs"
 
 const page = (date, body = "Text.") => `---\ntitle: Page\n${date ? `updated: "${date}"\n` : ""}---\n\n${body}\n`
 
@@ -60,6 +60,13 @@ const now = old.replace("../lib/", "../../lib/").replace("(a.md#b)", "(../c.md#b
   .replace(": ./a.md", ": ../c.md").replace("[a.md]", "[../c.md]")
 const move = after => stale([{ status: "R90", path, from, before: old, after }], "2026-12-21", moved)
 assert.deepEqual(move(now), [])
+// A low-similarity candidate can extend the move map only if its content is unchanged.
+const candidate = { status: "R31", path, from, before: old, after: now }
+const knownMoves = new Map(moved)
+knownMoves.delete(from)
+assert.equal(unchangedMove(candidate, knownMoves), true)
+assert.equal(unchangedMove({ ...candidate, after: now.replace("[a]", "[new]") }, knownMoves), false)
+assert.equal(knownMoves.has(from), false)
 // Everything else counts, also when it looks like a path.
 for (const [a, b] of [
   ["../c.md#b", "../d.md#b"], ["../c.md#b", "../c.md#e"], ['href="../c.md"', 'href="../d.md"'], ["[../c.md]", "[../d.md]"],
