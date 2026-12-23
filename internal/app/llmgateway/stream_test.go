@@ -134,7 +134,8 @@ func TestForwardAnswers(t *testing.T) {
 		t.Fatalf("body %q, header %v, error %v", got.body, got.header, got.err)
 	}
 
-	if !strings.Contains(got.log, "outcome=ok") || !strings.Contains(got.log, "request_bytes=17 response_bytes=6") {
+	if !strings.Contains(got.log, "outcome=ok") ||
+		!strings.Contains(got.log, "request_bytes=17 response_bytes=6") {
 		t.Errorf("log %q", got.log)
 	}
 
@@ -186,7 +187,8 @@ func TestForwardCuts(t *testing.T) {
 			echoed:         {left: []string{"data: 1", token}, end: io.EOF},
 		} {
 			got := serve(t, answers(http.Header{}, body), http2, harness())
-			if got.err == nil || strings.Contains(got.body, token) || !strings.Contains(got.log, "outcome="+name) {
+			if got.err == nil || strings.Contains(got.body, token) ||
+				!strings.Contains(got.log, "outcome="+name) {
 				t.Errorf("%s, HTTP/2 %v: body %q, error %v", name, http2, got.body, got.err)
 			}
 		}
