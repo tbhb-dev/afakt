@@ -50,7 +50,7 @@ The fault manager is the planned part of the server that collects faults, and st
 
 | While telemetry is down | |
 | --- | --- |
-| Still works | Fault reports, alarms, recovery, detectors that look by themselves, audit entries, `/readyz`, and the probe outside |
+| Still works | Fault reports, alarms, recovery, detectors that look by themselves, audit entries, `/readyz`, and the watchdog outside the server |
 | Doesn't work | Detectors that read logs or metrics, looking up a trace, and the numbers in the web UI |
 
 ## The path from each source
@@ -88,6 +88,7 @@ Agents, the web UI, and detectors use one interface in the server for both, with
 - In hosted mode, telemetry goes to the operator's own stack.
 - The trace ID is the only ID of a request, and responses have it as `Afakt-Trace-Id`.
 - Harnesses send their telemetry to afakt.
+- The wrappers for code come first. The built-in store comes with its first reader.
 
 Everything else on these pages is a proposal.
 
@@ -99,7 +100,7 @@ Everything else on these pages is a proposal.
 | Whether the collector is the official one, linked into the server | Yes. It adds about 18 MB, and its latest version conflicts with a library of the built-in Temporal. |
 | Whether `afakt` commands send telemetry | No. The server sees everything that they do there. |
 
-**Neither has to be decided before the code gets its wrappers.** Those only need an address to send to. Adding them later to finished code would be much more work, so they come first (proposed). The store comes with its first reader.
+**None of these has to be decided before the code gets its wrappers.** Those only need an address to send to. Adding them later to finished code would be much more work.
 
 ## Today
 
