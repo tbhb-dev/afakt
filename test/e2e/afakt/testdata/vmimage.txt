@@ -33,6 +33,21 @@ afakt vmimage list
 stdout '"workloads":null\}'
 stderr '^warning: workload counts are unknown: .*four'
 
+# And a record that isn't a digest.
+mkdir assets/local/five
+rm assets/local/four
+cp assets/notes.tar assets/local/five/vm-image
+afakt vmimage list
+stdout '"workloads":null\}'
+stderr '^warning: workload counts are unknown: .*five.*not an image digest'
+
+# The configuration can name the folder. Only Linux takes storage settings.
+[linux] env AFAKT_VM_ASSETS=
+[linux] env AFAKT_CONFIG=$WORK/config.toml
+[linux] exec sh -c 'printf "[storage]\nassets=''%s''\n" "$WORK/assets" >config.toml'
+[linux] afakt vmimage list
+[linux] stdout aaaa
+
 afakt vmimage --help
 stdout 'Container images,'
 

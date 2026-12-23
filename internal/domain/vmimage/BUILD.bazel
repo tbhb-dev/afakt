@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library")
 
 repo_files()
 
@@ -11,11 +11,4 @@ go_library(
     srcs = ["image.go"],
     importpath = "go.tbhb.dev/afakt/internal/domain/vmimage",
     visibility = ["//:__subpackages__"],
-)
-
-go_test(
-    name = "vmimage_test",
-    srcs = ["image_test.go"],
-    visibility = ["//:__pkg__"],
-    deps = [":vmimage"],
 )

@@ -57,7 +57,12 @@ func TestCachedArchiveVerification(t *testing.T) {
 	}
 
 	checkNoFolder(t, second)
-	checkNoRecord(t, second)
+
+	// An image that fails its check isn't recorded.
+	_, err = os.Lstat(filepath.Join(second, imageRecord))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed preparation recorded an image: %v", err)
+	}
 }
 
 // A create works without the record of its image, so a write of it that fails
@@ -66,21 +71,15 @@ func TestCachedArchiveVerification(t *testing.T) {
 //nolint:paralleltest // Sets PATH for the fake registry client.
 func TestImageRecordNotWritten(t *testing.T) {
 	dir, _ := cachedArchiveFixture(t)
-	plan := fixturePlan(dir)
 	workload := t.TempDir()
+	// The script can't write its record, and nothing can replace the folder.
+	script := "ln -s none/such vm-image\n" + imagesScript
 
-	// No write can replace a folder that has a file.
 	err := os.MkdirAll(filepath.Join(workload, imageRecord, "file"), privateDir)
 	if err == nil {
-		err = prepareAssets(t.Context(), workload, plan, imagesScript)
+		err = prepareAssets(t.Context(), workload, fixturePlan(dir), script)
 	}
 
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// The script's own write fails too.
-	err = prepareAssets(t.Context(), t.TempDir(), plan, "ln -s none/such vm-image\n"+imagesScript)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,15 +248,6 @@ func checkNoFolder(t *testing.T, workload string) {
 	folders, err := filepath.Glob(filepath.Join(workload, bootDir+"*"))
 	if err != nil || len(folders) != 0 {
 		t.Fatalf("failed preparation left folders: %v, %v", folders, err)
-	}
-}
-
-func checkNoRecord(t *testing.T, workload string) {
-	t.Helper()
-
-	_, err := os.Lstat(filepath.Join(workload, imageRecord))
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("failed preparation recorded an image: %v", err)
 	}
 }
 

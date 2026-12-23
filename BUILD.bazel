@@ -133,7 +133,7 @@ GO_TARGETS = [
     "//internal/config:config_test",
     "//internal/domain/port",
     "//internal/domain/typeid",
-    "//internal/domain/vmimage:vmimage_test",
+    "//internal/domain/vmimage",
     "//internal/domain/workload:workload_test",
     "//internal/guest/pid1",
     "//internal/guest/pid1:pid1_test",
