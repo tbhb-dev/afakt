@@ -98,7 +98,10 @@ func testRules(t *testing.T, rules string) {
 		"write /tmp/afakt-" + filepath.Base(home) + ": allowed",
 		"write /dev/null: allowed",
 		"read /usr: allowed",
-		"read /var/log: " + map[string]string{launch.RulesLaunch: "refused", launch.RulesWide: "allowed"}[rules],
+		map[string]string{
+			launch.RulesLaunch: "read /var/log: refused",
+			launch.RulesWide:   "read /var/log: allowed",
+		}[rules],
 		"signal parent: refused",
 		"connect 443: allowed",
 		"connect 1234: refused",

@@ -221,9 +221,11 @@ func (r ruleset) allowTop() error {
 		return fmt.Errorf("list the top folders: %w", err)
 	}
 
+	narrow := []string{".afakt", "dev", "proc", "sys"}
+
 	for _, entry := range entries {
 		// The folder behind a link has a rule of its own.
-		if !entry.IsDir() || slices.Contains([]string{".afakt", "dev", "proc", "sys"}, entry.Name()) {
+		if !entry.IsDir() || slices.Contains(narrow, entry.Name()) {
 			continue
 		}
 

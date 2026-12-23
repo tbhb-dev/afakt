@@ -52,7 +52,7 @@ mkdir limits
 mv afakt-limits limits/
 gzip -dc initrd | (cd limits && cpio -idm init)
 # The test runs from the new root, which outlasts the initrd, and powers off.
-step="cp /afakt-limits /new/sbin/ && chroot /new /bin/busybox sh -c '{ /sbin/afakt-limits -test.v -runc=$runc -catatonit=$catatonit; echo limits exit=\$?; /bin/busybox poweroff -f; } <&2 &' >/dev/console 2>&1"
+step="cp /afakt-limits /new/sbin/ && chroot /new /bin/busybox sh -c '{ AFAKT_RUNC=$runc AFAKT_CATATONIT=$catatonit /sbin/afakt-limits -test.v; echo limits exit=\$?; /bin/busybox poweroff -f; } <&2 &' >/dev/console 2>&1"
 STEP=$step awk '/^for dir in proc sys dev;/ { print ENVIRON["STEP"]; found = 1 } { print } END { exit !found }' \
   limits/init >limits/new
 mv limits/new limits/init

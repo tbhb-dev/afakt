@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
-	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -41,11 +40,6 @@ const (
 // The errors.Is calls below compare errno values.
 var _ error = syscall.Errno(0)
 
-var (
-	runc      = flag.String("runc", "", "the pinned version of runc")
-	catatonit = flag.String("catatonit", "", "the pinned version of catatonit")
-)
-
 func TestMain(m *testing.M) {
 	if os.Getenv(probeEnv) != "" {
 		for _, step := range os.Args[1:] {
@@ -55,16 +49,18 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
-	// The guest program starts at the same time as this test.
+	// The guest program starts at the same time as this test. A refusal means
+	// nothing unless its listeners are there.
 	for range 200 {
 		if dial("unix", gitSocket) == nil && dial("tcp4", "127.0.0.1:"+mirror) == nil {
-			break
+			os.Exit(m.Run())
 		}
 
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	os.Exit(m.Run())
+	fmt.Println("the guest program doesn't listen")
+	os.Exit(1)
 }
 
 func dial(network, address string) error {
@@ -92,57 +88,73 @@ func listen(network, address string) error {
 }
 
 // sendTo sends without connecting first, from a port that the kernel picks.
-func sendTo(port string) error {
+func sendTo(address string) error {
+	remote, err := net.ResolveUDPAddr("udp4", address)
+	if err != nil {
+		return err //nolint:wrapcheck // As above.
+	}
+
 	conn, err := net.ListenUDP("udp4", nil)
 	if err != nil {
 		return err //nolint:wrapcheck // As above.
 	}
 
-	number, err := strconv.Atoi(port)
-	if err != nil {
-		return err //nolint:wrapcheck // As above.
-	}
-
-	_, err = conn.WriteToUDP([]byte("x"), &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: number, Zone: ""})
+	_, err = conn.WriteToUDP([]byte("x"), remote)
 
 	return errors.Join(err, conn.Close())
 }
 
-func probe(step string) string {
-	verb, object, _ := strings.Cut(step, " ")
+// ownSocket makes a socket and connects to it.
+func ownSocket(path string) error {
+	made, err := new(net.ListenConfig).Listen(context.Background(), "unix", path)
+	if err != nil {
+		return err //nolint:wrapcheck // As above.
+	}
 
+	return errors.Join(dial("unix", path), made.Close())
+}
+
+func network(verb, address string) error {
+	switch verb {
+	case "connect":
+		return dial("tcp4", address)
+	case "listen":
+		return listen("tcp4", address)
+	case "udp-connect":
+		return dial("udp4", address)
+	case "udp-send":
+		return sendTo(address)
+	case "udp-listen":
+		return listen("udp4", address)
+	default:
+		return fmt.Errorf("%w: %s", errors.ErrUnsupported, verb)
+	}
+}
+
+func attempt(verb, object string) error {
 	var err error
 
 	switch verb {
 	case "read":
 		_, err = os.ReadDir(object)
 	case "write":
-		err = os.WriteFile(object+"/probe", nil, 0o600)
+		err = os.WriteFile(object+"/probe", nil, 0o600) //nolint:gosec // The test's own path.
 	case "signal":
 		err = syscall.Kill(os.Getppid(), 0) // The test, outside the rules.
-	case "connect":
-		err = dial("tcp4", "127.0.0.1:"+object)
-	case "listen":
-		err = listen("tcp4", "127.0.0.1:"+object)
-	case "udp-connect":
-		err = dial("udp4", "127.0.0.1:"+object)
-	case "udp-send":
-		err = sendTo(object)
-	case "udp-listen":
-		err = listen("udp4", "127.0.0.1:"+object)
 	case "unix":
 		err = dial("unix", object)
 	case "own-unix":
-		// A socket that the command makes itself.
-		var made net.Listener
-
-		made, err = new(net.ListenConfig).Listen(context.Background(), "unix", object)
-		if err == nil {
-			err = errors.Join(dial("unix", object), made.Close())
-		}
+		err = ownSocket(object)
 	default:
-		return "unknown step"
+		err = network(verb, "127.0.0.1:"+object)
 	}
+
+	return err
+}
+
+func probe(step string) string {
+	verb, object, _ := strings.Cut(step, " ")
+	err := attempt(verb, object)
 
 	switch {
 	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
@@ -186,8 +198,8 @@ func TestVersions(t *testing.T) {
 	}
 
 	for program, want := range map[string]string{
-		"/usr/bin/runc":   "runc version " + *runc + "\n",
-		"/sbin/catatonit": "version " + *catatonit,
+		"/usr/bin/runc":   "runc version " + os.Getenv("AFAKT_RUNC") + "\n",
+		"/sbin/catatonit": "version " + os.Getenv("AFAKT_CATATONIT") + "_catatonit\n",
 	} {
 		//nolint:gosec // The image's programs.
 		output, err := exec.CommandContext(t.Context(), program, "--version").CombinedOutput()
@@ -240,19 +252,20 @@ func TestCatatonit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
-	init := exec.CommandContext(ctx, "/sbin/catatonit", "-P")
-	init.SysProcAttr = new(syscall.SysProcAttr)
-	init.SysProcAttr.Cloneflags = syscall.CLONE_NEWPID
+	pause := exec.CommandContext(ctx, "/sbin/catatonit", "-P")
+	pause.SysProcAttr = new(syscall.SysProcAttr)
+	pause.SysProcAttr.Cloneflags = syscall.CLONE_NEWPID
 
-	err := init.Start()
+	err := pause.Start()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// The shell ends at once, which leaves sleep without a parent.
+	namespace := strconv.Itoa(pause.Process.Pid)
 	//nolint:gosec // The test's own process.
-	orphan := exec.CommandContext(ctx, "/bin/busybox", "nsenter", "-t", strconv.Itoa(init.Process.Pid),
-		"-p", "/bin/sh", "-c", "sleep 1 >/dev/null 2>&1 &")
+	orphan := exec.CommandContext(ctx, "/bin/busybox", "nsenter", "-t", namespace, "-p",
+		"/bin/sh", "-c", "sleep 1 >/dev/null 2>&1 &")
 
 	output, err := orphan.CombinedOutput()
 	if err != nil {
@@ -262,7 +275,7 @@ func TestCatatonit(t *testing.T) {
 	var adopted []string
 
 	waitFor(t, "adopt the orphan", func() bool {
-		adopted = children(t, init.Process.Pid)
+		adopted = children(t, pause.Process.Pid)
 
 		return len(adopted) == 1
 	})
@@ -273,12 +286,12 @@ func TestCatatonit(t *testing.T) {
 		return errors.Is(err, os.ErrNotExist)
 	})
 
-	err = init.Process.Signal(syscall.SIGTERM)
+	err = pause.Process.Signal(syscall.SIGTERM)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = init.Wait()
+	err = pause.Wait()
 	if err != nil || ctx.Err() != nil {
 		t.Errorf("catatonit after TERM: %v, %v", err, ctx.Err())
 	}
@@ -340,35 +353,36 @@ func TestLimits(t *testing.T) {
 		"write /work/workspace: refused", "own-unix /tmp/narrow.sock: allowed")
 	wide := append(slices.Clone(both), "read /work: allowed", "read /var/log: allowed",
 		"write /work/workspace: allowed", "own-unix /tmp/wide.sock: allowed")
-	open := strings.Split(strings.ReplaceAll(strings.Join(narrow, "\n"), ": refused", ": allowed"), "\n")
+	allowed := strings.ReplaceAll(strings.Join(narrow, "\n"), ": refused", ": allowed")
 
 	// The cases share sockets and ports, so they run one after another.
-	for _, test := range []struct {
-		rules string
-		want  []string
-	}{{"", open}, {launch.RulesLaunch, narrow}, {launch.RulesWide, wide}} {
-		command := []string{self}
-		for _, line := range test.want {
-			step, _, _ := strings.Cut(line, ":")
-			command = append(command, step)
-		}
+	limited(t, self, "", strings.Split(allowed, "\n"))
+	limited(t, self, launch.RulesLaunch, narrow)
+	limited(t, self, launch.RulesWide, wide)
+	linkedTemp(t)
+}
 
-		var limits *launch.Landlock
-		if test.rules != "" {
-			limits = new(launch.Landlock)
-			limits.Rules, limits.Home = test.rules, "/root/home"
-		}
+// limited runs the steps of want as one command, under rules if it names any.
+func limited(t *testing.T, self, rules string, want []string) {
+	t.Helper()
 
-		code, output := launched(t, limits, command...)
-		if want := strings.Join(test.want, "\n") + "\n"; code != 0 || output != want {
-			t.Errorf("rules %q: exit status %d and\n%s\nwant\n%s", test.rules, code, output, want)
-		}
+	command := append(make([]string, 0, len(want)+1), self)
 
-		// The next case makes its socket again.
-		_ = os.Remove("/tmp/narrow.sock")
+	for _, line := range want {
+		step, _, _ := strings.Cut(line, ":")
+		command = append(command, step)
 	}
 
-	linkedTemp(t)
+	var limits *launch.Landlock
+	if rules != "" {
+		limits = new(launch.Landlock)
+		limits.Rules, limits.Home = rules, "/root/home"
+	}
+
+	code, output := launched(t, limits, command...)
+	if lines := strings.Join(want, "\n") + "\n"; code != 0 || output != lines {
+		t.Errorf("rules %q: exit status %d and\n%s\nwant\n%s", rules, code, output, lines)
+	}
 }
 
 // Root in a container can put a link to /etc where /var/tmp was. It runs after
@@ -387,7 +401,7 @@ func linkedTemp(t *testing.T) {
 
 		code, output := launched(t, limits, "/bin/true")
 		if code != launcherFailed || !strings.Contains(output, "is a link: /var/tmp") {
-			t.Errorf("rules %q: exit status %d and %q, want %d", rules, code, output, launcherFailed)
+			t.Errorf("rules %q: status %d and %q, want %d", rules, code, output, launcherFailed)
 		}
 	}
 }
