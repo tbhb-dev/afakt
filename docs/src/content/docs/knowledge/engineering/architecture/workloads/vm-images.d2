@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+ci: CI {
+  label.near: top-left
+  build: "Build\n(no keys, no network)"
+  modules: "Sign the kernel modules"
+  test: "Boot each target"
+  publish: "Publish and sign the set"
+  build -> modules -> test -> publish
+}
+
+registry: Registry {
+  shape: cylinder
+}
+
+host: Host {
+  label.near: top-left
+  cache: "Cache\n(files by digest)"
+  supervisor: "afakt-workload"
+  guest: Virtual machine
+  cache -> supervisor: "kernel, initrd"
+  supervisor -> guest: "plus the workload's\nown archive"
+  cache -> guest: "base, read-only"
+}
+
+ci.publish -> registry
+registry -> host.cache: "check signature\nand digests"
