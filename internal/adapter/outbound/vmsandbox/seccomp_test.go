@@ -261,7 +261,8 @@ func checkSeccompPolicy(t *testing.T, policy *policyCheck) {
 	arguments := firstArguments()
 
 	for _, arch := range []uint32{
-		unix.AUDIT_ARCH_X86_64, unix.AUDIT_ARCH_AARCH64, unix.AUDIT_ARCH_I386, 0,
+		unix.AUDIT_ARCH_X86_64, unix.AUDIT_ARCH_AARCH64,
+		unix.AUDIT_ARCH_I386, unix.AUDIT_ARCH_ARM, 0, ^uint32(0),
 	} {
 		for _, number := range numbers() {
 			for _, arg0 := range []uint64{0, unix.AF_UNIX, ownPID, ^uint64(0)} {
