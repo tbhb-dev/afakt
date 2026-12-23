@@ -3,25 +3,25 @@
 
 # Run an afakt worker
 
-Run these commands from `deploy/worker`. Install the release binary as `~/.local/bin/afakt` for the agent on Linux and macOS. Windows uses the operator account and the paths below.
+Run these commands from `deploy/worker`. Install the release binary as `~/.local/bin/afakt` for the agent on Linux. On macOS install it as `~/Library/Application Support/dev.afakt/bin/afakt`. Windows uses the operator account and the paths below.
 
 ## Automatic updates
 
 Install Python 3.10 or newer, Git, ORAS 1.3 and Cosign 3 on the scheduler's `PATH`. Give the worker account unattended read access to the Git repository and the `ghcr.io/tbhb-dev/afakt` package. On Linux use `/usr/bin/python3`. On Windows install Python for all users.
 
-Every two minutes the updater selects the highest numeric dev tag. To pin a version, write its full Git tag including the plus sign to `~/.config/afakt/pin` or `$env:ProgramData\afakt\bin\pin` on Windows. Use UTF-8 without a byte order mark. An invalid pin stops updates. Remove the file to resume. Switching versions requires a retained release with a Cosign bundle. Older releases lack these bundles.
+Every two minutes the updater selects the highest numeric dev tag. To pin a version, write its full Git tag including the plus sign to `~/.config/afakt/pin` on Linux, `~/Library/Application Support/dev.afakt/pin` on macOS, or `$env:ProgramData\afakt\bin\pin` on Windows. Use UTF-8 without a byte order mark. An invalid pin stops updates. Remove the file to resume. Switching versions requires a retained release with a Cosign bundle. Older releases lack these bundles.
 
 The updater verifies the release workflow signature and checks the embedded version before replacing the binary. Expect a brief restart. If the process exits or changes during the first 15 seconds, the updater restores the old binary and restarts it. After rollback it skips that release until a newer one arrives or the pin changes. Remove `failed-tag` beside the pin to retry. If recovery fails, inspect the logs and check `afakt.previous` beside the binary.
 
 ## Prepare macOS VM launches
 
-Put the ORAS CLI and `jq` on the `PATH` of the worker and give it read access to the image packages in GHCR. For `afakt workload --local`, the `afakt` command needs the same. It fetches and verifies the images before it starts the workload supervisor, which starts no program for them. Without `AFAKT_VM_ASSETS`, `afakt workload --local` keeps its images, disks and state in `$XDG_STATE_HOME/afakt/workloads`, or `~/.local/state/afakt/workloads`, and makes the disks on first use. With `AFAKT_VM_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
+Put the ORAS CLI and `jq` on the `PATH` of the worker and give it read access to the image packages in GHCR. For `afakt workload --local`, the `afakt` command needs the same. It fetches and verifies the images before it starts the workload supervisor, which starts no program for them. By default, afakt creates local disks under `~/Library/Application Support/dev.afakt/` on first use and caches downloads in `~/Library/Caches/dev.afakt/`. With `AFAKT_VM_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
 
 Each new managed VM pulls `ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest` on Apple silicon. An empty workspace image selects Alpine. Use `alpine` or `ubuntu` to select the latest published base for that distribution. The worker resolves the platform digest before boot. Running guests keep their own files. Custom digest references use the local `oci/` layout.
 
 ## Configure the connection
 
-Create `~/.config/afakt/worker.env` (mode 600) or `$env:ProgramData\afakt\worker.env` on Windows after the preparation step below. Use UTF-8 with LF endings, one literal `NAME=value` per line, without quotes, shell expansion or `export`. Get values from the deployment inventory for this environment. Set `AFAKT_LINK_ADDRESS` to the address where the server accepts secure links in `host:port` form. The link also requires three absolute paths to PEM files readable by the service account. Set `AFAKT_LINK_CERT` to the client certificate, `AFAKT_LINK_KEY` to its private key and `AFAKT_LINK_CA` to the CA bundle that verifies the server. Protect the private key. These four link settings come only from the environment.
+Create `~/.config/afakt/worker.env` on Linux or `~/Library/Application Support/dev.afakt/worker.env` on macOS with mode 600, or `$env:ProgramData\afakt\worker.env` on Windows after the preparation step below. Use UTF-8 with LF endings, one literal `NAME=value` per line, without quotes, shell expansion or `export`. Get values from the deployment inventory for this environment. Set `AFAKT_LINK_ADDRESS` to the address where the server accepts secure links in `host:port` form. The link also requires three absolute paths to PEM files readable by the service account. Set `AFAKT_LINK_CERT` to the client certificate, `AFAKT_LINK_KEY` to its private key and `AFAKT_LINK_CA` to the CA bundle that verifies the server. Protect the private key. These four link settings come only from the environment.
 
 Set the Temporal endpoint and namespace to poll the compute queue. PostgreSQL and NATS are optional. Explicit flags after `afakt worker` override environment variables, which override TOML settings.
 
@@ -55,22 +55,23 @@ Stop with `systemctl --user stop afakt-worker` and start with `systemctl --user 
 
 ## macOS
 
-A LaunchAgent starts at the agent's GUI login after boot and ends at logout. Unattended startup requires automatic login. FileVault disables automatic login, so a user must log in after each reboot when FileVault is on. For virtualization, sign the workload helper on the Mac with `../../cmd/afakt-workload/sign.sh "$HOME/.local/bin/afakt-workload" --sign-only`. Install from the agent's GUI session. Use absolute paths for `launchd` logs.
+A LaunchAgent starts at the agent's GUI login after boot and ends at logout. Unattended startup requires automatic login. FileVault disables automatic login, so a user must log in after each reboot when FileVault is on. For virtualization, sign the workload helper on the Mac with `../../cmd/afakt-workload/sign.sh "$HOME/Library/Application Support/dev.afakt/bin/afakt-workload" --sign-only`. Install from the agent's GUI session. Use absolute paths for `launchd` logs.
 
 ```sh
-mkdir -p ~/Library/LaunchAgents ~/Library/Logs/afakt
+support="$HOME/Library/Application Support/dev.afakt"
+mkdir -p "$support/bin" ~/Library/LaunchAgents ~/Library/Logs/dev.afakt
 plist="$HOME/Library/LaunchAgents/dev.afakt.worker.plist"
 cp dev.afakt.worker.plist "$plist"
-plutil -replace StandardOutPath -string "$HOME/Library/Logs/afakt/worker.out.log" "$plist"
-plutil -replace StandardErrorPath -string "$HOME/Library/Logs/afakt/worker.err.log" "$plist"
+plutil -replace StandardOutPath -string "$HOME/Library/Logs/dev.afakt/worker.out.log" "$plist"
+plutil -replace StandardErrorPath -string "$HOME/Library/Logs/dev.afakt/worker.err.log" "$plist"
 launchctl bootstrap "gui/$(id -u)" "$plist"
-printf '%s 600 5 10240 * BGN\n' "$HOME/Library/Logs/afakt/worker.*.log" > "$HOME/.config/afakt/newsyslog.conf"
+printf '%s 600 5 10240 * BGN\n' "$HOME/Library/Logs/dev.afakt/worker.*.log" > "$support/newsyslog.conf"
 cp dev.afakt.rotate.plist ~/Library/LaunchAgents/
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.afakt.rotate.plist"
-install -m644 ../compose/server/update.py worker_update.py ~/.config/afakt/
+install -m644 ../compose/server/update.py worker_update.py "$support/"
 cp dev.afakt.update.plist ~/Library/LaunchAgents/
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.afakt.update.plist"
-tail -F ~/Library/Logs/afakt/worker.*.log
+tail -F ~/Library/Logs/dev.afakt/worker.*.log
 ```
 
 The rotation agent runs `newsyslog` as the user every five minutes. It keeps five archives per stream and rotates at 10 MiB. After rotation it signals the worker to exit so launchd reopens both log files.

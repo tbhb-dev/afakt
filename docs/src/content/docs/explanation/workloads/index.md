@@ -38,7 +38,7 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 
 Suppose that you run `afakt workload exec --local ID -- ls`. The first three steps have the same numbers in the diagram:
 
-1. From the ID, `afakt` finds the workload's folder, and connects to the supervisor's control socket there.
+1. From the ID, `afakt` finds the workload's folder name. It uses that name to find the [control socket](../../reference/commands/afakt/afakt-workload.1.md#files) under the user's temporary directory and connect to the supervisor.
 2. Over the connection that the guest made when it started, the supervisor opens a stream to the guest init.
 3. There, the guest init has containerd start `ls` in the container, as user 1000.
 4. The output and the exit status come back the same way. `afakt` prints the output and exits with that status.

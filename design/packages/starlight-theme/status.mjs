@@ -49,7 +49,12 @@ export const statuses = {
   },
   Term: term,
   "Term Alias": term,
-  Architecture: architecture,
+  Architecture: {
+    ...process,
+    wip: { ...process.wip, meaning: "This design still has open decisions. Don't build from it yet." },
+    draft: { ...process.draft, meaning: "This design is settled, but the code may not match it yet." },
+    approved: { ...process.approved, meaning: "A review accepted this page, and it matches the code." },
+  },
   "Architecture Overview": architecture,
   "Design Draft": design,
   "Design Appendix": design,
