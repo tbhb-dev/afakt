@@ -26,7 +26,7 @@ A secret is a credential that afakt keeps for one project and uses for its own c
 
 ## Record and value
 
-afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` use one form of it, and [afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields. There's no field for the value. Some fields need more words:
+afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` use one form of it, and [afakt-secret-view(1)](../../../../manual/reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields. There's no field for the value. Some fields need more words:
 
 | Field | Meaning |
 | --- | --- |
@@ -49,7 +49,7 @@ A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a lett
 | Place | How it refers to a secret |
 | --- | --- |
 | Command line | The name or the ID |
-| Configuration | `secret:images-app`, as [the configuration standard](../../../../development/standards/configuration.md) defines it |
+| Configuration | `secret:images-app`, as [the configuration standard](../../rules/configuration.md) defines it |
 | API, database, grants, and gateway profiles | The ID |
 
 A reference never says which store holds the value or which version it wants, so it stays the same after a rotation or in a new store.
@@ -58,7 +58,7 @@ A new secret with the name of a deleted one doesn't get its profiles and grants,
 
 ## States
 
-[afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md) explains the states (proposed). `unchecked` ends with the first successful use or check. `needs-rotation` and `missing` end with `afakt secret rotate`. No command shows a secret in the state `deleted`, but its record stays for the audit log.
+[afakt-secret-view(1)](../../../../manual/reference/commands/afakt/afakt-secret-view.1.md) explains the states (proposed). `unchecked` ends with the first successful use or check. `needs-rotation` and `missing` end with `afakt secret rotate`. No command shows a secret in the state `deleted`, but its record stays for the audit log.
 
 Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted plan, a rate limit, or a spending cap isn't one either. The gateway keeps those for each secret ID.
 
