@@ -10,9 +10,10 @@
 # Usage: vale.sh CONFIG [--baseline FILE] [--include PATTERN]...
 #
 # Every alert fails, a warning too. FILE lists the files that had alerts when
-# the check started to fail, as "COUNT PATH" lines. Such a file fails when its
-# number of alerts differs from its line, so that the list only shrinks. The
-# number can't tell a new alert from an old one that went away with it.
+# the check started to fail, as "COUNT PATH" lines. Such a file fails when it
+# has more alerts than that. With fewer, the check only says so, because two
+# changes that both had to lower the list would conflict. The number can't tell
+# a new alert from an old one that went away with it.
 #
 # Vale skips a rule that takes too long on a file and goes on without it. The
 # check fails then, because it would miss alerts.
@@ -177,19 +178,21 @@ awk -v baseline="$baseline" '
       path = order[i]
       now = found[path] + 0
       listed = path in allowed
-      if (now == (listed ? allowed[path] + 0 : 0)) continue
-      failed = 1
-      if (!listed || now > allowed[path] + 0) printf "%s", text[path]
+      limit = listed ? allowed[path] + 0 : 0
+      if (now == limit) continue
+      if (now > limit) {
+        failed = 1
+        printf "%s", text[path]
+      }
       if (!listed) continue
-      printf "vale: %s has %d alerts, and the baseline says %d. ", path, now, allowed[path]
-      if (now > allowed[path] + 0) print "Fix the new ones."
-      else if (now) printf "Change its line to: %d %s\n", now, path
-      else print "Delete its line."
+      printf "vale: %s has %d alerts, and the baseline says %d. ", path, now, limit
+      if (now > limit) print "Fix the new ones."
+      else if (now) printf "Its line can change to: %d %s\n", now, path
+      else print "Its line can go."
     }
     for (path in allowed) {
       if (path in linted) continue
-      failed = 1
-      printf "vale: the baseline lists %s, which is not checked. Delete its line, or move it with the file.\n", path
+      printf "vale: the baseline lists %s, which is not checked. Its line can go, or move with the file.\n", path
     }
     printf "vale: %d alerts in %d files\n", total, files
     exit failed

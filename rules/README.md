@@ -121,7 +121,7 @@ For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a loca
 
 `vale_test` fails on every alert at the config's `MinAlertLevel` or above, a warning too.
 
-Pages that already have alerts can go into a list of `COUNT PATH` lines, which `baseline` names. Such a page fails when its number of alerts changes. After fixing some of them, lower its number. The list only has numbers. A new alert passes when the same change fixes an old one on that page.
+Pages that already have alerts can go into a list of `COUNT PATH` lines, which `baseline` names. Such a page fails when it has more alerts than its number. With fewer, the test passes and says which line can change. The list only has numbers. A new alert passes when the same change fixes an old one on that page.
 
 Vale skips a rule that takes too long on a file. `vale_test` fails then too, because it would miss alerts. Set `Style.Rule[timeout]` in the config to a higher number of seconds.
 

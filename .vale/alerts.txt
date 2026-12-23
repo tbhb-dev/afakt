@@ -2,7 +2,8 @@
 # Copyright Tony Burns
 
 # Pages that had Vale alerts when //:vale_test started to fail, with their number.
-# Fix a page, then change or delete its line. Never raise a number or add a line.
+# Never raise a number or add a line. After fixing a page, its line can change or go,
+# but that can wait, so that two fixes do not conflict here.
 
 9 deploy/compose/server/README.md
 14 deploy/worker/README.md

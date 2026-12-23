@@ -708,8 +708,6 @@ PROOF_REASONS = {
     "proof_shfmt_empty": "shell_select: no shell scripts found, so nothing was checked",
     "proof_text_secret": "leaks found: [1-9]",
     "proof_vale_alert": "bad.md:[0-9]+:[0-9]+:project.CoinedTerms:",
-    "proof_vale_baseline_fewer": "Change its line to: 5 lint/tests/testdata/coined_terms/known_hits.md",
-    "proof_vale_baseline_gone": "the baseline lists .*gone.md, which is not checked",
     "proof_vale_baseline_more": "has 5 alerts, and the baseline says 4. Fix the new ones.",
     "proof_vale_baseline_twice": "a second or empty entry for lint/tests/testdata/coined_terms/known_hits.md",
     # cspell:disable-next-line
@@ -761,8 +759,8 @@ vale_test(
     config = "testdata/coined_terms/vale.ini",
 )
 
-# Ordinary uses of surviving terms that the rule still flags. The baseline has
-# their number, so a narrowing that clears one fails this test. Move that line
+# Ordinary uses of surviving terms that the rule still flags. The first test
+# expects their number, so a narrowing that clears one fails it. Move that line
 # to ok.md then.
 [
     vale_test(
@@ -774,14 +772,15 @@ vale_test(
         ],
         baseline = "lint/tests/testdata/vale_baseline/{}.txt".format(baseline),
         config = "testdata/coined_terms/vale.ini",
+        output_guard = output,
         tags = tags,
     )
-    for name, baseline, tags in [
-        ("vale_coined_terms_known_hits_test", "same", []),
-        ("proof_vale_baseline_fewer", "fewer", PROOF_TAGS),
-        ("proof_vale_baseline_gone", "gone", PROOF_TAGS),
-        ("proof_vale_baseline_more", "more", PROOF_TAGS),
-        ("proof_vale_baseline_twice", "twice", PROOF_TAGS),
+    for name, baseline, output, tags in [
+        ("vale_coined_terms_known_hits_test", "same", "vale: 5 alerts in 1 files", []),
+        ("vale_baseline_fewer_test", "fewer", "Its line can change to: 5 lint/tests/testdata/coined_terms/known_hits.md", []),
+        ("vale_baseline_gone_test", "gone", "the baseline lists .*gone.md, which is not checked", []),
+        ("proof_vale_baseline_more", "more", "", PROOF_TAGS),
+        ("proof_vale_baseline_twice", "twice", "", PROOF_TAGS),
     ]
 ]
 

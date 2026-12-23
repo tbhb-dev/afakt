@@ -55,7 +55,7 @@ def vale_test(
         include: bash `[[ == ]]` patterns, matched against each file's
             tree-relative path and its basename, of the files to lint.
         baseline: Path in `srcs` of a list of files that may have alerts, as
-            "COUNT PATH" lines. A listed file fails when its count changes.
+            "COUNT PATH" lines. A listed file fails when it has more alerts than that.
         tool: The vale binary. Its basename must be `vale`.
         **kwargs: Passed to `tree_check_test`.
     """
