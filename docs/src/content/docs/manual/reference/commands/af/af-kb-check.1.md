@@ -96,7 +96,7 @@ Check every page before a commit.
 
 ```console
 $ af kb check --plain
-1 error and 0 advice on 1 page. Checked 563 pages.
+1 error and 0 advice on 1 page. Checked 564 pages.
 docs/src/content/docs/manual/explanation/workloads/index.md
   18:9 error link.broken: Missing document docs/src/content/docs/manual/explanation/workloads/guide.md. Point the link to an existing page.
 error: findings: the check found errors
