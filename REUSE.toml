@@ -13,6 +13,7 @@ path = [
   "internal/guest/rpc/testdata/fuzz/**",
   "internal/support/guestconn/testdata/fuzz/**",
   "internal/guest/rpc/testdata/*.bin",
+  "internal/support/httphead/testdata/fuzz/**",
   "images/kernel/gregkh.gpg",
   "images/kernel/production.der",
   "images/kernel/production.pem",
