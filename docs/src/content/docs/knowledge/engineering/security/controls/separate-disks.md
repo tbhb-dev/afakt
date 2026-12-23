@@ -6,7 +6,7 @@ sidebar:
 description: "Disks that a guest writes stay with that guest, because the host doesn't mount or share them."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsjex5scmvjdhhgqmnr
 x-afakt-label: C3
 x-afakt-tested: partial
@@ -27,6 +27,9 @@ x-afakt-requirements:
     evidence:
       - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLocalControlKey
         shows: real-guest
+  - id: read-only-image-disk
+    text: A guest can't write to the image disk.
+    evidence: []
   - id: own-copies
     text: Each workload gets its own scratch disk and workspace disk.
     evidence: []
@@ -52,7 +55,7 @@ x-afakt-requirements:
 
 ## How it works
 
-- **The system disk is read-only.** Workloads share its cached image, so no guest can change it for another. The guest's own startup script stops the boot if the disk is writable.
+- **The system disk and the image disk are read-only.** Workloads share the cached files behind them, so no guest can change one for another. The guest's own startup script stops the boot if the system disk is writable. It doesn't check the image disk.
 - **The scratch and workspace disks are copies.** The supervisor makes them for this workload, and they go away with it.
 - **The host never mounts them.** File system code on the Mac doesn't read what a guest wrote.
 
@@ -61,6 +64,7 @@ x-afakt-requirements:
 | What must be true | Tests |
 | --- | --- |
 | A guest can't write to the system disk. | `TestLocalControlKey` |
+| A guest can't write to the image disk. | None |
 | Each workload gets its own scratch disk and workspace disk. | None |
 | Deleting a workload removes its disks. | `TestLocalControlKey`, `TestLostWorkload`, `TestDiscard` |
 | The host doesn't mount a disk that a guest can write. | None |
@@ -68,7 +72,7 @@ x-afakt-requirements:
 ## Limits
 
 - afakt doesn't encrypt the disks.
-- After a crash, the disks stay until the user runs `delete`. `exec` and `shell` refuse to use that workload.
+- After a crash, the disks stay until the user runs `delete`. A `run --rm` command that's still waiting deletes them itself. `exec` and `shell` refuse to use that workload.
 
 ## Source files
 

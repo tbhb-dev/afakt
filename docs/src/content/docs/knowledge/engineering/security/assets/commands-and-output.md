@@ -6,7 +6,7 @@ sidebar:
 description: "What the user types or pipes into a workload, and what its commands print."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsxfxjb83b6gvs8cr86
 x-afakt-label: AF4
 x-afakt-asset-class: internal
@@ -29,7 +29,7 @@ What the user types or pipes into a workload, and what its commands print.
 
 ## Location
 
-Guest memory and the scratch disk. The command given to `create` is also in the workload's folder on the Mac, and it can contain a secret that the user typed. The supervisor saves the exit status of the main process there too.
+Guest memory and the scratch disk. The command given to `create` or `run` is also in the workload's folder on the Mac, and it can contain a secret that the user typed. `view` shows that command only with `--show-command`. The supervisor saves the exit status of the main process there too.
 
 ## When it's destroyed
 

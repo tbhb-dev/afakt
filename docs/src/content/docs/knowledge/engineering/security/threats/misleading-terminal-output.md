@@ -6,7 +6,7 @@ sidebar:
 description: "Guest output controls the user's terminal."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsnfxfr1bq44y90esk9
 x-afakt-label: R3
 x-afakt-threat-severity: medium
@@ -28,11 +28,11 @@ x-afakt-relations:
 
 ## Attack
 
-A program in the guest sends control sequences in its output. `exec` and `shell` write that output to the user's terminal unchanged, and error messages from the guest get there the same way. The effect depends on the terminal. Some terminals let a sequence write to the clipboard, and most let one hide or rewrite text on the screen. The user then pastes a command they didn't copy, or believes false output.
+A program in the guest sends control sequences in its output. `run`, `exec`, and `shell` write that output to the user's terminal unchanged, and error messages from the guest get there the same way. The effect depends on the terminal. Some terminals let a sequence write to the clipboard, and most let one hide or rewrite text on the screen. The user then pastes a command they didn't copy, or believes false output.
 
 ## Controls
 
-None. An interactive shell needs control sequences to work, so `shell` has to pass them. `exec` passes them too, even for a command that has no terminal of its own.
+None. An interactive shell needs control sequences to work, so `shell` has to pass them. `run` and `exec` pass them too, even though their commands have no terminal of their own.
 
 ## Residual
 
