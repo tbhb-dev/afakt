@@ -1,0 +1,114 @@
+---
+type: Architecture
+title: Secret store
+description: The interface that keeps secret values, its adapter for each system, and what happens when store and database disagree.
+x-afakt-id: 01magajv3demwv5h1v96a1q3h7
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T04:44:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      effort: high
+      at: "2026-12-23T04:44:00Z"
+tags: [afakt, secrets, architecture]
+sidebar: {label: Store, order: 4}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Secret store
+
+The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or an adapter.
+
+## Interface
+
+Its port is in `internal/domain/port`, and each adapter is a package under `internal/adapter/outbound/secretstore`. Methods and errors (proposed):
+
+| Method | Does |
+| --- | --- |
+| `Put(key, value)` | Writes a new item. Fails with `exists` if the key has one |
+| `Get(key)` | Returns the value |
+| `Delete(key)` | Deletes the item. Deleting a missing item succeeds |
+| `List(prefix)` | Returns keys, never values |
+| `Status()` | Says whether the store works right now, and what it can do |
+
+A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
+
+| Error | Meaning | Retry |
+| --- | --- | --- |
+| `not-found`, `exists` | No such item, or the key already has one | No |
+| `locked` | A person has to open the store first | After that |
+| `denied` | The system or a person refused access | After a person changes it |
+| `unavailable` | The store can't answer now | Yes |
+| `too-large` | The value is larger than the adapter allows | No |
+
+`Status()` also has these capabilities:
+
+- `guards_programs`: whether it keeps other programs of the same user out. If not, `afakt config check` says so.
+- `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, and run at start instead of in a request where possible.
+- `max_bytes`: the size of the largest value. The server refuses a type that needs more, before a sign-in starts.
+
+One test suite runs against every adapter. It covers each error and a value of the largest size.
+
+## Adapters
+
+| Store | For | Keeps other programs out | Size limit |
+| --- | --- | --- | --- |
+| [macOS Keychain](#macos) | A Mac | Yes, with a prompt | None documented |
+| [Secret Service](#linux-desktop) | Linux with a desktop | No | None in the specification |
+| [Credential Manager](#windows) | Windows | No | 2,560 bytes |
+| [Encrypted files](#linux-server) (proposed) | A Linux server | Only by file permissions | None |
+
+The server picks one by system, and `secrets.store` in its configuration names another. It never [switches](failures.md#rules) by itself. A new store starts empty, so each secret has the state `missing` until a person rotates it.
+
+One key in the keychain and all values in encrypted files would have no size limits. It lost because the system would then protect only that key, and not each item.
+
+### macOS
+
+The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt`. When another program asks for the item, macOS asks the person.
+
+- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
+- **Sign development builds too.** Otherwise macOS asks again after each build.
+- **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
+- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests ran only with an open keychain.
+
+### Linux desktop
+
+The adapter speaks the [Secret Service](https://specifications.freedesktop.org/secret-service/latest-single/) protocol of the common Linux desktops. Every program in the session can read a collection that's open, and the service can lock at any time.
+
+### Windows
+
+The adapter writes generic credentials with `CredWriteW` to the Credential Manager of the server's user.
+
+- **A credential holds at most [2,560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw).** A Codex sign-in is larger, so on Windows the server refuses one with `secret-too-large` before it starts. An API key fits.
+- **It needs a user's logon session.** With a network logon, the call [fails](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew).
+- **Files that the Data Protection API encrypts** have no size limit. They lost because they protect no better, and afakt would have to manage them.
+
+### Linux server
+
+A server without a desktop has no keychain. There, afakt encrypts each item into a file of its own with an authenticated cipher (proposed). The cipher also covers the item's key, so nobody can swap two files unnoticed. In a test, changed files didn't open. The server creates the files so that only its user can read them, and refuses to start when others can. The encryption key comes from one file:
+
+- **With systemd:** a [credential](https://systemd.io/CREDENTIALS/) that `systemd-creds` encrypted, with the machine's security chip where there is one. systemd decrypts it into memory for the service. For a user service, [`systemd-creds encrypt --user`](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html) has to make it, which needs systemd 256 or later.
+- **In a container:** a file that the platform mounts.
+
+systemd credentials can't be the store itself, because a service can't change them while it runs.
+
+## Store and database
+
+The database is the record of which secrets exist, and which version counts. At start, the server compares it with the store. An answer of `locked` or `unavailable` never means that an item is missing. When the two disagree:
+
+| Found | Meaning | The server |
+| --- | --- | --- |
+| Record at version 8, item 7 still exists | A [crash](rotation.md#after-a-crash) before the cleanup | Deletes item 7 |
+| Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Sets the state to `missing`. `rotate` repairs it |
+| An item for a deleted secret | An interrupted deletion | Deletes the item |
+| An item with an unknown secret ID and no lock | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |
+| An item of another deployment | Another server uses the same store, or someone started with a new database | Ignores it |
+
+**A backup has no values.** After a restore on a new machine, every secret is `missing`, and a person rotates each one. If two servers had a copy of one Codex sign-in, the first refresh would end it for the other.
+
+**A new database has a new deployment ID.** Before you make one, delete the secrets. Otherwise their values stay in the store, in items whose names start with `afakt/` and the old ID.

@@ -54,6 +54,7 @@ components:
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_otlp: {in: internal/adapter/inbound/otlp/**}
+  in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
   out_records: {in: internal/adapter/outbound/store/records/**}
@@ -61,6 +62,7 @@ components:
   out_postgres: {in: internal/adapter/outbound/store/postgres/**}
   out_storetest: {in: internal/adapter/outbound/store/storetest/**}
   out_nats: {in: internal/adapter/outbound/nats/**}
+  out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
   out_oci: {in: internal/adapter/outbound/oci/**}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_egress: {in: internal/adapter/outbound/egress/**}
@@ -73,10 +75,12 @@ components:
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
+  out_releaselist: {in: internal/adapter/outbound/releaselist}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_safego: {in: internal/support/safego}
   s_files: {in: internal/support/files}
+  s_guestconn: {in: internal/support/guestconn}
   s_testkit: {in: internal/support/testkit}
   s_muxconn: {in: internal/support/muxconn}
   s_process: {in: internal/support/process}
@@ -114,9 +118,12 @@ vendors:
       - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
   erofs: {in: github.com/erofs/go-erofs}
+  tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
   term: {in: golang.org/x/term}
+  goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
+  yaml: {in: go.yaml.in/yaml/v3}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
   scc: {in: github.com/boyter/scc/v4/processor}
@@ -146,6 +153,7 @@ deps:
   in_httpapi: {mayDependOn: [s_errs, domain]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
+  in_guestconn: {mayDependOn: [in_guestconn]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs]}
@@ -156,16 +164,18 @@ deps:
   out_records: {mayDependOn: [domain], canUse: [migrate]}
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
+  out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
+  out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
+    mayDependOn: [out_vmprovider, out_vmimage, out_vmimagetest, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, hcsshim, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
@@ -175,6 +185,7 @@ deps:
   s_errs: {mayDependOn: [s_errs]}
   s_safego: {mayDependOn: [s_safego]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
+  s_guestconn: {mayDependOn: [s_guestconn]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
