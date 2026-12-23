@@ -10,6 +10,12 @@ allow:
 
 components:
   cmd_af: {in: cmd/af}
+  cmd_release_list: {in: cmd/release-list}
+  release_list: {in: internal/cmd/release-list/release-list}
+  release_list_root: {in: internal/cmd/release-list/root}
+  release_list_factory: {in: internal/cmd/release-list/factory}
+  release_list_publish: {in: internal/cmd/release-list/publish}
+  release_list_e2e: {in: test/e2e/release-list}
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
@@ -43,6 +49,7 @@ components:
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
+  cmd_launch: {in: cmd/afakt-launch}
   apigen_command: {in: internal/cmd/apigen/apigen}
   cmd_apigen: {in: cmd/apigen}
   api: {in: api/**}
@@ -141,6 +148,13 @@ vendors:
 
 deps:
   cmd_af: {mayDependOn: [af]}
+  cmd_release_list: {mayDependOn: [release_list]}
+  release_list:
+    mayDependOn: [release_list_factory, release_list_root, release_list_publish, cmdutil, out_releaselist]
+  release_list_root: {mayDependOn: [release_list_factory, release_list_publish, cmdutil], canUse: [cobra]}
+  release_list_factory: {mayDependOn: [release_list_factory]}
+  release_list_publish: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
+  release_list_e2e: {mayDependOn: [s_testkit], canUse: [testscript, tuf]}
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
@@ -210,6 +224,7 @@ deps:
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
+  cmd_launch: {mayDependOn: [guest]}
   apigen_command: {mayDependOn: [apigen, apigen_command]}
   cmd_apigen: {mayDependOn: [apigen_command]}
   api: {mayDependOn: [api]}
