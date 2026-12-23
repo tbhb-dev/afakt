@@ -48,7 +48,7 @@ func (s Server) Validate() error {
 		}
 	}
 
-	return nil
+	return checkSocket(s.Socket)
 }
 
 func (s Server) allowed(host netip.Addr) bool {

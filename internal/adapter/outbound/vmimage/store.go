@@ -17,7 +17,7 @@ import (
 
 var (
 	archiveName = regexp.MustCompile(`^([a-z0-9]+)-([0-9a-f]{64})\.tar$`)
-	validUse    = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
+	validDigest = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
 )
 
 // Store reads the VM images in the folder that holds local workloads. Each is an
@@ -79,7 +79,7 @@ func workloadImages(
 		data, err := os.ReadFile(filepath.Join(dir, "vm-image"))
 		digest := strings.TrimSpace(string(data))
 
-		if errors.Is(err, fs.ErrNotExist) || err == nil && !validUse.MatchString(digest) {
+		if errors.Is(err, fs.ErrNotExist) || err == nil && !validDigest.MatchString(digest) {
 			continue
 		}
 

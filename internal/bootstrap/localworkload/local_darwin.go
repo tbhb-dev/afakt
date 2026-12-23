@@ -6,14 +6,17 @@ package localworkload
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -68,8 +71,14 @@ func provider() (vmprovider.Provider, error) {
 	return local, nil
 }
 
-// Create boots a new unmanaged workload and returns its ID.
-func (Workloads) Create(ctx context.Context) (string, error) {
+// Create boots a new unmanaged workload and returns its ID. A command becomes
+// its main process.
+func (Workloads) Create(ctx context.Context, command []string) (string, error) {
+	err := checkCommand(command)
+	if err != nil {
+		return "", err
+	}
+
 	local, err := provider()
 	if err != nil {
 		return "", err
@@ -86,6 +95,7 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 
 	spec.Labels = map[string]string{workloadLabel: workloadID}
 	spec.ImageRef = "alpine"
+	spec.Command = command
 
 	// A prepared offline fixture contains the digest of its Alpine image.
 	data, err := os.ReadFile(filepath.Join(local.Assets, "digest"))
@@ -109,9 +119,58 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 	return workloadID, nil
 }
 
+// checkCommand refuses a command that wouldn't reach the guest as written. The
+// error never repeats it.
+func checkCommand(command []string) error {
+	// A guest request is one frame of 64 KiB, and escaping can grow the text.
+	const limit = 32 << 10
+
+	// The guest's shell hands the first word to exec, which takes a leading -
+	// for an option.
+	if len(command) > 0 && strings.HasPrefix(command[0], "-") {
+		return fmt.Errorf("the command's first word can't start with -, "+
+			"which the guest's shell reads as an option: %w", os.ErrInvalid)
+	}
+
+	data, err := json.Marshal(command)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if len(data) > limit || slices.ContainsFunc(command, func(arg string) bool {
+		return !utf8.ValidString(arg)
+	}) {
+		return fmt.Errorf("the command must be UTF-8 and at most 32 KiB: %w", os.ErrInvalid)
+	}
+
+	return nil
+}
+
+// enter finds a live workload whose main process hasn't ended.
+//
 //nolint:ireturn // The provider returns the Guest port.
-func find(_ context.Context, workloadID string) (port.Guest, error) {
-	local, lost, err := lookup(workloadID)
+func enter(ctx context.Context, local vmprovider.Provider, workloadID string) (port.Guest, error) {
+	guest, err := live(ctx, local, workloadID)
+	if err != nil {
+		return nil, err
+	}
+
+	status, ended, err := local.Exited(workloadID)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	if ended {
+		return nil, fmt.Errorf("workload %q: its main process has ended with status %d: %w",
+			workloadID, status, workload.ErrStopped)
+	}
+
+	return guest, nil
+}
+
+//nolint:ireturn // The provider returns the Guest port.
+func find(local vmprovider.Provider, workloadID string) (port.Guest, error) {
+	lost, err := lookup(local, workloadID)
 	if err != nil {
 		return nil, err
 	}
@@ -133,13 +192,8 @@ func find(_ context.Context, workloadID string) (port.Guest, error) {
 // live finds a workload that can take a command.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func live(ctx context.Context, workloadID string) (port.Guest, error) {
-	guest, err := find(ctx, workloadID)
-	if err != nil {
-		return nil, err
-	}
-
-	local, err := provider()
+func live(_ context.Context, local vmprovider.Provider, workloadID string) (port.Guest, error) {
+	guest, err := find(local, workloadID)
 	if err != nil {
 		return nil, err
 	}
@@ -152,22 +206,17 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 }
 
 // lookup says whether the workload with this ID is lost.
-func lookup(workloadID string) (vmprovider.Provider, bool, error) {
-	local, err := provider()
-	if err != nil {
-		return local, false, err
-	}
-
+func lookup(local vmprovider.Provider, workloadID string) (bool, error) {
 	lost, err := local.Lost(workloadID)
 	if errors.Is(err, os.ErrNotExist) {
-		return local, false, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+		return false, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
 	}
 
 	if err != nil {
-		return local, false, fmt.Errorf("workload %q: %w", workloadID, err)
+		return false, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
-	return local, lost, nil
+	return lost, nil
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
@@ -185,7 +234,14 @@ func (Workloads) Exec(
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	connect := func(ctx context.Context) (port.Guest, error) { return live(ctx, workloadID) }
+	connect := func(ctx context.Context) (port.Guest, error) {
+		local, err := provider()
+		if err != nil {
+			return nil, err
+		}
+
+		return enter(ctx, local, workloadID)
+	}
 
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }
@@ -193,7 +249,12 @@ func (Workloads) Exec(
 // Delete stops a running local workload, or discards a lost one. Either way,
 // its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
-	local, lost, err := lookup(workloadID)
+	local, err := provider()
+	if err != nil {
+		return err
+	}
+
+	lost, err := lookup(local, workloadID)
 	if err != nil {
 		return err
 	}
@@ -207,7 +268,7 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 		return nil
 	}
 
-	guest, err := find(ctx, workloadID)
+	guest, err := find(local, workloadID)
 	if err != nil {
 		return err
 	}

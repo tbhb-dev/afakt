@@ -37,7 +37,7 @@ GIT_DIR/afakt/config.worktree.toml
 
 ## Description
 
-[`afakt server start`](afakt-server-start.1.md) and [`afakt worker start`](afakt-worker-start.1.md) read their settings from these TOML files. Every file is optional.
+[`afakt server start`](afakt-server-start.1.md) and [`afakt worker start`](afakt-worker-start.1.md) read their settings from these TOML files. Every file is optional. The [`afakt workload`](afakt-workload.1.md) and [`afakt vmimage`](afakt-vmimage.1.md) commands read them too, to find the data folder for workloads.
 
 `afakt` reads the files in the order below, and a later file overrides an earlier one key by key. Environment variables override the files, and options override both.
 
@@ -46,7 +46,7 @@ An unknown key is an error, and so is a value of the wrong type.
 ## Files
 
 `/etc/xdg/afakt/config.toml`
-: The system file. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
+: The default system file. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. The first directory that supplies a key wins. With no absolute entries, it uses `/etc/xdg`. Other platforms use only the first absolute directory.
 
 `~/.config/afakt/config.toml`
 : The user file. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
@@ -76,6 +76,9 @@ An unknown key is an error, and so is a value of the wrong type.
 `nats_url`
 : Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDS_FILE` keeps them out of this file.
 
+`storage.assets`
+: On Linux, an absolute path for workload data. The server stores its built-in database in `run/server.db` there. `AFAKT_VM_ASSETS` overrides this key. The committed repository file cannot set it.
+
 ## The server table
 
 The `[server]` table sets where the server listens.
@@ -84,7 +87,7 @@ The `[server]` table sets where the server listens.
 : An IP address for the API, `127.0.0.1` by default.
 
 `socket`
-: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket.
+: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket. On Linux the path can take at most 107 bytes.
 
 `gateway_address`, `preview_address`
 : More addresses to listen on, such as `127.0.0.1:9091`. Requests to them get status 404.

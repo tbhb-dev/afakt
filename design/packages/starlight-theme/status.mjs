@@ -29,8 +29,18 @@ const term = {
   retired: { label: "Retired", variant: "danger", meaning: "Don't use this word in new text. The page stays so that old links work." },
 }
 
+const process = {
+  wip: { label: "In progress", variant: "note", meaning: "This page isn't finished. Parts of it are missing." },
+  draft: { label: "Draft", variant: "caution", meaning: "This page is finished, but nobody has approved it. You can try it. Check each result." },
+  approved: { label: "Approved", variant: "success", meaning: "A review accepted this page. You can rely on it." },
+  retired: { label: "Retired", variant: "danger", meaning: "Don't use this page. It stays so that old links work." },
+}
+
 export const statuses = {
   default: lifecycle,
+  Process: process,
+  Procedure: process,
+  Rules: process,
   Term: term,
   "Term Alias": term,
   Architecture: architecture,
@@ -62,6 +72,15 @@ export const statuses = {
     complete: { label: "Complete", variant: "success", meaning: "This spike answered its questions." },
     invalid: { label: "Invalid", variant: "danger", meaning: "This spike's results don't hold, so don't rely on them." },
   },
+}
+
+/** A page's status and last-change date. Knowledge base types have a status key of their own, and `generated.at`. */
+export function attributes(data) {
+  const key = `x-afakt-${data.type?.toLowerCase().replaceAll(" ", "-")}-status`
+  const value = data.status ?? data[key]
+  // Older pages have a list in `generated`, and a list's own `at` is a function.
+  const at = Array.isArray(data.generated) ? undefined : data.generated?.at
+  return { state: value && status(data.type, value), updated: data.updated ?? at?.slice(0, 10) }
 }
 
 /** The label, badge variant and meaning for a page's status. Throws when the status has no meaning. */

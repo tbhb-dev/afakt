@@ -330,12 +330,16 @@ func (supervisor *guest) connect() error {
 }
 
 // Main runs the initramfs check, PID 1 or a transport helper.
+//
+//nolint:cyclop // One case for each command.
 func Main() {
 	var err error
 
 	switch {
 	case len(os.Args) == 3 && os.Args[1] == "blank":
 		err = blank(os.Args[2])
+	case len(os.Args) == 3 && os.Args[1] == "disk":
+		err = printDisk(os.Args[2])
 	case len(os.Args) == 2 && os.Args[1] == "check-module-lock":
 		err = checkModuleLock()
 	case os.Getpid() == 1:
@@ -368,7 +372,7 @@ func checkModuleLock() error {
 }
 
 func blank(path string) error {
-	disk, err := os.Open(path) //nolint:gosec // Init checked the serial and size.
+	disk, err := os.Open(path) //nolint:gosec // Init checked the disk and size.
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}

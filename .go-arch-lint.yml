@@ -61,6 +61,7 @@ components:
   out_storetest: {in: internal/adapter/outbound/store/storetest/**}
   out_nats: {in: internal/adapter/outbound/nats/**}
   out_oci: {in: internal/adapter/outbound/oci/**}
+  out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_egress: {in: internal/adapter/outbound/egress/**}
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
@@ -70,6 +71,7 @@ components:
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
   # support, one each
   s_errs: {in: internal/support/errs}
+  s_files: {in: internal/support/files}
   s_testkit: {in: internal/support/testkit}
   s_muxconn: {in: internal/support/muxconn}
   # guest
@@ -142,11 +144,12 @@ deps:
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
+  out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   # The local store reads files into the domain's images. It knows no command.
-  out_vmimage: {mayDependOn: [out_vmimage, domain], canUse: [xsys]}
+  out_vmimage: {mayDependOn: [out_vmimage, domain], canUse: [oci_registry, xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, hcsshim, vsock, xsys]
@@ -155,6 +158,7 @@ deps:
     mayDependOn: [out_cloudhypervisor, domain]
 
   s_errs: {mayDependOn: [s_errs]}
+  s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
 
@@ -202,7 +206,7 @@ deps:
     canUse: [temporal_sdk]
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
-    mayDependOn: [app, domain, out_vmimage, out_vmprovider, boot_localworkload]
+    mayDependOn: [app, domain, config, out_vmimage, out_vmprovider, boot_localworkload]
     canUse: [pty, xsys, term]
   boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:

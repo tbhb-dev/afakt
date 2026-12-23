@@ -16,7 +16,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"syscall"
 	"time"
 )
@@ -37,8 +36,6 @@ var (
 	errBlob    = errors.New("invalid digest or size")
 	errDir     = errors.New("the cache has no folder")
 	errPartial = errors.New("the partial file isn't a regular file")
-
-	validDigest = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
 
 	// The errortype analyzer needs this to know how the package uses the type.
 	_ error = syscall.Errno(0)

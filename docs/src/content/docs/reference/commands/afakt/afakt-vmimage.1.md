@@ -51,16 +51,12 @@ No command removes an image yet. To remove one by hand, delete its file, named `
 ## Environment
 
 `AFAKT_VM_ASSETS`
-: The folder for images, disks, and the state of workloads.
-
-`XDG_STATE_HOME`
-: When `AFAKT_VM_ASSETS` isn't set, an absolute path here replaces `~/.local/state`.
+: The folder for images, disks, and the state of workloads. It overrides `storage.assets`.
 
 ## Files
 
-`~/.local/state/afakt/workloads/`
-: The folder for images. On Windows, `~` is your profile folder.
+The folder for images is the data folder for workloads, which `afakt workload create` uses too. [`afakt.toml(5)`](afakt.toml.5.md) describes `storage.assets`, which sets it on Linux, and [`afakt workload`](afakt-workload.1.md#environment) lists its defaults. On Windows there's no default folder, so set `AFAKT_VM_ASSETS`.
 
 ## See also
 
-[afakt(1)](afakt.1.md), [afakt-workload(1)](afakt-workload.1.md)
+[afakt(1)](afakt.1.md), [afakt-workload(1)](afakt-workload.1.md), [afakt.toml(5)](afakt.toml.5.md)
