@@ -15,7 +15,7 @@ import (
 
 const linuxFolders = true
 
-func (f *Folders) platform(lookup func(string) (string, bool)) error {
+func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	if f.Assets == "" {
 		f.Assets = xdg(lookup, "XDG_DATA_HOME", ".local/share", "workloads")
 	}

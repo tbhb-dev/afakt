@@ -21,6 +21,10 @@ type Folders struct {
 
 // ResolveFolders applies environment overrides to the configured assets path.
 func ResolveFolders(lookup func(string) (string, bool), assets string) (Folders, error) {
+	return resolveFolders(lookup, assets, true)
+}
+
+func resolveFolders(lookup func(string) (string, bool), assets string, includeLocal bool) (Folders, error) {
 	var folders Folders
 
 	if override, _ := lookup("AFAKT_VM_ASSETS"); override != "" {
@@ -31,7 +35,7 @@ func ResolveFolders(lookup func(string) (string, bool), assets string) (Folders,
 		folders.Assets, folders.Store = assets, filepath.Join(assets, "run")
 	}
 
-	err := folders.platform(lookup)
+	err := folders.platform(lookup, includeLocal)
 
 	return folders, err
 }

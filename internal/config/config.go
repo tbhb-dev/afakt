@@ -133,7 +133,7 @@ func (c *Config) loadFolders(changed map[string]string, lookup func(string) (str
 		return err
 	}
 
-	c.Folders, err = ResolveFolders(lookup, c.Folders.Assets)
+	c.Folders, err = resolveFolders(lookup, c.Folders.Assets, false)
 
 	return err
 }

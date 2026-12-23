@@ -60,7 +60,7 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 	return paths, nil
 }
 
-func (f *Folders) platform(lookup func(string) (string, bool)) error {
+func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	home, _ := lookup("HOME")
 	library := filepath.Join(home, "Library")
 

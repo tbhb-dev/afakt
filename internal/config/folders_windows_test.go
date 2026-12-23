@@ -102,7 +102,7 @@ func TestKnownFolderFailure(t *testing.T) {
 					return "", os.ErrPermission
 				}
 				return t.TempDir(), nil
-			})
+			}, true)
 			if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), failure.name) || paths.SystemConfig != "" {
 				t.Fatalf("failed lookup: folders %+v, error %v", paths, err)
 			}
