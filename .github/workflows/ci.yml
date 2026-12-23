@@ -7,7 +7,8 @@
 # reads, and the other systems' jobs and the kernel boot run when the diff
 # reaches them. .github/choose-jobs.sh decides. A push to main checks
 # everything, to catch what a narrow choice missed and what only other systems
-# show, except the macOS job when the merge queue passed it on the same commit.
+# show, except the macOS job when it completed successfully in the merge queue
+# on the same commit.
 # A merge needs `conclusion` alone.
 #
 # A new push to a pull request cancels the run before it. On main, a run that's
@@ -366,11 +367,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A push leaves macOS out when the merge queue passed it on that commit,
-        # and a pull request when its change can't behave differently there.
-        # This is on purpose: GitHub gives few macOS runners. The merge group
-        # always tests macOS, so a mistake that only macOS shows is found in
-        # the queue, before it reaches main.
+        # Pull requests and merge groups need macOS only when the change can
+        # behave differently there. A push to main runs macOS unless the merge
+        # group's macOS job completed successfully on that commit.
         os: >-
           ${{ fromJSON(needs.choose.outputs.mac == 'false' && '["ubuntu-26.04","windows-latest"]' ||
           needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
@@ -419,10 +418,13 @@ jobs:
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Build the workload supervisor and check cache keys
+      - name: Build the workload supervisor
         if: runner.os == 'macOS'
+        run: bazel build --config=ci //cmd/afakt-workload:signed
+      # Not on a push alone: main skips macOS when the merge group passed it.
+      - name: Check workload supervisor cache keys
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         run: |
-          bazel build --config=ci //cmd/afakt-workload:signed
           bazel aquery --config=ci --output=text \
             'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
           grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
