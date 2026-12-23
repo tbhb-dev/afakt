@@ -631,6 +631,8 @@ golangci_lint_test(
             "internal/adapter/outbound/vmsandbox/launcher_test.go",
             "internal/adapter/outbound/vmsandbox/seccomp.go",
             "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
+            "internal/guest/launch/landlock_linux_internal_test.go",
+            "internal/guest/launch/landlock_linux_test.go",
             "internal/guest/launch/launch_linux_test.go",
         ],
     }) + select({

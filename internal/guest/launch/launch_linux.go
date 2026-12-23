@@ -37,6 +37,8 @@ type Request struct {
 	// Command is the program and its arguments. A program without a slash is
 	// looked up in PATH.
 	Command []string `json:"command"`
+	// Landlock limits the command. Without it, the command has no rules.
+	Landlock *Landlock `json:"landlock,omitzero"`
 }
 
 // Run applies the request in args and replaces the process with its command,
@@ -52,6 +54,13 @@ func Run(args []string) (int, error) {
 	err = unix.CloseRange(uint(unix.Stderr)+1, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC)
 	if err != nil {
 		return exitFailed, fmt.Errorf("mark open files: %w", err)
+	}
+
+	if request.Landlock != nil {
+		err = request.Landlock.restrict()
+		if err != nil {
+			return exitFailed, err
+		}
 	}
 
 	err = os.Chdir(request.Dir)
@@ -80,6 +89,10 @@ func parse(args []string) (Request, error) {
 
 	if request.Dir == "" || len(request.Command) == 0 || request.Command[0] == "" {
 		return request, fmt.Errorf("%w: dir and command are required", errRequest)
+	}
+
+	if request.Landlock != nil && !request.Landlock.valid() {
+		return request, fmt.Errorf("%w: landlock needs known rules and absolute paths", errRequest)
 	}
 
 	return request, nil
