@@ -5,7 +5,7 @@ direction: right
 
 agent: "afakt-guest-agent\n(in the guest)"
 
-link: "The guest link, one HTTP/2 connection" {
+guest_link: "The guest link, one HTTP/2 connection" {
   grid-columns: 1
   hello: "Hello, once"
   control: "Control stream: calls, answers, notifications"
@@ -17,5 +17,5 @@ link: "The guest link, one HTTP/2 connection" {
 
 proxy: "afakt-workload-proxy\n(on the host)"
 
-agent <-> link
-link <-> proxy
+agent <-> guest_link
+guest_link <-> proxy
