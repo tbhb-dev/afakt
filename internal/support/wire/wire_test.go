@@ -110,6 +110,21 @@ type textError string
 
 func (text textError) Error() string { return string(text) }
 
+// A cut text is still one whole quoted string, with no escape cut in half.
+func TestLongErrorTextUnquotes(t *testing.T) {
+	t.Parallel()
+
+	for padding := range 6 { // Each puts the cut at another place in an escape.
+		err := wire.Invalid(textError(strings.Repeat("x", padding) + strings.Repeat("\u202e", 100)))
+		_, quoted, _ := strings.Cut(err.Error(), ": ")
+
+		_, unquoted := strconv.Unquote(quoted)
+		if unquoted != nil || len(quoted) > 256 {
+			t.Errorf("error = %s", err)
+		}
+	}
+}
+
 // The text of an error can quote the sender, who mustn't break a log line.
 func TestErrorTextIsEscaped(t *testing.T) {
 	t.Parallel()

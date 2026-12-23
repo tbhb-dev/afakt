@@ -111,7 +111,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
  "params": {"task_id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6", "code": 0}}
 ```
 
-- **IDs are strings:** `c_` and a [ULID](https://github.com/ulid/spec), unique in the workload. `g_` is reserved for requests from the guest, and there aren't any. A number, `null`, or any other form fails with `-32600`.
+- **IDs are strings:** `c_` and a [ULID](https://github.com/ulid/spec), unique in the workload. `g_` is reserved for requests from the guest, and there aren't any. A request with a number, `null`, or any other form gets no answer (proposed), because an error has to carry a valid `id`. The host's call waits until its time runs out.
 - **`jsonrpc` is always `"2.0"`.** A method's name has up to 64 characters. It has letters only, with at most one dot, and may start with `$/`. Each part starts with a lowercase letter.
 - **`params` is always there and always an object,** even an empty one. There are no batches.
 - **An answer has either `result` or `error`.**
@@ -949,6 +949,7 @@ The paths are proposed, and so is the base of each `$id`, `https://schemas.afakt
 - **The library for the check links nothing else,** which matters in a process that reads hostile data. It was also the fastest of three in a test, with 2.5 ms for the worst message against 10 and 269 ms.
 - **Names of types are unique in the folder.** A type that only one method uses is in the method's file. One that two use is in `conventions.json`.
 - **Each value has a limit.** The generator refuses a string without `maxLength` or `enum`, an integer without both bounds, an array without `maxItems`, an object that allows unknown fields, and a field without a description. Its rules are in `api/lint.json`.
+- **Each enum constant in Go starts with its type's name,** such as `ErrorCodeInternal` and `SignalNameINT`. A later enum with the same value renames nothing.
 - **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object does.
 - **The schemas are in the binary.** A `$ref` can't reach a file or the network.
 - **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
