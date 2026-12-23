@@ -20,6 +20,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"golang.org/x/term"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -46,7 +48,7 @@ func prepare(local vmprovider.Provider) error {
 		return errors.Join(err)
 	}
 
-	if local.Cache == "" {
+	if local.Logs == "" {
 		return errors.Join(vmprovider.PrepareDisks(local.Assets))
 	}
 
@@ -81,6 +83,11 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	}
 
 	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
+
+	// Only a person at a terminal sees progress: scripts see nothing new.
+	if term.IsTerminal(int(os.Stderr.Fd())) {
+		local.Progress = os.Stderr
+	}
 
 	return local, nil
 }

@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "kbmarkdown",
-    srcs = ["parse.go"],
+    srcs = [
+        "jsx.go",
+        "parse.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/kbmarkdown",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -24,7 +27,10 @@ go_library(
 
 go_test(
     name = "kbmarkdown_test",
-    srcs = ["parse_test.go"],
+    srcs = [
+        "jsx_test.go",
+        "parse_test.go",
+    ],
     data = glob(["testdata/**"]),
     visibility = ["//:__pkg__"],
     deps = [

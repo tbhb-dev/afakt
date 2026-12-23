@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pkcs8",
+    srcs = [
+        "cipher.go",
+        "cipher_3des.go",
+        "cipher_aes.go",
+        "kdf_pbkdf2.go",
+        "kdf_scrypt.go",
+        "pkcs8.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/youmark/pkcs8",
+    importpath = "github.com/youmark/pkcs8",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/crypto/pbkdf2",
+        "//vendor/golang.org/x/crypto/scrypt",
+    ],
+)

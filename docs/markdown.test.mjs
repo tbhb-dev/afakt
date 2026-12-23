@@ -11,7 +11,7 @@ import registry from "./src/markdown-components.mjs"
 const root = "docs/dist/"
 const inlined = []
 const read = file => readFileSync(root + file, "utf8")
-const page = path => read("development/" + path + "/index.md")
+const page = path => read(path + "/index.md")
 for (const file of readdirSync(root, { recursive: true })) {
   if (!file.endsWith("/index.html")) continue
   const md = file.replace(/html$/, "md")
@@ -20,10 +20,10 @@ for (const file of readdirSync(root, { recursive: true })) {
   assert.doesNotMatch(read(md), /^import .*\.astro"|^import .*\?raw"/m, md)
 }
 
-assert.match(page("architecture"), /https:\/\/[^/]+\/development\/architecture\/02-constraints\//)
-const asset = page("architecture/03-context-and-scope").match(/!\[System context\]\((https:\/\/[^)]+)\)/)
+assert.match(page("development/architecture"), /https:\/\/[^/]+\/development\/architecture\/02-constraints\//)
+const asset = page("development/architecture/03-context-and-scope").match(/!\[System context\]\((https:\/\/[^)]+)\)/)
 assert.ok(asset && existsSync(root + new URL(asset[1]).pathname))
-assert.match(page("architecture/07-deployment-view"), /```d2\n# SPDX-[\s\S]+direction: right[\s\S]+\n```/)
+assert.match(page("development/architecture/07-deployment-view"), /```d2\n# SPDX-[\s\S]+direction: right[\s\S]+\n```/)
 // An inline diagram is markup on the page, with its description, and only the description here.
 for (const file of readdirSync(root, { recursive: true }).filter(file => file.endsWith("/index.html"))) {
   for (const [, label] of read(file).matchAll(/<span class="diagram" tabindex="0" role="img" aria-label="([^"]+)"><svg /g)) {
@@ -36,11 +36,11 @@ assert.throws(() => inline("<svg></svg>", ""), /needs a description/)
 assert.throws(() => inline("<svg>\n\n</svg>", "A"), /blank lines/)
 assert.match(inline("<!-- x -->\n<svg></svg>", 'A "b" <c>'), /aria-label="A &quot;b&quot; &lt;c>"><svg><\/svg>/)
 
-const button = page("design/components/actions/button/code")
+const button = page("development/design/components/actions/button/code")
 assert.match(button, /```tsx[\s\S]*function ButtonPrimary/)
 assert.match(button, /\| `primary` +\| `boolean`/)
-assert.match(page("design/design-language/color"), /\| `color.fg.default` +\| `#\w{6}`/)
-const times = page("design/content-engineering/numbers-dates-and-times")
+assert.match(page("knowledge/design/foundations/color"), /\| `color.fg.default` +\| `#\w{6}`/)
+const times = page("knowledge/design/content/numbers-dates-and-times")
 assert.ok(times.includes("UTC−04:00"))
 assert.ok(times.includes("**Do**\n\n1 deployment"))
 
