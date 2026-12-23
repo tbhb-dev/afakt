@@ -30,7 +30,7 @@ x-afakt-requirements:
         shows: stand-in
       - test: internal/adapter/outbound/vmprovider/stop_test.go#TestStopRunsToItsEnd
         shows: stand-in
-      - test: internal/adapter/outbound/vmprovider/queue_unix_test.go#TestStopSignalsNotListening
+      - test: internal/adapter/outbound/vmprovider/refusal_unix_test.go#TestStopSignalsNotListening
         shows: stand-in
   - id: right-process
     text: The command doesn't signal a later process that has the same process ID.
@@ -74,4 +74,4 @@ Before `afakt` ends a supervisor, it compares the process ID and start time with
 
 ## Source files
 
-`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` in [`queue_unix_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/queue_unix_test.go) does too, and `TestStopNeverSignals` in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go) covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.
+`supervise` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), `stop` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_unix_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_unix_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) deletes a workload. That guest does answer.
