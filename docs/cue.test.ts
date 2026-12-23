@@ -283,6 +283,8 @@ vet("term.md", term(related("superseded-by: [two.md]"), "One thing.", "retired")
 vet("term.md", term(related(`distinct-from: [two.md, three.md], derived-from: [../rfcs/0001-example/index.md, ${cve}]`)))
 vet("alias.md", alias("initialism", "x-afakt-term-alias-status: approved\n"))
 vet("alias.md", alias("former-name", "x-afakt-term-alias-status: retired\n"))
+const replacedAlias = alias("initialism", "x-afakt-term-alias-status: retired\n").replace("[one.md]}", "[one.md], superseded-by: [two.md]}")
+vet("alias.md", replacedAlias)
 vet("alias.md", alias("initialism", "x-afakt-term-alias-status: retired\n"))
 vet("term.md", term("", "The stream AFAKT_EVENTS and its dry_run flag."))
 for (const [source, want] of [
@@ -314,6 +316,10 @@ for (const [source, want] of [
   [term("status: draft\n"), /status/],
   [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-id.*\n/, ""), /x-afakt-id/],
   [alias("former-name", "x-afakt-term-alias-status: approved\n"), /x-afakt-term-alias-status/],
+  [alias("former-name", ""), /x-afakt-term-alias-status.*required/],
+  [replacedAlias.replace("status: retired", "status: approved"), /superseded-by/],
+  [term("x-afakt-distinct-from: [two.md]\n"), /x-afakt-distinct-from.*not allowed/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\nx-afakt-alias-of: one.md\n"), /x-afakt-alias-of.*not allowed/],
   [alias("initialism", "x-afakt-term-alias-status: approved\n") + "\nMore.\n", /preamble/],
 ] as const) assert.throws(() => vet("term.md", source), want)
 

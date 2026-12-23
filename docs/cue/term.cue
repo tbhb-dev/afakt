@@ -82,7 +82,7 @@ if frontmatter.type == "Term" {
 if frontmatter.type == "Term Alias" {
 	frontmatter: #TermAliasFrontmatter
 	if frontmatter."x-afakt-alias-kind" == "former-name" {
-		frontmatter: "x-afakt-term-alias-status": "retired"
+		frontmatter: "x-afakt-term-alias-status"!: "retired"
 	}
 	outline: {
 		preamble: ["paragraph"]
