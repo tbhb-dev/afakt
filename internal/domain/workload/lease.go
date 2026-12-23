@@ -27,14 +27,14 @@ type Action string
 
 // Lease actions.
 const (
-	Provision  Action = "provision"
-	Booted     Action = "booted"
-	Checkpoint Action = "checkpoint"
-	Release    Action = "release"
-	BootFailed Action = "boot failed"
-	Expire     Action = "expire"
-	Revoke     Action = "revoke"
-	Crash      Action = "crash"
+	Provision      Action = "provision"
+	Booted         Action = "booted"
+	Checkpoint     Action = "checkpoint"
+	TerminateLease Action = "terminate"
+	BootFailed     Action = "boot failed"
+	Expire         Action = "expire"
+	Revoke         Action = "revoke"
+	Crash          Action = "crash"
 )
 
 // InvalidTransitionError identifies a rejected action.
@@ -47,7 +47,7 @@ func (e InvalidTransitionError) Error() string {
 	return "cannot " + string(e.Action) + " from " + string(e.From)
 }
 
-// Transition returns the unchanged lease on rejection. Release can skip checkpointing.
+// Transition returns the unchanged lease on rejection. Termination can skip checkpointing.
 func (l Lease) Transition(action Action) (Lease, error) {
 	switch {
 	case l.State == Requested && action == Provision:
@@ -71,6 +71,6 @@ func (s LeaseState) active() bool {
 
 func (l Lease) ends(action Action) bool {
 	return l.State == Provisioning && action == BootFailed ||
-		(l.State == Running || l.State == Checkpointing) && action == Release ||
+		(l.State == Running || l.State == Checkpointing) && action == TerminateLease ||
 		l.State.active() && (action == Expire || action == Revoke || action == Crash)
 }
