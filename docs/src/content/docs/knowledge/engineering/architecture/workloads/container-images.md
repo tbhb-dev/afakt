@@ -299,7 +299,7 @@ The guest agent sets these variables for each task:
 | Topic | Now |
 | --- | --- |
 | Base images | The images of Ubuntu and Alpine by digest, with the `af` command on top. CI publishes them as `afakt-base-ubuntu` and `afakt-base-alpine` on GitHub's registry, `ghcr.io` |
-| Agents, sign-in | No image has an agent in it. The code for downloads can't sign in to a registry, so it only gets public images |
+| Agents, sign-in | CI publishes `afakt-workload-alpine`, a private image: `base-alpine` with Claude Code and Codex. The first run fills the new package with `base-alpine` alone, and the agents follow only while the repository variable `AFAKT_AGENT_IMAGE` is `true`. It has no `agy`, whose vendor has no build for `musl`. The code for downloads can't sign in to a registry, so it only gets public images |
 | Local workloads | Always Alpine |
 | Path into the guest | The guest downloads the image with `ctr images pull`, through a mirror on `127.0.0.1:29174` that the host serves |
 | Unpacking | In the guest, at each start, onto the scratch disk. [A package](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/imagedisk) that writes an image's layers to an EROFS disk exists, and nothing uses it yet. It does that in memory in a process on the host, and not in a virtual machine |
