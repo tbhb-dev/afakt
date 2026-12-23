@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -310,12 +310,16 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-- **A workload has no network at all.** Its only interface is the loopback, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../explanation/workloads/index.md) describes the rest.
-- **The first networking code runs in today's `afakt-guest-init`,** which does the guest agent's work on this page. It creates the interface, the routes, and the rules itself, before the first container starts. s6 and `afakt-guest-agent` come after that.
+- **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../explanation/workloads/index.md) describes the rest.
+- **The guest has an interface `tun0` that nothing uses.** `afakt-guest-init` creates it at boot and turns it on. There are no routes, no capture rules, and no name server, and no program reads from the interface.
+
+The first step (planned):
+
+- **The networking code runs in `afakt-guest-init`,** which then does the guest agent's work on this page. It's going to create the interface, the routes, and the rules itself, before the first container starts. s6 and `afakt-guest-agent` come after that.
 - **Until then, a crash in this code ends the virtual machine,** because `afakt-guest-init` is the first process of the guest.
-- **It has TCP, UDP, and name lookups.** IP streams come later.
-- **The built-in deny list is the only rule.** With `--local`, that stays so, because there's no server that sends others.
-- **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
+- **It gets TCP, UDP, and name lookups.** IP streams come later.
+- **The built-in deny list is the only rule at first.** With `--local`, that stays so, because there's no server that sends others.
+- **`llm.afakt.internal` is going to be the only internal name on the host that works,** and the only connection that needs a server.
 
 ## Open questions
 

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T05:15:47Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -338,7 +338,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 
 **For models:**
 
-- Two launches use the same connection to the gateway, one after the other. The gateway checks the launch on each request, and not only on the first one.
+- A workload has two launches, one after the other. A request on a connection from the first one never gets the secret of the second, because the gateway checks the launch on each request.
 - A request with the placeholder of another workload, and one from a launch that has ended. Both fail.
 - A provider's program sends a request to a logging service. It goes out without the secret.
 - A provider's answer contains the secret, split over two reads at every position. The harness never gets it.
@@ -354,7 +354,11 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The first agent in a workload runs with `--local`,** and already uses the LLM gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
+- **The LLM gateway doesn't exist yet.** The server's port for it answers every request with `404`.
+
+The first agent in a workload is going to need these parts (planned):
+
+- **It runs with `--local`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
 - **The supervisor connects to the server's Unix socket** (proposed), because the server's API has no authentication yet. There's no launch token either.
 - **`afakt` tells the server about the launch and its gateway profile first** (proposed). Without that, the gateway couldn't know which secret to use.
