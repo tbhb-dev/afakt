@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3demwv5h1v96a1q3h7
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:59:07Z"
+  at: "2026-12-23T03:03:26Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:59:07Z"
+      at: "2026-12-23T03:03:26Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
 ---
@@ -134,15 +134,15 @@ When the two disagree:
 
 | Found | Meaning | The server |
 | --- | --- | --- |
-| Record at version 7, item 8 also exists | A crash before the record changed | Changes the record to 8 |
 | Record at version 8, item 7 still exists | A crash before the cleanup | Deletes item 7 |
 | Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Sets the state to `missing`. `rotate` repairs it |
 | An item for a deleted secret | An interrupted deletion | Deletes the item |
-| An item whose secret has a lease but no record | A crash during `create` | Deletes the item and the lease |
-| An item with an unknown secret ID and no lease | Someone started with a new database, or a backup came back | Keeps it, and warns. It never deletes a value that it can't explain |
-| An item of another deployment | Another server uses the same store | Ignores it |
+| An item with an unknown secret ID and no lease | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |
+| An item of another deployment | Another server uses the same store, or someone started with a new database | Ignores it |
 
-The server runs this comparison at start and once a day, under the secret's [lease](rotation.md#one-writer-at-a-time). A `locked` or `unavailable` store never counts as a missing item.
+[Rotation](rotation.md#after-a-crash) covers a crash during a refresh or `create`. The server runs this comparison at start and once a day, under the secret's [lease](rotation.md#one-writer-at-a-time), and it never takes an answer of `locked` or `unavailable` from the store as a sign that an item is missing.
+
+**A new database has a new deployment ID.** Delete the secrets first. Otherwise their values stay in the store until someone removes the items there whose names start with `afakt/` and the old ID.
 
 ## Open questions
 

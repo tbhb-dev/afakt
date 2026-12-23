@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:59:07Z"
+  at: "2026-12-23T03:03:26Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:59:07Z"
+      at: "2026-12-23T03:03:26Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Access, order: 6}
 ---
@@ -69,16 +69,16 @@ Workload images with agents in them are private packages in GitHub's container r
 
 A pull takes these steps:
 
-1. If the image isn't in the cache, the worker or the `afakt` command sends its name to the server and requests a token.
+1. The worker or the `afakt` command sends the image's name to the server and requests a token. It does that each time, even when it has the image in its cache, because only the registry knows which version the name stands for now.
 2. The server checks who's calling. A worker gets a token only for an image of a workload that the server gave it.
 3. Next comes the audit entry. After that, GitHub makes a token that can only read packages. A setting says which secret belongs to which registry.
 4. With the token in memory, the worker or the command signs in to the registry and pulls. A pull of more than an hour needs another token.
 5. Afterward it [revokes](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token) the token. After a crash, the token ends by itself.
 
-Each connection already proves who's calling:
+Both ways work before the API has authentication:
 
 - **A worker** uses its link to the server, where both sides have a certificate. That link exists, but has no requests yet.
-- **`afakt` with `--local`** uses the server's Unix socket. A private image needs a running server on that computer, though the workload itself doesn't.
+- **`afakt` with `--local`** uses the server's Unix socket, which only the person's user can open. That includes [an agent of the same user](#who-can-do-what). Private images need a running server on that computer, though the workload itself doesn't.
 
 A token is never part of the task that starts a workload, because the workflow service keeps tasks in its history. It's also never in a file, a log, a command line, or the workload.
 
@@ -125,6 +125,7 @@ A **profile** pairs one of the gateway's LLM providers with one secret of the ty
 | `update` | `PATCH /api/v1/secrets/{id}`, with `If-Match` |
 | `delete` | `DELETE /api/v1/secrets/{id}`, with `If-Match` |
 | `decrypt` | `POST /api/v1/secrets/{id}/decrypt` |
+| `afakt workload create --local`, for a private image | `POST /api/v1/image-tokens`, with the image's name (proposed) |
 
 With `?dry_run=true`, a request only checks the caller, the options, the provider, and the store. [The provider page](providers.md#runs-in-the-api) has the rest of the requests for a run.
 
@@ -143,15 +144,9 @@ With `?dry_run=true`, a request only checks the caller, the options, the provide
 
 If the command runs on another machine than the server, the proof is always a passkey. The web UI only collects that proof. An encrypted connection takes the value to the command, once. Both need authentication in the API. [Until then](deployment.md#until-the-api-has-authentication), `decrypt` works only on the server's machine, with the proof of that system. If none of these works, it refuses with `presence-unavailable`. A typed confirmation isn't enough, because a program can type it.
 
-A call takes these steps:
+The person first types the secret's name. Next comes the proof, in a window of the system that shows the secret's name and closes after 60 seconds. Then the server writes the audit entry, or stops. Only now does the value go to the command, in a response that no cache can store.
 
-1. In the terminal, the command shows the record of the secret, and what a copy can do. To go on, the person types the secret's name.
-2. Next, the server requests the proof. A window of the system shows the name of the secret, and closes after 60 seconds.
-3. Then it writes the audit entry. Without the entry, it stops.
-4. Only now does the value go to the command, in a response that no cache can store.
-5. On the person's side, the command shows it on a separate screen of the terminal, and clears that screen at the next key press.
-
-[The manual page](../../../../reference/commands/afakt/afakt-secret-decrypt.1.md) has the rules for a file or a pipe. There's no JSON output, because scripts and logs keep JSON, and one call never shows more than one secret.
+[The manual page](../../../../reference/commands/afakt/afakt-secret-decrypt.1.md) describes the output in a terminal, a file, or a pipe. There's no JSON output, because scripts and logs keep JSON, and one call never shows more than one secret.
 
 The type matters too. For `codex-login` and `agy-login`, the command warns that using the copy ends afakt's own sign-in, because each refresh token works once. For `github-app-key` and `ssh-signing-key`, it always refuses. GitHub makes a new App key at any time, so nobody has to copy one out of afakt.
 
@@ -170,4 +165,4 @@ An agent that runs as the same user as the person can start the same commands. T
 
 1. **How does Windows Hello work for a server without a window?** The function needs one. Recommendation: test it from a background process, and use a passkey in the web UI if it fails.
 2. **Does GitHub's container registry accept an installation token outside GitHub's own workflows?** Nobody has tested it, and GitHub documents only a classic personal access token. Recommendation: test it before building any of this, with both of the package permissions that the [API](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) knows, `packages` and `organization_packages`. If the registry refuses, pulls go through the server, which adds one classic token as the gateway does for model requests. No worker gets that token.
-3. **Can the server limit such a token to one image?** GitHub documents the limit for repositories, not for packages. Recommendation: try it in the same test. If it fails, give the App for images access to packages and nothing else.
+3. **Can the server limit such a token to one image?** GitHub documents the limit for repositories, not for packages. Recommendation: try it in the same test. If it fails, accept that a token for one image reads every package that its App can read.

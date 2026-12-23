@@ -6,13 +6,13 @@ x-afakt-id: 01magajv36eahsbra2xet9ey32
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:59:07Z"
+  at: "2026-12-23T03:03:26Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:59:07Z"
+      at: "2026-12-23T03:03:26Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Types, order: 2}
 ---
@@ -102,11 +102,11 @@ Each type is a Go package in the server. The [provider](providers.md) creates va
 
 For `codex-login` and `agy-login`, a short access token expires within hours or days, and afakt replaces it without a person. The `expires_at` field is about the whole sign-in, and the vendors don't publish a date for that.
 
-The gateway's LLM providers for API keys have shorter names than the types: `anthropic-api` takes a secret of the type `anthropic-api-key`.
+Gateway and types don't share names for API keys: the LLM provider `anthropic-api` takes a secret of the type `anthropic-api-key`.
 
 **`github-app-key` also covers the forge.** Pushes, pull requests, and reviews use tokens from an App too, with other permissions. A type for a pasted forge token lost, because such a token works for months, in every repository that it covers, and acts as a person.
 
-**Each App has a secret of its own.** GitHub doesn't let an account approve its own pull request, so the author and the reviewer are two Apps. A third one only reads packages.
+**Each App has a secret of its own, and there are three Apps (proposed).** The author and the reviewer are two Apps, because GitHub doesn't let an account approve its own pull request. A third one makes the tokens for workers and `--local`. It can only read, so no mistake in the server hands out a token that writes.
 
 ### Checks
 

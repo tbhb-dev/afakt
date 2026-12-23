@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3wf30bn1p60gzk19ae
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:59:07Z"
+  at: "2026-12-23T03:03:26Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:59:07Z"
+      at: "2026-12-23T03:03:26Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Failures, order: 8}
 ---
@@ -74,7 +74,7 @@ If the vendor had already granted access, one more line follows: `OpenAI may sti
 
 ## Command and server
 
-`afakt workload create --local` needs the server only for a private image that isn't in the cache. Without it, the command fails with `server-unreachable`.
+`afakt workload create --local` needs the server only for a private image, even if the image is in the cache. Without the server, the command fails with `server-unreachable`.
 
 | Failure | Code | The person sees |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ Agents never see anything about a secret. The gateway answers in the form that t
 
 The message says that the person who runs afakt has to rotate a secret, and doesn't name it. Other errors of the gateway belong to its own pages.
 
-For a secret like that, the server also pauses the launch and tells the person. After `afakt secret rotate`, the launch goes on (proposed). The files in the workload remain.
+For a secret like that, the server also pauses the launch and tells the person. After `afakt secret rotate`, the launch goes on (proposed).
 
 ## Crashes
 
