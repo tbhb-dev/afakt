@@ -8,13 +8,15 @@
 set -euo pipefail
 
 manifest=@@MANIFEST@@
-status=0 count=0
+status=0 count=0 seen=''
 while IFS= read -r report; do
   count=$((count + 1))
-  if [[ -s $report ]]; then
-    cat "$report"
-    status=1
-  fi
+  [[ -s $report ]] || continue
+  status=1
+  # A library and its test report a file of the library alike.
+  sum=$(cksum <"$report")
+  [[ $seen == *"|$sum|"* ]] || cat "$report"
+  seen+="|$sum|"
 done <"$manifest"
 if ((status != 0)); then
   echo "go_fix_test: FAIL: Go code needs modernization (diff above)" >&2
