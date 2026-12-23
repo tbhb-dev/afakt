@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+host: Host
+agent: Guest agent
+containers: Containers
+disks: Disks
+s6: s6
+
+host -> host: start the timer
+host -> agent: shutdown, with a grace period
+agent -> containers: TERM
+containers -> containers: end by themselves
+agent -> containers: KILL, after the grace period
+agent -> disks: unmount, sync
+agent -> host: saved
+host -> host: may cut the power from here on
+agent -> s6: power off
+s6 -> s6: stop the services, in reverse
