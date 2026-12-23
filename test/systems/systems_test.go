@@ -97,9 +97,10 @@ const (
 	img = "the VM provider on macOS and Linux: its image fetcher doesn't build for Windows yet"
 )
 
-// exceptions are files that break a rule. A folder stands for its files that build
-// on darwin and linux only. Say why. An entry that no longer excuses anything has
-// to leave the list.
+// exceptions are files that break a rule. Say why. A file that no longer breaks
+// one has to leave the list. A folder with systems after it stands for its files
+// that build on those alone and have no variant for the others. It excuses no
+// other rule.
 //
 //nolint:gochecknoglobals // The list that a change to the layout edits.
 var exceptions = map[string]string{
@@ -107,7 +108,7 @@ var exceptions = map[string]string{
 	"internal/adapter/outbound/hcs/console.go":               hcs,
 	"internal/adapter/outbound/hcs/document.go":              hcs,
 	"internal/adapter/outbound/hcs/driver.go":                hcs,
-	"internal/adapter/outbound/vmprovider":                   img,
+	"internal/adapter/outbound/vmprovider [darwin linux]":    img,
 	"internal/adapter/outbound/vmprovider/main_darwin.go":    mac,
 	"internal/adapter/outbound/vmprovider/prepare_darwin.go": mac,
 	"internal/adapter/outbound/vmprovider/unsupported.go":    "stands in for the Mac's VM provider elsewhere",
@@ -144,17 +145,8 @@ func TestFilesOfOneSystem(t *testing.T) {
 
 	found := check(packages)
 
-	excused := map[string]bool{}
-
 	for _, name := range slices.Sorted(maps.Keys(found)) {
-		entry := name
-		if exceptions[entry] == "" && onUnixes(packages[path.Dir(name)], name) {
-			entry = path.Dir(name)
-		}
-
-		excused[entry] = true
-
-		if exceptions[entry] == "" {
+		if exceptions[name] == "" {
 			t.Errorf("%s %s\n\tIf the file is right as it is, add it to the list of "+
 				"exceptions in test/systems/systems_test.go, and say why",
 				name, strings.Join(found[name], "\n\tand "))
@@ -162,17 +154,10 @@ func TestFilesOfOneSystem(t *testing.T) {
 	}
 
 	for name := range exceptions {
-		if !excused[name] {
+		if found[name] == nil {
 			t.Errorf("%s breaks no rule: take it off the list of exceptions", name)
 		}
 	}
-}
-
-// onUnixes reports whether darwin and linux build the named file, and Windows doesn't.
-func onUnixes(files []source, name string) bool {
-	return slices.ContainsFunc(files, func(file source) bool {
-		return file.name == name && slices.Equal(file.builds, []string{"darwin", "linux"})
-	})
 }
 
 // read gathers the Go files of each folder.
@@ -361,7 +346,12 @@ func checkPairs(found map[string][]string, files []source) {
 			continue
 		}
 
-		reportf(found, file.name, "builds on %v only, in a package that other systems build "+
+		name := file.name
+		if entry := fmt.Sprintf("%s %v", path.Dir(name), file.builds); exceptions[entry] != "" {
+			name = entry
+		}
+
+		reportf(found, name, "builds on %v only, in a package that other systems build "+
 			"too%s: add %s_<system>.go files so that %v all have its functions, or move it to "+
 			"a package for %v. If the whole package is for %v, give its other files the same "+
 			"suffix or //go:build line", file.builds, beside, path.Base(function(file.name)),
