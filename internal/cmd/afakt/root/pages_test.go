@@ -17,7 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 )
 
-const pagesDir = "../../../../docs/src/content/docs/reference/commands/afakt"
+const pagesDir = "../../../../docs/src/content/docs/manual/reference/commands/afakt"
 
 var (
 	draft  = regexp.MustCompile(`(?m)^status: draft$`)

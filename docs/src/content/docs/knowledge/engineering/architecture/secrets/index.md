@@ -27,7 +27,7 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 - **Private images need a [token](access.md#tokens-for-private-images) (proposed).** The server makes one for each pull from the key of a GitHub App.
 - **Only `afakt secret reveal` shows a value (proposed).** It [requires](access.md#reveal) a fingerprint or a password each time.
 
-[Failures](failures.md) covers what goes wrong, and [Exposure](exposure.md) what a break-in gives an attacker. [afakt-secret(1)](../../../../reference/commands/afakt/afakt-secret.1.md) describes the commands.
+[Failures](failures.md) covers what goes wrong, and [Exposure](exposure.md) what a break-in gives an attacker. [afakt-secret(1)](../../../../manual/reference/commands/afakt/afakt-secret.1.md) describes the commands.
 
 ## Where it runs
 
