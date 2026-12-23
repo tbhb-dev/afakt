@@ -1,0 +1,32 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "signature",
+    srcs = [
+        "algorithm_registry.go",
+        "doc.go",
+        "ecdsa.go",
+        "ed25519.go",
+        "ed25519ph.go",
+        "message.go",
+        "mldsa.go",
+        "options.go",
+        "publickey.go",
+        "rsapkcs1v15.go",
+        "rsapss.go",
+        "signer.go",
+        "signerverifier.go",
+        "util.go",
+        "verifier.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore/pkg/signature",
+    importpath = "github.com/sigstore/sigstore/pkg/signature",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/google/go-containerregistry/pkg/name",
+        "//vendor/github.com/sigstore/protobuf-specs/gen/pb-go/common/v1:common",
+        "//vendor/github.com/sigstore/sigstore/pkg/cryptoutils",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature/options",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature/payload",
+    ],
+)

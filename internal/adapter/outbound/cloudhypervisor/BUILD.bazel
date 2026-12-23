@@ -10,6 +10,7 @@ go_library(
     name = "cloudhypervisor",
     srcs = [
         "doc.go",
+        "driver_linux.go",
         "folder_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/cloudhypervisor",
@@ -17,10 +18,16 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//internal/domain/port",
             "//internal/domain/workload",
+            "//internal/support/files",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/domain/port",
             "//internal/domain/workload",
+            "//internal/support/files",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],
     }),
@@ -28,15 +35,20 @@ go_library(
 
 go_test(
     name = "cloudhypervisor_test",
-    srcs = ["folder_linux_test.go"],
+    srcs = [
+        "driver_linux_test.go",
+        "folder_linux_test.go",
+    ],
     embed = [":cloudhypervisor"],
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//internal/domain/port",
             "//internal/domain/workload",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/domain/port",
             "//internal/domain/workload",
         ],
         "//conditions:default": [],

@@ -6,7 +6,7 @@ title: Go testing standard
 description: Specify what Go tests must show about safety and progress.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-23"
 ---
 
 # Go testing standard
@@ -32,7 +32,7 @@ Apply these rules to new and changed tests for the afakt command-line tool and i
 | `go-testing-005` | `must` | Run affected Go tests with the race-enabled `go_test` wrapper. | Concurrent accesses that reach the same state can expose data races. | [Go test checks](#go-test-checks) |
 | `go-testing-006` | `must` | Use `rapid` to generate inputs or event sequences for properties with a range of valid states. | Generated inputs exercise combinations that a fixed fixture can miss. | [Go test checks](#go-test-checks) |
 | `go-testing-007` | `must` | Give each external parser or decoder a native Go fuzz target with valid and malformed seeds checked into `testdata/fuzz`. | Affected tests run the seed corpus, and nightly fuzzing explores new inputs. | [Go test checks](#go-test-checks) |
-| `go-testing-008` | `must` | Run branch and condition coverage for production packages whose tests can run without executable `runfiles`. | Coverage reveals untested outcomes in the package. | [Go test checks](#go-test-checks) |
+| `go-testing-008` | `must` | Keep condition coverage at 100% in `internal/domain`: tests of each package reach both outcomes of each of its conditions. Run branch and condition coverage for other production packages whose tests can run without executable `runfiles`. | Coverage reveals untested outcomes in the package. | [Domain coverage check](#domain-coverage-check) for `internal/domain`, pull request review elsewhere |
 | `go-testing-009` | `must` | Exercise the built command as a child process for each changed command-line contract. | A linked process exposes its actual argument handling, streams, and exit status. | [Linked binary check](#linked-binary-check) |
 | `go-testing-010` | `must` | Replay shared event traces through the production transition function and the model. | A shared trace can pinpoint where the code and model disagree. | [Trace replay check](#trace-replay-check) |
 | `go-testing-011` | `should` | Start with a cheap real dependency and introduce a fake for a slow, unsafe, or nondeterministic boundary or to trigger a specific failure. | A real dependency exercises behavior a fake might omit. | Pull request review (`prose-only`) |
@@ -77,6 +77,10 @@ Check eventual progress under explicit fairness and failure assumptions. Record 
 ### Go test checks
 
 Run generated cases and native fuzz seeds in Bazel tests. Keep reduced failures as regression cases.
+
+### Domain coverage check
+
+`//internal/domain:<package>_gobco_test` runs gobco over one package and fails on any condition that wasn't both true and false. `//internal/domain:gobco_packages_test` fails when the list of packages in `internal/domain/BUILD.bazel` differs from the folders that declare a function. When no input can give a condition one of its outcomes, remove the condition. gobco counts no statement outside a condition, so it doesn't show that a function without one runs.
 
 ### Linked binary check
 

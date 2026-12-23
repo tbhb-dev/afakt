@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+guest: Guest agent
+proxy: Workload proxy
+
+Connect: {
+  guest -> proxy: "Dial, TLS 1.3, HMAC"
+  proxy -> guest: "One byte: accepted"
+  guest -> proxy: "Hello: build, boot ID"
+  proxy -> guest: "200: max_calls"
+  guest -> proxy: "Open the control stream"
+  proxy -> guest: syncClock
+}
+
+Run a command: {
+  proxy -> guest: "exec, with a task ID and a tunnel ID"
+  guest -> proxy: "Result: started"
+  guest -> proxy: "Open the tunnel"
+  guest -> proxy: "Output, entries 0 to 41"
+}
+
+Connection breaks: {
+  guest -> proxy: "Connect again, with the same boot ID"
+  proxy -> guest: syncClock
+  proxy -> guest: "attach from entry 42, with a new tunnel ID"
+  guest -> proxy: "Result, then the new tunnel"
+  guest -> proxy: "Output from entry 42, then the exit code"
+  proxy -> guest: "Close: exit code received"
+}

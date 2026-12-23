@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "updater",
+    srcs = ["updater.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/theupdateframework/go-tuf/v2/metadata/updater",
+    importpath = "github.com/theupdateframework/go-tuf/v2/metadata/updater",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/config",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/fetcher",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata",
+    ],
+)

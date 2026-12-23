@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+guest: Guest {
+  label.near: top-right
+  program: Program in a container
+  stub: DNS stub
+  capture: Capture rules\nin the kernel
+  agent: afakt-guest-agent
+  program -> stub: name
+  program -> capture: connection
+  capture -> agent
+  stub -> agent
+}
+
+host: Host {
+  label.near: bottom-right
+  proxy: afakt-workload-proxy\nreads the request
+  supervisor: afakt-workload\nchecks, resolves, connects
+  proxy -> supervisor: name, port, protocol
+}
+
+internet: Internet
+server: afakt server
+
+guest.agent -> host.proxy: guest connection
+host.supervisor -> internet: all other names
+host.supervisor -> server: internal names
