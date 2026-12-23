@@ -29,6 +29,13 @@ const (
 func All() []kblint.Rule {
 	return []kblint.Rule{
 		{
+			Name: "page.unreadable", Level: kblint.Error,
+			Summary: "A page cannot be read.",
+			Why:     "Its metadata and content cannot be checked.",
+			Fix:     "Make the page readable and correct its format.",
+			Check:   kblint.PageCheck(func(*kb.Page, kblint.Emit) {}),
+		},
+		{
 			Name: "id.duplicate", Level: kblint.Error,
 			Summary: "A permanent ID identifies multiple pages.",
 			Why:     "References by ID need an unambiguous destination.",
@@ -132,6 +139,12 @@ func pageExtension(file string) bool {
 
 func siteExists(corpus *kb.Corpus, file string) bool {
 	route := strings.Trim(path.Clean(file), "/")
+	for _, generated := range corpus.Routes {
+		if generated == route || (strings.HasSuffix(generated, "*") &&
+			strings.HasPrefix(route, strings.TrimSuffix(generated, "*"))) {
+			return true
+		}
+	}
 
 	for _, page := range corpus.Pages {
 		entry, withinDocs := strings.CutPrefix(page.Path, docsRoot)

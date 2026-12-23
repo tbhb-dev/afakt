@@ -57,7 +57,8 @@ const WIP = "wip"
 
 // Corpus holds the pages in one view of the knowledge base.
 type Corpus struct {
-	Pages []*Page
+	Pages  []*Page
+	Routes []string // Site routes without leading or trailing slashes; * matches a folder.
 }
 
 // ID reads the declared page identifier.

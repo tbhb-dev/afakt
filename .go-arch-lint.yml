@@ -120,6 +120,7 @@ components:
   # guest
   guest: {in: internal/guest/**}
   # composition roots
+  boot_kb: {in: internal/bootstrap/kb}
   boot_server: {in: internal/bootstrap/server}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
@@ -319,6 +320,7 @@ deps:
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
   cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
 
+  boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, boot_kb]}
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp, out_vmprovider,
