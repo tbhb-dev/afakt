@@ -10,11 +10,12 @@
 set -euo pipefail
 
 manifest=@@MANIFEST@@
+covers=@@COVERS@@
 merge=@@MERGE@@
 expected=@@EXPECTED@@
 excludes=(@@EXCLUDES@@)
 
-count=$(grep -c "" "$manifest" || true)
+count=$(grep -c "" "$covers" || true)
 if ((count == 0)); then
   echo "golangci_lint_test: FAIL: no package was linted; srcs reach no Go target of the main repository" >&2
   exit 1
@@ -26,8 +27,8 @@ status=0
 # testdata/ and vendor/, so those never count.
 covered="$TEST_TMPDIR/covered.txt"
 while IFS= read -r report; do
-  tail -n +2 "${report%.txt}.covers"
-done <"$manifest" | LC_ALL=C sort -u >"$covered"
+  tail -n +2 "$report"
+done <"$covers" | LC_ALL=C sort -u >"$covered"
 missing=()
 while IFS= read -r file; do
   case /$file in
@@ -55,6 +56,8 @@ fi
 
 findings="$TEST_TMPDIR/findings.txt"
 "$merge" "$manifest" >"$findings"
+# What the test says it linted: the selected reports.
+count=$(grep -c "" "$manifest" || true)
 if [[ -s $findings ]]; then
   cat "$findings"
   issues=$(grep -c "" "$findings")

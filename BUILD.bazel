@@ -12,6 +12,7 @@ load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
+load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
@@ -107,6 +108,8 @@ filegroup(
     output_group = "unlinted",
 )
 
+# Both tests check every package. CI passes pull requests' changed packages in
+# AFAKT_LINT_PACKAGES; see .github/lint-packages.sh.
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
@@ -124,6 +127,7 @@ go_fix_test(
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",
+    packages = LINT_PACKAGES,
 )
 
 pytest_test(
@@ -502,6 +506,7 @@ golangci_lint_test(
         "@platforms//os:windows": [],
         "//conditions:default": [":windows_only_go_srcs"],
     }),
+    packages = LINT_PACKAGES,
 )
 
 VALE_PACKAGES = {
@@ -570,6 +575,18 @@ gazelle(
         "-external=vendored",
         "-exclude=vendor",
     ],
+)
+
+sh_test(
+    name = "lint_packages_test",
+    size = "small",
+    srcs = [".github/lint-packages_test.sh"],
+    args = ["$(rootpath .github/lint-packages.sh)"],
+    data = [".github/lint-packages.sh"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 sh_test(

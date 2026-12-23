@@ -8,7 +8,7 @@ sidebar:
 description: Small, typed, formatted Go modules, packages, functions, and pull requests with no ambient process state.
 status: active
 owner: tools
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -51,6 +51,12 @@ This standard applies to all Go modules and Go source, test, and build files in 
 ## How it's checked
 
 Each Go module declares Bazel test targets for `golangci_lint_test`, `go_mod_tidy_test`, `go_mod_scan_test`, `go_deadcode_test`, `govulncheck_test`, and `format_test`. Reviewers count lines containing code in non-test declarations and exported package-level names for each workspace package. Growth stops at the target. Already over it? Accept the base count or a reduction. Reviewers check rules whose `enforced_by` cites pull request review against changed files until the repository merges those automated checks.
+
+In this repository, `//:golangci_lint_test` and `//:go_fix_test` check every package on a developer's machine and on `main`. Pull requests and the merge queue check only the packages that have a changed file of their own, not the packages that depend on them. A change to the linter configuration or version, the Go version, or the lint rules checks every package. To check only your changed packages, run this command:
+
+```sh
+bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bash .github/lint-packages.sh origin/main)"
+```
 
 ## Exceptions
 
