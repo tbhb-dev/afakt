@@ -40,7 +40,7 @@ This standard applies to all Go modules and Go source in this repository. It sta
 
 ## How it's checked
 
-`golangci_lint_test` runs the `gosec`, `noctx`, `bodyclose`, and `depguard` linters from the repository's default-all configuration on every Go module, and `crypto_imports_test` fails when a `depguard` exception is no longer imported. Each module declares `govulncheck_test` and `go_mod_scan_test`. A new vulnerability advisory can fail them with no code change, so fix the dependency or record the advisory as a security debt entry under the language-neutral standard. Reviewers check the rules that cite pull request review against changed Go files and cite the rule ID in each finding.
+`golangci_lint_test` runs the `gosec`, `noctx`, `bodyclose`, and `depguard` linters from the repository's default-all configuration on every Go module. `crypto_imports_test` parses every non-test Go file outside `vendor/` and `testdata/` regardless of build constraints, file names, or `nolint` comments, and fails on any unexcepted `crypto building blocks` import from `.golangci.yml` or any exception that is no longer imported. Each module declares `govulncheck_test` and `go_mod_scan_test`. A new vulnerability advisory can fail them with no code change, so fix the dependency or record the advisory as a security debt entry under the language-neutral standard. Reviewers check the rules that cite pull request review against changed Go files and cite the rule ID in each finding.
 
 ## Exceptions
 
