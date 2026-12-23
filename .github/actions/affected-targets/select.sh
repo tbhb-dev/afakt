@@ -228,12 +228,12 @@ query_candidates() {
   [[ -z ${QUERY:-} ]] || candidates="($candidates) intersect ($QUERY)"
   run_step "$step" "${query[@]}" --strict_test_suite --output=label "$candidates" || return
   [[ ${BUILD_TARGETS:-} == true ]] || return 0
-  # Building a target builds what it names, so a target that another one
-  # already names needn't join.
-  run_step "$step" "${query[@]}" --output=streamed_jsonproto "kind(rule, $scope)
-    except kind('.*_test rule|test_suite rule', $scope)
-    except attr(tags, '$manual', $scope)" >"$out/rules.json" || return
-  jq -rs '[.[].rule] | (map(.name) - map(.ruleInput[]?))[]' "$out/rules.json" 2>>"$log"
+  # Building a target builds what it names, so only the targets that no test
+  # or other target names need to join.
+  run_step "$step" "${query[@]}" --output=streamed_jsonproto \
+    "kind(rule, $scope) except attr(tags, '$manual', $scope)" >"$out/rules.json" || return
+  jq -rs '[.[].rule] | (map(select(.ruleClass | test("_test$|^test_suite$") | not) | .name)
+    - map(.ruleInput[]?))[]' "$out/rules.json" 2>>"$log"
 }
 
 check_base_candidates() {

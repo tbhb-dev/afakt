@@ -15,8 +15,10 @@ cat >"$scratch/bazel" <<'MOCK'
 #!/usr/bin/env bash
 case "$*" in
 *'kind(rule,'*)
-  echo '{"rule":{"name":"//pkg:lib"}}'
-  echo '{"rule":{"name":"//pkg:bin","ruleInput":["//pkg:lib"]}}'
+  echo '{"rule":{"name":"//pkg:lib","ruleClass":"go_library"}}'
+  echo '{"rule":{"name":"//pkg:bin","ruleClass":"go_binary","ruleInput":["//pkg:lib"]}}'
+  echo '{"rule":{"name":"//pkg:fixture","ruleClass":"go_library"}}'
+  echo '{"rule":{"name":"//pkg:test","ruleClass":"go_test","ruleInput":["//pkg:fixture"]}}'
   ;;
 *streamed_jsonproto*) ;;
 *cquery*) echo '{}' ;;
@@ -27,7 +29,9 @@ MOCK
 cat >"$TD" <<'MOCK'
 #!/usr/bin/env bash
 [[ $* == *//pkg:test* && $* == *//consumer:test* ]] || exit 1
-[[ $* != *//pkg:bin* ]] || echo '//pkg:bin Changes: source'
+for label in //pkg:bin //pkg:lib //pkg:fixture; do
+  [[ $* != *"$label"* ]] || echo "$label Changes: source"
+done
 # The last argument is the base passed to target-determinator.
 git diff --quiet "${!#}" HEAD -- source.go && exit 0
 printf '%s\n' '//pkg:test Changes: source' '//consumer:test Changes: dependency'

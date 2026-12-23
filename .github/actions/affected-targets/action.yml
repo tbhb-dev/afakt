@@ -40,7 +40,7 @@ inputs:
   build:
     description: >-
       "true" adds the affected targets that aren't tests and that no other
-      such target names, so that building the selection builds them all.
+      target names, so that building the selection builds them all.
     required: false
     default: 'false'
   timeout-minutes:
