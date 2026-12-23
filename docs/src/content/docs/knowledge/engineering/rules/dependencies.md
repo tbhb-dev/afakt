@@ -34,9 +34,7 @@ The rules for choosing have two levels of strictness:
 
 Code that handles secrets, cryptography, or hostile input needs more: well-known users alone don't satisfy `dependencies-009` there. Hostile input is anything that a workload, an image, or a stranger on the network can shape.
 
-## Rules
-
-The table follows the life of a dependency:
+The rules follow the life of a dependency:
 
 - **Choose it:** `dependencies-009` to `dependencies-018` say what it has to meet.
 - **Add it:** `dependencies-005`, `dependencies-019` to `dependencies-021`, and `dependencies-006` say what the pull request shows and where the code goes.
@@ -45,6 +43,8 @@ The table follows the life of a dependency:
 Look at the standard library first. If it already has the hard part, it counts as the library: Go's `crypto/hmac` checks a signature, and the few lines around it need no dependency.
 
 A good library for one operating system is welcome. That system's driver uses it, and the other systems use something else.
+
+## Rules
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
