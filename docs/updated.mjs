@@ -21,13 +21,24 @@ export function updated(text) {
   return /^\d{4}-\d{2}-\d{2}/.exec(data?.updated ?? data?.generated?.at ?? "")?.[0]
 }
 
+/** The site address of a docs page, without its trailing slash. */
+function address(path) {
+  const [, page] = /^docs\/src\/content\/docs\/(.+)\.mdx?$/.exec(path) ?? []
+  return page === undefined ? undefined : ("/" + page).replace(/\/index$/, "")
+}
+
 /**
- * What the page says, for comparing two versions of it. Each relative path is the file it
- * names, at its new place if `moved` (old path to new) has one. So a link that follows a
- * moved file compares equal, and any other change to the page doesn't.
+ * What the page says, for comparing two versions of it. Relative paths and site links
+ * name files at their new places when those files moved.
  */
-function content(text, path, moved) {
+function content(text, path, moved, sites) {
   const target = url => {
+    const [, site, suffix] = /^(\/(?!\/)[^#?]*)(.*)$/.exec(url) ?? []
+    if (site) {
+      const slash = site.endsWith("/") ? "/" : ""
+      const destination = sites.get(slash ? site.slice(0, -1) : site)
+      return destination === undefined ? url : destination + slash + suffix
+    }
     const [, file, rest] = /^(?![/#]|\w+:)([^#?]+)(.*)$/.exec(url) ?? []
     if (!file) return url
     const full = posix.join(posix.dirname(path), file)
@@ -50,7 +61,7 @@ function content(text, path, moved) {
   }
   const [head, front] = /^---\n([\s\S]*?)\n---/.exec(text) ?? ["", ""]
   const fields = JSON.stringify(parse(front), (_, value) =>
-    typeof value === "string" && /^[\w./-]+\.mdx?$/.test(value) ? target(value) : value)
+    typeof value === "string" && !value.startsWith("/") && /^[\w./-]+\.mdx?$/.test(value) ? target(value) : value)
   const parser = path.endsWith(".mdx") ? markdown().use(mdx) : markdown()
   return fields + JSON.stringify(clean(parser.parse(text.slice(head.length))))
 }
@@ -70,9 +81,15 @@ const dayBefore = day => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toI
  * that keeps a same-day date fails if it merges two or more days later.
  */
 export function stale(changes, today, moved = new Map()) {
+  const sites = new Map()
+  for (const [from, to] of moved) {
+    const oldAddress = address(from)
+    const newAddress = address(to)
+    if (oldAddress !== undefined && newAddress !== undefined) sites.set(oldAddress, newAddress)
+  }
   const failures = []
   for (const { status, path, from = path, before, after } of changes) {
-    if (status !== "A" && content(before, from, moved) === content(after, path, moved)) continue
+    if (status !== "A" && content(before, from, moved, sites) === content(after, path, moved, sites)) continue
     const now = updated(after)
     const was = updated(before) ?? ""
     if (!now) failures.push(`${path}: set updated: "YYYY-MM-DD"`)

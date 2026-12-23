@@ -74,3 +74,37 @@ const html = page("2026-12-01", '<a href="a.md">\n\n`href="a.md"`')
 const file = { status: "M", path: "docs/old/page.md", before: html }
 assert.deepEqual(stale([{ ...file, after: html.replace("a.md", "../new/c.md") }], "2026-12-21", moved), [])
 assert.match(stale([{ ...file, after: html.replaceAll("a.md", "../new/c.md") }], "2026-12-21", moved)[0], /move updated past/)
+
+// Site links to moved docs pages keep the query, heading and trailing slash.
+const siteMoves = new Map([
+  ["docs/src/content/docs/old/a.mdx", "docs/src/content/docs/new/b.md"],
+  ["docs/src/content/docs/old/index.mdx", "docs/src/content/docs/new/index.mdx"],
+  ["docs/src/content/docs/old/a.md.mdx", "docs/src/content/docs/new/b.md.mdx"],
+])
+const siteChange = (before, after, extension = "md") => stale([{
+  status: "M", path: `docs/src/content/docs/page.${extension}`, before: page("2026-12-01", before), after: page("2026-12-01", after),
+}], "2026-12-21", siteMoves)
+for (const suffix of ["", "/", "#heading", "/#heading", "?q=1", "/?q=1#heading"]) {
+  assert.deepEqual(siteChange(`[a](/old/a${suffix})`, `[a](/new/b${suffix})`), [])
+  assert.deepEqual(siteChange(`[a](/old${suffix})`, `[a](/new${suffix})`), [])
+}
+for (const [before, after] of [
+  ["[a](/old/a/)", "[a](/new/c/)"],
+  ["[a](/old/a/#heading)", "[a](/new/b/#other)"],
+  ["[a](/old/a/?q=1)", "[a](/new/b/?q=2)"],
+  ["[a](/old/a/)", "[a](/new/b)"],
+  ["[a](/old/a)", "[a](/new/b/)"],
+  ["[a](/old/a/)", "[b](/new/b/)"],
+  ["[a](/old/still/)", "[a](/new/still/)"],
+  ["[a](/old/ab/)", "[a](/new/bb/)"],
+  ["[a](https://example.com/old/a/)", "[a](https://example.com/new/b/)"],
+  ["[a](//example.com/old/a/)", "[a](//example.com/new/b/)"],
+]) {
+  assert.match(siteChange(before, after)[0] ?? "", /move updated past/, `${before} to ${after}`)
+}
+for (const attribute of ["href", "src"]) {
+  assert.deepEqual(siteChange(`<a ${attribute}="/old/a/">`, `<a ${attribute}="/new/b/">`), [])
+  assert.deepEqual(siteChange(`<Card ${attribute}="/old/a/" />`, `<Card ${attribute}="/new/b/" />`, "mdx"), [])
+}
+const siteFront = page("2026-12-01").replace("title: Page", "title: Page\nrelated: [/old/a.md]")
+assert.match(stale([change("M", siteFront, siteFront.replace("/old/a.md", "/new/b.md"))], "2026-12-21", siteMoves)[0], /move updated past/)
