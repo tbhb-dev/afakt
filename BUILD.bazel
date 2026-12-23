@@ -156,6 +156,7 @@ GO_TARGETS = [
     "//internal/prsize:prsize_test",
     "//internal/support/errs",
     "//internal/support/files:files_test",
+    "//internal/support/guestconn:guestconn_test",
     "//internal/support/muxconn",
     "//internal/support/process:process_test",
     "//internal/support/testkit",
@@ -582,6 +583,9 @@ vale_test(
     include = [
         "*.md",
         "*.mdx",
+        "docs/src/constraints/*.yaml",
+        "docs/src/needs/*.yaml",
+        "docs/src/requirements/*.yaml",
     ],
     packages = VALE_PACKAGES,
 )
@@ -596,8 +600,12 @@ sh_test(
     name = "vale_rule_tests",
     srcs = ["vale_rule_tests.sh"],
     args = ["$(rootpath @afakt_rules_vale//:vale)"],
-    data = ["@afakt_rules_vale//:vale"] + glob([
+    data = [
+        ".vale.ini",
+        "@afakt_rules_vale//:vale",
+    ] + glob([
         ".vale/afakt/**/*.yml",
+        ".vale/config/views/**",
         ".vale/project/**/*.yml",
     ]),
 )
