@@ -87,6 +87,7 @@ components:
   out_nats: {in: internal/adapter/outbound/nats/**}
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
+  out_imagecache: {in: internal/adapter/outbound/imagecache}
   out_imagedisk: {in: internal/adapter/outbound/imagedisk/**}
   out_vmimagetest: {in: internal/adapter/outbound/vmimage/vmimagetest}
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
@@ -235,6 +236,7 @@ deps:
   in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, api]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
+  out_imagecache: {mayDependOn: [out_imagecache, s_files]}
   out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files]
@@ -257,7 +259,8 @@ deps:
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain, guest]
+    mayDependOn: [out_vmprovider, out_imagecache, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs,
+                  domain, guest]
     canUse: [oci_registry, winio, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
