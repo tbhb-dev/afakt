@@ -38,7 +38,7 @@ A function is something that afakt does for others, such as `create-workload`. E
 
 While a function is restricted, its subsystem starts no new work of that kind. A restriction applies to one subject, such as a worker, or to the whole server.
 
-**The subsystem asks before it starts something.** The fault manager doesn't reach into other subsystems. It answers from memory, so asking takes no time. Cars do the same: in [AUTOSAR](https://www.autosar.org/fileadmin/standards/R22-11/CP/AUTOSAR_SWS_FunctionInhibitionManager.pdf), a function asks the Function Inhibition Manager for permission, and gets an error until that has started (7.2.2).
+**The subsystem asks before it starts something,** and gets a permit. Without one, the code that starts work doesn't compile. The fault manager doesn't reach into other subsystems. It answers from memory, so asking takes no time. Cars do the same: in [AUTOSAR](https://www.autosar.org/fileadmin/standards/R22-11/CP/AUTOSAR_SWS_FunctionInhibitionManager.pdf), a function asks the Function Inhibition Manager for permission, and gets an error until that has started (7.2.2). There, each function has to remember to ask.
 
 | A function is restricted | Example |
 | --- | --- |

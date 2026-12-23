@@ -68,6 +68,7 @@ Decisions exist only for these points. Everything else on these pages is a propo
 - Alarms go to an agent first, and then to a person.
 - afakt tries to fix a fault by itself first, when that's possible.
 - There's a safe mode, and only a person can end it.
+- New work needs a permit from the fault manager. Code that forgets to ask doesn't compile.
 
 ## Today
 

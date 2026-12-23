@@ -90,6 +90,15 @@ At a limit, the fault manager raises an alarm, and the restriction stays. The co
 
 **A critical fault raises its alarm at once.** Recovery starts at the same time.
 
+## Trying out a new action
+
+A new action starts in observe mode (proposed). The fault manager writes to the history what it would have done, and does nothing. Someone switches the action on after two things have happened:
+
+- A test caused the fault, and the action fixed it.
+- The history shows that afakt wouldn't have started it for the wrong reason.
+
+NASA's flight software does this too. In its [Limit Checker](https://github.com/nasa/LC), each response has a passive mode, which checks and never acts.
+
 ## What people see
 
 - **Every action is in the history,** with its fault, its subject, and the result of the checks after it. One that worked is no secret.
