@@ -96,17 +96,11 @@ func await(ctx context.Context, database *sql.DB, latest int, wait time.Duration
 }
 
 func final(err error) bool {
-	return errors.Is(err, records.ErrTooNew) || errors.Is(err, records.ErrMigration) ||
-		errors.Is(err, records.ErrOutdated)
+	return errors.Is(err, records.ErrTooNew) || errors.Is(err, records.ErrMigration)
 }
 
 func checkVersion(ctx context.Context, database *sql.DB, latest int) error {
-	err := records.CheckRecorded(ctx, database, outdated)
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
-
-	_, err = compare(ctx, database, latest)
+	_, err := compare(ctx, database, latest)
 
 	return err
 }
@@ -164,9 +158,6 @@ func recordedVersion(ctx context.Context, database querier) (int, bool, error) {
 	return version, dirty, nil
 }
 
-const outdated = `SELECT to_regclass('events') IS NOT NULL
-	AND to_regclass('schema_migrations') IS NULL`
-
 // openOwn opens a pool that leaves no prepared statement on a connection, which
 // PgBouncer in transaction mode can hand to another program.
 func openOwn(path string) (*sql.DB, error) {
@@ -186,11 +177,6 @@ func migrateDatabase(ctx context.Context, path string) error {
 		return err
 	}
 	defer func() { _ = database.Close() }()
-
-	err = records.CheckRecorded(ctx, database, outdated)
-	if err != nil {
-		return fmt.Errorf("%w", err)
-	}
 
 	files, err := migrationFiles()
 	if err != nil {
