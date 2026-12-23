@@ -47,7 +47,6 @@ linked_test(
     allowed_prefixes = [
         "github.com/cespare/xxhash/",
         "github.com/containerd/",
-        "github.com/creack/pty",
         "github.com/distribution/reference",
         "github.com/felixge/httpsnoop",
         "github.com/go-logr/",

@@ -26,7 +26,7 @@ import (
 )
 
 // Root is the folder that the workload's container starts on. It has to hold the
-// image before [Execute] runs the container.
+// image before [Run] runs the container.
 const Root = "/var/lib/image/rootfs"
 
 const (
@@ -161,7 +161,7 @@ func (input endInput) Read(data []byte) (int, error) {
 
 // runJob starts the container and logs its events. done closes once it has ended.
 //
-//nolint:wrapcheck // Execute's caller names the call, and each error says what failed.
+//nolint:wrapcheck // Run's caller names the call, and each error says what failed.
 func runJob(
 	req rpc.Request, logbook *events, done chan<- struct{},
 ) (_ io.WriteCloser, err error) {
@@ -307,7 +307,7 @@ func execute(conn net.Conn, req rpc.Request, path string, start starter) error {
 }
 
 func replay(conn net.Conn, path string, offset uint64) error {
-	reader, err := os.Open(path) //nolint:gosec // Execute restricts IDs to a single local filename.
+	reader, err := os.Open(path) //nolint:gosec // Exec restricts IDs to a single local filename.
 	if err != nil {
 		return fmt.Errorf("open task log: %w", err)
 	}

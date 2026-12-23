@@ -19,8 +19,8 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/guest/pid1/init_linux.go
     names: [daemon, handle]
-  - file: internal/guest/runtime/container_linux.go
-    names: [command]
+  - file: internal/guest/runtime/exec_linux.go
+    names: [startCommand]
 ---
 
 # A workload's container service stops

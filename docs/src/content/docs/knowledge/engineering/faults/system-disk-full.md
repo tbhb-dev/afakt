@@ -18,7 +18,7 @@ x-afakt-fault-evidence: observed
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/guest/runtime/container_linux.go
-    names: [Execute, finish, replay]
+    names: [execute, Write, replay]
   - file: internal/adapter/outbound/vmprovider/disks_darwin.go
     names: [diskSize]
 ---

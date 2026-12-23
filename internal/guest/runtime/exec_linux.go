@@ -108,6 +108,8 @@ func startCommand(
 
 	process, err = main.Exec(ctx, req.ID, description, cio.NewCreator(streams...))
 	if err != nil {
+		_ = reader.Close() // Nothing reads more input.
+
 		return nil, err
 	}
 
@@ -117,6 +119,7 @@ func startCommand(
 	}
 
 	if err != nil {
+		_ = reader.Close()
 		_, _ = process.Delete(ctx)
 
 		return nil, err

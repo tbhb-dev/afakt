@@ -24,7 +24,9 @@ x-afakt-code:
   - file: internal/bootstrap/localworkload/exec.go
     names: [interrupt]
   - file: internal/guest/runtime/container_linux.go
-    names: [Execute, Signal]
+    names: [Run, Signal]
+  - file: internal/guest/runtime/exec_linux.go
+    names: [Exec]
 ---
 
 # A running command loses its connection
