@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Deploys Storybook from main to https://afakt-latest-storybook.tbhb.workers.dev
+# (tbhb-dev/afakt#872). It runs on each push to main, because code outside
+# design/ can change the site too. With the remote cache, a site that didn't
+# change takes little work.
+# previews-build.yml and previews-deploy.yml do the same for pull requests.
+name: Storybook latest
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A run in progress finishes. Of the runs that wait, GitHub keeps the newest.
+concurrency:
+  group: storybook-latest
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Storybook
+    if: github.repository == 'tbhb-dev/afakt'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: cache
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+      - name: Build Storybook
+        env:
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the site.
+          bazel build --config=ci --remote_download_outputs=toplevel //design:storybook
+          root=$(bazel info --config=ci execution_root)
+          bazel cquery --config=ci --output=files //design:storybook >"$RUNNER_TEMP/files"
+          out="$root/$(head -1 "$RUNNER_TEMP/files")"
+          cp -RL "$out" "$RUNNER_TEMP/storybook"
+          chmod -R u+w "$RUNNER_TEMP/storybook"
+          [[ -f $RUNNER_TEMP/storybook/index.html ]] || { echo "//design:storybook has no index.html" >&2; exit 1; }
+          printf '%s\n' "$HEAD_SHA" >"$RUNNER_TEMP/storybook/_sha"
+      - name: Upload Storybook
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: storybook-latest
+          path: ${{ runner.temp }}/storybook
+          retention-days: 3
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy Storybook
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: cloudflare-previews
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Wrangler
+        working-directory: .github/previews
+        run: npm ci --ignore-scripts --no-fund --no-audit
+      - name: Download Storybook
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: storybook-latest
+          path: .github/previews/storybook/site
+      - name: Deploy and check the address
+        working-directory: .github/previews/storybook
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_STORYBOOK_LATEST }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          ../node_modules/.bin/wrangler deploy --config wrangler.latest.json
+          url=https://afakt-latest-storybook.tbhb.workers.dev/_sha
+          # A new version takes a few seconds to serve.
+          for _ in {1..24}; do
+            served=$(curl -s --max-time 20 "$url") || served=
+            [[ $served == "$HEAD_SHA" ]] && exit 0
+            sleep 5
+          done
+          echo "$url doesn't serve $HEAD_SHA" >&2
+          exit 1
