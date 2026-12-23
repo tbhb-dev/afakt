@@ -39,9 +39,10 @@ type session struct {
 	closed chan struct{}
 	close  sync.Once
 
-	greeted atomic.Bool // a hello arrived
-	adopted atomic.Bool // and was accepted
-	why     atomic.Pointer[error]
+	greeted   atomic.Bool // a hello arrived
+	adopted   atomic.Bool // and was accepted
+	commanded atomic.Bool // a control stream opened
+	why       atomic.Pointer[error]
 
 	// Each stream holds this to read while it's served. It's locked for good
 	// once the connection has ended.
@@ -110,8 +111,10 @@ func (s *session) Close() error {
 	return s.raw.Close() //nolint:wrapcheck // a Conn passes its errors through unchanged
 }
 
-// ServeHTTP serves one stream: hello, and after it a CONNECT. Any other one
-// ends the session.
+// ServeHTTP serves one stream: hello, and after it one control stream and each
+// CONNECT. Any other one ends the session.
+//
+//nolint:cyclop // one branch for each kind of stream
 func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	if !s.streams.TryRLock() {
 		panic(http.ErrAbortHandler)
@@ -124,6 +127,9 @@ func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		s.connect(writer, request)
 	case request.Method == http.MethodPost && request.URL.Path == "/v1/hello":
 		s.hello(writer, request)
+	case request.Method == http.MethodPost && request.URL.Path == "/v1/control" &&
+		s.adopted.Load() && s.commanded.CompareAndSwap(false, true):
+		s.control(writer, request)
 	default:
 		s.end(ErrStream)
 		panic(http.ErrAbortHandler)
