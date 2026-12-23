@@ -66,6 +66,7 @@ client got.json
 grep '"sequence":2' got.json
 
 -- empty --
+nothing to type
 -- release.json --
 {"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":1,
 "identity":"https://example.test/release.yml@refs/heads/main",

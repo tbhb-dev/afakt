@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	"golang.org/x/term"
@@ -67,11 +66,7 @@ func runCreate(opts create.Options) error {
 		keys[name], encoded[name] = key, string(pem.EncodeToMemory(block))
 	}
 
-	data, err := releaselist.CreateRoot(keys["root"], keys["online"], time.Now())
-	if err == nil {
-		err = releaselist.SaveRoot(opts.Root, data)
-	}
-
+	err := releaselist.CreateRoot(opts.Root, keys["root"], keys["online"], time.Now())
 	if err != nil {
 		return fmt.Errorf("create: %w", err)
 	}
@@ -91,17 +86,7 @@ func runRenew(opts renew.Options) error {
 		return errKey
 	}
 
-	current, err := os.ReadFile(filepath.Clean(opts.Root))
-	if err != nil {
-		return fmt.Errorf("read root: %w", err)
-	}
-
-	data, version, err := releaselist.RenewRoot(current, rootKey, time.Now())
-	if err == nil {
-		name := fmt.Sprintf("%d.root.json", version)
-		err = releaselist.SaveRoot(filepath.Join(filepath.Dir(opts.Root), name), data)
-	}
-
+	err := releaselist.RenewRoot(opts.Root, rootKey, time.Now())
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
 	}
