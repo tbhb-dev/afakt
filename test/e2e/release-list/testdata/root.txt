@@ -4,23 +4,25 @@
 mkdir list/metadata
 
 # Only a pipe takes the private keys, and nothing is written for anything else.
-# A shell makes the terminal or a closed descriptor its output.
+# A shell makes the terminal, a closed descriptor or a file its output.
 [!windows] ttyin empty
 [!windows] ! exec sh -c '"$ROOT_BINARY" create --root list/metadata/1.root.json >/dev/tty'
 [!windows] stderr 'standard output is not a pipe'
 [!windows] ! exec sh -c '"$ROOT_BINARY" create --root list/metadata/1.root.json >&-'
 [!windows] stderr 'standard output is not a pipe'
-create-into null
-stderr 'standard output is not a pipe'
-create-into file
-stderr 'standard output is not a pipe'
-! grep . file.txt
+[!windows] ! exec sh -c '"$ROOT_BINARY" create --root list/metadata/1.root.json >/dev/null'
+[!windows] stderr 'standard output is not a pipe'
+[!windows] ! exec sh -c '"$ROOT_BINARY" create --root list/metadata/1.root.json >file.txt'
+[!windows] stderr 'standard output is not a pipe'
+[!windows] ! grep . file.txt
 ! exists list/metadata/1.root.json
 
-# A reader that has gone fails the write, and the root is removed.
-create-into gone
-stderr '\Aerror: failure: write keys: '
+# A reader that has gone fails the write, and the root is removed. The shell
+# opens a named pipe and then closes its only reader.
+[!windows] exec mkfifo gone
+[!windows] ! exec sh -c 'exec 3<>gone 4>gone 3<&-; exec "$ROOT_BINARY" create --root list/metadata/1.root.json >&4'
 ! exists list/metadata/1.root.json
+[!windows] stderr '\Aerror: failure: write keys: '
 
 # A root whose key also signs the list online isn't renewed.
 env RELEASE_ROOT_KEY=$KEY

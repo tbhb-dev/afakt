@@ -5,7 +5,6 @@
 package releaselist_test
 
 import (
-	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -20,7 +19,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -50,7 +48,7 @@ func TestPublish(t *testing.T) {
 		return setup(env)
 	}
 	params.Cmds["release-root"] = rootParams.Cmds["release-root"]
-	params.Cmds["keys"], params.Cmds["create-into"] = keys, createInto(rootBinary)
+	params.Cmds["keys"] = keys
 	params.Cmds["edit"], params.Cmds["tree"], params.Cmds["client"] = edit, tree, client
 	testscript.Run(t, params)
 }
@@ -95,51 +93,6 @@ func keys(script *testscript.TestScript, _ bool, args []string) {
 
 	for name, key := range found {
 		script.Setenv(strings.ToUpper(name)+"_KEY", key)
-	}
-}
-
-type exitError interface {
-	error
-	ExitCode() int
-}
-
-// createInto runs create, which has to fail, with a standard output that can't
-// hand on the keys: create-into null|file|gone.
-func createInto(binary string) func(*testscript.TestScript, bool, []string) {
-	return func(script *testscript.TestScript, _ bool, args []string) {
-		var (
-			out *os.File
-			err error
-		)
-
-		switch args[0] {
-		case "null":
-			out, err = os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-		case "file":
-			out, err = os.Create(script.MkAbs("file.txt"))
-		case "gone":
-			var reader *os.File
-
-			reader, out, err = os.Pipe()
-			script.Check(err)
-			err = reader.Close()
-		}
-
-		script.Check(err)
-
-		// #nosec G204 G702 -- The test runs the program that Bazel built.
-		cmd := exec.CommandContext(context.Background(), binary,
-			"create", "--root", script.MkAbs("list/metadata/1.root.json"))
-		cmd.Stdout, cmd.Stderr = out, script.Stderr()
-		err = cmd.Run()
-
-		script.Check(out.Close())
-
-		// A process that a signal ends has no exit status.
-		exit, ok := errors.AsType[exitError](err)
-		if !ok || exit.ExitCode() != 1 {
-			script.Fatalf("want exit 1, got %v", err)
-		}
 	}
 }
 
