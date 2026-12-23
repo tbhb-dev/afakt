@@ -11,7 +11,7 @@ generated:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
+      effort: high
       at: "2026-12-23T02:19:25Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Exposure, order: 9}

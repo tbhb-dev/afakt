@@ -11,7 +11,7 @@ generated:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
+      effort: high
       at: "2026-12-23T02:14:10Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Providers, order: 3}
@@ -26,7 +26,7 @@ A secret provider is a Go binary that creates secrets of one [type](types.md). F
 
 ## Location
 
-**`afakt server` starts every provider, on its own machine.** `afakt secret` and the web UI only show what the provider asks and send back the answers. Neither starts a provider.
+**`afakt server` starts every provider, on its own machine (proposed).** `afakt secret` and the web UI only show what the provider asks and send back the answers. Neither starts a provider.
 
 ![The afakt secret command starts a run on the server. The server checks that the name is free and starts the provider binary with an empty folder. For the sign-in, the provider runs codex with that folder as its home. Its link and one-time code go back through the provider and the server to the command, which shows them. A person approves in a browser. Codex writes its sign-in file, and the provider passes the value to the server and ends. The server checks the value and writes the item for version 1, then the record. After that it deletes the folder and returns the record without the value.](./sign-in.d2)
 
@@ -50,7 +50,7 @@ In return, nobody can sign in through a server that lacks the vendor's tool. An 
 
 ## The contract
 
-The server starts one process for each run. Each message is one JSON object on one line. The server writes to the provider's standard input, and the provider answers on standard output.
+The server starts one process for each run (proposed). Each message is one JSON object on one line. The server writes to the provider's standard input, and the provider answers on standard output.
 
 | Message | From | Fields | Meaning |
 | --- | --- | --- | --- |

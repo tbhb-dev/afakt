@@ -3,7 +3,7 @@ type: Architecture
 title: When secrets fail
 description: What a person and a running agent see when a store, a provider, or a secret fails, and what to do.
 x-afakt-id: 01magajv3wf30bn1p60gzk19ae
-x-afakt-architecture-status: draft
+x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T02:19:25Z"
@@ -11,7 +11,7 @@ generated:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
+      effort: high
       at: "2026-12-23T02:19:25Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Failures, order: 8}
@@ -91,3 +91,8 @@ At the last row, the server also pauses the launch and tells the person. After `
 | The provider | `provider-failed`. The server deletes the folder |
 | The server, during a sign-in | The provider ends, and the person starts again. The next start deletes the folder |
 | The server, during a refresh | Another instance or the next start [recovers](rotation.md#after-a-crash) |
+
+## Open questions
+
+1. **Does the server pause a launch whose secret needs a person?** Recommendation: yes. Otherwise the agent's program gives up, and its work so far ends with it.
+2. **Does each vendor's program try again after a `503` with `Retry-After`?** Recommendation: test it for `claude`, `codex`, and `agy`, and choose the status that each one handles.

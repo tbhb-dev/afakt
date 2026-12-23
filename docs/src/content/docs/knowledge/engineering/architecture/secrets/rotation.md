@@ -11,7 +11,7 @@ generated:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
+      effort: high
       at: "2026-12-23T02:17:14Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Rotation, order: 5}
@@ -34,7 +34,7 @@ To replace version 7:
 2. Get the new value from the provider, and check it.
 3. Write the item for version 8.
 4. Change the record from 7 to 8, only if it still says 7 and the lease hasn't changed hands.
-5. Delete the item for version 7 after 10 minutes, once the last request with it has ended.
+5. Delete the item for version 7 after 10 minutes, or a longer time that the type sets, once the last request with it has ended.
 
 A number belongs to one attempt, and a failed attempt leaves a gap. That way, two attempts never write the same item, even in a store that can't refuse the second one.
 
@@ -50,13 +50,13 @@ People can't return to an older version. For a sign-in that changes in use, the 
 
 ![Workload 1 sends a model request to the LLM gateway. Version 7 expires soon, and the gateway takes the lease in the database. Workload 2 sends a request, which waits because a refresh runs. The gateway starts the provider with version 7 and gets a new value. It writes the item for version 8 to the store, then changes the record from 7 to 8 and ends the lease. Both workloads get their answer with version 8. Later, the gateway deletes the item for version 7.](./refresh.d2)
 
-- **When:** 10 minutes before the access token expires, and at once after a request fails with status 401. A quiet secret refreshes too, so that it doesn't lapse from disuse.
+- **When:** shortly before the access token expires, and at once after a request fails with status 401. The type sets the exact time, because a vendor's tool refreshes only when it's due. For Codex that's about 5 minutes before the end. A quiet secret refreshes too, so that it doesn't lapse from disuse.
 - **How:** the [provider](providers.md) puts the current value in a new folder, and the vendor's own tool refreshes it there. afakt never calls the vendor's token address itself.
 - **Meanwhile:** requests go on with the current version as long as it's valid. Otherwise they wait for up to 60 seconds, and then the agent gets an [error that it can retry](failures.md).
 
 ## One writer at a time
 
-A **lease** is a row in the database. That row says which server instance may write a new version of a secret, and until when. It also has a counter. Its end time is 90 seconds ahead, and the holder extends it while the provider runs. Another instance can take it over only after the end time, and doing so raises the counter.
+A **lease** is a row in the database (proposed). That row says which server instance may write a new version of a secret, and until when. It also has a counter. Its end time is 90 seconds ahead, and the holder extends it while the provider runs. Another instance can take it over only after the end time, and doing so raises the counter.
 
 - Within one server, callers wait for the refresh that already runs. Only the first one starts it.
 - Across servers, the lease decides. The others read the record again until it shows a new version.
@@ -71,7 +71,7 @@ A lease can't stop a paused server that wakes up after its end time. But its cou
 A server that takes over an expired lease looks for the new value in this order:
 
 1. **An item with a higher version in the store.** The crash came between steps 3 and 4. The server changes the record to that version.
-2. **A folder of the interrupted refresh on this machine.** The vendor's tool may have written the new sign-in there. The server stores it as the next version.
+2. **A folder of the interrupted refresh on this machine.** The vendor's tool may have written a new sign-in there. If it differs from the current version, the server stores it as the next one.
 3. **Neither.** After one more look in the store, the refresh token counts as spent. The server never tries it again, and sets the state to `needs-rotation`, unless the lease shows that the vendor's tool hadn't started.
 
 For the third case, the holder writes to the lease row right before it starts the vendor's tool. That one write shows whether the vendor could have seen the refresh token.
@@ -108,4 +108,4 @@ If step 2 fails, a job repeats it until it succeeds, and the command says so.
 ## Open questions
 
 1. **Does `agy` replace its refresh token at each use?** Google's documentation doesn't say. Recommendation: treat it like Codex, which is safe in either case.
-2. **Can the vendor's tools refresh without sending a model request?** Recommendation: find out for each tool in a test before building its provider. If one can't, each refresh costs a small request, and the provider's documentation has to say that.
+2. **Can the vendor's tools refresh without sending a model request, and before a refresh is due?** Recommendation: test each tool before building its provider. If one can't, a refresh costs a small request, and the provider's documentation has to say that.

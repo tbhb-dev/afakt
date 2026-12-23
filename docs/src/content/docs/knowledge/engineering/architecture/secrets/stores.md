@@ -11,7 +11,7 @@ generated:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
+      effort: high
       at: "2026-12-23T02:17:14Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
@@ -101,7 +101,7 @@ A file that the Data Protection API encrypts would have no size limit. It lost b
 
 ### Linux server
 
-A server without a desktop has no keychain. There, afakt encrypts each item into a file of its own with an authenticated cipher. The item's key goes into the calculation, so nobody can swap two files unnoticed. The encryption key comes from one file:
+A server without a desktop has no keychain. There, afakt encrypts each item into a file of its own with an authenticated cipher (proposed). The item's key goes into the calculation, so nobody can swap two files unnoticed. The encryption key comes from one file:
 
 - **With systemd:** a [credential](https://systemd.io/CREDENTIALS/) that `systemd-creds` encrypted, with the machine's security chip where there is one. systemd decrypts it into memory for the service.
 - **In a container:** a file that the platform mounts.

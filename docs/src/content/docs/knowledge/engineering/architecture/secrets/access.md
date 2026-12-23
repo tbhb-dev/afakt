@@ -11,7 +11,7 @@ generated:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
+      effort: high
       at: "2026-12-23T02:19:25Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Access, order: 6}
@@ -59,7 +59,7 @@ A `POST` with a grant doesn't return the value over the API, not even to an admi
 
 | Event | Contents besides time, secret ID, and version |
 | --- | --- |
-| Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the values before and after |
+| Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old description or date |
 | Refreshed | Server instance, and the launch that caused it |
 | Granted | Which part, for which purpose, and for which launch |
 | Decrypted, or refused | Who, from which client, how they proved presence, and where the value went: terminal, file, or pipe |
@@ -96,7 +96,7 @@ With `?dry_run=true`, a request only checks the caller, the options, the provide
 
 `afakt secret decrypt NAME` is the only command that shows a value. A person uses it to move a secret elsewhere or to compare it with the vendor's page. afakt itself works without it, and a deployment can turn it off with `secrets.decrypt = false`.
 
-**Each call needs proof that a person is there.** The command can't answer for the person, and no option skips it. In that, it's the one exception to the rule that every prompt has an option.
+**Each call needs proof that a person is there (proposed).** The command can't answer for the person, and no option skips it. In that, it's the one exception to the rule that every prompt has an option.
 
 | Where the server runs | Proof |
 | --- | --- |
@@ -139,5 +139,6 @@ An agent that runs as the same user as the person can start the same commands. T
 ## Open questions
 
 1. **How does Windows Hello work for a server without a window?** The function needs one. Recommendation: test it from a background process, and use a passkey in the web UI if it fails.
-2. **Does the web UI show a decrypted value, or only collect the proof?** Recommendation: only the proof. The value goes to the command that asked.
-3. **How long do audit entries stay?** Recommendation: as long as every other audit entry of the server.
+2. **Does `decrypt` need proof of presence each time?** Recommendation: yes. An agent on the person's computer can get around the command's name, and also around a rule in its own settings. It can't give a fingerprint.
+3. **Does the web UI show a decrypted value, or only collect the proof?** Recommendation: only the proof. The value goes to the command that asked.
+4. **How long do audit entries stay?** Recommendation: as long as every other audit entry of the server.

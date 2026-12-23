@@ -11,7 +11,7 @@ generated:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
+      effort: high
       at: "2026-12-23T02:17:14Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Types, order: 2}
@@ -80,10 +80,10 @@ Expiry isn't a state. A secret can be `ready` and expire tomorrow, and [warnings
 Each type is a Go package in the server. The [provider](providers.md) creates values, and the type says what the server can do with them:
 
 - **Format:** how to recognize a complete value, and its largest size. The limit for every type is 32 KiB.
-- **Account:** which of the account's details the value itself gives away. The gateway refuses a rotation to a different account, and warns about a second secret for the same one.
+- **Account:** which of the account's details the value itself gives away. The secrets service refuses a rotation to a different account, and warns about a second secret for the same one.
 - **Expiry:** whether the vendor says when the value ends.
 - **Change in use:** whether using the secret can produce a new value. If so, only a [refresh](rotation.md) does that.
-- **Check:** the cheapest call that shows whether the vendor accepts the value. It must not cost tokens.
+- **Check:** the cheapest call that shows whether the vendor accepts the value. It must not cost tokens. For a subscription, only the vendor's own tool can do it. Without such a call, a new secret starts as `unchecked`.
 - **Users:** which parts of the server can use it. The gateway can't get a signing key, and the forge can't get a model login.
 - **Decrypt:** whether [`afakt secret decrypt`](access.md#decrypt) can show it, and whether it warns first.
 
@@ -155,4 +155,5 @@ The API and `--json` use one form. It never has a field for the value, not even 
 
 1. **Which project does a server setting without a project use?** Recommendation: a default project that the server creates at first start.
 2. **Does the type list for other secrets hold?** Recommendation: accept it as the direction, and settle each type with the feature that needs it.
-3. **Can afakt learn which account a Claude token belongs to?** Recommendation: no. Ask the person for a description, and don't call an undocumented address to find out.
+3. **Can `claude`, `codex`, and `agy` check a sign-in without a model request?** Recommendation: test each tool. For one that can't, show `unchecked` until the first use.
+4. **Can afakt learn which account a Claude token belongs to?** Recommendation: no. Ask the person for a description, and don't call an undocumented address to find out.

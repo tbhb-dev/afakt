@@ -40,7 +40,7 @@ Creates a secret with the name `NAME`. `PROVIDER` is one of the names below. It 
 
 A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a letter. You can't rename a secret, because settings refer to it by name.
 
-The provider runs on the server's machine. Your terminal shows its links and questions and never the value. When the value arrives, the server checks it with the service and stores it. If any step fails, the server doesn't store anything, and the name is still free.
+The provider runs on the server's machine. Your terminal shows its links and questions and never the value. When the value arrives, the server checks it with the service, if the service has a way to do that, and stores it. If any step fails, the server doesn't store anything, and the name is still free.
 
 ## Providers
 
@@ -92,7 +92,7 @@ One object with `schema_version`, which is `v1`, and `secret`, which has the fie
 ## Exit status
 
 `0`
-: The secret exists, and the service accepted it. With `--no-check`, the secret exists.
+: The secret exists. [afakt-secret-view(1)](afakt-secret-view.1.md) shows whether the service accepted it.
 
 `1`
 : The server didn't create a secret, or an option was wrong.
@@ -130,7 +130,6 @@ Open this link and approve the sign-in:
   https://claude.ai/oauth/authorize?example
 
 Paste the code from the browser:
-Checking the token with Anthropic.
 Created claude-primary (claude-code-oauth-token, version 1).
 It expires around 2027-12-23.
 ```

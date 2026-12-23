@@ -11,7 +11,7 @@ generated:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
+      effort: high
       at: "2026-12-23T02:19:25Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Deployment, order: 7}
@@ -56,7 +56,7 @@ Another way was to sign in on the laptop and to copy the result to the server. T
 
 ### Until the API has authentication
 
-Today, anyone who can connect to the API can call it. Until callers have to sign in, **the server accepts requests for secrets only through its Unix socket** and answers others with `not-allowed`. For a remote server, a person runs the command there over SSH:
+Today, anyone who can connect to the API can call it. Until callers have to sign in, **the server accepts requests for secrets only through its Unix socket (proposed)** and answers others with `not-allowed`. For a remote server, a person runs the command there over SSH:
 
 ```sh
 ssh -t build.example.com afakt secret create codex-login codex-primary --no-browser
