@@ -65,7 +65,7 @@ go_library(
         "@rules_go//go/platform:linux": ["//vendor/golang.org/x/sys/unix"],
         "//conditions:default": [],
     }) + select({
-        ":darwin_cgo": ["//vendor/github.com/Code-Hex/vz/v4:vz"],
+        ":darwin_cgo": ["//internal/adapter/outbound/vz"],
         "//conditions:default": [],
     }),
 )

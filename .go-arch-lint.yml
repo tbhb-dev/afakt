@@ -70,6 +70,7 @@ components:
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
+  out_vz: {in: internal/adapter/outbound/vz/**}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_files: {in: internal/support/files}
@@ -157,11 +158,12 @@ deps:
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
-    canUse: [vz, hcsshim, vsock, xsys]
+    mayDependOn: [out_vmprovider, out_vz, control, s_errs, domain, s_muxconn, guest]
+    canUse: [hcsshim, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, domain]
+  out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
