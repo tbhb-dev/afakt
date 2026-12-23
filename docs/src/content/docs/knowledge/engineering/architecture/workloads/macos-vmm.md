@@ -267,7 +267,7 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 
 ## In the first iteration
 
-The first iteration is `--local`, and it starts on macOS. [How local workloads work](../../../../explanation/workloads/index.md) describes it.
+The first iteration is `--local`, and it starts on macOS. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's no proxy.** The supervisor reads the guest's messages itself.
 - **The supervisor has no sandbox** until the code contains the profiles. A guest that takes it over has the rights of your account.
