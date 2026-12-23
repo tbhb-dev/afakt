@@ -151,6 +151,7 @@ GO_TARGETS = [
     "//internal/domain/kb:kb_test",
     "//internal/domain/kblint:kblint_test",
     "//internal/domain/port",
+    "//internal/domain/secret:secret_test",
     "//internal/domain/typeid:typeid_test",
     "//internal/domain/workload:workload_test",
     "//internal/guest/dns",

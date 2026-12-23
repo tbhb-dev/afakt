@@ -167,7 +167,7 @@ func writeOutbox(t *testing.T, store OutboxStore) []port.OutboxMessage {
 
 		resource := workload.Resource{
 			Workload:  workload.NewWorkload(workload.NewID(time.Now()), "", spec, 1),
-			ProjectID: "project_01kc000000e008000000000001",
+			ProjectID: defaultProject,
 			Type:      "empty", Revision: 1,
 		}
 		message := port.OutboxMessage{
