@@ -110,6 +110,10 @@ func NewSet(rules ...Rule) (*Set, error) {
 		}
 
 		for _, name := range append([]Name{rule.Name}, rule.Replaces...) {
+			if !ruleName.MatchString(string(name)) {
+				return nil, fmt.Errorf("%w: invalid name %q", ErrInvalidRule, name)
+			}
+
 			if _, exists := set.byName[name]; exists {
 				return nil, fmt.Errorf("%w: duplicate name %q", ErrInvalidRule, name)
 			}
@@ -180,11 +184,14 @@ type Report struct {
 
 // Stamp orders findings and identifies repeated instances of the same problem.
 func Stamp(findings []Finding, corpus *kb.Corpus) {
-	slices.SortStableFunc(findings, func(a, b Finding) int {
+	slices.SortStableFunc(findings, func(left, right Finding) int {
 		return cmp.Or(
-			cmp.Compare(a.Page, b.Page),
-			cmp.Compare(a.At.Start, b.At.Start),
-			cmp.Compare(a.Rule, b.Rule),
+			cmp.Compare(left.Page, right.Page),
+			cmp.Compare(left.At.Start, right.At.Start),
+			cmp.Compare(left.Rule, right.Rule),
+			cmp.Compare(left.Key, right.Key),
+			cmp.Compare(left.Got, right.Got),
+			cmp.Compare(left.At.End, right.At.End),
 		)
 	})
 

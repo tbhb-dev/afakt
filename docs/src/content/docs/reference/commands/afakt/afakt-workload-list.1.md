@@ -37,10 +37,10 @@ Lists the local workloads, newest first. It changes nothing, starts and stops no
 The table has these columns:
 
 `ID`
-: The ID that `afakt workload create` printed.
+: The ID that `afakt workload create` or `run` printed.
 
 `STATE`
-: `running`, `exited`, or `lost`. `running` includes a workload that's still booting. A workload is `exited` when its main process, the command that you gave [`create`](afakt-workload-create.1.md), has ended. It's `lost` when the program that runs its virtual machine is gone, even if its command had ended before. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
+: `running`, `exited`, or `lost`. `running` includes a workload that's still booting. A workload is `exited` when its main process, the command that you gave [`create`](afakt-workload-create.1.md) or [`run`](afakt-workload-run.1.md), has ended. It's `lost` when the program that runs its virtual machine is gone, even if its command had ended before. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 `EXIT`
 : The exit status of an `exited` workload's main process. Other workloads show `-`.
@@ -103,4 +103,4 @@ done
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-run(1)](afakt-workload-run.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
