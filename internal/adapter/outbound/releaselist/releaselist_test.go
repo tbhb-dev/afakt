@@ -27,7 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 )
 
-const day = 24 * time.Hour
+const day, incomplete = 24 * time.Hour, "published list is incomplete"
 
 // fixture is one list, served over HTTP to a client that remembers what it saw.
 type fixture struct {
@@ -145,14 +145,7 @@ func TestClientFindsTheNewestReleaseAndRejectsAnOlderList(t *testing.T) {
 		t.Fatal("a repeated release changed the list")
 	}
 
-	online, stamp := list.key, "metadata/timestamp.json"
-	list.key = newFixture(t).key
-
-	if list.publish(now, 3, "a") == nil || list.files()[stamp] != before[stamp] {
-		t.Fatal("another key signed the list")
-	}
-
-	list.key, list.dir = online, older
+	list.dir = older
 	list.want("dev/latest.json", "bad version number error: new timestamp version")
 }
 
@@ -177,8 +170,8 @@ func TestClientRejectsAnExpiredListAndAChangedDescriptor(t *testing.T) {
 func TestOldReleasesLeaveTheListAfterFourteenDaysExceptTheNewestTen(t *testing.T) {
 	t.Parallel()
 
-	for age, third := range map[time.Duration]string{
-		14 * day: `"sequence":3`, 14*day + time.Second: "not found",
+	for third, age := range map[string]time.Duration{
+		`"sequence":3`: 14 * day, "not found": 14*day + time.Second,
 	} {
 		list, now := newFixture(t), time.Now()
 		for sequence := range int64(12) {
@@ -191,47 +184,48 @@ func TestOldReleasesLeaveTheListAfterFourteenDaysExceptTheNewestTen(t *testing.T
 	}
 }
 
-// files reads everything in the published directory.
+// files reads the signed files of the published list.
 func (f *fixture) files() map[string]string {
 	f.t.Helper()
 
 	files, dir := map[string]string{}, os.DirFS(f.dir)
-	check(f.t, fs.WalkDir(dir, ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
+	names, globErr := fs.Glob(dir, "metadata/*")
 
+	for _, path := range names {
 		data, err := fs.ReadFile(dir, path)
-		files[path] = string(data)
+		check(f.t, errors.Join(globErr, err))
 
-		return err
-	}))
+		files[path] = string(data)
+	}
 
 	return files
 }
 
 // rewrite puts a changed copy of one file of role over its newest one.
 func rewrite(role string, from int, old, changed string) func(*fixture) {
-	return func(f *fixture) {
-		names, err := filepath.Glob(filepath.Join(f.dir, "metadata/*."+role+".json"))
+	return func(list *fixture) {
+		dir, openErr := os.OpenRoot(list.dir)
+		check(list.t, openErr)
+
+		names, err := fs.Glob(dir.FS(), "metadata/*."+role+".json")
 		if err != nil || len(names) != 2 {
-			f.t.Fatal("unexpected files of", role, names, err)
+			list.t.Fatal("unexpected files of", role, names, err)
 
 			return
 		}
 
-		data, err := os.ReadFile(filepath.Clean(names[from]))
+		data, err := dir.ReadFile(names[from])
 		data = bytes.ReplaceAll(data, []byte(old), []byte(changed))
-		check(f.t, errors.Join(err, os.WriteFile(names[1], data, 0o600)))
+		check(list.t, errors.Join(err, dir.WriteFile(names[1], data, 0o600), dir.Close()))
 	}
 }
 
 func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 	t.Parallel()
 
-	unstamp := func(f *fixture) {
-		check(f.t, os.Remove(filepath.Join(f.dir, "metadata/timestamp.json")))
-	}
+	none := func(*fixture) {}
+	otherKey := func(f *fixture) { f.key = newFixture(f.t).key }
+	unstamp := func(f *fixture) { check(f.t, os.Remove(f.dir+"/metadata/timestamp.json")) }
 
 	for name, refused := range map[string]struct {
 		damage   func(*fixture)
@@ -239,21 +233,20 @@ func TestPublishRefusesAndLeavesTheListAsItWas(t *testing.T) {
 		sequence int64
 		reason   string
 	}{
-		"lower sequence":    {nil, 0, 1, "sequence is not higher"},
-		"other digest":      {nil, 0, 2, "sequence is not higher"},
+		"lower sequence":    {none, 0, 1, "sequence is not higher"},
+		"other digest":      {none, 0, 2, "sequence is not higher"},
+		"other key":         {otherKey, 0, 3, "sign "},
 		"changed release":   {rewrite("dev", 1, "abc1234", "def5678"), 0, 3, "Verifying targets failed"},
-		"old dev file":      {rewrite("dev", 0, "", ""), 0, 3, "published list is incomplete"},
-		"old snapshot file": {rewrite("snapshot", 0, "", ""), 0, 3, "published list is incomplete"},
-		"no timestamp":      {unstamp, 0, 3, "published list is incomplete"},
-		"clock behind":      {nil, -time.Second, 3, "clock is behind"},
-		"expired root":      {nil, 366 * day, 3, "root is expired"},
+		"old dev file":      {rewrite("dev", 0, "", ""), 0, 3, incomplete},
+		"old snapshot file": {rewrite("snapshot", 0, "", ""), 0, 3, incomplete},
+		"no timestamp":      {unstamp, 0, 3, incomplete},
+		"clock behind":      {none, -time.Second, 3, "clock is behind"},
+		"expired root":      {none, 366 * day, 3, "root is expired"},
 	} {
 		list, now := newFixture(t), time.Now()
 		check(t, errors.Join(list.publish(now, 1, "a"), list.publish(now, 2, "a")))
 
-		if refused.damage != nil {
-			refused.damage(list)
-		}
+		refused.damage(list)
 
 		before := list.files()
 
@@ -282,6 +275,7 @@ func TestPublishPassesWhatAStoppedRunLeft(t *testing.T) {
 	// A second name for the old timestamp shows whether it is written in place.
 	stamp := filepath.Join(folder, "timestamp.json")
 	check(t, os.Link(stamp, stamp+".old"))
+
 	before := list.files()["metadata/timestamp.json"]
 
 	check(t, list.publish(now, 2, "a"))

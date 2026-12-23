@@ -68,9 +68,8 @@ type entry struct {
 // Publish adds a release to the list in dir as the newest one of the channel
 // dev. It does nothing when the list holds it with the same digests.
 //
-// It can't tell that all of dir was put back to an older state. The caller must
-// pass the directory from the protected repository's own history, and never a
-// copy downloaded from the website.
+// It can't tell that all of dir was put back to an older state, so dir must come
+// from the protected repository's history, never from a download of the website.
 func Publish(
 	dir string, rootData []byte, key ed25519.PrivateKey, release Release, now time.Time,
 ) error {
@@ -96,7 +95,7 @@ func Publish(
 		return errSequence
 	}
 
-	if len(entries) > 0 && now.Before(entries[0].Published) {
+	if slices.ContainsFunc(entries, func(old entry) bool { return now.Before(old.Published) }) {
 		return errClock
 	}
 
@@ -121,8 +120,7 @@ func Publish(
 		}
 	}
 
-	// All roles of one publish share a version, above that of every file, so
-	// that what a stopped run left never blocks this one.
+	// All roles of one publish share a version, above that of every file.
 	return commit(dir, root, ids, key, files, max(version+1, now.Unix()), now)
 }
 
@@ -153,8 +151,7 @@ func (r Release) same(other Release) bool {
 func sameDigest(a, b Platform) bool { return a.Digest == b.Digest }
 
 // listed reads the releases that the published list holds, and the highest
-// version of its files. A directory without metadata holds no list yet. Like a
-// client, it takes each file's version from the signed file before it.
+// version of its files. A directory without metadata holds no list yet.
 func listed(dir string, root *metadata.Metadata[metadata.RootType]) ([]entry, int64, error) {
 	folder := filepath.Join(dir, "metadata")
 
@@ -163,36 +160,15 @@ func listed(dir string, root *metadata.Metadata[metadata.RootType]) ([]entry, in
 		return nil, 0, nil
 	}
 
-	timestamp, stampErr := open[metadata.TimestampType](
-		root, metadata.TIMESTAMP, filepath.Join(folder, "timestamp.json"))
-	if err != nil || stampErr != nil || timestamp.Signed.Meta["snapshot.json"] == nil {
-		return nil, 0, errors.Join(errList, err, stampErr)
+	dev, version, devErr := devRole(folder, root)
+	if err != nil || devErr != nil {
+		return nil, 0, errors.Join(errList, err, devErr)
 	}
-
-	want := timestamp.Signed.Meta["snapshot.json"].Version
-
-	snapshot, err := open[metadata.SnapshotType](root, metadata.SNAPSHOT,
-		filepath.Join(folder, fmt.Sprintf("%d.snapshot.json", want)))
-	if err != nil || snapshot.Signed.Version != want || snapshot.Signed.Meta[channel+".json"] == nil {
-		return nil, 0, errors.Join(errList, err)
-	}
-
-	want = snapshot.Signed.Meta[channel+".json"].Version
-
-	// The online key signs dev too, so the root's targets role verifies it.
-	dev, err := open[metadata.TargetsType](root, metadata.TARGETS,
-		filepath.Join(folder, fmt.Sprintf("%d.%s.json", want, channel)))
-	if err != nil || dev.Signed.Version != want {
-		return nil, 0, errors.Join(errList, err)
-	}
-
-	version := timestamp.Signed.Version
 
 	for _, file := range found {
 		prefix, _, _ := strings.Cut(file.Name(), ".")
-		if number, err := strconv.ParseInt(prefix, 10, 64); err == nil {
-			version = max(version, number)
-		}
+		number, _ := strconv.ParseInt(prefix, 10, 64) // Zero without a version.
+		version = max(version, number)
 	}
 
 	var entries []entry
@@ -210,6 +186,38 @@ func listed(dir string, root *metadata.Metadata[metadata.RootType]) ([]entry, in
 	}
 
 	return entries, version, nil
+}
+
+// devRole reads the published dev role and the timestamp's version. Like a
+// client, it takes each file's version from the signed file before it.
+func devRole(
+	folder string, root *metadata.Metadata[metadata.RootType],
+) (*metadata.Metadata[metadata.TargetsType], int64, error) {
+	timestamp, err := open[metadata.TimestampType](root, metadata.TIMESTAMP,
+		filepath.Join(folder, "timestamp.json"))
+	if err != nil || timestamp.Signed.Meta["snapshot.json"] == nil {
+		return nil, 0, errors.Join(errList, err)
+	}
+
+	want := timestamp.Signed.Meta["snapshot.json"].Version
+
+	snapshot, err := open[metadata.SnapshotType](root, metadata.SNAPSHOT,
+		filepath.Join(folder, fmt.Sprintf("%d.snapshot.json", want)))
+	if err != nil || snapshot.Signed.Version != want ||
+		snapshot.Signed.Meta[channel+".json"] == nil {
+		return nil, 0, errors.Join(errList, err)
+	}
+
+	want = snapshot.Signed.Meta[channel+".json"].Version
+
+	// The online key signs dev too, so the root's targets role verifies it.
+	dev, err := open[metadata.TargetsType](root, metadata.TARGETS,
+		filepath.Join(folder, fmt.Sprintf("%d.%s.json", want, channel)))
+	if err != nil || dev.Signed.Version != want {
+		return nil, 0, errors.Join(errList, err)
+	}
+
+	return dev, timestamp.Signed.Version, nil
 }
 
 // open reads a published file and checks that role signed it.
@@ -253,7 +261,7 @@ type signable interface {
 type role struct {
 	name, signedBy string
 	data           signable
-	flag           int // Only the timestamp's temporary file may exist already.
+	flag           int // A rename puts the timestamp in place, whole.
 }
 
 // roles builds the next version of every role, with the timestamp last.
@@ -329,7 +337,6 @@ func commit(
 		err = write(filepath.Join(folder, all[index].name), encoded[index], all[index].flag)
 	}
 
-	// A rename swaps the timestamp in one step, so no run leaves half of one.
 	if err == nil {
 		stamp := filepath.Join(folder, "timestamp.json")
 		err = os.Rename(stamp+".tmp", stamp)
