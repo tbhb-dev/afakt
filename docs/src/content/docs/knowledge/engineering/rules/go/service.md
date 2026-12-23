@@ -59,4 +59,4 @@ This standard has no exceptions.
 - [Go standard](index.md)
 - [Go boundaries standard](boundaries.md)
 - [Configuration standard](../configuration.md)
-- [Repository instructions](../../../../../../../AGENTS.md)
+- [Repository instructions](../../../../../../../../AGENTS.md)

@@ -52,4 +52,4 @@ This standard has no exceptions.
 
 - [Standard for writing standards](../standards.md)
 - [Go standard](index.md)
-- [Repository instructions](../../../../../../../AGENTS.md)
+- [Repository instructions](../../../../../../../../AGENTS.md)
