@@ -123,7 +123,7 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 : Downloaded images, and under `images/` the read-only disk of each container image.
 
 `afakt-workload`
-: The program that runs each virtual machine. It must be in the same folder as `afakt`.
+: The program that runs each virtual machine. It must be in the folder that holds the `afakt` file itself. When you start `afakt` through a link, it looks beside the file that the link leads to.
 
 ## Before you upgrade on macOS
 

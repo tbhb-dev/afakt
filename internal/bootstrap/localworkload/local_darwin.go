@@ -76,12 +76,10 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
 	local.Cache, local.Sockets = paths.Cache, paths.Runtime
 
-	exe, err := os.Executable()
+	local.Binary, err = files.Beside("afakt-workload")
 	if err != nil {
 		return local, errors.Join(err)
 	}
-
-	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
 
 	// Only a person at a terminal sees progress: scripts see nothing new.
 	if term.IsTerminal(int(os.Stderr.Fd())) {

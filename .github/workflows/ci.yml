@@ -383,6 +383,7 @@ jobs:
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
           //internal/adapter/outbound/cow:cow_test
+          //internal/adapter/outbound/installation:installation_test
           //internal/support/process:process_test
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
@@ -396,6 +397,7 @@ jobs:
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test
+          //internal/adapter/outbound/installation:installation_test
           //internal/support/process:process_test
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
       - name: Set up cosign

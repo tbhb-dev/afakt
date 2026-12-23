@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "installation",
+    srcs = [
+        "archive.go",
+        "installation.go",
+        "link_unix.go",
+        "link_windows.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/installation",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/support/files",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "installation_test",
+    srcs = [
+        "installation_test.go",
+        "locate_test.go",
+    ],
+    embed = [":installation"],
+    visibility = ["//:__pkg__"],
+    deps = ["//internal/support/files"],
+)

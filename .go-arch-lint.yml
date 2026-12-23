@@ -104,6 +104,7 @@ components:
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
+  out_installation: {in: internal/adapter/outbound/installation}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
@@ -245,6 +246,7 @@ deps:
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
+  out_installation: {mayDependOn: [out_installation, s_files], canUse: [winio, xsys]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
@@ -327,7 +329,8 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp, out_vmprovider,
-                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress]
+                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress,
+                  s_files]
     canUse: [temporal_sdk]
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:
