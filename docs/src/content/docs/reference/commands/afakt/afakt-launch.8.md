@@ -37,7 +37,7 @@ A static Linux program that needs no file from a container image. It takes one r
 
 Nothing in afakt starts the launcher yet, and no VM image contains it.
 
-`REQUEST` is one JSON object. Both members are required, and any other member is an error.
+`REQUEST` is one JSON object. `dir` and `command` are required, `landlock` is optional, and any other member is an error.
 
 `dir`
 : The working folder of the command.
@@ -45,12 +45,46 @@ Nothing in afakt starts the launcher yet, and no VM image contains it.
 `command`
 : The program and its arguments, as a list of strings. A program name without a slash is looked up in `PATH`, as a shell does it.
 
+`landlock`
+: The [Landlock](https://docs.kernel.org/userspace-api/landlock.html) limits of the command and its children. Without this member, the command has none. It's an object with these members, and any other member is an error. Each folder is an absolute path.
+
+`landlock.rules`
+: The file rules, which is `launch`. Required.
+
+`landlock.home`
+: The home folder, which may be written.
+
+`landlock.runtimeDir`
+: The folder in `XDG_RUNTIME_DIR`, which may be written.
+
+`landlock.readPaths`
+: More folders to read and run, such as read-only volumes.
+
+`landlock.writePaths`
+: More folders that may be written.
+
+## Limits
+
+The launcher needs Landlock ABI 6 or later, and it restricts every kind of access below that the kernel's version knows.
+
+Files
+: The command can read and run `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/etc`, `/opt`, `/proc`, `/input`, `/context`, `/.afakt/bin`, `/.afakt/ca`, and `/.afakt/addons`. It can read `/sys/devices/system/cpu` and `/sys/fs/cgroup`. It can change `/workspace`, `/output`, `/tmp`, `/var/tmp`, `/dev/shm`, and the folders from the request. It can use `/dev/null`, `/dev/zero`, `/dev/full`, `/dev/random`, `/dev/urandom`, `/dev/tty`, `/dev/ptmx`, and its own terminal. It can't list `/` or open a new terminal.
+
+Links
+: The launcher follows no link in the paths above. A missing path gets no rule, and neither does `/`, which a user without a home has. A link in a folder to read gets no rule either. A link in a folder that may be written stops the launcher.
+
+Ports
+: The command can connect over TCP, and send over UDP, to these ports: 22, 25, 53, 80, 110, 143, 443, 465, 587, 853, 993, 995, 1433, 1521, 2345, 3000 to 3010, 3306, 4000 to 4010, 5000 to 5010, 5173, 5432, 5678, 6379, 8000 to 8010, 8080 to 8090, 8443, 9000 to 9010, 9042, 9222, 9229, 9418, 11211, 27017, and 60000 to 61023. It can listen on port 0, and over TCP on the ports from that list for debuggers, databases, caches, development, and the range from 60000. UDP needs ABI 10.
+
+Signals and Unix sockets
+: Signals and abstract Unix sockets reach only the command and its children. So do Unix sockets with a path, from ABI 9.
+
 ## Exit status
 
 If the command starts, its exit status is the only one. Otherwise, the launcher writes one line on standard error and exits with one of these:
 
 `125`
-: The launcher failed, for example because the request is invalid or the working folder can't be entered.
+: The launcher failed, for example because the request is invalid or the working folder can't be entered. With `landlock`, a folder that may be written is a link, or the kernel's Landlock is older than ABI 6. The message for the second names `landlock_unavailable`.
 
 `126`
 : The program exists, but can't run.
@@ -63,4 +97,6 @@ If the command starts, its exit status is the only one. Otherwise, the launcher 
 ```console
 $ afakt-launch '{"dir":"/tmp","command":["pwd"]}'
 /tmp
+$ afakt-launch '{"dir":"/","command":["ls","/var/log"],"landlock":{"rules":"launch"}}'
+ls: cannot open directory '/var/log': Permission denied
 ```
