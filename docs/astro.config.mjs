@@ -131,6 +131,7 @@ export default {
           { label: "Engineering", collapsed: true, items: [
             { label: "Architecture", collapsed: true, items: [
               { label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") },
+              { label: "Secrets", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/architecture/secrets", collapsed: true } }] },
             ] },
             { label: "Security", collapsed: true, items: securityItems },
           ] },
