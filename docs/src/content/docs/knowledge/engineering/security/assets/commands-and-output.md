@@ -33,7 +33,7 @@ Guest memory and the scratch disk. The command given to `create` or `run` is als
 
 ## When it's destroyed
 
-With the workload. After a crash, the disk and the folder stay until the user runs `delete`.
+With the workload. After a crash, the disk and the folder stay until the user runs `delete`, or until a waiting `run --rm` deletes them.
 
 ## Controls
 
