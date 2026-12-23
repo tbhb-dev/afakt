@@ -6,6 +6,12 @@ load("@rules_go//go:def.bzl", "go_test")
 
 repo_files()
 
+# The root package's go_fix_test loads the embed.
+exports_files(
+    ["images.txt"],
+    visibility = ["//:__pkg__"],
+)
+
 # It needs bubblewrap, /dev/kvm, Landlock ABI 8, mkfs.ext4 and the network,
 # for the guest that images.txt pins, and fails without them. CI runs it when a
 # diff reaches it. To run it by hand:

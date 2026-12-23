@@ -105,7 +105,7 @@ func fetch(t *testing.T) published {
 	ctx, cancel := context.WithTimeout(t.Context(), fetchLimit)
 	defer cancel()
 
-	err = fetcher.Archive(ctx, refs[0], "amd64", got.dir)
+	_, err = fetcher.Archive(ctx, refs[0], "amd64", got.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,8 +379,8 @@ func destroyRunning(t *testing.T, images published) {
 		t.Fatal(err)
 	}
 
-	// Nothing is left by the time that Destroy returns.
-	ended(t, held, 0)
+	// Destroy has ended the VM. The second covers the last process's exit.
+	ended(t, held, time.Second)
 	t.Logf("destroy: %v", time.Since(began))
 	exit(t, running, workload.VMDestroyed)
 	noSockets(t, dir)

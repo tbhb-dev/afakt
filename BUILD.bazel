@@ -212,6 +212,7 @@ go_fix_test(
     srcs = GO_TARGETS + LINUX_GO_TARGETS,
     data = [
         "//api/guest/v1:sources",
+        "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
         "//internal/adapter/outbound/store/postgres:embed_files",
         "//internal/adapter/outbound/store/sqlite:embed_files",
         "//test/e2e/af:testdata/pr-size.txt",
