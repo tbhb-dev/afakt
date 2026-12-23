@@ -1,0 +1,1 @@
+{"name": "main", "disk": "image", "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000", "user": "1000:1000", "hold": false, "tty": true, "stdin": true, "args": ["claude"], "working_dir": "/workspace", "image_env": ["PATH=/usr/bin"], "env": ["EMPTY="], "security": {}}

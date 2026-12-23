@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/container-create.json",
+  "title": "container.create, a request from the host",
+  "$defs": {
+    "ContainerCreateParams": {
+      "description": "One container, with each setting resolved by the host, so the guest never reads the image's configuration. It creates the container and starts nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "disk", "digest", "user", "hold", "tty", "stdin", "security"],
+      "properties": {
+        "_meta": {"$ref": "conventions.json#/$defs/Meta"},
+        "name": {"$ref": "conventions.json#/$defs/ContainerName"},
+        "disk": {
+          "description": "The name of the attached disk that holds the image.",
+          "type": "string",
+          "maxLength": 14,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+        },
+        "digest": {"$ref": "#/$defs/Digest"},
+        "hold": {
+          "description": "True: catatonit keeps the container open for commands, and there's no main process.",
+          "type": "boolean"
+        },
+        "args": {
+          "description": "The main process's whole argument list, merged with the image's Entrypoint and Cmd.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {"type": "string", "maxLength": 65536}
+        },
+        "working_dir": {"$ref": "conventions.json#/$defs/Path"},
+        "image_env": {
+          "description": "The image's variables. Each task starts from them.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {"$ref": "conventions.json#/$defs/EnvVar"}
+        },
+        "env": {
+          "description": "The workload's variables, for each task. They override image_env and the guest's own.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {"$ref": "conventions.json#/$defs/EnvVar"}
+        },
+        "user": {
+          "description": "USER or USER:GROUP, for the main process. Only digits mean a number. The guest looks names up in the image.",
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$"
+        },
+        "tty": {"description": "Give the main process a terminal.", "type": "boolean"},
+        "stdin": {
+          "description": "Keep the main process's input open. False gives it /dev/null.",
+          "type": "boolean"
+        },
+        "security": {"$ref": "#/$defs/Security"}
+      }
+    },
+    "ContainerCreateResult": {
+      "description": "The container exists.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["applied"],
+      "properties": {"applied": {"$ref": "#/$defs/Security"}}
+    },
+    "Digest": {
+      "description": "The content digest of an image.",
+      "type": "string",
+      "maxLength": 71,
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "Security": {
+      "description": "The limits on the container's tasks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["exec"],
+      "properties": {
+        "main": {"$ref": "#/$defs/TaskSecurity"},
+        "exec": {"$ref": "#/$defs/TaskSecurity"}
+      }
+    },
+    "TaskSecurity": {
+      "description": "The limits on one kind of task: main is the main process, and exec is each command.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["landlock"],
+      "properties": {"landlock": {"$ref": "#/$defs/LandlockRules"}}
+    },
+    "LandlockRules": {
+      "description": "The file rules. none is no rules at all. launch is the narrow list of paths. wide is each top-level folder but /.afakt, /dev, /proc and /sys. With rules, the ports are those of the list common.",
+      "type": "string",
+      "enum": ["none", "launch", "wide"]
+    }
+  }
+}

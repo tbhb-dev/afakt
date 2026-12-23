@@ -73,6 +73,12 @@ needs() {
         //internal/adapter/outbound/cloudhypervisor:all'
     ;;
   hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
+  # The tests of the image with the coding agents. The query names its base
+  # alone, because a query of the image itself would download the agents.
+  agents)
+    global || touches 'images/workload-alpine/*' 'images/base-alpine/*' 'rules/*' ||
+      feeds '//images/base-alpine:unlinked_amd64 + //images/base-alpine:unlinked_arm64_v8'
+    ;;
   vendor)
     touches go.mod go.sum 'vendor/*' third_party/vendor.sh third_party/analyzers.go rules/go/go.mod
     ;;

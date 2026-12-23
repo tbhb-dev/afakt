@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -114,36 +113,27 @@ func (c closed) Close() error {
 	return nil
 }
 
-// fakeCtr puts a ctr on PATH that finds the process once the returned file
-// exists.
-func fakeCtr(t *testing.T) string {
-	t.Helper()
-
-	dir := t.TempDir()
-	started := filepath.Join(dir, "started")
-	script := "#!/bin/sh\necho \"$@\" >>" + filepath.Join(dir, "calls") + "\ntest -e " + started
-
-	//nolint:gosec // The fake must be executable.
-	err := os.WriteFile(filepath.Join(dir, "ctr"), []byte(script), 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	return started
-}
-
-//nolint:paralleltest // Sets PATH.
 func TestCloseInputWaitsForStart(t *testing.T) {
-	started := fakeCtr(t)
-	input := make(closed)
+	t.Parallel()
+
+	input, started := make(closed), make(chan struct{})
 
 	var req rpc.Request
 
 	req.ID = "one"
+	probe := func(sent rpc.Request) error {
+		select {
+		case <-started:
+			if sent.Signal == "CONT" && sent.ID == "one" {
+				return nil
+			}
+		default:
+		}
 
-	go closeInput(input, req, false, make(chan struct{}))
+		return os.ErrProcessDone
+	}
+
+	go closeInput(input, probe, req, make(chan struct{}))
 
 	select {
 	case <-input:
@@ -151,40 +141,25 @@ func TestCloseInputWaitsForStart(t *testing.T) {
 	case <-time.After(4 * startPoll):
 	}
 
-	err := os.WriteFile(started, nil, private)
-	if err != nil {
-		t.Fatal(err)
-	}
+	close(started)
 
 	select {
 	case <-input:
 	case <-time.After(10 * time.Second):
 		t.Fatal("not closed after the command started")
 	}
-
-	calls, err := os.ReadFile(filepath.Join(filepath.Dir(started), "calls"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	line, _, _ := strings.Cut(string(calls), "\n")
-	if line != "tasks kill --signal SIGCONT --exec-id one job" {
-		t.Fatalf("unexpected probe %q", line)
-	}
 }
 
 // A command that ends before it can be signaled must not leave a waiter.
-//
-//nolint:paralleltest // Sets PATH.
 func TestCloseInputAfterExit(t *testing.T) {
-	fakeCtr(t)
+	t.Parallel()
 
 	done, input := make(chan struct{}), make(closed)
 	close(done)
 
 	var req rpc.Request
 
-	closeInput(input, req, true, done)
+	closeInput(input, func(rpc.Request) error { return os.ErrProcessDone }, req, done)
 
 	select {
 	case <-input:

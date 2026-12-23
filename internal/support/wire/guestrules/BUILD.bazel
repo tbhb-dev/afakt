@@ -23,7 +23,6 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":guestrules",
-        "//api/guest/v1",
         "//internal/support/wire",
     ],
 )

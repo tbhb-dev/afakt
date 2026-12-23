@@ -32,7 +32,7 @@ go_test(
     name = "launch_test",
     size = "small",
     srcs = [
-        "landlock_linux_internal_test.go",
+        "landlock_internal_linux_test.go",
         "landlock_linux_test.go",
         "launch_linux_test.go",
     ],
