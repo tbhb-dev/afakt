@@ -51,7 +51,10 @@ func LockServer(ctx context.Context, address, passwordFile string) (*ServerLock,
 func takeLock(ctx context.Context, connection *pgx.Conn) error {
 	var backend uint32
 
-	err := connection.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&backend)
+	// A prepared statement would stay on a pooler's connection, and fail the next start.
+	const pid, unprepared = "SELECT pg_backend_pid()", pgx.QueryExecModeExec
+
+	err := connection.QueryRow(ctx, pid, unprepared).Scan(&backend)
 	if err != nil {
 		return fmt.Errorf("%w", err)
 	}
