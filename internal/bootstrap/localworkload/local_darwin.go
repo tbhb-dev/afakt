@@ -17,38 +17,46 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
+
+	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
-const workloadLabel = "afakt.workload"
+const (
+	workloadLabel = "afakt.workload"
+
+	// The supervisor stops a command that nothing waits for.
+	stoppedWaiting = "stopped waiting, so the workload stops its command"
+	termGrace      = 10 * time.Second
+)
 
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
 
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
-// prepare makes the folder and the disks that a new workload needs.
+// prepare makes the folders and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
 	err := local.CheckControlPath()
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	if local.Cache == "" {
-		return errors.Join(vmprovider.PrepareDisks(local.Assets))
-	}
-
 	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
-		const private = 0o700
+		// An assets folder of the operator's own has no log folder beside it.
+		if folder == "" {
+			continue
+		}
 
 		// A folder that was already there may be open to others.
-		//nolint:gosec // A folder needs the search bit.
-		err = errors.Join(os.MkdirAll(folder, private), os.Chmod(folder, private))
+		err = files.MakePrivate(folder)
 		if err != nil {
 			return errors.Join(err)
 		}
@@ -75,12 +83,104 @@ func provider(ctx context.Context) (vmprovider.Provider, error) {
 
 	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
 
+	// Only a person at a terminal sees progress: scripts see nothing new.
+	if term.IsTerminal(int(os.Stderr.Fd())) {
+		local.Progress = os.Stderr
+	}
+
 	return local, nil
 }
 
 // Create boots a new unmanaged workload and returns its ID. A command becomes
 // its main process.
 func (Workloads) Create(ctx context.Context, command []string) (string, error) {
+	return create(ctx, command, func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+		_, err := local.Launch(ctx, spec)
+
+		return errors.Join(err)
+	})
+}
+
+// Run boots a workload with command as its main process and waits for it.
+// remove deletes the workload afterwards. Without it, the new ID goes to stderr.
+func (Workloads) Run(ctx context.Context, command []string, remove bool,
+	stdout, stderr io.Writer,
+) (int, error) {
+	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
+
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+
+	var attached *vmprovider.Attached
+
+	// The same signals cancel ctx, and so does a closed terminal until the
+	// command has started. A canceled launch leaves no workload.
+	launching, stop := hangup(ctx)
+	defer stop()
+
+	_, err := create(launching, command,
+		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			// The ID must be out before anything can take the terminal away.
+			if !remove {
+				_, err := fmt.Fprintln(stderr, spec.Labels[workloadLabel])
+				if err != nil {
+					return errors.Join(err)
+				}
+			}
+
+			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: remove})
+			attached = launched
+
+			return errors.Join(err)
+		})
+
+	interrupted := launching.Err() != nil
+	// From here on a hangup ends afakt, and the supervisor sees it go.
+	stop()
+
+	if interrupted {
+		if attached != nil {
+			err = errors.Join(attached.Remove(context.WithoutCancel(ctx)))
+		}
+
+		return 0, errors.Join(interruption(notStarted), err)
+	}
+
+	if err != nil || attached == nil {
+		return 0, err
+	}
+
+	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
+
+	code, err := wait(attached, signals)
+	if remove && finished(err) {
+		err = errors.Join(err, attached.Remove(context.WithoutCancel(ctx)))
+	}
+
+	return code, err
+}
+
+// hangup returns ctx, also canceled by SIGHUP unless the caller ignores that,
+// as under nohup.
+func hangup(ctx context.Context) (context.Context, context.CancelFunc) {
+	if signal.Ignored(syscall.SIGHUP) {
+		return context.WithCancel(ctx)
+	}
+
+	return signal.NotifyContext(ctx, syscall.SIGHUP)
+}
+
+// finished says whether the wait left nothing running that needs a TERM. After
+// another failure the command may still run, so the supervisor stops it, and
+// deletes the workload, once afakt is gone.
+func finished(err error) bool {
+	return err == nil || errors.Is(err, context.Canceled) || errors.Is(err, workload.ErrStopped)
+}
+
+// create prepares a new workload that runs command, and launch boots it.
+func create(ctx context.Context, command []string,
+	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
+) (string, error) {
 	err := checkCommand(command)
 	if err != nil {
 		return "", err
@@ -112,7 +212,7 @@ func (Workloads) Create(ctx context.Context, command []string) (string, error) {
 		return "", errors.Join(err)
 	}
 
-	_, err = local.Launch(ctx, spec)
+	err = launch(local, spec)
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
 		return "", fmt.Errorf("stopped while booting: the image may lack a tool, or check %s: %w",
@@ -230,15 +330,37 @@ func lookup(ctx context.Context, workloadID string) (vmprovider.Provider, bool, 
 	}
 
 	lost, err := local.Lost(workloadID)
-	if errors.Is(err, os.ErrNotExist) {
-		return local, false, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
-	}
-
 	if err != nil {
-		return local, false, fmt.Errorf("workload %q: %w", workloadID, err)
+		return local, false, refusal(workloadID, err)
 	}
 
 	return local, lost, nil
+}
+
+// refusal says why a command can't use the workload with this ID.
+func refusal(workloadID string, err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+	}
+
+	return fmt.Errorf("workload %q: %w", workloadID, err)
+}
+
+// View describes one local workload.
+func (Workloads) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
+	var view workload.LocalView
+
+	local, err := provider(ctx)
+	if err != nil {
+		return view, err
+	}
+
+	view, err = local.View(workloadID)
+	if err != nil {
+		return view, refusal(workloadID, err)
+	}
+
+	return view, nil
 }
 
 // List describes the local workloads, newest first.
@@ -305,4 +427,38 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	}
 
 	return nil
+}
+
+// wait sees a main process to its end. A first signal goes to it, and a second
+// one stops waiting. TERM asks afakt to end, so a kill follows it in time.
+func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
+	var exit workload.Exit
+
+	var err error
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		exit, err = proc.Wait()
+	}()
+
+	for interrupted := false; ; interrupted = true {
+		select {
+		case <-done:
+			return exit.Code, errors.Join(err)
+		case sig := <-signals:
+			if interrupted {
+				return 0, interruption(stoppedWaiting)
+			}
+
+			// The send must not delay a second interrupt.
+			go func() { _ = proc.Signal(guestSignal(sig)) }()
+
+			if sig == syscall.SIGTERM {
+				time.AfterFunc(termGrace, func() { _ = proc.Signal(workload.Kill) })
+			}
+		}
+	}
 }

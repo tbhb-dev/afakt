@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "rdata",
+    srcs = [
+        "rdata.go",
+        "string.go",
+        "stringutil.go",
+        "zdnsutil.go",
+        "zlen.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/rdata",
+    importpath = "codeberg.org/miekg/dns/rdata",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/codeberg.org/miekg/dns/deleg",
+        "//vendor/codeberg.org/miekg/dns/deleg/delegutil",
+        "//vendor/codeberg.org/miekg/dns/internal/ddd",
+        "//vendor/codeberg.org/miekg/dns/internal/dnsstring",
+        "//vendor/codeberg.org/miekg/dns/pkg/pool",
+        "//vendor/codeberg.org/miekg/dns/svcb",
+        "//vendor/codeberg.org/miekg/dns/svcb/svcbutil",
+    ],
+)

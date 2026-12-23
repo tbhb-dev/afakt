@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "jsonschema",
+    srcs = [
+        "annotations.go",
+        "doc.go",
+        "infer.go",
+        "json_pointer.go",
+        "resolve.go",
+        "schema.go",
+        "util.go",
+        "validate.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/google/jsonschema-go/jsonschema",
+    importpath = "github.com/google/jsonschema-go/jsonschema",
+    visibility = ["//visibility:public"],
+)

@@ -21,7 +21,11 @@ const AgentQueue = "agents"
 // confirmed, the row stays Releasing and this workflow retries until it is. A
 // create whose row the store refuses fails without one.
 func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
-	const attempts, heartbeat, attempt, total = 3, 30 * time.Second, 3 * time.Minute, 10 * time.Minute
+	const attempts, heartbeat, attempt = 3, 30 * time.Second, 3 * time.Minute
+
+	// A boot fetches its images, and a slow download that still moves must go on.
+	// The fetch fails on silence, and the heartbeat finds a lost worker.
+	const bootAttempt = 2 * time.Hour
 
 	ctx = workflow.WithStartToCloseTimeout(ctx, attempt)
 	ctx = workflow.WithWaitForCancellation(ctx, true)
@@ -29,7 +33,8 @@ func WorkloadCreate(ctx workflow.Context, resource workload.Resource) error {
 	var policy temporal.RetryPolicy
 
 	policy.MaximumAttempts = attempts
-	boot := workflow.WithScheduleToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), total)
+	boot := workflow.WithStartToCloseTimeout(workflow.WithRetryPolicy(ctx, policy), bootAttempt)
+	boot = workflow.WithScheduleToCloseTimeout(boot, attempts*bootAttempt)
 	boot = workflow.WithHeartbeatTimeout(boot, heartbeat)
 
 	err := workflow.ExecuteActivity(boot, "CreateWorkload", resource).Get(boot, nil)

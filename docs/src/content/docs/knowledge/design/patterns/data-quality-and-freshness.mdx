@@ -1,0 +1,34 @@
+---
+type: Reference
+title: Data quality and freshness
+description: Show the source time, expected update interval, and coverage beside the measure.
+tags: [design-system, patterns]
+status: draft
+updated: "2026-12-23"
+---
+
+## Problem
+
+Show the source time, expected update interval, and coverage beside the measure.
+
+## Rules
+
+Use the freshness limit for that source. A recent screen refresh proves only that the screen refreshed.
+
+| State | Display |
+|---|---|
+| Current | Show the observation and unit. A measured zero is a valid point. |
+| Partial | Give observed and expected counts and identify missing intervals. Break the trace across gaps. |
+| Stale | Once the freshness limit passes, label the last value as historical. Mark current state Unknown and show the last good time. |
+| Unknown | Specify the affected scope. If no sample ever arrived, say “No observation”. Leave the plot empty. |
+| Paused | Show the snapshot time and last source time separately. Update the age indicator. |
+
+Use a muted dashed outline and words for unknown state. Keep an unset target distinct from a missing reading. If a ratio has no eligible observations, show both counts and an unknown share.
+
+Stop dependent decisions when evidence goes stale. Explain what must refresh. Apply the [alarm test](/knowledge/design/foundations/color/#who-needs-to-act) if loss of sight itself requires action.
+
+On recovery, plot new observations at source time. Fill a gap only with verified history. Update the alternative and announce the state change once without reading each clock tick.
+
+## Components used
+
+[Time](/development/design/components/time-and-workflows/time/) · [State chip](/development/design/components/status/state-chip/)

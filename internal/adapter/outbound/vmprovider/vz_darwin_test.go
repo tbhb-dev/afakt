@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -255,5 +256,50 @@ func TestSaveOutlastsTheCommand(t *testing.T) {
 
 	if err != nil || reply != [2]byte{'S', savedResult} {
 		t.Fatalf("reply %q: %v", reply, err)
+	}
+}
+
+// endingVM is a VM whose guest never powers it off.
+type endingVM struct {
+	exited    chan workload.VMExit
+	destroyed atomic.Bool
+}
+
+func (*endingVM) Guest() net.Listener              { return nil }
+func (v *endingVM) Exited() <-chan workload.VMExit { return v.exited }
+
+func (v *endingVM) Destroy(context.Context) error {
+	v.destroyed.Store(true)
+
+	return nil
+}
+
+// The supervisor doesn't leave a VM running, and reports one that failed.
+func TestSuperviseEndsTheVM(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		failed bool
+		want   error
+	}{
+		"saved and stuck": {failed: false, want: nil},
+		"failed":          {failed: true, want: errVMFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			vm := &endingVM{exited: make(chan workload.VMExit, 1)}
+			if test.failed {
+				vm.exited <- workload.VMExit{Status: -1, Reason: workload.VMFailed}
+			}
+
+			stopping := newHalt()
+			stopping.stop()
+
+			err := supervise(vm, savingGuest(t, func(string) {}), stopping)
+			if !errors.Is(err, test.want) || !vm.destroyed.Load() || !stopping.saved {
+				t.Fatalf("supervise: %v, destroyed %v", err, vm.destroyed.Load())
+			}
+		})
 	}
 }

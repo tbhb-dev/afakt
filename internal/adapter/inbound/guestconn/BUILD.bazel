@@ -9,16 +9,31 @@ repo_files()
 go_library(
     name = "guestconn",
     srcs = [
+        "connect.go",
         "doc.go",
         "guard.go",
+        "serve.go",
+        "session.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/guestconn",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/support/guestconn",
+        "//internal/support/wirecheck",
+    ],
 )
 
 go_test(
     name = "guestconn_test",
-    srcs = ["guard_test.go"],
+    srcs = [
+        "connect_test.go",
+        "guard_test.go",
+        "serve_test.go",
+    ],
     visibility = ["//:__pkg__"],
-    deps = [":guestconn"],
+    deps = [
+        ":guestconn",
+        "//internal/support/guestconn",
+    ],
 )

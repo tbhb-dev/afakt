@@ -36,14 +36,14 @@ SIGNING_LINES = {
     'read -r version < "$RUNNER_TEMP/vm-base/version"',
     'echo "version=$version" >> "$GITHUB_OUTPUT"',
     "fi",
-    "arch=${IMAGE##*-}",
+    "target=${IMAGE#vm-base-}",
     "digest=$(",
     'cd "$RUNNER_TEMP/vm-base/signed"',
     (
         "oras push --format 'go-template={{.digest}}' "
         '"ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \\'
     ),
-    '"$arch.tar:application/vnd.afakt.vm.v1.tar"',
+    '"$target.tar:application/vnd.afakt.vm.v1.tar"',
     ")",
     (
         '.github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" '
@@ -82,8 +82,54 @@ KNOWN_BUILDERS = {
             "PATH=$openssl:$PATH .github/release/prepare-vm-base.sh publish "
             '"$RUNNER_TEMP/vm-base" \\'
         ),
-        '"$RUNNER_TEMP/signed/modules-${IMAGE##*-}"',
+        '"$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"',
     },
+}
+# The whole job that tests the image with the agents, without the actions' pins.
+AGENT_JOB: dict[str, Any] = {
+    "name": "Test the agents' image (${{ matrix.runner }})",
+    "needs": "choose",
+    "if": (
+        "${{ !cancelled() && (github.event_name == 'push' || "
+        "needs.choose.outputs.agents != 'false') }}"
+    ),
+    "strategy": {
+        "fail-fast": False,
+        "matrix": {
+            "include": [
+                {
+                    "runner": "ubuntu-26.04",
+                    "test": "//images/workload-alpine:version_amd64_test",
+                },
+                {
+                    "runner": "ubuntu-26.04-arm",
+                    "test": "//images/workload-alpine:version_arm64_v8_test",
+                },
+            ]
+        },
+    },
+    "runs-on": "${{ matrix.runner }}",
+    "timeout-minutes": 30,
+    "permissions": {"contents": "read"},
+    "steps": [
+        {
+            "name": "Check out the repository",
+            "uses": "actions/checkout",
+            "with": {"persist-credentials": False},
+        },
+        {
+            "name": "Set up Bazel",
+            "uses": "bazel-contrib/setup-bazel",
+            "with": {"cache-save": False},
+        },
+        {
+            "name": "Test the image",
+            "env": {"TEST": "${{ matrix.test }}"},
+            "run": (
+                'bazel test --config=ci "$GO_ACTION_ENV" --test_output=all "$TEST"'
+            ),
+        },
+    ],
 }
 # These two build in too many lines to list, so only known build tools are named.
 BUILD_TOOLS_ONLY = {"ci.yml:binary", "release.yml:publish"}
@@ -118,32 +164,17 @@ def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize(
-    ("job", "step_name", "bases"),
-    [
-        ("checks", "Check hooks and commit messages", [PR_BASE, QUEUE_BASE, PUSH_BASE]),
-        (
-            "checks",
-            "Run store contracts on Postgres 18",
-            [PR_BASE, QUEUE_BASE, PUSH_BASE],
-        ),
-        (
-            "affected-targets",
-            "Decide whether the change reaches the binaries",
-            [PR_BASE, QUEUE_BASE],
-        ),
-    ],
-)
-def test_ci_base(job: str, step_name: str, bases: list[str]) -> None:
-    steps = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"][job][
-        "steps"
-    ]
+@pytest.mark.parametrize("job", ["checks", "files", "choose"])
+def test_ci_base(job: str) -> None:
+    workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    bases = f"{PR_BASE} || {QUEUE_BASE} || {PUSH_BASE}"
+    assert workflow["env"]["BASE_SHA"] == "${{ " + bases + " }}"
+    steps = workflow["jobs"][job]["steps"]
     checkout = next(
         step for step in steps if step["name"] == "Check out the repository"
     )
     assert checkout["with"]["fetch-depth"] == 0
-    step = next(step for step in steps if step["name"] == step_name)
-    assert step["env"]["BASE_SHA"] == "${{ " + " || ".join(bases) + " }}"
+    assert not [step for step in steps if "BASE_SHA" in step.get("env", {})]
 
 
 def test_affected_targets_base() -> None:
@@ -210,6 +241,77 @@ def test_only_main_image_publishers_can_sign() -> None:
         # Only sign-image.sh moves latest, after it verifies.
         assert ".github/release/sign-image.sh" in runs
         assert "latest" not in runs
+
+
+def check_agent_image(name: str, text: str) -> None:
+    """Allow ci.yml's job that tests the image with the agents, and no more.
+
+    A package that a workflow of this public repository creates is public, and
+    the agents' licenses don't let us publish their programs.
+    """
+    if name == "ci.yml":
+        workflow = yaml.safe_load(text)
+        assert workflow["permissions"] == {"contents": "read"}
+        assert set(workflow["env"]) == {"GO_ACTION_ENV", "BASE_SHA"}
+        assert workflow["env"]["GO_ACTION_ENV"] == "--action_env=GOPROXY=off"
+        assert "defaults" not in workflow
+        job = workflow["jobs"]["agent-image"]
+        for step in job["steps"]:
+            if "uses" in step:
+                step["uses"], pin = step["uses"].split("@")
+                assert re.fullmatch("[0-9a-f]{40}", pin)
+        assert job == AGENT_JOB
+        for entry in AGENT_JOB["strategy"]["matrix"]["include"]:
+            line = f"test: {entry['test']}\n"
+            assert text.count(line) == 1
+            text = text.replace(line, "")
+    assert "workload-alpine" not in text, name
+
+
+def test_workflows_only_test_the_image_with_agents() -> None:
+    for path in Path(".github/workflows").glob("*.y*ml"):
+        check_agent_image(path.name, path.read_text())
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # More rights, secrets or an environment for the job.
+        ("      contents: read\n", "      contents: read\n      packages: write\n"),
+        ("      contents: read\n", "      contents: read\n      id-token: write\n"),
+        ("    timeout-minutes: 30\n", "    environment: cache\n"),
+        ("TEST: ${{ matrix.test }}", "TEST: ${{ secrets.TOKEN }}"),
+        # A way out for the programs.
+        ('"$TEST"\n', '"$TEST"\n      - uses: actions/upload-artifact@' + "0" * 40),
+        ('"$TEST"\n', '"$TEST"\n      - uses: actions/cache@' + "0" * 40),
+        ('"$TEST"\n', '"$TEST"\n      - run: docker push example.org/x\n'),
+        ('"$TEST"\n', '"$TEST" --remote_cache=https://example.org\n'),
+        ("cache-save: false", "disk-cache: true"),
+        # Any other name of the image.
+        ("version_amd64_test\n", "version_amd64_test_push\n"),
+        ("version_amd64_test\n", "index\n"),
+        ("jobs:\n", "# ghcr.io/tbhb-dev/afakt-workload-alpine\njobs:\n"),
+        ("jobs:\n", "# //images/workload-alpine:version_amd64_test\njobs:\n"),
+    ],
+)
+def test_more_than_the_two_tests_is_caught(old: str, new: str) -> None:
+    text = Path(".github/workflows/ci.yml").read_text()
+    head, mark, job = text.partition("\n  agent-image:\n")
+    if old == "jobs:\n":
+        head = head.replace(old, new)
+    else:
+        assert old in job
+        job = job.replace(old, new, 1)
+    with pytest.raises((AssertionError, yaml.YAMLError)):
+        check_agent_image("ci.yml", head + mark + job)
+
+
+def test_another_workflow_cannot_name_the_image_with_agents() -> None:
+    with pytest.raises(AssertionError):
+        check_agent_image(
+            "base-images.yml",
+            "run: bazel test //images/workload-alpine:version_amd64_test\n",
+        )
 
 
 def test_no_job_that_can_sign_runs_a_build() -> None:

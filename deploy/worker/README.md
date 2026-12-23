@@ -15,7 +15,7 @@ The updater verifies the release workflow signature and checks the embedded vers
 
 ## Prepare macOS VM launches
 
-Put the ORAS CLI and `jq` on the `PATH` of the worker and give it read access to the image packages in GHCR. For `afakt workload --local`, the `afakt` command needs the same. It fetches and verifies the images before it starts the workload supervisor, which starts no program for them. By default, afakt creates local disks under `~/Library/Application Support/dev.afakt/` on first use and caches downloads in `~/Library/Caches/dev.afakt/`. With `AFAKT_VM_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
+The worker fetches the VM and base images from public GHCR packages itself, so it needs no registry program and no sign-in. For `afakt workload --local`, the `afakt` command does the same. It fetches and verifies the images before it starts the workload supervisor, which fetches nothing. Both keep every download by digest in `~/Library/Caches/dev.afakt/`, and a later workload downloads only what changed. Nothing removes old entries. A fetch fails when no data arrives for 30 seconds, and working offline isn't supported. By default, afakt creates local disks under `~/Library/Application Support/dev.afakt/` on first use. With `AFAKT_STORAGE_ASSETS` set, `afakt server` keeps its SQLite database at `run/server.db` in that folder. Keep `scratch`, `workspace.ext4` and any `workspaces/` snapshots there.
 
 Each new managed VM pulls `ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest` on Apple silicon. An empty workspace image selects Alpine. Use `alpine` or `ubuntu` to select the latest published base for that distribution. The worker resolves the platform digest before boot. Running guests keep their own files. Custom digest references use the local `oci/` layout.
 
@@ -34,7 +34,7 @@ Set the Temporal endpoint and namespace to poll the compute queue. PostgreSQL an
 
 With PostgreSQL, start or update the server first. Only the server migrates the database, and a worker that needs a newer version waits one minute, then exits.
 
-Keep credentials out of URLs and arguments. Use `AFAKT_POSTGRES_PASSWORD_FILE` and `AFAKT_NATS_CREDS_FILE` for absolute paths to protected files. Restart after changing settings.
+Keep credentials out of URLs and arguments. Use `AFAKT_POSTGRES_PASSWORD_FILE` and `AFAKT_NATS_CREDENTIALS_FILE` for absolute paths to protected files. Restart after changing settings.
 
 ## Linux and WSL2
 
@@ -79,6 +79,8 @@ The rotation agent runs `newsyslog` as the user every five minutes. It keeps fiv
 Stop with `launchctl bootout "gui/$(id -u)/dev.afakt.worker"`. Repeat the bootstrap command to start.
 
 ## Windows
+
+Before installing or updating, remove any credentials from `%ProgramData%\afakt\config.toml`. The installer gives the local Users group read access to this file alone. It creates an empty file if needed.
 
 Use an elevated PowerShell session. Grant the operator **Log on as a service** and **Log on as a batch job**. Start with a new directory. The installer grants SYSTEM and administrators full control. The operator gets read and execute access to the service directory and Modify access to `logs` and `bin`. The installer grants the operator permission to check dependencies, query, start and stop this service. It registers the update task under that account.
 

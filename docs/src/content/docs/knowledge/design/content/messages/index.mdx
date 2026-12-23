@@ -1,0 +1,29 @@
+---
+type: Index
+title: Choosing a message
+sidebar:
+  label: Overview
+description: Choose the message from the evidence.
+tags: [design-system, content-engineering]
+status: draft
+updated: "2026-12-23"
+---
+
+Choose the message from the evidence. Assign attention independently of workflow state. Follow [Alarms](/knowledge/design/patterns/alarms/) for priority, delivery, and recovery.
+
+| Situation | Attention or severity | Write |
+| --- | --- | --- |
+| Work starts, continues, or ends | Routine for a recorded update | [Progress and status](/knowledge/design/content/messages/progress-and-status/) |
+| Automatic recovery continues | Watch | [Progress and the next check](/knowledge/design/content/messages/progress-and-status/) |
+| An operator must choose | Decision | [Confirmation](/knowledge/design/content/messages/success-and-confirmation/) |
+| A check proves success | Routine | [Result and receipt](/knowledge/design/content/messages/success-and-confirmation/) |
+| A complete read finds nothing | Routine | [Empty state](/knowledge/design/content/messages/empty-states/) |
+| A read fails or a write lacks confirmation | Unknown where evidence is missing | [Error and recovery](/knowledge/design/content/messages/errors/) |
+| Harm requires action now, before a deadline, or at review | P1 High, P2 Medium, or P3 Low | [Alarm](/knowledge/design/content/messages/alarms/) |
+| An update needs delivery outside the view | Keep the item’s actual priority | [Notification](/knowledge/design/content/messages/notifications-and-toasts/) |
+
+## Rules for every message
+
+Lead with the outcome or risk. Identify the subject and scope. Give the next action when one exists. Keep the same [terms](/knowledge/design/content/vocabulary/), facts, and action across devices. Adjust length and disclosure for the device. Preserve coverage and deadlines on small screens.
+
+Report only what the evidence supports. Read current state before describing it. Date historical events and preserve their original subject and outcome. Follow the [speech rules](/knowledge/design/content/writing-for-accessibility/) for results and interruptions.

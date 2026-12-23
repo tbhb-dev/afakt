@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "longpath",
+    srcs = ["longpath.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/longpath",
+    importpath = "github.com/Microsoft/hcsshim/internal/longpath",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+)

@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "options",
+    srcs = [
+        "context.go",
+        "digest.go",
+        "doc.go",
+        "keyversion.go",
+        "loadoptions.go",
+        "noop.go",
+        "rand.go",
+        "remoteverification.go",
+        "rpcauth.go",
+        "signeropts.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore/pkg/signature/options",
+    importpath = "github.com/sigstore/sigstore/pkg/signature/options",
+    visibility = ["//visibility:public"],
+)

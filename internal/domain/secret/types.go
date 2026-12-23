@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package secret
+
+import (
+	"maps"
+	"slices"
+)
+
+// Type names a kind of secret.
+type Type string
+
+// Secret types.
+const (
+	ClaudeCodeOAuthToken Type = "claude-code-oauth-token" //nolint:gosec // A type's name.
+	CodexLogin           Type = "codex-login"
+	AgyLogin             Type = "agy-login"
+	AnthropicAPIKey      Type = "anthropic-api-key" //nolint:gosec // A type's name.
+	OpenAIAPIKey         Type = "openai-api-key"    //nolint:gosec // A type's name.
+	GeminiAPIKey         Type = "gemini-api-key"    //nolint:gosec // A type's name.
+	GitHubAppKey         Type = "github-app-key"
+)
+
+// The lint test fails when a type is missing here.
+var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
+	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,
+	GeminiAPIKey: true, GitHubAppKey: false, OpenAIAPIKey: true,
+}
+
+// Types returns every secret type in lexical order.
+func Types() []Type { return slices.Sorted(maps.Keys(gatewayTypes)) }
+
+// ForGateway reports whether the LLM gateway may use a secret of the type.
+func (t Type) ForGateway() bool { return gatewayTypes[t] }

@@ -9,6 +9,7 @@ packages:
   - design/packages/starlight-frontmatter
   - design/packages/starlight-lightbox
   - design/packages/starlight-links
+  - design/packages/starlight-sidebar
   - design/packages/starlight-theme
   - docs
 

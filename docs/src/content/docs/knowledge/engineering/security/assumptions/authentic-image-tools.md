@@ -5,8 +5,8 @@ sidebar:
   order: 6
 description: "The user's command path leads to the real versions of the tools that fetch and check images."
 tags: [afakt, security, threat-model]
-status: draft
-updated: "2026-12-22"
+status: deprecated
+updated: "2026-12-23"
 x-afakt-id: 01mafd76exfgpr9kfdq368drq2
 x-afakt-label: A6
 x-afakt-relations:
@@ -16,8 +16,8 @@ x-afakt-relations:
 
 # Authentic image tools (A6)
 
-The user's command path leads to the real versions of the tools that fetch and check images. [TB5](../boundaries/command-to-registry.md) relies on it.
+The user's command path leads to the real versions of the tools that fetch and check images. [TB5](../boundaries/command-to-registry.md) no longer relies on this: `afakt` fetches and checks images itself, and starts no program for it.
 
 ## If it's wrong
 
-The tools are `oras`, `jq`, `tar`, and `shasum`, which `afakt` finds through `PATH`. Another program with one of those names runs with the user's rights, and can pass an image that fails its check.
+Nothing happens to the images. Earlier versions found `oras`, `jq`, `tar`, and `shasum` through `PATH`, and another program with one of those names ran with the user's rights.

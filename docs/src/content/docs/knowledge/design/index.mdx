@@ -1,0 +1,55 @@
+---
+type: Index
+title: Design
+sidebar:
+  label: Overview
+description: The afakt design system, and the layout each of its pages follows.
+tags: [design-system]
+status: draft
+updated: "2026-12-23"
+---
+
+The design system has these sections:
+
+- [Foundations](/knowledge/design/foundations/): principles, color, typography, layout, motion, and tokens.
+- [Content](/knowledge/design/content/): voice and tone, vocabulary, labels, forms, and messages.
+- [Data visualization](/knowledge/design/data/visualization/): values in context, and charts with their axes, legends, and markers.
+- [Patterns](/knowledge/design/patterns/): alarms, navigation, actions, and data quality, shown with components.
+- Components: one page per component, with a tab each for guidelines, code, and accessibility.
+
+## Page layout
+
+Pages under `development/design/` and `knowledge/design/` follow the layout below. `design/docs.test.mjs` checks the component and pattern layouts.
+
+### Components
+
+Each component has a folder, `components/<group>/<slug>/`, with one page per tab.
+
+- `index.mdx` is the **Guidelines** tab, and every component has one.
+  - The frontmatter `description` states the component's purpose in one sentence.
+  - Before the first H2 comes one intro paragraph, then one `<Example>`.
+  - The H2s are `When to use`, `Anatomy`, `States`, and `Phone`, in that order. Optional H2s take their place in the order: `When not to use` after When to use, `Content` after States, and `Related` last.
+- `code.mdx` is the **Code** tab, and every component has one.
+  - It has any number of example H2s, each with at least one `<Example>`.
+  - The last H2 is `Props`. Under it comes one H3 per exported component, named as exported, each with `<PropsTable source={…} of="<Name>" />`.
+- `accessibility.mdx` is the **Accessibility** tab, and every component has one. It has the H2 `Keyboard and speech`.
+- `specifications.mdx` is the optional **Specifications** tab. Its H2s hold token tables rendered from `@afakt/tokens`.
+
+Put a good or bad example beside the rule it shows: usage cases in Guidelines and API misuse in Code, with assistive technology cases in Accessibility.
+
+### Patterns
+
+Each pattern has one page, `patterns/<slug>.mdx`, with no tabs. Its H2s are `Problem`, `Rules`, `Examples`, and `Components used`, in that order.
+
+- `Examples` is optional. When present, it contains one lead `<Example>` built from real `@afakt/ui` components, never from a showcase.
+- A pattern that only a whole screen can show keeps its rules in prose and has no `Examples`.
+
+### Other sections
+
+Foundations, Content, and Data visualization have one page per topic, with no layout check. Foundations specimens are Astro components that render from `@afakt/tokens` values.
+
+### Every page
+
+- A component page has `type: Component Reference`. Its `status` equals the component's Storybook status tag, and `design/docs.test.mjs` lists the statuses. Other pages have `status: draft`.
+- Write examples fresh for the page, with typed data inline. Never copy a story written for a sketch.
+- A page imports each `*.example.tsx` file and its `?raw` source. Each example file default-exports one component and sits beside the component it uses.

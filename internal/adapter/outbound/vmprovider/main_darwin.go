@@ -7,21 +7,26 @@ package vmprovider
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 const (
-	followDelay = time.Second
 	// gate holds a command until a line arrives, then becomes it. The shell
 	// gives 127 for a command that isn't found and 126 for one it can't run.
 	gate = `read -r _ && exec "$@"`
+	// disconnectGrace is what a main process has to end after TERM once the
+	// command that waits for it is gone.
+	disconnectGrace = 10 * time.Second
 )
 
 // mainProcess is the container's command: command behind the gate, or one that
@@ -34,11 +39,71 @@ func mainProcess(command []string) []string {
 	return append([]string{"/bin/sh", "-c", gate, "sh"}, command...)
 }
 
-// release opens the gate and ends the command's input.
-func release(job net.Conn) error {
-	err := rpc.Send(job, rpc.Frame{Offset: 0, Kind: "stdin", Data: []byte("\n")})
-	if err != nil {
-		return errors.Join(err)
+// attachment is the supervisor's end of the command that started it. The zero
+// value is that of a supervisor that no command waits for.
+type attachment struct {
+	gone   <-chan struct{} // Closes when that command is gone, however it went.
+	remove func()          // Deletes the workload, if the command asked for that.
+	// claimed goes to what happens first: the main process starts, or the
+	// command that waits for it is gone.
+	claimed *atomic.Bool
+}
+
+// attach watches life, a pipe that ends when the command does. discard runs if
+// that happens before the main process has started.
+func attach(life io.Reader, discard, remove func()) attachment {
+	gone, claimed := make(chan struct{}), new(atomic.Bool)
+
+	go func() {
+		_, _ = io.Copy(io.Discard, life)
+
+		if claimed.CompareAndSwap(false, true) {
+			discard()
+		}
+
+		close(gone)
+	}()
+
+	return attachment{gone: gone, remove: remove, claimed: claimed}
+}
+
+// start reports whether the main process may start.
+func (a attachment) start() bool {
+	return a.claimed == nil || a.claimed.CompareAndSwap(false, true)
+}
+
+// abandon waits for the command to go. A main process that still runs then gets
+// TERM, and KILL after grace. ended closes when the process has ended.
+func (a attachment) abandon(session rpc.Session, ended <-chan struct{}, grace time.Duration) {
+	<-a.gone
+
+	defer a.remove()
+
+	var req rpc.Request
+
+	for _, req.Signal = range []workload.Signal{workload.Terminate, workload.Kill} {
+		conn, err := session.Call("Signal", req, time.Second)
+		if err == nil {
+			_, _ = rpc.Read(conn) // The wait below says whether it worked.
+			_ = conn.Close()
+		}
+
+		select {
+		case <-ended:
+			return
+		case <-time.After(grace):
+		}
+	}
+}
+
+// release ends the command's input, and opens the gate unless the command that
+// waits is gone. A gate that only sees the end never starts its command.
+func release(job net.Conn, attached attachment) error {
+	if attached.start() {
+		err := rpc.Send(job, rpc.Frame{Offset: 0, Kind: "stdin", Data: []byte("\n")})
+		if err != nil {
+			return errors.Join(err)
+		}
 	}
 
 	return errors.Join(rpc.Send(job, rpc.Frame{Offset: 0, Kind: "eof", Data: nil}))

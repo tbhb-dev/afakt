@@ -178,7 +178,11 @@ bazel_dep(name = "gazelle", version = "0.54.0")
 
 # Share the analysis API already used by rules_go.
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
-use_repo(go_deps, "org_golang_x_tools")
+
+# The generator of the API types, with a go.mod of its own so that its
+# dependencies stay out of the root go.mod and vendor/.
+go_deps.from_file(go_mod = "//third_party/oapi-codegen:go.mod")
+use_repo(go_deps, "com_github_oapi_codegen_oapi_codegen_v2", "org_golang_x_tools")
 
 tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
 use_repo(tools, "afakt_rules_cog", "afakt_rules_vale")
@@ -220,6 +224,20 @@ http_file(
     url = "https://github.com/tbhb/vale-ai-tells/releases/download/v1.37.0/ai-tells-experimental.zip",
 )
 
+# The guest's runc, from its project's release. Alpine's is too old. The image
+# build reads the version from these URLs.
+http_file(
+    name = "runc_amd64",
+    sha256 = "6365b6142b042ad76e8bee7e9d2e55713f6ff67e7a764590257fc70b1a63fac8",
+    url = "https://github.com/opencontainers/runc/releases/download/v1.6.1/runc.amd64",
+)
+
+http_file(
+    name = "runc_arm64",
+    sha256 = "ee5749fa3e7478e8579c4c74db8d83f1a3636ce89f9527a83b573b468ab6eca5",
+    url = "https://github.com/opencontainers/runc/releases/download/v1.6.1/runc.arm64",
+)
+
 bazel_dep(name = "aspect_rules_js", version = "3.5.2")
 bazel_dep(name = "bazel_lib", version = "3.7.0")
 
@@ -251,6 +269,15 @@ bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
 typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
 typescript.deps(version_from = "//design:package.json")
 use_repo(typescript, "npm_typescript")
+
+# The static Cloud Hypervisor that the Linux driver's boot test runs.
+http_file(
+    name = "cloud_hypervisor",
+    downloaded_file_path = "cloud-hypervisor",
+    executable = True,
+    sha256 = "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
+)
 
 # Match mise.lock for the hook checks.
 http_archive(
@@ -311,3 +338,4 @@ use_repo(oci, "distroless", "distroless_linux_amd64", "distroless_linux_arm64_v8
 
 include("//images/base-alpine:base.MODULE.bazel")
 include("//images/base-ubuntu:base.MODULE.bazel")
+include("//images/workload-alpine:agents.MODULE.bazel")

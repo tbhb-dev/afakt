@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cryptoutils",
+    srcs = [
+        "certificate.go",
+        "doc.go",
+        "generic.go",
+        "password.go",
+        "privatekey.go",
+        "publickey.go",
+        "safestring.go",
+        "sans.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/sigstore/sigstore/pkg/cryptoutils",
+    importpath = "github.com/sigstore/sigstore/pkg/cryptoutils",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/filippo.io/edwards25519",
+        "//vendor/github.com/secure-systems-lab/go-securesystemslib/encrypted",
+        "//vendor/github.com/youmark/pkcs8",
+        "//vendor/golang.org/x/term",
+    ],
+)

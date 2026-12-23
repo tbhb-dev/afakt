@@ -1,0 +1,30 @@
+---
+type: Reference
+title: Trends
+description: Use a sparkline beside changing measures.
+tags: [design-system, data-visualization]
+status: draft
+updated: "2026-12-23"
+---
+
+import Example from "../../../../../../components/Example.astro"
+import QueueDepthSparklines from "@afakt/ui/Sparkline/QueueDepthSparklines.example.tsx"
+import QueueDepthSparklinesSource from "@afakt/ui/Sparkline/QueueDepthSparklines.example.tsx?raw"
+
+Use a [sparkline](/development/design/components/measures/sparkline/) beside changing measures. Open a full trend for precise times, comparisons, and zoom. Leave the small trace in place on the main display.
+
+<Example source={QueueDepthSparklinesSource}>
+  <QueueDepthSparklines client:visible />
+</Example>
+
+## Choose the window
+
+Use the response window for a live decision and the reporting period for a review. Specify the duration, end time, sample interval, and aggregation. For a queue with a limit per hour, show the last hour to reveal a recent climb. Offer a longer view to check whether it recurs.
+
+Compare with the directly preceding window of equal length and coverage. Compare an incomplete period with the same elapsed part. If coverage differs, show the gap and withhold direction when it could mislead.
+
+## Inspect a change
+
+Label the latest confirmed point and draw the [applicable limits](/knowledge/design/data/visualization/ranges-and-targets/). Preserve peaks and breaches when grouping samples. Label the highest value in each bucket as its peak. Never turn it into a current reading.
+
+Distinguish an estimate from observations with a named separate trace. In the table, give each point its time, value, source, and observation or estimate label. Keep [gaps](/knowledge/design/patterns/data-quality-and-freshness/) visible in both views.

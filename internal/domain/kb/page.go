@@ -24,8 +24,12 @@ type Link struct {
 	At     Span
 }
 
+// Kind describes the schema metadata for a page type.
+type Kind struct{ StatusKey string }
+
 // Page stores parsed metadata and Markdown elements.
 type Page struct {
+	Kind       Kind
 	Path       string
 	Source     []byte
 	Data       map[string]any
@@ -46,4 +50,62 @@ func (p *Page) Place(key string) Span {
 	}
 
 	return Span{Start: 0, End: 0}
+}
+
+// WIP marks pages whose content is unfinished.
+const WIP = "wip"
+
+// Corpus holds the pages in one view of the knowledge base.
+type Corpus struct {
+	Pages []*Page
+}
+
+// ID reads the declared page identifier.
+func (p *Page) ID() string { return p.field("x-afakt-id") }
+
+// Type reads the declared page classification.
+func (p *Page) Type() string { return p.field("type") }
+
+// Status reads the declared review status.
+func (p *Page) Status() string {
+	if p.Kind.StatusKey == "" {
+		return ""
+	}
+
+	return p.field(p.Kind.StatusKey)
+}
+
+func (p *Page) field(key string) string {
+	value, _ := p.Data[key].(string)
+
+	return value
+}
+
+// At finds a page by repository-relative path.
+func (c *Corpus) At(path string) *Page {
+	for _, p := range c.Pages {
+		if p.Path == path {
+			return p
+		}
+	}
+
+	return nil
+}
+
+// WithID returns all pages declaring an ID, including duplicates.
+func (c *Corpus) WithID(id string) []*Page {
+	var pages []*Page
+
+	for _, p := range c.Pages {
+		if p.ID() == id {
+			pages = append(pages, p)
+		}
+	}
+
+	return pages
+}
+
+// Files answers existence queries against the same repository view as the corpus.
+type Files interface {
+	Has(path string) bool
 }

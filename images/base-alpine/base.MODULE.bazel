@@ -12,3 +12,10 @@ oci.pull(
     ],
 )
 use_repo(oci, "alpine", "alpine_linux_amd64", "alpine_linux_arm64_v8")
+
+apk_lock = use_repo_rule("//images/base-alpine:apk.bzl", "apk_lock")
+
+apk_lock(
+    name = "alpine_apks",
+    lock = "//images/base-alpine:apk.lock.json",
+)

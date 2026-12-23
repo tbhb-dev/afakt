@@ -4,10 +4,10 @@ title: afakt-workload(1)
 sidebar:
   label: afakt workload
   order: 6
-description: Create, use, list, and delete workloads.
+description: Create, use, list, view, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code
@@ -22,28 +22,33 @@ generated:
 
 ## Name
 
-afakt-workload - create, use, list, and delete workloads
+afakt-workload - create, use, list, view, and delete workloads
 
 ## Synopsis
 
 ```text
 afakt workload create --local [-- COMMAND [ARG...]]
+afakt workload run --local [--rm] -- COMMAND [ARG...]
 afakt workload exec --local ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
+afakt workload view --local ID
 afakt workload delete --local ID
 ```
 
 ## Description
 
-A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. Its main process is the command that you give `create`, and without one the workload keeps running until you delete it. The workload runs on after the terminal that created it closes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
+A workload is a small Linux virtual machine with one container in it. The container runs Alpine Linux. Its main process is the command that you give `create` or `run`, and without one the workload keeps running until you delete it. A workload from `create` runs on after the terminal that created it closes. A command from `run` is stopped then, as [`afakt workload run`](afakt-workload-run.1.md) describes. If the program that runs it is gone, the workload is lost: it can't run commands, and its files stay until you delete it. You can run more than one workload at a time.
 
 Workloads run on macOS only, and every command requires `--local`. No server or worker takes part.
 
 Inside the container:
 
 User
-: Commands run as user 1000 instead of root. They start in `/`.
+: Commands run as user 1000 instead of root. They start in `/`. In the Alpine image, that user is `agent`, with the home folder `/home/agent`.
+
+Tools
+: The Alpine image has bash and Git.
 
 Files
 : `/workspace` and `/tmp` are writable. A new workload has an empty `/workspace`, and deleting the workload deletes its files.
@@ -53,12 +58,15 @@ Network
 
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it.
 
-If you lose the ID that `create` printed, `list` shows it again.
+If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
 ## Commands
 
 [`afakt workload create`](afakt-workload-create.1.md)
 : Create a workload and print its ID.
+
+[`afakt workload run`](afakt-workload-run.1.md)
+: Run a command in a new workload and wait for it.
 
 [`afakt workload exec`](afakt-workload-exec.1.md)
 : Run a command in a workload.
@@ -68,6 +76,9 @@ If you lose the ID that `create` printed, `list` shows it again.
 
 [`afakt workload list`](afakt-workload-list.1.md)
 : List the workloads on this Mac.
+
+[`afakt workload view`](afakt-workload-view.1.md)
+: Show one workload in detail.
 
 [`afakt workload delete`](afakt-workload-delete.1.md)
 : Stop a workload and delete its files.
@@ -83,15 +94,15 @@ afakt workload delete --local "$id"
 
 ## Environment
 
-`AFAKT_VM_ASSETS`
-: The folder for images, disks, and the state of running workloads. Use the same value for every command on a workload.
+`AFAKT_STORAGE_ASSETS`
+: The folder for disks, your own image layout, and the state of running workloads. On a Mac, downloaded images stay in `~/Library/Caches/dev.afakt/`. Use the same value for every command on a workload. `create` closes this folder to other accounts, so don't name one that you share.
 
 `AFAKT_CONFIG`
-: Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_VM_ASSETS` is empty.
+: Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_STORAGE_ASSETS` is empty.
 
 ## Files
 
-On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks and cache there and puts state and logs under its `local/` subfolder.
+On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks there and puts state and logs under its `local/` subfolder. Downloaded images stay in the cache.
 
 `$XDG_DATA_HOME/afakt/workloads/`
 : Workload disks on Linux. The default is `~/.local/share/afakt/workloads/`.
@@ -109,17 +120,14 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 : Supervisor logs.
 
 `~/Library/Caches/dev.afakt/`
-: Downloaded images.
+: Downloaded images, and under `images/` the read-only disk of each container image.
 
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
 
-## Moving existing workloads
+## Before you upgrade on macOS
 
-1. Save files you need from workloads in the new location and delete those workloads. Deletion destroys their writable disks.
-2. Set `AFAKT_VM_ASSETS` to the old folder, usually `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads`. Save your files and delete those workloads too.
-3. Back up both folders. Leave the new configuration file and `state/` folder in place.
-4. Keep the old `local/` folder for recovery. Copy any missing disk templates (`scratch`, `workspace.ext4` and its `.new` marker if present) to `~/Library/Application Support/dev.afakt/`. Never add a marker to an existing disk. Unset `AFAKT_VM_ASSETS`.
+Save any files you need from your local workloads, then delete those workloads with `afakt workload delete`. After the upgrade, afakt doesn't read the old folders, so you can remove `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads` by hand.
 
 ## See also
 

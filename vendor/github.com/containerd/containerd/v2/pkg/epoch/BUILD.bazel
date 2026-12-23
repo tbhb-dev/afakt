@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "epoch",
+    srcs = [
+        "context.go",
+        "epoch.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/epoch",
+    importpath = "github.com/containerd/containerd/v2/pkg/epoch",
+    visibility = ["//visibility:public"],
+)

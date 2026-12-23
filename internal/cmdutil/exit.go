@@ -57,10 +57,22 @@ type CancelError struct{}
 
 func (*CancelError) Error() string { return "interrupted" }
 
+// ToolError marks a failure of afakt itself in a command that otherwise passes a
+// child's status through.
+type ToolError struct{ Err error }
+
+func (e *ToolError) Error() string { return e.Err.Error() }
+func (e *ToolError) Unwrap() error { return e.Err }
+
 // NoResultsError reports a query that required a match.
 type NoResultsError struct{}
 
 func (*NoResultsError) Error() string { return "no results" }
+
+// FindingsError reports a completed check that found errors.
+type FindingsError struct{}
+
+func (*FindingsError) Error() string { return "the check found errors" }
 
 // ExitError passes through a child's status only when command help documents it.
 type ExitError struct{ ExitCode int }
@@ -108,6 +120,14 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 	}
 
 	exitCode, code := classify(err)
+	if _, ok := errors.AsType[*FindingsError](err); ok {
+		code = "findings"
+	}
+
+	if _, ok := errors.AsType[*ToolError](err); ok {
+		exitCode = exitTool
+	}
+
 	if _, silent := errors.AsType[*SilentError](err); exitCode != 0 && !silent {
 		message := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(err.Error())
 		if mode.Format == ModeJSON {
@@ -149,6 +169,7 @@ const (
 	exitRefused     = 3
 	exitCredentials = 4
 	exitChanged     = 75
+	exitTool        = 125
 )
 
 func classify(err error) (int, string) {

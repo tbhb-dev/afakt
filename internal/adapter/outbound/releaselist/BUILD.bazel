@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "releaselist",
+    srcs = [
+        "releaselist.go",
+        "root.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/releaselist",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata",
+    ],
+)
+
+go_test(
+    name = "releaselist_test",
+    srcs = ["releaselist_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":releaselist",
+        "//vendor/github.com/sigstore/sigstore/pkg/signature",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/config",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/updater",
+    ],
+)
