@@ -33,9 +33,7 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	defer func() { _ = listener.Close() }()
 
 	handle := new(guest)
-	handle.dir = dir
-	handle.done = make(chan struct{})
-	handle.key = make([]byte, control.KeySize)
+	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, control.KeySize)
 	proc := &guestProcess{
 		g: handle, execID: "exec", done: make(chan struct{}),
 		conn: nil, exit: workload.Exit{Code: 0}, err: nil,
