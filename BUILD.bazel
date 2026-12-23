@@ -143,6 +143,8 @@ GO_TARGETS = [
     "//internal/domain/port",
     "//internal/domain/typeid",
     "//internal/domain/workload:workload_test",
+    "//internal/guest/capture",
+    "//internal/guest/capture:capture_test",
     "//internal/guest/pid1",
     "//internal/guest/pid1:pid1_test",
     "//internal/guest/proxy",
