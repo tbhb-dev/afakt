@@ -57,7 +57,7 @@ Scratch and work begin as copies of two empty disks in the same folder. macOS ma
 afakt workload exec --local "$id" -- cat /workspace/report.txt >report.txt
 ```
 
-Some files stay in `~/.local/state/afakt/workloads/`, or in the folder that [`AFAKT_VM_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) names:
+Some files stay in `~/Library/Application Support/dev.afakt/` (empty disks) and `~/Library/Caches/dev.afakt/` (virtual machine images), or in the folder that [`AFAKT_VM_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) names:
 
 - **Empty disks** for the next workload. They take almost no room.
 - **Virtual machine images,** at about 90 MB each. `afakt` downloads one when a new version is out, and it never deletes the old ones. You can delete the `.tar` files yourself while no workload is starting. `afakt` downloads the one it needs again.

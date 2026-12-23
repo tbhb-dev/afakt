@@ -42,7 +42,7 @@ func TestLinuxFolders(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	env := map[string]string{
-		"HOME": "/home/user", "AFAKT_NO_USER_CONFIG": "true",
+		homeEnv: "/home/user", "AFAKT_NO_USER_CONFIG": "true",
 		"XDG_DATA_HOME": relativeDir, "XDG_STATE_HOME": relativeDir,
 		"XDG_CACHE_HOME": relativeDir, "XDG_RUNTIME_DIR": relativeDir,
 	}
@@ -98,7 +98,7 @@ func TestLinuxSystemFiles(t *testing.T) {
 	write(relativeDir, "invalid")
 
 	env := map[string]string{
-		"HOME": root, configHome: relativeDir, configDirs: "relative:" + first + ":" + last,
+		homeEnv: root, configHome: relativeDir, configDirs: "relative:" + first + ":" + last,
 	}
 
 	got := loadLinux(t, env)

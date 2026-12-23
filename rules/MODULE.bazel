@@ -36,7 +36,6 @@ use_repo(
     "afakt_rules_plantuml",
     "afakt_rules_rumdl",
     "afakt_rules_ryl",
-    "afakt_rules_scc",
     "afakt_rules_shellcheck",
     "afakt_rules_shfmt",
     "afakt_rules_structurizr_cli",
