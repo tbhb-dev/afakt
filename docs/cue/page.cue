@@ -4,6 +4,7 @@
 package docs
 
 frontmatter: {
+	sidebar?:     #PageSidebar
 	type!:        string & !=""
 	title!:       string & =~"\\S"
 	description!: string & =~"\\S"
