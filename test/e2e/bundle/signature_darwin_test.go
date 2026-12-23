@@ -27,6 +27,8 @@ func TestSignatureCheck(t *testing.T) {
 	write(t, wrongType, `<plist version="1.0"><dict>`+
 		`<key>com.apple.security.virtualization</key><string>true</string></dict></plist>`)
 
+	sign := []string{codesign, "--force", "--sign", "-"}
+
 	// Each command runs with the program's path in place of the empty argument.
 	cases := map[string]struct {
 		sign []string
@@ -35,15 +37,15 @@ func TestSignatureCheck(t *testing.T) {
 		"unsigned":             {[]string{codesign, "--remove-signature", ""}, "not signed"},
 		"signed by the linker": {nil, errEntitlement.Error()},
 		"no entitlement": {
-			[]string{codesign, "--force", "--sign", "-", ""},
+			append(sign, ""),
 			errEntitlement.Error(),
 		},
 		"entitlement is false": {
-			[]string{codesign, "--force", "--sign", "-", "--entitlements", denied, ""},
+			append(sign, "--entitlements", denied, ""),
 			errEntitlement.Error(),
 		},
 		"entitlement is a string": {
-			[]string{codesign, "--force", "--sign", "-", "--entitlements", wrongType, ""},
+			append(sign, "--entitlements", wrongType, ""),
 			errEntitlement.Error(),
 		},
 		"signed as a release": {[]string{"sh", os.Getenv("BUNDLE_SIGNER"), "", "--sign-only"}, ""},
