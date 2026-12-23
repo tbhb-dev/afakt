@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:36:05Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -41,6 +41,7 @@ It isn't a container image. A [container image](container-images.md) has the too
 | `initrd` | BusyBox, `kmod`, the kernel modules, and `/init`, the script that finds and mounts the disks | Not limited yet |
 | `base.erofs` | Alpine Linux with containerd, runc, Git, and s6 | At most 100 MB on both CPU types. A test build had 79.1 MB on arm64 and 82.1 MB on amd64 |
 | `docker.erofs` | The disk of the Docker [add-on](add-ons.md) | 93.7 MB on arm64, 100.7 MB on amd64 |
+| The toolbox's disk (proposed) | The programs for [`afakt workload debug`](command-execution.md#debug-containers) | Not measured |
 | Disk templates | Empty ext4 file systems. See [VM disks](vm-disks.md) | Nearly nothing, compressed |
 
 **Three programs are missing on purpose:** the guest agent, and the two that go into containers, the launcher and `catatonit`. They come from the host. See [What the host adds](#what-the-host-adds).
@@ -51,7 +52,7 @@ The VM image is only one of the sources. The others change at other times, and c
 
 | What | Comes from | Changes when |
 | --- | --- | --- |
-| Kernel, initrd, base with s6 and containerd, add-ons, disk templates | The VM image | afakt publishes a new one |
+| Kernel, initrd, base with s6 and containerd, add-ons, the toolbox, disk templates | The VM image | afakt publishes a new one |
 | `afakt-guest-agent`, `afakt-launch`, `catatonit` | The installed afakt | Somebody updates afakt |
 | The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
 | A [toolchain snapshot](container-filesystem.md#image-volumes) | The worker, which builds it from the project's lock file | The lock file changes |
@@ -217,9 +218,9 @@ The images for all targets come out together, as one **image set** with one vers
 
 ```text
 index                                        signed, its digest is the identity
-├── manifest for vz-arm64                    config, kernel, initrd, base, docker
-├── manifest for virtio-amd64                config, kernel, initrd, base, docker
-├── manifest for hyperv-amd64                config, kernel, initrd, base, docker
+├── manifest for vz-arm64                    config, kernel, initrd, base, docker, toolbox
+├── manifest for virtio-amd64                config, kernel, initrd, base, docker, toolbox
+├── manifest for hyperv-amd64                config, kernel, initrd, base, docker, toolbox
 └── manifest for the disk templates          one layer for each size
 ```
 

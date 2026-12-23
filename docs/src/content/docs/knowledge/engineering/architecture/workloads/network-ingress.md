@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:36:05Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -60,7 +60,7 @@ The guest agent watches which ports programs listen on, so that `afakt workload 
 | `listening` | Whether the port opened or closed. Only in `portChanged` |
 | `bind_address` | `127.0.0.1`, `0.0.0.0`, or another address |
 | `listener_id` | Stays the same while this socket exists |
-| `generation` | Goes up when a new socket takes the same port and protocol in the same network namespace |
+| `generation` | Goes up when a new socket takes the same port and protocol in the same network namespace. It starts again with each boot, so it only counts together with the boot ID of the [hello](vm-control-api.md) (proposed) |
 | `netns` | Which network namespace in the guest |
 | `owner` | The program: process ID, start time, path, cgroup, and container |
 
@@ -172,7 +172,7 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 
 - The request came over the supervisor connection.
 - Its copy of the data has the published port, and the port is `live`.
-- The generation fits.
+- The generation fits, and is from this boot.
 - The [limits](#limits) allow one more connection.
 
 The supervisor gets its copy with the signed revisions that [Network policies](network-policies.md) describes. **If it hasn't had news for 5 minutes, it refuses new connections and closes open ones.** Without news, it can't know that somebody unpublished a port. When the supervisor connection is down, the server can't ask for a connection anyway. The rule is for a connection that only works in part.

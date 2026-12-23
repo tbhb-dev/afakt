@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsefmmazgdbw3vxtktv
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:36:05Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -31,7 +31,7 @@ This page describes which disks a workload has, how the host makes them, how lar
 
 [Workload model](model.md) defines the terms.
 
-![Read-only disks are the base system, one for each add-on, the container images, and the workspace image. The virtual machine writes to four disks, and all of them stay on the host when it stops. Suspending the workspace deletes the system disk for the guest and the scratch disk for containers. It keeps the workspace disk and the home disk.](./vm-disks.d2)
+![Read-only disks are the base system, one for each add-on, the container images, the toolbox, and the workspace image. The virtual machine writes to four disks, and all of them stay on the host when it stops. Suspending the workspace deletes the system disk for the guest and the scratch disk for containers. It keeps the workspace disk and the home disk.](./vm-disks.d2)
 
 **A stop deletes nothing.** The four writable disks of an `exited` workload stay on its host, and the next `start` boots a new virtual machine with them. Only a suspend or a termination deletes any.
 
@@ -42,6 +42,7 @@ This page describes which disks a workload has, how the host makes them, how lar
 | Base | The guest's own programs | EROFS | Read | At boot | It's part of the VM image |
 | Add-on, one each | The programs of an [add-on](add-ons.md) | EROFS | Read | At boot | The same |
 | Container image, one each | The files of an image. See [Container images](container-images.md) | EROFS | Read | At boot | The digest is |
+| Toolbox | The programs for [`afakt workload debug`](command-execution.md#debug-containers) | EROFS | Read | At boot (proposed) | It comes with the VM image |
 | Workspace image | A prepared checkout of the repository, with the output of its setup script. Only with a Git workspace. See [Workspace images](#workspace-images) | ext4 | Read | When somebody claims the machine | The digest is |
 | **System** | Changes to the base, the guest's `/tmp` and `/var/lib`, the records of containerd, `/input`, and `/context` | ext4 | Write | At boot | No |
 | **Scratch** | Changes to container roots, `/tmp` and `/var/tmp` of containers, scratch volumes, Docker's data | ext4 | Write | At boot (proposed) | No |

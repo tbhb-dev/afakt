@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:29:28Z"
+  at: "2026-12-23T05:36:05Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:29:28Z"
+      at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -1035,7 +1035,7 @@ An honest guest can be slow, but it doesn't break the format. The host tells the
 | Wrong order | A stream before the hello, a second control stream, `GET` on the control path, an ID that the host never issued | Yes |
 | Too much | Frames, requests, or dropped messages above their rate | Yes |
 
-Each violation ends the session, and gets an audit record with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).**
+Each violation ends the session, and gets an audit record with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
 
 **In an [egress block](containment.md#egress-block), the session stays:**
 

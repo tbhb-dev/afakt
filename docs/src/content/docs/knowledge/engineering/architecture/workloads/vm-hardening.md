@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azshf418dkgn7vxe7f0d
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:36:05Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -160,7 +160,7 @@ These orders only come through the control socket, never through the connection 
 
 - **It reads a small, fixed format** from the supervisor, with a limit on each message, and a fuzz test covers the code. It never sees the guest connection.
 - **It replaces control characters** in the output of `exec` and `logs` when that goes to a terminal, and always in names and error messages (proposed). A terminal runs commands in the text that it shows, such as those that change its title or its clipboard. `shell` and `attach` pass everything through, because programs with a full screen need it.
-- **On Windows, it refuses to run from an administrator's shell.** Only `create` can be told otherwise, with `AFAKT_ALLOW_ELEVATED=1`, for throwaway machines. `run`, `exec`, `shell`, and `logs` always refuse.
+- **On Windows, it refuses to run from an administrator's shell.** Only `create` and `start` can be told otherwise, with `AFAKT_ALLOW_ELEVATED=1`, for throwaway machines (proposed for `start`). `run`, `exec`, `shell`, and `logs` always refuse.
 
 ## The three systems
 
@@ -230,7 +230,7 @@ These are accepted, and the test in CI has them on a list:
 | --- | --- | --- |
 | A compromised proxy can start any number of threads | macOS, Windows | Neither system has a limit for a single process. Its memory limit ends it at some point. With 1,000 threads, timers of other programs were 1 ms late at most |
 | A compromised proxy can outlive a dead supervisor | macOS | It has no connection left, and uses up to 256 MiB. The worker, or the next `afakt` command, ends it |
-| The proxy can read some system files, and write to its own folder for temporary files | Windows | They have no secrets. The supervisor deletes the folder at the termination |
+| The proxy can read some system files, and write to its own folder for temporary files | Windows | They have no secrets. The supervisor deletes the folder when the virtual machine is gone |
 | The sandbox interface is deprecated | macOS | Apple's supported one is too weak. [macOS](macos-vmm.md) has the comparison and the plan if Apple removes it |
 | A compromised hypervisor process can start itself again, and write files next to its sockets | Linux | It can't run them, and gains no right |
 | It can fill the host's disk through its own disks | All | The worker takes no new workloads below 10 GiB of free space |

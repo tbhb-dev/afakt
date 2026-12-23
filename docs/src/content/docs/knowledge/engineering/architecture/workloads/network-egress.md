@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:36:05Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -94,8 +94,8 @@ A wider range would make each start of a task slower. With Linux's usual range o
 
 | Question | Answer |
 | --- | --- |
-| Where do virtual IP addresses come from? | From blocks that nobody routes: `100.127.0.0/16`, and a `/64` of private IPv6 addresses (proposed). Each name gets its own, for the life of the workload. The supervisor picks them, and never the server |
-| Can a guest use them up? | A workload can look up 16,384 different names (proposed). After that, new names get `SERVFAIL`, and known ones go on working. Without a limit, a hostile guest could fill the supervisor's memory |
+| Where do virtual IP addresses come from? | From blocks that nobody routes: `100.127.0.0/16`, and a `/64` of private IPv6 addresses (proposed). Each name gets its own, until the virtual machine stops. The supervisor picks them, and never the server. After a `start`, names get new ones (proposed) |
+| Can a guest use them up? | A workload can look up 16,384 different names in each boot (proposed). After that, new names get `SERVFAIL`, and known ones go on working. Without a limit, a hostile guest could fill the supervisor's memory |
 | What does a refused name return? | `NXDOMAIN`, as if the name didn't exist |
 | What if a program connects to a virtual IP address without a name? | It fails, because the block is on the built-in deny list |
 | What if a program uses a real address? | The guest agent sends that address in place of a name. The rules then decide by address |

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:27:23Z"
+  at: "2026-12-23T05:36:05Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:27:23Z"
+      at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -42,7 +42,7 @@ This design counts on the virtual machine as the boundary. Whatever the guest sa
 | For pulling private images: the key of a GitHub App | Server | The server makes a short-lived token from it. The worker, or `afakt` with `--local`, uses the token for one pull. See [Container images](container-images.md#sign-in-to-a-private-registry) | Never |
 | For servers of the Model Context Protocol, later | Server | A gateway in the server | Never |
 | Launch token | Supervisor's memory | Proxy (proposed) | Never |
-| Certificate authority of the workload | Supervisor's memory | Signs certificates | Its certificate, without the key |
+| Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |
 
 - **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. Other parts of afakt refer to a secret by its name, and don't know which store has it.
 - **No process on the host of a workload has a provider's secret.** That includes the supervisor and the proxy.
@@ -299,11 +299,11 @@ Later, the same method works for services such as a package registry. A program 
 
 To read a request, the proxy has to be the other end of the encrypted session. The guest must trust it for that.
 
-1. The supervisor makes a certificate authority for each workload. Its key stays in the supervisor's memory.
+1. The supervisor makes a certificate authority for each boot of a workload. Its key stays in the supervisor's memory, and is gone when the virtual machine stops.
 2. Its certificate goes into the boot files. [Container images](container-images.md) describes how it gets into the containers.
 3. When the proxy needs a certificate for a name, it asks the supervisor, which signs one for this name and a short time. The proxy never gets the authority's key.
 
-- **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. After the boot, the list can't change. [Network policies](network-policies.md) says what happens to a name that comes later.
+- **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. The list can't change until the next boot. [Network policies](network-policies.md) says what happens to a name that comes later.
 - **The supervisor has the same list,** and doesn't sign anything else.
 - **The signatures are classical for now** (proposed). A later quantum computer could forge them.
 - **For all other sites,** afakt doesn't decrypt anything. See [Network egress](network-egress.md).
