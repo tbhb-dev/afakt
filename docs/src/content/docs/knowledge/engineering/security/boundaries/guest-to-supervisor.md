@@ -10,11 +10,11 @@ updated: "2026-12-23"
 x-afakt-id: 01mafc4gsqf2qs15etjc9xcfp7
 x-afakt-label: TB2
 x-afakt-relations:
-  from:
+  goes-from:
     - ../zones/guest.md
-  to:
+  goes-to:
     - ../zones/user-account.md
-  protected_by:
+  protected-by:
     - ../controls/one-kind-of-guest-request.md
     - ../controls/one-connection-per-boot.md
     - ../controls/guest-message-limits.md

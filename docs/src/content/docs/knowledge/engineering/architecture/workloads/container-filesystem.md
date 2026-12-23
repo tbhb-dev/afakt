@@ -252,7 +252,7 @@ At a `start` of an `exited` workload, steps 2 and 3 find everything there alread
 - **`/dev/shm` has 64 MiB.**
 - **Volumes, `/input`, `/context`, `/.afakt`, and suspending** don't exist yet. Neither does a `start` of an ended workload.
 
-[Workload storage](../../../../explanation/workloads/storage.md) describes the disks of local workloads today. The system disk comes after networking, and the sizes follow it.
+[Workload storage](../../../../manual/explanation/workloads/storage.md) describes the disks of local workloads today. The system disk comes after networking, and the sizes follow it.
 
 ## Open questions
 
