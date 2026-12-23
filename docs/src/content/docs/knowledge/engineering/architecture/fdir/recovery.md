@@ -48,7 +48,7 @@ Each subsystem registers its actions at the start. For a part on another compute
 
 Running workloads survive all three, because each has a process of its own.
 
-**Restarting the server isn't safe yet.** It clears the jobs in the built-in Temporal, which keeps them only in memory. Until that changes, this step is for the agent or person who has the alarm.
+**Restarting the server isn't safe yet.** It clears the jobs in the built-in Temporal, which keeps them only in memory. Until that changes, this step is for the agent or person who has the alarm. A server that hangs is different, and the [watchdog](watchdog.md) restarts it.
 
 Trying the smallest restart first comes from research at Stanford on [microreboots](https://www.usenix.org/legacy/event/osdi04/tech/full_papers/candea/candea_html/). A small restart is so cheap that it's worth a try even if it may not help (sections 1 and 4).
 

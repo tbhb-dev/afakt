@@ -77,9 +77,9 @@ It runs as close to the fault as possible. The subsystem that handles the fault 
 | The subsystem that handles the fault | What it can see itself | A supervisor sees that the workload's disk is filling up |
 | One level above | Silence, because a dead process can't report itself | The worker notices that a supervisor doesn't answer |
 | The server, from logs and metrics | A trend, or a pattern across several subsystems | Sign-ins to one provider fail on every computer |
-| Outside afakt | That the server is down | A probe calls `/readyz` |
+| Outside the server | That the server hangs or is gone | The [watchdog](watchdog.md) calls `/healthz` |
 
-**The probe outside is the exception to the contract.** The fault manager is down too, so the probe raises its alarm itself. Nobody has decided what runs it.
+**The [watchdog](watchdog.md) is the exception to the contract.** The fault manager is down too, so the watchdog raises its alarm itself.
 
 ## Goroutines and schedules
 

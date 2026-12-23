@@ -8,7 +8,7 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T20:32:05Z"
 tags: [afakt, faults, architecture]
-sidebar: {label: Examples, order: 6}
+sidebar: {label: Examples, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

@@ -30,6 +30,7 @@ These pages describe how afakt handles [faults](../../faults/index.md) while it 
 - **The fault manager [looks for a common cause](responses.md#finding-a-common-cause),** using the links in the [fault catalog](responses.md#the-fault-catalog). It responds to the cause, and not to each symptom.
 - **It tries to [fix the fault](recovery.md) first,** with the action that interrupts the least. Meanwhile, it [stops new work](responses.md#restrictions) that the fault would hurt. Work that's already running goes on.
 - **[Safe mode](responses.md#safe-mode) stops all new work.** afakt can start it by itself, but only a person can end it.
+- **The [watchdog](watchdog.md) watches the server itself.** It's a separate program, `afakt-watchdog`, that notices when the server hangs.
 - **An alarm asks for help** when afakt can't fix the fault. An agent gets it first, and then a person.
 
 ## An example
@@ -69,6 +70,7 @@ Decisions exist only for these points. Everything else on these pages is a propo
 - afakt tries to fix a fault by itself first, when that's possible.
 - There's a safe mode, and only a person can end it.
 - New work needs a permit from the fault manager. Code that forgets to ask doesn't compile.
+- A separate program, `afakt-watchdog`, notices when the server hangs.
 
 ## Today
 

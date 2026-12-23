@@ -95,7 +95,7 @@ Only afakt's own long-running processes report. Each reports on itself and on wh
 
 | Source | What happens instead |
 | --- | --- |
-| `afakt` commands that use the server | They show the person the fault that the server names. If they can't reach the server, they say so. The probe outside raises the alarm. |
+| `afakt` commands that use the server | They show the person the fault that the server names. If they can't reach the server, they say so. The [watchdog](watchdog.md) raises the alarm. |
 | The web UI | The same. Errors in the browser itself go to the server as logs, and a detector can look for a pattern. |
 | Workloads, and the agents in them | They may be hostile, so the supervisor decides what a message or a silence means. An agent that finds a problem files an issue. |
 | Agents and people who answer an alarm | They confirm or reject the likely cause. They can't report a fault, or end one. |
@@ -109,4 +109,4 @@ It runs inside the server's process, so it's gone only when the server is.
 - **Workers and supervisors go on.** They handle their own faults, and never need the fault manager's permission for work that's running. Each keeps its reports, at most 100 (proposed), and drops ended ones first.
 - **The server starts it first,** before anything that accepts work. Until it's ready, no new work starts.
 - **It doesn't need the database to decide,** because the database may be what's failing. The current faults are in memory, and come back with the reports after a restart. The database has the history, for people and agents. While it's down, the history has a gap, and the server's log has the reports.
-- **If it crashes, the server stops with it,** and the computer's service manager starts the server again. `/readyz` covers it, in case it hangs.
+- **If it crashes, the server stops with it,** and the computer's service manager starts the server again. If it hangs, `/healthz` fails, and the [watchdog](watchdog.md) restarts the server.
