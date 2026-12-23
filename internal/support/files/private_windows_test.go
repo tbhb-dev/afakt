@@ -36,6 +36,7 @@ func TestMakePrivate(t *testing.T) {
 
 	rule := own.String()
 	account := rule[strings.LastIndex(rule, ";;;"):]
+	want := []string{"(A;OICI;FA;;;SY)", "(A;OICI;FA;;;BA)", "(A;OICI;FA" + account}
 
 	for range 2 {
 		err = files.MakePrivate(folder)
@@ -51,10 +52,14 @@ func TestMakePrivate(t *testing.T) {
 		}
 
 		got := rights.String()
-		if strings.Count(got, "(A;") != 3 || !strings.HasPrefix(got, "D:P") ||
-			!strings.Contains(got, "(A;OICI;FA;;;SY)") || !strings.Contains(got, "(A;OICI;FA;;;BA)") ||
-			!strings.Contains(got, "(A;OICI;FA"+account) {
+		if strings.Count(got, "(A;") != len(want) || !strings.HasPrefix(got, "D:P") {
 			t.Errorf("the folder's rules are %s", got)
+		}
+
+		for _, rule := range want {
+			if !strings.Contains(got, rule) {
+				t.Errorf("the folder's rules are %s, without %s", got, rule)
+			}
 		}
 	}
 }
