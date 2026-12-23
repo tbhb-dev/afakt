@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,15 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+// The driver looks for the children of the launcher's first thread, because
+// bubblewrap has no other. So the fake launcher stays on it, which only init can
+// ask for.
+func init() {
+	if len(os.Args) > 1 && os.Args[1] == "launch-hypervisor" {
+		runtime.LockOSThread()
+	}
+}
 
 // TestMain also plays the launcher, with the hypervisor and guest inside it.
 func TestMain(m *testing.M) {
@@ -158,12 +168,13 @@ func testDriver(dir string) *cloudhypervisor.Driver {
 	return cloudhypervisor.New(self, self, dir)
 }
 
-// alive reports whether the process exists and isn't just waiting to be reaped.
+// alive reports whether the process exists and hasn't ended: a zombie, or one
+// that is being reaped, has.
 func alive(pid int) bool {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	_, state, _ := strings.Cut(string(data), ") ")
 
-	return err == nil && !strings.HasPrefix(state, "Z")
+	return err == nil && !strings.HasPrefix(state, "Z") && !strings.HasPrefix(state, "X")
 }
 
 // checkEnd checks the one exit, and that no folder of the VM is left.
