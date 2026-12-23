@@ -10,8 +10,6 @@ go_library(
     name = "vmimage",
     srcs = [
         "cache.go",
-        "clone_darwin.go",
-        "clone_linux.go",
         "failure.go",
         "progress.go",
     ],
@@ -19,25 +17,25 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
-            "//vendor/golang.org/x/sys/unix",
+            "//internal/adapter/outbound/cow",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:darwin": [
-            "//vendor/golang.org/x/sys/unix",
+            "//internal/adapter/outbound/cow",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:ios": [
-            "//vendor/golang.org/x/sys/unix",
+            "//internal/adapter/outbound/cow",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
         ],
         "@rules_go//go/platform:linux": [
-            "//vendor/golang.org/x/sys/unix",
+            "//internal/adapter/outbound/cow",
             "//vendor/oras.land/oras-go/v2/content",
             "//vendor/oras.land/oras-go/v2/errdef",
             "//vendor/oras.land/oras-go/v2/registry/remote/errcode",
