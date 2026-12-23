@@ -77,4 +77,4 @@ id=$(afakt workload create --local -- sh -c 'echo done > /workspace/result; slee
 
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-exec(1)](afakt-workload-exec.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-run(1)](afakt-workload-run.1.md), [afakt-workload-exec(1)](afakt-workload-exec.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)

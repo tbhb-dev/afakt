@@ -33,8 +33,17 @@ type boot struct {
 	Assets  string
 	Cache   string `json:"-"`
 	Socket  string `json:"socket,omitempty"`
+	Log     string `json:"log,omitempty"`
 	Spec    workload.WorkloadSpec
 	Key     []byte
+	//exhaustruct:optional
+	Client *Client `json:"client,omitempty"`
+}
+
+// Client says what a supervisor owes the command that started it and waits for
+// the main process.
+type Client struct {
+	Remove bool // The workload goes when the command does.
 }
 
 // stageImages runs in the supervisor, in the workload directory. The caller has

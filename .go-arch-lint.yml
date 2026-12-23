@@ -35,6 +35,7 @@ components:
   afakt_workload_delete: {in: internal/cmd/afakt/workload/delete}
   afakt_workload_exec: {in: internal/cmd/afakt/workload/exec}
   afakt_workload_list: {in: internal/cmd/afakt/workload/list}
+  afakt_workload_run: {in: internal/cmd/afakt/workload/run}
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
   afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
@@ -81,12 +82,14 @@ components:
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
+  out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
+  s_httphead: {in: internal/support/httphead}
   s_testkit: {in: internal/support/testkit}
   s_muxconn: {in: internal/support/muxconn}
   s_process: {in: internal/support/process}
@@ -189,13 +192,15 @@ deps:
     canUse: [hcsshim, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
-    mayDependOn: [out_cloudhypervisor, domain, s_files]
+    mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
+  out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
+  s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
@@ -220,7 +225,7 @@ deps:
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
   afakt_workload:
     mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
-                  afakt_workload_exec, afakt_workload_list, afakt_workload_shell,
+                  afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell,
                   afakt_workload_view]
     canUse: [cobra]
   afakt_workload_create: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
@@ -229,6 +234,7 @@ deps:
   afakt_workload_list:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
     canUse: [cobra]
+  afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
   afakt_workload_view:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
