@@ -108,7 +108,7 @@ mac_signing() {
   grep -Fxqf "$work/paths" "$work/changed"
 }
 
-# A changed file under rules/ that a build of mac, binary, agents or vz can
+# A changed file under rules/ that a build of mac, binary or agents can
 # read. Markdown files, docs rules, test data and lint tests can't.
 rules_build() {
   local path
@@ -147,25 +147,17 @@ needs() {
         //images/vm-base:arm64 + //images/vm-base:hyperv-amd64 +
         //internal/adapter/outbound/cloudhypervisor:all'
     ;;
-  # vz.yml's jobs: the guest, the Mac's supervisor and what the workflow runs.
-  vz)
-    global || touches .github/workflows/vz.yml '.github/release/*' 'images/vm-base/*' \
-      go.mod go.sum third_party/zig-downloader.cfg || rules_build ||
-      feeds '//images/vm-base:arm64 + //images/vm-base:vm-base + //cmd/afakt-workload:signed +
-        //internal/bootstrap/worker:worker_test +
-        //internal/bootstrap/localworkload:localworkload_test +
-        //internal/adapter/outbound/vz/boottest:boottest_test +
-        //images/base-alpine:af_arm64_v8_test + //images/base-ubuntu:af_arm64_v8_test +
-        //images/base-alpine:user_arm64_v8_test'
-    ;;
   hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
   # The Linux driver's boot test: the driver, the launcher and the pinned guest.
   boot) global || feeds //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test ;;
   # The tests of the image with the coding agents. The query names its base
   # alone, because a query of the image itself would download the agents.
+  # The same job tests the arm64 workload bases.
   agents)
     global || touches 'images/workload-alpine/*' 'images/base-alpine/*' || rules_build ||
-      feeds '//images/base-alpine:unlinked_amd64 + //images/base-alpine:unlinked_arm64_v8'
+      feeds '//images/base-alpine:unlinked_amd64 + //images/base-alpine:unlinked_arm64_v8 +
+        //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
+        //images/base-ubuntu:af_arm64_v8_test'
     ;;
   vendor)
     touches go.mod go.sum 'vendor/*' third_party/vendor.sh third_party/analyzers.go rules/go/go.mod

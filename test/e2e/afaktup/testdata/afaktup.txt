@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afaktup version
+stdout '\A\S+\n\z'
+! stderr .
+cp stdout label
+
+afaktup --version
+cmp stdout label
+! stderr .
+
+afaktup
+stdout 'Usage:'
+stdout 'version'
+! stderr .
+
+afaktup --help
+stdout 'Usage:'
+! stderr .
+
+! afaktup unknown
+! stdout .
+stderr '^error: usage:'
+
+! afaktup version extra
+! stdout .
+stderr '^error: usage:'
+
+! afaktup --version extra
+! stdout .
+stderr '^error: usage:'

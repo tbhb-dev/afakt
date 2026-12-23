@@ -6,7 +6,7 @@ title: Errors and exit codes standard
 description: Set the shared exit classes, one meaning per code, the field name for an exit status, and the error line format.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-23"
 ---
 
 # Errors and exit codes standard
@@ -25,7 +25,7 @@ This standard applies to command-line programs in any language in the repository
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `errors-and-exit-codes-001` | `must` | Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, `3` for a content write that a check refused, `4` for missing credentials or HTTP 401 on an authenticated read, and `75` for a content write whose target changed after the caller read it. | Callers can tell interruption and authentication from other failures. | Pull request review against the exit status cases of each changed command |
+| `errors-and-exit-codes-001` | `must` | Return `0` for success or help, `1` for any failure that has no other class, `2` for user interruption, `3` for a content write that a check refused, `4` for missing credentials or HTTP 401 on an authenticated read, `75` for a content write whose target changed after the caller read it, and `100` for a check that found an update (with nothing on `stderr`). | Callers can tell interruption, authentication, and an available update from other failures. | Pull request review against the exit status cases of each changed command |
 | `errors-and-exit-codes-002` | `must` | Give each exit code one meaning across all commands and languages. | A caller can act on a code without knowing which command returned it. | Pull request review |
 | `errors-and-exit-codes-003` | `must` | Add a new exit code only by amending rule 001 in the same change. | The set of classes is small and every code has a documented meaning. | Pull request review |
 | `errors-and-exit-codes-004` | `must` | Pass a child process's status through unchanged only when the command's help documents the pass-through. | A caller can't mistake a child's code for one of the shared classes. | Pull request review against the command's help |

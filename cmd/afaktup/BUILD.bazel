@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+load("//cmd/afakt-guest-init:linked.bzl", "linked_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_binary(
+    name = "afaktup",
+    embed = [":afaktup_lib"],
+    importpath = "go.tbhb.dev/afakt/cmd/afaktup",
+    pure = "on",
+    # Lint the program as built, without cgo.
+    tags = ["go-lint"],
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/afaktup:__pkg__",
+    ],
+    x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
+)
+
+go_library(
+    name = "afaktup_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/afaktup",
+    deps = ["//internal/cmd/afaktup/afaktup"],
+)
+
+linked_test(
+    name = "deps_test",
+    allowed_packages = [
+        "github.com/spf13/cobra",
+        "github.com/spf13/pflag",
+        "go.tbhb.dev/afakt/cmd/afaktup",
+        "go.tbhb.dev/afakt/internal/cmdutil",
+        "go.tbhb.dev/afakt/internal/support/errs",
+    ] + select({
+        "@rules_go//go/platform:windows": ["github.com/inconshreveable/mousetrap"],
+        "//conditions:default": [],
+    }),
+    allowed_prefixes = ["go.tbhb.dev/afakt/internal/cmd/afaktup/"],
+    binary = ":afaktup",
+)
