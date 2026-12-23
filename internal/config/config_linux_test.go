@@ -6,7 +6,10 @@ package config_test
 import "testing"
 
 func TestLoadFlagsUserConfig(t *testing.T) {
-	testLoadFlagsUserConfig(t, "afakt")
+	root := t.TempDir()
+	t.Chdir(root)
+
+	testLoadFlagsUserConfig(t, root, "afakt")
 }
 
 func hostFiles(_ *testing.T, _ func(string, string), _ map[string]string) []string {

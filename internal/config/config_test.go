@@ -175,11 +175,8 @@ func TestLoadFlagsCredentials(t *testing.T) {
 	}
 }
 
-func testLoadFlagsUserConfig(t *testing.T, dir string) {
+func testLoadFlagsUserConfig(t *testing.T, root, dir string) {
 	t.Helper()
-
-	root := t.TempDir()
-	t.Chdir(root)
 
 	err := os.MkdirAll(dir, 0o700)
 	if err != nil {

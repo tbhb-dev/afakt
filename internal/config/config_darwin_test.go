@@ -8,7 +8,10 @@ import "testing"
 const macUserDir = "Library/Application Support/dev.afakt"
 
 func TestLoadFlagsUserConfig(t *testing.T) {
-	testLoadFlagsUserConfig(t, macUserDir)
+	root := t.TempDir()
+	t.Chdir(root)
+
+	testLoadFlagsUserConfig(t, root, macUserDir)
 }
 
 func hostFiles(t *testing.T, write func(string, string), _ map[string]string) []string {
