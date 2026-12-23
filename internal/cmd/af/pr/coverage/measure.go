@@ -231,7 +231,9 @@ func statementLines(files *token.FileSet, parsed *ast.File) lineSet {
 	ast.Inspect(parsed, func(node ast.Node) bool {
 		statement, ok := node.(ast.Stmt)
 		if _, block := node.(*ast.BlockStmt); ok && !block {
-			first, last := files.Position(statement.Pos()).Line, files.Position(statement.End()).Line
+			first := files.Position(statement.Pos()).Line
+			last := files.Position(statement.End()).Line
+
 			for number := first; number <= last; number++ {
 				found[number] = false
 			}

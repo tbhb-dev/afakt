@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -39,10 +40,8 @@ lines that can run. Without BASE, it lists each package instead, and passes.`, p
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		all, base := len(args) == 1, ""
-		if !all {
-			base = args[0]
-		}
+		// Everything before PROFILE, which is BASE or nothing.
+		all, base := len(args) == 1, strings.Join(args[:len(args)-1], "")
 
 		got, err := measure(command.Context(), base, args[len(args)-1])
 		if err != nil {
