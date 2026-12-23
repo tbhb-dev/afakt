@@ -34,6 +34,9 @@ const (
 	chunk          = 32768
 	scanSize       = 1 << 20
 	maxArchive     = 64 << 20
+	cgroups        = "/sys/fs/cgroup"
+	workDisk       = "/work"
+	sealLimit      = 2 * time.Second
 )
 
 var _ error = unix.Errno(0)
@@ -128,13 +131,42 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 	case "ExtractChanges":
 		return extract(conn, req)
 	case "Shutdown":
-		unix.Sync()
+		err := seal()
+		if err != nil {
+			return operationError(operation, err)
+		}
+
 		rpc.Answer(conn) // Powering off first can lose the confirmation.
 		poweroff()
 
 		return nil
 	default:
 		return workload.ErrUnsupported
+	}
+}
+
+// seal stops the containers, syncs the disks and makes the work disk read-only.
+// Nothing can write to it after that, so the host can be told that it's saved.
+// Powering off under a running writer can leave zeros at the end of its file.
+func seal() error {
+	go unix.Sync() // Gets ahead while the containers end.
+
+	runtime.StopContainers(cgroups)
+
+	for deadline := time.Now().Add(sealLimit); ; time.Sleep(retryDelay) {
+		unix.Sync()
+
+		err := unix.Mount("", workDisk, "", unix.MS_REMOUNT|unix.MS_RDONLY, "")
+		if err == nil {
+			return nil
+		}
+
+		if !errors.Is(err, unix.EBUSY) || time.Now().After(deadline) {
+			return fmt.Errorf("make %s read-only: %w", workDisk, err)
+		}
+
+		// Something outside the containers still writes. This spares PID 1.
+		_ = unix.Kill(-1, unix.SIGKILL)
 	}
 }
 
@@ -298,12 +330,16 @@ func (supervisor *guest) connect() error {
 }
 
 // Main runs the initramfs check, PID 1 or a transport helper.
+//
+//nolint:cyclop // One case for each command.
 func Main() {
 	var err error
 
 	switch {
 	case len(os.Args) == 3 && os.Args[1] == "blank":
 		err = blank(os.Args[2])
+	case len(os.Args) == 3 && os.Args[1] == "disk":
+		err = printDisk(os.Args[2])
 	case len(os.Args) == 2 && os.Args[1] == "check-module-lock":
 		err = checkModuleLock()
 	case os.Getpid() == 1:
@@ -336,7 +372,7 @@ func checkModuleLock() error {
 }
 
 func blank(path string) error {
-	disk, err := os.Open(path) //nolint:gosec // Init checked the serial and size.
+	disk, err := os.Open(path) //nolint:gosec // Init checked the disk and size.
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
