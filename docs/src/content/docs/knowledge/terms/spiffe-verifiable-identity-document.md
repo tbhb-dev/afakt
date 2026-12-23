@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-23"
 ---
 
-afakt issues X.509 certificates from its own certificate authority as these documents. They identify afakt's servers, workers, and workload supervisors.
+afakt plans to issue these documents as X.509 certificates from its own certificate authority. They identify servers, workers, and workload supervisors.

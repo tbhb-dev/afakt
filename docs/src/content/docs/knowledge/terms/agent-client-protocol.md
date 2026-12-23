@@ -14,4 +14,4 @@ generated:
 updated: "2026-12-23"
 ---
 
-afakt plans to use the protocol to drive agent harnesses. It will be the only protocol client of each session, and people and other clients will attach through afakt.
+afakt plans to use the protocol to drive agent harnesses. Each session has one protocol client, which is afakt. People and other clients attach through it.
