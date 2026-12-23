@@ -13,6 +13,8 @@ components:
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
+  af_pr: {in: internal/cmd/af/pr}
+  af_pr_size: {in: internal/cmd/af/pr/size}
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
@@ -120,8 +122,10 @@ vendors:
 deps:
   cmd_af: {mayDependOn: [af]}
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
-  af_root: {mayDependOn: [af_factory, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
+  af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
+  af_pr: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
+  af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}

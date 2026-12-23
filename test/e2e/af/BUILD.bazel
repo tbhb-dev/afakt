@@ -15,6 +15,7 @@ go_test(
     embedsrcs = [
         "testdata/usage.txt",
         "testdata/version.txt",
+        "testdata/pr-size.txt",
     ],
     env = {"AF_TEST_BINARY": "$(rootpath //cmd/af)"},
     rundir = ".",

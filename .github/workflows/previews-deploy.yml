@@ -29,7 +29,7 @@ jobs:
     if: >-
       github.event_name == 'schedule' && github.repository == 'tbhb-dev/afakt' ||
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-26.04
     timeout-minutes: 5
