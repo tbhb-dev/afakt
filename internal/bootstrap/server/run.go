@@ -68,7 +68,13 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	return runServer(ctx, log, cfg, store, secret)
 }
 
-func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store, secret []byte) error {
+func runServer(
+	ctx context.Context,
+	log *slog.Logger,
+	cfg config.Config,
+	sql postgres.Store,
+	secret []byte,
+) error {
 	provider, err := configureWorkloads(ctx, cfg.Folders.Cache)
 	if err != nil {
 		return err
@@ -125,7 +131,13 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql pos
 	return nil
 }
 
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks, secret []byte) error {
+func serve(
+	ctx context.Context,
+	log *slog.Logger,
+	cfg config.Config,
+	checks httpapi.Checks,
+	secret []byte,
+) error {
 	mux := http.NewServeMux()
 
 	const maxTraceBytes = 1 << 20
