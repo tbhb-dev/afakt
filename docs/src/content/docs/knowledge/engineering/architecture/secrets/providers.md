@@ -22,7 +22,7 @@ sidebar: {label: Providers, order: 3}
 
 # Secret providers
 
-A secret provider is the Go code in `afakt server` that creates, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that calls one. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
+A secret provider is the Go code in `afakt server` that creates, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that calls one.
 
 ## The interface
 
@@ -31,9 +31,9 @@ Each provider is a Go package with these three methods (proposed):
 ```go
 // Provider creates, checks, and refreshes secrets of one type.
 type Provider interface {
-	Create(ctx context.Context, person Person, options Options) (Result, error)
-	Check(ctx context.Context, value Value) error
-	Refresh(ctx context.Context, value Value) (Result, error)
+	Create(ctx context.Context, home string, person Person, options Options) (Result, error)
+	Check(ctx context.Context, home string, value Value) (Account, error)
+	Refresh(ctx context.Context, home string, value Value) (Result, error)
 }
 
 type Person interface {
@@ -44,19 +44,19 @@ type Person interface {
 ```
 
 - **`Person`** stands for whoever runs the command. `Show` gives them a line, `Open` a link with an optional code, and `Ask` a question that can hide the answer or offer choices. The server passes these through the [API](access.md#api) to `afakt secret`, and later to the web UI.
+- **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool.
 - **`Options`** has the client ID of a GitHub App, and whether there's a browser on the server's machine.
-- **`Result`** has the value, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
-- **`Refresh`** is for types that [change in use](rotation.md#sign-ins-that-change-in-use), and `Check` for the others. The one that a type doesn't need returns `errors.ErrUnsupported`.
-- **`Value`** prints as `[secret]`.
+- **`Result`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
+- **`Refresh`** is for types that [change in use](rotation.md#sign-ins-that-change-in-use), and `Check` for the others. The one that a type doesn't need returns `errors.ErrUnsupported`. If the folder has a newer sign-in from an interrupted refresh, `Refresh` returns that and doesn't run the tool.
 - **An error has a code,** and says whether the vendor had already [granted access](failures.md#rules).
 
-![After a create command, the server checks the name and calls the provider. The provider runs codex in an empty folder. The link and code go back to the person, who approves in a browser. Then the provider returns the value. The server writes the item for version 1 and the record. It deletes the folder and answers without the value.](./sign-in.d2)
+![The server checks the name and calls the provider, which runs codex in an empty folder. The person gets the link and code, and approves in a browser. The provider returns the value. The server writes the item and the record, and answers without the value.](./sign-in.d2)
 
 ### Panics, limits, and cancelling
 
 **Each call has goroutines of its own, and each of them turns a panic into the error `internal-error` and logs only the place in the code.** At the time limit, the server ends the vendor's tool and stops waiting. It ignores a late result, so a call that hangs holds up only its own secret.
 
-`create` and `rotate` have 15 minutes, and `--timeout` changes that. They also end when the person cancels, or when nobody has read their events for 2 minutes. A check or a refresh has 2 minutes. The server never writes an answer to the database.
+`create` and `rotate` have 15 minutes, and `--timeout` changes that. The person can also [end them](failures.md#creating-and-refreshing). A check or a refresh has 2 minutes. The server never writes an answer to the database.
 
 ## Vendors' tools
 
@@ -82,7 +82,7 @@ type Person interface {
 | `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link on any computer, and types a one-time code there | `auth.json`, and the account that it names |
 | `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link on any computer, approves, pastes a code, and picks a plan | The token files, and the account's address |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
-| `github-app-key` (proposed) | Nothing | Passes the file from GitHub, and the client ID as an option | The key, the client ID, and the App's name |
+| `github-app-key` (proposed) | Nothing | Passes the file from GitHub, and the client ID as an option | The key with its client ID |
 
 - **Codex:** a real sign-in worked on a server without a browser, and the test stored it. The person first has to allow [device codes](https://learn.chatgpt.com/docs/auth) in ChatGPT's security settings.
 - **`agy`:** a real sign-in worked in a terminal on a Mac. A Linux server then used the stored files for a model request.
@@ -107,13 +107,9 @@ type Person interface {
 | `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | About 0.1 cents |
 | `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | About 0.1 cents |
 | `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY`, and `modelProvider` set to `gemini` in its settings | About 0.4 cents |
-| `github-app-key` (proposed) | The provider asks GitHub [which App](https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app) the key belongs to | None |
+| `github-app-key` (proposed) | The provider asks GitHub [which App](https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app) the key belongs to, and returns the App's name | None |
 
 - **The costs come from short runs with real keys,** for Gemini with Google's `gemini` command. `agy` has run only with a made-up key against a made-up model.
 - **`agy` [reads a key](https://antigravity.google/docs/cli/install) only from its environment (proposed),** so other programs of the server's user can see it for those seconds.
-- **A check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`. A new value isn't stored then.
+- **A check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`.
 - **`--no-check` skips the check of a new value,** which helps while the vendor is down.
-
-## Open questions
-
-1. **Can afakt check an API key with a request for the vendor's list of models?** That's free and doesn't need the vendor's tool. In a test, all three vendors answered it. But today's [rule](index.md#whats-settled) says that the vendor's tool makes this check. Recommendation: allow it for API keys, because the rule protects subscriptions.

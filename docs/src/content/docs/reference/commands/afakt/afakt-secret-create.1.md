@@ -60,7 +60,7 @@ The server's machine needs the service's own tool for a sign-in or a check: `cla
 : A note for people. Don't put a secret in it.
 
 `--expires DATE`
-: The day when the value ends, such as `2027-06-30`. afakt warns 30 days, 7 days, and 1 day before. For `claude-code-oauth-token` the default is one year from now. If you made the token earlier, give its date.
+: The day when the value ends, such as `2027-06-30`. afakt warns 30 days, 7 days, and 1 day before. For `claude-code-oauth-token` the default is one year from now. If you made the token earlier, give the day when it ends.
 
 `--client-id ID`
 : The client ID of the GitHub App, from its settings page. It isn't secret.

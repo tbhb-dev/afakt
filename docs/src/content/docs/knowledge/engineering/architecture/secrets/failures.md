@@ -22,7 +22,7 @@ sidebar: {label: Failures, order: 8}
 
 # When secrets fail
 
-This page is for people and agents who build the commands or the gateway. The [manual pages](../../../../reference/commands/afakt/afakt-secret.1.md#failures) have the codes that a command shows (proposed), and what to do about each. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
+This page is for people and agents who build the commands or the gateway. The [manual pages](../../../../reference/commands/afakt/afakt-secret.1.md#failures) have the codes that a command shows (proposed), and what to do about each.
 
 ## Rules
 
@@ -34,7 +34,7 @@ This page is for people and agents who build the commands or the gateway. The [m
 
 ## Store
 
-The [errors of the store](stores.md#interface) `locked`, `denied`, `unavailable`, and `too-large` become `secret-store-locked`, `secret-store-denied`, `secret-store-unavailable`, and `secret-too-large`. When nobody answers a prompt of the keychain within 30 seconds, that's `secret-store-locked` too.
+The [errors of the store](stores.md#interface) get a prefix, such as `secret-store-locked`. Only `too-large` becomes `secret-too-large`. When nobody answers a prompt of the keychain within 30 seconds, that's `secret-store-locked` too.
 
 The server doesn't stop when its store fails. `afakt secret list` and `view` still work, because they need only the database. `GET /readyz` reports the store as failed.
 
@@ -43,9 +43,7 @@ The server doesn't stop when its store fails. `afakt secret list` and `view` sti
 | What stops | What happens |
 | --- | --- |
 | The command | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
-| The vendor's tool, or it prints something unknown | `tool-failed`. After a refresh, the server first [looks in the folder](rotation.md#after-a-crash) for a new sign-in. Then it deletes the folder |
-| The provider, with a panic | The same, with `internal-error` |
-| The provider or the tool hangs | The same after the [time limit](providers.md#panics-limits-and-cancelling), with `timeout` |
+| The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. After a refresh, the server first [looks for a new sign-in](rotation.md#after-a-crash). Then it deletes the folder |
 | The server, during a sign-in | The person starts again. The next start ends the tool and deletes the folder |
 
 [Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
@@ -71,6 +69,6 @@ The message says what the person who runs afakt has to do. The name of the secre
 
 **With a pause, the server also tells the person (proposed).** Otherwise the agent's program gives up, and its work so far ends with it. The launch goes on when the cause is gone, such as after `afakt secret rotate`. Nobody can rotate a deleted secret. In that case, the person points the profile to another one, and the gateway gets a new grant.
 
-**In tests, the agents' programs differed in how long they try.** After a `401`, Claude Code and Gemini's own command ended the turn at once, and Codex after up to 5 more tries. After a `503`, Codex ended it after 37 requests in 31 seconds, or after 73 when another program drove it. The gateway sends a `402` at a spending cap, and Codex repeated that 12 or 13 times. Claude Code and Gemini's command repeat a `429` or `529` for minutes, often without a word to the person.
+**In tests, the agents' programs differed in how long they try.** After a `401`, Claude Code and Gemini's own command ended the turn at once, and Codex after up to 5 more tries. After a `503`, Codex ended it after 37 requests in 31 seconds, or after 73 when another program drove it. At a spending cap, the gateway sends a `402`, and Codex repeated that 12 or 13 times. When the gateway refuses a request, the repeats don't go to the vendor. Each `503` has `Retry-After`, which Codex followed after a `429`.
 
-The gateway answers such repeated requests itself, and the vendor doesn't get them. Each `503` has `Retry-After`, which Codex followed after a `429`.
+A `429` or `529` from the vendor passes through, and so do the repeats. Claude Code and Gemini's command go on for minutes, often without a word to the person.

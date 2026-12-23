@@ -22,7 +22,7 @@ sidebar: {label: Rotation, order: 5}
 
 # Rotation and versions
 
-To give a secret a new value, a person **rotates** it. The server also does it alone when it **refreshes** a sign-in that changes in use. Both write a new version. This page is for people and agents who build the secrets service or the gateway. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
+To give a secret a new value, a person **rotates** it. The server also does it alone when it **refreshes** a sign-in that changes in use. Both write a new version. This page is for people and agents who build the secrets service or the gateway.
 
 ## Versions
 
@@ -45,15 +45,15 @@ People can't return to an older version. For a key, `rotate` with the old key do
 
 ## Sign-ins that change in use
 
-**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one ends the whole sign-in. OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy of `auth.json` for each serialized stream of work.
+**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one ends the whole sign-in. OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy for each stream of work too.
 
 Workloads have no copy, so any number of them can use one secret at once.
 
-![Version 7 ends in 5 minutes. The secrets service locks the secret and reserves version 8. It starts the vendor's tool. Meanwhile, a request from workload 1 goes on with version 7. The service writes the new value as the item for version 8, and changes the record, which ends the lock. The next request, from workload 2, uses version 8. The item for version 7 goes later.](./refresh.d2)
+![Version 7 ends in 5 minutes. The secrets service locks the secret and starts the vendor's tool. Meanwhile, workload 1 goes on with version 7. The service writes the item for version 8 and changes the record. The next request, from workload 2, uses version 8. The item for version 7 goes later.](./refresh.d2)
 
 - **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request, and afakt never calls the vendor's token address itself.
 - **When:** right before the access token expires. That includes secrets that nobody uses, because a sign-in can lapse. The tool refreshes only a token that's due:
-  - **Codex** refreshes from 5 minutes before the token's end. Only [the source](https://github.com/openai/codex/blob/cbb138b70e02f03cdc676cd14fc47ebd919b86b8/codex-rs/login/src/auth/manager.rs#L252-L253) says that. For a token without a readable end, it's 8 days after the last refresh, which are 192 hours. In a test with a made-up sign-in, Codex refreshed after 193 hours, but not yet after 169.
+  - **Codex** refreshes from 5 minutes before the token's end. Only [the source](https://github.com/openai/codex/blob/cbb138b70e02f03cdc676cd14fc47ebd919b86b8/codex-rs/login/src/auth/manager.rs#L252-L253) says that. For a token without a readable end, it's 8 days after the last refresh, and a test with a made-up sign-in agreed.
   - **`agy`** has no documented time. In a test, it refreshed a token with 5 seconds left. On Linux, version 1.5.32 wrote the new sign-in to a second file beside the old one. The provider keeps only the new one.
 - **Meanwhile:** requests go on with the current version as long as it's valid. Otherwise they wait for up to 60 seconds, and then the agent gets an [error that it can retry](failures.md#running-agents).
 
@@ -81,7 +81,7 @@ An open transaction as the lock lost, because a long one blocks the database's c
 At its start, the server looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. A lock without a record comes from a `create`: the server deletes the item with that ID, and the name is free again. For a refresh or a rotation, it looks for the new value in this order:
 
 1. **An item with the reserved version in the store.** The server changes the record to that version.
-2. **The folder of the interrupted refresh.** If the sign-in there differs from the current version, the server stores it as the next one.
+2. **The folder of the interrupted refresh.** The server calls [`Refresh`](providers.md#the-interface) with it once more, and gets the newer sign-in from there.
 3. **Neither.** The current version stays, and the server [checks](providers.md#checks) it.
 
 afakt can't prevent one case. If the power fails between the vendor's answer and the write to the store, a folder in memory disappears too. Then the current version has a spent refresh token. The vendor refuses it at the check or at the next refresh, and a person has to sign in again.
@@ -96,7 +96,7 @@ afakt can't prevent one case. If the power fails between the vendor's answer and
 
 ## Expiry
 
-Once an hour, the server compares `expires_at` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list`, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate. A renewal always needs a person.
+Once an hour, the server compares `expires_at` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list`, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate.
 
 ## Deletion
 

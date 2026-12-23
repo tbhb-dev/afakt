@@ -22,7 +22,7 @@ sidebar: {label: Access, order: 6}
 
 # Access to secrets
 
-This page is for people and agents who build the API, the audit log, or a part of the server that needs a secret. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
+This page is for people and agents who build the API, the audit log, or a part of the server that needs a secret.
 
 ## Who can do what
 
@@ -62,7 +62,7 @@ A **grant** allows one part of the server to use one secret for one purpose:
 
 ## Tokens for private images
 
-Images with agents in them are private packages in GitHub's container registry. **With `--local`, the `afakt` command pulls them with a short-lived token from the server (proposed).** Building it waits for the test in the [open question](#open-questions).
+Images with agents in them are private packages in GitHub's container registry. **With `--local`, the `afakt` command pulls them with a short-lived token from the server (proposed).**
 
 One GitHub App can only read packages. Its key is a secret of the type `github-app-key`.
 
@@ -73,7 +73,7 @@ One GitHub App can only read packages. Its key is a secret of the type `github-a
 secret = "secret:images-app"
 ```
 
-1. The command sends the image's name to the server through the socket. It does that each time, even when the image is in its cache, because only the registry knows which version the name stands for now.
+1. The command sends the image's name to the server through the socket. It does that even when the image is in its cache, because only the registry knows which version the name stands for now.
 2. The server writes the audit entry. Then it signs a request with the App's key, and gets an [installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) that can only read packages. GitHub ends it after an hour.
 3. The command pulls with its own Go code, which keeps the token in memory and sends it only to the registry. It doesn't run the `oras` program, which would need the token in a file or on a command line. A pull of more than an hour needs another token.
 4. Afterward it [revokes](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token) the token. After a crash, the token ends by itself.
@@ -131,7 +131,7 @@ Both are exceptions to the standards for commands, `ux-cli-human-023` and `ux-cl
 
 For `codex-login` and `agy-login`, the command warns that using the copy can end afakt's own sign-in. For `github-app-key` (proposed), it always refuses. GitHub makes a new key at any time.
 
-An agent that runs as the same user can start the command. But it can't give a fingerprint, and it doesn't know the password. A rule in the agent's settings can forbid `afakt secret` too. The command also refuses when it finds `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` in its environment. That only stops accidents, because an agent can remove a variable.
+An agent that runs as the same user can start the command. But it can't give a fingerprint, and it doesn't know the password. A rule in the agent's settings can forbid `afakt secret` too. To stop accidents, the command also refuses when it finds `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` in its environment.
 
 **A person can still approve the wrong request.** A window that nobody expected is a reason to refuse. A program that already controls the person's account can also wait for a real `reveal` and read the screen.
 

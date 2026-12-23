@@ -17,7 +17,7 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 
 ## The whole in five minutes
 
-![A person uses afakt secret, which calls the secrets service in afakt server. The service calls a secret provider inside the server, which runs the vendor's tool and returns a new or checked value. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds the credential to a workload's model request. As a proposal, afakt with the option for local workloads gets an image token.](./overview.d2)
+![afakt secret calls the secrets service in afakt server. The service calls a secret provider in the server, which runs the vendor's tool. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds it to a workload's model request. As a proposal, afakt gets an image token for local workloads.](./overview.d2)
 
 - **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
 - **A [secret provider](providers.md) creates it.** That's Go code in the server, one package for each type. For `afakt secret create codex-login codex-primary`, it runs the vendor's own sign-in. For a key, it asks the person.
@@ -27,13 +27,13 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 - **Private images need a [token](access.md#tokens-for-private-images) (proposed).** The server makes one for each pull from the key of a GitHub App.
 - **Only `afakt secret reveal` shows a value (proposed).** It [requires](access.md#reveal) a fingerprint or a password each time.
 
-[Failures](failures.md) covers what goes wrong, and [Exposure](exposure.md) what a break-in gives an attacker. [afakt-secret(1)](../../../../reference/commands/afakt/afakt-secret.1.md) describes the commands. `af`, the command for agents, has none of them.
+[Failures](failures.md) covers what goes wrong, and [Exposure](exposure.md) what a break-in gives an attacker. [afakt-secret(1)](../../../../reference/commands/afakt/afakt-secret.1.md) describes the commands.
 
 ## Where it runs
 
 `afakt server` runs as the person's own user, in the login session whose keychain it uses. That's a LaunchAgent on macOS and a user service on Linux. On Windows, it starts with the session. Vendors' tools are child processes of the server. A workload is a virtual machine without any route to the management API.
 
-The server has to be running, because `afakt secret` never opens the store itself. The audit log would miss that. From another machine, a person runs the command [over SSH](access.md#reaching-the-server).
+`afakt secret` never opens the store itself, because the audit log would miss that. From another machine, a person runs the command [over SSH](access.md#reaching-the-server).
 
 ## What's settled
 
@@ -42,7 +42,7 @@ Decisions exist only for these points. Treat everything else on these pages as a
 - Secrets have types. Each type has a provider, and that means Go code in the server behind one small interface.
 - The types for models have their names, and so do the gateway's LLM providers. A gateway profile pairs one of those with a secret.
 - Values go into the system's keychain, behind an interface that other stores fit too.
-- A sign-in comes from the vendor's own tool: `claude setup-token`, `codex login --device-auth`, or `agy login --no-browser`. For a server without a browser, a person makes the Claude token elsewhere. A person also gives API keys.
+- A sign-in comes from the [vendor's own tool](providers.md#each-provider). For a server without a browser, a person makes the Claude token elsewhere. A person also gives API keys.
 - afakt sends model vendors no requests of its own. Their tools refresh sign-ins, and check API keys with a short run.
 - Each grant has an audit entry, and a model request points to its grant.
 - The first version runs one server, and images with agents in them are private.

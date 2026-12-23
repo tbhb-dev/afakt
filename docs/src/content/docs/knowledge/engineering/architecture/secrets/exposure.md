@@ -22,7 +22,7 @@ sidebar: {label: Exposure, order: 9}
 
 # Exposure of secrets
 
-This page says what an attacker gets, and what limits it. It's for people who review the design, and for people and agents who change a part that touches a value. Everything here is a proposal, apart from [what's settled](index.md#whats-settled). For the attackers that the design expects, see the [threat model](../../security/threat-model/index.md).
+This page says what an attacker gets, and what limits it. It's for people who review the design, and for people and agents who change a part that touches a value. For the attackers that the design expects, see the [threat model](../../security/threat-model/index.md).
 
 ## Effects of a break-in
 
@@ -41,7 +41,7 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 ## Protections
 
 - **Memory:** the server turns core dumps off at start. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
-- **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. OpenAI's answer to a refused key repeats its last four characters. The gateway removes them before the agent gets the answer (proposed). Go doesn't print the contents of strings in a stack trace.
+- **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. OpenAI's answer to a refused key repeats its last four characters. The gateway removes them before the agent gets the answer (proposed).
 - **Command lines and environment:** other programs of the user can see both. A value is never in a command line, and no command has an option that takes one.
 - **Backups:** the database has no values, and the key of the encrypted file store isn't beside it.
 - **Tests:** each type has a made-up value that a test looks for afterward in logs, the database, traces, and the output of every command.
@@ -51,7 +51,7 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 - **On Linux and Windows, the keychain doesn't stop a program of the same user.** Run the server as a user of its own if that matters, with the [encrypted file store](stores.md#linux-server). On a personal computer the server runs as the person (proposed), because the login keychain and the prompts for `reveal` belong to the person's session.
 - **Go can't reliably erase memory.** Copies of a value can remain after a grant, until the program ends.
 - **A provider runs inside the server,** so a mistake in one, such as in reading a tool's output, can reach every value.
-- **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice. The list of tested versions reduces that risk.
+- **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice.
 
 ## After a suspected leak
 

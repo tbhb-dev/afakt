@@ -22,11 +22,11 @@ sidebar: {label: Types, order: 2}
 
 # Secrets and their types
 
-A secret is a credential that afakt keeps for one project and uses for its own calls to a service. This page is for people and agents who build the secrets service, or a part that uses a secret. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
+A secret is a credential that afakt keeps for one project and uses for its own calls to a service. This page is for people and agents who build the secrets service, or a part that uses a secret.
 
 ## Record and value
 
-afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` use one form of it, and [afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields. There's no field for the value, not even an empty one. Some fields need more words:
+afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` use one form of it, and [afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields. There's no field for the value. Some fields need more words:
 
 | Field | Meaning |
 | --- | --- |
@@ -72,7 +72,7 @@ Each type has a [provider](providers.md) of the same name:
 | `codex-login` | The file `auth.json` | `unknown` | Yes | Known | LLM provider `codex` |
 | `agy-login` | The token files of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
-| `github-app-key` (proposed) | The private key of a GitHub App, in the form of the file that GitHub gives out | `none`: GitHub [doesn't end it](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps) | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
+| `github-app-key` (proposed) | The private key of a GitHub App, as in the file from GitHub, and the client ID | `none`: GitHub [doesn't end it](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/managing-private-keys-for-github-apps) | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
 
 In `codex-login` and `agy-login`, a short access token expires within hours or days, and afakt replaces it without a person. The table is about the whole sign-in.
 

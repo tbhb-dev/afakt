@@ -22,7 +22,7 @@ sidebar: {label: Store, order: 4}
 
 # Secret store
 
-The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or an adapter. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
+The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or an adapter.
 
 ## Interface
 
@@ -63,7 +63,7 @@ One test suite runs against every adapter. It covers each error and a value of t
 | [Credential Manager](#windows) | Windows | No | 2,560 bytes |
 | [Encrypted files](#linux-server) (proposed) | A Linux server | Only by file permissions | None |
 
-The server picks one by system, and `secrets.store` in its configuration names another. It never falls back from one store to another by itself. A new store starts empty, so each secret has the state `missing` until a person rotates it.
+The server picks one by system, and `secrets.store` in its configuration names another. It never [switches](failures.md#rules) by itself. A new store starts empty, so each secret has the state `missing` until a person rotates it.
 
 One key in the keychain and all values in encrypted files would have no size limits. It lost because the system would then protect only that key, and not each item.
 
@@ -74,7 +74,7 @@ The adapter uses the `SecItem` functions and the user's login keychain. Each ite
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
 - **Sign development builds too.** Otherwise macOS asks again after each build.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
-- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. A test wrote, read, and deleted items in an open keychain. Nobody has tested a locked one.
+- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests ran only with an open keychain.
 
 ### Linux desktop
 
@@ -86,7 +86,7 @@ The adapter writes generic credentials with `CredWriteW` to the Credential Manag
 
 - **A credential holds at most [2,560 bytes](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw).** A Codex sign-in is larger, so on Windows the server refuses one with `secret-too-large` before it starts. An API key fits.
 - **It needs a user's logon session.** With a network logon, the call [fails](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew).
-- **Every program of the same user can read the items.** Files that the Data Protection API encrypts have no size limit. They lost because they protect no better, and afakt would have to manage them.
+- **Files that the Data Protection API encrypts** have no size limit. They lost because they protect no better, and afakt would have to manage them.
 
 ### Linux server
 
