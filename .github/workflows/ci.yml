@@ -312,6 +312,7 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
       # Allow two 10-minute attempts and two minutes for diagnostics and restart.
       - name: Test afakt
@@ -324,6 +325,7 @@ jobs:
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
           //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4

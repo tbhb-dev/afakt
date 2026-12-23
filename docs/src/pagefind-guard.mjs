@@ -5,7 +5,7 @@ import { existsSync, readdirSync, statSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
 // Pagefind's Node wrapper doesn't watch for its indexer process exiting. When
-// the indexer crashes, Starlight's indexing step waits forever, Node runs out
+// the indexer crashes, the indexing step waits forever, Node runs out
 // of work, and `astro build` exits 0 with no search index. Some builds also leave
 // empty files in the index, and search can't load it. Fail the build in both cases.
 export default function pagefindGuard() {
