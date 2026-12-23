@@ -7,9 +7,9 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T17:59:04Z"
+    at: "2026-12-23T06:34:53Z"
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Glossary
 type: Architecture Overview
@@ -30,7 +30,7 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | `afakt-workload-proxy` | The confined child of `afakt-workload`. It reads everything the guest sends, including the hop, exec streams, and model calls, and has no rights of its own. |
 | s6 | The workload guest's Process Identifier (PID) 1. It starts and supervises containerd and `afakt-guest-agent`. It also loads the eBPF hooks and reaps orphans. It runs shutdown. |
 | `afakt-guest-agent` | The guest supervisor, an s6 service in the workload guest. It handles the guest's side of the hop and prepares the workspace mounts. It also drives containerd to create and delete the workload's containers. |
-| `afakt-container-init` | PID 1 of each workload container. It spawns the harness for each agent launch and each workload exec and applies the Landlock ruleset. It also writes task logs, reaps, delivers signals, and sweeps a launch's processes when it ends. |
+| `afakt-launch` (proposed) | The launcher in each workload container. It starts the harness for each agent launch and each workload exec: it applies the Landlock ruleset and then becomes the command. It doesn't stay as a process. |
 
 ## Planes, modes, and placement
 
@@ -75,7 +75,7 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | --- | --- |
 | workload | The resource for one execution context and its supervisor. It's one microVM with one or more containers in it, which share its network and workspace and start and end with it. On a VM provider it lasts one VM's life: parking ends it, and resuming makes a new workload for the same workspace. Its type is `empty`, `job`, `agent`, `app` or `worker`. |
 | workload guest | A workload's Linux microVM. Every guest runs Linux, whatever the host OS. “Guest” where the context is clear. |
-| workload container | One of a workload's containers, with `afakt-container-init` as PID 1. A workload has one or more, and agent launches and workload execs run as tasks in them. The design proposes init containers and sidecars too. |
+| workload container | One of a workload's containers, with its command as PID 1, or `catatonit` if it has none. A workload has one or more, and agent launches and workload execs run as tasks in them. The design proposes init containers and sidecars too. |
 | workload provider | The adapter that provisions, restores and releases a workload on one platform. |
 | VM provider | A workload provider that runs the workload in a workload guest. It uses Virtualization.framework (`vz`) on macOS, `cloud-hypervisor` on Linux, and the Host Compute Service (HCS) on Windows. Agent launches require a VM provider. |
 | local workload | Direction: a workload on this machine that `afakt workload` commands drive directly with `--local`. The server, the worker, Temporal, and the database take no part. |

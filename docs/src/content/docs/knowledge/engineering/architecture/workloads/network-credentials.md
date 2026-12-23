@@ -1,18 +1,18 @@
 ---
 type: Architecture
 title: Network credentials
-description: How a workload uses a service that needs a secret without holding the secret.
+description: How a workload uses models, forges, and other services without holding a secret. Covers where each secret is, its type, who adds it to a request and for which profile, the LLM gateway as a workload sees it, and Git.
 x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:13:04Z"
+  at: "2026-12-23T05:36:05Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:13:04Z"
+      at: "2026-12-23T05:36:05Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -21,6 +21,359 @@ tags: [afakt, workloads, architecture]
 
 # Network credentials
 
-How a workload uses a service that needs a secret without holding the secret.
+An agent needs a model, and most agents need code from a forge. Both require a secret, such as an API key. A program in a workload could print a secret or send it somewhere. An agent that reads a malicious file might do that. For that reason, the secret never enters the virtual machine.
 
-This page has no design yet.
+**The guest sends its request without the real secret, and afakt adds it outside.** Even an attacker with full control of a guest doesn't find a secret there. They can still use the service through afakt until the launch ends, within its limits.
+
+This design counts on the virtual machine as the boundary. Whatever the guest says about itself can take a right away, and never add one.
+
+[Workload model](model.md) defines the terms. [Workload identity](identity.md) has the keys that afakt makes for its own connections.
+
+## Place of each secret
+
+| Secret | Stored in | Who adds it to a request | In the guest |
+| --- | --- | --- | --- |
+| For a model provider: a sign-in or an API key | Server | LLM gateway, in the server | Never. A placeholder |
+| Forge token for reading | Server | Server (proposed) | Never |
+| Forge token for writing | Server | Server, in the steps after a run | Never |
+| Key for signing commits | Server | Server, in the steps after a run | Never |
+| For reports about usage and cost | Server | Server, for its own reports | Never |
+| For other services, later | Server | Server (proposed) | Never. A placeholder |
+| For pulling private images: the key of a GitHub App | Server | The server makes a short-lived token from it. The worker, or `afakt` with `--local`, uses the token for one pull. See [Container images](container-images.md#sign-in-to-a-private-registry) | Never |
+| For servers of the Model Context Protocol, later | Server | A gateway in the server | Never |
+| Launch token | Supervisor's memory | Proxy (proposed) | Never |
+| Certificate authority of the workload, a new one for each boot | Supervisor's memory | Signs certificates | Its certificate, without the key |
+
+- **The server keeps secrets in a store** behind an interface. The first one is the keychain of the operating system. Other parts of afakt refer to a secret by its name, and don't know which store has it.
+- **No process on the host of a workload has a provider's secret.** That includes the supervisor and the proxy.
+- **Secrets are never in a log, an error message, or an audit record.**
+
+### Types of secrets
+
+Each secret has a type. A person creates one on the server:
+
+```text
+afakt secret create PROVIDER NAME
+```
+
+`PROVIDER` is a **secret provider**, a program of its own that gets a secret of one type. For an API key, it asks for the key. For a sign-in, it runs the sign-in of the vendor's own program, and stores the result.
+
+| Secret provider and type | Contents | Changes in use |
+| --- | --- | --- |
+| `claude-code-oauth-token` | A sign-in for Claude Code | No |
+| `codex-login` | A sign-in for Codex | Yes |
+| `agy-login` | A sign-in for Antigravity (`agy`) | Yes |
+| `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | An API key | No |
+
+For the types that change in use, the gateway writes each new version back to the store. How people list, rotate, and delete secrets gets pages of its own, which tbhb-dev/afakt#716 tracks. `af`, the command for agents, has nothing for secrets.
+
+## A model request
+
+A **harness** is the program that talks to the model, such as Claude Code, Codex, or Antigravity (`agy`). Most have a setting for the address of the provider's API, and afakt points it to `llm.afakt.internal`. From there, the request goes to the **LLM gateway**, a part of the server that has the secrets. This page calls it the gateway from here on. The harness's vendor documents that setting, so afakt doesn't have to change the harness.
+
+![First, afakt-workload signs a certificate for afakt-workload-proxy. With a placeholder in it, the harness in the guest sends its request to the proxy. That passes on the same request with the launch token, over the supervisor connection that afakt-workload holds, to the gateway in the server. The gateway finds the launch and its gateway profile, and replaces the placeholder. The request with the secret goes to the model provider. In the answer, the gateway looks for the secret before it sends the answer to the harness.](./network-credentials.d2)
+
+| Step | What happens | Who |
+| --- | --- | --- |
+| 1 | Connect to `llm.afakt.internal`, port 443, like to any other site. See [Network egress](network-egress.md) | Harness |
+| 2 | Recognize the name, and pass the connection to the proxy's **model endpoint**. No other port works on this name | Supervisor |
+| 3 | End the encrypted session, with a certificate for this name | Proxy |
+| 4 | Read the request's head and check it. The names in `CONNECT`, in the handshake, and in `Host` have to match | Proxy |
+| 5 | Send one `POST /v1/llm/requests` over the supervisor connection, with the harness's request as its body | Proxy |
+| 6 | Find the workload, its running launch, and the launch's [gateway profile](#profiles) | Gateway |
+| 7 | Write a record of the request. Without the record, the request fails | Gateway |
+| 8 | Look up the path in the list of allowed routes | Gateway |
+| 9 | Read the whole body, up to 32 MiB | Gateway |
+| 10 | Check the placeholder, the state of the secret, and the spending limit | Gateway |
+| 11 | Replace the placeholder with the secret, and send the request to the provider | Gateway |
+| 12 | Check each part of the answer for the secret, and pass it on at once | Gateway |
+
+**The harness's request doesn't say who it's from.** Step 6 uses the supervisor connection and the server's own records. A copied placeholder or a forged header can't change the gateway profile.
+
+**The harness's request is the body of another one,** which keeps their headers apart (proposed):
+
+| | Outer request, on the connection | Inner request, in its body |
+| --- | --- | --- |
+| Written by | Proxy | Harness |
+| `Authorization` | Launch token | Placeholder |
+| Other headers | `X-Forwarded-Host` with the name that the harness connected to, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Host`, `Expect`, and headers for the connection itself |
+| Format | HTTP/2 | [`message/http`](https://www.rfc-editor.org/rfc/rfc9112#section-10.1) |
+
+**Only the outer `X-Forwarded-Host` counts.** The proxy always writes it itself, from the name that it has checked. A harness can put a header with the same name into its own request. That one is part of the inner request, where the gateway doesn't look for it.
+
+For other internal names, the proxy removes credentials from the guest's request, as [Workload identity](identity.md) describes. Here, the gateway needs to see the placeholder. It treats it as nothing more than that.
+
+**The launch token** goes from the supervisor to the proxy (proposed), because the proxy writes the HTTP/2 of that connection. A proxy under the guest's control could misuse it, but only for the same launch on the same connection. Without the token, it could do that anyway.
+
+### Profiles
+
+The gateway knows six **LLM providers**. Unlike a secret provider, an LLM provider sets where requests go and in which form. Each accepts secrets of one type:
+
+| Provider | Secret's type | Goes to | Field in the request |
+| --- | --- | --- | --- |
+| `claude-code` | `claude-code-oauth-token` | `api.anthropic.com` | `Authorization: Bearer` |
+| `codex` | `codex-login` | `chatgpt.com` | `Authorization: Bearer`, `ChatGPT-Account-Id` |
+| `agy` | `agy-login` | Google's hosts for agy | `Authorization: Bearer` |
+| `anthropic-api` | `anthropic-api-key` | `api.anthropic.com` | `x-api-key` |
+| `openai-api` | `openai-api-key` | `api.openai.com` | `Authorization: Bearer` |
+| `gemini-api` | `gemini-api-key` | `generativelanguage.googleapis.com` | `x-goog-api-key`, or `key` in the query |
+
+**A gateway profile pairs an LLM provider with a secret,** and has a name such as `claude-code:primary` or `codex:primary`. A second sign-in for the same provider gets another profile, such as `claude-code:secondary`. Whoever starts a launch picks the profile. The server stores the choice with the launch, and it doesn't change until the launch ends (proposed).
+
+- **The agent profile can limit the choice.** It has a list of the allowed ones (proposed).
+- **afakt never switches to another gateway profile by itself.** Picking one automatically may come later.
+- **A new version of the secret** applies from the next request. The launch doesn't restart.
+
+### Settings in the guest
+
+| Harness | Settings |
+| --- | --- |
+| Claude Code | `ANTHROPIC_BASE_URL=https://llm.afakt.internal`. A placeholder in `CLAUDE_CODE_OAUTH_TOKEN`, or in `ANTHROPIC_API_KEY` for an API key |
+| Codex with a sign-in | In `config.toml`: `openai_base_url` with the path `/backend-api/codex`, `chatgpt_base_url` with `/backend-api`, and `cli_auth_credentials_store = "file"`. An `auth.json` with placeholders, as described after this table |
+| Codex with an API key | `openai_base_url` with the path `/v1`, and the placeholder stored with `codex login --with-api-key` |
+| Gemini's command-line tool, which no image of afakt has yet | `GOOGLE_GEMINI_BASE_URL=https://llm.afakt.internal`, and a placeholder in `GEMINI_API_KEY` |
+
+- **For a sign-in, the placeholder is a constant.** It says nothing about the account.
+- **Codex would try to renew an old sign-in.** The `auth.json` prevents that. It has `auth_mode: "chatgpt"`, a `last_refresh` in the year 2099, and an access token that looks valid for longer than the launch may run. The other tokens and the account ID are placeholders too.
+- **For an API key, each launch gets its own.** The gateway accepts only the placeholder of the running launch, and answers `401` with `unknown-credential` to any other value.
+
+**The harness has to trust the certificate** of the model endpoint. [Certificates for the proxy](#certificates-for-the-proxy) describes that.
+
+**agy has no such setting.** It always talks to Google's own hosts. For a launch with agy, the supervisor would have to pass connections to those names to the model endpoint (proposed):
+
+- Requests to the model go to the gateway, which adds the sign-in.
+- The gateway answers requests for a new token itself, with another placeholder.
+- It refuses three kinds of requests with `route-refused`: reports about usage, remote configuration, and updates.
+- For other launches, these names are ordinary sites.
+
+That goes beyond a documented setting, so it's an open question below.
+
+**The gateway isn't the only connection to a provider.** With open rules, a harness can also connect to the provider's hosts directly. In a test, Codex did so in 2 of 25 launches. It has only a placeholder there, and that doesn't open anything. A [rule](network-policies.md) can forbid such hosts.
+
+### Allowed routes
+
+The gateway compares the path as it arrived, without cleaning it up. `//` and `%2F` don't match anything. All other routes get `404` with `route-not-allowed`.
+
+| Provider | Routes |
+| --- | --- |
+| `claude-code` | `POST /v1/messages`, with no query except `beta=true` |
+| `codex` | `POST /backend-api/codex/responses`, `GET /backend-api/codex/models`, `GET /backend-api/wham/accounts/check` |
+| `anthropic-api` | `POST /v1/messages`, `POST /v1/messages/count_tokens`, `GET /v1/models`, `GET /v1/models/ID` |
+| `openai-api` | `POST /v1/responses`, `POST /v1/responses/input_tokens`, `GET /v1/models`, `GET /v1/models/ID` |
+| `gemini-api` | `GET /v1beta/models`, `GET /v1beta/models/MODEL`, and `POST` for `streamGenerateContent`, `generateContent`, and `countTokens` of a model |
+
+- **Routes for administration are never on the list.**
+- **Before a harness counts as supported,** somebody records a session with it. The session includes a change of the model, turns with tools, and a long conversation. Routes that are missing join the list, with a reason.
+- **The answer of `wham/accounts/check`** contains the real account ID and could send Codex to another host. The gateway replaces both, and refuses an answer that it doesn't know.
+- **An empty list of models stops Codex.** If the gateway can't get the list, it answers with an error and never with an empty one.
+
+### Changes to a request
+
+**Only the credential changes.** The body goes to the provider byte for byte, and the headers keep their order. The gateway has its own small client for HTTP/1.1, because the one in Go's standard library sorts headers. It doesn't imitate another program's way of encrypting.
+
+- **It never asks a provider for anything by itself.** The exceptions are a check of a secret, which runs the provider's own program, and reading reports about usage.
+- **It doesn't follow redirects.** A redirect becomes `502`.
+- **Launches never share a connection to a provider,** so that an error can't mix up their answers.
+
+**The secret must not come back in an answer.** A provider could quote it in an error, or an attacker could find a way to make it do so. The gateway searches headers and body for each secret value, before the bytes go on. If it finds one, it cuts the answer off with `credential-echo` and raises an alarm. For a compressed answer, it has to read the whole body first, with a limit of 8 MiB.
+
+### Limits
+
+| What | Limit |
+| --- | --- |
+| Connections to the model endpoint | 16 for each workload, and 16 new ones per second. One more closes at once |
+| Model requests at a time | 16 for each launch |
+| New requests on the supervisor connection | 32 per second, with bursts of 16 |
+| Encrypted handshake | 10 seconds |
+| Head of a request | 64 KiB, within 10 seconds |
+| Body of a request | 32 MiB. 64 MiB at a time for each launch, and 512 MiB for the server |
+| Upload | 30 seconds without progress, or 5 minutes in total |
+| Start of the provider's answer | 10 minutes. Claude Code gives up after 5 |
+| Gap in the answer, or a harness that stops reading | 5 minutes |
+| Idle connection of a harness | 60 seconds |
+| End of a launch | Its open requests end within 1 second |
+
+There's no limit on the length of an answer. Only the time limit of the launch ends it.
+
+**The model endpoint speaks HTTP/1.1 only,** with one request at a time on a connection:
+
+- **It's strict about the head.** It refuses folded lines, a carriage return or line feed on its own, a space before a colon, control characters, and a request with two lengths. `chunked` is the only transfer coding. Otherwise, an attacker could use a head that the proxy and the provider read differently.
+- **It answers `Expect: 100-continue` itself.**
+- **An error can come before the upload is complete.** The endpoint then stops reading, answers with `Connection: close`, and closes.
+- **If a harness gives up,** the request to the provider ends too.
+- **A broken answer never looks complete.** The endpoint leaves out the last chunk, which the harness treats as a network error.
+
+### Errors
+
+An error from afakt has the format of the provider's own errors, so that the harness shows its text. The text starts with `afakt gateway:`, and never contains a secret. The header `Afakt-Gateway-Error` has the code.
+
+| Status and code | Reason |
+| --- | --- |
+| 400 `invalid-request`, `ambiguous-authority` | The head has a mistake, or the names don't match |
+| 400 `ambiguous-credential` | More than one credential, or one in the wrong field |
+| 400 `oauth-capability-missing` | A request with a Claude sign-in doesn't have the entry for it in `anthropic-beta` |
+| 401 `unknown-credential` | It isn't the placeholder of this launch |
+| 401 `profile-needs-sign-in`, `profile-needs-key` | The provider doesn't accept the secret anymore |
+| 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
+| 403 `launch-not-running` | The workload doesn't have a running launch |
+| 403 `route-refused` | A route that the gateway knows and never forwards |
+| 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
+| 403 `profile-deleted` | Somebody deleted the secret during the launch |
+| 404 `route-not-allowed` | The route isn't on the list |
+| 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
+| 413 `request-too-large`, 431 `head-too-large` | Too large |
+| 426 `upgrade-refused` | The harness asked for a WebSocket. Codex goes on without one |
+| 502 `upstream-unreachable`, `credential-echo`, `response-unscannable`, `discovery-refused` | No connection to the provider, or its answer isn't safe to pass on |
+| 503 `launch-busy`, `gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
+| 503 `record-unavailable` | The gateway can't write its record |
+| 503 `secret-store-unavailable`, `native-cli-unavailable` | A renewal needs the store or the provider's program, and it's missing |
+| 504 `upstream-timeout` | The provider's answer didn't start in time |
+
+Codes with `profile-` are a proposal. When an error comes from the provider, the gateway passes it on, but hides the last four characters of an API key in it.
+
+## Broken secrets
+
+A guest can provoke a `401` from a provider with a strange request. One refused request isn't enough to call a secret broken.
+
+1. The harness gets the `401`.
+2. The server runs the provider's own program once, in a [temporary home folder](#home-folder-for-a-providers-program). The program sends one small request through the gateway, which adds the secret. This happens at most every 10 minutes for each secret.
+3. If that fails too, the server marks the secret as broken. New launches with the gateway profile fail, and an alarm tells the operator.
+
+| Type | Renewal | What an operator has to do |
+| --- | --- | --- |
+| `claude-code-oauth-token` | None | Sign in again |
+| `codex-login`, `agy-login` | The gateway runs the provider's own program when the token has less than 5 minutes left. One run at a time for each secret, and requests wait for up to 60 seconds. The new version goes to the store | Sign in again, if the renewal fails |
+| API keys | None | Store a new key, or add credit |
+
+**A renewal that broke off counts as failed.** Tokens for renewal work once. After a crash, nobody knows whether the provider has already used the old one up.
+
+**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this gateway profile fail until then. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
+
+### Home folder for a provider's program
+
+A renewal and a check run a provider's own program on the server. No such program runs all the time (proposed). Each run gets a home folder that exists only for the length of the command:
+
+1. Make a temporary folder with the mode `0700`. On Linux, it's in memory (proposed). On macOS, it's on the disk.
+2. For a renewal, write the secret's files into it. The program has to store its secrets in files, and not in the keychain. For a check, the folder has only a placeholder.
+3. Run the program with `HOME`, or the provider's own variable, set to the folder. For a renewal, it can reach only the hosts that it needs. For a check, it can reach only the gateway.
+4. After a renewal, store the new version, while the lock on the secret is still there.
+5. Delete the folder. On macOS, that can't guarantee that the disk doesn't have the bytes anymore. The keychain with the same secret is on that disk too, so afakt accepts this (proposed).
+
+## Spending
+
+With an API key, each request costs money. The gateway adds up the cost from the numbers in each answer and a price list. An operator can set limits for a key and for a provider. They cover a calendar month in Coordinated Universal Time (UTC).
+
+- **The gateway checks before each request.** Requests that are already running finish, so the sum can go over the limit by one answer for each of them.
+- **The sum is an estimate.** With a separate secret for usage reports, the server reads the provider's own numbers every hour. The higher of the two counts.
+- **Sign-ins don't have a sum.** Their providers limit them by time window.
+
+## Git
+
+A workload reads its repository from a forge. For a private one, that needs a token. The part of afakt that adds it is the **forge proxy**.
+
+**The guest runs plain Git without a token.** For the forge's host, the proxy ends the encrypted session, as for a model. It then sends the request to the server, which adds the token (proposed).
+
+| Request | Answer |
+| --- | --- |
+| `GET /OWNER/REPO.git/info/refs?service=git-upload-pack` for the workload's repository | Goes to the forge, with the token |
+| `POST /OWNER/REPO.git/git-upload-pack` for the same repository | Goes to the forge, with the token |
+| Everything else, such as a push, another repository, Git Large File Storage, or the forge's API | `403` |
+
+- **It only works during a fetch that afakt starts.** The first one fills the workspace, and afakt opens this route for that time. It closes before any code from the repository runs, and a request that's still open then ends. A later `fetch` or `pull` that a person starts through afakt opens it again (proposed).
+- **At other times,** the forge's host is an ordinary site (proposed). Public repositories work, and private ones don't.
+- **The token reads one repository** and can't write. The repository comes from the workload's record, and not from the request.
+- **It only works over HTTPS.** Git over SSH would need a proxy of its own.
+- **The server pushes.** After a run, it checks the patch from the workspace against its own copy of the repository. It then signs the commits and pushes them with its own token. A hostile guest can fake the diff and the answer of `workspaceStatus`, so neither one gives a right. No code of the agent runs in these steps.
+- **For a repository on the host's disk,** the host answers these requests itself, without a token.
+- **The [rules for the network](network-policies.md) and the audit log** apply to these requests too.
+
+## Other services
+
+Later, the same method works for services such as a package registry. A program in the guest gets a placeholder in a variable such as `NPM_TOKEN`. When a request goes to the right host, the server replaces it. The same applies to a build in a workload that starts from a private image on `ghcr.io` (proposed).
+
+- **A rule with `inject` has to allow it** for this host. See [Network policies](network-policies.md).
+- **The secret comes from the launch's record.** Neither the placeholder nor the name of the program can pick another one.
+- **Forges are never part of this,** because agents don't get to act on them directly.
+
+## Certificates for the proxy
+
+To read a request, the proxy has to be the other end of the encrypted session. The guest must trust it for that.
+
+1. The supervisor makes a certificate authority for each boot of a workload. Its key stays in the supervisor's memory, and is gone when the virtual machine stops.
+2. Its certificate goes into the boot files. [Container images](container-images.md) describes how it gets into the containers.
+3. When the proxy needs a certificate for a name, it asks the supervisor, which signs one for this name and a short time. The proxy never gets the authority's key.
+
+- **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. The list can't change until the next boot. [Network policies](network-policies.md) says what happens to a name that comes later.
+- **The supervisor has the same list,** and doesn't sign anything else.
+- **The signatures are classical for now** (proposed). A later quantum computer could forge them.
+- **For all other sites,** afakt doesn't decrypt anything. See [Network egress](network-egress.md).
+
+## Audit
+
+**Each grant gets an audit record.** These are grants:
+
+- a launch that starts with a gateway profile,
+- each renewal of a secret,
+- each check of a secret,
+- each use for a report about usage and cost,
+- each read from the store by the server.
+
+The record comes first. If writing it fails, so does the grant. It never has the secret itself.
+
+Single requests aren't in the audit log. Each has a row in the gateway's own table, with the ID of the grant's record. That way, every use of a secret leads back to a grant, without writing each of them twice.
+
+## When something fails
+
+| Failure | Result |
+| --- | --- |
+| The supervisor connection breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
+| The server is down | Model requests fail. The workload runs on |
+| The launch ends | Open requests end, and new ones get `403` |
+| The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
+| The provider is down | Its error goes to the harness |
+| Somebody deletes the secret | Its open requests end, and new ones fail |
+| An operator blocks the workload's egress | Model requests stop too (proposed). See [Containment](containment.md) |
+
+## Tests that have to pass
+
+**For models:**
+
+- A workload has two launches, with a `start` between them. A late request on the first one's supervisor connection never gets the secret of the second, because the gateway checks the launch on each request.
+- A request with the placeholder of another workload, and one from a launch that has ended. Both fail.
+- A provider's program sends a request to a logging service. It goes out without the secret.
+- A provider's answer contains the secret, split over two reads at every position. The harness never gets it.
+- A launch ends during an upload, an answer, or a renewal. The request ends within 1 second.
+- An upload of 32 MiB, an answer that takes 10 minutes, and 16 requests at a time, on each hypervisor.
+
+**For Git:**
+
+- A request without a fetch by afakt, and one after the end of a fetch. Neither gets the token, and neither can read a private repository.
+- A request that's still open when the fetch ends. The proxy cuts it off.
+- During a fetch, a push (`git-receive-pack`), another repository, and the forge's API. All get `403`.
+
+## In the first iteration
+
+- **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
+- **The LLM gateway doesn't exist yet.** The server's port for it answers every request with `404`.
+
+The first agent in a workload is going to need these parts (planned):
+
+- **It runs with `--local`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
+- **A person signs in once,** on the server. Nobody signs in inside a workload.
+- **The supervisor connects to the server's Unix socket** (proposed), because the server's API has no authentication yet. There's no launch token either.
+- **`afakt` tells the server about the launch and its gateway profile first** (proposed). Without that, the gateway couldn't know which secret to use.
+
+## Open questions
+
+- **Who adds the forge's token?** Recommendation: the server, so that no process on the host has it. All clones then go through the server, so measure a large one first. If that's too slow, the supervisor could add the token to a request that the proxy writes in a small and fixed form. As a third way, the proxy could have the token itself, limited to reading one repository until the workload ends. That would put it into the process that reads the guest's data.
+- **How does the launch token get into a request?** Recommendation: the supervisor gives it to the proxy. Otherwise the supervisor would have to write HTTP/2 itself, which the split avoids.
+- **How does the gateway serve agy?** Recommendation: pass connections to Google's hosts to the model endpoint. That applies to launches with agy only, and a list limits the routes. Without this, agy can't run in a workload.
+- **How does the server recognize a local workload?** The binding of a launch to a gateway profile depends on this. Recommendation: by the Unix socket, which only the same user can open. [Workload identity](identity.md) has the details.
+- **Can a launch use another model than its own?** Harnesses do that for small tasks. Recommendation: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
+- **What happens with compressed answers?** A provider may compress a stream, and the gateway would have to hold it back until the end. Recommendation: remove `Accept-Encoding` from requests for model answers.
+- **Where do a harness's own connections to its provider go?** Recommendation: record them for each harness, and turn them off in its settings. Later, add built-in rules that refuse a provider's sign-in hosts.
+- **Does Codex work without a WebSocket?** Recommendation: refuse WebSockets, and test a full session with an API key.
+- **Does an operator's limit for spending follow the calendar month?** Recommendation: yes, in UTC.
+- **How does a launch name its gateway profile?** Recommendation: it uses the gateway profile's name, such as `claude-code:primary`. An agent profile can set a default. The commands for secrets are part of tbhb-dev/afakt#716.
+- **May other people use afakt with a sign-in?** afakt runs for one person at the moment, with that person's own sign-ins. Recommendation: ask each provider before more people use it, or give them API keys.
+- **How does afakt know how much of an account's usage limit is left?** The gateway can read the limit headers in the provider's answers. Recommendation: also read the usage report of each account on a schedule, and skip that while the headers are fresh.
