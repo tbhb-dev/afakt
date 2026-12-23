@@ -14,22 +14,16 @@ import (
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
-func readInput(reader io.Reader) error {
-	_, err := guestconn.ReadInput(reader)
-	if err != nil {
-		return fmt.Errorf("read: %w", err)
+// discard drops the frame that a reader returns.
+func discard(read func(io.Reader) (guestconn.Frame, error)) func(io.Reader) error {
+	return func(reader io.Reader) error {
+		_, err := read(reader)
+		if err != nil {
+			return fmt.Errorf("read: %w", err)
+		}
+
+		return nil
 	}
-
-	return nil
-}
-
-func readOutput(reader io.Reader) error {
-	_, err := guestconn.ReadOutput(reader)
-	if err != nil {
-		return fmt.Errorf("read: %w", err)
-	}
-
-	return nil
 }
 
 func TestFrame(t *testing.T) {
@@ -64,11 +58,7 @@ func TestFrame(t *testing.T) {
 		}
 
 		if len(framed) < 16 {
-			checkCuts(t, framed, func(reader io.Reader) error {
-				_, readErr := test.read(reader)
-
-				return readErr
-			})
+			checkCuts(t, framed, discard(test.read))
 		}
 	}
 }
@@ -86,7 +76,7 @@ func TestChannelRefused(t *testing.T) {
 		for name, test := range map[string]struct {
 			allowed []guestconn.Channel
 			read    func(io.Reader) error
-		}{"input": {inputs, readInput}, "output": {outputs, readOutput}} {
+		}{"input": {inputs, discard(guestconn.ReadInput)}, "output": {outputs, discard(guestconn.ReadOutput)}} {
 			err := test.read(bytes.NewReader(framed))
 			if refused := errors.Is(
 				err,
@@ -108,13 +98,13 @@ func TestFrameRefused(t *testing.T) {
 		framed string
 		read   func(io.Reader) error
 	}{
-		"empty input":          {"\x00\x00\x00", readInput},
-		"empty output":         {"\x01\x00\x00", readOutput},
-		"long input":           {"\x00\x80\x01", readInput},
-		"long output":          {"\x01\xff\xff", readOutput},
-		"end of another":       {"\xff\x00\x01\x01", readInput},
-		"long end of input":    {"\xff\x00\x02\x00\x00", readInput},
-		"status that's binary": {"\x03\x00\x01\xff", readOutput},
+		"empty input":          {"\x00\x00\x00", discard(guestconn.ReadInput)},
+		"empty output":         {"\x01\x00\x00", discard(guestconn.ReadOutput)},
+		"long input":           {"\x00\x80\x01", discard(guestconn.ReadInput)},
+		"long output":          {"\x01\xff\xff", discard(guestconn.ReadOutput)},
+		"end of another":       {"\xff\x00\x01\x01", discard(guestconn.ReadInput)},
+		"long end of input":    {"\xff\x00\x02\x00\x00", discard(guestconn.ReadInput)},
+		"status that's binary": {"\x03\x00\x01\xff", discard(guestconn.ReadOutput)},
 	} {
 		err := test.read(bytes.NewReader([]byte(test.framed)))
 		if !errors.Is(err, guestconn.ErrMalformed) {

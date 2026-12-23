@@ -109,8 +109,8 @@ func TestLengthAloneAllocatesLittle(t *testing.T) {
 		read   func(io.Reader) error
 	}{
 		"message": {"\x00\x01\x00\x00", readMessage},
-		"input":   {"\x00\x80\x00", readInput},
-		"output":  {"\x01\x80\x00", readOutput},
+		"input":   {"\x00\x80\x00", discard(guestconn.ReadInput)},
+		"output":  {"\x01\x80\x00", discard(guestconn.ReadOutput)},
 	} {
 		stream := &largestRead{reader: bytes.NewReader([]byte(test.header + "a")), size: 0}
 
