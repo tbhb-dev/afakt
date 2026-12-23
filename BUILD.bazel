@@ -152,6 +152,16 @@ sh_test(
 )
 
 pytest_test(
+    name = "cancel_dropped_test",
+    srcs = [
+        ".github/workflows/ci.yml",
+        "test_cancel_dropped.py",
+    ],
+    args = ["test_cancel_dropped.py"],
+    coverage = ["test_cancel_dropped"],
+)
+
+pytest_test(
     name = "watchdog_test",
     srcs = [
         ".github/workflows/ci.yml",
