@@ -49,9 +49,9 @@ lines that can run. With --all, give PROFILE alone. It doesn't fail for that.`, 
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		base := ""
-		if !all {
-			base = args[0]
+		base := args[0]
+		if all {
+			base = ""
 		}
 
 		got, err := measure(command.Context(), base, args[len(args)-1])

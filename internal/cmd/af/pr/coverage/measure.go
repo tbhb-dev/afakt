@@ -21,11 +21,9 @@ import (
 	"strings"
 )
 
-// module prefixes the files in a profile.
-const module = "go.tbhb.dev/afakt/"
-
-// emptyTree is what a diff of every line starts from.
-const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+// module prefixes the files in a profile, and a diff of every line starts from
+// emptyTree.
+const module, emptyTree = "go.tbhb.dev/afakt/", "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 type report struct {
 	Schema   string   `json:"schema_version"`

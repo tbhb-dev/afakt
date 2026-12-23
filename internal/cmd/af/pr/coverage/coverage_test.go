@@ -43,7 +43,6 @@ func run(t *testing.T, format string, args ...string) (string, error) {
 	cmd := coverage.NewCmdCoverage(factory.Factory{Stdout: &out},
 		func() (cmdutil.OutputMode, error) { return cmdutil.OutputMode{Format: format}, nil })
 	cmd.SetArgs(args)
-	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	err := cmd.ExecuteContext(t.Context())
 
 	return out.String(), err
