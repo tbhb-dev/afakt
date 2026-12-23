@@ -58,7 +58,16 @@ func runRenew(opts renew.Options) error {
 		return err
 	}
 
-	all, err := releaselist.Renew(opts.Dir, rootData, key, time.Now())
+	var previous []byte
+
+	if opts.PreviousRoot != "" {
+		previous, err = os.ReadFile(filepath.Clean(opts.PreviousRoot))
+		if err != nil {
+			return fmt.Errorf("read previous root: %w", err)
+		}
+	}
+
+	all, err := releaselist.Renew(opts.Dir, rootData, previous, key, time.Now())
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
 	}

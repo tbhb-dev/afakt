@@ -23,11 +23,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
-        "//internal/adapter/inbound/otlp",
         "//internal/adapter/inbound/webhook",
-        "//internal/adapter/outbound/egress",
         "//internal/adapter/outbound/nats",
-        "//internal/adapter/outbound/oci",
         "//internal/adapter/outbound/secretstore",
         "//internal/adapter/outbound/store/postgres",
         "//internal/adapter/outbound/store/sqlite",

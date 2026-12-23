@@ -15,11 +15,8 @@ import (
 	"strconv"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
-	"go.tbhb.dev/afakt/internal/adapter/inbound/otlp"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/config"
@@ -43,12 +40,6 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	defer func() { _ = lock.Release() }()
-
-	stopLink, err := startLink(ctx, log)
-	if err != nil {
-		return fmt.Errorf("start link: %w", err)
-	}
-	defer stopLink()
 
 	var store postgres.Store
 
@@ -138,31 +129,12 @@ func runServer(
 
 	defer bus.Stop()
 
-	addr, closeRegistry, err := oci.Start(ctx, log)
-	if err != nil {
-		return fmt.Errorf("server: %w", err)
-	}
-
-	log = log.With("service", "server", "source", cfg.Source, "registry", addr)
+	log = log.With("service", "server", "source", cfg.Source)
 	log = log.With("temporal", srv.address, "namespace", srv.namespace)
-
-	echoCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		runEcho(echoCtx, log, srv.conn)
-	}()
-
-	defer func() {
-		cancel()
-		<-done
-	}()
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
-	err = errors.Join(serve(ctx, log, cfg, checks, secret), closeRegistry())
+	err = serve(ctx, log, cfg, checks, secret)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -179,10 +151,6 @@ func serve(
 ) error {
 	mux := http.NewServeMux()
 
-	const maxTraceBytes = 1 << 20
-
-	mux.Handle("POST /v1/traces", http.MaxBytesHandler(otlp.Traces(log), maxTraceBytes))
-
 	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))
@@ -195,30 +163,8 @@ func serve(
 	if cfg.Server.Socket != "" {
 		endpoints = append(endpoints, endpoint{"unix", cfg.Server.Socket, mux})
 	}
-	// The gateway and preview proxy have no application routes yet.
-	for _, addr := range []string{cfg.Server.Gateway, cfg.Server.Preview} {
-		if addr != "" {
-			endpoints = append(endpoints, endpoint{"tcp", addr, http.NotFoundHandler()})
-		}
-	}
 
 	return serveAll(ctx, log, endpoints, checks)
-}
-
-func startLink(ctx context.Context, log *slog.Logger) (func(), error) {
-	stub := os.Getenv("AFAKT_LINK_STUB")
-	if stub == "" {
-		return func() {}, nil
-	}
-
-	address, stop, err := egress.Start(ctx, log, stub)
-	if err != nil {
-		return nil, fmt.Errorf("egress: %w", err)
-	}
-
-	log.InfoContext(ctx, "worker link listening", "address", address)
-
-	return stop, nil
 }
 
 func serviceChecks(

@@ -81,7 +81,13 @@ func (deps Factory) Start(service string, port uint16, run Runner) *cobra.Comman
 
 	for _, name := range names {
 		env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
-		flags.Func(name, "--"+name+" ("+env+")", func(value string) error {
+		usage := "--" + name + " (" + env + ")"
+
+		if service == "worker" {
+			usage += ", ignored by the worker"
+		}
+
+		flags.Func(name, usage, func(value string) error {
 			changed[name] = value
 
 			return config.CheckAddressFlag(name, value)

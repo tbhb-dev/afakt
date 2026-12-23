@@ -135,7 +135,7 @@ func (s *Session) Signal(execID string, signal workload.Signal) error {
 	return errors.Join(proc.Signal(signal))
 }
 
-// Checkpoint pushes a WIP ref and optionally streams a bounded archive before release.
+// Checkpoint pushes a WIP ref and optionally streams a bounded archive before termination.
 func (s *Session) Checkpoint(
 	ctx context.Context,
 	publisher port.WIPPublisher,

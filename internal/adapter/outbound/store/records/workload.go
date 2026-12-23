@@ -115,9 +115,9 @@ func (s Store) UpdateWorkloadState(
 	now := s.now()
 
 	query := `UPDATE workloads SET state=$1, lease_generation=$2, revision=revision+1,
-		updated_at=` + now + `, released_at=CASE WHEN $1='released' THEN ` + now + ` ELSE released_at END
+		updated_at=` + now + `, terminated_at=CASE WHEN $1='terminated' THEN ` + now + ` ELSE terminated_at END
 		WHERE id=$3 AND lease_generation=$4 AND state=$5
-		AND lease_generation BETWEEN $2-1 AND $2 AND state NOT IN ('released','lost') RETURNING revision`
+		AND lease_generation BETWEEN $2-1 AND $2 AND state NOT IN ('terminated','lost') RETURNING revision`
 
 	var revision int64
 

@@ -146,15 +146,6 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `RUNTIME_DIRECTORY`, `XDG_RUNTIME_DIR`
 : On Linux, afakt uses the first runtime directory that systemd supplies for sockets. Otherwise it uses `$XDG_RUNTIME_DIR/afakt/`. If neither variable supplies an absolute path, afakt uses a private `run/` folder under the state directory.
 
-`AFAKT_LINK_STUB`
-: The address of a service that receives the worker's outbound connections to `pass.test`. The server drops connections to any other name. Setting it makes the server listen for a worker on a free port of `127.0.0.1`. The log shows the address. The server then also needs the three files below.
-
-`AFAKT_LINK_CERT`, `AFAKT_LINK_KEY`
-: The server's certificate and private key, for Transport Layer Security (TLS).
-
-`AFAKT_LINK_CA`
-: The certificate authority that signed the worker's certificate.
-
 ## Files
 
 [afakt.toml(5)](afakt.toml.5.md) describes the configuration files that the server reads.
