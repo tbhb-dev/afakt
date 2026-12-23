@@ -170,7 +170,9 @@ def test_preview_base() -> None:
     )
     assert checkout["with"]["fetch-depth"] == 0
     step = next(step for step in steps if step.get("id") == "affected")
-    assert step["env"]["BASE_SHA"] == "${{ format('{0}^1', github.sha) }}"
+    # A push has no trial merge, so the base is where the branch left main.
+    assert "BASE_SHA=$(git merge-base origin/main HEAD)\n" in step["run"]
+    assert "BASE_SHA" not in step["env"]
 
 
 def test_vz_inputs_are_signed_for_their_kernel() -> None:

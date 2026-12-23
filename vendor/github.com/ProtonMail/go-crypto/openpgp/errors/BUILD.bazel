@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errors",
+    srcs = ["errors.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/errors",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/errors",
+    visibility = ["//visibility:public"],
+)

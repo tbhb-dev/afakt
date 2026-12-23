@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "armor",
+    srcs = [
+        "armor.go",
+        "encode.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/armor",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/armor",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/ProtonMail/go-crypto/openpgp/errors"],
+)

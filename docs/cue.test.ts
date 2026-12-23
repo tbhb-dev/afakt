@@ -35,7 +35,7 @@ function exportPage(file: string, source: string) {
 }
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "process"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "process", "rfc", "architecture"].map(name => `docs/cue/${name}.cue`)
 
 function vet(file: string, source: string) {
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-"], {
@@ -279,7 +279,7 @@ const validation = `x-afakt-validation:
   at: "2026-12-30T15:00:00Z"
   evidence: https://github.com/tbhb-dev/afakt/pull/700
 `
-const partOf = "x-afakt-relations: {part_of: [index.md]}\n"
+const partOf = "x-afakt-relations: {part-of: [index.md]}\n"
 const doc = (type: string, state: string, more = "") => `---
 type: ${type}
 title: Example
@@ -315,6 +315,23 @@ for (const [source, want] of [
   [doc("Process", "draft").replace(/generated.*\n/, ""), /required.*generated|generated.*required/],
   [doc("Process", "draft").replace("T19:00:00Z", ""), /generated\.at/],
   [doc("Process", "draft", "tags: [a, a]\n"), /tags/],
+] as const) assert.throws(() => vet("doc.md", source), want)
+
+const rfc = (state: string, extra = "") => doc("RFC", state, `x-afakt-label: RFC-0001\n${extra}`)
+const rfcPage = (relations: string) => doc("RFC Page", "draft").replace(/x-afakt-rfc page-status.*\n/, relations)
+for (const state of ["wip", "draft", "approved"]) vet("doc.md", rfc(state))
+vet("doc.md", rfc("retired", "x-afakt-rfc-outcome: rejected\n"))
+vet("doc.md", rfc("draft", "x-afakt-relations: {depends-on: [../0002-other/index.md]}\n"))
+for (const target of ["index.md", "../index.md", ".", "..", "../.."]) vet("doc.md", rfcPage(`x-afakt-relations: {part-of: [${target}]}\n`))
+for (const [source, want] of [
+  [rfc("retired"), /x-afakt-rfc-outcome.*required/],
+  [rfc("draft", "x-afakt-rfc-outcome: completed\n"), /only a retired RFC has an outcome/],
+  [rfc("draft").replace("RFC-0001", "RFC-1"), /x-afakt-label/],
+  [rfc("draft", "x-afakt-relations: {part_of: [index.md]}\n"), /part_of.*not allowed/],
+  [rfcPage(""), /x-afakt-relations.*required/],
+  [rfcPage("x-afakt-relations: {part-of: [index.md, ../index.md]}\n"), /part-of/],
+  ...["other.md", "...", "./", "../other"].map(target => [rfcPage(`x-afakt-relations: {part-of: [${target}]}\n`), /part-of/] as const),
+  [rfcPage("x-afakt-rfc-status: draft\nx-afakt-relations: {part-of: [index.md]}\n"), /x-afakt-rfc-status.*not allowed/],
 ] as const) assert.throws(() => vet("doc.md", source), want)
 
 // Every nested field refuses an unknown key, whether the author has an agent ID or only a name.
@@ -366,3 +383,11 @@ for (const type of ["Process", "Procedure", "Rules"]) {
     })
   }
 }
+
+for (const state of ["wip", "draft", "approved", "retired"]) vet("doc.md", doc("Architecture", state))
+for (const [source, want] of [
+  [doc("Architecture", "stable"), /x-afakt-architecture-status/],
+  [doc("Architecture", "draft", "status: draft\n"), /status.*not allowed/],
+] as const) assert.throws(() => vet("doc.md", source), want)
+const zzz = doc("Architecture", "draft").replace("generated: {", "generated: {zzz: 1, ")
+assert.throws(() => vet("doc.md", zzz), /generated\.zzz.*not allowed/)

@@ -47,7 +47,7 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `tags` | except on Standard | A non-empty list of unique lowercase kebab-case strings. |
 | `status` | yes | A lifecycle state from the type's allowed set below. |
 | `owner` | for Design Draft or Standard | The responsible role as a non-empty string. Optional on other types. |
-| `updated` | for Design Draft, Standard, and every docs site page | The latest update date as `YYYY-MM-DD`. Quote it. Optional on other types outside the docs site. |
+| `updated` | for Design Draft, Standard, and most docs site pages | The latest update date as `YYYY-MM-DD`. Quote it. Optional on other types outside the docs site. |
 | `decisions_open` | no | An integer of zero or more, allowed only on Design Draft. |
 | `reviewers` | no | A positive integer for the number of independent reviewers required. Defaults to one and applies only to Design Draft. |
 | `parent` | for Design Appendix | A path to a `.md` file relative to the appendix's directory. Exclusive to this type. |
@@ -59,7 +59,7 @@ In an OKF bundle, each Markdown file in the repository starts with a YAML frontm
 | `generated` | no | A non-empty list of contributor entries. |
 | `verified` | no | A human sign-off. Only a human adds it. |
 
-The allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Standard`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
+The allowed `type` values are `API Reference`, `Agent Instructions`, `Analysis`, `Architecture Overview`, `Backlog`, `Brief`, `Build Reference`, `CLI Reference`, `Changelog`, `Checklist`, `Component Design`, `Component Reference`, `Content Template`, `Data Model`, `Decision Record`, `Design Appendix`, `Design Brainstorm`, `Design Draft`, `Design Inventory`, `Design Note`, `Design Review Template`, `Domain Model`, `Evidence`, `Glossary`, `Host Notes`, `How-to`, `Incident Report`, `Index`, `Note`, `Overview`, `Plan`, `Policy`, `Readme`, `Reference`, `Report`, `Research Report`, `Review Checklist`, `Review Packet`, `Runbook`, `Security Design`, `Specification`, `Spike`, `Spike Candidates`, `Standard`, `Threat Model`, `Validation Report`, and `Writing Checklist`.
 
 The pages in `knowledge/terms/` use two more types, `Term` and `Term Alias`. Their fields are in `docs/cue/term.cue`, and `//docs:cue_test` checks them.
 
@@ -155,7 +155,16 @@ type: Design Appendix
 
 Pages live under `docs/src/content/docs/`. Each directory index, including `architecture/index.md`, carries the same frontmatter as a page. Use `type: Index` and include a title. Standards use `type: Standard` and status `draft`, `active` or `deprecated`.
 
-Every page there sets `updated`, and the docs build fails without it. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its `updated` moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A pure rename keeps its date.
+An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `docs/cue/architecture.cue` defines its fields.
+
+| Value | Meaning |
+| --- | --- |
+| `wip` | The design still has open decisions. |
+| `draft` | The design is settled, but the code may not match it yet. |
+| `approved` | A review accepted the page, and it matches the code. |
+| `retired` | The page no longer applies. |
+
+Pages with the types Architecture, Process, Procedure, Rules, RFC, and RFC Page have their date in `generated.at`. Every other page there sets `updated`. The docs build fails without a date. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its date moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A moved page keeps its date. So does a page whose relative links only follow files that moved in the same pull request. The check doesn't follow links that start with `/`.
 
 ## Exceptions
 

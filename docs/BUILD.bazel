@@ -84,6 +84,16 @@ PAGES = glob(
     "//docs/src/content/docs/development/standards:pages",
 ]
 
+RECORDS = glob(
+    [
+        "src/constraints/*",
+        "src/needs/*",
+        "src/requirements/*",
+        "src/systems/*",
+    ],
+    allow_empty = True,
+)
+
 genrule(
     name = "shared_cue_schema",
     srcs = ["@afakt_rules//docs/schemas:docs.cue"],
@@ -105,6 +115,18 @@ js_test(
         "@afakt_rules//pins:cue",
     ],
     entry_point = "cue.test.ts",
+    env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
+)
+
+js_test(
+    name = "records_test",
+    size = "small",
+    data = PAGES + RECORDS + glob(["cue/*.cue"]) + [
+        ":node_modules/yaml",
+        "//docs/src/content/docs/development/architecture:model",
+        "@afakt_rules//pins:cue",
+    ],
+    entry_point = "records.test.ts",
     env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
 )
 
@@ -220,6 +242,13 @@ js_test(
 )
 
 js_test(
+    name = "rfcs_test",
+    size = "small",
+    data = PAGES + [":node_modules/yaml"],
+    entry_point = "rfcs.test.mjs",
+)
+
+js_test(
     name = "updated_test",
     data = [
         "updated.mjs",
@@ -266,6 +295,16 @@ js_test(
     size = "small",
     data = ["src/pagefind-guard.mjs"],
     entry_point = "pagefind-guard.test.mjs",
+)
+
+js_test(
+    name = "pagefind_index_test",
+    size = "small",
+    data = [
+        "src/pagefind-index.mjs",
+        ":node_modules/pagefind",
+    ],
+    entry_point = "pagefind-index.test.mjs",
 )
 
 js_test(

@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "file",
+    srcs = [
+        "client.go",
+        "server.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/plumbing/transport/file",
+    importpath = "github.com/go-git/go-git/v5/plumbing/transport/file",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-git/go-git/v5/plumbing/transport",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/transport/internal/common",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/transport/server",
+        "//vendor/github.com/go-git/go-git/v5/utils/ioutil",
+        "//vendor/golang.org/x/sys/execabs",
+    ],
+)
