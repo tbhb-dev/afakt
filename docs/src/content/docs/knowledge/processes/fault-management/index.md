@@ -39,7 +39,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 | The author of a change | Analyzes it, and updates the fault pages in the same pull request |
 | The reviewer | Checks the response, the scores, and what each test shows |
 | Whoever looks into a bug | Links it to a fault page, or says that it's only a defect |
-| The maintainer | Decides whether to accept a critical fault |
+| The maintainer | Decides whether to accept a critical fault. Settles disagreements, such as whether something needs a fault page or only an issue |
 
 ## What comes out
 

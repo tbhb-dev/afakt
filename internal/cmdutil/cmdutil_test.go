@@ -33,6 +33,15 @@ var errMulti = errors.New("bad\r\ninput\nagain")
 
 var errFlag = errors.New("bad flag")
 
+func TestUpdateAvailableError(t *testing.T) {
+	t.Parallel()
+
+	err := new(cmdutil.UpdateAvailableError)
+	if got := err.Error(); got != "update available" {
+		t.Errorf("UpdateAvailableError.Error() = %q", got)
+	}
+}
+
 func TestExit(t *testing.T) {
 	t.Parallel()
 
@@ -69,6 +78,8 @@ func TestExit(t *testing.T) {
 		},
 		{errs.ErrTargetChanged, 75, "error: target-changed: target changed\n", ""},
 		{&cmdutil.NoResultsError{}, 1, "error: no-results: no results\n", ""},
+		{&cmdutil.UpdateAvailableError{}, 100, "", ""},
+		{&cmdutil.ModeError{Err: &cmdutil.UpdateAvailableError{}, Mode: mode}, 100, "", ""},
 		{&cmdutil.ExitError{ExitCode: -1}, 1, "error: child-exit: child exited with status -1\n", ""},
 		{&cmdutil.ExitError{ExitCode: 0}, 0, "", ""},
 		{&cmdutil.ExitError{ExitCode: 42}, 42, "error: child-exit: child exited with status 42\n", ""},

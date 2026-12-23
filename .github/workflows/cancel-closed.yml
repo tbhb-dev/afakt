@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 ---
-# Cancels pull request runs of ci.yml, previews-build.yml and vz.yml when a
+# Cancels pull request runs of ci.yml and previews-build.yml when a
 # pull request closes or merges. Uses pull_request.number rather than github.ref
 # because github.ref points at the base branch on a merged pull request.
 #
@@ -11,7 +11,7 @@
 #   with its base, so closing one leaves its runs going. That's rare: a merged
 #   pull request never conflicts, and a new push starts no pull_request run
 #   either while the conflict lasts.
-# - A push run of previews-build.yml or vz.yml belongs to its branch, so closing
+# - A push run of previews-build.yml belongs to its branch, so closing
 #   one pull request cancels it even when another open pull request has the same
 #   head branch. The closed event doesn't list the others, and asking the API
 #   takes a token or another job.
@@ -32,7 +32,7 @@ jobs:
       group: ci-refs/pull/${{ github.event.pull_request.number }}/merge
       cancel-in-progress: true
     steps:
-      - name: Cancel older run
+      - name: Report cancellation of the older CI run
         run: echo "Requested cancellation."
 
   previews-build:
@@ -47,7 +47,7 @@ jobs:
       group: previews-build-refs/pull/${{ github.event.pull_request.number }}/merge
       cancel-in-progress: true
     steps:
-      - name: Cancel older run
+      - name: Report cancellation of the older preview pull request run
         run: echo "Requested cancellation."
 
   previews-build-push:
@@ -64,22 +64,5 @@ jobs:
       group: previews-build-refs/heads/${{ github.event.pull_request.head.ref }}
       cancel-in-progress: true
     steps:
-      - name: Cancel older run
-        run: echo "Requested cancellation."
-
-  vz:
-    name: Cancel vz inputs
-    if: >-
-      github.repository == 'tbhb-dev/afakt' &&
-      vars.AFAKT_VZ_RUNNER == 'true' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref != 'main' &&
-      !startsWith(github.event.pull_request.head.ref, 'gh-readonly-queue/')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 2
-    concurrency:
-      group: vz-refs/heads/${{ github.event.pull_request.head.ref }}
-      cancel-in-progress: true
-    steps:
-      - name: Cancel older run
+      - name: Report cancellation of the older preview push run
         run: echo "Requested cancellation."

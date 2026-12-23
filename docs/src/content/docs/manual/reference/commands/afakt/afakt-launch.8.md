@@ -35,7 +35,7 @@ afakt-launch REQUEST
 
 A static Linux program that needs no file from a container image. It takes one request, sets up what the command needs, and replaces itself with the command by `execve`. The command keeps the process ID, the user, the environment, and the input and output of the launcher. No other open file reaches it.
 
-The VM image has the launcher as `/sbin/afakt-launch`. Nothing in afakt starts it yet.
+Each container in a VM has the launcher as `/.afakt/bin/afakt-launch`, in a folder that's mounted read-only. The commands from [`exec`](afakt-workload-exec.1.md) and [`shell`](afakt-workload-shell.1.md) start through it, without `landlock`. The main process of a workload doesn't.
 
 `REQUEST` is one JSON object. `dir` and `command` are required, `landlock` is optional, and any other member is an error.
 
@@ -49,7 +49,7 @@ The VM image has the launcher as `/sbin/afakt-launch`. Nothing in afakt starts i
 : The [Landlock](https://docs.kernel.org/userspace-api/landlock.html) limits of the command and its children. Without this member, the command has none. It's an object with these members, and any other member is an error. Each folder is an absolute path.
 
 `landlock.rules`
-: The file rules, which is `launch`. Required.
+: The file rules, which are `launch` or `wide`. Required.
 
 `landlock.home`
 : The home folder, which may be written.
@@ -68,7 +68,7 @@ The VM image has the launcher as `/sbin/afakt-launch`. Nothing in afakt starts i
 The launcher needs Landlock ABI 6 or later, and it restricts every kind of access below that the kernel's version knows.
 
 Files
-: The command can read and run `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/etc`, `/opt`, `/proc`, `/input`, `/context`, `/.afakt/bin`, `/.afakt/ca`, and `/.afakt/addons`. It can read `/sys/devices/system/cpu` and `/sys/fs/cgroup`. It can change `/workspace`, `/output`, `/tmp`, `/var/tmp`, `/dev/shm`, and the folders from the request. It can use `/dev/null`, `/dev/zero`, `/dev/full`, `/dev/random`, `/dev/urandom`, `/dev/tty`, `/dev/ptmx`, and its own terminal. It can't list `/` or open a new terminal.
+: With `launch`, the command can read and run `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/etc`, `/opt`, `/proc`, `/input`, `/context`, `/.afakt/bin`, `/.afakt/ca`, and `/.afakt/addons`. It can read `/sys/devices/system/cpu` and `/sys/fs/cgroup`. It can change `/workspace`, `/output`, `/tmp`, `/var/tmp`, `/dev/shm`, and the folders from the request. It can use `/dev/null`, `/dev/zero`, `/dev/full`, `/dev/random`, `/dev/urandom`, `/dev/tty`, `/dev/ptmx`, and its own terminal. It can't list `/` or open a new terminal. With `wide`, it can also read, change, and run everything in each folder at the top, apart from `/.afakt`, `/dev`, `/proc`, and `/sys`, where the `launch` rules apply. A link at the top gets no rule of its own.
 
 Links
 : The launcher follows no link in the paths above. A missing path gets no rule, and neither does `/`, which a user without a home has. A link in a folder to read gets no rule either. A link in a folder that may be written stops the launcher.
@@ -77,7 +77,7 @@ Ports
 : The command can connect over TCP, and send over UDP, to these ports: 22, 25, 53, 80, 110, 143, 443, 465, 587, 853, 993, 995, 1433, 1521, 2345, 3000 to 3010, 3306, 4000 to 4010, 5000 to 5010, 5173, 5432, 5678, 6379, 8000 to 8010, 8080 to 8090, 8443, 9000 to 9010, 9042, 9222, 9229, 9418, 11211, 27017, and 60000 to 61023. It can listen on port 0, and over TCP on the ports from that list for debuggers, databases, caches, development, and the range from 60000. UDP needs ABI 10.
 
 Signals and Unix sockets
-: Signals and abstract Unix sockets reach only the command and its children. So do Unix sockets with a path, from ABI 9.
+: Signals and abstract Unix sockets reach only the command and its children. So do Unix sockets with a path, from ABI 9, also in a folder that the command may write.
 
 ## Exit status
 

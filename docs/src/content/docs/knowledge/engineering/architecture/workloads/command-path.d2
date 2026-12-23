@@ -11,7 +11,7 @@ containerd: containerd
 cli -> supervisor: key and R
 supervisor -> guest: open a stream
 cli -> guest: v1/Exec
-guest -> containerd: ctr tasks exec
+guest -> containerd: start the launcher
 containerd -> guest: output
 guest -> guest: store
 guest -> cli: output frames

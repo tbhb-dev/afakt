@@ -24,7 +24,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | State folder | Files of the user's account | Contains a private folder for each workload. By default, macOS keeps the image cache and logs in separate folders |
 | GitHub's container registry | GitHub | Serves the guest's kernel, system disk, and container image |
 
-The virtual machine has three disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
+The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
 
 ## Layer mapping
 
@@ -45,7 +45,7 @@ The virtual machine has three disks, a socket device, and a source of random num
 | `afakt` to the supervisor | A Unix socket at `afakt/ID/control` under the user's private temporary directory. The key stays with the boot record. Each connection starts with the workload's 32-byte key |
 | Guest to the supervisor | One virtual socket connection for each boot, with a stream for each request. The guest dials it, and the supervisor then closes the port. The supervisor doesn't authenticate the guest |
 | Guest to `afakt` | A stream inside that connection. The supervisor copies its bytes to `afakt` without reading them |
-| `afakt` to the registry | HTTPS, without a sign-in. `afakt` reads no registry credentials |
+| `afakt` to the registry | HTTPS, without a sign-in. `afakt` doesn't read registry credentials |
 
 ## Critical paths
 

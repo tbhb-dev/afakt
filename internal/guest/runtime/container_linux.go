@@ -11,8 +11,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -21,7 +19,6 @@ import (
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/oci"
-	"github.com/creack/pty"
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"golang.org/x/sys/unix"
 
@@ -29,21 +26,22 @@ import (
 )
 
 // Root is the folder that the workload's container starts on. It has to hold the
-// image before [Execute] runs the container.
+// image before [Run] runs the container.
 const Root = "/var/lib/image/rootfs"
 
 const (
 	socket       = "/run/containerd/containerd.sock"
-	namespace    = "default" // The one that ctr uses, which exec still runs.
+	namespace    = "default"
 	job          = "job"
 	startLimit   = 15 * time.Second
 	eventPoll    = 10 * time.Millisecond
 	startPoll    = 50 * time.Millisecond
 	private      = 0o600
 	user, rootID = 1000, 0
+	// ownFolder holds what a container gets from afakt: bin/afakt-launch. The
+	// container has all of it, read-only, so that nobody in it can move a part.
+	ownFolder = "/usr/lib/afakt/container"
 )
-
-var errID = errors.New("invalid exec ID")
 
 func connect() (*client.Client, error) {
 	daemon, err := client.New(socket, client.WithDefaultNamespace(namespace))
@@ -115,6 +113,10 @@ func jobSpec(req rpc.Request) []oci.SpecOpts {
 	mounts := []specs.Mount{
 		bind("/work/workspace", "/workspace"),
 		bind("/work/result", "/result"),
+		{
+			Source: ownFolder, Destination: "/.afakt", Type: "bind",
+			Options: []string{"rbind", "ro", "nosuid", "nodev"}, UIDMappings: nil, GIDMappings: nil,
+		},
 	}
 	if req.Docker {
 		mounts = append(mounts, bind("/run/docker.sock", "/var/run/docker.sock"))
@@ -159,7 +161,7 @@ func (input endInput) Read(data []byte) (int, error) {
 
 // runJob starts the container and logs its events. done closes once it has ended.
 //
-//nolint:wrapcheck // Execute's caller names the call, and each error says what failed.
+//nolint:wrapcheck // Run's caller names the call, and each error says what failed.
 func runJob(
 	req rpc.Request, logbook *events, done chan<- struct{},
 ) (_ io.WriteCloser, err error) {
@@ -219,6 +221,7 @@ type events struct {
 	mu     sync.Mutex
 	file   *os.File
 	offset uint64
+	closed bool
 }
 type output struct {
 	log  *events
@@ -230,6 +233,11 @@ func (w output) Write(data []byte) (int, error) {
 	logbook.mu.Lock()
 	defer logbook.mu.Unlock()
 
+	// What a command left running prints after its exit status is discarded.
+	if logbook.closed {
+		return len(data), nil
+	}
+
 	err := rpc.Send(logbook.file, rpc.Frame{Kind: w.kind, Data: data, Offset: logbook.offset})
 	if err != nil {
 		return 0, fmt.Errorf("write task event: %w", err)
@@ -240,152 +248,40 @@ func (w output) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func command(req rpc.Request) *exec.Cmd {
-	args := []string{"tasks", "exec", "--exec-id", req.ID}
-
-	account := "1000:1000"
-	if req.Root {
-		account = "0:0"
-	}
-
-	args = append(args, "--user", account)
-	if req.TTY {
-		args = append(args, "--tty")
-	}
-
-	if req.Command.Dir != "" {
-		args = append(args, "--cwd", req.Command.Dir)
-	}
-
-	for _, v := range req.Command.Env {
-		args = append(args, "--env", v)
-	}
-
-	args = append(args, job)
-
-	return exec.CommandContext( //nolint:gosec // Workload argv follows the job ID.
-		context.Background(),
-		"ctr",
-		append(
-			args,
-			req.Command.Args...,
-		)...,
-	)
-}
-
-// start runs cmd and logs its events. done closes once cmd has ended.
-func start(
-	cmd *exec.Cmd, req rpc.Request, logbook *events, done chan<- struct{},
-) (io.WriteCloser, error) {
-	out := output{logbook, "stdout"}
-
-	if req.TTY {
-		var size *pty.Winsize
-
-		if initial := req.Command.Size; initial != nil {
-			size = &pty.Winsize{Rows: initial.Rows, Cols: initial.Columns, X: 0, Y: 0}
-		}
-
-		terminal, err := pty.StartWithSize(cmd, size)
-		if err != nil {
-			return nil, fmt.Errorf("start terminal: %w", err)
-		}
-
-		go func() { _, _ = io.Copy(out, terminal); _ = terminal.Close(); finish(cmd, logbook, done) }()
-
-		return terminal, nil
-	}
-
-	cmd.Stdout = out
-	cmd.Stderr = output{logbook, "stderr"}
-
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, fmt.Errorf("open stdin: %w", err)
-	}
-
-	err = cmd.Start()
-	if err != nil {
-		return nil, fmt.Errorf("start task: %w", err)
-	}
-
-	go finish(cmd, logbook, done)
-
-	return stdin, nil
-}
-
-func finish(cmd *exec.Cmd, logbook *events, done chan<- struct{}) {
-	_ = cmd.Wait()
-	logExit(cmd.ProcessState.ExitCode(), logbook, done)
-}
-
 func logExit(code int, logbook *events, done chan<- struct{}) {
 	defer close(done)
 
 	_, _ = output{logbook, "exit"}.Write([]byte(strconv.Itoa(code)))
+
+	logbook.mu.Lock()
+	defer logbook.mu.Unlock()
+
+	logbook.closed = true
 	_ = logbook.file.Close()
 }
 
-// closeInput ends a command's input once the command has started, because ctr
-// drops an end that arrives earlier. CONT does nothing to a running command,
-// and ctr can deliver it only once the command exists. done closes if ctr ends
-// first.
-func closeInput(
-	input io.Closer, signal func(rpc.Request) error, req rpc.Request, done <-chan struct{},
-) {
-	req.Signal = "CONT"
-
-	for signal(req) != nil {
-		select {
-		case <-done:
-			_ = input.Close()
-
-			return
-		case <-time.After(startPoll):
-		}
-	}
-
-	_ = input.Close()
-}
-
-// begin starts the main container, or a command beside it.
-func begin(
-	req rpc.Request, run bool, logbook *events, done chan<- struct{},
-) (io.WriteCloser, error) {
-	if run {
-		return runJob(req, logbook, done)
-	}
-
-	return start(command(req), req, logbook, done)
-}
-
-// feed copies the caller's input to a task, and ends it after that.
-func feed(
-	conn net.Conn, input io.WriteCloser, req rpc.Request, run bool, done <-chan struct{},
-) {
+// feed copies the caller's input to a task, and ends it after that. The task has
+// started, so it can't miss the end. A terminal's input has none.
+func feed(conn net.Conn, input io.WriteCloser, req rpc.Request) {
 	rpc.Input(conn, input)
 
-	switch {
-	case req.TTY:
-	case run:
-		_ = input.Close() // The container has started, so it can't miss the end.
-	default:
-		closeInput(input, Signal, req, done)
+	if !req.TTY {
+		_ = input.Close()
 	}
 }
 
-// Execute starts a task once and replays its log from the requested offset.
-func Execute(conn net.Conn, req rpc.Request, run bool) error {
-	path := "/run/job.events"
+// starter starts a task and logs its events. done closes once it has ended.
+type starter func(rpc.Request, *events, chan<- struct{}) (io.WriteCloser, error)
 
-	if !run {
-		if req.ID == "" || !filepath.IsLocal(req.ID) || filepath.Base(req.ID) != req.ID {
-			return errID
-		}
+// Run starts the main container once, and replays its log.
+func Run(conn net.Conn, req rpc.Request) error {
+	return execute(conn, req, "/run/job.events", runJob)
+}
 
-		path = "/run/exec-" + req.ID + ".events"
-	}
-
+// execute starts a task unless its log at path exists, and replays the log from
+// the requested offset.
+func execute(conn net.Conn, req rpc.Request, path string, start starter) error {
+	//nolint:gosec // Exec restricts IDs to a single local filename.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, private)
 	switch {
 	case err == nil:
@@ -394,7 +290,7 @@ func Execute(conn net.Conn, req rpc.Request, run bool) error {
 		log.file = file
 		done := make(chan struct{})
 
-		input, startErr := begin(req, run, &log, done)
+		input, startErr := start(req, &log, done)
 		if startErr != nil {
 			_ = file.Close()
 			_ = os.Remove(path)
@@ -402,7 +298,7 @@ func Execute(conn net.Conn, req rpc.Request, run bool) error {
 			return startErr
 		}
 
-		go feed(conn, input, req, run, done)
+		go feed(conn, input, req)
 	case !errors.Is(err, os.ErrExist):
 		return fmt.Errorf("create task log: %w", err)
 	}
@@ -411,7 +307,7 @@ func Execute(conn net.Conn, req rpc.Request, run bool) error {
 }
 
 func replay(conn net.Conn, path string, offset uint64) error {
-	reader, err := os.Open(path) //nolint:gosec // Execute restricts IDs to a single local filename.
+	reader, err := os.Open(path) //nolint:gosec // Exec restricts IDs to a single local filename.
 	if err != nil {
 		return fmt.Errorf("open task log: %w", err)
 	}

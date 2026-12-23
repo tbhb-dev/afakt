@@ -85,6 +85,12 @@ filegroup(
     visibility = ["//internal/cmd/afakt/root:__pkg__"],
 )
 
+filegroup(
+    name = "afaktup_command_pages",
+    srcs = glob(["src/content/docs/manual/reference/commands/afaktup/*.md"]),
+    visibility = ["//internal/cmd/afaktup/root:__pkg__"],
+)
+
 PAGES = glob(
     [
         "src/content/docs/**/*.md",
@@ -103,7 +109,7 @@ RECORDS = glob(
     [
         "src/constraints/*",
         "src/needs/*",
-        "src/requirements/*",
+        "src/requirements/**",
         "src/systems/*",
     ],
     allow_empty = True,

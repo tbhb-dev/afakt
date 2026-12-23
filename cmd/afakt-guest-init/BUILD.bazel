@@ -14,7 +14,7 @@ go_library(
         "main_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt-guest-init",
-    visibility = ["//visibility:private"],
+    visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
             "//internal/guest/pid1",
@@ -42,12 +42,10 @@ linked_test(
     name = "linked_test",
     allowed_packages = [
         "go.tbhb.dev/afakt/internal/support/errs",
-        "go.tbhb.dev/afakt/internal/support/muxconn",
     ],
     allowed_prefixes = [
         "github.com/cespare/xxhash/",
         "github.com/containerd/",
-        "github.com/creack/pty",
         "github.com/distribution/reference",
         "github.com/felixge/httpsnoop",
         "github.com/go-logr/",

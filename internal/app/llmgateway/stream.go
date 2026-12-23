@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package llmgateway
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/port"
+)
+
+const (
+	// requestTimeout is how long the caller has to send its whole request.
+	requestTimeout = 5 * time.Minute
+	// writeTimeout is how long the caller has to take each piece of an answer.
+	writeTimeout     = 5 * time.Minute
+	gatewayError     = "Afakt-Gateway-Error"
+	upstreamRedirect = "upstream-redirect"
+	upstreamFailed   = "upstream-unreachable"
+	credentialEcho   = "credential-echo" //nolint:gosec // A code, not a credential.
+)
+
+// Forwarder sends a harness's model requests to the provider and streams the
+// answers back.
+type Forwarder struct {
+	provider port.ModelProvider
+	log      *slog.Logger
+}
+
+// NewForwarder returns a forwarder.
+func NewForwarder(provider port.ModelProvider, log *slog.Logger) *Forwarder {
+	return &Forwarder{provider: provider, log: log}
+}
+
+// Binding identifies the workload, profile and secret version approved for a request.
+type Binding struct {
+	Scope   port.ModelScope
+	Profile string
+}
+
+// Forward reads the harness's request from message, sends it with token in place
+// of the harness's credential, and answers writer.
+//
+// ctx must end with either the caller's request or the launch. When it ends,
+// every blocked call ends too. Forward then panics with [http.ErrAbortHandler],
+// as it does whenever an answer can't be completed, so it has to run in the
+// handler's own goroutine, once per response writer.
+func (f *Forwarder) Forward(
+	ctx context.Context, writer http.ResponseWriter, message io.Reader,
+	token string, binding Binding,
+) {
+	out := &callerWriter{ //nolint:exhaustruct_v5 // Nothing is over or closed yet.
+		ResponseWriter: writer, control: http.NewResponseController(writer), started: time.Now(),
+	}
+
+	stop := context.AfterFunc(ctx, out.cut)
+
+	complete := false
+
+	defer func() {
+		stop()
+		out.close()
+		out.record(ctx, f.log, binding, complete)
+	}()
+
+	f.forward(ctx, out, message, token, binding.Scope)
+	// The last bytes leave while the caller's time limit still holds.
+	abortOn(out.FlushError())
+	abortOn(ctx.Err())
+
+	complete = true
+}
+
+func (f *Forwarder) forward(
+	ctx context.Context, out *callerWriter, message io.Reader, token string, scope port.ModelScope,
+) {
+	out.limit(out.control.SetReadDeadline, requestTimeout)
+
+	request, err := Rebuild(message, token)
+
+	abortOn(ctx.Err())
+
+	if err != nil {
+		answer := refused(err)
+		out.reason = answer.Code
+		answer.Write(out)
+
+		return
+	}
+
+	// An HTTP/1.1 server would take a later timeout for the caller leaving.
+	out.limit(out.control.SetReadDeadline, 0)
+
+	out.requestBytes = len(request.Body)
+	out.route, _, _ = strings.Cut(request.Target, "?")
+
+	response, err := f.provider.Send(ctx, scope, request)
+	if err == nil {
+		defer func() { _ = response.Body.Close() }()
+	}
+
+	abortOn(ctx.Err())
+
+	if err != nil {
+		// The error's text can quote the provider's bytes, so it goes nowhere.
+		answer := unreachable(err)
+		out.reason = answer.Code
+		answer.Write(out)
+
+		return
+	}
+
+	header := http.Header(response.Header)
+	for name := range header {
+		// Only the gateway says what the gateway did.
+		if strings.HasPrefix(strings.ToLower(name), "afakt-") {
+			delete(header, name)
+		}
+	}
+
+	check := NewEchoCheck(token)
+	defer func() { out.reason = check.reason }()
+	//nolint:exhaustruct_v5 // Relay reads these alone.
+	check.Relay(out, &http.Response{
+		StatusCode: response.Status, Header: header, Body: response.Body,
+	})
+}
+
+// refused is the refusal that answers a request that Rebuild didn't accept.
+func refused(err error) *RefusalError {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return refusal(http.StatusRequestTimeout, "request-timeout",
+			"the request took too long to arrive", nil)
+	}
+
+	if answer, ok := errors.AsType[*RefusalError](err); ok {
+		return answer
+	}
+
+	return refusal(http.StatusBadRequest, "invalid-request", "the request can't be read", nil)
+}
+
+func unreachable(err error) *RefusalError {
+	if errors.Is(err, port.ErrModelRedirect) {
+		return refusal(http.StatusBadGateway, upstreamRedirect,
+			"the model provider redirected the request", nil)
+	}
+
+	return refusal(http.StatusBadGateway, upstreamFailed,
+		"the model provider gave no answer", nil)
+}
+
+// callerWriter limits how long the caller can keep a write waiting.
+//
+// A deadline that's set after the handler returned crashes the server, so every
+// deadline is set under the lock that close takes.
+type callerWriter struct {
+	http.ResponseWriter
+
+	control *http.ResponseController
+
+	mu           sync.Mutex
+	over, closed bool
+
+	started, firstByte                  time.Time
+	status, requestBytes, responseBytes int
+	route, reason                       string
+	writeFailed                         bool
+}
+
+func (w *callerWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *callerWriter) Write(data []byte) (int, error) {
+	w.limit(w.control.SetWriteDeadline, writeTimeout)
+	defer w.limit(w.control.SetWriteDeadline, 0)
+
+	size, err := w.ResponseWriter.Write(data)
+	if size > 0 && w.firstByte.IsZero() {
+		w.firstByte = time.Now()
+	}
+
+	w.responseBytes += size
+	w.writeFailed = err != nil
+
+	return size, err //nolint:wrapcheck // A writer's errors pass unchanged.
+}
+
+// FlushError is what [http.ResponseController] calls to flush.
+func (w *callerWriter) FlushError() error {
+	w.limit(w.control.SetWriteDeadline, writeTimeout)
+	defer w.limit(w.control.SetWriteDeadline, 0)
+
+	err := w.control.Flush()
+	w.writeFailed = err != nil
+
+	return err //nolint:wrapcheck // A writer's errors pass unchanged.
+}
+
+func (w *callerWriter) record(
+	ctx context.Context, log *slog.Logger, binding Binding, complete bool,
+) {
+	outcome := "ok"
+
+	switch {
+	case ctx.Err() != nil:
+		outcome = "cancelled"
+	case w.reason == credentialEcho:
+		outcome = credentialEcho
+	case !complete && w.writeFailed:
+		outcome = "cut-caller"
+	case !complete:
+		outcome = "cut-upstream"
+	case w.reason != "":
+		outcome = "refused"
+	case w.status >= http.StatusBadRequest:
+		outcome = "upstream-error"
+	}
+
+	var firstByte int64
+	if !w.firstByte.IsZero() {
+		firstByte = w.firstByte.Sub(w.started).Milliseconds()
+	}
+
+	level := slog.LevelInfo
+	if w.reason == credentialEcho {
+		level = slog.LevelWarn
+	}
+
+	log.Log(ctx, level, "model request",
+		"workload_id", binding.Scope.WorkloadID, "profile", binding.Profile,
+		"route", w.route, "status", w.status, "reason", w.reason,
+		"outcome", outcome, "first_byte_ms", firstByte,
+		"duration_ms", time.Since(w.started).Milliseconds(),
+		"request_bytes", w.requestBytes, "response_bytes", w.responseBytes)
+}
+
+// limit sets one of the caller's deadlines to the duration from now, or removes
+// it if the duration is zero.
+func (w *callerWriter) limit(set func(time.Time) error, after time.Duration) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if w.over || w.closed {
+		return
+	}
+
+	var deadline time.Time
+	if after > 0 {
+		deadline = time.Now().Add(after)
+	}
+
+	// A writer without deadlines, as in a test, has nothing to limit.
+	_ = set(deadline)
+}
+
+// cut ends every blocked read and write of the caller.
+func (w *callerWriter) cut() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.over = true
+
+	if !w.closed {
+		now := time.Now()
+		_ = w.control.SetWriteDeadline(now)
+		_ = w.control.SetReadDeadline(now)
+	}
+}
+
+func (w *callerWriter) close() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	w.closed = true
+}

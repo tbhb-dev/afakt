@@ -3,7 +3,6 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library")
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
@@ -89,12 +88,16 @@ sh_test(
         "$(location vz.plist)",
         "$(location :arm64)",
         "$(location boot.swift)",
+        "$(location //images/vm-base/limits:limits_test)",
     ],
     data = [
         "boot.swift",
+        "build.sh",
         "vz.plist",
         ":arm64",
         ":vm-base",
+        "//:MODULE.bazel",
+        "//images/vm-base/limits:limits_test",
     ],
     tags = [
         "local",
@@ -107,20 +110,10 @@ sh_test(
     ],
 )
 
-sh_binary(
-    name = "publish",
-    srcs = ["publish.sh"],
-    data = [
-        ":amd64",
-        ":arm64",
-        ":hyperv-amd64",
-    ],
-    tags = ["manual"],
-)
-
 exports_files(
     ["vz.plist"],
     visibility = [
+        "//:__pkg__",
         "//cmd/afakt-workload:__pkg__",
         "//test/e2e/bundle:__pkg__",
     ],
