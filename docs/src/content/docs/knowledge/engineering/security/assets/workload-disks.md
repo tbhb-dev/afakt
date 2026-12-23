@@ -11,9 +11,9 @@ x-afakt-id: 01mafc4gsxen9rhpkqghszdwjk
 x-afakt-label: AF3
 x-afakt-asset-class: internal
 x-afakt-relations:
-  boundaries:
+  crosses:
     - ../boundaries/guest-to-virtual-machine-process.md
-  protected_by:
+  protected-by:
     - ../controls/separate-disks.md
 ---
 

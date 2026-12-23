@@ -12,7 +12,21 @@ const folders = { requirements: "Requirement", constraints: "Constraint", needs:
 type Doc = Record<string, any>
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["definitions", "common", "requirement"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["definitions", "common", "relations", "requirement"].map(name => `docs/cue/${name}.cue`)
+
+const exported = spawnSync(cue, ["export", ...schemas, "-e", "relations"], { encoding: "utf8" })
+assert.equal(exported.status, 0, exported.stderr)
+const relations: Record<string, { says: string; back: string; pairs: Record<string, string[]>; one: string[] }> = JSON.parse(exported.stdout)
+const relationPage = readFileSync("docs/src/content/docs/development/standards/relations.md", "utf8")
+const table = [...relationPage.matchAll(/^\| `([a-z-]+)` \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \| (Yes|No) \|$/gm)]
+  .map(row => row.slice(1))
+const expected = Object.entries(relations).flatMap(([name, relation]) =>
+  Object.entries(relation.pairs).map(([from, targets]) => [name, relation.says, relation.back, from === "*" ? "Any" : from,
+    targets.map(target => target === "=" ? "Same type" : target).join(", "), relation.one.includes(from) ? "Yes" : "No"]))
+assert.deepEqual(table.sort(), expected.sort())
+
+const targetPath = (file: string, link: string) =>
+  normalize(join(dirname(file), /^(\.|\.\.(\/\.\.)*)$/.test(link) ? join(link, "index.md") : link))
 
 function vet(type: string, files: string[], input = "") {
   const result = spawnSync(cue, ["vet", "-c", ...schemas, ...files, "-d", `#${type}`], { input, encoding: "utf8" })
@@ -27,11 +41,9 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
   const systems = [...records].filter(([, record]) => record.type === "System")
   const titles = systems.map(([, record]) => record.title)
   if (new Set(titles).size < titles.length) found.push("two systems have the same title")
-  const wholes = systems.filter(([, record]) => !record["x-afakt-relations"])
+  const wholes = systems.filter(([, record]) => !record["x-afakt-relations"]?.["part-of"])
   if (systems.length && wholes.length !== 1) found.push(`${wholes.length} systems aren't part of another, instead of one`)
 
-  const origins = ["Need", "Constraint", "Requirement", "Threat", "Host Guarantee"]
-  const allowed: Record<string, string[]> = { "derived-from": origins, "part-of": ["System"] }
   for (const [file, record] of records) {
     const id = record["x-afakt-id"]
     if (ids.has(id)) found.push(`${file}: has the ID of ${ids.get(id)}`)
@@ -39,25 +51,24 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
     const system = record["x-afakt-ears"]?.system
     if (system && !titles.includes(system)) found.push(`${file}: no system is called "${system}"`)
     for (const [relation, links] of Object.entries<string[]>(record["x-afakt-relations"] ?? {})) {
+      const pairs = relations[relation]?.pairs
+      const allowed = pairs?.[record.type] ?? pairs?.["*"] ?? []
       for (const link of links) {
-        const target = normalize(join(dirname(file), link))
+        if (link.startsWith("https://") && allowed.includes("URL")) continue
+        const target = targetPath(file, link)
         const type = records.get(target)?.type ?? page(target)
         if (!type) found.push(`${file}: ${relation} has no target at ${link}`)
-        else if (!allowed[relation]?.includes(type)) found.push(`${file}: ${relation} can't point to a ${type}`)
+        else if (!allowed.includes(type) && !(allowed.includes("=") && type === record.type)) found.push(`${file}: ${relation} can't point to a ${type}`)
       }
     }
   }
-  for (const [file] of systems) {
-    const seen = new Set<string>()
-    for (let at: string | undefined = file; at; ) {
-      if (seen.has(at)) {
-        found.push(`${file}: is part of itself`)
-        break
-      }
-      seen.add(at)
-      const up: string | undefined = records.get(at)?.["x-afakt-relations"]?.["part-of"]?.[0]
-      at = up && normalize(join(dirname(at), up))
-    }
+  function hasCycle(file: string, ancestors: Set<string>): boolean {
+    if (ancestors.has(file)) return true
+    const parents: string[] = records.get(file)?.["x-afakt-relations"]?.["part-of"] ?? []
+    return parents.some(link => hasCycle(targetPath(file, link), new Set(ancestors).add(file)))
+  }
+  for (const [file] of records) {
+    if (hasCycle(file, new Set())) found.push(`${file}: is part of itself`)
   }
   return found
 }
@@ -141,18 +152,19 @@ for (const [source, from, to, want] of [
   [requirement, "[../needs/example.yaml]", "[]", /derived-from/],
   [requirement, "derived-from", "derived_from", /derived_from.*not allowed/],
   [requirement, "[../needs/example.yaml]", "[a.yaml, a.yaml]", /derived-from/],
-  [requirement, "  derived-from", "  part-of: [a.yaml]\n  derived-from", /part-of.*not allowed/],
+  [requirement, "  derived-from", "  part-of: [a.yaml, b.yaml]\n  derived-from", undefined],
+  [requirement, "  derived-from", "  superseded-by: [a.yaml]\n  derived-from", /superseded-by/],
   [requirement, "[macOS, Linux]", "[macOS, macOS]", /platforms/],
   [requirement, /x-afakt-id.*\n/, "", /x-afakt-id/],
   [constraint, "", "", undefined],
   [constraint, "allows 103", "must have 103", /fact/],
   [constraint, "imposed-by: macOS", "imposed-by: afakt", /imposed-by/],
   [constraint, /sources:[\s\S]*/, "", /sources/],
-  [constraint, "sources", "x-afakt-relations: {part-of: [a.yaml]}\nsources", /x-afakt-relations.*not allowed/],
+  [constraint, "sources", "x-afakt-relations: {part-of: [a.yaml]}\nsources", /part-of.*not allowed/],
   [constraint, "[macOS]", "[macOS, macOS]", /platforms/],
   [need, "", "", undefined],
   [need, "title: Example", 'title: ""', /title/],
-  [need, "x-afakt-need:", "x-afakt-relations: {part-of: [a.yaml]}\nx-afakt-need:", /x-afakt-relations.*not allowed/],
+  [need, "x-afakt-need:", "x-afakt-relations: {part-of: [a.yaml]}\nx-afakt-need:", /part-of.*not allowed/],
   [need, "who: operator", "who: director", /who/],
   [need, "stop anything", "be able to stop", /needs-to/],
   [system, "", "", undefined],
@@ -171,10 +183,19 @@ for (const [source, from, to, want] of [
 const whole = { type: "System", title: "afakt", "x-afakt-id": "1" }
 const part = (up: string, title = "tool", key = "2") => ({ type: "System", title, "x-afakt-id": key, "x-afakt-relations": { "part-of": [up] } })
 const about = (name: string, link: string, key = "3") => ({ type: "Requirement", "x-afakt-id": key, "x-afakt-ears": { system: name }, "x-afakt-relations": { "derived-from": [link] } })
-const pages = (file: string) => ({ "content/threat.md": "Threat", "content/zone.md": "Trust Zone" })[file]
+const pages = (file: string) => ({ "content/threat.md": "Threat", "content/zone.md": "Trust Zone", "content/index.md": "RFC" })[file]
 const tree = { "systems/afakt.yaml": whole, "systems/tool.yaml": part("afakt.yaml") }
 for (const [more, want] of [
   [{ "requirements/a.yaml": about("tool", "../content/threat.md") }, []],
+  [{ "requirements/a.yaml": about("tool", "../content/index.md") }, []],
+  [{ "content/a.yaml": about("tool", ".") }, []],
+  [{ "requirements/a.yaml": about("tool", "https://example.org/spec") }, []],
+  [{ "requirements/a.yaml": { ...about("tool", "../content/threat.md"), "x-afakt-relations": { "part-of": ["b.yaml", "c.yaml"] } },
+     "requirements/b.yaml": { type: "Requirement", "x-afakt-id": "4" },
+     "requirements/c.yaml": { type: "Requirement", "x-afakt-id": "5", "x-afakt-relations": { "part-of": ["a.yaml"] } } },
+   [/is part of itself/, /is part of itself/]],
+  [{ "systems/afakt.yaml": { ...whole, "x-afakt-relations": { "superseded-by": ["tool.yaml"] } } }, []],
+  [{ "systems/afakt.yaml": { ...whole, "x-afakt-relations": { "superseded-by": ["../content/threat.md"] } } }, [/can't point to a Threat/]],
   [{ "requirements/a.yaml": about("hammer", "../content/threat.md") }, [/no system is called "hammer"/]],
   [{ "requirements/a.yaml": about("tool", "../needs/gone.yaml") }, [/derived-from has no target/]],
   [{ "requirements/a.yaml": about("tool", "../content/zone.md") }, [/can't point to a Trust Zone/]],

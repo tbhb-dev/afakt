@@ -13,8 +13,11 @@ import (
 #Instant: string & time.Format("2006-01-02T15:04:05Z")
 
 #Path: =~"^[^/\\s#:][^\\s#:]*\\.(mdx?|yaml)$"
+
 // In a relation, a path of only dots is short for the index.md in that folder: "." or "..".
-#Target: #Path | =~"^(\\.|\\.\\.(/\\.\\.)*)$"
+#Folder: =~"^(\\.|\\.\\.(/\\.\\.)*)$"
+#URL:    =~"^https://[^\\s/]+\\S*$"
+#Target: #Path | #Folder
 
 // Who did something. The last form is OKF's own for an agent, used until an agent has an ID.
 #Human:   =~"^human:[a-z0-9][a-z0-9._-]*$"
@@ -71,14 +74,12 @@ import (
 	generated!:    #Generated
 
 	// Optional on every document.
-	tags?:                    [#Slug, ...#Slug] & list.UniqueItems()
-	resource?:                =~"^https?://\\S+$"
-	sources?:                 [#Source, ...#Source]
-	verified?:                [#Verified, ...#Verified]
-	stale_after?:             #Instant
-	"x-afakt-superseded-by"?: [#Path, ...#Path] & list.UniqueItems()
-	"x-afakt-owner"?:         =~"^(human|duty):[a-z0-9][a-z0-9._-]*$"
-	"x-afakt-relations"?: [=~"^[a-z]+(-[a-z]+)*$"]: [#Target, ...#Target]
+	tags?:                                     [#Slug, ...#Slug] & list.UniqueItems()
+	resource?:                                 =~"^https?://\\S+$"
+	sources?:                                  [#Source, ...#Source]
+	verified?:                                 [#Verified, ...#Verified]
+	stale_after?:                              #Instant
+	"x-afakt-owner"?:                          =~"^(human|duty):[a-z0-9][a-z0-9._-]*$"
 	"x-afakt-generated-from"~(generatedFrom)?: {source!: #OneLine, digest!: =~"^sha256:[0-9a-f]{64}$"}
 	sidebar?:                                  #PageSidebar
 
@@ -128,9 +129,8 @@ states: {
 // What every YAML record has. A type embeds this, then adds its own status key, its relations and any other keys it needs.
 // OKF's own keys keep their names, and every other key has the prefix, as on a page.
 #Record: {
-	type!:                    #OneLine
-	"x-afakt-id"!:            #Id
-	tags?:                    [#Slug, ...#Slug] & list.UniqueItems()
-	sources?:                 [#Source, ...#Source]
-	"x-afakt-superseded-by"?: [#Path, ...#Path] & list.UniqueItems()
+	type!:         #OneLine
+	"x-afakt-id"!: #Id
+	tags?:         [#Slug, ...#Slug] & list.UniqueItems()
+	sources?:      [#Source, ...#Source]
 }

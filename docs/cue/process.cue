@@ -9,6 +9,7 @@ package docs
 	#Validated...
 	#status:                       S
 	type:                          "Process"
+	"x-afakt-relations"?:          #Relations & {#type: "Process", #retired: S == "retired"}
 	"x-afakt-process-status"~(S)!: #Approval
 }
 
@@ -17,6 +18,7 @@ package docs
 	#Validated...
 	#status:                         S
 	type:                            "Procedure"
+	"x-afakt-relations"?:            #Relations & {#type: "Procedure", #retired: S == "retired"}
 	"x-afakt-procedure-status"~(S)!: #Approval
 }
 
@@ -28,7 +30,7 @@ package docs
 	#needed:                     *(R."part-of" != _|_) | false
 	type:                        "Rules"
 	"x-afakt-rules-status"~(S)!: #Approval
-	"x-afakt-relations"~(R)?:    _
+	"x-afakt-relations"~(R)?:    #Relations & {#type: "Rules", #retired: S == "retired"}
 }
 
 if frontmatter.type == "Process" {frontmatter: #ProcessPage}

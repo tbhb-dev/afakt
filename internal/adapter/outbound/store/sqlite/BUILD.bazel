@@ -10,6 +10,7 @@ go_library(
     name = "sqlite",
     srcs = [
         "doc.go",
+        "lock.go",
         "migration.go",
         "store.go",
     ],
@@ -29,6 +30,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
+        "//internal/domain/port",
+        "//internal/support/files",
         "//vendor/github.com/golang-migrate/migrate/v4/database/sqlite",
         "//vendor/modernc.org/sqlite",
     ],
@@ -41,5 +44,6 @@ go_test(
     deps = [
         ":sqlite",
         "//internal/adapter/outbound/store/storetest",
+        "//internal/domain/port",
     ],
 )
