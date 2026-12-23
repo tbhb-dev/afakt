@@ -48,11 +48,17 @@ lint_selection = repository_rule(implementation = _lint_selection)
 
 def _stage(ctx):
     outputs = []
+    workspace_configs = []
     for target, path in ctx.attr.srcs.items():
         out = ctx.actions.declare_file(path)
         ctx.actions.symlink(output = out, target_file = target.files.to_list()[0])
         outputs.append(out)
-    return DefaultInfo(files = depset(outputs))
+        if path.endswith(("/MODULE.bazel", "/.bazelrc")):
+            workspace_configs.append(out)
+    return [
+        DefaultInfo(files = depset(outputs)),
+        OutputGroupInfo(workspace_configs = depset(workspace_configs)),
+    ]
 
 stage_rules = rule(
     implementation = _stage,

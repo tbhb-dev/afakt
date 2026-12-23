@@ -41,7 +41,7 @@ def rules_smoke_tests(name, workspaces, bazel_binaries, bazel_integration_test):
             },
             # The workspace fetches its modules from the network.
             tags = ["rules-smoke", "requires-network", "cpu:2"],
-            timeout = "eternal",
+            timeout = "long",
             size = "large",
         )
 
