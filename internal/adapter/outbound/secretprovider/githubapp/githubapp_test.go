@@ -30,31 +30,26 @@ const (
 	clientIDKey  = "client_id"
 	pemKey       = "pem"
 	pkcs1Type    = "RSA PRIVATE KEY"
-	pkcs8Type    = "PRIVATE KEY"
 )
 
-var errUnexpectedMethod = errors.New("unexpected signing method")
+var errBadAlg = errors.New("unexpected signing method")
 
-func generateRSAKey(t *testing.T, bits int) *rsa.PrivateKey {
+func genRSA(t *testing.T, bits int) *rsa.PrivateKey {
 	t.Helper()
 
-	key, err := rsa.GenerateKey(rand.Reader, bits)
+	k, err := rsa.GenerateKey(rand.Reader, bits)
 	if err != nil {
 		t.Fatalf("generate RSA key: %v", err)
 	}
 
-	return key
+	return k
 }
 
-func wrapPEM(blockType string, headers map[string]string, der []byte) []byte {
-	return pem.EncodeToMemory(&pem.Block{Type: blockType, Headers: headers, Bytes: der})
+func makePEM(kind string, hdr map[string]string, der []byte) []byte {
+	return pem.EncodeToMemory(&pem.Block{Type: kind, Headers: hdr, Bytes: der})
 }
 
-func pkcs1PEM(key *rsa.PrivateKey) []byte {
-	return wrapPEM(pkcs1Type, nil, x509.MarshalPKCS1PrivateKey(key))
-}
-
-func pkcs8PEM(t *testing.T, key any) []byte {
+func pkcs8(t *testing.T, key any) []byte {
 	t.Helper()
 
 	der, err := x509.MarshalPKCS8PrivateKey(key)
@@ -62,152 +57,123 @@ func pkcs8PEM(t *testing.T, key any) []byte {
 		t.Fatalf("marshal PKCS #8 key: %v", err)
 	}
 
-	return wrapPEM(pkcs8Type, nil, der)
+	return makePEM("PRIVATE KEY", nil, der)
 }
 
-func joinBytes(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
+func join(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
 
-func mustJSON(t *testing.T, value any) []byte {
+func noLeak(t *testing.T, text string, secrets ...string) {
 	t.Helper()
 
-	data, err := json.Marshal(value)
-	if err != nil {
-		t.Fatalf("marshal JSON: %v", err)
-	}
-
-	return data
-}
-
-func assertNoLeak(t *testing.T, text string, secrets ...string) {
-	t.Helper()
-
-	for _, secret := range secrets {
-		if secret != "" && strings.Contains(text, secret) {
+	for _, s := range secrets {
+		if s != "" && strings.Contains(text, s) {
 			t.Errorf("output leaked secret material")
 		}
 	}
 }
 
-func assertInvalidError(t *testing.T, err error, rawInput string) {
+func assertInvalid(t *testing.T, err error, raw string) {
 	t.Helper()
 
-	secretErr, ok := errors.AsType[*port.SecretError](err)
-	if !ok || secretErr == nil {
+	got, ok := errors.AsType[*port.SecretError](err)
+	if !ok || got == nil {
 		t.Fatalf("error = %T (%v), want *port.SecretError", err, err)
 	}
 
-	if secretErr.Code != port.SecretValueInvalid || secretErr.Granted {
-		t.Errorf(
-			"error = %+v, want code %q with Granted=false",
-			secretErr, port.SecretValueInvalid,
-		)
+	if got.Code != port.SecretValueInvalid || got.Granted {
+		t.Errorf("error = %+v, want %q, Granted=false", got, port.SecretValueInvalid)
 	}
 
-	assertNoLeak(t, fmt.Sprintf("%v %+v %#v", err, err, err), rawInput, "BEGIN", pkcs8Type)
+	noLeak(t, fmt.Sprintf("%v %+v %#v", err, err, err), raw, "BEGIN", "PRIVATE KEY")
 }
 
-func verifyJWT(t *testing.T, tokenStr string, pub *rsa.PublicKey, now time.Time) {
+func verifyJWT(t *testing.T, tok string, pub *rsa.PublicKey, now time.Time) {
 	t.Helper()
 
 	var claims jwt.RegisteredClaims
 
-	parsed, err := jwt.ParseWithClaims(tokenStr, &claims, func(token *jwt.Token) (any, error) {
-		if token.Method != jwt.SigningMethodRS256 {
-			return nil, errUnexpectedMethod
+	parsed, err := jwt.ParseWithClaims(tok, &claims, func(t *jwt.Token) (any, error) {
+		if t.Method != jwt.SigningMethodRS256 {
+			return nil, errBadAlg
 		}
 
 		return pub, nil
-	},
-		jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}),
-		jwt.WithTimeFunc(func() time.Time { return now }),
-		jwt.WithIssuer(testClientID),
-	)
-	if err != nil || parsed == nil || !parsed.Valid {
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}),
+		jwt.WithTimeFunc(func() time.Time { return now }), jwt.WithIssuer(testClientID))
+	if err != nil || parsed == nil || !parsed.Valid ||
+		claims.IssuedAt == nil || claims.ExpiresAt == nil {
 		t.Fatalf("JWT verification failed: %v", err)
 	}
 
-	if claims.IssuedAt == nil || claims.ExpiresAt == nil {
-		t.Fatalf("missing iat/exp claims: iat=%v exp=%v", claims.IssuedAt, claims.ExpiresAt)
-	}
-
-	wantIat, wantExp := now.Add(-60*time.Second), now.Add(5*time.Minute)
-	if !claims.IssuedAt.Equal(wantIat) || !claims.ExpiresAt.Equal(wantExp) {
-		t.Errorf(
-			"iat=%v exp=%v, want iat=%v exp=%v",
-			claims.IssuedAt, claims.ExpiresAt, wantIat, wantExp,
-		)
-	}
-
-	if claims.ExpiresAt.Sub(claims.IssuedAt.Time) > 10*time.Minute {
-		t.Errorf("lifetime exceeds GitHub 10m limit")
+	if !claims.IssuedAt.Equal(now.Add(-60*time.Second)) ||
+		!claims.ExpiresAt.Equal(now.Add(5*time.Minute)) ||
+		claims.ExpiresAt.Sub(claims.IssuedAt.Time) > 10*time.Minute {
+		t.Errorf("unexpected times: iat=%v exp=%v", claims.IssuedAt, claims.ExpiresAt)
 	}
 }
 
-func checkValidKey(t *testing.T, rsaKey *rsa.PrivateKey, pemData []byte, now time.Time) {
+func checkValid(t *testing.T, key *rsa.PrivateKey, data []byte, now time.Time) {
 	t.Helper()
 
-	encoded, err := githubapp.Encode(testClientID, port.NewSecretValue(pemData))
+	enc, err := githubapp.Encode(testClientID, port.NewSecretValue(data))
 	if err != nil {
 		t.Fatalf("Encode() error = %v", err)
 	}
 
-	assertNoLeak(t, fmt.Sprintf("%s %v %+v %#v", encoded, encoded, encoded, encoded),
-		string(bytes.TrimSpace(pemData)), testClientID, "BEGIN")
+	trimmed := string(bytes.TrimSpace(data))
+	noLeak(t, fmt.Sprintf("%s %+v %#v", enc, enc, enc), trimmed, testClientID, "BEGIN")
 
-	rawJSON := encoded.Reveal()
+	rawJSON := enc.Reveal()
 	defer clear(rawJSON)
 
 	var fields map[string]string
 
 	err = json.Unmarshal(rawJSON, &fields)
-	if err != nil || len(fields) != 2 ||
-		fields[clientIDKey] != testClientID || fields[pemKey] == "" {
-		t.Fatalf("unexpected stored JSON: err=%v len=%d", err, len(fields))
+	if err != nil || len(fields) != 2 || fields[clientIDKey] != testClientID ||
+		fields[pemKey] == "" {
+		t.Fatalf("unexpected JSON: err=%v len=%d", err, len(fields))
 	}
 
-	tokenValue, clientID, err := githubapp.Sign(encoded, now)
-	if err != nil || clientID != testClientID {
-		t.Fatalf("Sign() clientID=%q err=%v", clientID, err)
+	tok, id, err := githubapp.Sign(enc, now)
+	if err != nil || id != testClientID {
+		t.Fatalf("Sign() id=%q err=%v", id, err)
 	}
 
-	rawJWT := tokenValue.Reveal()
+	rawJWT := tok.Reveal()
 	defer clear(rawJWT)
 
-	assertNoLeak(t, fmt.Sprintf("%s %v %+v %#v", tokenValue, tokenValue, tokenValue, tokenValue),
-		string(rawJWT), string(bytes.TrimSpace(pemData)))
-	verifyJWT(t, string(rawJWT), &rsaKey.PublicKey, now)
+	noLeak(t, fmt.Sprintf("%s %+v %#v", tok, tok, tok), string(rawJWT), trimmed)
+	verifyJWT(t, string(rawJWT), &key.PublicKey, now)
 }
 
 func TestEncodeAndSignValidKeys(t *testing.T) {
 	t.Parallel()
 
-	rsaKey := generateRSAKey(t, 2048)
-	pkcs1, pkcs8 := pkcs1PEM(rsaKey), pkcs8PEM(t, rsaKey)
+	key := genRSA(t, 2048)
+	pem1, pem8 := makePEM(pkcs1Type, nil, x509.MarshalPKCS1PrivateKey(key)), pkcs8(t, key)
 	now := time.Date(2026, 12, 23, 21, 0, 0, 0, time.UTC)
 	tests := map[string][]byte{
-		"PKCS #1":                       pkcs1,
-		"PKCS #8":                       pkcs8,
-		"PKCS #1 with outer whitespace": joinBytes([]byte("\n\t "), pkcs1, []byte(" \r\n")),
-		"PKCS #8 with outer whitespace": joinBytes([]byte(" \r\n"), pkcs8, []byte("\t\n")),
-		"PKCS #1 with CRLF endings":     bytes.ReplaceAll(pkcs1, []byte("\n"), []byte("\r\n")),
+		"PKCS #1":                 pem1,
+		"PKCS #8":                 pem8,
+		"PKCS #1 with whitespace": join([]byte("\n\t "), pem1, []byte(" \r\n")),
+		"PKCS #8 with whitespace": join([]byte(" \r\n"), pem8, []byte("\t\n")),
+		"PKCS #1 with CRLF":       bytes.ReplaceAll(pem1, []byte("\n"), []byte("\r\n")),
 	}
 
-	for name, pemData := range tests {
+	for name, data := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			checkValidKey(t, rsaKey, pemData, now)
+			checkValid(t, key, data, now)
 		})
 	}
 }
 
-type invalidCase struct {
-	clientID string
-	input    []byte
+type badCase struct {
+	id  string
+	raw []byte
 }
 
-func invalidEncodeCases(
-	t *testing.T, rsaKey *rsa.PrivateKey, pkcs1 []byte,
-) map[string]invalidCase {
+func badEncodeCases(t *testing.T, key *rsa.PrivateKey, pem1 []byte) map[string]badCase {
 	t.Helper()
 
 	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -220,86 +186,90 @@ func invalidEncodeCases(
 		t.Fatalf("marshal EC key: %v", err)
 	}
 
-	encHeaders := map[string]string{
-		"Proc-Type": "4,ENCRYPTED",
-		"DEK-Info":  "AES-128-CBC,0011223344556677",
-	}
-	commentHeaders := map[string]string{"Comment": "canary-3a2b"}
-	rsaDER := x509.MarshalPKCS1PrivateKey(rsaKey)
+	enc := map[string]string{"Proc-Type": "4,ENCRYPTED", "DEK-Info": "AES-128-CBC,00112233"}
+	der := x509.MarshalPKCS1PrivateKey(key)
+	small := makePEM(pkcs1Type, nil, x509.MarshalPKCS1PrivateKey(genRSA(t, 1024)))
+	hdr := map[string]string{"Comment": "canary"}
+	badBegin := join([]byte("-----BEGIN RSA PRIVATE KEY-----x\n"), pem1)
+	encP8 := makePEM("ENCRYPTED PRIVATE KEY", nil, []byte("canary"))
 
-	badPrefix := joinBytes([]byte("-----BEGIN RSA PRIVATE KEY-----x\n"), pkcs1)
-	wrongType := wrapPEM("CERTIFICATE", nil, []byte("canary-cert-7d6c"))
-	corruptDER := wrapPEM(pkcs1Type, nil, []byte("canary-corrupt-5b4a"))
-	encPKCS8 := wrapPEM("ENCRYPTED PRIVATE KEY", nil, []byte("canary-enc"))
-
-	return map[string]invalidCase{
-		"empty":                 {testClientID, nil},
-		"whitespace only":       {testClientID, []byte("  \t\r\n  ")},
-		"not PEM":               {testClientID, []byte("canary-not-pem-1234")},
-		"wrong PEM type":        {testClientID, wrongType},
-		"corrupt DER":           {testClientID, corruptDER},
-		"junk before block":     {testClientID, joinBytes([]byte("junk-before-canary\n"), pkcs1)},
-		"junk after block":      {testClientID, joinBytes(pkcs1, []byte("junk-after-canary\n"))},
-		"bad begin line prefix": {testClientID, badPrefix},
-		"two blocks":            {testClientID, joinBytes(pkcs1, pkcs1)},
-		"encrypted PKCS #1":     {testClientID, wrapPEM(pkcs1Type, encHeaders, rsaDER)},
-		"encrypted PKCS #8":     {testClientID, encPKCS8},
-		"PEM header present":    {testClientID, wrapPEM(pkcs1Type, commentHeaders, rsaDER)},
-		"EC key PKCS #1":        {testClientID, wrapPEM("EC PRIVATE KEY", nil, ecDER)},
-		"EC key PKCS #8":        {testClientID, pkcs8PEM(t, ecKey)},
-		"RSA under 2048 bit":    {testClientID, pkcs1PEM(generateRSAKey(t, 1024))},
-		"oversized input":       {testClientID, bytes.Repeat([]byte("A"), 33<<10)},
-		"empty client ID":       {"", pkcs1},
-		"whitespace client ID":  {"  " + testClientID, pkcs1},
-		"control char clientID": {"Iv1\nbad", pkcs1},
+	return map[string]badCase{
+		"empty":         {testClientID, nil},
+		"whitespace":    {testClientID, []byte("  \t\r\n  ")},
+		"not PEM":       {testClientID, []byte("canary-not-pem")},
+		"wrong type":    {testClientID, makePEM("CERTIFICATE", nil, []byte("canary"))},
+		"corrupt DER":   {testClientID, makePEM(pkcs1Type, nil, []byte("canary"))},
+		"junk before":   {testClientID, join([]byte("junk-canary\n"), pem1)},
+		"junk after":    {testClientID, join(pem1, []byte("junk-canary\n"))},
+		"bad begin":     {testClientID, badBegin},
+		"two blocks":    {testClientID, join(pem1, pem1)},
+		"enc PKCS #1":   {testClientID, makePEM(pkcs1Type, enc, der)},
+		"enc PKCS #8":   {testClientID, encP8},
+		"PEM header":    {testClientID, makePEM(pkcs1Type, hdr, der)},
+		"EC PKCS #1":    {testClientID, makePEM("EC PRIVATE KEY", nil, ecDER)},
+		"EC PKCS #8":    {testClientID, pkcs8(t, ecKey)},
+		"under 2048":    {testClientID, small},
+		"oversized":     {testClientID, bytes.Repeat([]byte("A"), 33<<10)},
+		"empty id":      {"", pem1},
+		"whitespace id": {"  " + testClientID, pem1},
+		"control id":    {"Iv1\nbad", pem1},
 	}
 }
 
 //nolint:paralleltest // Captures the global default slog logger to assert no leaks.
 func TestEncodeRejectsInvalidInputs(t *testing.T) {
-	rsaKey := generateRSAKey(t, 2048)
-	pkcs1 := pkcs1PEM(rsaKey)
-	cases := invalidEncodeCases(t, rsaKey, pkcs1)
+	key := genRSA(t, 2048)
+	pem1 := makePEM(pkcs1Type, nil, x509.MarshalPKCS1PrivateKey(key))
+	cases := badEncodeCases(t, key, pem1)
 
 	var logs bytes.Buffer
 
-	previous := slog.Default()
+	prev := slog.Default()
 
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, encodeErr := githubapp.Encode(tc.clientID, port.NewSecretValue(tc.input))
-			assertInvalidError(t, encodeErr, string(tc.input))
+			_, err := githubapp.Encode(tc.id, port.NewSecretValue(tc.raw))
+			assertInvalid(t, err, string(tc.raw))
 		})
 	}
 
-	assertNoLeak(t, logs.String(), string(bytes.TrimSpace(pkcs1)), "canary", "BEGIN")
+	noLeak(t, logs.String(), string(bytes.TrimSpace(pem1)), "canary", "BEGIN")
 }
 
 func TestSignRejectsMalformedStoredValues(t *testing.T) {
 	t.Parallel()
 
-	pkcs1 := string(pkcs1PEM(generateRSAKey(t, 2048)))
-	smallKey := string(pkcs1PEM(generateRSAKey(t, 1024)))
+	pem1 := string(makePEM(pkcs1Type, nil, x509.MarshalPKCS1PrivateKey(genRSA(t, 2048))))
+	small := string(makePEM(pkcs1Type, nil, x509.MarshalPKCS1PrivateKey(genRSA(t, 1024))))
 	now := time.Date(2026, 12, 23, 21, 0, 0, 0, time.UTC)
-	badDER := string(wrapPEM(pkcs1Type, nil, []byte("bad-canary-7788")))
-	entry := func(pemVal string) []byte {
-		return mustJSON(t, map[string]string{clientIDKey: testClientID, pemKey: pemVal})
+	marshal := func(m map[string]string) []byte {
+		t.Helper()
+
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatalf("marshal JSON: %v", err)
+		}
+
+		return b
 	}
-	extra := map[string]string{clientIDKey: testClientID, pemKey: pkcs1, "extra": "canary"}
+	entry := func(v string) []byte {
+		return marshal(map[string]string{clientIDKey: testClientID, pemKey: v})
+	}
+	extra := map[string]string{clientIDKey: testClientID, pemKey: pem1, "extra": "canary"}
 	tests := map[string][]byte{
 		"empty":           nil,
-		"not JSON":        []byte("not-json-canary-1122"),
-		"unknown field":   mustJSON(t, extra),
-		"trailing JSON":   joinBytes(entry(pkcs1), []byte("{}")),
-		"missing client":  mustJSON(t, map[string]string{pemKey: pkcs1}),
-		"missing PEM":     mustJSON(t, map[string]string{clientIDKey: testClientID}),
-		"corrupt PEM":     entry("not-pem-canary-5566"),
-		"small RSA key":   entry(smallKey),
+		"not JSON":        []byte("not-json-canary"),
+		"unknown field":   marshal(extra),
+		"trailing JSON":   join(entry(pem1), []byte("{}")),
+		"missing client":  marshal(map[string]string{pemKey: pem1}),
+		"missing PEM":     marshal(map[string]string{clientIDKey: testClientID}),
+		"corrupt PEM":     entry("not-pem-canary"),
+		"small RSA key":   entry(small),
 		"oversized value": bytes.Repeat([]byte("{"), 33<<10),
-		"invalid RSA DER": entry(badDER),
+		"invalid DER":     entry(string(makePEM(pkcs1Type, nil, []byte("bad-canary")))),
 	}
 
 	for name, raw := range tests {
@@ -307,7 +277,7 @@ func TestSignRejectsMalformedStoredValues(t *testing.T) {
 			t.Parallel()
 
 			_, _, err := githubapp.Sign(port.NewSecretValue(raw), now)
-			assertInvalidError(t, err, string(raw))
+			assertInvalid(t, err, string(raw))
 		})
 	}
 }

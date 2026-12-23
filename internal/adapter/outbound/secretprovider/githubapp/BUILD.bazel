@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "githubapp",
-    srcs = [
-        "key.go",
-        "sign.go",
-    ],
+    srcs = ["githubapp.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubapp",
     visibility = ["//:__subpackages__"],
     deps = [
