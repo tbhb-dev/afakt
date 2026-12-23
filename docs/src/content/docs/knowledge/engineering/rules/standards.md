@@ -74,6 +74,7 @@ This standard has no exceptions.
 - [Dependencies standard](dependencies.md)
 - [Efficiency standard](efficiency.md)
 - [Errors and exit codes standard](errors-and-exit-codes.md)
+- [Fault handling standard](fault-handling.md)
 - [Language choice standard](language-choice.md)
 - [Naming standard](naming.md)
 - [Observability standard](observability.md)

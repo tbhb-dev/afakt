@@ -1,0 +1,80 @@
+---
+type: Architecture
+title: Fault reports
+description: The interface through which every part of afakt reports faults, what a report contains, and what happens to it when the server is down.
+x-afakt-id: 01maj5xj13e3ash6er9pprcssr
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T19:26:44Z"
+tags: [afakt, faults, architecture]
+sidebar: {label: Reports, order: 1}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Fault reports
+
+Every subsystem reports its faults through one Go interface. It's the only way to tell the [fault manager](index.md) something.
+
+```go
+// Reporter tells the fault manager about a fault.
+type Reporter interface {
+	Report(ctx context.Context, report Report)
+}
+```
+
+`Report` returns no error, because a subsystem couldn't do anything about it. It also never waits for the network or the database, so a report can't slow down the work that it's about.
+
+## What a report contains
+
+| Field | Meaning | Example |
+| --- | --- | --- |
+| `fault` | The name of the [fault page](../../faults/index.md) | `guest-boot-fails` |
+| `subject` | What has the fault | A workload, a worker, a secret, or a service such as the database |
+| `state` | `handling`, `unresolved`, or `ended` | `unresolved` |
+| `unavailable` | The [functions](responses.md#functions) that the subsystem can't offer for this subject now | `create-workload` |
+| `since` | When the subsystem first noticed it | |
+| `tries` | How often it tried to fix it | `3` |
+| `last_error` | The code of the last error. Never a secret, or text from a vendor's tool | `guest-timeout` |
+| `trace_id` | Where to find the details | |
+
+**The states:**
+
+- **`handling`:** the subsystem is still trying, within its limits.
+- **`unresolved`:** it has reached a limit, or there's nothing that it could try.
+- **`ended`:** the subsystem has checked that the condition is gone. That it did something about it isn't enough.
+
+**A report doesn't ask for a response.** The subsystem doesn't know what else is failing. It does know what it can't do anymore, and others may depend on that. In [_GN&C Fault Protection Fundamentals_](https://d2pn8kiwq2w21t.cloudfront.net/documents/GNC_Fault_Protection_Fundamentals.pdf), Robert Rasmussen gives both reasons: finding a fault is separate from deciding what to do, and the loss of an ability is the one effect that never stays local.
+
+**A fault without a page can't be reported.** The names are Go constants, which the build makes from the fault pages. For an error that nobody expected, there's `unknown-failure` (proposed), with the subsystem as its subject. [Triage](../../../processes/fault-management/triage-a-failure.md) then finds out whether it needs a page.
+
+## When to report
+
+- **When the subsystem first notices the fault,** after its own filter. A single missed check may mean nothing, and only the subsystem knows how many do.
+- **When the state or the unavailable functions change.** Another try isn't a change.
+- **After every new connection to the server,** all faults that haven't ended.
+
+The last point makes a lost report harmless. The fault manager works from what's true now, and not from a sequence of messages, much like a Kubernetes controller. A fault that started and ended while the server was away arrives once, as `ended`.
+
+## Who reports
+
+| Reporter | How |
+| --- | --- |
+| Subsystems in the server | A function call |
+| Workers and workload supervisors | A message on the connection that each has to the server |
+| `afakt` with `--local`, and its supervisors | A line in the workload's log. Nothing sends it to a server later |
+
+The guest never reports. It could be hostile, so its supervisor decides what a message from it means. A supervisor can report only on its own workload, and a worker only on itself and its workloads. The server checks that.
+
+**Silence is a fault too.** When a worker's or a supervisor's connection ends, the server reports that itself. It doesn't assume that the workload has ended.
+
+## When the fault manager isn't there
+
+It runs inside the server's process, so it's gone only when the server is.
+
+- **Workers and supervisors go on.** They handle their own faults, and never need the fault manager's permission for work that's running. Each keeps its reports, at most 100 (proposed), and drops ended ones first.
+- **The server starts it first,** before anything that accepts work. Until it's ready, no new work starts.
+- **It doesn't need the database to decide,** because the database may be what's failing. The current faults are in memory, and come back with the reports after a restart. The database has the history, for people and agents. While it's down, the history has a gap, and the server's log has the reports.
+- **If it crashes, the server stops with it,** and the computer's service manager starts the server again. `/readyz` covers it, in case it hangs.
