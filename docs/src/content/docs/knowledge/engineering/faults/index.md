@@ -7,7 +7,7 @@ sidebar:
   order: 0
 tags: [faults]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 ---
 
 # Faults
@@ -51,12 +51,11 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 
 | Fault | Area | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [A program that create needs is missing](image-program-missing.md) | Workloads | Fail | 8, critical | No |
 | [A workload fails to start](guest-boot-fails.md) | Workloads | Fail | 4 | Stand in |
-| [The image download is too slow](image-download-slow.md) | Workloads | Fail | 4 | Stand in |
-| [The image registry doesn't answer](image-registry-unreachable.md) | Workloads | Fail | 4 | No |
+| [The image download is too slow](image-download-slow.md) | Workloads | Recover | 4 | Stand in |
+| [The image registry doesn't answer](image-registry-unreachable.md) | Workloads | Fail | 4 | Stand in |
 | [Something damages the blank workspace disk](workspace-template-damaged.md) | Workloads | Fail | 2 | Stand in |
-| [Something damages the saved image](cached-image-damaged.md) | Workloads | Fail | 2 | Stand in |
+| [Something damages the saved image](cached-image-damaged.md) | Workloads | Recover | 1 | Stand in |
 
 ## Work can't continue
 
@@ -105,3 +104,11 @@ The code for these is in place, but no afakt command starts it yet.
 | [A worker's workload ends by itself](worker-workload-ends.md) | Workloads | None | 6, critical | No |
 | [The server restarts during a create](restart-during-create.md) | Workers | None | 6, critical | No |
 | [The database fails during a create](database-fails-during-create.md) | Workloads | Retry | 4 | No |
+
+## Retired
+
+These can't happen anymore.
+
+| Fault | Area | Response | Criticality | Tested |
+| --- | --- | --- | --- | --- |
+| [A program that create needs is missing](image-program-missing.md) | Workloads | Fail | 8, critical | No |

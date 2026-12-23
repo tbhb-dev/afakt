@@ -116,6 +116,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
     "//internal/apigen:apigen_test",
     "//internal/app",
+    "//internal/app/llmgateway:llmgateway_test",
     "//internal/app/workload",
     "//internal/bootstrap/localworkload:localworkload_test",
     "//internal/bootstrap/server:server_test",
@@ -141,10 +142,12 @@ GO_TARGETS = [
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
-    "//internal/domain/kb",
+    "//internal/domain/kb:kb_test",
     "//internal/domain/port",
-    "//internal/domain/typeid",
+    "//internal/domain/typeid:typeid_test",
     "//internal/domain/workload:workload_test",
+    "//internal/guest/dns",
+    "//internal/guest/dns:dns_test",
     "//internal/guest/launch",
     "//internal/guest/pid1",
     "//internal/guest/pid1:pid1_test",
@@ -190,7 +193,6 @@ go_fix_test(
     data = [
         "//internal/adapter/outbound/store/postgres:embed_files",
         "//internal/adapter/outbound/store/sqlite:embed_files",
-        "//internal/adapter/outbound/vmprovider:images.sh",
         "//test/e2e/af:testdata/pr-size.txt",
         "//test/e2e/af:testdata/usage.txt",
         "//test/e2e/af:testdata/version.txt",
@@ -438,6 +440,12 @@ exports_files([
 ])
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
+
+# For the gobco_test targets.
+exports_files(
+    ["go.mod"],
+    visibility = ["//internal/domain:__pkg__"],
+)
 
 test_suite(
     name = "rules_tests",
