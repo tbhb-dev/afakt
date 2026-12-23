@@ -5,7 +5,6 @@ package guestconn
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -134,66 +133,53 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 	deadline(writer, time.Now().Add(tunnelWriteTimeout))
 }
 
-func upload(upstream Conn, body io.Reader) error {
-	buf := make([]byte, tunnelChunk)
+// plain hides what would let io.CopyBuffer pass by its buffer.
+type plain struct{ io.Reader }
 
-	for {
-		n, err := body.Read(buf)
-		if n > 0 || errors.Is(err, io.EOF) {
-			_ = upstream.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
-		}
+// timed puts a deadline on each write to the other side.
+type timed struct{ Conn }
 
-		if n > 0 {
-			_, failed := upstream.Write(buf[:n])
-			if failed != nil {
-				return failed //nolint:wrapcheck // only its being there matters
-			}
-		}
+func (t timed) Write(data []byte) (int, error) {
+	_ = t.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
 
-		if errors.Is(err, io.EOF) {
-			// If this fails, the other side is gone, and the download ends.
-			_ = upstream.CloseWrite()
+	return t.Conn.Write(data) //nolint:wrapcheck // a Conn passes timeouts through unchanged
+}
 
-			return nil
-		}
+// stream sends each write to the guest at once, within a deadline.
+type stream struct{ http.ResponseWriter }
 
-		if err != nil {
-			return err //nolint:wrapcheck // as above
-		}
+func (s stream) Write(data []byte) (int, error) {
+	deadline(s.ResponseWriter, time.Now().Add(tunnelWriteTimeout))
+	// A deadline that stays would reset an idle stream.
+	defer deadline(s.ResponseWriter, time.Time{})
+
+	n, err := s.ResponseWriter.Write(data)
+	if err == nil {
+		err = http.NewResponseController(s.ResponseWriter).Flush()
 	}
+
+	return n, err //nolint:wrapcheck // only its being there matters
+}
+
+func upload(upstream Conn, body io.Reader) error {
+	_, err := io.CopyBuffer(timed{upstream}, plain{body}, make([]byte, tunnelChunk))
+	if err == nil {
+		// If this fails, the other side is gone, and the download ends.
+		_ = upstream.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
+		_ = upstream.CloseWrite()
+	}
+
+	return err //nolint:wrapcheck // only its being there matters
 }
 
 // download sends the answer, and returns nil at its end.
 func download(writer http.ResponseWriter, upstream io.Reader) error {
-	control := http.NewResponseController(writer)
-	send := func(data []byte) error {
-		deadline(writer, time.Now().Add(tunnelWriteTimeout))
+	out := stream{writer}
 
-		_, err := writer.Write(data)
-		if err == nil {
-			err = control.Flush()
-		}
-
-		// A deadline that stays would reset an idle stream.
-		deadline(writer, time.Time{})
-
-		return err //nolint:wrapcheck // only its being there matters
-	}
-	buf := make([]byte, tunnelChunk)
-	err := send(nil) // the status, so the guest knows that the tunnel is open
-
-	for err == nil {
-		n, failed := upstream.Read(buf)
-		if n > 0 {
-			err = send(buf[:n])
-		}
-
-		if errors.Is(failed, io.EOF) {
-			break
-		}
-
-		err = errors.Join(err, failed)
+	_, err := out.Write(nil) // the status, so the guest knows that the tunnel is open
+	if err == nil {
+		_, err = io.CopyBuffer(out, plain{upstream}, make([]byte, tunnelChunk))
 	}
 
-	return err
+	return err //nolint:wrapcheck // as above
 }

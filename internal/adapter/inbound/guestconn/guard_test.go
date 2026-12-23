@@ -154,47 +154,44 @@ func TestRawGuests(t *testing.T) {
 		},
 		"a PING on each reset": {append(repeat(40, slices.Concat(cancel, pings[:17])), oversized...), later},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+		t.Run(name, bubble(func(t *testing.T) {
+			// In memory, because macOS can leave the client of a loopback TCP
+			// connection open after the host has closed it.
+			listener := newMemory()
+			served := serveOn(t, listener, stall)
+			conn, accepted := net.Pipe()
+			listener.conns <- accepted
 
-			// The clock stands still while frames arrive, however loaded the
-			// machine is, so they all fall in one window of the limits.
-			synctest.Test(t, func(t *testing.T) {
-				trips(t, slices.Concat([]byte(preface), frame(settings, 0, 0, nil), raw.send), raw.want)
-			})
-		})
+			defer func() { _ = conn.Close() }()
+
+			// The read below reports a failure.
+			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+			// The host can close before it has read everything.
+			go func() { _, _ = conn.Write(slices.Concat([]byte(preface), frame(settings, 0, 0, nil), raw.send)) }()
+
+			_, err := io.Copy(io.Discard, conn)
+
+			var timeout net.Error
+			if errors.As(err, &timeout) && timeout.Timeout() {
+				t.Fatal("the connection stayed open")
+			}
+
+			got := served.err()
+			if !errors.Is(got, guestconn.ErrLimit) || !strings.Contains(got.Error(), raw.want) {
+				t.Fatalf("Err() = %v, want a limit about %q", got, raw.want)
+			}
+		}))
 	}
 }
 
-// trips sends raw to a guarded server, which has to close the connection over
-// the limit that want names.
-func trips(t *testing.T, raw []byte, want string) {
-	t.Helper()
-
-	// In memory, because macOS can leave the client of a loopback TCP
-	// connection open after the host has closed it.
-	listener := newMemory()
-	served := serveOn(t, listener, stall)
-	conn, accepted := net.Pipe()
-	listener.conns <- accepted
-
-	defer func() { _ = conn.Close() }()
-
-	// The read below reports a failure.
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-	// The host can close before it has read everything.
-	go func() { _, _ = conn.Write(raw) }()
-
-	_, err := io.Copy(io.Discard, conn)
-
-	var timeout net.Error
-	if errors.As(err, &timeout) && timeout.Timeout() {
-		t.Fatal("the connection stayed open")
-	}
-
-	got := served.err()
-	if got == nil || !errors.Is(got, guestconn.ErrLimit) || !strings.Contains(got.Error(), want) {
-		t.Fatalf("Err() = %v, want a limit about %q", got, want)
+// bubble runs a test in parallel on a clock that stands still while bytes
+// move, however loaded the machine is. So all frames fall in one window of the
+// guard's limits.
+func bubble(test func(*testing.T)) func(*testing.T) {
+	return func(t *testing.T) {
+		t.Helper()
+		t.Parallel()
+		synctest.Test(t, test)
 	}
 }
 
@@ -212,28 +209,27 @@ func (buffer) Close() error                 { return nil }
 
 // Each 2 KiB that the host sends lets the guest send one more window update,
 // up to a connection window. The frames arrive one byte at a time.
-func TestWindowUpdatesFollowWhatTheHostSent(t *testing.T) {
-	t.Parallel()
+func TestWindowUpdatesFollowWhatTheHostSent(t *testing.T) { bubble(windowUpdates)(t) }
 
-	// The clock stands still, so the frames all fall in one window.
-	synctest.Test(t, func(t *testing.T) {
-		update := frame(windowUpdate, 0, 0, []byte{0, 0, 0, 1})
-		for sent, paid := range map[int]int{2047: 0, 1 << 20: 512, 64 << 20: 4608} {
-			updates := append([]byte(preface), repeat(5000+paid, update)...)
-			//nolint:exhaustruct_v5 // a fake
-			conn := buffer{r: iotest.OneByteReader(bytes.NewReader(updates))}
-			guard := guestconn.NewGuard(conn)
+func windowUpdates(t *testing.T) {
+	t.Helper()
 
-			_, _ = guard.Write(make([]byte, sent)) // the fake takes everything
+	update := frame(windowUpdate, 0, 0, []byte{0, 0, 0, 1})
+	for sent, paid := range map[int]int{2047: 0, 1 << 20: 512, 64 << 20: 4608} {
+		updates := append([]byte(preface), repeat(5000+paid, update)...)
+		//nolint:exhaustruct_v5 // a fake
+		conn := buffer{r: iotest.OneByteReader(bytes.NewReader(updates))}
+		guard := guestconn.NewGuard(conn)
 
-			got, err := io.ReadAll(guard)
+		_, _ = guard.Write(make([]byte, sent)) // the fake takes everything
 
-			n := (len(got) - len(preface)) / len(update)
-			if !errors.Is(err, guestconn.ErrLimit) || n != 4096+paid {
-				t.Errorf("after %d bytes sent: %d updates passed, %v; want %d", sent, n, err, 4096+paid)
-			}
+		got, err := io.ReadAll(guard)
+
+		n := (len(got) - len(preface)) / len(update)
+		if !errors.Is(err, guestconn.ErrLimit) || n != 4096+paid {
+			t.Errorf("after %d bytes sent: %d updates passed, %v; want %d", sent, n, err, 4096+paid)
 		}
-	})
+	}
 }
 
 func TestLimitsArePerSecond(t *testing.T) {

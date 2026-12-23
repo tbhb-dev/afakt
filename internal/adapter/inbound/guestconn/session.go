@@ -5,13 +5,10 @@ package guestconn
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,11 +41,9 @@ type session struct {
 	greeted atomic.Bool // a hello arrived
 	adopted atomic.Bool // and was accepted
 	why     atomic.Pointer[error]
-	lost    atomic.Pointer[error] // of the first read that failed
 
-	mu      sync.Mutex
-	over    bool // no more streams start
-	streams sync.WaitGroup
+	streams sync.RWMutex // each stream holds it to read while it's served
+	over    bool         // no more streams start
 	settle  func()      // frees the slot of an unready connection
 }
 
@@ -102,10 +97,10 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	// Serve ends once the connection is closed.
 	_ = server.Serve(&single{session: current}) //nolint:exhaustruct_v5 // not yet accepted
 
-	current.mu.Lock()
+	// Wait for the streams.
+	current.streams.Lock()
 	current.over = true
-	current.mu.Unlock()
-	current.streams.Wait()
+	current.streams.Unlock()
 	s.config.Ended(current.reason())
 }
 
@@ -120,22 +115,7 @@ func (s *session) reason() error {
 		return *why
 	}
 
-	if lost := s.lost.Load(); lost != nil {
-		return fmt.Errorf("%w: %w", ErrLost, *lost)
-	}
-
 	return ErrLost
-}
-
-// Read keeps the first error, to say how a connection got lost.
-func (s *session) Read(buf []byte) (int, error) {
-	n, err := s.Guard.Read(buf)
-	// net/http's own deadlines aren't the guest's doing.
-	if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
-		s.lost.CompareAndSwap(nil, &err)
-	}
-
-	return n, err //nolint:wrapcheck // a Conn passes its errors through unchanged
 }
 
 // Close closes the connection under TLS, so that it never waits for the guest.
@@ -148,18 +128,12 @@ func (s *session) Close() error {
 // ServeHTTP serves one stream: hello, and after it a CONNECT. Any other one
 // ends the session.
 func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	s.mu.Lock()
-	over := s.over
-	if !over {
-		s.streams.Add(1)
-	}
-	s.mu.Unlock()
+	s.streams.RLock()
+	defer s.streams.RUnlock()
 
-	if over {
+	if s.over {
 		panic(http.ErrAbortHandler)
 	}
-
-	defer s.streams.Done()
 
 	switch {
 	case request.Method == http.MethodConnect && s.adopted.Load():
