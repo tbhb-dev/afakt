@@ -223,6 +223,7 @@ ftruncate
 funlen
 gaierror
 gecos
+generativelanguage
 genpkey
 genrule
 getbasetemp
@@ -387,12 +388,14 @@ meminfo
 memorystatus
 memswap
 Menlo
+miekg
 milestoned
 mkey
 mkfifo
 mktree
 monkeypatch
 mountpoint
+MPTCP
 mrap
 msgfile
 mshv
@@ -409,6 +412,7 @@ ndots
 nenv
 netfilter
 netlink
+netns
 netplan
 networkd
 newlen
@@ -647,6 +651,7 @@ skylib
 sloglint
 smallstep
 socketpair
+sockops
 softbreak
 softwaresystem
 softwareupdate
@@ -684,6 +689,7 @@ subshell
 subtests
 subuid
 surrogateescape
+SVCB
 swapless
 swapusage
 swiftc
@@ -740,6 +746,8 @@ tombi
 tonumber
 toolu
 topo
+TPROXY
+tracepoint
 traceql
 tricolon
 trimpath
@@ -769,6 +777,7 @@ unparseable
 unpushed
 unresolve
 unsandboxed
+unscannable
 unsets
 unstampable
 unstub
