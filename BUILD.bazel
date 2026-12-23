@@ -97,7 +97,10 @@ repo_layout_test(
 filegroup(
     name = "linux_only_go_srcs",
     testonly = True,
-    srcs = [":go_targets"],
+    srcs = [
+        ":go_targets",
+        "//images/vm-base:go_targets",
+    ],
     output_group = "linux_only",
 )
 
