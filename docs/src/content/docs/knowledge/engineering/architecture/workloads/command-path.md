@@ -14,7 +14,7 @@ generated:
       effort: medium
       at: "2026-12-23T06:35:53Z"
 tags: [afakt, workloads, architecture]
-sidebar: {label: Path of a command, order: 1}
+sidebar: {label: Path of a command, order: 26}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

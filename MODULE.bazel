@@ -235,6 +235,7 @@ npm.npm_translate_lock(
         "//design/packages/starlight-frontmatter:package.json",
         "//design/packages/starlight-lightbox:package.json",
         "//design/packages/starlight-links:package.json",
+        "//design/packages/starlight-sidebar:package.json",
         "//design/packages/starlight-theme:package.json",
         "//design/packages/tokens:package.json",
         "//design/packages/ui:package.json",
