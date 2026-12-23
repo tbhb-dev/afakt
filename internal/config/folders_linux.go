@@ -13,6 +13,8 @@ import (
 	"syscall"
 )
 
+const allowRelativeAssets = false
+
 const linuxFolders = true
 
 func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
