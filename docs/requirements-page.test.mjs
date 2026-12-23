@@ -74,6 +74,8 @@ try {
   await page.waitForURL(/\/knowledge\/engineering\/constraints\/#macos-unix-socket-path$/)
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Constraints"])
   await accessible()
+  const limits = await page.locator(".constraints section").count()
+  assert.ok(await band.getByText(`${limits} constraint${limits === 1 ? "" : "s"}`, { exact: true }).isVisible())
   const limit = page.locator(".constraints section").filter({ has: page.locator("#macos-unix-socket-path") })
   assert.ok(await limit.getByRole("link", { name: /^XNU, / }).isVisible())
   await limit.locator("ul").getByRole("link").first().click()

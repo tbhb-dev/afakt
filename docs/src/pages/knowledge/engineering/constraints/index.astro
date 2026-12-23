@@ -9,7 +9,7 @@ import { constraints, CONSTRAINTS_DESCRIPTION, plain } from "../../../../records
 const rows = await constraints()
 const headings = rows.map(({ id, title }) => ({ depth: 2, slug: id, text: plain(title) }))
 ---
-<StarlightPage frontmatter={{ type: "Constraint List", title: "Constraints", description: CONSTRAINTS_DESCRIPTION, header: { note: `${rows.length} constraints`, lead: CONSTRAINTS_DESCRIPTION } }} {headings}>
+<StarlightPage frontmatter={{ type: "Constraint List", title: "Constraints", description: CONSTRAINTS_DESCRIPTION, header: { note: `${rows.length} constraint${rows.length === 1 ? "" : "s"}`, lead: CONSTRAINTS_DESCRIPTION } }} {headings}>
   <div class="constraints">
     {rows.map(({ id, title, consequence, platforms, again, sources, badge, requirements }) => (
       <section>
