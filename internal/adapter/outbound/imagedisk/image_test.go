@@ -153,7 +153,8 @@ func TestImageChoosesAndReusesADisk(t *testing.T) {
 	got := images[0]
 	if got.Disk != images[1].Disk || got.Disk == other.Disk ||
 		!strings.HasSuffix(got.Disk, "-amd64.erofs") ||
-		!slices.Equal(got.Args, []string{"/bin/amd64", "-v"}) ||
+		!slices.Equal(got.Entrypoint, []string{"/bin/amd64"}) ||
+		!slices.Equal(got.Cmd, []string{"-v"}) ||
 		!slices.Equal(got.Env, []string{"PATH=/bin"}) ||
 		got.User != "1000:1000" || got.WorkingDir != "/workspace" {
 		t.Errorf("%+v %+v %+v", got, images[1], other)

@@ -32,7 +32,7 @@ type ended struct {
 	err  error //exhaustruct:optional
 }
 
-func (e ended) Run(context.Context, []string, bool, io.Writer, io.Writer) (int, error) {
+func (e ended) Run(context.Context, string, []string, bool, io.Writer, io.Writer) (int, error) {
 	return e.code, e.err
 }
 
@@ -43,6 +43,7 @@ func TestFlags(t *testing.T) {
 
 	for _, test := range []struct {
 		args       []string
+		image      string   //exhaustruct:optional
 		command    []string //exhaustruct:optional // What reaches the runner.
 		remove     bool     //exhaustruct:optional
 		code       int      //exhaustruct:optional
@@ -50,6 +51,15 @@ func TestFlags(t *testing.T) {
 	}{
 		{args: []string{local, "--", pwd}, command: []string{pwd}},
 		{args: []string{local, remove, "--", pwd}, command: []string{pwd}, remove: true},
+		{
+			args:    []string{local, "--image", "debian:stable", "--", "apt", "--version"},
+			image:   "debian:stable",
+			command: []string{"apt", "--version"},
+		},
+		{
+			args: []string{local, "--image", "", "--", pwd}, code: 125,
+			diagnostic: "error: usage: --image needs a value\n",
+		},
 		{
 			args:    []string{local, "--", "ls", remove, "--", "-a"},
 			command: []string{"ls", remove, "--", "-a"},
@@ -71,6 +81,7 @@ func TestFlags(t *testing.T) {
 			t.Parallel()
 
 			var (
+				image   string
 				command []string
 				removed bool
 				errs    strings.Builder
@@ -79,9 +90,9 @@ func TestFlags(t *testing.T) {
 			)
 
 			cmd := run.NewCmdRun(deps, func(
-				_ context.Context, _ factory.LocalWorkloads, args []string, rm bool, _, _ io.Writer,
+				_ context.Context, _ factory.LocalWorkloads, img string, args []string, rm bool, _, _ io.Writer,
 			) error {
-				command, removed = args, rm
+				image, command, removed = img, args, rm
 
 				return nil
 			})
@@ -93,8 +104,8 @@ func TestFlags(t *testing.T) {
 				t.Fatalf("status %d, stderr %q", code, errs.String())
 			}
 
-			if !slices.Equal(command, test.command) || removed != test.remove {
-				t.Fatalf("command %q, remove %t", command, removed)
+			if image != test.image || !slices.Equal(command, test.command) || removed != test.remove {
+				t.Fatalf("image %q, command %q, remove %t", image, command, removed)
 			}
 		})
 	}
@@ -129,7 +140,7 @@ func TestExitStatus(t *testing.T) {
 				mode cmdutil.OutputMode
 			)
 
-			err := run.Run(t.Context(), test.main, []string{"true"}, false, io.Discard, io.Discard)
+			err := run.Run(t.Context(), test.main, "", []string{"true"}, false, io.Discard, io.Discard)
 
 			code := cmdutil.Exit(err, &errs, mode)
 			if code != test.code || errs.String() != test.diagnostic {

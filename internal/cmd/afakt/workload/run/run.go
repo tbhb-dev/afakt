@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -15,26 +16,35 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
-var errCommand = errors.New("give a command, and put -- before it")
+var (
+	errCommand = errors.New("give a command, and put -- before it")
+	errImage   = errors.New("--image needs a value")
+)
 
 // Runner runs a command in a new workload.
-type Runner func(context.Context, factory.LocalWorkloads, []string, bool, io.Writer, io.Writer) error
+type Runner func(
+	context.Context, factory.LocalWorkloads, string, []string, bool, io.Writer, io.Writer,
+) error
 
 // NewCmdRun constructs the run command.
 func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use, cmd.Short = "run -- COMMAND [ARG...]", "Run a command in a new workload"
+	cmd.Use, cmd.Short = "run [--image REF] -- COMMAND [ARG...]", "Run a command in a new workload"
 	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
-	cmd.Example = "  afakt workload run --local --rm -- make test"
+	cmd.Example = "  afakt workload run --local --rm -- make test\n  afakt workload run --local --rm --image debian:stable -- apt --version"
 	factory.RequireLocal(cmd)
 
+	image := cmd.Flags().String("image", "", "Container image reference")
 	remove := cmd.Flags().Bool("rm", false, "Delete the workload afterwards")
 
 	// A usage error is afakt's own failure too, or it would read as the command's.
 	requireLocal := cmd.PreRunE
 	cmd.PreRunE = func(command *cobra.Command, args []string) error {
 		err := requireLocal(command, args)
-		if len(args) == 0 || command.ArgsLenAtDash() != 0 {
+		switch {
+		case err == nil && command.Flags().Changed("image") && strings.TrimSpace(*image) == "":
+			err = cmdutil.FlagErrorFunc(command, errImage)
+		case len(args) == 0 || command.ArgsLenAtDash() != 0:
 			err = cmdutil.FlagErrorFunc(command, errCommand)
 		}
 
@@ -45,7 +55,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	})
 
 	cmd.RunE = func(command *cobra.Command, args []string) error {
-		return run(command.Context(), deps.LocalWorkloads, args, *remove,
+		return run(command.Context(), deps.LocalWorkloads, *image, args, *remove,
 			command.OutOrStdout(), command.ErrOrStderr())
 	}
 
@@ -64,11 +74,12 @@ func tool(err error) error {
 func Run(
 	ctx context.Context,
 	local factory.LocalWorkloads,
+	image string,
 	args []string,
 	remove bool,
 	stdout, stderr io.Writer,
 ) error {
-	code, err := local.Run(ctx, args, remove, stdout, stderr)
+	code, err := local.Run(ctx, image, args, remove, stdout, stderr)
 
 	switch {
 	case errors.Is(err, context.Canceled):
