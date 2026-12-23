@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "releaselist",
-    srcs = ["releaselist.go"],
+    srcs = [
+        "releaselist.go",
+        "root.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/releaselist",
     visibility = ["//:__subpackages__"],
     deps = [

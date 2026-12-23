@@ -290,6 +290,11 @@ func listed(
 	folder := filepath.Join(dir, "metadata")
 
 	found, err := os.ReadDir(folder)
+	// The root versions, which clients follow, are there before a list is.
+	found = slices.DeleteFunc(found, func(file fs.DirEntry) bool {
+		return strings.HasSuffix(file.Name(), ".root.json")
+	})
+
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && len(found) == 0) {
 		return empty, nil
 	}

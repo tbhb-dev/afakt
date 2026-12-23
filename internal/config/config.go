@@ -28,7 +28,7 @@ type Config struct {
 	Source string
 	Server Server
 
-	PostgresPasswordFile, NATSCredsFile string
+	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
 }
 
 var _ error = (*fs.PathError)(nil)
@@ -43,6 +43,7 @@ func defaults(defaultPort uint16) Config {
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
+		WebhookSecretFile:    "",
 
 		Port:   defaultPort,
 		Source: "default",
@@ -85,9 +86,9 @@ func (c *Config) load(
 		return Config{}, err
 	}
 
-	raw, present := lookup("AFAKT_PORT")
+	raw, present := lookup("AFAKT_SERVER_PORT")
 
-	source := "AFAKT_PORT"
+	source := "AFAKT_SERVER_PORT"
 	if value, ok := changed["port"]; ok {
 		raw, present, source = value, true, "--port"
 	}
@@ -110,7 +111,8 @@ func (c *Config) load(
 	}
 
 	c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
-	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDS_FILE")
+	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDENTIALS_FILE")
+	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
 
 	if invalid != nil {
 		return Config{}, invalid
@@ -283,7 +285,7 @@ type Addresses struct {
 
 var (
 	errPostgres = errors.New("--postgres-url rejects passwords, use AFAKT_POSTGRES_PASSWORD_FILE")
-	errNATS     = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDS_FILE")
+	errNATS     = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDENTIALS_FILE")
 )
 
 func checkPostgresURL(raw string) error {

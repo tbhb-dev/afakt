@@ -21,7 +21,7 @@ import (
 //
 //nolint:ireturn // The worker takes the provider port.
 func configureWorkloads(ctx context.Context, cache string) (port.VMProvider, error) {
-	assets := os.Getenv("AFAKT_VM_ASSETS")
+	assets := os.Getenv("AFAKT_STORAGE_ASSETS")
 	if assets == "" {
 		return nil, nil //nolint:nilnil // No provider is a valid setup.
 	}

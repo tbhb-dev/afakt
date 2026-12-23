@@ -10,8 +10,10 @@ go_library(
     name = "port",
     srcs = [
         "doc.go",
+        "modellink.go",
         "modelprovider.go",
         "outbox.go",
+        "secretaudit.go",
         "secrets.go",
         "secretstore.go",
         "vmdriver.go",

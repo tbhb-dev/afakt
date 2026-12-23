@@ -97,7 +97,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | --- | --- | --- |
 | Written by | Proxy | Harness |
 | `Authorization` | Launch token | Placeholder |
-| Other headers | `X-Forwarded-Host` with the name that the harness connected to, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Host`, `Expect`, and headers for the connection itself |
+| Other headers | `X-Forwarded-Host` with the name that the harness connected to, `Afakt-Profile` with the launch's gateway profile, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Expect` and headers for the connection itself |
 | Format | HTTP/2 | [`message/http`](https://www.rfc-editor.org/rfc/rfc9112#section-10.1) |
 
 **Only the outer `X-Forwarded-Host` counts.** The proxy always writes it itself, from the name that it has checked. A harness can put a header with the same name into its own request. That one is part of the inner request, where the gateway doesn't look for it.

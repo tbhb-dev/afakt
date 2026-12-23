@@ -43,10 +43,18 @@ func (m *memory) Close() error {
 
 func (*memory) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix"} }
 
+func newMemory() *memory {
+	//nolint:exhaustruct_v5 // the once starts at zero
+	return &memory{conns: make(chan net.Conn), closed: make(chan struct{})}
+}
+
 // workload runs Serve and dials it as the guest does.
 type workload struct {
 	listener *memory
 	guest    shared.Guest
+	upstream chan *upstream // what each tunnel was connected to
+	ended    chan error
+	stop     func() error // ends Serve, and returns its error
 }
 
 func start(t *testing.T) *workload {
@@ -57,19 +65,22 @@ func start(t *testing.T) *workload {
 		t.Fatal(err)
 	}
 
-	var listener memory
-
-	listener.conns, listener.closed = make(chan net.Conn), make(chan struct{})
-	machine := &workload{&listener, guest}
+	machine := &workload{ //nolint:exhaustruct_v5 // stop needs Serve to run
+		listener: newMemory(), guest: guest,
+		upstream: make(chan *upstream, 1024), ended: make(chan error, 1024),
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error)
+	config := guestconn.Config{Dial: machine.connectTo, Ended: func(e error) { machine.ended <- e }}
 
-	go func() { done <- guestconn.Serve(ctx, machine.listener, host) }()
+	go func() { done <- guestconn.Serve(ctx, machine.listener, host, config) }()
+
+	machine.stop = sync.OnceValue(func() error { return <-done })
 
 	t.Cleanup(func() {
 		cancel()
 
-		err := <-done
+		err := machine.stop()
 		if err != nil {
 			t.Error(err)
 		}
@@ -96,7 +107,9 @@ func (w *workload) connect(t *testing.T) *http.ClientConn {
 
 	//nolint:exhaustruct_v5 // the fields that matter
 	transport := &http.Transport{
-		Protocols:   h2c(),
+		Protocols: h2c(),
+		// The guest agent's stream window.
+		HTTP2:       &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10},
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return secured, nil },
 	}
 

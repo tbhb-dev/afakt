@@ -81,7 +81,7 @@ afakt worker start --port 0
 
 An option takes precedence over its variable, and a variable takes precedence over the configuration files.
 
-`AFAKT_PORT`
+`AFAKT_SERVER_PORT`
 : The port, from 0 to 65535, like `--port`.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
@@ -96,7 +96,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `AFAKT_NATS_URL`
 : Accepted and ignored, like `--nats-url`.
 
-`AFAKT_NATS_CREDS_FILE`
+`AFAKT_NATS_CREDENTIALS_FILE`
 : Accepted and ignored.
 
 `AFAKT_CONFIG`

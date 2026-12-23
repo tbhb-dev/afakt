@@ -4,6 +4,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,11 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("%w", err)
 	}
 
+	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
+	if err != nil {
+		return err
+	}
+
 	var store postgres.Store
 
 	if cfg.PostgresURL != "" {
@@ -45,10 +51,34 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	defer func() { _ = store.Close() }()
 
-	return runServer(ctx, log, cfg, store)
+	return runServer(ctx, log, cfg, store, secret)
 }
 
-func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
+func readWebhookSecret(path string) ([]byte, error) {
+	if path == "" {
+		return nil, nil
+	}
+
+	// #nosec G304 -- Operator-provided secret path.
+	secret, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: %w", err)
+	}
+
+	if trimmed, ok := bytes.CutSuffix(secret, []byte("\r\n")); ok {
+		return trimmed, nil
+	}
+
+	return bytes.TrimSuffix(secret, []byte("\n")), nil
+}
+
+func runServer(
+	ctx context.Context,
+	log *slog.Logger,
+	cfg config.Config,
+	sql postgres.Store,
+	secret []byte,
+) error {
 	provider, err := configureWorkloads(ctx, cfg.Folders.Cache)
 	if err != nil {
 		return err
@@ -78,7 +108,7 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql pos
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
-	err = serve(ctx, log, cfg, checks)
+	err = serve(ctx, log, cfg, checks, secret)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -86,10 +116,15 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql pos
 	return nil
 }
 
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks) error {
+func serve(
+	ctx context.Context,
+	log *slog.Logger,
+	cfg config.Config,
+	checks httpapi.Checks,
+	secret []byte,
+) error {
 	mux := http.NewServeMux()
 
-	secret := []byte(os.Getenv("AFAKT_GITHUB_WEBHOOK_SECRET"))
 	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))

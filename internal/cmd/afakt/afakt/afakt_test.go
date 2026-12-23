@@ -17,7 +17,7 @@ import (
 )
 
 func TestVersion(t *testing.T) {
-	t.Setenv("AFAKT_PORT", "invalid")
+	t.Setenv("AFAKT_SERVER_PORT", "invalid")
 	t.Setenv("AFAKT_CONFIG", t.TempDir())
 
 	for _, arg := range []string{"--version", "version"} {
@@ -102,7 +102,7 @@ func TestServices(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Setenv("AFAKT_PORT", port)
+	t.Setenv("AFAKT_SERVER_PORT", port)
 
 	args := []string{"server", "healthcheck"}
 	code := afakt.Main(ctx, afakt.BuildInfo{Version: "dev"}, args, io.Discard, io.Discard)

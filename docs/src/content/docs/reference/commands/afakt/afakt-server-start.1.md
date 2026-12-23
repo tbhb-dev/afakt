@@ -37,7 +37,7 @@ afakt server start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the server and runs it in the foreground until you interrupt it or it gets a termination signal. It listens on `127.0.0.1`, port 8080 unless you choose another.
 
-You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_VM_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`.
+You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`.
 
 With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It waits up to one minute for the database, or for another server that's updating it, and then exits. It also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
 
@@ -93,7 +93,7 @@ curl --fail http://127.0.0.1:9090/readyz
 
 An option takes precedence over its variable, and a variable takes precedence over the configuration files.
 
-`AFAKT_PORT`
+`AFAKT_SERVER_PORT`
 : The port, from 0 to 65535, like `--port`.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
@@ -106,9 +106,9 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : A file that contains the PostgreSQL password. It replaces any password in the URL.
 
 `AFAKT_NATS_URL`
-: The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDS_FILE` to keep them out of the environment.
+: The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDENTIALS_FILE` to keep them out of the environment.
 
-`AFAKT_NATS_CREDS_FILE`
+`AFAKT_NATS_CREDENTIALS_FILE`
 : A NATS credentials file.
 
 `AFAKT_CONFIG`
@@ -120,14 +120,14 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
 
-`AFAKT_GITHUB_WEBHOOK_SECRET`
-: The secret that signs GitHub webhooks sent to `/webhooks/github`. Without it, the server rejects every webhook with status 401.
+`AFAKT_WEBHOOKS_GITHUB_SECRET_FILE`
+: The path to a protected file containing the secret that signs GitHub webhooks sent to `/webhooks/github`. The server reads the file at startup and removes one trailing line break (LF or CRLF). Without a secret, the server rejects every webhook with status 401.
 
-`AFAKT_VM_ASSETS`
+`AFAKT_STORAGE_ASSETS`
 : An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. On a Mac, the variable also turns on the server's support for workloads.
 
 `STATE_DIRECTORY`
-: On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_VM_ASSETS` or `storage.assets`. On Linux, the server refuses to use a database folder owned by another user. It sets permissions on its own folder to `0700` and warns if it changes them.
+: On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_STORAGE_ASSETS` or `storage.assets`. On Linux, the server refuses to use a database folder owned by another user. It sets permissions on its own folder to `0700` and warns if it changes them.
 
 `LOGS_DIRECTORY`
 : On Linux, afakt uses the first log directory that systemd supplies. Logs default to the state directory.
