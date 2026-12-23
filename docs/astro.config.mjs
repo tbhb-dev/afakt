@@ -136,7 +136,10 @@ export default {
               {
                 label: "Architecture",
                 collapsed: true,
-                items: [{ label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") }],
+                items: [
+                  { label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") },
+                  { label: "Secrets", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/architecture/secrets", collapsed: true } }] },
+                ],
               },
               { label: "Faults", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/faults" } }] },
               { label: "Security", collapsed: true, items: securityItems },
