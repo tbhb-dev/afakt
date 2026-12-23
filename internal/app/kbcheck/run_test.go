@@ -251,3 +251,19 @@ func TestWorkerOrder(t *testing.T) {
 		t.Fatalf("reports differ: %+v, %+v", first, second)
 	}
 }
+
+//nolint:exhaustruct_v5 // Only the relevant fields are supplied.
+func TestSelectionFingerprint(t *testing.T) {
+	t.Parallel()
+
+	request := input(&kb.Page{Path: "a"}, &kb.Page{Path: "b"})
+	set := rules(t, map[kblint.Name]kblint.Check{pageCheck: kblint.PageCheck(emitProblem)})
+	all := run(t, set, request)
+	request.Pages = []string{"b"}
+
+	selected := run(t, set, request)
+	if len(all.Findings) != 2 || len(selected.Findings) != 1 ||
+		!reflect.DeepEqual(all.Findings[1], selected.Findings[0]) {
+		t.Fatalf("selection changed findings: all=%+v selected=%+v", all, selected)
+	}
+}

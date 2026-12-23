@@ -11,9 +11,18 @@ repo_files()
 go_test(
     name = "release-list_test",
     srcs = ["release_list_test.go"],
-    data = ["//cmd/release-list"],  # keep: scripts are embedded
-    embedsrcs = ["testdata/publish.txt"],
-    env = {"RELEASE_LIST_TEST_BINARY": "$(rootpath //cmd/release-list)"},
+    data = [
+        "//cmd/release-list",  # keep: scripts run it
+        "//cmd/release-root",  # keep: scripts run it
+    ],
+    embedsrcs = [
+        "testdata/publish.txt",
+        "testdata/root.txt",
+    ],
+    env = {
+        "RELEASE_LIST_TEST_BINARY": "$(rootpath //cmd/release-list)",
+        "RELEASE_ROOT_TEST_BINARY": "$(rootpath //cmd/release-root)",
+    },
     rundir = ".",
     deps = [
         "//internal/support/testkit",
