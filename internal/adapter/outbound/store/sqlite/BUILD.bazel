@@ -6,12 +6,6 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
-filegroup(
-    name = "embed_files",
-    srcs = glob(["migrations/*.sql"]),
-    visibility = ["//:__pkg__"],
-)
-
 go_library(
     name = "sqlite",
     srcs = [

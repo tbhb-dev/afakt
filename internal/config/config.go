@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -322,7 +321,7 @@ func (c *Config) setAssets(section *storage, source string, committed bool) erro
 		return nil
 	}
 
-	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+	if allowRelativeAssets {
 		if committed {
 			return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
 		}
