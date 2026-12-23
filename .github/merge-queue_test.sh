@@ -42,6 +42,8 @@ matrix merge_group "$all"
 FAIL_GH=1 matrix push "$all"
 JOB='completed failure afakt (macos-latest)' matrix push "$all"
 JOB=$skipped matrix push "$all"
+JOB='completed skipped afakt (macos-latest)' matrix push "$all"
+JOB=$'completed success afakt (ubuntu-26.04)\ncompleted success afakt (windows-latest)' matrix push "$all"
 
 # busy WANT: whether the wait ran out of time.
 busy() {
