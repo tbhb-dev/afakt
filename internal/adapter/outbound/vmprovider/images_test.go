@@ -7,7 +7,10 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor launc
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -55,8 +58,44 @@ func newFixtureRegistry(t *testing.T) *fixtureRegistry {
 	}
 
 	reg.publish(t, runtime.GOARCH)
+	writeImageLayout(t, filepath.Join(reg.assets, "oci"))
 
 	return &reg
+}
+
+// writeImageLayout fills dir with the smallest image that becomes a disk: one
+// layer, a tar archive without entries.
+func writeImageLayout(t *testing.T, dir string) {
+	t.Helper()
+
+	put := func(name string, data []byte) string {
+		sum := sha256.Sum256(data)
+		if name == "" {
+			name = filepath.Join("blobs", "sha256", hex.EncodeToString(sum[:]))
+		}
+
+		err := os.WriteFile(filepath.Join(dir, name), data, privateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return fmt.Sprintf(`"digest":"sha256:%x","size":%d`, sum, len(data))
+	}
+
+	err := os.MkdirAll(filepath.Join(dir, "blobs", "sha256"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	layer := make([]byte, 1024)
+	blob := put("", layer)
+	config := put("", fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":["sha256:%x"]}}`,
+		runtime.GOARCH, sha256.Sum256(layer)))
+	manifest := put("", fmt.Appendf(nil, `{"config":{%s},"layers":[{`+
+		`"mediaType":"application/vnd.oci.image.layer.v1.tar",%s}]}`, config, blob))
+	put("index.json", fmt.Appendf(nil, `{"manifests":[{`+
+		`"mediaType":"application/vnd.oci.image.manifest.v1+json",%s}]}`, manifest))
 }
 
 // publish tags a VM archive that claims to be built for arch.
@@ -103,8 +142,16 @@ func TestPrepareBuiltInImage(t *testing.T) {
 		}
 
 		_, err = os.Stat(filepath.Join(ready.Assets, "oci/blobs/sha256", layer.Digest.Encoded()))
-		if err != nil {
-			t.Fatal(err)
+		index, indexErr := os.ReadFile(filepath.Join(ready.Assets, "oci/index.json"))
+
+		if errors.Join(err, indexErr) != nil ||
+			!strings.Contains(string(index), manifest.Digest.String()) {
+			t.Fatal(err, indexErr, string(index))
+		}
+
+		got, err := os.ReadFile(filepath.Join(ready.Assets, vmImageFile))
+		if !strings.HasPrefix(string(got), reg.from.prefix+"-vm-base-"+runtime.GOARCH+"@sha256:") {
+			t.Fatalf("VM image record: %q, %v", got, err)
 		}
 	}
 

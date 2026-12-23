@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package create defines the release-root create command.
+package create
+
+import (
+	"io"
+
+	"github.com/spf13/cobra"
+
+	"go.tbhb.dev/afakt/internal/cmd/release-root/factory"
+	"go.tbhb.dev/afakt/internal/cmdutil"
+)
+
+// Options is one request to create a root.
+type Options struct {
+	Root   string
+	Stdout io.Writer
+	Pipe   bool
+}
+
+// NewCmdCreate constructs the create command.
+func NewCmdCreate(deps factory.Factory, run func(Options) error) *cobra.Command {
+	opts := Options{Root: "", Stdout: deps.Stdout, Pipe: deps.Pipe}
+	cmd := new(cobra.Command)
+	cmd.Use, cmd.Short = "create", "Make both keys and the first root file"
+	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
+	cmd.RunE = func(*cobra.Command, []string) error { return run(opts) }
+
+	cmd.Flags().StringVar(&opts.Root, "root", "", "new root file, such as metadata/1.root.json")
+	cobra.CheckErr(cmd.MarkFlagRequired("root"))
+
+	return cmd
+}

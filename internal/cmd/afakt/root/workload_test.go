@@ -36,6 +36,14 @@ func (local *localWorkloads) Create(_ context.Context, command []string) (string
 	return local.id, nil
 }
 
+func (local *localWorkloads) Run(
+	_ context.Context, command []string, _ bool, _, _ io.Writer,
+) (int, error) {
+	local.id, local.args = exampleID, command
+
+	return 0, nil
+}
+
 func (local *localWorkloads) Exec(
 	_ context.Context, id string, args []string, stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
@@ -66,6 +74,14 @@ func (local *localWorkloads) Delete(_ context.Context, id string) error {
 
 func (local *localWorkloads) List(context.Context) ([]workload.Local, error) {
 	return []workload.Local{}, nil
+}
+
+func (local *localWorkloads) View(_ context.Context, id string) (workload.LocalView, error) {
+	local.id = id
+
+	var view workload.LocalView
+
+	return view, nil
 }
 
 type localWorkloadCase struct {
@@ -111,6 +127,14 @@ func TestLocalWorkloads(t *testing.T) {
 			diagnostic: "diagnostic\n",
 		},
 		{
+			args:       []string{"run", "--rm", localFlag, "--", "pwd"},
+			command:    []string{"pwd"},
+			id:         exampleID,
+			output:     "",
+			diagnostic: "",
+			code:       0,
+		},
+		{
 			args:       []string{"delete", localFlag, exampleID},
 			command:    nil,
 			id:         exampleID,
@@ -146,6 +170,14 @@ func TestCreateCommand(t *testing.T) {
 			output:     "",
 			diagnostic: "error: usage: put -- before the command\n",
 			code:       1,
+		},
+		{
+			args:       []string{"run", localFlag},
+			command:    nil,
+			id:         "",
+			output:     "",
+			diagnostic: "error: usage: give a command, and put -- before it\n",
+			code:       125,
 		},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {

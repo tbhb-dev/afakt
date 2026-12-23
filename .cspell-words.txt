@@ -57,6 +57,7 @@ Björn
 bkmg
 bootcmd
 bootout
+boottest
 boottime
 boyter
 BRDA
@@ -80,6 +81,7 @@ cand
 capfd
 capsys
 capsysbinary
+catatonit
 ccstatusline
 CDPATH
 cdrom
@@ -295,6 +297,7 @@ hostvars
 hprof
 hskey
 hujson
+hyperv
 iburst
 icmpv
 identityagent

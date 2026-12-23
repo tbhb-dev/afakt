@@ -97,7 +97,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | --- | --- | --- |
 | Written by | Proxy | Harness |
 | `Authorization` | Launch token | Placeholder |
-| Other headers | `X-Forwarded-Host` with the name that the harness connected to, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Host`, `Expect`, and headers for the connection itself |
+| Other headers | `X-Forwarded-Host` with the name that the harness connected to, `Afakt-Profile` with the launch's gateway profile, and `traceparent` for telemetry | As the harness sent them, in the same order. Without `Expect` and headers for the connection itself |
 | Format | HTTP/2 | [`message/http`](https://www.rfc-editor.org/rfc/rfc9112#section-10.1) |
 
 **Only the outer `X-Forwarded-Host` counts.** The proxy always writes it itself, from the name that it has checked. A harness can put a header with the same name into its own request. That one is part of the inner request, where the gateway doesn't look for it.
@@ -227,6 +227,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 502 `upstream-unreachable`, `credential-echo`, `response-unscannable`, `discovery-refused` | No connection to the provider, or its answer isn't safe to pass on |
 | 503 `launch-busy`, `gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
+| 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
 | 503 `secret-store-unavailable`, `native-cli-unavailable` | A renewal needs the store or the provider's program, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
@@ -328,7 +329,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | Failure | Result |
 | --- | --- |
 | The supervisor connection breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
-| The server is down | Model requests fail. The workload runs on |
+| The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
 | The provider is down | Its error goes to the harness |

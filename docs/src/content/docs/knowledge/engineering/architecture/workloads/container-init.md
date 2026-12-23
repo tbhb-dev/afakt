@@ -256,7 +256,7 @@ A program of afakt's own as process 1 could do more. These points are the price 
 
 ## Versions
 
-**The guest needs `runc` 1.6.1 or newer.** The project maintains the newest minor release and the two before it, and 1.3, which the VM image has today, isn't among them anymore ([policy](https://github.com/opencontainers/runc/blob/e1a1ad5b5b6c90e7afa5b43db4f153d7caf4d2f0/RELEASES.md)). Each command from `exec` brings a process with root in the guest into contact with the container for some milliseconds, so fixes there count.
+**The guest needs `runc` 1.6.1 or newer.** The project maintains the newest minor release and the two before it, and 1.3, which Alpine 3.22 has, isn't among them anymore ([policy](https://github.com/opencontainers/runc/blob/e1a1ad5b5b6c90e7afa5b43db4f153d7caf4d2f0/RELEASES.md)). Each command from `exec` brings a process with root in the guest into contact with the container for some milliseconds, so fixes there count.
 
 | Known attack | In afakt |
 | --- | --- |
@@ -283,7 +283,7 @@ A prototype on a Mac passed the tests with images, capabilities, and attacks, an
 
 ## In the first iteration
 
-A workload has one container. `afakt-guest-init`, process 1 of the guest, runs `ctr` for each step. That's the command-line client of containerd. [The path of a command](command-path.md) describes it.
+A workload has one container. `afakt-guest-init`, process 1 of the guest, starts and signals it with containerd's Go client. It starts each other command with `ctr`, the command-line client of containerd. [The path of a command](command-path.md) describes it.
 
 - **Process 1 in the container** is the container's own command already. A workload without one runs a program from the image that waits.
 - **The virtual machine stays up** after the command has ended, but `exec` refuses to work then.
@@ -292,7 +292,7 @@ A workload has one container. `afakt-guest-init`, process 1 of the guest, runs `
 - **The main process and all other calls share 16 places.** [Issue 632](https://github.com/tbhb-dev/afakt/issues/632) tracks the missing error message.
 - **There's no launcher,** no Landlock, and no `catatonit`.
 
-The Go client replaces `ctr` together with the new guest connection. The launcher and `catatonit` come after that.
+The Go client replaces the rest of `ctr` together with the new guest connection. The launcher and `catatonit` come after that.
 
 ## Open questions
 

@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/launch"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 	"go.tbhb.dev/afakt/internal/guest/runtime"
 	"go.tbhb.dev/afakt/internal/guest/tun"
@@ -52,6 +53,8 @@ type guest struct {
 	docker  bool
 	session atomic.Pointer[rpc.Session]
 	relay   net.Listener
+	// landlock says why the kernel can't limit a task. Then none starts.
+	landlock error
 }
 
 func (supervisor *guest) forward(listener net.Listener, operation string) {
@@ -112,7 +115,7 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 	case "PrepareWorkspace":
 		return operationError(operation, workspace.Prepare(req.Ref))
 	case "EnsureImage":
-		return operationError(operation, runtime.Ensure(req.Image))
+		return operationError(operation, errors.Join(runtime.Ready(), mountImage()))
 	case "RunContainer":
 		err := supervisor.configure(req)
 		if err != nil {
@@ -173,6 +176,10 @@ func seal() error {
 func (supervisor *guest) configure(req rpc.Request) error {
 	supervisor.setup.Lock()
 	defer supervisor.setup.Unlock()
+
+	if supervisor.landlock != nil {
+		return supervisor.landlock
+	}
 
 	if req.Relay != "" && supervisor.relay == nil {
 		a, err := net.ResolveTCPAddr("tcp4", req.Relay)
@@ -282,6 +289,7 @@ func boot() error {
 	}
 
 	supervisor := new(guest)
+	_, supervisor.landlock = launch.CheckLandlock()
 
 	git, err := new(net.ListenConfig).Listen(context.Background(), "unix", "/run/git.sock")
 	if err != nil {
@@ -289,13 +297,6 @@ func boot() error {
 	}
 
 	go supervisor.forward(git, "Git")
-
-	mirror, err := new(net.ListenConfig).Listen(context.Background(), "tcp4", "127.0.0.1:29174")
-	if err != nil {
-		return fmt.Errorf("guest setup: %w", err)
-	}
-
-	go supervisor.forward(mirror, "Mirror")
 
 	return supervisor.connect()
 }

@@ -29,7 +29,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Server | Fail | 2 | 1 | 2 | Reproduced | No |
 
-With `AFAKT_VM_ASSETS` set, the server keeps its built-in database in `run/server.db`. A failing disk or another program can damage that file.
+With `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. A failing disk or another program can damage that file.
 
 ## Effect
 

@@ -83,6 +83,40 @@ fixture_lint_test(
     srcs = [FIXTURE + "/clean"],
 )
 
+# Given a package's go_targets, the test needs no list. The files it is told
+# another platform builds are not expected.
+fixture_lint_test(
+    name = "go_targets_test",
+    srcs = [FIXTURE + "/clean:go_targets"],
+    expect_linted = [FIXTURE + ":repo_files"],
+    expect_linted_exclude_files = [
+        FIXTURE + "/a:repo_files",
+        FIXTURE + "/b:repo_files",
+        FIXTURE + "/targets:repo_files",
+    ],
+)
+
+# A test checks the findings of the packages it selects, whose dependencies
+# have their own.
+fixture_lint_test(
+    name = "unselected_test",
+    srcs = [FIXTURE + "/b:b_test"],
+    packages = ["tests/golangci/fixture/clean"],
+)
+
+fixture_lint_test(
+    name = "proof_selected",
+    srcs = [FIXTURE + "/b:b_test"],
+    packages = ["tests/golangci/fixture/a"],
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_selected_fails",
+    pattern = "golangci_lint_test: FAIL: golangci-lint reported",
+    test = ":proof_selected",
+)
+
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
 PROOF_TAGS = ["manual"]
 

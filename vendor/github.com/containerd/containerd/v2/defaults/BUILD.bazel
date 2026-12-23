@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "defaults",
+    srcs = [
+        "defaults.go",
+        "defaults_darwin.go",
+        "defaults_freebsd.go",
+        "defaults_linux.go",
+        "defaults_unix.go",
+        "defaults_unix_nolinux.go",
+        "defaults_windows.go",
+        "doc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/defaults",
+    importpath = "github.com/containerd/containerd/v2/defaults",
+    visibility = ["//visibility:public"],
+)

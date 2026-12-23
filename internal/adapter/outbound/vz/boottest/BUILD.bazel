@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# Run it with images/vm-base/driver-test.sh, which signs the binary for
+# Virtualization.framework and prepares the published guest that it boots.
+go_test(
+    name = "boottest_test",
+    size = "medium",
+    srcs = [
+        "boot_test.go",
+        "guest_test.go",
+    ],
+    # keep
+    pure = "off",
+    # no-go-lint: the linter can't type-check the vz driver.
+    tags = [
+        "local",
+        "manual",
+        "no-go-lint",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__pkg__"],
+    # keep
+    deps = [
+        "//internal/adapter/outbound/vz",
+        "//internal/domain/port",
+        "//internal/domain/workload",
+        "//internal/guest/rpc",
+        "//vendor/golang.org/x/sys/unix",
+    ],
+)
