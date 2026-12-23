@@ -116,6 +116,11 @@ func TestStartAdopts(t *testing.T) {
 		return // For the nil analyzer.
 	}
 
+	live, err := liveSupervisor(handle.dir)
+	if !live || err != nil {
+		t.Fatal("a held lock isn't a live supervisor", err)
+	}
+
 	err = new(Provider).start(t.Context(), handle, plan.Spec)
 	if err != nil {
 		t.Fatal(err)
