@@ -1,0 +1,46 @@
+---
+type: Component Reference
+title: Conversation
+description: Keep a draft, its replies, and linked evidence in one thread.
+tags: [design-system, components, conversation]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import RetryThread from "@afakt/ui/Conversation/RetryThread.example.tsx"
+import retryThreadSource from "@afakt/ui/Conversation/RetryThread.example.tsx?raw"
+
+Keep a draft, its replies, and linked evidence in one thread.
+
+<Example source={retryThreadSource}>
+  <RetryThread client:visible />
+</Example>
+
+## When to use
+
+Follow a reply while checking linked records.
+
+## Anatomy
+
+Group the draft, speaker, and evidence links.
+
+## States
+
+Protect unsent text through interruptions.
+
+### Composer
+
+Label the draft and preserve it when the operator inspects evidence. Disable duplicate sends while a reply is pending. When delivery is uncertain, check the receipt before retrying.
+
+### Message
+
+Identify the speaker and keep replies in reading order. Announce completed replies once. Preserve the reader’s scroll position while text arrives.
+
+### Contact card
+
+Show the linked item’s kind, identifier, and title. Open its [record view](/knowledge/design/components/records/record-view/) without losing the draft. Return focus to the card after inspection.
+
+## Phone
+
+Place the draft on top of the keyboard and wrap long replies.
