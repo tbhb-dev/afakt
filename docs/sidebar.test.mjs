@@ -10,16 +10,16 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { parse } from "yaml"
-import { SECTION, TABS } from "./src/design-tabs.ts"
+import { SECTIONS, TABS } from "./src/design-tabs.ts"
 
 const root = "docs/src/content/docs"
 const page = /\.mdx?$/
 const failures = []
-const design = join(root, SECTION)
+const design = SECTIONS.map(section => join(root, section))
 const tabPages = new Set(TABS.map(([slug]) => `${slug || "index"}.mdx`))
 
 function isComponent(dir, pages) {
-  return dir.startsWith(design) &&
+  return design.some(section => dir.startsWith(section)) &&
     pages.some(e => e.name === "index.mdx") &&
     pages.every(e => tabPages.has(e.name))
 }

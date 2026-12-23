@@ -56,3 +56,16 @@ func TestTransition(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidTransitionError(t *testing.T) {
+	t.Parallel()
+
+	var lease workload.Lease
+
+	lease.State = workload.Terminated
+
+	_, err := lease.Transition(workload.Booted)
+	if err == nil || err.Error() != "cannot booted from terminated" {
+		t.Fatalf("got %v", err)
+	}
+}
