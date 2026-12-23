@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:59:07Z"
+    at: "2026-12-23T04:10:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -20,7 +20,7 @@ generated:
 
 # afakt-secret(1)
 
-This page is a draft. Nobody has built this command yet.
+This page is a draft of a command that nobody has built. The name `afakt secret` won't change. Everything after it can (proposed).
 
 ## Name
 
@@ -29,44 +29,27 @@ afakt-secret - create, list, replace, and delete the secrets that afakt uses
 ## Synopsis
 
 ```text
-afakt secret create PROVIDER NAME
+afakt secret create TYPE NAME
 afakt secret list
 afakt secret view NAME
 afakt secret update NAME
 afakt secret rotate NAME
-afakt secret decrypt NAME
+afakt secret reveal NAME
 afakt secret delete NAME
 ```
 
 ## Description
 
-A secret is a credential that afakt uses for its own calls to a service, such as a Claude sign-in, an API key, or the key of a GitHub App. afakt keeps the value in a secret store, which is the system's keychain unless the server's configuration names another. Agents never see a secret, and their command, `af`, can't manage one.
+A secret is a credential that afakt uses for its own calls to a service, such as a Claude sign-in or an API key. afakt keeps the value in the system's keychain, unless the server's configuration names another store. Agents never see a secret.
 
-These commands talk to `afakt server`, which has to be running. Without other settings, they use the socket of the server on this computer. `AFAKT_SERVER` gives the address of another server.
+These commands talk to `afakt server` through its socket, so the server has to be running on the same machine. For a server on another machine, run them there over SSH.
 
-`NAME` is the name of a secret, or its ID.
-
-Only `decrypt` shows a value. You can't give a value as an option, because other programs can read a command line.
-
-To replace the value and keep everything else, use `rotate`. Use `update` to change the description or the expiry date.
+`NAME` is the name of a secret, or its ID. Only `reveal` shows a value. You can't give a value as an option, because other programs can read a command line.
 
 ## Commands
 
-### The value
-
 [`afakt secret create`](afakt-secret-create.1.md)
-: Create a secret with a provider.
-
-[`afakt secret rotate`](afakt-secret-rotate.1.md)
-: Replace the value of a secret.
-
-[`afakt secret decrypt`](afakt-secret-decrypt.1.md)
-: Print the value of a secret.
-
-[`afakt secret delete`](afakt-secret-delete.1.md)
-: Delete a secret and its value.
-
-### The record
+: Create a secret by signing in or giving afakt a key.
 
 [`afakt secret list`](afakt-secret-list.1.md)
 : List secrets.
@@ -77,6 +60,15 @@ To replace the value and keep everything else, use `rotate`. Use `update` to cha
 [`afakt secret update`](afakt-secret-update.1.md)
 : Change the description or the expiry date.
 
+[`afakt secret rotate`](afakt-secret-rotate.1.md)
+: Replace the value, and keep everything else.
+
+[`afakt secret reveal`](afakt-secret-reveal.1.md)
+: Show the value of a secret to a person.
+
+[`afakt secret delete`](afakt-secret-delete.1.md)
+: Delete a secret and its value.
+
 ## Exit status
 
 `0`
@@ -86,7 +78,7 @@ To replace the value and keep everything else, use `rotate`. Use `update` to cha
 : The command failed, or an option was wrong. Standard error has a line `error: CODE: MESSAGE`, and the next step.
 
 `2`
-: You pressed Ctrl-C.
+: You pressed Ctrl-C, and the server didn't change anything.
 
 `4`
 : The server needs you to sign in to afakt first.
@@ -101,11 +93,11 @@ afakt secret view codex-primary
 afakt secret rotate codex-primary
 ```
 
-Use a secret in the server's configuration:
+Use a secret in the server's configuration, here to pull private images:
 
 ```toml
-[webhooks.github]
-secret = "secret:github-webhook"
+[registries."ghcr.io"]
+secret = "secret:images-app"
 ```
 
 ## Failures
@@ -113,13 +105,13 @@ secret = "secret:github-webhook"
 These can happen with every command in this group:
 
 `server-unreachable`
-: Start the server with `afakt server start`, or check `AFAKT_SERVER`.
+: Start the server with `afakt server start`.
 
 `secret-not-found`
-: No secret has that name. `afakt secret list` shows them all.
+: No secret has that name. The message lists the closest names.
 
 `not-allowed`
-: Your account can't do this, or the server accepts these commands only on its own machine.
+: Your account can't do this, or `AFAKT_SERVER` names a server on another machine.
 
 `audit-unavailable`
 : The server can't write its audit log and refuses the call. Check the server's database.

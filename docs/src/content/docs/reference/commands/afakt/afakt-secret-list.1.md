@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:22:08Z"
+    at: "2026-12-23T04:10:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -20,7 +20,7 @@ generated:
 
 # afakt-secret-list(1)
 
-This page is a draft. Nobody has built this command yet.
+This page is a draft of a command that nobody has built. Its name and options can still change (proposed).
 
 ## Name
 
@@ -37,24 +37,9 @@ afakt secret list [--type TYPE] [--state STATE] [--limit N]
 
 Lists the secrets of the project by name. It reads only the server's database, so it works even when the keychain doesn't. It never shows a value.
 
-The table has these columns:
+[afakt-secret-view(1)](afakt-secret-view.1.md) explains the states. A `~` before the expiry date means that it's an estimate, and `-` means that nobody knows it. `LAST USED` is the time since the server last used the secret, or `never`.
 
-`NAME`
-: The name of the secret.
-
-`TYPE`
-: The provider that created it.
-
-`STATE`
-: `ready`, `unchecked`, `needs-rotation`, or `missing`. For the last two, run [`afakt secret rotate`](afakt-secret-rotate.1.md). [afakt-secret-view(1)](afakt-secret-view.1.md) explains each state.
-
-`EXPIRES`
-: The date when the value ends. A `~` before it means that the date is an estimate. Without a known date, the column shows `-`.
-
-`LAST USED`
-: The time since a part of the server last used the secret, or `never`.
-
-When there are no secrets, a note on standard error says so. The same place has a warning for each secret that expires within 30 days.
+Notes on standard error say when there are no secrets, and warn about each one that expires within 30 days.
 
 ## Options
 
@@ -68,7 +53,7 @@ When there are no secrets, a note on standard error says so. The same place has 
 : Show at most `N` secrets. The default is 30. When there are more, a note on standard error gives the total.
 
 `--json`
-: Write JSON, the same as `--format json`.
+: Write JSON, the same as `--format json`: one object with `schema_version`, which is `v1`, and `secrets`, a list in the same order as the table. Each secret has the fields of [afakt-secret-view(1)](afakt-secret-view.1.md#json-output).
 
 `--plain`
 : Write the table as plain text.
@@ -76,23 +61,12 @@ When there are no secrets, a note on standard error says so. The same place has 
 `--format FORMAT`
 : Write `human`, `plain`, or `json`. Without one of these options, `AFAKT_OUTPUT` sets the format.
 
-## JSON output
-
-One object with `schema_version`, which is `v1`, and `secrets`, a list in the same order as the table. Each secret has the fields of [afakt-secret-view(1)](afakt-secret-view.1.md).
-
 ## Exit status
 
 `0`
 : The command wrote the list, even if it's empty.
 
-`1`
-: The command failed, or an option was wrong.
-
-`2`
-: You pressed Ctrl-C.
-
-`4`
-: The server needs you to sign in to afakt first.
+[afakt-secret(1)](afakt-secret.1.md#exit-status) explains the others.
 
 ## Examples
 
@@ -110,11 +84,6 @@ Print the names of the secrets that need a person:
 ```sh
 afakt secret list --state needs-rotation --json | jq -r '.secrets[].name'
 ```
-
-## Failures
-
-`server-unreachable`
-: Start the server with `afakt server start`, or check `AFAKT_SERVER`.
 
 ## See also
 

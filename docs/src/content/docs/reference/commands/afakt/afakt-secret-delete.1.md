@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:22:08Z"
+    at: "2026-12-23T04:10:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -20,7 +20,7 @@ generated:
 
 # afakt-secret-delete(1)
 
-This page is a draft. Nobody has built this command yet.
+This page is a draft of a command that nobody has built. Its name and options can still change (proposed).
 
 ## Name
 
@@ -34,16 +34,14 @@ afakt secret delete NAME [--force] [--yes] [--dry-run] [--json]
 
 ## Description
 
-Deletes every version of the value from the store and removes the secret from the list. You can't undo this. Entries in the audit log remain, and the name is free for a new secret.
+Deletes every version of the value from the store and removes the secret from the list, after you confirm. You can't undo this. Entries in the audit log remain, and the name is free for a new secret.
 
-You have to confirm. While a gateway profile or a setting still uses the secret, `delete` refuses, unless you add `--force`.
-
-afakt can't revoke the value at the service. The command prints where you can do that.
+While a gateway profile or a setting still uses the secret, `delete` refuses, unless you add `--force`. afakt can't revoke the value at the service. The command prints where you can do that.
 
 ## Options
 
 `--force`
-: Delete the secret even if something uses it. Agents that depend on it get errors from their next model request on.
+: Delete the secret even if something uses it. afakt stops using it at once, also for agents that are running. Requests that the service already has still finish, and the next model request of each agent fails. The server pauses those agents until you point their profile to another secret.
 
 `--yes`
 : Don't ask. Without a terminal, you have to add this option.
@@ -52,25 +50,14 @@ afakt can't revoke the value at the service. The command prints where you can do
 : Show what uses the secret, and stop there.
 
 `--json`
-: Write the result as JSON.
-
-## JSON output
-
-One object with `schema_version`, which is `v1`, and `secret`, with `id`, `name`, and the `state` `deleted`. If the store didn't answer, `state_reason` is `cleanup-pending`.
+: Write one object with `schema_version`, which is `v1`, and `secret`, with `id`, `name`, and the `state` `deleted`. If the store didn't answer, `state_reason` is `cleanup-pending`.
 
 ## Exit status
 
 `0`
 : The secret no longer exists. If the store didn't answer, the server deletes the value later, and a note on standard error says so.
 
-`1`
-: The secret still exists, or an option was wrong.
-
-`2`
-: You pressed Ctrl-C.
-
-`4`
-: The server needs you to sign in to afakt first.
+[afakt-secret(1)](afakt-secret.1.md#exit-status) explains the others.
 
 ## Examples
 
@@ -81,8 +68,6 @@ Deleted openai-ci.
 The key still works at OpenAI. Delete it at:
   https://platform.openai.com/api-keys
 ```
-
-A secret in use:
 
 ```console
 $ afakt secret delete codex-primary --yes

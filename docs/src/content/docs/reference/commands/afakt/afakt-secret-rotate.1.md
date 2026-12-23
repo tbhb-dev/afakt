@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:59:07Z"
+    at: "2026-12-23T04:10:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -20,7 +20,7 @@ generated:
 
 # afakt-secret-rotate(1)
 
-This page is a draft. Nobody has built this command yet.
+This page is a draft of a command that nobody has built. Its name and options can still change (proposed).
 
 ## Name
 
@@ -35,9 +35,7 @@ afakt secret rotate NAME [--expires DATE] [--stdin] [--no-browser]
 
 ## Description
 
-Runs the provider of the secret again, with the same links and questions as [`afakt secret create`](afakt-secret-create.1.md). This makes the next version. Name, ID, and description remain, and so do the profiles that use the secret. Running agents switch to the new value at their next request.
-
-Until the server has checked and stored the new value, it uses the old one. If any step fails, nothing changes.
+Asks for a new value, with the same links and questions as [`afakt secret create`](afakt-secret-create.1.md), and makes the next version. Name, ID, and description remain, and so do the profiles that use the secret. Running agents switch to the new value at their next request. If any step fails, the server goes on with the old value.
 
 A sign-in has to be for the same account as before, and a key for the same GitHub App. For another one, create a second secret.
 
@@ -53,38 +51,15 @@ You don't need this command for the usual refresh of a Codex or Antigravity sign
 `--stdin`
 : Read a key from standard input without a prompt. A sign-in can't use this option, and `github-app-key` needs it.
 
-`--no-browser`
-: Print the link without opening it.
-
-`--no-check`
-: Store the value without a check.
-
-`--timeout DURATION`
-: Give up after this time. The default is `15m`.
-
-`--dry-run`
-: Check the secret, the provider, and the store, and stop there.
-
-`--json`
-: Write the secret as JSON on standard output. Links and questions go to standard error.
-
-## JSON output
-
-The same object as [afakt-secret-view(1)](afakt-secret-view.1.md), with the new `version`.
+`--no-browser`, `--no-check`, `--timeout DURATION`, `--dry-run`, `--json`
+: The same as for [`afakt secret create`](afakt-secret-create.1.md#options).
 
 ## Exit status
 
 `0`
 : The secret has the new value.
 
-`1`
-: The old value remains, or an option was wrong.
-
-`2`
-: You pressed Ctrl-C. The old value remains.
-
-`4`
-: The server needs you to sign in to afakt first.
+[afakt-secret(1)](afakt-secret.1.md#exit-status) explains the others.
 
 ## Examples
 
@@ -98,28 +73,10 @@ The old key still works at Anthropic. Delete it at:
   https://platform.claude.com/keys/api-keys
 ```
 
-A sign-in for the wrong account doesn't change the secret:
-
-```console
-$ afakt secret rotate codex-primary
-Open this link and type the code:
-
-  https://auth.openai.com/codex/device
-  Code: EXAMPLE-CODE
-
-Waiting for OpenAI. This stops in 15 minutes. Press Ctrl-C to cancel.
-error: account-mismatch: You signed in as sam@example.com, and codex-primary belongs to robin@example.com.
-Sign in with that account, or create a second secret:
-  afakt secret create codex-login NAME
-```
-
 ## Failures
 
 `account-mismatch`
-: Sign in with the account that the message shows.
-
-`value-refused`
-: The service didn't accept the new value. The old value remains.
+: Sign in with the account that the message shows, or create a second secret.
 
 The failures of [`afakt secret create`](afakt-secret-create.1.md#failures) can happen here too, except `secret-exists`.
 

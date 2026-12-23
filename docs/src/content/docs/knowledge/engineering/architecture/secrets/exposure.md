@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3ze6s901f61z11xnsg
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:59:07Z"
+  at: "2026-12-23T04:10:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:59:07Z"
+      at: "2026-12-23T04:10:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Exposure, order: 9}
 ---
@@ -22,52 +22,35 @@ sidebar: {label: Exposure, order: 9}
 
 # Exposure of secrets
 
-This page follows a value through each place where it exists, even for a moment, and says what an attacker finds there. It's for people who review the design, and for people and agents who change a part that touches a value. For the attackers that the design expects, see the [threat model](../../security/threat-model/index.md).
-
-## Places
-
-| Place | For how long | Who can get it there |
-| --- | --- | --- |
-| The person's clipboard and terminal, for an API key | Until something overwrites it | Every program of that user |
-| Connection from the command to the server | One request | Whoever has the private key of the server's certificate. On one machine, the user |
-| Memory of the vendor's tool and the provider | Seconds to minutes | The administrator. On some systems, other programs of the same user |
-| The sign-in folder | One run | Programs of the same user, and the administrator |
-| The store | Until afakt deletes the version | See [the adapters](stores.md#adapters) |
-| Memory of the server | While a grant lasts, and for some time after | The administrator, and whoever takes over the server |
-| Connection from the gateway to the vendor | Each request | The vendor |
-| Memory of the worker, or of `afakt` with `--local`: only a [token](access.md#tokens-from-a-github-app), never the App's key | Until the pull ends. The token ends after an hour at most | The administrator, and whoever takes over the worker |
-| The output of `decrypt` | Up to the person | Whoever sees the screen or the file |
+This page says what an attacker gets, and what limits it. It's for people who review the design, and for people and agents who change a part that touches a value. For the attackers that the design expects, see the [threat model](../../security/threat-model/index.md).
 
 ## Effects of a break-in
 
-| Someone controls | They get | They don't get |
-| --- | --- | --- |
-| A workload or its agent | Model requests through the gateway, until the launch ends | Any value, or a list of secrets |
-| A worker | The same, for each workload on it. Also tokens that read private images and its workloads' repositories, for an hour each | Any value, or a token that can write |
-| The database, read-only | Names, types, accounts, and the audit log | Any value |
-| The database, with writes | Also the power to point a profile at another secret of the right type | Any value |
-| A backup of the database | The same as with read access | Any value |
-| Another program of the server's user | On Linux and Windows, everything in the store. On macOS, a prompt appears first. Through the socket, tokens that read private images | |
-| The server process | Every value that it can read from the store | Values of other deployments |
-| The machine's administrator | Everything | |
+| Someone controls | They get |
+| --- | --- |
+| A workload or its agent | Model requests through the gateway, until the launch ends. No value, and no list of secrets |
+| A worker | The same, for each workload on it. No value |
+| The database, read-only, or a backup of it | Names, types, accounts, and the audit log. No value |
+| The database, with writes | Also the power to point a profile at another secret of the right type. No value |
+| Another program of the server's user | What's in the clipboard, and on some systems the [temporary home](providers.md#the-temporary-home) during a run. On Linux and Windows, everything in the store. On macOS, a prompt appears first. Through the socket, [tokens](access.md#tokens-for-private-images) that read private images (proposed). For the seconds of a [check](providers.md#checks), a Gemini key (proposed) |
+| The server process | Every value that it can read from the store, but none of other deployments |
+| The machine as administrator | Everything |
 
 A thief can use a value until someone revokes it at the vendor. For that reason, each account has a secret of its own, and a deployment has accounts of its own.
 
 ## Protections
 
-- **Memory dumps:** the server turns core dumps off at start. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, a signed release uses the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime), which protects the process against others. A normal program on Windows can't do that.
-- **Logs and traces:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential.
-- **Crash reports:** in a stack trace, Go doesn't print the contents of strings. The server never sends a report by itself.
-- **Command lines and environment:** a value never appears in either. Both are visible to other programs of the user. The commands have no option that takes a value, so a shell's history doesn't get one.
-- **Backups:** the database has no values, and the encrypted file store needs a key that isn't beside it.
+- **Memory:** the server turns core dumps off at start. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
+- **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. Go doesn't print the contents of strings in a stack trace. The server doesn't send a report by itself.
+- **Command lines and environment:** other programs of the user can see both. A value is never in a command line, and no command has an option that takes one. Only the check of a Gemini key puts a value in a variable.
+- **Backups:** the database has no values, and the key of the encrypted file store isn't beside it.
 - **Tests:** each type has a made-up value that a test looks for afterward in logs, the database, traces, and the output of every command.
 
 ## Limits
 
-- **On Linux and Windows, the keychain doesn't stop a program of the same user.** Run the server as a user of its own if that matters. The [encrypted file store](stores.md#linux-server) works that way.
-- **Go can't reliably erase memory.** Copies of a value can remain until the program ends. Go has [an experiment](https://pkg.go.dev/runtime/secret) for that. It can come later without changing the design.
-- **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice. The list of tested versions and the short environment make that less likely.
-- **The vendor knows the secret.** A break-in there is beyond afakt's control.
+- **On Linux and Windows, the keychain doesn't stop a program of the same user.** Run the server as a user of its own if that matters, with the [encrypted file store](stores.md#linux-server). On a personal computer the server runs as the person (proposed), because the login keychain and the prompts for `reveal` belong to the person's session.
+- **Go can't reliably erase memory.** Copies of a value can remain after a grant, until the program ends.
+- **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice. The list of tested versions reduces that risk.
 
 ## After a suspected leak
 
@@ -75,7 +58,3 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 2. Run `afakt secret rotate` with a new value.
 3. Read the audit entries of the secret for uses that nobody expected.
 4. Compare them with the vendor's own usage page. A thief doesn't use the gateway, so afakt's log can't show that use.
-
-## Open questions
-
-1. **Does the server on a personal computer run as a user of its own?** Then other programs of the person couldn't read its store or its memory. Recommendation: no, at first. The login keychain and the prompts for `decrypt` belong to the person's session, and a second user has neither.

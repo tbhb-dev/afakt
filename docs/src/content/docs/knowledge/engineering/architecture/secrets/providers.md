@@ -1,18 +1,18 @@
 ---
 type: Architecture
 title: Secret providers
-description: The program that creates one kind of secret, the messages it exchanges with afakt server, and what each provider does.
+description: The program that creates and checks secrets, the messages it exchanges with afakt server, and what each provider does.
 x-afakt-id: 01magajv3afama3k7xnp04ze2k
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:59:07Z"
+  at: "2026-12-23T04:10:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:59:07Z"
+      at: "2026-12-23T04:10:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Providers, order: 3}
 ---
@@ -22,128 +22,100 @@ sidebar: {label: Providers, order: 3}
 
 # Secret providers
 
-A secret provider is a Go binary that creates secrets of one [type](types.md). For `codex-login`, it runs the Codex sign-in. For `anthropic-api-key`, it asks for a key. This page is for people and agents who build a provider, or the part of the server that runs one.
+A secret provider is a Go binary that creates, checks, and refreshes secrets of one [type](types.md). This page is for people and agents who build a provider, or the part of the server that runs one.
 
 ## Location
 
-**`afakt server` starts every provider, on its own machine (proposed).** `afakt secret` and the web UI only show what the provider asks and send back the answers. Neither starts a provider.
+**`afakt server` starts every provider, on its own machine (proposed).** `afakt secret` and the web UI only show questions and send back the answers.
 
-![The afakt secret command starts a run on the server. The server checks that the name is free and starts the provider binary with an empty folder. For the sign-in, the provider runs codex with that folder as its home. Its link and one-time code go back through the provider and the server to the command, which shows them. A person approves in a browser. Codex writes its sign-in file, and the provider passes the value to the server and ends. The server checks the value and writes the item for version 1, then the record. After that it deletes the folder and returns the record without the value.](./sign-in.d2)
+![After a create command, the server checks the name and starts the provider with an empty folder. In that folder, the provider runs codex. The link and code go back to the person, who approves in a browser. Then the provider returns the value and ends. The server writes the item for version 1 and the record. It deletes the folder and answers without the value.](./sign-in.d2)
 
-The other way was to run the provider beside the person, and to send the finished secret to the server. It lost for four reasons:
+Running the provider beside the person lost, because a finished sign-in would cross the network. For [refreshes](rotation.md) and checks, the server needs `claude`, `codex`, and `agy` anyway.
 
-- For [refreshes](rotation.md) and checks, the server needs `claude`, `codex`, and `agy` anyway. One machine is enough to install and pin them on.
-- A finished sign-in never crosses the network.
-- One machine signs in and uses the sign-in. That works even when a vendor ties a sign-in to one machine.
-- Terminal and web UI take the same path. That leaves one flow to build and test.
-
-In return, nobody can sign in through a server that lacks the vendor's tool. An error then gives the tool and the version to install.
-
-## Discovery and trust
-
-- **Name:** `afakt-secret-TYPE`, such as `afakt-secret-codex-login`.
-- **Place:** the folder that holds the `afakt` program, and no other. The server never searches `PATH`, and no setting names another folder.
-- **Trust:** a provider comes in the same signed release as `afakt`, so neither one checks the other's version. Someone who can replace a provider in that folder can replace `afakt` too, and a separate check wouldn't help.
-
-**A new provider is a change to this repository,** together with its type (proposed). A secret of a kind that nobody foresaw uses the type `generic`.
+**Name and place:** `afakt-secret-TYPE`, such as `afakt-secret-codex-login`, in the folder that holds the `afakt` program. The server never searches `PATH`, and no setting names another folder. Both come in one signed release, so neither checks the other.
 
 ## The contract
 
-The server starts one process for each run (proposed). Each message is one JSON object on one line. The server writes to the provider's standard input, and the provider answers on standard output.
+Each run is one process. It exchanges JSON objects with the server, one on each line, on its standard input and output (proposed).
 
 | Message | From | Fields | Meaning |
 | --- | --- | --- | --- |
-| `start` | Server | `operation`, `secret_type`, `name`, `home`, `options`, `value` | Begin. `operation` is `create` or `refresh`. `value` is there only for `refresh` |
-| `say` | Provider | `text` | Show one line of progress |
-| `open` | Provider | `url`, `code` | The person opens this link. `code` is there when the person has to type one in |
-| `ask` | Provider | `id`, `prompt`, `hidden`, `choices` | Ask the person. `hidden` turns the echo off |
-| `answer` | Server | `id`, `text` | The answer |
+| `start` | Server | `operation`, `secret_type`, `name`, `home`, `options`, `value` | Begin. `operation` is `create`, `check`, or `refresh`. `value` is there for the last two |
+| `progress` | Provider | `text` | Show one line |
+| `open_url` | Provider | `url`, `user_code` | The person opens this link. `user_code` is there when the person has to type one in |
+| `prompt` | Provider | `id`, `text`, `hidden`, `choices` | Ask the person. `hidden` turns the echo off |
+| `response` | Server | `id`, `text` | The answer |
 | `cancel` | Server | | Stop, and clean up |
-| `done` | Provider | `value`, `account`, `expires_at`, `access_expires_at` | The run succeeded. After `refresh`, no `value` means that nothing was due |
-| `failed` | Provider | `code`, `message`, `issued` | The run failed. `issued` says whether the vendor had already granted access |
+| `result` | Provider | `value`, `account`, `expires_at`, `access_expires_at` | The run succeeded. After `check`, and after a `refresh` that wasn't due, there's no `value` |
+| `error` | Provider | `code`, `message`, `issued` | The run failed. `issued` says whether the vendor had already granted access |
 
-A Codex sign-in looks like this, with the value cut out:
+In a Codex sign-in, the provider writes these two lines:
 
 ```json
-{"type":"start","operation":"create","secret_type":"codex-login","name":"codex-primary","home":"/run/afakt/run-8c1f"}
-{"type":"open","url":"https://auth.openai.com/codex/device","code":"EXAMPLE-CODE"}
-{"type":"done","value":"(the value)","account":{"email":"robin@example.com","plan":"pro","suffix":"7c41"},"access_expires_at":"2026-12-23T04:10:00Z"}
+{"type":"open_url","url":"https://auth.openai.com/codex/device","user_code":"EXAMPLE-CODE"}
+{"type":"result","value":"(the value)","account":{"email":"robin@example.com","plan":"pro","suffix":"7c41"},"access_expires_at":"2026-12-23T04:10:00Z"}
 ```
 
 Rules for both sides:
 
-- **The provider draws nothing.** It runs the vendor's tool on a pseudo-terminal of its own, and turns what it reads there into `open`, `ask`, and `say`. The token that `claude` prints stays in the provider's memory and never reaches a screen.
-- **The provider doesn't use the store or the database.** It returns the value and ends.
-- **A provider ends when its standard input closes.** After a server crash, none keeps running.
+- **The provider draws nothing.** It runs the vendor's tool on a pseudo-terminal, and turns what it reads there into messages. The token that `claude` prints never reaches a screen.
+- **The provider doesn't use the store or the database.** It returns the value and ends. It also ends when its standard input closes, so none keeps running after a server crash.
 - **One line has at most 128 KiB.** A longer line, an unknown message, or a message out of order ends the run.
 - **The server never logs a line.** It decodes `value` and hidden answers into a Go type that prints as `[secret]`.
-- **Standard error isn't trusted.** The vendor's tool could write a token there. The server discards it, and reports only the exit status.
+- **The server discards standard error,** because the vendor's tool could write a token there. It reports only the exit status.
 
-## Why this form
+This is the form of [Docker's credential helpers](https://github.com/docker/docker-credential-helpers), with more than one message in each direction, because a sign-in needs that. The values of [Git's helpers](https://git-scm.com/docs/gitcredentials) can't have line breaks. [Terraform's plugins](https://developer.hashicorp.com/terraform/plugin/terraform-plugin-protocol) need gRPC.
 
-| Existing form | What it does | Why afakt differs |
-| --- | --- | --- |
-| [Docker's credential helpers](https://github.com/docker/docker-credential-helpers) | One process for each call. It exchanges JSON on standard input and output | One question and one answer. There's no way to show a link and wait |
-| [Git's credential helpers](https://git-scm.com/docs/gitcredentials) | One process for each call, with `key=value` lines. A helper may write to the terminal itself | A value can't contain a line break, and the web UI has no terminal |
-| [Terraform's plugins](https://developer.hashicorp.com/terraform/plugin/terraform-plugin-protocol) | A process that serves gRPC. The protocol has versions, and plugins come from a registry | It's built for plugins from any author, and needs those versions. The providers of afakt come from one release |
+## The temporary home
 
-afakt's form is Docker's, with more than one message in each direction. A sign-in that takes minutes needs that.
-
-An extra pipe for the value alone would keep it apart from the other messages. It lost because Go can't pass extra files to a process [on Windows](https://pkg.go.dev/os/exec#Cmd).
-
-## The isolated home
-
-Vendors' tools keep a sign-in in files, and for `codex` and `agy` nobody can avoid that. These steps limit where the file is and how long it exists:
-
-1. Before the run, the server creates a folder that only its user can open. `start` has the path. On Linux it's in memory, under `$XDG_RUNTIME_DIR` or the service's runtime folder. On macOS and Windows it's on disk, in the user's temporary folder.
-2. The provider starts the vendor's tool with that folder as its home, and with a short list of environment variables. It inherits nothing else, so it can't reach an SSH agent or a desktop session. Never put a secret in a variable.
-3. Settings make the tool use files: `cli_auth_credentials_store = "file"` for [Codex](https://learn.chatgpt.com/docs/auth), and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` for `agy`. Otherwise the tool could write to the keychain of the server's user.
-4. For a refresh, the tool can connect only to the vendor's hosts that a refresh needs, through a proxy on the same machine.
+1. Before the run, the server creates a folder that only its user can open. On Linux it's in memory, under `$XDG_RUNTIME_DIR` or the service's runtime folder. On macOS and Windows it's in the user's temporary folder on disk, where disk encryption has to protect the bytes of a deleted file.
+2. The provider starts the vendor's tool with that folder as its home, and with a short list of environment variables. It inherits nothing else, so it can't reach an SSH agent or a desktop session. A value goes into a file there and not into a variable, with [one exception](#checks).
+3. Settings make the tool use files and not the keychain. For [Codex](https://learn.chatgpt.com/docs/auth), that's `cli_auth_credentials_store = "file"`. For `agy`, it's the variable `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Google's [documentation](https://antigravity.google/docs/cli/install) describes only the keyring. The variable's name is in the program itself, in versions 1.6.0 and 1.6.2, and other versions need a test first.
+4. For a refresh or a check, the tool can connect only to the vendor's hosts that it needs, through a proxy on the same machine.
 5. After the run, the server deletes the folder, but not before the store has the value. At its start, it also deletes the folders that a crash left, except one that a [refresh](rotation.md#after-a-crash) can still use.
-
-On a disk, deleting a file doesn't guarantee that nobody can read its bytes again. Disk encryption covers that case. On macOS, a disk in memory lost because it needs extra system tools and shows up as a volume.
 
 ## Each provider
 
 | Provider | What it runs | What the person does | What it returns |
 | --- | --- | --- | --- |
-| `claude-code-oauth-token` | [`claude setup-token`](https://code.claude.com/docs/en/authentication) | Opens a link, approves, and pastes the code that the browser shows | The token, read from the output of `claude`, which prints it and stores it nowhere |
-| `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link and types a one-time code there | The contents of `auth.json`, and the account that it names |
-| `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link, approves, and pastes a code | The contents of the token files, and the account's address |
-| `anthropic-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
-| `openai-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
-| `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
-| `github-app-key` | Nothing | Downloads the App's key from GitHub, and passes the file on standard input with the client ID as an option | The key, and the client ID for the account |
+| `claude-code-oauth-token` | [`claude setup-token`](https://code.claude.com/docs/en/authentication) | Opens a link, approves, and pastes a code | The token, read from the output |
+| `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link and types a one-time code there | `auth.json`, and the account that it names |
+| `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link, approves, and pastes a code | The token files, and the account's address |
+| `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | A [check](#checks) | Pastes a key at a hidden prompt | The key |
+| `github-app-key` (proposed) | A [check](#checks) | Passes the file from GitHub, and the client ID as an option | The key, the client ID, and the App's name |
 
-- **Tested versions only.** Each sign-in provider lists the versions of the vendor's tool that its tests cover, and refuses others. It has to recognize links, prompts, and tokens in the output, and those change between versions.
-- **A provider doesn't guess.** At output that it doesn't recognize, it ends the run with `provider-failed`. The person never sees that output, because it could contain a token.
-- **The browser is the person's.** `afakt secret` opens the link on the person's machine, or only prints it with `--no-browser`. On the server, the provider keeps the vendor's tool from opening one.
-- **Keys go through one shared package.** The server checks the key afterward, and [that check](types.md#checks) isn't part of the provider.
-- **Codex's structured interface (proposed).** Codex's [app server](https://learn.chatgpt.com/docs/app-server) offers the same device sign-in as JSON messages. The link and the code are fields, and the provider doesn't have to read a terminal.
+- **Tested versions only.** Each provider lists the versions of the vendor's tool that its tests cover, and refuses others, because the output changes between versions.
+- **A provider doesn't guess.** At output that it doesn't recognize, it ends the run with `provider-failed`, and doesn't show that output.
+- **Only `afakt secret` opens a browser,** and never the vendor's tool on the server. With `--no-browser`, it only prints the link.
 
-## Runs in the API
+### Checks
 
-A run is a resource, so a terminal and a browser use it in the same way:
+**The provider that gets a value also checks it, before the server stores it (proposed).** For a stored value, after a [refused request](rotation.md#refused-requests), the server starts the same provider with the operation `check`.
 
-| Route | Does |
-| --- | --- |
-| `POST /api/v1/secret-provider-runs` | Starts a run to create or rotate a secret |
-| `GET /api/v1/secret-provider-runs/{id}/events` | Streams `say`, `open`, `ask`, and the end as server-sent events. A client that lost the connection continues from the last event |
-| `POST /api/v1/secret-provider-runs/{id}/answer` | Sends one answer |
-| `POST /api/v1/secret-provider-runs/{id}/cancel` | Cancels the run |
+| Type | Check | Of a new value | Cost |
+| --- | --- | --- | --- |
+| `claude-code-oauth-token` | `claude` sends one short model request. The token is in the user settings of the temporary home | No, it comes from the vendor | A little of the plan |
+| `codex-login`, `agy-login` | A [refresh](rotation.md#sign-ins-that-change-in-use), which asks for the account's limits or usage | No, it comes from the vendor | None |
+| `anthropic-api-key` | `claude` sends one short model request. The key is in the same settings | Yes | Less than a cent |
+| `openai-api-key` | `codex` sends one. It gets the key through `codex login --with-api-key`, on standard input | Yes | Less than a cent |
+| `gemini-api-key` | `agy` sends one, with the key in the variable `GEMINI_API_KEY` | Yes | Less than a cent |
+| `github-app-key` (proposed) | The provider asks GitHub [which App](https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app) the key belongs to | Yes | None |
 
-`done` reaches the client without the value. The server keeps a run in memory and never writes an answer to the database. With more than one server instance, an instance that gets a request for another's run passes it on.
+- **The vendor's own tool sends each model request.** Asking the vendor for its list of models lost, because afakt doesn't send requests of its own there.
+- **`agy` is the exception for variables (proposed).** It [reads a key](https://antigravity.google/docs/cli/install) only from its environment, so other programs of the server's user can see the key for those seconds.
+- **A check fails in two ways.** Either the vendor refuses the value, `value-refused`, or the check can't finish, `check-failed`. A new value isn't stored then.
+- **`--no-check` skips the check of a new value,** which helps while the vendor is down.
 
 ## Time limits, errors, and cancelling
 
-- **A run has 15 minutes in total,** and `--timeout` changes that. There's one limit for the whole run, because a slow person looks the same as a slow vendor.
-- **A run ends when nobody has read its events for 2 minutes.** That covers a closed laptop or browser tab.
+- **A run has 15 minutes in total,** and `--timeout` changes that. A check or refresh without a person has 2 minutes.
+- **A run ends when nobody has read its events for 2 minutes.**
 - **To cancel,** the server sends `cancel` and waits 5 seconds. Then it ends the provider and everything that the provider started.
-- **When `issued` is true,** the vendor has granted access that afakt then threw away. The person sees where to revoke it.
+- **When `issued` is true,** the person sees where to revoke the access that afakt threw away.
 
-[Failures](failures.md#provider) lists the error codes. After the provider ends, the server checks the value and can still fail with `value-refused`.
+The server keeps a run in memory and never writes an answer to the database. [Access](access.md#api) has the requests for a run.
 
 ## Open questions
 
-1. **Does Codex sign in through `codex login --device-auth` or through its app server?** Recommendation: the app server, after a test shows that it writes the same `auth.json`.
+1. **Does Codex sign in through `codex login --device-auth` or through its [app server](https://learn.chatgpt.com/docs/app-server)?** Recommendation: the app server, after a test shows that it writes the same `auth.json`. Its messages are JSON, so the provider doesn't have to read a terminal.
 2. **Does `claude setup-token` work with a pasted code when it can't open a browser on the server?** The [documentation](https://code.claude.com/docs/en/authentication) describes a pasted code, but doesn't mention this command. Recommendation: test it on macOS and Linux before building the provider.

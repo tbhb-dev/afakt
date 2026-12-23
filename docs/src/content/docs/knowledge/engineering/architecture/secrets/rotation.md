@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:59:07Z"
+  at: "2026-12-23T04:10:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:59:07Z"
+      at: "2026-12-23T04:10:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Rotation, order: 5}
 ---
@@ -22,100 +22,84 @@ sidebar: {label: Rotation, order: 5}
 
 # Rotation and versions
 
-To give a secret a new value, a person **rotates** it. The server also does it alone when it **refreshes** a sign-in that changes in use. In both cases afakt writes a new version. This page is for people and agents who build the secrets service or the gateway.
+To give a secret a new value, a person **rotates** it. The server also does it alone when it **refreshes** a sign-in that changes in use. Both write a new version. This page is for people and agents who build the secrets service or the gateway.
 
 ## Versions
 
-Each value is one item in the [store](stores.md), and nobody changes an item after writing it. The record in the database says which version is current.
+**Each value is one item in the [store](stores.md), and nobody changes an item after writing it (proposed).** The record in the database says which version is current. To replace version 7, the secrets service takes these steps:
 
-To replace version 7, the secrets service takes these steps:
-
-1. Take the [lease](#one-writer-at-a-time) for the secret. It reserves number 8 for this attempt.
+1. [Lock](#one-writer-at-a-time) the secret. The lock reserves number 8 for this attempt.
 2. Write the item for version 8.
-3. Change the record from 7 to 8, only if it still says 7 and the lease hasn't changed hands.
-4. Delete the item for version 7 after 10 minutes, or a longer time that the type sets, once the last request with it has ended.
+3. Change the record from 7 to 8, only if it still says 7, and release the lock.
+4. Delete the item for version 7 after 10 minutes, once the last request with it has ended.
 
-Where the new value comes in depends on who wants it:
+A failed attempt leaves a gap in the numbers, so two attempts never write the same item. A crash after any step leaves at least one complete version. Overwriting one item in place lost, because a crash halfway could leave neither value.
 
-- **A refresh takes the lease first** and then runs the provider, because the provider spends the current refresh token. It has 2 minutes.
-- **A rotation by a person runs the provider first.** It takes the lease only after the new value has passed its check. A sign-in can take 15 minutes, and refreshes go on in the meantime.
-- **A `create` claims the name first.** It writes the lease row with the new ID and the name before it writes anything to the store. The record comes last.
+- **A refresh takes the lock first,** because the provider spends the current refresh token.
+- **A rotation by a person runs the provider first,** and takes the lock when it has a checked value. A sign-in can take 15 minutes, and refreshes go on in the meantime.
+- **A `create` writes a lock with the new ID and the name first,** and the record last.
 
-A number belongs to one attempt, and a failed attempt leaves a gap. That way, two attempts never write the same item, even in a store that can't refuse the second one.
-
-A crash after any step leaves at least one complete version. The other way was to overwrite one item in place. It lost because a crash halfway could leave neither the old value nor the new one, and because a reader couldn't tell which one it got.
-
-People can't return to an older version. For a sign-in that changes in use, the vendor has already ended the old one. For a key, `rotate` with the old key does the same.
+People can't return to an older version. For a key, `rotate` with the old key does the same.
 
 ## Sign-ins that change in use
 
-`codex-login` and `agy-login` contain a refresh token. Codex replaces its refresh token with each refresh, and a second use of the old one ends the whole sign-in. OpenAI's [advice](https://learn.chatgpt.com/docs/auth/ci-cd-auth) is one copy of `auth.json` for each serialized stream of work.
+**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. Codex replaces it with each refresh, and a second use of the old one ends the whole sign-in. OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy of `auth.json` for each serialized stream of work. Any number of workloads can use one secret at once, because none of them has a copy.
 
-**afakt keeps one copy and lets one process refresh it.** Workloads never have a copy, so any number of them can use one secret at once.
+![Workload 1 sends a model request, and version 7 ends soon. The secrets service locks the secret and reserves version 8. A request from workload 2 waits for the same refresh. The provider turns version 7 into a new value. The service writes the item for version 8 and changes the record, which ends the lock. After that, the gateway answers both workloads. The item for version 7 goes later.](./refresh.d2)
 
-![Workload 1 sends a model request to the LLM gateway. The gateway tells the secrets service that version 7 ends soon. The service takes the lease in the database and reserves version 8. Workload 2 sends a request, and the gateway waits for the same refresh. The service starts the provider with version 7 and gets a new value. It writes the item for version 8 to the store. Then it changes the record from 7 to 8 and ends the lease. With version 8, the gateway answers both workloads. Later, the service deletes the item for version 7.](./refresh.d2)
-
-- **When:** shortly before the access token expires. A vendor's tool refreshes only when it's due. For Codex, that's about 5 minutes before the end or 8 days after the last refresh. A quiet secret refreshes too, so that it doesn't lapse from disuse.
-- **How:** the [provider](providers.md) puts the current value in a new folder, and the vendor's own tool refreshes it there. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request. afakt never calls the vendor's token address itself.
-- **Meanwhile:** requests go on with the current version as long as it's valid. Otherwise they wait for up to 60 seconds, and then the agent gets an [error that it can retry](failures.md).
+- **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#the-temporary-home), within 2 minutes. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request, and afakt never calls the vendor's token address itself.
+- **When:** right before the access token expires. That includes secrets that nobody uses, because a sign-in can lapse. The tool refreshes only a token that's due:
+  - **Codex** refreshes from 5 minutes before the token's end. Only [the source](https://github.com/openai/codex/blob/cbb138b70e02f03cdc676cd14fc47ebd919b86b8/codex-rs/login/src/auth/manager.rs#L252-L253) says that. OpenAI's documentation has another rule, about 8 days after the last refresh, which the source uses for a token without a readable end.
+  - **`agy`** has no documented time. In a test, it refreshed a token with 5 seconds left.
+- **Meanwhile:** requests go on with the current version as long as it's valid. Otherwise they wait for up to 60 seconds, and then the agent gets an [error that it can retry](failures.md#running-agents).
 
 ### Refused requests
 
-A 401 from the vendor doesn't prove that the secret is bad. The workload wrote the rest of the request, and it can provoke a 401 as often as it likes. For that reason:
+A 401 from the vendor doesn't prove that the secret is bad. A workload writes the rest of the request, and can provoke a 401 as often as it likes. The agent gets the 401, and the server runs a [check](providers.md#checks) of the stored value:
 
-- It starts a refresh only if the access token is old enough to be the cause, and at most once in 10 minutes.
-- After any other 401, the server [checks](types.md#contents-of-a-type) the secret itself. Only when that check fails too does the state become `needs-rotation`.
+- **For `codex-login` and `agy-login`, the check is a refresh,** under the lock. A changed value becomes a new version.
+- **At most one check for each secret runs at a time,** and none starts within 10 minutes of the last one.
+- **Only `value-refused` changes the state** to `needs-rotation`. After `check-failed`, it stays.
 
 ## One writer at a time
 
-A **lease** is a row in the database (proposed). That row says which server instance may write a new version of a secret, and until when. It also has a counter. Its end time is 90 seconds ahead, and the holder extends it while the provider runs. Another instance can take it over only after the end time, and doing so raises the counter.
+A **lock** is a row in the database (proposed). It has the reserved version. Right before the vendor's tool starts, the server notes that there too. While a refresh runs, other callers wait for its result, and so do `afakt secret rotate` and `delete`, for 2 minutes at most.
 
-- Within one server, callers wait for the refresh that already runs. Only the first one starts it.
-- Across servers, the lease decides. The others read the record again until it shows a new version.
-- `afakt secret rotate` and `delete` take the same lease. While a refresh runs, they wait for it, which takes 2 minutes at most.
+**The lock has no end time, because the first version runs one server.** A second server on the same database refuses to start (proposed). In PostgreSQL, the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own. When that connection breaks, it stops writing versions until it has the lock again.
 
-Locking the row in an open transaction was the other way. It lost because a refresh runs another program for seconds or minutes, and an open transaction for that long blocks the database's cleanup. A lock in the memory of one server isn't enough either, because two instances don't share it.
-
-A lease can't stop a paused server that wakes up after its end time. But its counter is then out of date, and at step 3 its change to the record fails. By then it may have used the refresh token a second time, though. To make that rare, the server checks the lease again right before it starts the vendor's tool, and stops the tool when it can't extend the lease.
+An open transaction as the lock lost, because a long one blocks the database's cleanup.
 
 ## After a crash
 
-A server that takes over an expired lease looks for the new value in this order:
+At its start, the server looks at each lock that's left. A lock without a record comes from a `create`: the server deletes the item with that ID, and the name is free again. For a refresh or a rotation, it looks for the new value in this order:
 
-1. **An item with a higher version in the store.** The crash came between steps 2 and 3. The server changes the record to that version.
-2. **A folder of the interrupted refresh on this machine.** The vendor's tool may have written a new sign-in there. If it differs from the current version, the server stores it as the next one.
-3. **Neither.** After one more look in the store, the refresh token counts as spent. The server never tries it again, and sets the state to `needs-rotation`, unless the lease shows that the vendor's tool hadn't started.
+1. **An item with the reserved version in the store.** The server changes the record to that version.
+2. **The folder of the interrupted refresh.** If the sign-in there differs from the current version, the server stores it as the next one.
+3. **Neither.** If the vendor's tool hadn't started, the old version still works. If it had, the refresh token counts as spent. The server never tries it again, and sets the state to `needs-rotation`.
 
-For the third case, the holder writes to the lease row right before it starts the vendor's tool. That one write shows whether the vendor could have seen the refresh token.
-
-After a crash during `create`, the next start finds a lease without a record. It deletes the item with that ID, and the name is free again.
-
-A restart of the machine clears a folder in memory. If the power fails in the second between the vendor's answer and step 2, a person has to sign in again. afakt can't prevent that.
+afakt can't prevent one case. If the power fails between the vendor's answer and the write to the store, a folder in memory disappears too. Then a person has to sign in again.
 
 ## Rotation by a person
 
-`afakt secret rotate NAME` runs the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
+[`afakt secret rotate`](../../../../reference/commands/afakt/afakt-secret-rotate.1.md) runs the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
 
-- **The account has to match.** A `codex-login` for another account fails with `account-mismatch`. Create a second secret for that.
-- **afakt can't revoke the old value at the vendor.** After the switch, the command prints where to do that. Until a person does that or the old token expires, the vendor still accepts it.
-- **A GitHub App can have more than one key.** Create the new one at GitHub, rotate, and delete the old one there. Image pulls and pushes go on in the meantime.
-- **After a leak,** [revoke first](exposure.md#after-a-suspected-leak) and rotate second.
+- **The account has to match.** Otherwise the command fails with `account-mismatch`.
+- **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
+- **A GitHub App can have more than one key.** Create the new one at GitHub, rotate, and delete the old one there.
 
 ## Expiry
 
-The server compares `expires_at` with the clock once an hour. It warns 30 days, 7 days, and 1 day ahead. `afakt secret list` and the web UI show the warning, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate.
-
-A renewal always needs a person. For `claude-code-oauth-token` that's once a year. A `github-app-key` has no end date.
+Once an hour, the server compares `expires_at` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list` and the web UI, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate. A renewal always needs a person.
 
 ## Deletion
 
-`afakt secret delete` refuses while a profile or a setting refers to the secret, unless the caller adds `--force`. After that, the server takes three steps:
+`afakt secret delete` refuses while a profile or a setting refers to the secret, unless the caller adds `--force`. Then the server takes three steps (proposed):
 
-1. It sets the state to `deleted`. From then on, nobody gets a new grant, and the name is free again.
-2. Every item of the secret goes from the store.
-3. Record and audit entries remain.
+1. **It sets the state to `deleted`, and every [grant](access.md#grants) of the secret ends at once.** The name is free again. The gateway drops the value from its memory. Requests that it has already sent to the vendor finish. The next request of each launch [fails](failures.md#running-agents).
+2. Every item of the secret goes from the store. If that fails, a job repeats it until it succeeds, and the command says so.
+3. The record and its audit entries remain.
 
-If step 2 fails, a job repeats it until it succeeds, and the command says so.
+Keeping the value until the last launch ends lost, because `--force` should stop the use.
 
 ## Open questions
 

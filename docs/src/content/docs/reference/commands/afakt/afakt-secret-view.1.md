@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T02:59:07Z"
+    at: "2026-12-23T04:10:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -20,7 +20,7 @@ generated:
 
 # afakt-secret-view(1)
 
-This page is a draft. Nobody has built this command yet.
+This page is a draft of a command that nobody has built. Its name and options can still change (proposed).
 
 ## Name
 
@@ -34,23 +34,21 @@ afakt secret view NAME [--json]
 
 ## Description
 
-Shows the record of one secret: its type, state, account, dates, and what uses it. It never shows the value, any part of it, or its length. To see the value, use [`afakt secret decrypt`](afakt-secret-decrypt.1.md).
+Shows the record of one secret, what uses it, and where to revoke it at the service. It never shows the value, any part of it, or its length. To see the value, use [`afakt secret reveal`](afakt-secret-reveal.1.md).
 
 The state is one of these:
 
 `ready`
-: The service accepted the value at the last check or use.
+: The service accepted the value at the last check or use, or issued it a moment ago.
 
 `unchecked`
-: The server hasn't checked the value yet.
+: You used `--no-check`, and nothing has used the value yet.
 
 `needs-rotation`
 : The service refused the value, or a refresh failed. Run [`afakt secret rotate`](afakt-secret-rotate.1.md).
 
 `missing`
 : The store has no value for this secret. Run `afakt secret rotate`.
-
-The last line shows where to revoke the value at the service.
 
 ## Options
 
@@ -69,7 +67,7 @@ One object with `schema_version`, which is `v1`, and `secret`, which has these f
 | `revision` | A number that grows with each change to the record |
 | `account` | `email`, `plan`, and `suffix` for a sign-in, `client_id` and `app` for a GitHub App, or `null` for a type without this information |
 | `expires_at`, `expiry` | A time or `null`, and `exact`, `estimated`, `unknown`, or `none` |
-| `created_at`, `rotated_at`, `last_used_at`, `last_decrypted_at` | Times, such as `2026-12-22T18:40:11Z`, or `null` |
+| `created_at`, `rotated_at`, `last_used_at`, `last_revealed_at` | Times, such as `2026-12-22T18:40:11Z`, or `null` |
 | `used_by` | The gateway profiles and settings that refer to the secret |
 
 ## Exit status
@@ -77,39 +75,27 @@ One object with `schema_version`, which is `v1`, and `secret`, which has these f
 `0`
 : The command showed the secret.
 
-`1`
-: The command failed, or no secret has this name.
-
-`2`
-: You pressed Ctrl-C.
-
-`4`
-: The server needs you to sign in to afakt first.
+[afakt-secret(1)](afakt-secret.1.md#exit-status) explains the others.
 
 ## Examples
 
 ```console
 $ afakt secret view codex-primary
-Name:            codex-primary
-ID:              secret_01magajv44epxvnsc7txd6xftm
-Type:            codex-login
-Description:     Codex for the build agents
-State:           ready
-Version:         7
-Account:         robin@example.com, plan pro, ID ends in 7c41
-Expires:         unknown
-Created:         2026-11-02 09:14 UTC
-Rotated:         2026-12-22 18:40 UTC
-Last used:       2026-12-22 21:02 UTC
-Last decrypted:  never
-Used by:         profile codex:primary
-Revoke at:       https://chatgpt.com (in the settings)
+Name:           codex-primary
+ID:             secret_01magajv44epxvnsc7txd6xftm
+Type:           codex-login
+Description:    Codex for the build agents
+State:          ready
+Version:        7
+Account:        robin@example.com, plan pro, ID ends in 7c41
+Expires:        unknown
+Created:        2026-11-02 09:14 UTC
+Rotated:        2026-12-22 18:40 UTC
+Last used:      2026-12-22 21:02 UTC
+Last revealed:  never
+Used by:        profile codex:primary
+Revoke at:      https://chatgpt.com (in the settings)
 ```
-
-## Failures
-
-`secret-not-found`
-: No secret has this name. The message lists the closest names.
 
 ## See also
 

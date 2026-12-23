@@ -13,44 +13,56 @@ sidebar: {label: Overview, order: 0}
 
 # Secrets architecture
 
-afakt needs credentials for model vendors, forges, and other services. These pages describe how it creates, keeps, uses, and replaces them. They show the finished design, and nobody has built it yet.
+These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. Nobody has built it yet. [Later](#later) lists what it leaves out.
 
 ## The whole in five minutes
 
-![A person runs afakt secret or uses the web UI, which calls the secrets service in afakt server through the API. To get a new value, the service starts a provider binary, one for each type. For a sign-in, the provider runs the vendor's tool. afakt keeps values in the secret store, such as the system's keychain, and records in the database. One version at a time goes to the LLM gateway or to other parts, such as forge and telemetry. A worker, or afakt with the option for local workloads, gets a short-lived token to pull an image, and no value. A workload with an agent sends a model request to the gateway, which sends the same request with the credential to the model vendor.](./overview.d2)
+![A person uses afakt secret or the web UI, which calls the secrets service in afakt server. The service starts a secret provider, which runs the vendor's tool and returns a new or checked value. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds the credential to a workload's model request. As a proposal, afakt with the option for local workloads gets an image token.](./overview.d2)
 
-- **A secret has a type and a name.** `codex-login` is a type, and `codex-primary` is a name that a person chose. The [type](types.md) says how afakt checks, refreshes, and uses the value.
-- **A provider creates it.** `afakt secret create codex-login codex-primary` makes the server start a small program for that type, the [provider](providers.md). It runs the vendor's own sign-in or asks for a key.
-- **The value goes into a store.** On a person's computer that's the system's keychain. A server can use encrypted files or 1Password Connect. The rest of the server uses one [interface](stores.md) for all, and settings refer to a secret as `secret:codex-primary`.
-- **The database has the rest,** such as the name, the type, the state, and the number of the current version. It never has a value.
-- **Parts of the server use it.** For each launch, the LLM gateway gets a [grant](access.md#grants), and afakt records it first. It adds the credential to a request that has already left the workload. An agent never sees a secret.
-- **One type makes short-lived tokens.** The key of a GitHub App never leaves the server. A worker that pulls a private image gets a [token](access.md#tokens-from-a-github-app) from it, which ends within an hour.
-- **Some secrets change in use.** One server at a time [refreshes](rotation.md) a Codex or `agy` sign-in, and writes a new version before anyone uses it.
-- **A person can look, with proof.** `afakt secret decrypt` is the only command that shows a value. It [requires](access.md#decrypt) a fingerprint, a password, or a passkey each time.
+- **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
+- **A [secret provider](providers.md) creates it.** The server starts this small program for `afakt secret create codex-login codex-primary`. It runs the vendor's own sign-in, or asks for a key and checks it.
+- **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
+- **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
+- **The server [refreshes](rotation.md) a Codex or `agy` sign-in,** and stores each new version before anyone uses it.
+- **Private images need a [token](access.md#tokens-for-private-images) (proposed).** The server makes one for each pull from the key of a GitHub App. Nobody has tested whether GitHub's registry accepts it.
+- **Only `afakt secret reveal` shows a value (proposed).** It [requires](access.md#reveal) a fingerprint or a password each time.
 
-Everything that touches a value runs on the server's machine. The command can run elsewhere, and then only shows links and passes on answers.
+[Failures](failures.md) covers what goes wrong, and [Exposure](exposure.md) what a break-in gives an attacker. [afakt-secret(1)](../../../../reference/commands/afakt/afakt-secret.1.md) describes the commands. `af`, the command for agents, has none of them.
 
-## Pages
+## Where it runs
 
-| Page | Covers |
-| --- | --- |
-| [Types](types.md) | The record of a secret, names and references, states, and the types |
-| [Providers](providers.md) | The program that creates a secret, and its messages with the server |
-| [Store](stores.md) | The interface, an adapter for each system, and disagreement with the database |
-| [Rotation](rotation.md) | Versions, refreshes, crashes, expiry, and deletion |
-| [Access](access.md) | Permissions, grants, tokens from a GitHub App, audit entries, gateway profiles, the API, and decrypt |
-| [Deployment](deployment.md) | Which part runs on which machine |
-| [Failures](failures.md) | Each error, and what a person and an agent see |
-| [Exposure](exposure.md) | What a break-in gives an attacker, and what afakt can't prevent |
+`afakt server` runs as the person's own user, in the login session whose keychain it uses. That's a LaunchAgent on macOS and a user service on Linux. On Windows, it starts with the session. Providers and vendors' tools are child processes of the server. A workload is a virtual machine without any route to the management API.
 
-Some points don't wait for a decision anymore. Secrets have types, and each type has a provider binary. The gateway has profiles. Values go into the system's keychain, behind an interface, and the commands have their names. A choice with the mark (proposed) still waits for a decision, and so does everything that follows from it. Each page ends with its open questions.
+The server has to be running, because `afakt secret` never opens the store itself. The audit log would miss that. From another machine, a person runs the command [over SSH](access.md#reaching-the-server).
 
-## Commands
+## What's settled
 
-[afakt-secret(1)](../../../../reference/commands/afakt/afakt-secret.1.md) describes the commands `create`, `list`, `view`, `update`, `rotate`, `decrypt`, and `delete`. They belong to `afakt`, the command for people. `af`, the command for agents, has none of them.
+- Secrets have types, and each type has a provider binary of its own.
+- The types for models have their names, and so do the gateway's LLM providers. A gateway profile pairs one of those with a secret.
+- Values go into the system's keychain, behind an interface that other stores fit too.
+- The vendor's own tool makes each model request, also for a check.
+- Each grant has an audit entry, and a model request points to its grant.
+- The first version runs one server, and images with agents in them are private.
+- The command group is `afakt secret`.
 
-## Related pages
+The mark (proposed) stands beside the other choices. What follows from one is open too.
 
-- [Network credentials](../workloads/network-credentials.md) covers how a workload uses a service without holding its secret.
-- [Workload storage](../../../rfcs/0001-workload-storage/index.md) describes where files of a workload go. A secret never goes there.
-- [The threat model](../../security/threat-model/index.md) describes the attackers.
+## Names
+
+- **`create TYPE NAME` (proposed),** not `create PROVIDER NAME`. Both have the same name, and `kubectl create secret` takes a type.
+- **`reveal` (proposed),** not `decrypt`, because the caller has nothing encrypted, unlike with `aws kms decrypt`. `read`, as in `op` and `vault`, is too close to `view`. `op` has a `--reveal` option.
+- **`list`, `view`, `update`, `rotate`, `delete` (proposed),** not `get`, `describe`, or `edit`. `gh` has the first two, and `aws secretsmanager` the others.
+- **Secret provider (proposed),** not credential helper as in Docker and Git. Kubernetes has [credential providers](https://kubernetes.io/docs/tasks/administer-cluster/kubelet-credential-provider/). A provider on these pages is this program, unless they say LLM provider. Anthropic, OpenAI, and Google are vendors.
+- **Lock (proposed),** not lease. In Vault, a lease is the time for which a credential is valid.
+
+## Later
+
+The first version is complete without these.
+
+- **1Password Connect** as a store, for more than one server. Locks then need an end time.
+- **Image tokens for a worker,** over its link to the server. The first agent run has no worker.
+- **Two Apps for the forge.** GitHub doesn't let an account approve its own pull request, so authors and reviewers need one each.
+- **Other types,** such as webhook secrets, telemetry headers, signing keys, and keys for usage reports.
+- **Large values on Windows,** split into parts, so that a Codex sign-in fits there.
+- **`reveal` with a passkey,** for remote servers, and with Windows Hello.
+- **Sign-in to the API,** after which `afakt secret` works from another machine without SSH.
