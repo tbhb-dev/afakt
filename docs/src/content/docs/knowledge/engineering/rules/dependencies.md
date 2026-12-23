@@ -79,7 +79,7 @@ Reviewers check each dependency change against this page. The author puts the ev
 
 ## Exceptions
 
-These exceptions are proposed. A check of the direct dependencies on 2026-12-23 led to them.
+A check of the direct dependencies on 2026-12-23 led to these exceptions.
 
 - `dependencies-009` and `dependencies-012`: `diff2html` in the diff viewer, and `@headless-tree/core` and `@headless-tree/react` in the file tree. One person makes most of the changes to each, and the check found no well-known user. Each serves one component, which could take another library.
 - `dependencies-009`: `astro-expressive-code` in the docs site. Only one person made 5 or more commits in the last 12 months. Starlight brings the package along in any case.
