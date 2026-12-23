@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "errdefs",
+    srcs = [
+        "errors.go",
+        "resolve.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/errdefs",
+    importpath = "github.com/containerd/errdefs",
+    visibility = ["//visibility:public"],
+)

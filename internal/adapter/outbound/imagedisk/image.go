@@ -37,16 +37,22 @@ var errUnfit = errors.New("the guest can't take it")
 
 // Image is a workload image as a disk, with what its configuration says to run.
 type Image struct {
-	Disk             string   // the disk's file
-	Args, Env        []string // Args is the entrypoint followed by the command.
-	User, WorkingDir string   // Either is empty when the image names none.
+	Disk       string   `json:"disk"` // the disk's file
+	Args       []string `json:"args"` // the entrypoint followed by the command
+	Env        []string `json:"env"`
+	User       string   `json:"user"`       // Empty when the image names none.
+	WorkingDir string   `json:"workingDir"` // Empty when the image names none.
 }
 
-// Image returns the Linux image for arch from the OCI layout in the folder layout. It writes the
-// image's disk unless the cache has it. The disk's name is the chain digest of the layers and arch.
+// Image returns the Linux image for arch from the OCI layout in the folder layout. A sum names the
+// one entry of the layout's index to take it from, and an empty one lets every entry count. It
+// writes the image's disk unless the cache has it. The disk's name is the chain digest of the layers
+// and arch.
 //
 //nolint:cyclop,funlen // The steps in order, each with its refusal.
-func (c Cache) Image(ctx context.Context, layout, arch string) (Image, error) {
+func (c Cache) Image(
+	ctx context.Context, layout, arch string, sum digest.Digest,
+) (Image, error) {
 	var index ocispec.Index
 
 	data, err := readDocument(filepath.Join(layout, ocispec.ImageIndexFile))
@@ -58,8 +64,13 @@ func (c Cache) Image(ctx context.Context, layout, arch string) (Image, error) {
 		return Image{}, fmt.Errorf("image layout %s: %w", layout, err)
 	}
 
+	list, err := named(index.Manifests, sum)
+	if err != nil {
+		return Image{}, err
+	}
+
 	left := maxDocuments
-	manifest, config, err := choose(layout, arch, index.Manifests, &left)
+	manifest, config, err := choose(layout, arch, list, &left)
 
 	switch {
 	case err != nil:
@@ -114,6 +125,20 @@ func (c Cache) Image(ctx context.Context, layout, arch string) (Image, error) {
 	}
 
 	return image, nil
+}
+
+// named keeps the entries with the digest sum, or all of them if sum is empty.
+func named(list []ocispec.Descriptor, sum digest.Digest) ([]ocispec.Descriptor, error) {
+	if sum == "" {
+		return list, nil
+	}
+
+	list = slices.DeleteFunc(list, func(desc ocispec.Descriptor) bool { return desc.Digest != sum })
+	if len(list) == 0 {
+		return nil, fmt.Errorf("%w: its index doesn't list %.80q", errRefused, sum)
+	}
+
+	return list, nil
 }
 
 // choose returns the first image for arch that the descriptors list, also through other indexes. It

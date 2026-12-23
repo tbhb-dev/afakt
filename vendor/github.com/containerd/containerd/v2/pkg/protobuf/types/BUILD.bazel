@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "types",
+    srcs = ["types.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+    importpath = "github.com/containerd/containerd/v2/pkg/protobuf/types",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+        "//vendor/google.golang.org/protobuf/types/known/fieldmaskpb",
+    ],
+)

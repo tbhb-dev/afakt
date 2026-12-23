@@ -65,6 +65,7 @@ It checks each cached part again on every use, and fetches a damaged one again. 
 - The digest comes from the same registry as the image. It doesn't show who published the image.
 - A file named `digest` in the folder where `afakt` keeps its disks turns these checks off. Tests that prepare their own images use it.
 - CI signs the images, and `afakt` doesn't check the signature.
+- The guest mounts a disk that the Mac made from the container image and kept in the cache. A later workload with the same layers uses that file without another check of it or of the layers.
 - The tests use a registry inside the test. `TestImageWrongDigest` also sends a wrong manifest for a container image, and no test sends a wrong VM manifest.
 
 ## Source files

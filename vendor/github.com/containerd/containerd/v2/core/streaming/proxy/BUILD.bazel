@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proxy",
+    srcs = ["streaming.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/streaming/proxy",
+    importpath = "github.com/containerd/containerd/v2/core/streaming/proxy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/streaming/v1:streaming",
+        "//vendor/github.com/containerd/containerd/v2/core/streaming",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/google.golang.org/grpc",
+    ],
+)

@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ociwclayer",
+    srcs = [
+        "doc.go",
+        "export.go",
+        "import.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/pkg/ociwclayer",
+    importpath = "github.com/Microsoft/hcsshim/pkg/ociwclayer",
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/backuptar",
+            "//vendor/github.com/Microsoft/hcsshim/internal/wclayer",
+        ],
+        "//conditions:default": [],
+    }),
+)

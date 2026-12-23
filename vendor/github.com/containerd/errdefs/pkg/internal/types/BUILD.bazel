@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "types",
+    srcs = ["collapsible.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/errdefs/pkg/internal/types",
+    importpath = "github.com/containerd/errdefs/pkg/internal/types",
+    visibility = ["//vendor/github.com/containerd/errdefs/pkg:__subpackages__"],
+)

@@ -1,0 +1,26 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "vmcompute",
+    srcs = [
+        "doc.go",
+        "vmcompute.go",
+        "zsyscall_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/vmcompute",
+    importpath = "github.com/Microsoft/hcsshim/internal/vmcompute",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/hcsshim/internal/interop",
+            "//vendor/github.com/Microsoft/hcsshim/internal/log",
+            "//vendor/github.com/Microsoft/hcsshim/internal/logfields",
+            "//vendor/github.com/Microsoft/hcsshim/internal/oc",
+            "//vendor/github.com/Microsoft/hcsshim/internal/timeout",
+            "//vendor/github.com/sirupsen/logrus",
+            "//vendor/go.opencensus.io/trace",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -28,9 +28,8 @@ const (
 	// probeEnv makes this binary the command that the launcher starts.
 	probeEnv = "AFAKT_PROBE"
 	launcher = "/sbin/afakt-launch"
-	// The guest program's own listeners.
+	// The guest program's own listener.
 	gitSocket = "/run/git.sock"
-	mirror    = "29174"
 	// The first kernel version that limits UDP.
 	udpABI = 10
 	// The exit status of a launcher that failed.
@@ -50,9 +49,9 @@ func TestMain(m *testing.M) {
 	}
 
 	// The guest program starts at the same time as this test. A refusal means
-	// nothing unless its listeners are there.
+	// nothing unless its listener is there.
 	for range 200 {
-		if dial("unix", gitSocket) == nil && dial("tcp4", "127.0.0.1:"+mirror) == nil {
+		if dial("unix", gitSocket) == nil {
 			os.Exit(m.Run())
 		}
 
@@ -333,7 +332,6 @@ func TestLimits(t *testing.T) {
 		"signal parent: refused",
 		"connect 443: allowed",
 		"connect 1234: refused",
-		"connect " + mirror + ": refused",
 		"connect 15001: refused",
 		"listen 0: allowed",
 		"listen 9229: allowed",
