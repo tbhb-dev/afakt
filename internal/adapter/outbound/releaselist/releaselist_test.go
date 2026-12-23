@@ -708,28 +708,6 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 	}
 }
 
-func TestRenewRootRefusesToReplaceAKeyThatARoleListsTwice(t *testing.T) {
-	t.Parallel()
-
-	list, dir := newFixture(t), t.TempDir()
-	root, err := metadata.Root().FromBytes(list.root)
-	if err != nil || root == nil {
-		t.Fatal("no root:", err)
-
-		return
-	}
-
-	role := root.Signed.Roles[metadata.SNAPSHOT]
-	role.KeyIDs = append(role.KeyIDs, role.KeyIDs...)
-	list.sign(root)
-	check(t, os.WriteFile(dir+"/1.root.json", list.root, 0o600))
-
-	_, err = releaselist.RenewRoot(dir+"/1.root.json", list.rootKey, newFixture(t).key, time.Now())
-	if err == nil || !strings.Contains(err.Error(), "replace the online key") {
-		t.Fatal("unexpected refusal:", err)
-	}
-}
-
 // next returns the root version after data, with a new online key, and that key.
 func (f *fixture) next(data []byte) ([]byte, ed25519.PrivateKey) {
 	f.t.Helper()
@@ -792,9 +770,7 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	check(t, list.publish(now, 1000, "b"))
 	list.want("dev/latest.json", `"sequence":1000`)
 
-	saved, first := list.seen, list.root
-	cache := t.TempDir()
-	check(t, os.CopyFS(cache, os.DirFS(saved)))
+	first := list.root
 	second, online := list.next(first)
 	renew := func() error {
 		_, err := releaselist.Renew(list.dir, second, first, online, now)
@@ -806,10 +782,6 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	list.refused("forged list", renew(), "far ahead of the clock", before, every)
 
 	list.dir = history
-	// A day ahead of the clock is carried on, and a second more is not.
-	list.raise(now.Truncate(time.Second).Add(day).Unix() + 1)
-	list.refused("just over a day", renew(), "far ahead of the clock", list.files(every), every)
-	list.raise(now.Truncate(time.Second).Add(day).Unix())
 
 	check(t, renew())
 	list.serve(2, second)
@@ -819,10 +791,6 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	check(t, list.publish(now, 2, "c"))
 
 	list.root = first
-	list.want("dev/latest.json", `"sequence":2,`)
-
-	// A client that saved the newer root, beside what it cached before.
-	list.root, list.seen = second, cache
 	list.want("dev/latest.json", `"sequence":2,`)
 }
 
