@@ -29,7 +29,7 @@ const (
 	stuck = "stuck" // Never ends.
 )
 
-func testJobs(who string, limit time.Duration, abandon func()) jobs {
+func testJobs(who string, limit time.Duration) jobs {
 	return jobs{limit, time.Second, func(registry worker.Worker) {
 		var options activity.RegisterOptions
 
@@ -40,7 +40,7 @@ func testJobs(who string, limit time.Duration, abandon func()) jobs {
 			return fmt.Sprintf("%s %d", who, activity.GetInfo(ctx).Attempt), err
 		}
 		registry.RegisterActivityWithOptions(job, options)
-	}, abandon}
+	}}
 }
 
 // occupy keeps the first worker on its job.
@@ -160,14 +160,14 @@ func (temporal harness) checkStop(t *testing.T, stop, ended func()) {
 	ended()
 
 	// A second worker, as another host would run.
-	other := testJobs("other", time.Minute, nil)
+	other := testJobs("other", time.Minute)
 
-	drain, err := other.start(t.Context(), slog.Default(), temporal.conn)
+	drain, err := other.take(t.Context(), slog.Default(), temporal.conn)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(drain)
+	t.Cleanup(func() { _ = drain() })
 	expect(t, finishes, "first 1")
 	expect(t, retried, "other 2")
 	expect(t, queued, "other 1")
@@ -194,7 +194,7 @@ func TestStopFinishesAndRetries(t *testing.T) {
 	temporal := newHarness(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	work := testJobs(first, 8*time.Second, func() { t.Error("abandoned") })
+	work := testJobs(first, 8*time.Second)
 
 	go func() { done <- run(ctx, slog.New(slog.DiscardHandler), temporal.cfg, work) }()
 

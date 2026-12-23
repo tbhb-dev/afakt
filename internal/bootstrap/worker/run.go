@@ -5,6 +5,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -37,12 +38,12 @@ const (
 // Run starts the worker with its resolved configuration. When ctx ends, the
 // worker takes no new jobs, gives the running ones 45 seconds, cancels the rest so
 // that Temporal retries them, and returns once none are left.
+//
+//coverage:ignore Only the built binary calls it, as a process of its own.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	return run(ctx, log, cfg, jobs{
 		limit: jobLimit, unwind: jobUnwind,
 		register: func(registry worker.Worker) { registry.RegisterActivity(activities.Echo) },
-		// An exit closes nothing before the jobs that are still running end with it.
-		abandon: func() { os.Exit(1) },
 	})
 }
 
@@ -79,7 +80,7 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) er
 }
 
 func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) error {
-	drain := func() {}
+	drain := func() error { return nil }
 
 	if address := cfg.TemporalAddress; address != "" {
 		var opts client.Options
@@ -94,7 +95,7 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) 
 		}
 		defer conn.Close()
 
-		drain, err = work.start(ctx, log, conn)
+		drain, err = work.take(ctx, log, conn)
 		if err != nil {
 			return err
 		}
@@ -102,22 +103,21 @@ func serve(ctx context.Context, log *slog.Logger, cfg config.Config, work jobs) 
 
 	// A failed listener stops the worker too.
 	ctx, cancel := context.WithCancel(ctx)
-	drained := make(chan struct{})
+	drained := make(chan error, 1)
 
 	go func() {
-		defer close(drained)
-
 		<-ctx.Done()
 		// The next signal gets its default action, which ends the process at once.
 		signal.Reset(os.Interrupt, syscall.SIGTERM)
-		drain()
+
+		drained <- drain()
 	}()
 
 	err := httpapi.Serve(ctx, log.With("service", "worker", "source", cfg.Source), cfg.Port)
 
 	cancel()
-	<-drained
 
+	err = errors.Join(err, <-drained)
 	if err != nil {
 		return fmt.Errorf("worker: %w", err)
 	}
