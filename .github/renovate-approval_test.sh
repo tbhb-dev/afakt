@@ -3,7 +3,7 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-# shellcheck source=.github/renovate-approval.sh
+# shellcheck source=.github/renovate-approval.sh disable=SC1091
 source .github/renovate-approval.sh
 # shellcheck disable=SC2016
 check() {
@@ -28,7 +28,10 @@ check '.[1].parameters.dismiss_stale_reviews_on_push = false | protected | not' 
 check "current(\"$head\")" <<<"$pr"
 check ".head.sha = \"$base\" | current(\"$head\") | not" <<<"$pr"
 check ".user.id = 42 | current(\"$head\") | not" <<<"$pr"
-check "[$pr + {number:1,title:\"normal\"}, $pr + {number:2,title:\"[security]\"}, $pr + {number:3,title:\"[security]\"}] | [candidates([3])] == [2,1]" <<<"null"
+queue=$(jq -n --argjson pr "$pr" '[{title:"normal"},{title:"a [security]"},{title:"A [SECURITY]"},
+  {title:"group",body:"All locks refreshed"},{title:"group",body:"This is a special PR that replaces a"},
+  {title:"queued"}] | to_entries | map($pr + .value + {number:(.key + 1)})')
+check '[candidates([6])] == [1]' <<<"$queue"
 
 commits=$(jq -n --argjson bot "$bot" --arg head "$head" --arg base "$base" '
   {total_commits:1,commits:[{sha:$head,author:$bot,parents:[$base],
@@ -88,16 +91,17 @@ fixture_head=$head
 api() {
   case $1 in
   rules/branches/main) echo "$rules" ;;
-  pulls\?*) jq -n --argjson pr "$fixture_pr" '[[$pr + {number:1,title:"fix [security]"}]]' ;;
-  pulls/1) echo "$fixture_pr" ;;
+  # Both updates are green. Only the normal one, number 2, may get writes.
+  pulls\?*) jq -n --argjson pr "$fixture_pr" '[[$pr + {number:1,title:"fix [security]"}, $pr + {number:2,title:"fix"}]]' ;;
+  pulls/[12]) echo "$fixture_pr" ;;
   activity\?*) jq -n --argjson activity "$fixture_activity" '[$activity]' ;;
   compare/*) echo "$commits" ;;
   actions/workflows/*) echo "$run" ;;
   check-suites/*) echo "$checks" ;;
-  pulls/1/reviews\?*) echo '[]' ;;
-  pulls/1/reviews)
+  pulls/[12]/reviews\?*) echo '[]' ;;
+  pulls/[12]/reviews)
     [[ $GH_TOKEN == approver && $* == *"commit_id=$fixture_head"* ]] || exit 1
-    echo review >>"$log"
+    echo "$1" >>"$log"
     ;;
   *) exit 1 ;;
   esac
@@ -107,7 +111,7 @@ graphql() {
     [[ $GH_TOKEN == job && $* == *"head=$fixture_head"* ]] || exit 1
     echo queue >>"$log"
   else
-    echo '{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":4,"nodes":[]}}}}}'
+    echo '{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":3,"nodes":[]}}}}}'
   fi
 }
 git_run() { :; }
@@ -117,4 +121,4 @@ export GH_TOKEN=job APP_TOKEN=approver
 # main owns its own scratch and trap.
 (main)
 writes=$(cat "$log")
-[[ $writes == $'review\nqueue' ]]
+[[ $writes == $'pulls/2/reviews\nqueue' ]]

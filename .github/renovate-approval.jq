@@ -39,10 +39,16 @@ def conclusion($head; $suite):
   .check_runs | length == 1 and all(.[];
     .name == "conclusion" and .head_sha == $head and .conclusion == "success"
     and .app.id == 15368 and .check_suite.id == $suite);
+# These skip the release-age wait in renovate.json5, so a person reviews them.
+# Semantic commits lowercase Renovate's [SECURITY] suffix. The body marks cover
+# replacements and lock file maintenance, also inside a group.
+def uncooled:
+  (.title | ascii_downcase | contains("[security]"))
+  or ((.body // "") | test("All locks refreshed|special PR that replaces"));
 def candidates($queued):
-  flatten | map(select(.user | bot))
+  flatten | map(select((.user | bot) and (uncooled | not)))
   | map(select(.number as $number | $queued | index($number) | not))
-  | sort_by((.title | contains("[security]") | not), .number)
+  | sort_by(.number)
   | .[].number | select(type == "number" and . > 0);
 
 # Preserve the dependency name and surrounding syntax. Only pin values may vary.
