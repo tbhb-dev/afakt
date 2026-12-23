@@ -4,13 +4,12 @@
 package hcs
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
-
-	"github.com/Microsoft/go-winio/pkg/guid"
+	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -19,7 +18,7 @@ import (
 var diskName = regexp.MustCompile("^[a-z0-9-]{1,14}$")
 
 // checkDisks refuses names that the guest couldn't tell apart, or that would add
-// to the kernel's command line.
+// to the kernel's command line, and files that the service wouldn't take.
 func checkDisks(disks []workload.Disk) error {
 	taken := map[string]bool{}
 
@@ -29,17 +28,13 @@ func checkDisks(disks []workload.Disk) error {
 		}
 
 		taken[disk.Name] = true
+
+		if !strings.EqualFold(filepath.Ext(disk.Path), ".vhd") {
+			return fmt.Errorf("disk file %q must end in .vhd: %w", disk.Path, os.ErrInvalid)
+		}
 	}
 
 	return nil
-}
-
-// account is the SID of "NT VIRTUAL MACHINE\<id>", under which Windows runs the
-// VM with this runtime ID: the ID's 16 bytes as four numbers.
-func account(id guid.GUID) string {
-	return fmt.Sprintf("S-1-5-83-1-%d-%d-%d-%d",
-		id.Data1, uint32(id.Data2)|uint32(id.Data3)<<16,
-		binary.LittleEndian.Uint32(id.Data4[:4]), binary.LittleEndian.Uint32(id.Data4[4:]))
 }
 
 // exit reads the service's report about a VM that ended. A VM whose guest shut

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"sync"
 	"sync/atomic"
 
@@ -24,19 +25,22 @@ import (
 
 // Driver starts VMs. Each VM gets the right to change its files, so they must be
 // its own copies, the kernel and the initrd too. Each disk must be a fixed VHD,
-// a raw disk with a footer, in a file whose name ends in .vhd.
+// which [AddFooter] makes from a raw disk, in a file whose name ends in .vhd.
 type Driver struct {
-	Console io.Writer // Gets the guest's console. It must limit what it keeps.
+	// Console gets the guest's console, and must limit what it keeps. Without
+	// one, the output is dropped.
+	Console io.Writer
 }
 
 type machineVM struct {
-	name           string
-	guest, console net.Listener
-	files          []string // Those that the VM's account may open.
-	destroyed      atomic.Bool
-	done           chan struct{} // Closed once nothing of the VM is left.
-	exited         chan workload.VMExit
-	cleanup        error // Set before done closes.
+	name      string
+	guest     net.Listener
+	console   io.Closer
+	files     []string // Those that the VM's account may open.
+	destroyed atomic.Bool
+	done      chan struct{} // Closed once nothing of the VM is left.
+	exited    chan workload.VMExit
+	cleanup   error // Set before done closes.
 
 	lock   sync.Mutex // Keeps system open while a call uses it.
 	system system     // Zero once closed.
@@ -70,7 +74,12 @@ func (d Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, e
 	made.name = "afakt-" + rand.Text()
 	made.done, made.exited = make(chan struct{}), make(chan workload.VMExit, 1)
 
-	err = made.start(ctx, machine, d.Console)
+	console := d.Console
+	if console == nil {
+		console = io.Discard
+	}
+
+	err = made.start(ctx, machine, console)
 	if err != nil {
 		// Closing the handle ends a VM that was created.
 		return nil, errors.Join(err, made.release())
@@ -79,6 +88,19 @@ func (d Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, e
 	go made.watch()
 
 	return made, nil
+}
+
+// hvsock is the guest's listener. Once closed, it fails as the other drivers'
+// listeners do, with net.ErrClosed.
+type hvsock struct{ net.Listener }
+
+func (l hvsock) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if errors.Is(err, os.ErrClosed) {
+		err = fmt.Errorf("%w: %w", net.ErrClosed, err)
+	}
+
+	return conn, err
 }
 
 // Guest is where the guest connects.
@@ -142,8 +164,7 @@ func (vm *machineVM) start(
 		return fmt.Errorf("find the VM's address: %w", err)
 	}
 
-	// The pipe admits the VM's account, which its address gives.
-	vm.console, err = listenConsole(pipe, owner, account(address), console)
+	vm.console, err = dialConsole(ctx, pipe, console)
 	if err != nil {
 		return err
 	}
@@ -156,7 +177,7 @@ func (vm *machineVM) start(
 		return fmt.Errorf("listen for the guest: %w", err)
 	}
 
-	vm.guest = guest
+	vm.guest = hvsock{guest}
 
 	_, err = vm.system.do(ctx, startSystem)
 	if err != nil {
@@ -207,9 +228,9 @@ func (vm *machineVM) release() error {
 
 	vm.lock.Unlock()
 
-	for _, listener := range []net.Listener{vm.guest, vm.console} {
-		if listener != nil {
-			_ = listener.Close() // Its owner may have closed it.
+	for _, end := range []io.Closer{vm.guest, vm.console} {
+		if end != nil {
+			_ = end.Close() // Its owner may have closed it.
 		}
 	}
 
