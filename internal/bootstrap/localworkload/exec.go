@@ -107,10 +107,9 @@ func execute(
 // wait sees a main process to its end. A first signal goes to it, and a second
 // one stops waiting. TERM asks afakt to end, so a kill follows it in time.
 func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
-	var (
-		exit workload.Exit
-		err  error
-	)
+	var exit workload.Exit
+
+	var err error
 
 	done := make(chan struct{})
 

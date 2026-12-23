@@ -24,8 +24,7 @@ type Runner func(context.Context, factory.LocalWorkloads, []string, bool, io.Wri
 func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "run -- COMMAND [ARG...]", "Run a command in a new workload"
-	cmd.Long = "Create a local workload with the command as its main process, and wait for it. " +
-		"The exit status is the command's own, or 125 when afakt fails."
+	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
 	cmd.Example = "  afakt workload run --local --rm -- make test"
 	factory.RequireLocal(cmd)
 

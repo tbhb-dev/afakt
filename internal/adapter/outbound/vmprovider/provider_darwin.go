@@ -42,7 +42,7 @@ var _ error = syscall.Errno(0)
 type Provider struct {
 	Binary, Assets, State string
 
-	client *Client // Set for a command that waits for the main process.
+	client *Client `exhaustruct:"optional"` // Set for a command that waits.
 }
 type guest struct {
 	owner    workload.Owner
@@ -422,10 +422,8 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	plan := boot{
-		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec,
-		Key: nil, Client: p.client,
-	}
+	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil}
+	plan.Client = p.client
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {

@@ -70,12 +70,10 @@ func (a *Attached) Follow(ctx context.Context, out, stderr io.Writer) {
 				return
 			}
 
-			exit, err := readOutput(conn.Conn, out, stderr, &req.Offset)
+			a.exit, a.err = readOutput(conn.Conn, out, stderr, &req.Offset)
 			_ = conn.Close()
 
-			if !errors.Is(err, errCut) {
-				a.exit, a.err = exit, errors.Join(err)
-
+			if !errors.Is(a.err, errCut) {
 				return
 			}
 
