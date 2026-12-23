@@ -3,6 +3,7 @@
 
 /** Where the list of requirements is. Each requirement's page is one level below it. */
 export const REQUIREMENTS = "/knowledge/engineering/requirements/"
+export const DESCRIPTION = "What afakt has to do, and why."
 
 /** What the filter chooses. An empty list chooses everything. */
 export interface Filter {

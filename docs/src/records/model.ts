@@ -37,7 +37,7 @@ async function origin(from: Requirement, link: string): Promise<Origin> {
     const constraint = await getEntry("constraints", id!)
     if (constraint) {
       const { "imposed-by": by, fact } = constraint.data["x-afakt-constraint"]
-      return { kind: "Constraint", label: id!.replaceAll("-", " "), text: `${by} ${fact}.` }
+      return { kind: "Constraint", label: `${by} ${fact}`, text: `${by} ${fact}.` }
     }
   } else if (folder === "requirements") {
     const other = await getEntry("requirements", id!)
@@ -62,6 +62,9 @@ export async function requirement(entry: Requirement) {
     badge: status("Requirement", state),
     part: await partOf(data["x-afakt-ears"].system),
     origins: await Promise.all(data["x-afakt-relations"]["derived-from"].map(link => origin(entry, link))),
-    verifications: Object.values(data["x-afakt-verification"]),
+    verifications: Object.values(data["x-afakt-verification"]).map(({ method, level, platforms, shows }) => ({
+      shows,
+      how: `${method[0]!.toUpperCase()}${method.slice(1)} of ${level === "whole" ? "afakt as a whole" : "this part alone"}${platforms ? `, on ${new Intl.ListFormat("en").format(platforms)}` : ""}`,
+    })),
   }
 }

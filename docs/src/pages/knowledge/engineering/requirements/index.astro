@@ -5,6 +5,7 @@
 import { getCollection } from "astro:content"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
+import { DESCRIPTION } from "../../../../records/filter"
 import { requirement } from "../../../../records/model"
 
 const rows = await Promise.all((await getCollection("requirements")).map(requirement))
@@ -24,7 +25,7 @@ const groups = [
 ]
 const sections = parts.map(({ value }) => ({ path: value.split("/"), rows: rows.filter(({ part }) => part.join("/") === value) })).filter(section => section.rows.length)
 ---
-<StarlightPage frontmatter={{ type: "Requirement List", title: "Requirements", description: "What afakt has to do, and why.", tableOfContents: false }}>
+<StarlightPage frontmatter={{ type: "Requirement List", title: "Requirements", description: DESCRIPTION, tableOfContents: false }}>
   <div class="catalog not-content" data-pagefind-ignore>
     <search hidden>
       <label class="text">Search requirements <input type="search" name="q" autocomplete="off" /></label>

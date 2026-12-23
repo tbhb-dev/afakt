@@ -34,10 +34,10 @@ const headings = [
   <h2 id="verification">Verification</h2>
   {verifications.length === 0 && <p>Nobody has written how to verify this yet.</p>}
   <ul>
-    {verifications.map(({ method, level, platforms, shows }) => (
+    {verifications.map(({ shows, how }) => (
       <li>
         <Prose text={shows} /><br />
-        <small>{method[0]!.toUpperCase() + method.slice(1)} of {level === "whole" ? "afakt as a whole" : "this part alone"}{platforms && `, on ${new Intl.ListFormat("en").format(platforms)}`}</small>
+        <small>{how}</small>
       </li>
     ))}
   </ul>

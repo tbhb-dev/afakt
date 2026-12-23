@@ -2,6 +2,7 @@
 // Copyright Tony Burns
 
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import axe from "axe-core"
@@ -60,6 +61,12 @@ try {
   await accessible()
   await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Requirements" }).click()
   await page.waitForURL(list)
+
+  // The Markdown copies have the same rows and the same parts of a page.
+  const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
+  assert.equal(copy("").match(/^- \[/gm).length, total)
+  assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/delete-removes-files\/\)/)
+  assert.match(copy("delete-removes-files/"), /## Why[\s\S]+- Need: The operator needs to [\s\S]+## Verification\n\n- /)
 
   // Without scripts the whole list shows, and the filter doesn't.
   const plain = await browser.newPage({ javaScriptEnabled: false })

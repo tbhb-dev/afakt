@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import { ORIGIN } from "./src/origin.mjs"
 import { satteri } from "@astrojs/markdown-satteri"
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
@@ -130,7 +131,7 @@ export default {
     routeMiddleware: "./src/design-tabs.ts",
     plugins: [
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs, requirements,
-      asMarkdown({ origin: "https://docs.afakt.dev", registry }),
+      asMarkdown({ origin: ORIGIN, registry }),
     ],
   })],
 }
