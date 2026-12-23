@@ -42,6 +42,9 @@ var (
 // Config is what the caller of Serve gives it.
 type Config struct {
 	Dial Dial
+	// Ready gets the control stream of a session once it's open, in a goroutine
+	// of its own. It has to return once calls fail.
+	Ready func(*Control)
 	// Ended is told why each accepted connection ended. Calls can overlap.
 	Ended func(reason error)
 }

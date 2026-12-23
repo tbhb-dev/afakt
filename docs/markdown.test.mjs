@@ -36,7 +36,7 @@ assert.throws(() => inline("<svg></svg>", ""), /needs a description/)
 assert.throws(() => inline("<svg>\n\n</svg>", "A"), /blank lines/)
 assert.match(inline("<!-- x -->\n<svg></svg>", 'A "b" <c>'), /aria-label="A &quot;b&quot; &lt;c>"><svg><\/svg>/)
 
-const button = page("development/design/components/actions/button/code")
+const button = page("knowledge/design/components/actions/button/code")
 assert.match(button, /```tsx[\s\S]*function ButtonPrimary/)
 assert.match(button, /\| `primary` +\| `boolean`/)
 assert.match(page("knowledge/design/foundations/color"), /\| `color.fg.default` +\| `#\w{6}`/)

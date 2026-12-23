@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
@@ -33,9 +34,11 @@ func (one) Close() error { return nil }
 
 func (one) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix"} }
 
+const controlPath = "/v1/control"
+
 // echo is a fake host, which sends back each message of the control stream.
 func echo(writer http.ResponseWriter, request *http.Request) {
-	if request.URL.Path != "/v1/control" {
+	if request.URL.Path != controlPath {
 		_, _ = io.WriteString(writer, `{"later":true}`) // a guest ignores it
 
 		return
@@ -54,60 +57,73 @@ func echo(writer http.ResponseWriter, request *http.Request) {
 	}
 }
 
+// dial opens a session with a fake host, and returns the host's connection too.
+func dial(t *testing.T, fake http.HandlerFunc) (*hostconn.Session, net.Conn) {
+	t.Helper()
+
+	host, guest, err := shared.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	near, far := net.Pipe()
+	listener := make(one, 1)
+
+	var protocols http.Protocols
+
+	protocols.SetUnencryptedHTTP2(true)
+
+	//nolint:exhaustruct_v5 // the fields that matter
+	server := &http.Server{
+		Protocols: &protocols, ReadHeaderTimeout: time.Second, Handler: fake,
+	}
+
+	go func() {
+		secured, err := host.Accept(context.Background(), far)
+		if err == nil {
+			listener <- struct{ net.Conn }{secured} // hides TLS from net/http
+		}
+
+		close(listener)
+	}()
+
+	go func() { _ = server.Serve(listener) }()
+
+	t.Cleanup(func() { _ = server.Close() })
+
+	// A file without a number doesn't stop a guest.
+	sequence := filepath.Join(t.TempDir(), "sequence")
+	_ = os.WriteFile(sequence, nil, 0o600)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	session, err := hostconn.Connect(ctx, hostconn.Config{
+		Guest:        guest,
+		Dial:         func(context.Context) (net.Conn, error) { return near, nil },
+		SequenceFile: sequence,
+	})
+
+	cancel() // The session lasts longer.
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = session.Close() })
+
+	return session, far
+}
+
 func TestSession(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		host, guest, err := shared.New()
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		near, far := net.Pipe()
-		listener := make(one, 1)
-
-		var protocols http.Protocols
-
-		protocols.SetUnencryptedHTTP2(true)
-
-		//nolint:exhaustruct_v5 // the fields that matter
-		server := &http.Server{
-			Protocols: &protocols, ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(echo),
-		}
-
-		go func() {
-			secured, err := host.Accept(context.Background(), far)
-			if err == nil {
-				listener <- struct{ net.Conn }{secured} // hides TLS from net/http
-			}
-
-			close(listener)
-		}()
-
-		go func() { _ = server.Serve(listener) }()
-
-		t.Cleanup(func() { _ = server.Close() })
-
-		ctx, cancel := context.WithCancel(t.Context())
-		session, err := hostconn.Connect(ctx, hostconn.Config{
-			Guest:        guest,
-			Dial:         func(context.Context) (net.Conn, error) { return near, nil },
-			SequenceFile: filepath.Join(t.TempDir(), "sequence"),
-		})
-
-		cancel() // The session lasts longer.
-
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		t.Cleanup(func() { _ = session.Close() })
+		session, far := dial(t, echo)
 
 		echoed(t, session)
 
 		_ = far.Close() // The session dies under the guest.
 
-		_, err = session.Receive()
+		_, err := session.Receive()
 		if err == nil {
 			t.Error("received on a lost session")
 		}

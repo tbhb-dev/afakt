@@ -1,0 +1,36 @@
+---
+type: Component Reference
+title: Timeline
+description: Show changes in an ordered list with a stable link for each event.
+tags: [design-system, components, records]
+status: experimental
+updated: "2026-12-20"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ReviewHistory from "@afakt/ui/Timeline/ReviewHistory.example.tsx"
+import reviewHistorySource from "@afakt/ui/Timeline/ReviewHistory.example.tsx?raw"
+
+Show changes in an ordered list with a stable link for each event. Pair the actor and action with [Time](/knowledge/design/components/time-and-workflows/time/). Describe the change below the link so it wraps on narrow screens.
+
+<Example source={reviewHistorySource}>
+  <ReviewHistory client:visible />
+</Example>
+
+## When to use
+
+Reconstruct a sequence of events.
+
+## Anatomy
+
+Give each entry a time and stable link.
+
+## States
+
+Preserve the reading position during updates.
+
+Follow [Activity history](/knowledge/design/patterns/activity-history/) for ordering, permissions, and loading older changes.
+
+## Phone
+
+Wrap event details below the time.
