@@ -37,7 +37,7 @@ The supervisor reads these:
 - the requests that it refuses
 - the output and exit status of the workload's main process, until that process ends
 
-`afakt` reads the output frames of each command that `exec` or `shell` runs.
+`afakt` reads the output frames of each command that `run`, `exec`, or `shell` starts.
 
 ## Controls
 
