@@ -95,6 +95,7 @@ components:
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
+  out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_files: {in: internal/support/files}
@@ -127,7 +128,7 @@ vendors:
   yamux: {in: github.com/hashicorp/yamux}
   vz: {in: github.com/Code-Hex/vz/v4}
   vsock: {in: github.com/mdlayher/vsock}
-  hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
+  winio: {in: [github.com/Microsoft/go-winio, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]}
   migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
@@ -220,7 +221,7 @@ deps:
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain, s_muxconn, guest]
-    canUse: [hcsshim, vsock, xsys]
+    canUse: [winio, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
@@ -228,6 +229,7 @@ deps:
   out_cloudhypervisor_boot: {mayDependOn: [out_cloudhypervisor, domain, guest]}
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
   out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
+  out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
@@ -270,7 +272,7 @@ deps:
   afakt_workload_list:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
     canUse: [cobra]
-  afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_run], canUse: [cobra]}
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
   afakt_workload_view:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
