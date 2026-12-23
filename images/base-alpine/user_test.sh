@@ -21,7 +21,8 @@ cd repo
 echo hello >file
 git add file
 git -c user.name=test -c user.email=test@example.com commit -qm first
-git format-patch -1 --stdout | grep -q '^Subject: \[PATCH\] first$'
+git format-patch -1 --stdout >../first.patch
+grep -q '^Subject: \[PATCH\] first$' ../first.patch
 test -x "$(git --exec-path)/git-remote-https"
 echo "ok: $(git --version), bash $BASH_VERSION"
 SCRIPT
@@ -47,7 +48,8 @@ if command -v docker && docker info >/dev/null 2>&1; then
     def blob: "blobs/sha256/" + (.digest | split(":")[1]);
     [{Config: (.config | blob), RepoTags: [$tag], Layers: [.layers[] | blob]}]
   ' "$manifest" >"$TEST_TMPDIR/manifest.json"
-  tar -chf - -C "$image" blobs -C "$TEST_TMPDIR" manifest.json | docker load
+  tar -chf "$TEST_TMPDIR/image.tar" -C "$image" blobs -C "$TEST_TMPDIR" manifest.json
+  docker load -i "$TEST_TMPDIR/image.tar"
   trap 'docker image rm "$tag" >/dev/null' EXIT
   docker run --rm --network none --user 1000:1000 --platform "linux/$arch" "$tag" bash -c "$check"
 else

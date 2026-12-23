@@ -158,6 +158,7 @@ CONTROL_CODE = [
     "//internal/adapter/control:repo_files",
     "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
+    "//internal/adapter/outbound/vz:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
     "//internal/bootstrap/worker:repo_files",
     "//internal/guest/rpc:repo_files",

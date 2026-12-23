@@ -80,15 +80,19 @@ repo_layout_test(
 )
 
 GO_TARGETS = [
+    "//api/guest/v1",
     "//cmd/af",
     "//cmd/afakt:afakt_test",
     "//cmd/afakt-guest-init",
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
+    "//cmd/apigen:apigen_lib",
     "//internal/adapter/control:control_test",
     "//internal/adapter/inbound/guestconn",
     "//internal/adapter/inbound/guestconn:guestconn_test",
     "//internal/adapter/inbound/httpapi",
+    "//internal/adapter/inbound/llmproxy",
+    "//internal/adapter/inbound/llmproxy:llmproxy_test",
     "//internal/adapter/inbound/otlp",
     "//internal/adapter/inbound/otlp:otlp_test",
     "//internal/adapter/inbound/webhook",
@@ -138,14 +142,18 @@ GO_TARGETS = [
     "//internal/cmd/afakt/server/start",
     "//internal/cmd/afakt/workload",
     "//internal/cmd/afakt/workload/list:list_test",
+    "//internal/cmd/apigen/apigen:apigen_test",
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
     "//internal/domain/kb:kb_test",
+    "//internal/domain/kblint:kblint_test",
     "//internal/domain/port",
     "//internal/domain/secret:secret_test",
     "//internal/domain/typeid:typeid_test",
     "//internal/domain/workload:workload_test",
+    "//internal/guest/dns",
+    "//internal/guest/dns:dns_test",
     "//internal/guest/pid1",
     "//internal/guest/pid1:pid1_test",
     "//internal/guest/proxy",
@@ -187,6 +195,7 @@ go_fix_test(
     timeout = "eternal",
     srcs = GO_TARGETS + LINUX_GO_TARGETS,
     data = [
+        "//api/guest/v1:sources",
         "//internal/adapter/outbound/store/postgres:embed_files",
         "//internal/adapter/outbound/store/sqlite:embed_files",
         "//test/e2e/af:testdata/pr-size.txt",
@@ -541,10 +550,11 @@ go_arch_lint_test(
     name = "go_arch_lint_test",
     srcs = GO_TARGETS,
     config = ".go-arch-lint.yml",
-    # Check the Linux packages' imports on every platform.
+    # Check the imports of the packages for one system on every platform.
     files = [
         "//internal/adapter/outbound/cloudhypervisor:repo_files",
         "//internal/adapter/outbound/vmsandbox:repo_files",
+        "//internal/adapter/outbound/vz:repo_files",
     ],
     go_mod = "go.mod",
 )
@@ -556,6 +566,7 @@ golangci_lint_test(
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
     # Only Linux builds the sandbox and its driver, so only Linux expects their files.
+    # The linter can't type-check vz's Objective-C dependency, so nogo alone checks vz.
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
@@ -574,7 +585,12 @@ golangci_lint_test(
             "internal/adapter/outbound/vmsandbox/seccomp.go",
             "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
         ],
-    }),
+    }) + [
+        "internal/adapter/outbound/vz/configuration.go",
+        "internal/adapter/outbound/vz/doc.go",
+        "internal/adapter/outbound/vz/driver.go",
+        "internal/adapter/outbound/vz/driver_test.go",
+    ],
 )
 
 VALE_PACKAGES = {
@@ -654,6 +670,9 @@ sh_test(
         ".github/workflows/ci.yml",
         "go.mod",
         "go.sum",
+        # The go command reads each go.mod that go_deps reads.
+        "//third_party/oapi-codegen:go.mod",
+        "//third_party/oapi-codegen:go.sum",
         "@rules_go//go",
     ],
     tags = ["requires-network"],

@@ -1,0 +1,14 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dnsstring",
+    srcs = [
+        "reader.go",
+        "strconv.go",
+        "types.go",
+        "zrr.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/internal/dnsstring",
+    importpath = "codeberg.org/miekg/dns/internal/dnsstring",
+    visibility = ["//vendor/codeberg.org/miekg/dns:__subpackages__"],
+)

@@ -1,10 +1,11 @@
 module go.tbhb.dev/afakt
 
-go 1.27
+go 1.27.0
 
 toolchain go1.27.5
 
 require (
+	codeberg.org/miekg/dns v0.6.158
 	fillmore-labs.com/errortype v0.0.12
 	github.com/Code-Hex/vz/v4 v4.0.0
 	github.com/boyter/scc/v4 v4.1.0
@@ -14,6 +15,7 @@ require (
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/hashicorp/yamux v0.1.2
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/klauspost/compress v1.20.4
 	github.com/mdlayher/vsock v1.4.0
 	github.com/nats-io/nats-server/v2 v2.15.3
 	github.com/nats-io/nats.go v1.56.0
@@ -172,7 +174,6 @@ require (
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/kevinburke/ssh_config v1.6.0 // indirect
-	github.com/klauspost/compress v1.20.4 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/lib/pq v1.12.3 // indirect
 	github.com/mailru/easyjson v0.9.2 // indirect
