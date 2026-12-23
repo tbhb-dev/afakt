@@ -31,7 +31,7 @@ for (const file of readdirSync(root, { recursive: true }).filter(file => file.en
     assert.ok(read(file.replace(/html$/, "md")).includes("Diagram: " + label.slice(0, 40)), file)
   }
 }
-assert.ok(inlined.includes("explanation/workloads/index.html"))
+assert.ok(inlined.includes("manual/explanation/workloads/index.html"))
 assert.throws(() => inline("<svg></svg>", ""), /needs a description/)
 assert.throws(() => inline("<svg>\n\n</svg>", "A"), /blank lines/)
 assert.match(inline("<!-- x -->\n<svg></svg>", 'A "b" <c>'), /aria-label="A &quot;b&quot; &lt;c>"><svg><\/svg>/)

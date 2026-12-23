@@ -22,7 +22,7 @@ sidebar: {label: Path of a command, order: 26}
 
 # The path of a command
 
-This page follows `afakt workload exec --local ID -- COMMAND` from the command line to the process in the container, and back. It's for people and agents who change that code. [How local workloads work](../../../../explanation/workloads/index.md) introduces the parts.
+This page follows `afakt workload exec --local ID -- COMMAND` from the command line to the process in the container, and back. It's for people and agents who change that code. [How local workloads work](../../../../manual/explanation/workloads/index.md) introduces the parts.
 
 `shell` takes the same path with a terminal. `delete` finds the workload in the same way, and then asks the supervisor to stop it.
 
@@ -41,7 +41,7 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 ## Find the workload
 
-Each workload has a folder in the [state directory](../../../../reference/commands/afakt/afakt-workload.1.md#files). The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:
+Each workload has a folder in the [state directory](../../../../manual/reference/commands/afakt/afakt-workload.1.md#files). The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:
 
 | File | Contents |
 | --- | --- |
