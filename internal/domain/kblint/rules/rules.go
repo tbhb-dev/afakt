@@ -139,12 +139,6 @@ func pageExtension(file string) bool {
 
 func siteExists(corpus *kb.Corpus, file string) bool {
 	route := strings.Trim(path.Clean(file), "/")
-	for _, generated := range corpus.Routes {
-		if generated == route || (strings.HasSuffix(generated, "*") &&
-			strings.HasPrefix(route, strings.TrimSuffix(generated, "*"))) {
-			return true
-		}
-	}
 
 	for _, page := range corpus.Pages {
 		entry, withinDocs := strings.CutPrefix(page.Path, docsRoot)

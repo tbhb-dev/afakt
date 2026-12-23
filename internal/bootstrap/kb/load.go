@@ -27,7 +27,7 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 ) {
 	root, err := gitsnapshot.Root(ctx, dir)
 	if err != nil {
-		return kblint.Report{}, nil, nil, err
+		return kblint.Report{}, nil, nil, fmt.Errorf("load repository: %w", err)
 	}
 
 	open := gitsnapshot.OpenWorktree
@@ -37,7 +37,7 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 
 	snapshot, err := open(ctx, root)
 	if err != nil {
-		return kblint.Report{}, nil, nil, err
+		return kblint.Report{}, nil, nil, fmt.Errorf("open current view: %w", err)
 	}
 
 	now, err := corpus(ctx, snapshot)
@@ -53,34 +53,48 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 		}
 	}
 
-	for _, name := range pages {
-		if now.At(name) == nil && (before == nil || before.At(name) == nil) {
-			return kblint.Report{}, nil, nil, fmt.Errorf("%w: %q", errMissingPage, name)
-		}
-	}
-
-	set, err := kblint.NewSet(rules.All()...)
+	err = validateSelection(now, before, pages)
 	if err != nil {
 		return kblint.Report{}, nil, nil, err
 	}
 
+	set, err := kblint.NewSet(rules.All()...)
+	if err != nil {
+		return kblint.Report{}, nil, nil, fmt.Errorf("initialize rules: %w", err)
+	}
+
 	report, err := kbcheck.Run(set, kbcheck.Input{
-		Now: now, Base: before, Pages: pages, Files: files{ctx, snapshot},
+		Now: now, Base: before, Pages: pages,
+		Files: files(func(name string) bool {
+			ok, _ := snapshot.Has(ctx, name)
+
+			return ok
+		}),
 		Schema: func() (kbcheck.Schema, error) { return emptySchema{}, nil },
 	})
 
-	return report, now, before, err
+	return report, now, before, errors.Join(err)
+}
+
+func validateSelection(now, before *kb.Corpus, names []string) error {
+	for _, name := range names {
+		if now.At(name) == nil && (before == nil || before.At(name) == nil) {
+			return fmt.Errorf("%w: %q", errMissingPage, name)
+		}
+	}
+
+	return nil
 }
 
 func baseCorpus(ctx context.Context, root, base string) (*kb.Corpus, error) {
 	merge, err := gitsnapshot.MergeBase(ctx, root, base)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve base: %w", err)
 	}
 
 	snapshot, err := gitsnapshot.OpenCommit(ctx, root, merge)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open base: %w", err)
 	}
 
 	return corpus(ctx, snapshot)
@@ -90,16 +104,9 @@ type emptySchema struct{}
 
 func (emptySchema) Check(*kb.Page) []kbcheck.Failure { return nil }
 
-type files struct {
-	ctx      context.Context
-	snapshot *gitsnapshot.Snapshot
-}
+type files func(string) bool
 
-func (f files) Has(name string) bool {
-	ok, _ := f.snapshot.Has(f.ctx, name)
-
-	return ok
-}
+func (f files) Has(name string) bool { return f(name) }
 
 func candidate(name string) bool {
 	if strings.HasPrefix(path.Base(name), "_") {
@@ -110,10 +117,7 @@ func candidate(name string) bool {
 	case ".md", ".mdx":
 		return strings.HasPrefix(name, "docs/src/content/docs/")
 	case ".yaml":
-		relative, within := strings.CutPrefix(name, "docs/src/")
-		folder, file, ok := strings.Cut(relative, "/")
-
-		return within && ok && folder != "" && !strings.Contains(file, "/")
+		return path.Dir(path.Dir(name)) == "docs/src"
 	default:
 		return false
 	}
@@ -122,18 +126,16 @@ func candidate(name string) bool {
 func corpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) (*kb.Corpus, error) {
 	names, err := snapshot.List(ctx, "docs/src/")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list knowledge base files: %w", err)
 	}
 
 	result := new(kb.Corpus)
+
 	var candidates []string
+
 	for _, name := range names {
 		if candidate(name) {
 			candidates = append(candidates, name)
-		}
-
-		if route, ok := siteRoute(name); ok {
-			result.Routes = append(result.Routes, route)
 		}
 	}
 
@@ -149,24 +151,7 @@ func corpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) (*kb.Corpus, er
 		}
 	}
 
-	return result, ctx.Err()
-}
-
-func siteRoute(name string) (string, bool) {
-	route, ok := strings.CutPrefix(name, "docs/src/pages/")
-	if !ok || path.Ext(route) != ".astro" {
-		return "", false
-	}
-
-	route = strings.TrimSuffix(route, ".astro")
-	switch {
-	case strings.Contains(path.Base(route), "["):
-		return strings.TrimSuffix(route, path.Base(route)) + "*", true
-	case route == "index":
-		return "", true
-	default:
-		return strings.TrimSuffix(route, "/index"), true
-	}
+	return result, errors.Join(ctx.Err())
 }
 
 const maxPageSize = 1 << 20
@@ -174,14 +159,19 @@ const maxPageSize = 1 << 20
 func readPage(name string, data []byte, err error) *kb.Page {
 	page := new(kb.Page)
 	page.Path = name
+
 	switch {
 	case err != nil:
 		page.Unreadable = err.Error()
+	case data == nil:
+		page.Unreadable = "Page contents unavailable."
 	case len(data) > maxPageSize:
 		page.Unreadable = "Page exceeds 1 MiB."
 	default:
 		page = kbmarkdown.Parse(name, data)
-		if _, typed := page.Data["type"]; path.Ext(name) == ".yaml" && !typed && page.Unreadable == "" {
+
+		_, typed := page.Data["type"]
+		if path.Ext(name) == ".yaml" && !typed && page.Unreadable == "" {
 			return nil
 		}
 	}

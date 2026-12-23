@@ -65,7 +65,11 @@ func Root(ctx context.Context, dir string) (string, error) {
 func resolveCommit(ctx context.Context, root, rev string) (string, error) {
 	data, err := git(ctx, root, "", "rev-parse", "--verify", "--end-of-options", rev+"^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("resolve commit %q (it may be missing from this clone; fetch the commit and retry): %w", rev, err)
+		return "", fmt.Errorf(
+			"resolve commit %q (it may be missing from this clone; fetch the commit and retry): %w",
+			rev,
+			err,
+		)
 	}
 
 	return strings.TrimSuffix(string(data), "\n"), nil
@@ -126,18 +130,24 @@ func open(ctx context.Context, root, prefix string, args ...string) (*Snapshot, 
 			}
 
 			name = file
-		} else {
-			// A tracked path may have been removed from disk.
-			info, err := os.Lstat(filepath.Join(root, name))
-			if errors.Is(err, fs.ErrNotExist) || (err == nil && !info.Mode().IsRegular()) {
-				continue
-			}
+		} else if !worktreeFile(root, name) {
+			continue
 		}
 
 		snapshot.files[name] = true
 	}
 
 	return snapshot, errors.Join(ctx.Err())
+}
+
+// Keep inspection failures so readers can report the unreadable file.
+func worktreeFile(root, name string) bool {
+	info, err := os.Lstat(filepath.Join(root, name))
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+
+	return info.Mode().IsRegular()
 }
 
 // Has reports whether name was present when the view was opened.

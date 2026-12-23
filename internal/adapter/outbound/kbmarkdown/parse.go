@@ -27,6 +27,7 @@ import (
 func Parse(name string, src []byte) *kb.Page {
 	page := new(kb.Page)
 	page.Path, page.Source = name, src
+
 	if path.Ext(name) == ".yaml" {
 		frontmatter(page, src, 0)
 
