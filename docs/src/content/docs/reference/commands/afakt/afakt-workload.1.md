@@ -114,13 +114,6 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
 
-## Moving existing workloads
-
-1. Save files you need from workloads in the new location and delete those workloads. Deletion destroys their writable disks.
-2. Set `AFAKT_VM_ASSETS` to the old folder, usually `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads`. Save your files and delete those workloads too.
-3. Back up both folders. Leave the new configuration file and `state/` folder in place.
-4. Keep the old `local/` folder for recovery. Copy any missing disk templates (`scratch`, `workspace.ext4` and its `.new` marker if present) to `~/Library/Application Support/dev.afakt/`. Never add a marker to an existing disk. Unset `AFAKT_VM_ASSETS`.
-
 ## See also
 
 [afakt(1)](afakt.1.md)

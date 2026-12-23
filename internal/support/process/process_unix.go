@@ -42,16 +42,6 @@ func Terminate(target *os.Process) error {
 	return nil
 }
 
-// Resume continues a process that a signal stopped.
-func Resume(target *os.Process) error {
-	err := target.Signal(syscall.SIGCONT)
-	if err != nil {
-		return fmt.Errorf("resume process %d: %w", target.Pid, err)
-	}
-
-	return nil
-}
-
 func attributes(command *exec.Cmd) *syscall.SysProcAttr {
 	if command.SysProcAttr == nil {
 		command.SysProcAttr = new(syscall.SysProcAttr)
