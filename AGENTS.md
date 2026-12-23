@@ -66,8 +66,8 @@ afakt has no backwards compatibility code. A change replaces the old way everywh
 
 ## Standards
 
-Read the [repository standards](docs/src/content/docs/development/standards/). Follow the [Go layout standard](docs/src/content/docs/development/standards/go/layout.md) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
+Read the [repository standards](docs/src/content/docs/knowledge/engineering/rules/). Follow the [Go layout standard](docs/src/content/docs/knowledge/engineering/rules/go/layout.md) and the [go-arch-lint dependency rules](.go-arch-lint.yml).
 
 ## Commits and pull requests
 
-Use Conventional Commits and follow the [commit identity standard](docs/src/content/docs/development/standards/commit-identity.md). Omit sign-off trailers. Use `Issue:` lines in commits and pull requests for linkage only. Omit closing keywords. Close an issue only when evidence shows it meets its acceptance criteria.
+Use Conventional Commits and follow the [commit identity standard](docs/src/content/docs/knowledge/engineering/rules/commit-identity.md). Omit sign-off trailers. Use `Issue:` lines in commits and pull requests for linkage only. Omit closing keywords. Close an issue only when evidence shows it meets its acceptance criteria.

@@ -287,7 +287,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 - **A `shutdown` already saves before it answers.** `afakt-guest-init` ends the containers, syncs, and makes the workspace disk read-only. Processes get 0.5 seconds after `TERM`.
 - **`delete` doesn't use it,** and destroys the virtual machine directly.
 
-[Local workloads](../../../../explanation/workloads/index.md) describes what works today.
+[Local workloads](../../../../manual/explanation/workloads/index.md) describes what works today.
 
 ## Open questions
 

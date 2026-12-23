@@ -8,8 +8,9 @@ package docs
 
 #Architecture: {
 	#Common...
-	type:                          "Architecture"
-	"x-afakt-architecture-status"!: #Approval
+	type:                                    "Architecture"
+	"x-afakt-relations"?:                    #Relations & {#type: "Architecture", #retired: status == "retired"}
+	"x-afakt-architecture-status"~(status)!: #Approval
 }
 
 if frontmatter.type == "Architecture" {frontmatter: #Architecture}

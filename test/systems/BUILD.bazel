@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+go_test(
+    name = "systems_test",
+    size = "small",
+    srcs = ["systems_test.go"],
+    # The test reads every Go file, so every file is its input.
+    data = ["//:repo_files"],
+    visibility = ["//:__pkg__"],
+)

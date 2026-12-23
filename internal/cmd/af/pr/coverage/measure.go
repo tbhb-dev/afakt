@@ -73,13 +73,7 @@ func measure(ctx context.Context, base, profile string) (report, error) {
 	fields := strings.Split(out, "\x00")
 
 	for index, name := range names {
-		if fields[3*index+2] == "unset" {
-			got.skip(name, "-pr-coverage in .gitattributes")
-
-			continue
-		}
-
-		err = got.file(name, changed[name], ran[name])
+		err = got.file(name, fields[3*index+2] == "unset", changed[name], ran[name])
 		if err != nil {
 			return got, err
 		}
@@ -181,7 +175,8 @@ func addBlock(found map[string]lineSet, line string) error {
 	return nil
 }
 
-func (r *report) file(name string, only, ran lineSet) error {
+// file counts one file, or checks only its markers when the file is exempt.
+func (r *report) file(name string, exempt bool, only, ran lineSet) error {
 	content, err := os.ReadFile(name) //nolint:gosec // Git named the file.
 	if err != nil {
 		return fmt.Errorf("read source: %w", err)
@@ -194,8 +189,21 @@ func (r *report) file(name string, only, ran lineSet) error {
 		return fmt.Errorf("parse %s: %w", name, err)
 	}
 
+	if ast.IsGenerated(parsed) {
+		return nil
+	}
+
+	code := codeLines(content)
+
+	marked, err := r.ignored(name, files, parsed, code, only)
+	if err != nil {
+		return err
+	}
+
 	switch {
-	case ast.IsGenerated(parsed):
+	case exempt:
+		r.skip(name, "-pr-coverage in .gitattributes")
+
 		return nil
 	case parsed.Name.Name == "main":
 		r.skip(name, "package main, which tests run as a built program")
@@ -219,7 +227,8 @@ func (r *report) file(name string, only, ran lineSet) error {
 		ran = statementLines(files, parsed)
 	}
 
-	r.count(name, codeLines(content), only, ran)
+	maps.DeleteFunc(only, func(number int, _ bool) bool { return marked[number] })
+	r.count(name, code, only, ran)
 
 	return nil
 }

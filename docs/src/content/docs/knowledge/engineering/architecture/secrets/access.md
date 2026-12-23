@@ -117,7 +117,7 @@ With `?dry_run=true`, a request only checks the caller, the options, the vendor'
 
 ## Reveal
 
-[`afakt secret reveal`](../../../../reference/commands/afakt/afakt-secret-reveal.1.md) is the only command that shows a value. afakt itself never needs it.
+[`afakt secret reveal`](../../../../manual/reference/commands/afakt/afakt-secret-reveal.1.md) is the only command that shows a value. afakt itself never needs it.
 
 **Each call needs proof that a person is there (proposed).** On macOS, that's [Touch ID, Apple Watch, or the password](https://developer.apple.com/documentation/localauthentication/lapolicy/deviceownerauthentication) of the Mac's user. On Linux with a desktop, it's the user's password, through [`polkit`](https://polkit.pages.freedesktop.org/polkit/polkit.8.html). Anywhere else, also over SSH, the command refuses with `presence-unavailable`.
 
