@@ -108,3 +108,16 @@ for (const attribute of ["href", "src"]) {
 }
 const siteFront = page("2026-12-01").replace("title: Page", "title: Page\nrelated: [/old/a.md]")
 assert.match(stale([change("M", siteFront, siteFront.replace("/old/a.md", "/new/b.md"))], "2026-12-21", siteMoves)[0], /move updated past/)
+
+// Package imports keep their literal specifiers when the page moves.
+for (const specifier of ["@afakt/ui", "react", "react/jsx-runtime", "#internal", "/old/a"]) {
+  const imports = `import { X } from "${specifier}"\nimport '${specifier}'\n\n<X />`
+  const before = page("2026-12-01", imports)
+  const movedImport = after => stale([{ status: "R90", path, from, before, after }], "2026-12-21", moved)
+  assert.deepEqual(movedImport(before), [])
+  assert.match(movedImport(before.replace(specifier, "@afakt/other"))[0], /move updated past/)
+}
+// Explicit relative imports still follow moved files.
+const relative = page("2026-12-01", 'import A from "./a.md"\nimport "../lib/a.mjs"\n\n<A />')
+const relocated = relative.replace("./a.md", "../c.md").replace("../lib/", "../../lib/")
+assert.deepEqual(stale([{ status: "R90", path, from, before: relative, after: relocated }], "2026-12-21", moved), [])

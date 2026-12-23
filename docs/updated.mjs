@@ -44,13 +44,14 @@ function content(text, path, moved, sites) {
     const full = posix.join(posix.dirname(path), file)
     return (moved.get(full) ?? full) + rest
   }
-  const quoted = (code, before) =>
-    code.replace(new RegExp(`(${before})(["'])([^"']+)\\2`, "g"), (_, start, quote, url) => start + quote + target(url) + quote)
+  const quoted = (code, before, resolve = target) =>
+    code.replace(new RegExp(`(${before})(["'])([^"']+)\\2`, "g"), (_, start, quote, url) => start + quote + resolve(url) + quote)
   const clean = node => {
     const { position: _position, data: _data, ...rest } = node
     if (node.url) rest.url = target(node.url)
     if (node.type === "html") rest.value = quoted(node.value, "\\b(?:href|src)=")
-    if (node.type === "mdxjsEsm") rest.value = quoted(node.value, "\\b(?:from|import)\\s+")
+    if (node.type === "mdxjsEsm") rest.value = quoted(node.value, "\\b(?:from|import)\\s+",
+      specifier => /^(?:\.\.?\/)/.test(specifier) ? target(specifier) : specifier)
     if (node.attributes) {
       rest.attributes = node.attributes.map(({ type, name, value }) => ({
         type, name, value: /^(href|src)$/.test(name) && typeof value === "string" ? target(value) : value?.value ?? value,
