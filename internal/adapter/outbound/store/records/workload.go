@@ -112,10 +112,7 @@ func (s Store) UpdateWorkloadState(
 		return err
 	}
 
-	now := "strftime('%Y-%m-%dT%H:%M:%f000Z', 'now')"
-	if s.postgres {
-		now = "now()"
-	}
+	now := s.now()
 
 	query := `UPDATE workloads SET state=$1, lease_generation=$2, revision=revision+1,
 		updated_at=` + now + `, released_at=CASE WHEN $1='released' THEN ` + now + ` ELSE released_at END

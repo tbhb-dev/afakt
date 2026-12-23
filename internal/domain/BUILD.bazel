@@ -13,6 +13,7 @@ LOGIC_PACKAGES = [
     "kb",
     "kblint",
     "port",
+    "secret",
     "typeid",
     "workload",
 ]

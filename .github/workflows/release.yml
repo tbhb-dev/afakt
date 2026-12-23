@@ -11,7 +11,9 @@ permissions: {}
 
 concurrency:
   group: dev-release
-  cancel-in-progress: true
+  # Cancelling on each push would let a busy main go without a release. The
+  # running one finishes, and only the newest push waits behind it.
+  cancel-in-progress: false
 
 jobs:
   version:

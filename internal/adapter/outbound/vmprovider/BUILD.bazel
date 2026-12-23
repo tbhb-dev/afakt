@@ -34,6 +34,7 @@ go_library(
         "socket_darwin.go",
         "stop_darwin.go",
         "unsupported.go",
+        "view_darwin.go",
         "vz_darwin.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider",

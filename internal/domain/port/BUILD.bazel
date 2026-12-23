@@ -14,18 +14,26 @@ go_library(
         "modelprovider.go",
         "outbox.go",
         "secretprovider.go",
+        "secrets.go",
+        "secretstore.go",
         "vmdriver.go",
         "vmprovider.go",
         "workloadstore.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/workload"],
+    deps = [
+        "//internal/domain/secret",
+        "//internal/domain/workload",
+    ],
 )
 
 go_test(
     name = "port_test",
-    srcs = ["secretprovider_test.go"],
+    srcs = [
+        "secretprovider_test.go",
+        "secretstore_test.go",
+    ],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",
