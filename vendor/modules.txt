@@ -1224,6 +1224,16 @@ github.com/x448/float16
 # github.com/xanzy/ssh-agent v0.3.3
 ## explicit; go 1.16
 github.com/xanzy/ssh-agent
+# github.com/yuin/goldmark/v2 v2.2.0
+## explicit; go 1.25
+github.com/yuin/goldmark/v2/ast
+github.com/yuin/goldmark/v2/extension
+github.com/yuin/goldmark/v2/extension/ast
+github.com/yuin/goldmark/v2/parser
+github.com/yuin/goldmark/v2/renderer
+github.com/yuin/goldmark/v2/renderer/html
+github.com/yuin/goldmark/v2/text
+github.com/yuin/goldmark/v2/util
 # go.opentelemetry.io/auto/sdk v1.2.1
 ## explicit; go 1.24.0
 go.opentelemetry.io/auto/sdk
