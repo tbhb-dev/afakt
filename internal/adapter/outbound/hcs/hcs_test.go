@@ -142,6 +142,30 @@ func TestConsoleAccess(t *testing.T) {
 	}
 }
 
+// A console that takes nothing must not stall the guest's serial port.
+func TestConsoleStalled(t *testing.T) {
+	t.Parallel()
+
+	unread, console := io.Pipe()
+
+	t.Cleanup(func() { _ = unread.Close() })
+
+	guest := dialConsole(t, console)
+
+	err := guest.SetWriteDeadline(time.Now().Add(30 * time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	output := make([]byte, 4096)
+	for range 2 * consoleBacklog / len(output) {
+		_, err = guest.Write(output)
+		if err != nil {
+			t.Fatalf("the guest's output stalled: %v", err)
+		}
+	}
+}
+
 // dialConsole serves a console and connects to it as the guest does.
 func dialConsole(t *testing.T, console io.Writer) net.Conn {
 	t.Helper()
