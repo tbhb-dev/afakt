@@ -9,7 +9,7 @@ generated:
   at: "2026-12-22T23:27:03Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: computer-affected
 x-afakt-fault-response: none
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2

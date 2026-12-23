@@ -67,7 +67,6 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 | [A workload's container service stops](container-service-stops.md) | Workloads | Fail | 6, critical | No |
 | [A workload's supervisor stops answering](supervisor-hangs.md) | Workloads | None | 4 | Stand in |
 | [A workload's workspace fills up](workspace-full.md) | Workloads | None | 4 | No |
-| [The Mac runs short of memory](mac-memory-short.md) | Workloads | None | 4 | No |
 
 ## afakt gives a wrong answer
 
@@ -81,10 +80,21 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 
 | Fault | Area | Response | Criticality | Tested |
 | --- | --- | --- | --- | --- |
-| [A running command loses its connection](client-disconnects.md) | Workloads | None | 8, critical | No |
 | [Someone leaves a workload running](workload-left-running.md) | Workloads | None | 2 | No |
 | [Something ends a create partway](create-interrupted.md) | Workloads | None | 2 | No |
 | [afakt can't delete a workload's files](files-undeletable.md) | Workloads | None | 1 | No |
+
+## Something can't be stopped
+
+| Fault | Area | Response | Criticality | Tested |
+| --- | --- | --- | --- | --- |
+| [A running command loses its connection](client-disconnects.md) | Workloads | None | 8, critical | No |
+
+## The rest of the computer suffers
+
+| Fault | Area | Response | Criticality | Tested |
+| --- | --- | --- | --- | --- |
+| [The Mac runs short of memory](mac-memory-short.md) | Workloads | None | 4 | No |
 
 ## Not in use yet
 

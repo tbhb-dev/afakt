@@ -9,7 +9,7 @@ generated:
   at: "2026-12-22T23:27:03Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: exec
-x-afakt-fault-leads-to: not-cleaned-up
+x-afakt-fault-leads-to: cannot-stop
 x-afakt-fault-response: none
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 4

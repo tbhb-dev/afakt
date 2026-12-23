@@ -20,7 +20,7 @@ import "list"
 	"x-afakt-fault-dormant"?: true
 
 	// The worst outcome that the fault leads to.
-	"x-afakt-fault-leads-to"!: "work-lost" | "exposed" | "service-down" | "cannot-start" | "work-blocked" | "wrong-answer" | "not-cleaned-up"
+	"x-afakt-fault-leads-to"!: "work-lost" | "exposed" | "service-down" | "cannot-start" | "work-blocked" | "wrong-answer" | "not-cleaned-up" | "cannot-stop" | "computer-affected"
 
 	// What afakt does about it today. The body says what isn't built yet.
 	"x-afakt-fault-response"!: "recover" | "retry" | "stop" | "fail" | "panic" | "none"

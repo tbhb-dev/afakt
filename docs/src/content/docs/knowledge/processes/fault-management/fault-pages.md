@@ -62,7 +62,7 @@ These come on top of the fields that each page in the knowledge base has. The sc
 
 ## Outcomes
 
-Each outcome is one of afakt's duties going wrong, such as keeping someone's work or cleaning up.
+Each outcome is one of afakt's duties going wrong, such as keeping someone's work or cleaning up. If a fault leads to more than one, choose the worst.
 
 | Outcome | Meaning |
 | --- | --- |
@@ -73,6 +73,8 @@ Each outcome is one of afakt's duties going wrong, such as keeping someone's wor
 | `work-blocked` | Nobody can use a running workload, or it's too slow |
 | `wrong-answer` | afakt gives a wrong or missing answer, or a program that relies on it does |
 | `not-cleaned-up` | Something remains that should end |
+| `cannot-stop` | afakt has no way to stop something, or stopping it fails |
+| `computer-affected` | Other programs on the computer slow down, fail, or run out of space |
 
 ## Responses
 
