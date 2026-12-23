@@ -13,6 +13,8 @@ components:
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
+  af_pr: {in: internal/cmd/af/pr}
+  af_pr_size: {in: internal/cmd/af/pr/size}
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
@@ -46,6 +48,7 @@ components:
   activities: {in: internal/workflow/activities}
   config: {in: internal/config}
   apigen: {in: internal/apigen/**}
+  prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
@@ -60,6 +63,7 @@ components:
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_vmimagetest: {in: internal/adapter/outbound/vmimage/vmimagetest}
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
+  out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
@@ -92,7 +96,7 @@ vendors:
   vsock: {in: github.com/mdlayher/vsock}
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
-  pgx: {in: github.com/jackc/pgx/v5/**}
+  pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]}
   migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oci_registry:
@@ -106,13 +110,16 @@ vendors:
   term: {in: golang.org/x/term}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
+  scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
   cmd_af: {mayDependOn: [af]}
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
-  af_root: {mayDependOn: [af_factory, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
+  af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
+  af_pr: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
+  af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
@@ -124,6 +131,7 @@ deps:
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
+  prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
@@ -141,7 +149,8 @@ deps:
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_vmimagetest: {canUse: [oci_registry]}
-  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest], canUse: [oci_registry, xsys]}
+  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
+  out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, control, s_errs, domain, guest]
     canUse: [vz, hcsshim, vsock, xsys]

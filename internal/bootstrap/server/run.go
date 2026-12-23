@@ -35,6 +35,11 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	if err != nil {
+		// A stop while waiting for the database is a clean one.
+		if ctx.Err() != nil {
+			return nil
+		}
+
 		return fmt.Errorf("server: %w", err)
 	}
 

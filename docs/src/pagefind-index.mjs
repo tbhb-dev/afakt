@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import { mkdir, writeFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
+import * as pagefind from "pagefind"
+
+// Pagefind 1.5.2 answers writeFiles while files may still be unwritten, and
+// Starlight then kills it, which leaves them empty or cut short. So replace
+// Starlight's indexing step with one that takes the files from Pagefind's memory
+// and writes them in the build. Pagefind 1.6.0 flushes them itself
+// (https://github.com/CloudCannon/pagefind/pull/1272), but it needs BMI2.
+// This step ignores Starlight's `pagefind` option, which the site doesn't set.
+export default function writeSearchIndex(starlight) {
+  // Starlight's hook does nothing but index. Stop if an upgrade changes that.
+  if (!String(starlight.hooks["astro:build:done"]).includes("starlightPagefind")) {
+    throw new Error("Starlight's astro:build:done hook changed. Review pagefind-index.mjs.")
+  }
+  starlight.hooks["astro:build:done"] = async ({ dir, logger }) => {
+    try {
+      const { index } = check(await pagefind.createIndex())
+      const { page_count } = check(await index.addDirectory({ path: fileURLToPath(dir) }))
+      const { files } = check(await index.getFiles())
+      for (const { path, content } of files) {
+        const file = new URL(`pagefind/${path}`, dir)
+        await mkdir(new URL("./", file), { recursive: true })
+        await writeFile(file, content)
+      }
+      logger.info(`Wrote the search index of ${page_count} HTML files.`)
+    } finally {
+      await pagefind.close()
+    }
+  }
+  return starlight
+}
+
+function check(response) {
+  if (response.errors.length > 0) throw new Error(`Pagefind failed: ${response.errors.join("; ")}`)
+  return response
+}

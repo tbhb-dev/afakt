@@ -19,9 +19,34 @@ _MACOS = "Only the macOS local commands call it, since local workloads run on ma
 _LEASE = "tbhb-dev/afakt#595 deleted the agent launch path, whose activities were the lease's one caller. internal/app/workload still uses it, but no binary links that package. tbhb-dev/afakt#550 tracks unused code."
 
 _SOCKET = "tbhb-dev/afakt#621, part of tbhb-dev/afakt#584, added the socket path helper for Linux. No binary opens such a socket yet."
+_AWAIT = "tbhb-dev/afakt#704 added the wait for a worker. The worker opens no database until it runs work, and no open issue adds that. tbhb-dev/afakt#550 tracks unused code."
+_READERS = "tbhb-dev/afakt#563 moved the readers of guest input here to fuzz them. Only the macOS supervisor calls them. tbhb-dev/afakt#619 brings local workloads to Linux."
+_WINDOWS_GUEST = "The readers of tbhb-dev/afakt#563 make Windows build the guest protocol. Only the Linux guest and the macOS supervisor call it, and no open issue adds a Windows caller."
 
 _EVERYWHERE = {
     _CREATE: ["internal/bootstrap/server/agents.go AgentClient.Create"],
+    _AWAIT: [
+        "internal/adapter/outbound/store/postgres/store.go " + name
+        for name in [
+            "Await",
+            "await",
+            "checkVersion",
+        ]
+    ],
+    _MESSAGES: [
+        "internal/guest/rpc/container.go " + name
+        for name in [
+            "ContainerCreate.MarshalBinary",
+            "ContainerCreate.UnmarshalBinary",
+            "ContainerCreate.decodeField",
+            "ContainerSecurity.decode",
+            "appendTexts",
+            "decodeContainer",
+            "readBool",
+            "readText",
+            "readTextList",
+        ]
+    ],
     _SPEC: [
         "internal/domain/workload/spec_decode.go DecodeSpecDocument",
         "internal/domain/workload/spec_decode.go checkListLimits",
@@ -66,24 +91,6 @@ _EVERYWHERE = {
     ],
 }
 
-# Linux and macOS build the guest protocol. Windows doesn't.
-_UNIX = {
-    _MESSAGES: [
-        "internal/guest/rpc/container.go " + name
-        for name in [
-            "ContainerCreate.MarshalBinary",
-            "ContainerCreate.UnmarshalBinary",
-            "ContainerCreate.decodeField",
-            "ContainerSecurity.decode",
-            "appendTexts",
-            "decodeContainer",
-            "readBool",
-            "readText",
-            "readTextList",
-        ]
-    ],
-}
-
 _LINUX = {
     _SPLIT: [
         "internal/adapter/outbound/vmprovider/images.go " + name
@@ -108,6 +115,12 @@ _DARWIN = {
         "internal/adapter/outbound/vmprovider/disks_darwin.go boot.firstBoot",
         "internal/adapter/outbound/vmprovider/guest_darwin.go boot.ownWorkspace",
         "internal/adapter/outbound/vmprovider/images.go boot.stageImages",
+        "internal/adapter/outbound/vmprovider/mirror.go serveMirror",
+        "internal/adapter/outbound/vmprovider/snapshot.go collectPorts",
+        "internal/adapter/outbound/vmprovider/snapshot.go snapshotPorts",
+        "internal/adapter/outbound/vmprovider/socket_darwin.go boot.bind",
+        "internal/adapter/outbound/vmprovider/socket_darwin.go boot.listen",
+        "internal/adapter/outbound/vmprovider/socket_darwin.go socketDirectory",
         "internal/adapter/outbound/vmprovider/stop_darwin.go recordProcess",
         "internal/guest/rpc/session.go New",
     ],
@@ -135,6 +148,32 @@ _NOT_DARWIN = {
             "interruption.Is",
         ]
     ],
+    _READERS: [
+        "internal/adapter/outbound/vmprovider/mirror.go serveMirror",
+        "internal/adapter/outbound/vmprovider/output.go readOutput",
+        "internal/adapter/outbound/vmprovider/snapshot.go collectPorts",
+        "internal/adapter/outbound/vmprovider/snapshot.go snapshotPorts",
+    ],
+}
+
+_WINDOWS = {
+    _WINDOWS_GUEST: [
+        "internal/guest/rpc/frame.go Read",
+        "internal/guest/rpc/frame.go Send",
+        "internal/guest/rpc/ports.go Dial",
+        "internal/guest/rpc/ports.go Input",
+        "internal/guest/rpc/ports.go Watch",
+        "internal/guest/rpc/ports.go listeners.changes",
+        "internal/guest/rpc/ports.go listeners.scan",
+        "internal/guest/rpc/session.go Answer",
+        "internal/guest/rpc/session.go Bridge",
+        "internal/guest/rpc/session.go New",
+        "internal/guest/rpc/session.go Session.Call",
+        "internal/guest/rpc/session.go Session.Serve",
+        "internal/guest/rpc/session.go Session.Shutdown",
+        "internal/guest/rpc/session.go operationTimeout",
+        "internal/guest/rpc/session.go serveStream",
+    ],
 }
 
 def _merge(*groups):
@@ -144,6 +183,6 @@ def _merge(*groups):
             merged[reason] = merged.get(reason, []) + entries
     return merged
 
-KNOWN_LINUX = _merge(_EVERYWHERE, _UNIX, _NOT_DARWIN, _LINUX)
-KNOWN_DARWIN = _merge(_EVERYWHERE, _UNIX, _DARWIN)
-KNOWN_WINDOWS = _merge(_EVERYWHERE, _NOT_DARWIN)
+KNOWN_LINUX = _merge(_EVERYWHERE, _NOT_DARWIN, _LINUX)
+KNOWN_DARWIN = _merge(_EVERYWHERE, _DARWIN)
+KNOWN_WINDOWS = _merge(_EVERYWHERE, _NOT_DARWIN, _WINDOWS)

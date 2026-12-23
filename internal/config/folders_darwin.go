@@ -3,8 +3,77 @@
 
 package config
 
-func (f *Folders) platform(lookup func(string) (string, bool)) {
-	if f.Assets == "" {
-		f.Assets = xdg(lookup, "XDG_STATE_HOME", ".local/state", "workloads")
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// LocalFolders loads workload settings without applying server flags or addresses.
+func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
+	var cfg Config
+
+	if assets, _ := lookup("AFAKT_VM_ASSETS"); assets == "" {
+		skip, err := skipUserConfig(nil, lookup)
+		if err != nil {
+			return Folders{}, err
+		}
+
+		err = cfg.files(lookup, skip)
+		if err != nil {
+			return Folders{}, err
+		}
 	}
+
+	paths := ResolveFolders(lookup, cfg.Folders.Assets)
+
+	home, _ := lookup("HOME")
+	if !filepath.IsAbs(home) {
+		return paths, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
+	}
+
+	// getconf calls confstr even when the shell overrides TMPDIR.
+	temp, err := exec.CommandContext(ctx, "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
+	if err != nil {
+		return paths, fmt.Errorf("get user temporary directory: %w", err)
+	}
+
+	paths.Runtime = filepath.Join(strings.TrimSuffix(string(temp), "\n"), "afakt")
+	if !filepath.IsAbs(paths.Runtime) {
+		return paths, fmt.Errorf("no absolute user temporary directory: %w", os.ErrInvalid)
+	}
+
+	if paths.Cache == "" {
+		paths.Assets, err = filepath.Abs(paths.Assets)
+		paths.State = filepath.Join(paths.Assets, "local")
+
+		return paths, errors.Join(err)
+	}
+
+	return paths, nil
+}
+
+func (f *Folders) platform(lookup func(string) (string, bool)) {
+	home, _ := lookup("HOME")
+	if f.Assets != "" {
+		// Only the environment override enables the server's disk store on macOS.
+		if assets, _ := lookup("AFAKT_VM_ASSETS"); assets == "" {
+			f.Store = ""
+		}
+
+		return
+	}
+
+	if !filepath.IsAbs(home) {
+		return
+	}
+
+	library := filepath.Join(home, "Library")
+	f.Assets = filepath.Join(library, "Application Support", "dev.afakt")
+	f.State = filepath.Join(f.Assets, "state")
+	f.Logs, f.Cache = library+"/Logs/dev.afakt", library+"/Caches/dev.afakt"
 }

@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proxy",
+    srcs = [
+        "dial.go",
+        "direct.go",
+        "per_host.go",
+        "proxy.go",
+        "socks5.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/net/proxy",
+    importpath = "golang.org/x/net/proxy",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/net/internal/socks"],
+)

@@ -5,6 +5,7 @@ package vmprovider
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -30,7 +31,6 @@ import (
 const (
 	workDisk    = "work"
 	baseDisk    = "base"
-	doneFrame   = "done"
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
@@ -41,6 +41,7 @@ var _ error = syscall.Errno(0)
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
 	Binary, Assets, State string
+	Cache, Logs, Sockets  string
 }
 type guest struct {
 	owner    workload.Owner
@@ -49,6 +50,8 @@ type guest struct {
 	shutdown func() error // The shutdown in progress.
 	child    *os.Process  // Set only for a supervisor this worker started.
 	dir      string
+	logPath  string
+	socket   string
 	key      []byte
 	done     chan struct{}
 	dialed   func() // Set only by tests, to delay a request.
@@ -76,6 +79,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	handle := new(guest)
 	handle.dir = dir
+	handle.logPath = p.supervisorLog(dir)
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
@@ -148,6 +152,22 @@ func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
 	}
 
 	return specs, stranded, nil
+}
+
+func (p Provider) controlSocket(dir string) string {
+	if p.Sockets != "" {
+		return filepath.Join(p.Sockets, filepath.Base(dir), "control")
+	}
+
+	return ""
+}
+
+func (p Provider) supervisorLog(dir string) string {
+	if p.Logs == "" {
+		return filepath.Join(dir, "supervisor.log")
+	}
+
+	return filepath.Join(p.Logs, filepath.Base(dir)+".log")
 }
 
 func liveSupervisor(dir string) (bool, error) {
@@ -254,7 +274,9 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	default:
 	}
 
-	conn, err := new(net.Dialer).DialContext(ctx, "unix", filepath.Join(handle.dir, "control"))
+	path := cmp.Or(handle.socket, filepath.Join(handle.dir, "control"))
+
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", path)
 	if err != nil {
 		// Only a free owner lock, which closes done, means gone. A live
 		// supervisor that doesn't listen is silent.
@@ -419,7 +441,11 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil}
+	handle.socket = p.controlSocket(dir)
+	plan := boot{
+		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache,
+		Socket: handle.socket, Spec: spec, Key: nil,
+	}
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
@@ -457,12 +483,14 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
-	if handle.owner.Generation != 0 {
-		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
-		dir = filepath.Join(dir, bootDir)
+	if handle.owner.Generation == 0 {
+		_ = removeLocal(dir, handle.logPath, handle.socket)
+
+		return
 	}
 
-	_ = os.RemoveAll(dir)
+	_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
+	_ = os.RemoveAll(filepath.Join(dir, bootDir))
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
@@ -562,6 +590,8 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	err = cmd.Start()
 	if err != nil {
+		_ = os.Remove(handle.logPath)
+
 		_ = os.RemoveAll(dir)
 
 		return errors.Join(err)
@@ -632,10 +662,8 @@ func writeBoot(dir string, plan boot) error {
 
 // A local supervisor outlives the invoking CLI and its output pipes.
 func (handle *guest) openSupervisorLog() (*os.File, error) {
-	path := filepath.Join(handle.dir, "supervisor.log")
-	//nolint:gosec // The log belongs to the private workload directory.
 	output, err := os.OpenFile(
-		path,
+		handle.logPath,
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND|unix.O_NOFOLLOW,
 		privateFile,
 	)

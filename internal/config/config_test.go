@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 )
 
 const (
+	homeEnv      = "HOME"
 	configHome   = "XDG_CONFIG_HOME"
 	configDirs   = "XDG_CONFIG_DIRS"
 	configEnv    = "AFAKT_CONFIG"
@@ -177,12 +179,17 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 
-	err := os.Mkdir("afakt", 0o700)
+	dir := "afakt"
+	if runtime.GOOS == "darwin" {
+		dir = macUserDir
+	}
+
+	err := os.MkdirAll(dir, 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = os.WriteFile("afakt/config.toml", []byte("port=42"), 0o600)
+	err = os.WriteFile(filepath.Join(dir, "config.toml"), []byte("port=42"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,6 +197,7 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	env := map[string]string{
 		configHome: root,
 		configDirs: filepath.Join(root, "system"),
+		homeEnv:    root,
 	}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
@@ -256,12 +264,29 @@ func TestLoadFlagsAddresses(t *testing.T) {
 	}
 }
 
+const macUserDir = "Library/Application Support/dev.afakt"
+
+func hostFiles(t *testing.T, write func(string, string)) []string {
+	t.Helper()
+
+	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
+
+	if runtime.GOOS == "darwin" {
+		write(files[0], "invalid")
+		write(files[1], "invalid")
+		files = []string{macUserDir + "/config.toml"}
+	}
+
+	return files
+}
+
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 	env := map[string]string{
 		configDirs: filepath.Join(root, "system"),
 		configHome: filepath.Join(root, "user"),
+		homeEnv:    root,
 	}
 	lookup := func(name string) (string, bool) {
 		value, found := env[name]
@@ -286,13 +311,11 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	for index, name := range []string{
-		"system/afakt/config.toml",
-		"user/afakt/config.toml",
+	for index, name := range append(hostFiles(t, write),
 		".afakt/config.toml",
 		"common/afakt/config.toml",
 		"common/worktrees/one/afakt/config.worktree.toml",
-	} {
+	) {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 

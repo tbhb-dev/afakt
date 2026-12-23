@@ -28,7 +28,16 @@ x-afakt-relations:
 
 ## Attack
 
-Code in the guest becomes root and replaces the guest's side of the connection. It then sends crafted bytes to find a bug in a process on the Mac. The supervisor reads the stream protocol, the answers during the boot, and the requests for image parts. `afakt` reads the output frames of each command.
+Code in the guest becomes root and replaces the guest's side of the connection. It then sends crafted bytes to find a bug in a process on the Mac.
+
+The supervisor reads these:
+
+- the stream protocol
+- the answers during the boot
+- the requests for image parts
+- the output and exit status of the workload's main process, until that process ends
+
+`afakt` reads the output frames of each command that `exec` or `shell` runs.
 
 ## Controls
 
@@ -39,4 +48,4 @@ Code in the guest becomes root and replaces the guest's side of the connection. 
 
 ## Residual
 
-Neither process has a sandbox. One exploitable bug gives an attacker the user's account, including the files, the credentials, and each other workload. The likelihood is low because the code that reads guest bytes is small and written in Go, which rules out most memory errors. No fuzz test or hostile guest exercises that code.
+Neither process has a sandbox. One exploitable bug gives an attacker the user's account, including the files, the credentials, and each other workload. The likelihood is low because the code that reads guest bytes is small and written in Go, which rules out most memory errors. Fuzz tests exercise some of that code with made-up bytes. No hostile guest exercises it.

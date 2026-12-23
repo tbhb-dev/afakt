@@ -39,6 +39,8 @@ Starts the server and runs it in the foreground until you interrupt it or it get
 
 You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_VM_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`.
 
+With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It waits up to one minute for the database, or for another server that's updating it, and then exits. It also exits if a newer `afakt` updated the database, or if an earlier update failed. The error then says what to do.
+
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
 `GET /readyz` returns status 200 when the server is ready.
@@ -116,7 +118,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
-: Where to find the system and user configuration files. See [afakt.toml(5)](afakt.toml.5.md#files).
+: Where to find the system and user configuration files outside macOS. See [afakt.toml(5)](afakt.toml.5.md#files).
 
 `AFAKT_GITHUB_WEBHOOK_SECRET`
 : The secret that signs GitHub webhooks sent to `/webhooks/github`. Without it, the server rejects every webhook with status 401.
@@ -126,6 +128,12 @@ An option takes precedence over its variable, and a variable takes precedence ov
 
 `STATE_DIRECTORY`
 : On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_VM_ASSETS` or `storage.assets`. On Linux, the server refuses to use a database folder owned by another user. It sets permissions on its own folder to `0700` and warns if it changes them.
+
+`LOGS_DIRECTORY`
+: On Linux, afakt uses the first log directory that systemd supplies. Logs default to the state directory.
+
+`RUNTIME_DIRECTORY`, `XDG_RUNTIME_DIR`
+: On Linux, afakt uses the first runtime directory that systemd supplies for sockets. Otherwise it uses `$XDG_RUNTIME_DIR/afakt/`. If neither variable supplies an absolute path, afakt uses a private `run/` folder under the state directory.
 
 ## Files
 

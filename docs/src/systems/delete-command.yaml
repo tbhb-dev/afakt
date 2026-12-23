@@ -1,0 +1,9 @@
+---
+type: System
+title: delete command
+description: Ends a workload and removes its files.
+x-afakt-id: 01mafy08pnes6879qy34c2n19d
+x-afakt-system-status: draft
+x-afakt-relations:
+  part-of:
+    - workload-commands.yaml

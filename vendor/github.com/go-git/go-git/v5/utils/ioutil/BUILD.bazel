@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ioutil",
+    srcs = ["common.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/utils/ioutil",
+    importpath = "github.com/go-git/go-git/v5/utils/ioutil",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/jbenet/go-context/io"],
+)

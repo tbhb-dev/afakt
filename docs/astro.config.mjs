@@ -16,6 +16,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { parse } from "yaml"
 import inlineDiagrams from "./src/inline-diagrams.mjs"
 import pagefindGuard from "./src/pagefind-guard.mjs"
+import writeSearchIndex from "./src/pagefind-index.mjs"
 import scopeDesignCss from "./src/scope-design-css.mjs"
 
 // Each language folder under Standards is a sidebar group. Starlight would label it
@@ -52,6 +53,19 @@ const securityItems = [
   })),
 ]
 
+// The pages stay in one folder, so a page can change groups and keep its address.
+const workloads = dir => [
+  { label: "Overview", slug: dir },
+  ...[
+    ["Basics", ["model", "lifecycle", "supervision", "identity", "containment", "add-ons"]],
+    ["VM", ["vm-init", "vm-images", "vm-disks", "vm-hardening", "vm-control-api"]],
+    ["Container", ["container-images", "container-init", "container-filesystem", "container-hardening", "security-presets", "command-execution"]],
+    ["Network", ["network-egress", "network-ingress", "network-policies", "network-credentials", "process-identity"]],
+    ["Systems", ["macos-vmm", "linux-vmm", "windows-vmm"]],
+    ["The code today", ["command-path"]],
+  ].map(([label, names]) => ({ label, collapsed: true, items: names.map(name => ({ slug: `${dir}/${name}` })) })),
+]
+
 // Each folder under Components is a sidebar group. Starlight would label it with
 // the folder name, so give it a sentence-case label instead.
 const components = "development/design/components"
@@ -85,7 +99,7 @@ export default {
     ssr: { noExternal: ["@afakt/ui", "@afakt/tokens"] },
   },
   markdown: { processor: satteri({ features: { definitionList: true } }) },
-  integrations: [react(), inlineDiagrams(), pagefindGuard(), starlight({
+  integrations: [react(), inlineDiagrams(), pagefindGuard(), writeSearchIndex(starlight({
     title: "afakt",
     customCss: ["@afakt/tokens/tokens.css", "./src/diagram.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
@@ -115,7 +129,12 @@ export default {
         label: "Knowledge",
         collapsed: true,
         items: [
-          { label: "Engineering", collapsed: true, items: [{ label: "Security", collapsed: true, items: securityItems }] },
+          { label: "Engineering", collapsed: true, items: [
+            { label: "Architecture", collapsed: true, items: [
+              { label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") },
+            ] },
+            { label: "Security", collapsed: true, items: securityItems },
+          ] },
           { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
         ],
       },
@@ -140,5 +159,5 @@ export default {
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs,
       asMarkdown({ origin: "https://docs.afakt.dev", registry }),
     ],
-  })],
+  }))],
 }

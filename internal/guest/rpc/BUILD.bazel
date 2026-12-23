@@ -29,6 +29,7 @@ go_test(
     srcs = [
         "container_test.go",
         "frame_test.go",
+        "fuzz_test.go",
     ],
     data = glob(["testdata/**"]),
     visibility = ["//:__pkg__"],

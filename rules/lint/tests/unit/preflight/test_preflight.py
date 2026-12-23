@@ -18,7 +18,7 @@ HEAD, TREE, BASE = "a" * 40, "b" * 40, "c" * 40
 OTHER_BASE = "f" * 40
 LIVE_STAGES = ("gitleaks-text", "agent-capacity-vulnerabilities")
 RUN_ENV = "AFAKT_AGENT_RUN"
-PR_SIZE_TARGET = "@afakt_rules//lint:pr_size"
+PR_SIZE_TARGET = "//cmd/af"
 
 
 @pytest.fixture(autouse=True)

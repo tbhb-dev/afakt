@@ -16,6 +16,7 @@ x-afakt-relations:
     - ../boundaries/guest-to-terminal.md
   protected_by:
     - ../controls/guest-message-limits.md
+    - ../controls/control-key.md
 ---
 
 # Commands and output (AF4)
@@ -28,12 +29,12 @@ What the user types or pipes into a workload, and what its commands print.
 
 ## Location
 
-Guest memory and the scratch disk.
+Guest memory and the scratch disk. The command given to `create` is also in the workload's folder on the Mac, and it can contain a secret that the user typed. The supervisor saves the exit status of the main process there too.
 
 ## When it's destroyed
 
-With the workload.
+With the workload. After a crash, the disk and the folder stay until the user runs `delete`.
 
 ## Controls
 
-Each frame has a size limit ([C6](../controls/guest-message-limits.md)).
+Each frame has a size limit ([C6](../controls/guest-message-limits.md)). The workload's folder is private to the user ([C7](../controls/control-key.md)).

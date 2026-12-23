@@ -18,8 +18,10 @@ x-afakt-code:
     names: [maxFrame, Read]
   - file: internal/guest/rpc/session.go
     names: [slotsPerPeer, Serve, serveStream]
-  - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
-    names: [headerLimit]
+  - file: internal/adapter/outbound/vmprovider/mirror.go
+    names: [headerLimit, serveMirror]
+  - file: internal/adapter/outbound/vmprovider/snapshot.go
+    names: [snapshotEvents, snapshotLimit, snapshotQuiet, collectPorts]
 x-afakt-requirements:
   - id: frame-size
     text: The host refuses a frame over 64 KiB.
@@ -36,7 +38,9 @@ x-afakt-requirements:
         shows: stand-in
   - id: image-request-size
     text: The host reads 16 KiB of a request for an image part, and no more.
-    evidence: []
+    evidence:
+      - test: internal/adapter/outbound/vmprovider/guestinput_test.go#TestMirrorEndlessRequest
+        shows: stand-in
   - id: unknown-field
     text: A frame with an unknown field ends its stream.
     evidence: []
@@ -56,8 +60,10 @@ x-afakt-requirements:
 | Open requests at a time | 16 |
 | Time to send the first message of a request | One second |
 | Size of a request for an image part | 16 KiB |
+| Port events that the supervisor keeps during a boot | 128 |
+| Time for the guest's ports to settle during a boot, with no event for 200 ms | 5 seconds |
 
-A frame with an unknown field ends its stream.
+A frame with an unknown field ends its stream. A boot fails if the guest goes over either limit on port events.
 
 ## Requirements
 
@@ -66,15 +72,14 @@ A frame with an unknown field ends its stream.
 | The host refuses a frame over 64 KiB. | `TestLimits` |
 | The host serves 16 requests at a time, and closes any others. | None |
 | A request has one second to send its first message. | `TestMissingHeader` |
-| The host reads 16 KiB of a request for an image part, and no more. | None |
+| The host reads 16 KiB of a request for an image part, and no more. | `TestMirrorEndlessRequest` |
 | A frame with an unknown field ends its stream. | None |
 
 ## Limits
 
-- The list of open ports that the supervisor collects during a boot has no size limit.
-- No fuzz test exercises the code that reads these messages.
-- Tests check the frame size and the one-second limit. No test checks the other limits.
+- Fuzz tests feed made-up bytes to the readers of frames, streams, image requests, command output, and port events during a boot. They don't cover the reader of port events after the boot.
+- Tests check the frame size, the one-second limit, the size of an image request, and both limits on port events. No test checks the limit on open requests or the rule on unknown fields.
 
 ## Source files
 
-[`frame.go`](../../../../../../../../internal/guest/rpc/frame.go), [`session.go`](../../../../../../../../internal/guest/rpc/session.go), and `incoming` in [`prepare_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go). `TestLimits` and `TestMissingHeader` in [`frame_test.go`](../../../../../../../../internal/guest/rpc/frame_test.go) check the two tested limits.
+[`frame.go`](../../../../../../../../internal/guest/rpc/frame.go), [`session.go`](../../../../../../../../internal/guest/rpc/session.go), `serveMirror` in [`mirror.go`](../../../../../../../../internal/adapter/outbound/vmprovider/mirror.go), and `collectPorts` in [`snapshot.go`](../../../../../../../../internal/adapter/outbound/vmprovider/snapshot.go). `TestLimits` and `TestMissingHeader` in [`frame_test.go`](../../../../../../../../internal/guest/rpc/frame_test.go) check the frame size and the one-second limit. In [`guestinput_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/guestinput_test.go), `TestMirrorEndlessRequest` checks the size of an image request, and `TestCollectPortsCap` and `TestCollectPortsDeadline` check the limits on port events.

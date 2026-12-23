@@ -16,7 +16,6 @@ go_library(
         "folders_darwin.go",
         "folders_linux.go",
         "folders_other.go",
-        "folders_unix.go",
         "folders_windows.go",
         "repository.go",
     ],
