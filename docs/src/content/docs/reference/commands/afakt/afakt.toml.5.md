@@ -54,7 +54,7 @@ An unknown key is an error, and so is a value of the wrong type.
 : The user file on macOS. Reading this layer requires an absolute `HOME`. On a Mac, afakt ignores all `XDG_*` variables.
 
 `/etc/xdg/afakt/config.toml`
-: The system file outside macOS. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
+: The default system file outside macOS. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. The first directory that supplies a key wins. With no absolute entries, it uses `/etc/xdg`. Windows uses only the first absolute directory.
 
 `~/.config/afakt/config.toml`
 : The user file outside macOS. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
@@ -87,7 +87,7 @@ An unknown key is an error, and so is a value of the wrong type.
 ## The storage table
 
 `assets`
-: The data folder for local workloads on macOS. It defaults to `~/Library/Application Support/dev.afakt/`. Local workloads require an absolute `HOME` even when you set this folder. You can set it in a private file. `AFAKT_VM_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files).
+: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. `AFAKT_VM_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files).
 
 ## The server table
 
@@ -97,7 +97,7 @@ The `[server]` table sets where the server listens.
 : An IP address for the API, `127.0.0.1` by default.
 
 `socket`
-: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket.
+: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket. On Linux the path can take at most 107 bytes.
 
 `gateway_address`, `preview_address`
 : More addresses to listen on, such as `127.0.0.1:9091`. Requests to them get status 404.

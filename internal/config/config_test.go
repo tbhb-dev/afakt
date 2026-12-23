@@ -18,6 +18,8 @@ import (
 )
 
 const (
+	configHome   = "XDG_CONFIG_HOME"
+	configDirs   = "XDG_CONFIG_DIRS"
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	portKey      = "port"
@@ -193,9 +195,9 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	}
 
 	env := map[string]string{
-		"HOME":            root,
-		"XDG_CONFIG_HOME": root,
-		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
+		configHome: root,
+		configDirs: filepath.Join(root, "system"),
+		"HOME":     root,
 	}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
@@ -270,11 +272,6 @@ func hostFiles(t *testing.T, write func(string, string)) []string {
 	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
 
 	if runtime.GOOS == "darwin" {
-		paths, err := new(config.Config).Folders(os.LookupEnv)
-		if err != nil || paths.SystemConfig != "/"+macUserDir+"/config.toml" {
-			t.Fatal(paths, err)
-		}
-
 		write(files[0], "invalid")
 		write(files[1], "invalid")
 		files = []string{macUserDir + "/config.toml"}
@@ -287,9 +284,9 @@ func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 	env := map[string]string{
-		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
-		"XDG_CONFIG_HOME": filepath.Join(root, "user"),
-		"HOME":            root,
+		configDirs: filepath.Join(root, "system"),
+		configHome: filepath.Join(root, "user"),
+		"HOME":     root,
 	}
 	lookup := func(name string) (string, bool) {
 		value, found := env[name]

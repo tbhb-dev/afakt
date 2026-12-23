@@ -88,7 +88,10 @@ afakt workload delete --local "$id"
 
 ## Files
 
-By default, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks and cache there and puts state and logs under its `local/` subfolder.
+On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you select a workload folder, afakt keeps the disks and cache there and puts state and logs under its `local/` subfolder.
+
+`$XDG_DATA_HOME/afakt/workloads/`
+: Workload disks on Linux. The default is `~/.local/share/afakt/workloads/`.
 
 `~/Library/Application Support/dev.afakt/`
 : Disk templates for local workloads.

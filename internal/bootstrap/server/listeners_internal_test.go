@@ -53,11 +53,11 @@ func (l listenerLog) Handle(_ context.Context, record slog.Record) error {
 func listenerConfig(host, socket string) config.Config {
 	var addresses config.Addresses
 
-	var platform config.PlatformSettings
+	var folders config.Folders
 
 	return config.Config{
-		PlatformSettings:     platform,
 		Addresses:            addresses,
+		Folders:              folders,
 		PostgresPasswordFile: "", NATSCredsFile: "",
 
 		Port: 0, Source: "test",

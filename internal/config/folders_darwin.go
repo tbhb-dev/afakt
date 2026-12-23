@@ -4,7 +4,6 @@
 package config
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,13 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 )
-
-// PlatformSettings holds file keys specific to macOS.
-type PlatformSettings struct {
-	Storage struct {
-		Assets string `toml:"assets"`
-	} `toml:"storage"`
-}
 
 // LocalFolders loads workload settings without applying server flags or addresses.
 func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
@@ -31,22 +23,17 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 			return Folders{}, err
 		}
 
-		err = cfg.files(lookup, skip, func() (Folders, error) { return cfg.folders(ctx, lookup) })
+		err = cfg.files(lookup, skip)
 		if err != nil {
 			return Folders{}, err
 		}
 	}
 
-	return cfg.folders(ctx, lookup)
-}
-
-// Folders resolves the Library directories and the user's socket directory.
-func (c *Config) Folders(lookup func(string) (string, bool)) (Folders, error) {
-	return c.folders(context.Background(), lookup)
-}
-
-func (c *Config) folders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
-	var paths Folders
+	paths := ResolveFolders(lookup, cfg.Folders.Assets)
+	home, _ := lookup("HOME")
+	if !filepath.IsAbs(home) {
+		return paths, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
+	}
 
 	// getconf calls confstr even when the shell overrides TMPDIR.
 	temp, err := exec.CommandContext(ctx, "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
@@ -59,27 +46,33 @@ func (c *Config) folders(ctx context.Context, lookup func(string) (string, bool)
 		return paths, fmt.Errorf("no absolute user temporary directory: %w", os.ErrInvalid)
 	}
 
-	paths.SystemConfig = "/Library/Application Support/dev.afakt/config.toml"
-	home, _ := lookup("HOME")
-	library := filepath.Join(home, "Library")
-	support := filepath.Join(library, "Application Support", "dev.afakt")
-
-	if !filepath.IsAbs(home) {
-		return paths, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
-	}
-
-	paths.UserConfig = filepath.Join(support, "config.toml")
-
-	assets, _ := lookup("AFAKT_VM_ASSETS")
-	if root := cmp.Or(assets, c.Storage.Assets); root != "" {
-		paths.Assets, err = filepath.Abs(root)
+	if paths.Cache == "" {
+		paths.Assets, err = filepath.Abs(paths.Assets)
 		paths.State = filepath.Join(paths.Assets, "local")
 
 		return paths, errors.Join(err)
 	}
 
-	paths.Assets, paths.State = support, filepath.Join(support, "state")
-	paths.Logs, paths.Cache = library+"/Logs/dev.afakt", library+"/Caches/dev.afakt"
-
 	return paths, nil
+}
+
+func (f *Folders) platform(lookup func(string) (string, bool)) {
+	home, _ := lookup("HOME")
+	if f.Assets != "" {
+		// Only the environment override enables the server's disk store on macOS.
+		if assets, _ := lookup("AFAKT_VM_ASSETS"); assets == "" {
+			f.Store = ""
+		}
+
+		return
+	}
+
+	if !filepath.IsAbs(home) {
+		return
+	}
+
+	library := filepath.Join(home, "Library")
+	f.Assets = filepath.Join(library, "Application Support", "dev.afakt")
+	f.State = filepath.Join(f.Assets, "state")
+	f.Logs, f.Cache = library+"/Logs/dev.afakt", library+"/Caches/dev.afakt"
 }

@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,7 +23,8 @@ import (
 // Config holds the server settings, port and its origin. Zero requests a free port.
 type Config struct {
 	Addresses
-	PlatformSettings
+
+	Folders Folders
 
 	Port   uint16
 	Source string
@@ -35,14 +38,13 @@ var _ error = (*fs.PathError)(nil)
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 func defaults(defaultPort uint16) Config {
-	var platform PlatformSettings
+	var folders Folders
 
 	return Config{
+		Folders:         folders,
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
-
-		PlatformSettings: platform,
 
 		Port:   defaultPort,
 		Source: "default",
@@ -87,10 +89,12 @@ func (c *Config) load(
 		return Config{}, err
 	}
 
-	err = c.files(lookup, skip, func() (Folders, error) { return c.Folders(lookup) })
+	err = c.files(lookup, skip)
 	if err != nil {
 		return Config{}, err
 	}
+
+	c.Folders = ResolveFolders(lookup, c.Folders.Assets)
 
 	raw, present := lookup("AFAKT_PORT")
 
@@ -194,28 +198,15 @@ func (c *Config) addressSettings() []addressSetting {
 
 const configEnv = "AFAKT_CONFIG"
 
-type hostFiles func() (Folders, error)
-
-func (c *Config) files(lookup func(string) (string, bool), skip bool, host hostFiles) error {
+func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 	if path, _ := lookup(configEnv); path != "" {
 		return c.read(path, configEnv, false)
 	}
 
 	if !skip {
-		paths, err := host()
+		err := c.host(lookup)
 		if err != nil {
 			return err
-		}
-
-		for _, file := range []string{paths.SystemConfig, paths.UserConfig} {
-			if file == "" {
-				continue
-			}
-
-			err = c.read(file, "host", false)
-			if err != nil {
-				return err
-			}
 		}
 	}
 
@@ -237,32 +228,27 @@ func (c *Config) read(path, source string, committed bool) error {
 		return configReadError(source, err)
 	}
 
-	return c.decode(data, path, source, committed)
-}
-
-func (c *Config) decode(data []byte, path, source string, committed bool) error {
 	var file struct {
 		*Addresses
-		*PlatformSettings
 
-		Server *Server `toml:"server"`
-		Port   *uint16 `toml:"port"`
+		Server  *Server  `toml:"server"`
+		Storage *storage `toml:"storage"`
+		Port    *uint16  `toml:"port"`
 	}
 
 	if !committed {
 		file.Addresses = &c.Addresses
 		file.Server = &c.Server
-		file.PlatformSettings = &c.PlatformSettings
 	}
 
-	err := toml.NewDecoder(bytes.NewReader(data)).
+	err = toml.NewDecoder(bytes.NewReader(data)).
 		DisallowUnknownFields().
 		Decode(&file)
 	if err != nil {
 		return fmt.Errorf("config file (%s): expected port = 0..65535: %w", source, err)
 	}
 
-	if committed && (file.Server != nil || file.Addresses != nil || file.PlatformSettings != nil) {
+	if committed && (file.Server != nil || file.Addresses != nil) {
 		return fmt.Errorf("config file (%s): %w", source, errCommittedServer)
 	}
 
@@ -270,7 +256,7 @@ func (c *Config) decode(data []byte, path, source string, committed bool) error 
 		c.Port, c.Source = *file.Port, path
 	}
 
-	return nil
+	return c.setAssets(file.Storage, source, committed)
 }
 
 func configReadError(source string, err error) error {
@@ -282,29 +268,30 @@ func configReadError(source string, err error) error {
 	return fmt.Errorf("could not read config file (%s): %w", source, err)
 }
 
-// Folders lists configuration files and directories for the current platform.
-// Empty fields have no applicable default.
-type Folders struct {
-	SystemConfig, UserConfig                                       string
-	Assets, State, Logs, Cache, Runtime, ServiceState, ServiceLogs string
-}
-
-// XDGConfigFiles resolves the existing system and user search paths outside macOS.
-func XDGConfigFiles(lookup func(string) (string, bool)) Folders {
-	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	system := "/etc/xdg"
-
-	for dir := range strings.SplitSeq(dirs, ":") {
-		if filepath.IsAbs(dir) {
-			system = dir
-
-			break
+func (c *Config) host(lookup func(string) (string, bool)) error {
+	if runtime.GOOS == "darwin" {
+		home, _ := lookup("HOME")
+		if !filepath.IsAbs(home) {
+			return fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
 		}
+
+		const file = "Library/Application Support/dev.afakt/config.toml"
+
+		err := c.read("/"+file, "host", false)
+		if err != nil {
+			return err
+		}
+
+		return c.read(filepath.Join(home, file), "host", false)
 	}
 
-	var paths Folders
-
-	paths.SystemConfig = filepath.Join(system, "afakt", "config.toml")
+	dirs, _ := lookup("XDG_CONFIG_DIRS")
+	for _, system := range systemDirs(dirs) {
+		err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
+		if err != nil {
+			return err
+		}
+	}
 
 	user, _ := lookup("XDG_CONFIG_HOME")
 	if !filepath.IsAbs(user) {
@@ -313,10 +300,13 @@ func XDGConfigFiles(lookup func(string) (string, bool)) Folders {
 	}
 
 	if filepath.IsAbs(user) {
-		paths.UserConfig = filepath.Join(user, "afakt", "config.toml")
+		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
+		if err != nil {
+			return err
+		}
 	}
 
-	return paths
+	return nil
 }
 
 // Addresses selects external services. Empty addresses preserve local startup.
@@ -351,6 +341,65 @@ func checkPostgresURL(raw string) error {
 		case "password", "passfile", "sslpassword", "sslkey", "service", "servicefile":
 			return errPostgres
 		}
+	}
+
+	return nil
+}
+
+// systemDirs returns the least important file first so later reads win.
+func systemDirs(raw string) []string {
+	var dirs []string
+
+	for dir := range strings.SplitSeq(raw, ":") {
+		if filepath.IsAbs(dir) {
+			dirs = append(dirs, dir)
+
+			if !linuxFolders {
+				break
+			}
+		}
+	}
+
+	if len(dirs) == 0 {
+		return []string{"/etc/xdg"}
+	}
+
+	slices.Reverse(dirs)
+
+	return dirs
+}
+
+type storage struct {
+	Assets *string `toml:"assets"`
+}
+
+func (c *Config) setAssets(section *storage, source string, committed bool) error {
+	if section == nil {
+		return nil
+	}
+
+	if runtime.GOOS == "darwin" {
+		if committed {
+			return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
+		}
+
+		if section.Assets != nil {
+			c.Folders.Assets = *section.Assets
+		}
+
+		return nil
+	}
+
+	if committed || !linuxFolders {
+		return fmt.Errorf("%s: storage needs private Linux config: %w", source, os.ErrInvalid)
+	}
+
+	if assets := section.Assets; assets != nil {
+		if !filepath.IsAbs(*assets) {
+			return fmt.Errorf("%s: storage.assets must be absolute: %w", source, os.ErrInvalid)
+		}
+
+		c.Folders.Assets = *assets
 	}
 
 	return nil
