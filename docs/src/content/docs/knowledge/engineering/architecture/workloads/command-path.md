@@ -41,16 +41,17 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 ## Find the workload
 
-Each workload has a folder in `local/`, inside the folder that `AFAKT_VM_ASSETS` names. Without that variable, it's `~/.local/state/afakt/workloads/local/`, or the same path in `XDG_STATE_HOME`. The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:
+Each workload has a folder in the [state directory](../../../../reference/commands/afakt/afakt-workload.1.md#files). The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:
 
 | File | Contents |
 | --- | --- |
 | `owner` | Empty. The supervisor has an exclusive `flock` on it for as long as it runs |
 | `spec` | The launch record as JSON, with the workload's key. Only the user can read it |
-| `control` | The supervisor's Unix socket |
 | `exited` | The exit status of the main process, once it has ended |
 
-`enter` looks only at the folder of the ID that it got, and refuses the command in four cases:
+On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use either folder (`afakt` or `ID`) if it's a symbolic link, belongs to another user, or has a mode other than `0700`.
+
+`enter` refuses the command in four cases:
 
 1. **No such workload.** The folder doesn't exist, or its record has another ID. A workload that a worker manages gets an error of its own.
 2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone.
@@ -144,7 +145,7 @@ Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's
 
 ## Trust
 
-- **On the Mac,** the folder's permissions protect the key and the socket. Another process of the same user can read both.
+- **On the Mac,** the key and the socket each have a private folder. Another process of the same user can read the key and connect to the socket.
 - **From the guest,** `afakt` and the supervisor read frames that an attacker could have written. `rpc.Read` checks the length before it allocates memory, and refuses unknown fields.
 - **In the guest,** `exec` and `shell` always run their command as user 1000. The supervisor itself runs one command as root at each boot, with the field `root` in `Request`. That command sets the owner of `/workspace`.
 
