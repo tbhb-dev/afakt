@@ -179,7 +179,9 @@ deps:
   afakt_workload_create: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_delete: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_exec: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
-  afakt_workload_list: {mayDependOn: [afakt_factory, cmdutil, domain], canUse: [cobra]}
+  afakt_workload_list:
+    mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
+    canUse: [cobra]
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
