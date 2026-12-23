@@ -203,6 +203,7 @@ func (l *Landlock) allowFiles(rules ruleset) error {
 		}
 	}
 
+	//coverage:ignore TestLandlock/wide runs the launcher in a child process.
 	if l.Rules == RulesWide {
 		err := rules.allowTop()
 		if err != nil {
@@ -215,6 +216,8 @@ func (l *Landlock) allowFiles(rules ruleset) error {
 
 // allowTop opens the folders at the top. Rules only add rights, so one for "/"
 // couldn't leave a folder out.
+//
+//coverage:ignore TestLandlock/wide runs the launcher in a child process.
 func (r ruleset) allowTop() error {
 	entries, err := os.ReadDir("/")
 	if err != nil {
