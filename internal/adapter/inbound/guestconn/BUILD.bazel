@@ -9,7 +9,9 @@ repo_files()
 go_library(
     name = "guestconn",
     srcs = [
+        "call.go",
         "connect.go",
+        "control.go",
         "doc.go",
         "guard.go",
         "serve.go",
@@ -19,6 +21,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/guest/v1",
+        "//internal/domain/typeid",
         "//internal/support/guestconn",
         "//internal/support/wirecheck",
     ],
@@ -28,12 +31,14 @@ go_test(
     name = "guestconn_test",
     srcs = [
         "connect_test.go",
+        "control_test.go",
         "guard_test.go",
         "serve_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [
         ":guestconn",
+        "//api/guest/v1",
         "//internal/support/guestconn",
     ],
 )
