@@ -15,7 +15,12 @@ import (
 // Port is where the guest listens for the connections that it captures.
 const Port = 15001
 
-const acceptDelay = 100 * time.Millisecond
+const (
+	acceptDelay = 100 * time.Millisecond
+	dialTimeout = 30 * time.Second
+	// maxCaptured limits what guest programs can make one listener hold.
+	maxCaptured = 1024
+)
 
 // Names gives the name behind an address that the guest's DNS made up.
 type Names interface {
@@ -29,16 +34,20 @@ type Conn interface {
 	CloseWrite() error
 }
 
-// DialFunc opens a connection to a port of a name, outside the guest.
+// DialFunc opens a connection to a port of a name, outside the guest. The end
+// of ctx ends the attempt, not a connection that it has returned.
 type DialFunc func(ctx context.Context, name string, port uint16) (Conn, error)
 
 // Serve takes each connection of listener and joins it to what dial returns for
 // its destination, which is the connection's local address. It resets a
-// connection to an address without a name, and one that dial refuses. It ends
-// when the listener is closed, which the end of ctx does.
+// connection to an address without a name, and one that dial refuses or doesn't
+// open in time. At the limit of connections, new ones wait. It ends when the
+// listener is closed, which the end of ctx does.
 func Serve(ctx context.Context, listener net.Listener, names Names, dial DialFunc) {
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
+
+	slots := make(chan struct{}, maxCaptured)
 
 	for {
 		conn, err := listener.Accept()
@@ -53,7 +62,12 @@ func Serve(ctx context.Context, listener net.Listener, names Names, dial DialFun
 			continue
 		}
 
-		go forward(ctx, conn, names, dial)
+		slots <- struct{}{}
+
+		go func() {
+			forward(ctx, conn, names, dial)
+			<-slots
+		}()
 	}
 }
 
@@ -76,7 +90,11 @@ func forward(ctx context.Context, conn net.Conn, names Names, dial DialFunc) {
 		return
 	}
 
-	upstream, err := dial(ctx, name, destination.Port())
+	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
+	upstream, err := dial(dialCtx, name, destination.Port())
+
+	cancel()
+
 	if err != nil {
 		reset(client)
 

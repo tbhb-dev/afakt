@@ -19,6 +19,7 @@ const model = "llm.afakt.internal"
 
 var errRefused = errors.New("refused")
 
+// The errortype analyzer needs this to check errors.Is with an Errno.
 var _ error = syscall.Errno(0)
 
 type names map[netip.Addr]string
@@ -64,7 +65,7 @@ func serve(t *testing.T, address string, table names, dial capture.DialFunc) net
 	return served
 }
 
-func connect(t *testing.T, to netip.AddrPort) net.Conn {
+func connect(t *testing.T, to netip.AddrPort) *net.TCPConn {
 	t.Helper()
 
 	conn, err := net.DialTCP("tcp", nil, net.TCPAddrFromAddrPort(to))
@@ -82,12 +83,20 @@ func closeAfter(t *testing.T, closer io.Closer) {
 	t.Cleanup(func() { _ = closer.Close() })
 }
 
-func wantReset(t *testing.T, conn net.Conn) {
+// wantReset connects and expects a reset, which can arrive before the connect
+// returns or at the first read.
+func wantReset(t *testing.T, to netip.AddrPort) {
 	t.Helper()
 
-	_, err := conn.Read(make([]byte, 1))
+	conn, err := net.DialTCP("tcp", nil, net.TCPAddrFromAddrPort(to))
+	if err == nil && conn != nil {
+		closeAfter(t, conn)
+
+		_, err = conn.Read(make([]byte, 1))
+	}
+
 	if !errors.Is(err, syscall.ECONNRESET) {
-		t.Fatalf("read: %v, want a reset", err)
+		t.Fatalf("got %v, want a reset", err)
 	}
 }
 
@@ -128,13 +137,8 @@ func upstream(t *testing.T, calls chan<- call) capture.DialFunc {
 }
 
 // exchange sends a request, ends it and reads the whole answer.
-func exchange(t *testing.T, conn net.Conn) {
+func exchange(t *testing.T, client *net.TCPConn) {
 	t.Helper()
-
-	client, ok := conn.(*net.TCPConn)
-	if !ok {
-		t.Fatal("not a TCP connection")
-	}
 
 	_, err := client.Write([]byte("request"))
 	if err != nil {
@@ -184,7 +188,7 @@ func TestBareAddress(t *testing.T) {
 				return nil, errRefused
 			}
 
-			wantReset(t, connect(t, serve(t, address, names{}, dial)))
+			wantReset(t, serve(t, address, names{}, dial))
 		})
 	}
 }
@@ -193,9 +197,15 @@ func TestRefusedDial(t *testing.T) {
 	t.Parallel()
 
 	table := names{netip.MustParseAddr("127.0.0.1"): model}
-	dial := func(context.Context, string, uint16) (capture.Conn, error) { return nil, errRefused }
+	dial := func(ctx context.Context, _ string, _ uint16) (capture.Conn, error) {
+		if _, limited := ctx.Deadline(); !limited {
+			t.Error("dialed without a time limit")
+		}
 
-	wantReset(t, connect(t, serve(t, "127.0.0.1", table, dial)))
+		return nil, errRefused
+	}
+
+	wantReset(t, serve(t, "127.0.0.1", table, dial))
 }
 
 // cut fails to read the answer.
@@ -215,5 +225,5 @@ func TestCutAnswer(t *testing.T) {
 	}
 	table := names{netip.MustParseAddr("127.0.0.1"): model}
 
-	wantReset(t, connect(t, serve(t, "127.0.0.1", table, dial)))
+	wantReset(t, serve(t, "127.0.0.1", table, dial))
 }
