@@ -37,17 +37,17 @@ var packages = map[string]string{
 
 // seams hold one function for each system. Say what differs.
 var seams = map[string]string{
-	"internal/bootstrap/workload": "the driver and the commands of this build",
-	"internal/config":             "where the folders are",
-	"internal/support/files":      "file locks",
-	"internal/support/process":    "start, identity and end of a process",
+	"internal/adapter/outbound/cow": "how a disk is cloned",
+	"internal/bootstrap/workload":   "the driver and the commands of this build",
+	"internal/config":               "where the folders are",
+	"internal/support/files":        "file locks",
+	"internal/support/process":      "start, identity and end of a process",
 }
 
 // The steps that end the exceptions, and the reasons of those that stay.
 const (
 	supervisor = "until every system shares the supervisor and the Mac's part leaves vmprovider"
 	framework  = "until the calls to Apple's Virtualization framework have a package for macOS"
-	copies     = "until the package cow copies disks, in tbhb-dev/afakt#705"
 	fetch      = "until images are fetched on Windows too"
 	commands   = "until the commands of a local workload are the same code on every system"
 	worker     = "until the worker runs workloads on Linux and Windows"
@@ -59,10 +59,10 @@ const (
 // no longer breaks one has to leave the list.
 var exceptions = map[string]string{
 	"cmd/afakt/main.go":                                                  sigterm,
+	"internal/adapter/outbound/vmimage/archive.go":                       fetch,
+	"internal/adapter/outbound/vmimage/archive_test.go":                  fetch,
 	"internal/adapter/outbound/vmimage/cache.go":                         fetch,
 	"internal/adapter/outbound/vmimage/cache_test.go":                    fetch,
-	"internal/adapter/outbound/vmimage/clone_darwin.go":                  copies,
-	"internal/adapter/outbound/vmimage/clone_linux.go":                   copies,
 	"internal/adapter/outbound/vmimage/failure.go":                       fetch,
 	"internal/adapter/outbound/vmimage/failure_test.go":                  fetch,
 	"internal/adapter/outbound/vmimage/fetch.go":                         fetch,
