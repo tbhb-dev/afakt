@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Every command reaches a workload through this socket, so without it the workload can't be used.
 x-afakt-relations:
   derived-from:
-    - "../constraints/macos-unix-socket-path.yaml"
+    - "../../constraints/macos-unix-socket-path.yaml"
 x-afakt-verification:
   long-account-name:
     method: test
