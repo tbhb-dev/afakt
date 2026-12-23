@@ -31,7 +31,8 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "run [--image REF] -- COMMAND [ARG...]", "Run a command in a new workload"
 	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
-	cmd.Example = "  afakt workload run --local --rm -- make test\n  afakt workload run --local --rm --image debian:stable -- apt --version"
+	cmd.Example = "  afakt workload run --local --rm -- make test\n" +
+		"  afakt workload run --local --rm --image debian:stable -- apt --version"
 	factory.RequireLocal(cmd)
 
 	image := cmd.Flags().String("image", "", "Container image reference")

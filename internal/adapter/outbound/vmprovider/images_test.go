@@ -406,12 +406,14 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 		}
 
 		dir := t.TempDir()
+
 		err := prepareAssets(t.Context(), dir, plan, reg.from)
 		if err != nil {
 			t.Fatalf("%s: %v", ref, err)
 		}
 
 		ready, err := plan.finished(dir)
+
 		want := strings.Split(ref, "@")[0] + "@" + manifest.Digest.String()
 		if err != nil || ready.Spec.ImageRef != want {
 			t.Fatalf("%s: got %q, %v (want %q)", ref, ready.Spec.ImageRef, err, want)
@@ -419,31 +421,42 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 	}
 
 	var fixture boot
+
 	fixture.Spec.ImageRef = "alpine@sha256:" + strings.Repeat("0", 64)
 	if !fixture.offline() {
 		t.Fatal("alpine offline fixture not recognized")
 	}
 }
 
+func testImage(entrypoint, cmd []string, user string) imagedisk.Image {
+	var image imagedisk.Image
+
+	image.Entrypoint, image.Cmd, image.User = entrypoint, cmd, user
+
+	return image
+}
+
 func TestCheckImageConfig(t *testing.T) {
 	t.Parallel()
 
-	for _, ok := range []imagedisk.Image{
-		{Cmd: []string{"bash"}},
-		{User: "1000"},
-		{User: "1000:1000"},
+	for _, allowed := range []imagedisk.Image{
+		testImage(nil, []string{"bash"}, ""),
+		testImage(nil, nil, "1000"),
+		testImage(nil, nil, "1000:1000"),
 	} {
-		if err := checkImageConfig(ok); err != nil {
-			t.Errorf("%+v: %v", ok, err)
+		err := checkImageConfig(allowed)
+		if err != nil {
+			t.Errorf("%+v: %v", allowed, err)
 		}
 	}
 
 	for want, bad := range map[string]imagedisk.Image{
-		"ENTRYPOINT": {Entrypoint: []string{"/app"}},
-		"USER":       {User: "65532"},
+		"ENTRYPOINT": testImage([]string{"/app"}, nil, ""),
+		"USER":       testImage(nil, nil, "65532"),
 	} {
 		err := checkImageConfig(bad)
-		if err == nil || !errors.Is(err, workload.ErrUnsupported) || !strings.Contains(err.Error(), want) {
+		if err == nil || !errors.Is(err, workload.ErrUnsupported) ||
+			!strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
 		}
 	}

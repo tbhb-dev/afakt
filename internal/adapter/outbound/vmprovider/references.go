@@ -27,17 +27,7 @@ func NormalizeImage(raw string) (string, error) {
 		return "", fmt.Errorf("%w: %w", errImageRef, os.ErrInvalid)
 	}
 
-	name := raw
-
-	first, rest, hasSlash := strings.Cut(raw, "/")
-	switch {
-	case !hasSlash || (!strings.ContainsAny(first, ".:") && first != "localhost"):
-		name = "docker.io/" + raw
-	case first == "index.docker.io" || first == "registry-1.docker.io":
-		name = "docker.io/" + rest
-	}
-
-	ref, err := registry.ParseReference(name)
+	ref, err := registry.ParseReference(defaultRegistry(raw))
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errImageRef, os.ErrInvalid)
 	}
@@ -51,6 +41,19 @@ func NormalizeImage(raw string) (string, error) {
 	}
 
 	return ref.String(), nil
+}
+
+func defaultRegistry(raw string) string {
+	first, rest, hasSlash := strings.Cut(raw, "/")
+	if !hasSlash || (!strings.ContainsAny(first, ".:") && first != "localhost") {
+		return "docker.io/" + raw
+	}
+
+	if first == "index.docker.io" || first == "registry-1.docker.io" {
+		return "docker.io/" + rest
+	}
+
+	return raw
 }
 
 // vmReference names the newest published VM archive for arch.

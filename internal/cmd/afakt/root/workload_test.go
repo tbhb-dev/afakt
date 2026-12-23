@@ -31,7 +31,9 @@ type localWorkloads struct {
 	input bool
 }
 
-func (local *localWorkloads) Create(_ context.Context, image string, command []string) (string, error) {
+func (local *localWorkloads) Create(
+	_ context.Context, image string, command []string,
+) (string, error) {
 	local.id, local.image, local.args = exampleID, image, command
 
 	return local.id, nil
@@ -86,9 +88,10 @@ func (local *localWorkloads) View(_ context.Context, id string) (workload.LocalV
 }
 
 type localWorkloadCase struct {
-	args, command                 []string
-	id, image, output, diagnostic string
-	code                          int
+	args, command          []string
+	id, output, diagnostic string
+	image                  string //exhaustruct:optional
+	code                   int
 }
 
 func TestLocalWorkloads(t *testing.T) {

@@ -230,8 +230,8 @@ func (plan boot) fetchContainer(
 	ctx context.Context, fetcher vmimage.Fetcher, prefix, arch, dir string,
 ) (string, error) {
 	base, builtIn := builtInBase(plan.Spec.ImageRef)
-
 	name, target := base, baseReference(prefix, base)
+
 	if !builtIn {
 		if !strings.Contains(plan.Spec.ImageRef, "/") {
 			// The operator's own layout holds any other local fixture.

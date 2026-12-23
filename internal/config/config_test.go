@@ -15,16 +15,27 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
+var (
+	errImageDenied = errors.New("denied")
+	errImageCred   = errors.New("image user:pass@example.com/repo")
+)
+
 func TestSafeFlagErrorKeepsImageDigests(t *testing.T) {
 	t.Parallel()
 
-	digestErr := errors.New("image docker.io/library/debian@sha256:" + strings.Repeat("a", 64) + ": denied")
-	if got := config.SafeFlagError(digestErr); !errors.Is(got, digestErr) {
+	sum := strings.Repeat("a", 64)
+
+	digestErr := fmt.Errorf("image docker.io/library/debian@sha256:%s: %w", sum, errImageDenied)
+
+	got := config.SafeFlagError(digestErr)
+	if !errors.Is(got, digestErr) {
 		t.Fatalf("digest error redacted: %v", got)
 	}
 
-	credErr := errors.New("image user:pass@example.com/repo@sha256:" + strings.Repeat("a", 64))
-	if got := config.SafeFlagError(credErr); strings.Contains(got.Error(), "pass") {
+	credErr := fmt.Errorf("%w@sha256:%s", errImageCred, sum)
+
+	got = config.SafeFlagError(credErr)
+	if strings.Contains(got.Error(), "pass") {
 		t.Fatalf("credential error leaked: %v", got)
 	}
 }

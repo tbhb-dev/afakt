@@ -63,7 +63,11 @@ func NewCmdCreate(deps factory.Factory, run Runner) *cobra.Command {
 
 // Run creates a workload and prints its ID.
 func Run(
-	ctx context.Context, local factory.LocalWorkloads, image string, command []string, out io.Writer,
+	ctx context.Context,
+	local factory.LocalWorkloads,
+	image string,
+	command []string,
+	out io.Writer,
 ) error {
 	id, err := local.Create(ctx, image, command)
 	if err != nil {

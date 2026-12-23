@@ -103,8 +103,19 @@ func (p *pull) cachedDescriptor(ctx context.Context, ref string) (ocispec.Descri
 		return desc, false
 	}
 
-	desc = ocispec.Descriptor{Digest: digest.Digest(ref), Size: info.Size()}
+	desc.Digest, desc.Size = digest.Digest(ref), info.Size()
 
+	mediaType, ok := cachedMediaType(entry, desc)
+	if !ok {
+		return ocispec.Descriptor{}, false //nolint:exhaustruct_v5 // Zero means uncached.
+	}
+
+	desc.MediaType = mediaType
+
+	return desc, true
+}
+
+func cachedMediaType(entry string, desc ocispec.Descriptor) (string, bool) {
 	var doc struct {
 		MediaType string               `json:"mediaType"`
 		Manifests []ocispec.Descriptor `json:"manifests"`
@@ -112,21 +123,19 @@ func (p *pull) cachedDescriptor(ctx context.Context, ref string) (ocispec.Descri
 	}
 
 	if decode(entry, desc, &doc) != nil {
-		return ocispec.Descriptor{}, false
+		return "", false
 	}
 
 	switch {
 	case doc.MediaType != "":
-		desc.MediaType = doc.MediaType
+		return doc.MediaType, true
 	case len(doc.Manifests) > 0:
-		desc.MediaType = ocispec.MediaTypeImageIndex
+		return ocispec.MediaTypeImageIndex, true
 	case len(doc.Layers) > 0:
-		desc.MediaType = ocispec.MediaTypeImageManifest
+		return ocispec.MediaTypeImageManifest, true
 	default:
-		return ocispec.Descriptor{}, false
+		return "", false
 	}
-
-	return desc, true
 }
 
 // writeIndex makes the folder at layout an OCI layout that holds one image.
