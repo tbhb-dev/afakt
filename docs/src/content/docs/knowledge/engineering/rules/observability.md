@@ -48,6 +48,7 @@ This standard applies to every service, command, and agent run in this repositor
 | `observability-015` | `must` | Pass the trace on over every connection inside afakt, and never to a service that afakt doesn't run. | One trace shows the whole request, and vendors learn nothing about afakt. | Pull request review |
 | `observability-016` | `must` | Never send a fault report, an audit entry, or anything else that afakt can't lose as telemetry only. | A collector outage doesn't hide a fault. | Pull request review |
 | `observability-017` | `must` | Treat telemetry from a workload as untrusted: set its owner, limit its size, and start no recovery from it. | A hostile workload can't pretend to be another one, or make afakt act. | Pull request review |
+| `observability-018` | `must` | Record the value of a flag, an argument, a setting, or a request's field only after its check, and only as [its type](../architecture/observability/instrumentation.md#values-of-flags-and-arguments) allows. | Telemetry shows what someone asked for, without secrets or private text. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
@@ -71,6 +72,7 @@ The [examples](../architecture/observability/examples.md) show a bad and a good 
 | 015 | A test follows one trace from a command to a workload, and checks that a model request has none. | |
 | 016 | The interface for reports has no way into the collector. | A new kind of record |
 | 017 | The collector accepts only data with an owner, so the wrong way doesn't compile. | |
+| 018 | A lint rule refuses flags of plain text. A test gives each type a known secret, and looks for it in the output. | If the type fits |
 
 When a check exists, its rule has it in `enforced_by`. Old code goes on a list that can only get shorter.
 

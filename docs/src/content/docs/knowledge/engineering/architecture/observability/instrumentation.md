@@ -90,13 +90,35 @@ OpenTelemetry [names the levels](https://opentelemetry.io/docs/specs/otel/logs/d
 A command sees things that the server can't: that the server didn't answer, that the connection was slow, or what happened before the request. With `--local`, there's no server at all. So each command records its own part (proposed):
 
 - **One span for the command,** and one for each call to the server or to another program. The shared wrappers do both.
-- **The name of the command and of its flags, but never their values.** A value may be a secret, or say what someone works on.
+- **The names of the command and its flags,** and [the values that are safe](#values-of-flags-and-arguments).
 - **It goes to the person's own server,** and nowhere else. afakt never reports to us how people use it.
 - **Without a server, it goes into a file** on the computer, with a limit on its size. The same goes for `--local`, and for a server that doesn't answer. `OTEL_EXPORTER_OTLP_ENDPOINT` sends it to a collector instead.
 - **It never makes a command slow.** Sending may hold up the end of a command by half a second at most.
 - **A command that stays connected,** such as `afakt workload run`, ends its span when the connection stands. What comes later is a log line.
 
 An error shows the trace ID, so a person can hand it to an agent, and the agent finds the whole story.
+
+## Values of flags and arguments
+
+A value helps to find out what went wrong, but some are secret or private. Being valid isn't enough: a folder is valid, and still says what someone works on. So the **type** of a flag or an argument decides (proposed). It reads the value, checks it, and says what telemetry gets:
+
+| Type | Example | Recorded |
+| --- | --- | --- |
+| Yes or no, a number, a duration, a size, a version | `--limit 20` | The value |
+| One of a fixed list | `--format json` | The value |
+| An ID that afakt made | A workload's ID | The value |
+| A name that a person chose | `afakt workload view web` | The ID of what afakt found by that name |
+| An address | `https://example.com/a?b=c` | The scheme and the host |
+| A folder, a file, or any other text | `--dir` | Only that it was set |
+| A command to run | `afakt workload run -- make test` | Only how many words it has |
+| A secret | A token | Only that it was set |
+
+- **Checking comes first.** An invalid value is never recorded, only which check it failed. Someone may have pasted a token into the wrong place.
+- **A type that doesn't say anything records only that it was set.** Forgetting it is safe.
+- **Yes or no, and fixed lists, can also be labels of a metric.** Everything else is only on the span.
+- **Settings and fields of a request use the same types,** so the same value is treated in the same way everywhere.
+
+These types also replace checks that each command does by itself today. For example, `--port` and `--format` are plain text until the command looks at them.
 
 ## When sending fails
 

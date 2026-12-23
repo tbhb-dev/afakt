@@ -95,6 +95,24 @@ return s.client.CreateWorkload(ctx, spec)
 
 **Check:** a test runs each command with a known secret as an argument, and looks for it in the output. It also looks for the command's span.
 
+## A flag
+
+**Bad:** it's plain text, so each command checks it by itself, and nobody knows if it's safe to record.
+
+```go
+format := cmd.Flags().String("format", "", "Output format")
+```
+
+**Good:** the type has the list of values. It refuses others, and says that telemetry may have them.
+
+```go
+var format cmdutil.OutputFormat
+
+cmd.Flags().Var(&format, "format", "Output format")
+```
+
+**Check:** a lint rule refuses flags of plain text. A test gives each type a known secret, and looks for it in the output.
+
 ## A workflow
 
 **Bad:** after a restart, Temporal runs this code again, and it counts and logs the launch twice.
