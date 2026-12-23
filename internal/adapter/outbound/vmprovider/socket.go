@@ -17,6 +17,9 @@ import (
 	"go.tbhb.dev/afakt/internal/support/files"
 )
 
+// unixNet is the network of a control socket.
+const unixNet = "unix"
+
 func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 	path := cmp.Or(plan.Socket, "control")
 
@@ -26,12 +29,12 @@ func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 		for _, folder := range []string{filepath.Dir(dir), dir} {
 			err := files.OwnedDir(folder)
 			if err != nil {
-				return nil, err
+				return nil, errors.Join(err)
 			}
 		}
 	}
 
-	listener, err := new(net.ListenConfig).Listen(context.Background(), "unix", path)
+	listener, err := new(net.ListenConfig).Listen(context.Background(), unixNet, path)
 	if err != nil {
 		return nil, errors.Join(err)
 	}

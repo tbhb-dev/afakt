@@ -18,6 +18,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+// Tells the errortype analyzer that syscall.Errno is compared by value.
+var _ error = syscall.Errno(0)
+
 // fillQueue connects until the listener's queue refuses, and reports how many
 // connections wait in it.
 func fillQueue(t *testing.T, listener *net.UnixListener) int {
@@ -35,8 +38,8 @@ func fillQueue(t *testing.T, listener *net.UnixListener) int {
 	}
 
 	for count := range 1024 {
-		conn, err := net.DialUnix("unix", nil, &net.UnixAddr{
-			Name: listener.Addr().String(), Net: "unix",
+		conn, err := net.DialUnix(unixNet, nil, &net.UnixAddr{
+			Name: listener.Addr().String(), Net: unixNet,
 		})
 		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EAGAIN) {
 			return count

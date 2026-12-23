@@ -6,6 +6,7 @@
 package files_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"

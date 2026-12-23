@@ -275,7 +275,7 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 
 	path := cmp.Or(handle.socket, filepath.Join(handle.dir, "control"))
 
-	conn, err := new(net.Dialer).DialContext(ctx, "unix", path)
+	conn, err := new(net.Dialer).DialContext(ctx, unixNet, path)
 	if err != nil {
 		// Only a free owner lock, which closes done, means gone. A live
 		// supervisor that doesn't listen is silent.
@@ -566,13 +566,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	// A supervisor gets the owner lock, and then the pipe of a command that
-	// waits for it.
-	lock.ShareWith(cmd)
-
-	if p.client != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
-	}
+	p.inherit(cmd, lock)
 
 	if handle.owner.Generation == 0 {
 		output, err := handle.openSupervisorLog()
@@ -599,6 +593,16 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	go handle.reap(cmd, dir, lock)
 
 	return nil
+}
+
+// inherit gives a supervisor the owner lock, and then the pipe of a command
+// that waits for it.
+func (p Provider) inherit(cmd *exec.Cmd, lock *files.Lock) {
+	lock.ShareWith(cmd)
+
+	if p.client != nil {
+		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
+	}
 }
 
 // imageSource is where a boot gets its images, with progress for the caller.

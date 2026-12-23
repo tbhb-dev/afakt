@@ -4,7 +4,6 @@
 package vmprovider //nolint:testpackage // Exercise the private supervisor protocol.
 
 import (
-	"errors"
 	"net"
 	"path/filepath"
 	"testing"
@@ -19,9 +18,9 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	// Keep the socket path below the Unix address limit under Bazel.
 	t.Setenv("TMPDIR", "/tmp")
 	dir := t.TempDir()
-	addr := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: "unix"}
+	addr := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: unixNet}
 
-	listener, err := net.ListenUnix("unix", addr)
+	listener, err := net.ListenUnix(unixNet, addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,13 +31,16 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	handle.dir = dir
 	handle.done = make(chan struct{})
 	handle.key = make([]byte, control.KeySize)
-	proc := &guestProcess{g: handle, execID: "exec", done: make(chan struct{})}
+	proc := &guestProcess{
+		g: handle, execID: "exec", done: make(chan struct{}),
+		conn: nil, exit: workload.Exit{Code: 0}, err: nil,
+	}
 
 	// ctr reports each of these until containerd has started the process.
 	replies := []rpc.Frame{
-		{Kind: "error", Data: []byte("ctr: process does not exist: not found")},
-		{Kind: "error", Data: []byte("ctr: process not created: failed precondition")},
-		{Kind: doneFrame},
+		{Offset: 0, Kind: "error", Data: []byte("ctr: process does not exist: not found")},
+		{Offset: 0, Kind: "error", Data: []byte("ctr: process not created: failed precondition")},
+		{Offset: 0, Kind: doneFrame, Data: nil},
 	}
 
 	result := make(chan error, 1)

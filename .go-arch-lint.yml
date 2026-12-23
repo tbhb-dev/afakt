@@ -229,7 +229,7 @@ deps:
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain,
-                  s_muxconn, guest]
+                  s_muxconn, guest, s_files, s_process]
     canUse: [oci_registry, winio, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:

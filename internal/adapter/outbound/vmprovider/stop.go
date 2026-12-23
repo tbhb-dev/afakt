@@ -96,9 +96,14 @@ func (handle *guest) signal(stop func(*os.Process) error) error {
 		return nil
 	}
 
+	return handle.signalRecorded(stop)
+}
+
+// signalRecorded reaches a supervisor that another process started.
+func (handle *guest) signalRecorded(stop func(*os.Process) error) error {
 	var pid int
 
-	data, _ = os.ReadFile(filepath.Join(handle.dir, processRecord))
+	data, _ := os.ReadFile(filepath.Join(handle.dir, processRecord))
 	_, _ = fmt.Sscan(string(data), &pid) // A bad record leaves no usable ID.
 
 	current, err := process.Identity(pid)
