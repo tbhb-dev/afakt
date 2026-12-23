@@ -5,7 +5,7 @@ description: The file that every new workspace is copied from holds something th
 x-afakt-id: 01maff46vaem9vg0mewrh69dvn
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: prepare

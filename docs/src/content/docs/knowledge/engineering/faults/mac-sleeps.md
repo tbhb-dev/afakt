@@ -5,7 +5,7 @@ description: Workloads stop during sleep, and their clocks may be behind afterwa
 x-afakt-id: 01maff46vcezka9gqaq6qknx35
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run

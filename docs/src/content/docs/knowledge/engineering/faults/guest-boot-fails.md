@@ -5,7 +5,7 @@ description: The virtual machine hangs, stops or takes too long while it's start
 x-afakt-id: 01maff46vaefkrqhdjcg8nbaxt
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: boot

@@ -5,7 +5,7 @@ description: The connection to a running command breaks, and exec returns the sa
 x-afakt-id: 01mafncytpfndv6rhs0ryf1s8a
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: exec

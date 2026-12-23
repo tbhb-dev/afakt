@@ -5,7 +5,7 @@ description: The program that starts each command in the guest ends, and no comm
 x-afakt-id: 01mafncxjne5jaz9xkb7c5mjk4
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: exec

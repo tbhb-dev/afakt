@@ -5,7 +5,7 @@ description: A stream closes before the main process has sent its exit event.
 x-afakt-id: 01mahxmpxbfrhvmbef3av5z7cg
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:02:06Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run

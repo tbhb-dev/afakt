@@ -5,7 +5,7 @@ description: A restart ends every local workload. Their files stay, but afakt ca
 x-afakt-id: 01mafwgamte8y97dvcsy9r4qfx
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run

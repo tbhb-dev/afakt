@@ -5,7 +5,7 @@ description: Files in /tmp or the kept output of commands fill the guest's syste
 x-afakt-id: 01mafncnx8f4bb66cjj4fsg88h
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: exec

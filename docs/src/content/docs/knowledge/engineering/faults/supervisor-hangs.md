@@ -5,7 +5,7 @@ description: The supervisor process is still there but doesn't respond, so comma
 x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: attach

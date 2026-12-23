@@ -5,7 +5,7 @@ description: The command ends before it can clean up, and leaves a folder and a 
 x-afakt-id: 01maff46vce7dbebck1enc7bkt
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch

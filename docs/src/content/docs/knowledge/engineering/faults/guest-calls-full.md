@@ -5,7 +5,7 @@ description: The guest has too many calls in progress and can't accept another o
 x-afakt-id: 01mahxmpxbe6cantknbgz2h3dv
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:02:06Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run

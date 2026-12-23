@@ -5,7 +5,7 @@ description: afakt can't create or prepare the local workload's folders or open 
 x-afakt-id: 01mahxmpxbfgxbdgc1dzh5tjd2
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:02:06Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: prepare

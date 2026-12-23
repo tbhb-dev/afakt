@@ -5,7 +5,7 @@ description: macOS refuses to remove a file in the workload's folder, and delete
 x-afakt-id: 01mafnd2y0e8ktn110cd43b0fw
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: delete

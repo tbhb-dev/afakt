@@ -5,7 +5,7 @@ description: The caller goes away, and the supervisor stops the main process of 
 x-afakt-id: 01mahxmpx9fm6axfr3h86hqga4
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:02:06Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run

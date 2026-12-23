@@ -11,7 +11,7 @@ updated: "2026-12-23"
 generated:
   - role: generated
     harness: codex
-    model: openai:gpt-6
+    model: openai:gpt-6.2-sol
     at: "2026-12-23T17:04:00Z"
 ---
 

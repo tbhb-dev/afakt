@@ -5,7 +5,7 @@ description: A file write or rename fails when the supervisor records the main p
 x-afakt-id: 01mahxmpxaem19s4zer8yh8ymv
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:02:06Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run

@@ -5,7 +5,7 @@ description: The process that runs a local workload's virtual machine ends, and 
 x-afakt-id: 01maff46v6f0pv5as0hqastga2
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
