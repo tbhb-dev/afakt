@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrzezwszpskp0rny3sc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:35:07Z"
+  at: "2026-12-23T01:41:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:35:07Z"
+      at: "2026-12-23T01:41:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -98,14 +98,14 @@ Connections always start in the guest, which dials the host. It has no listener 
 1. The supervisor puts the token and the certificate into the files that the guest boots from. Another workload never sees them.
 2. The guest agent connects with Transport Layer Security (TLS) 1.3. It accepts this one certificate and no other.
 3. Next comes the proof, `HMAC-SHA256(token, exporter)`. The exporter is a value that both ends derive from this TLS session, with the label `EXPORTER-afakt-hop-v1` (proposed). A recorded proof is useless in another session.
-4. In constant time, the proxy compares it, and answers with one byte. After a wrong proof, it closes the connection.
+4. The proxy compares the proof with its own result, in constant time, and answers with one byte. After a wrong proof, it closes the connection.
 5. HTTP/2 starts now. Someone without the token never gets as far as that parser.
 
 The proof has to arrive within 4 seconds of the connection, and the first message within 2 seconds after that.
 
-**The proof only shows that a program had access to the boot files.** Root in the guest has that too. The check separates the guest agent from ordinary programs in a container, and one boot from the next. It doesn't make the guest trustworthy.
+**The proof only shows that a program had access to the boot files.** Root in the guest has that too. The check separates the guest agent from ordinary programs in a container, and one workload from the next. It doesn't make the guest trustworthy.
 
-**Each boot gets new material.** The server refuses streams from an older boot before the new one gets access. A program that copied the token to a disk gains nothing from it later.
+**Each workload gets new material,** because its virtual machine boots only once. A program can copy the token to the workspace, but it's useless in the next workload that mounts the same files.
 
 ## From the workload to the server
 
@@ -118,7 +118,7 @@ A model request, or another request to one of afakt's own services, goes to the 
 5. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
 
 - **All programs in the guest count as one party.** While a launch runs, a command from `exec` acts as that launch too. The guest's kernel could tell them apart, but afakt doesn't trust the guest. [Process identity](process-identity.md) describes what the guest reports for display.
-- **One boot serves one agent.** Later launches of the same agent can use the same workload. Another agent needs a new boot, because the first one may have left something behind.
+- **A workload serves one agent.** Later launches of the same agent can use the same workload. Another agent needs a new one, because the first one may have left something behind.
 - **The launch token** has the [token format of SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/), and it only works together with the supervisor's certificate. The supervisor adds it to each stream that it opens for the launch. When the launch ends, the server closes the streams and refuses the token, whatever its expiry time.
 
 ## Who may use a workload
@@ -144,19 +144,20 @@ After a wrong key, the supervisor closes the connection. A caller has 1 second t
 | The server refuses the certificate request | The workload doesn't start |
 | The supervisor link breaks | The supervisor connects again. Requests to the server fail until then, and the containers run on |
 | The certificate expires during an outage | The worker vouches again |
-| The supervisor crashes | Its keys disappear with it, and the workload is `lost`. A new boot has new keys |
+| The supervisor crashes | Its keys disappear with it, and the workload is `lost`. The next workload has new keys |
 | A worker loses a workload to another one | The lease generation goes up. The server and the supervisor refuse the old worker |
 | Somebody steals the hop token | It only works from inside the same virtual machine, during the same boot |
 
 ## In the first iteration
 
-- **An ID is random text** that `create` makes, and it doesn't have the prefix. The hostname has nothing to do with them.
+- **`create` makes the ID** from random text, without the prefix. The hostname doesn't follow from it yet.
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
 - **The guest doesn't prove anything.** The supervisor accepts one connection for each boot, on the machine's own socket, and then closes the port.
-- **SPIFFE IDs, certificates, and launch tokens** come with the server. Local workloads never need them.
+- **SPIFFE IDs, certificates, and launch tokens** come with the server. Commands in a local workload don't need them.
 
 ## Open questions
 
+- **How does the supervisor of a local workload authenticate to the server?** It needs the server for the model requests of an agent, and there's no worker to vouch for it. Recommendation: start with a Unix socket that only the same user can open. The server then treats the supervisor as that user's, and certificates come with the worker.
 - **Where does the hop token stay after the boot?** When the guest agent crashes and starts again, it needs the token. Recommendation: in a folder in memory that only root can open. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't prove anything, but nobody can steal the token either.
 - **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. Never after a quarantine.
 - **Which process adds the token of a forge to a Git request?** [Network credentials](network-credentials.md) covers this. Recommendation: the server, so that no process on the host has the token.

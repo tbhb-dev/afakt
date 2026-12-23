@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrse4ra5pqpesrtrr8e
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:29:56Z"
+  at: "2026-12-23T01:41:43Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:29:56Z"
+      at: "2026-12-23T01:41:43Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -119,7 +119,7 @@ The guest mounts the workspace and home disks. It fetches the commit, checks it 
 - **`KILL` ends the whole container** through [`cgroup.kill`](https://docs.kernel.org/admin-guide/cgroup-v2.html), commands from `exec` included. A process can't escape it with a fork.
 - **`pause` uses the [freezer](https://docs.kernel.org/admin-guide/cgroup-v2.html) of cgroups.** The guest agent keeps running, and so does the lease. `exec` into a paused container fails with `container-paused`. Pausing the virtual machine itself is a different thing, and only [containment](containment.md) does it.
 
-All these commands go through the guest, and a hostile guest can ignore them. `delete` doesn't depend on it.
+All these commands go through the guest, and a hostile guest can ignore them. `delete` works without the guest's help.
 
 ## Exit
 
@@ -128,7 +128,7 @@ When a main process ends, the restart policy either runs it again or doesn't. A 
 1. The sidecars get `TERM`, in reverse order.
 2. The workload moves to `exited`, with the outcome.
 3. The virtual machine stays up. People can still read its logs and copy files out.
-4. A `delete`, or the lease releases it. With `run --rm`, that happens at once.
+4. A `delete` or the end of its lease releases it. With `run --rm`, that happens at once.
 
 An `app` or `worker` workload gets to `exited` in the same way if its policy isn't `always`. In an `empty` or `agent` workload, the container has no main process that could end. It gets there only by a `stop`.
 
@@ -193,7 +193,7 @@ Between two launches, a workload uses memory only to keep files. Parking saves t
 **A workload parks after 5 minutes,** the park delay, during which these were true:
 
 - it's `idle`,
-- its main container holds, or its main processes have ended by themselves,
+- its main container holds, so no main process runs,
 - it isn't paused.
 
 The lease covers the rest. An `exited` workload never parks, because `start` promises the same virtual machine.
@@ -252,7 +252,7 @@ A workload is `lost` when afakt can't tell anymore what's in the virtual machine
 | --- | --- |
 | The supervisor ended | Its lock on the workload's folder is free |
 | The guest stopped answering | It hasn't come back for 30 seconds |
-| The guest rebooted | It returns with another boot ID |
+| The guest rebooted (proposed) | It returns with another boot ID |
 | The host failed | The server hasn't heard from the worker |
 
 - **`lost` is final.** afakt doesn't start the workload again by itself, because it can't tell which work already happened.
@@ -266,7 +266,7 @@ A workload is `lost` when afakt can't tell anymore what's in the virtual machine
 - **`create` also starts the containers.** `start`, `stop`, and the states between them come later.
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A workload runs until a `delete` or a restart of the computer.
-- **Pausing, parking, and launches** come with the server.
+- **Pausing, parking, and launches** come later.
 - **The transition table in `internal/domain/workload/state.go`** has these states. The way back from `releasing` to `idle` is missing, because nothing parks yet.
 
 ## Open questions

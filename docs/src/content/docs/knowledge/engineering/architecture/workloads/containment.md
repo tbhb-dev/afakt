@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs2fn4a1n0158nztnmw
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:35:07Z"
+  at: "2026-12-23T01:41:43Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:35:07Z"
+      at: "2026-12-23T01:41:43Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -119,9 +119,9 @@ Quarantine assumes the worst: an attacker controls the guest, root included. It'
 
 ### Latch
 
-The latch is a small file that only the supervisor writes, and a field in the server's record. The supervisor reads it before each accept. A worker or a server that takes over the workload also reads it first.
+The latch is a small file that only the supervisor writes, and a field in the server's record. Before each accept, the supervisor reads it. A worker or a server that takes over the workload also reads it first.
 
-**Unknown counts as quarantined.** The workload is in quarantine if the file is unreadable. The same goes for a file that doesn't match the record. A mistake in that direction loses a workload. In the other direction, it frees an attacker.
+**Unknown counts as quarantined.** If the supervisor can't read the file, or the file and the record differ, the workload is in quarantine. A mistake in that direction loses a workload. In the other direction, it frees an attacker.
 
 If the proxy crashes while a quarantine starts, a lock in the supervisor puts the two in order. [Supervision](supervision.md) has the rule.
 
@@ -172,4 +172,4 @@ After a false alarm, an operator may want to go on in place. afakt can't do that
 - **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after a few weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
 - **Can an operator release a workload from quarantine in place?** Recommendation: no, until a safe way to deliver new keys exists. Start a new workload from a good copy.
 - **How long does afakt keep the evidence?** Recommendation: until an operator deletes it, with a warning when it takes up much space.
-- **Can Hyper-V save the memory of a machine?** One test failed with an access error, and a later one with other rights worked. Recommendation: test it with the service that manages virtual machines, before Windows workers run code that nobody trusts.
+- **Can Hyper-V save the memory of a machine?** [An interface for it](https://learn.microsoft.com/en-us/virtualization/api/hcs/reference/hcssavecomputesystem) exists. One test failed with an access error, and a later one with other rights worked. Recommendation: test it with the service that manages virtual machines, before Windows workers run code that nobody trusts.

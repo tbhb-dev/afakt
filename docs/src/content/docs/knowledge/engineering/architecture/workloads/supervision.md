@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:31:47Z"
+  at: "2026-12-23T01:41:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:31:47Z"
+      at: "2026-12-23T01:41:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -38,7 +38,7 @@ A hostile guest attacks the program that reads its messages first. For that reas
 | Proxy | One for each workload | Reads everything from the guest. Runs the workload loop | Open a file, a socket, or a program |
 | Hypervisor process | One for each virtual machine | Runs the guest's CPUs and devices | Reach the files of other workloads |
 
-On macOS and Windows, the hypervisor process is part of the system. On Linux, it's `cloud-hypervisor`. [macOS](macos-vmm.md), [Linux](linux-vmm.md), and [Windows](windows-vmm.md) have the details, including how each system confines the processes.
+On macOS and Windows, the hypervisor process is part of the system. On Linux, it's [`cloud-hypervisor`](https://www.cloudhypervisor.org/). [macOS](macos-vmm.md), [Linux](linux-vmm.md), and [Windows](windows-vmm.md) have the details, including how each system confines the processes.
 
 ### Supervisor and proxy
 
@@ -69,7 +69,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | 3 | Start the supervisor so that it doesn't end with its parent | The same |
 | 4 | Take over the owner lock, and open the control socket | Supervisor |
 | 5 | Start the proxy with a memory limit, and send it the keys for this boot through the pipe | Supervisor |
-| 6 | Give up all rights, test that, and answer "locked" | Proxy |
+| 6 | Give up all rights and tell the supervisor. On macOS and Windows, the proxy tests the result first | Proxy |
 | 7 | Give up the rights that the supervisor doesn't need | Supervisor |
 | 8 | Boot the virtual machine | Supervisor |
 | 9 | Accept the guest's connection, and start copying | Supervisor |
@@ -133,7 +133,7 @@ Every 5 seconds, the proxy sends the guest an HTTP/2 `PING`. After two missed an
 1. The proxy fails nothing yet. Open calls wait.
 2. Meanwhile, the guest agent dials again every 100 milliseconds, and programs in the containers run on.
 3. Once it's back, it sends the boot ID of its kernel. That shows whether the guest rebooted.
-4. If it's the same boot, the proxy repeats calls without an answer, and continues output where it stopped. Repeating is safe, because each call has an ID that the guest remembers.
+4. If it's the same boot, the proxy repeats calls without an answer, and continues output where it stopped. Repeating is safe, because each call has an ID that the guest agent remembers.
 5. Without a new session after 30 seconds, the workload is `lost`, and the supervisor destroys the virtual machine.
 
 The guest has a timer of 30 seconds too. If it can't reach the proxy for that long, it shuts itself down and saves its disks.
@@ -141,9 +141,15 @@ The guest has a timer of 30 seconds too. If it can't reach the proxy for that lo
 | Special case | Result |
 | --- | --- |
 | The boot ID is new | The guest rebooted. The workload is `lost` (proposed) |
-| The guest agent crashed | s6 starts it again after about a second. For the host, that's a broken session |
+| The guest agent crashed | s6 starts it again after about a second. For the host, that's a broken session. Tasks and their output go on. It can only come back if it still has the token for the hop. [Workload identity](identity.md) has that question |
 | The guest agent started three times in 10 minutes | The workload is `lost` (proposed) |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
+
+**A guest agent that starts again has forgotten the IDs of earlier calls.** Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
+
+- **Calls that are safe to repeat** go out again as new ones. Reading is one of them. Starting a container is another, because the guest agent finds the one that already runs.
+- **A command** goes out again with its task ID. If the task exists, the guest agent connects to it and doesn't start a second one.
+- **Changes to files, and Git commands that write,** fail with an error (proposed). A second try could repeat the change.
 
 [Control API](vm-control-api.md) lists the messages and their limits.
 
@@ -153,7 +159,7 @@ The guest has a timer of 30 seconds too. If it can't reach the proxy for that lo
 | --- | --- |
 | **Proxy** | The supervisor destroys the virtual machine and reports the reason. In quarantine, it leaves the virtual machine paused |
 | **Supervisor** | The virtual machine and the proxy have to end with it. The workload is `lost` |
-| **Hypervisor process** | The supervisor reports the reason and exits. On Linux, it reads `memory.events` to tell whether the kernel ended it for its memory use |
+| **Hypervisor process** | The supervisor reports the reason and exits. On Linux, it reads [`memory.events`](https://docs.kernel.org/admin-guide/cgroup-v2.html) to tell whether the kernel ended it for its memory use |
 | **Worker** | Nothing, for the workload. The next worker adopts it |
 | **Server** | Nothing at first. The supervisor connects again. Launches and new commands wait |
 
@@ -163,18 +169,19 @@ The guest has a timer of 30 seconds too. If it can't reach the proxy for that lo
 | --- | --- | --- |
 | macOS | Apple's framework ends it | 8 ms |
 | Linux | The kernel sends a [parent-death signal](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html). The worker also stops the whole unit | 90 ms at most, in 40 tries |
-| Windows | The service that manages virtual machines notices the exit. In the first iteration, Hyper-V ends the virtual machine with its last handle | 34 ms at most, for the first iteration |
+| Windows, first iteration | Hyper-V ends the virtual machine [with its last handle](https://learn.microsoft.com/en-us/virtualization/api/hcs/schemareference) | 34 ms at most |
+| Windows, later | The service that manages virtual machines notices the exit | Not built yet |
 
 The proxy exits when its pipe closes. On Linux, a parent-death signal ends it as well (proposed). On macOS, a proxy under the guest's control could ignore the pipe and go on using its memory. The worker looks for such processes and kills them.
 
-**A proxy crash and a quarantine can happen in the same moment.** One lock in the supervisor puts them in order. If the latch is first, the virtual machine remains paused. If the crash is first, the supervisor destroys it.
+**A proxy crash and a quarantine can happen in the same moment.** One lock in the supervisor puts them in order. If the latch is first, the virtual machine remains paused. If the crash is first, the supervisor destroys it. Tests have shown a paused machine that outlasts its proxy on macOS only.
 
 ## Adoption
 
 A worker that starts looks through the folders of all workloads on its host:
 
-1. **The owner lock.** If the worker can get it, the supervisor is dead. The worker cleans up and reports the workload as `lost`.
-2. **The boot record.** If it's missing, another process is still preparing the workload, and the worker leaves it alone.
+1. **The owner lock.** If the worker can get it, the supervisor has ended. The worker cleans up and reports the workload as `lost`. Linux has one exception: a new supervisor needs a moment to take the lock. To tell the two apart, the worker looks at the supervisor's systemd unit. An active unit means that the workload is starting (proposed).
+2. **The boot record.** While it's missing, another process is still preparing the workload, and the worker leaves it alone.
 3. **The adoption.** The worker reads the control key from the launch record, connects, and presents the new lease generation. The supervisor writes that to the fence.
 
 From then on, the supervisor refuses calls with a lower generation. An old worker that still runs can't stop or change the workload. The database refuses its writes too, as [Workload lifecycle](lifecycle.md) explains.
@@ -200,7 +207,9 @@ Log text comes from the guest. A program that prints it to a terminal has to rem
 
 ## Local workloads
 
-With `--local`, `afakt` starts the same supervisor directly. A server, a worker, and a database aren't needed.
+With `--local`, `afakt` starts the same supervisor directly. Commands don't need a server, a worker, or a database.
+
+**An agent in a local workload needs the server, but no worker.** Its model requests go through the gateway for large language models in `afakt server`. A person signs in to a provider there once, and all workloads can use that. The supervisor connects to a server on the same computer through a Unix socket (proposed).
 
 | Subject | With a server | With `--local` |
 | --- | --- | --- |
@@ -227,20 +236,20 @@ The folder is in the user's own data:
 
 ## In the first iteration
 
-The first iteration is `--local` on macOS. [How local workloads work](../../../../explanation/workloads/index.md) describes it.
+The first iteration is `--local`. It starts on macOS, and Linux and Windows follow. [How local workloads work](../../../../explanation/workloads/index.md) describes it.
 
-- **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes with the new guest.
+- **There's one process,** `afakt-workload`, with the hypervisor in it. It reads the guest's messages itself. The proxy comes later.
 - **The control socket has four operations.** [The path of a command](command-path.md) lists them.
 - **A guest that's silent for 5 seconds** loses its connection, and the supervisor then stops the virtual machine (tbhb-dev/afakt#627). The guest can't connect again.
 - **The host doesn't store logs.** Output stays in the guest.
 - **When the supervisor has crashed,** `delete` removes what's left of the workload.
-- **On Windows, the account has to be in the Hyper-V Administrators group.** That group controls every virtual machine on the computer. A service with fewer rights for the user replaces this later.
+- **On Windows, the user's account has to be in the Hyper-V Administrators group.** That group [controls Hyper-V](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups), with every virtual machine on the computer. A service with fewer rights for the user replaces this later.
 
 ## Open questions
 
 - **Does the supervisor keep a journal of calls?** Recommendation: yes. Commands can then continue after a restart of the worker.
 - **How does `afakt-workload` get onto a host?** Recommendation: install it and its proxy beside `afakt`, from the same release. A copy inside `afakt` would need its own signature check.
-- **When does afakt give up on a guest agent that crashes?** Recommendation: after the third start in 10 minutes, counted by the host. Nobody has measured that number.
+- **When does afakt give up on a guest agent that crashes?** Recommendation: after the third start in 10 minutes. The host counts them from the guest agent's first message. Nobody has measured that number.
 - **What happens after a reboot of the guest?** Recommendation: the workload is `lost`, and the host stops the virtual machine. afakt never reboots a guest itself.
 - **How long do logs stay after a release?** Recommendation: 7 days, which the worker's configuration can change. With `--local`, they go with the folder.
 - **Does a session of its own protect the supervisor on macOS from `launchd`?** If the test fails, each supervisor becomes a `launchd` job.
