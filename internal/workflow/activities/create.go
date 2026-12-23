@@ -58,7 +58,7 @@ func (a ResourceWorkloads) CreateWorkload(ctx context.Context, request workload.
 
 // DestroyWorkload ends a create that failed or was cancelled. It records Lost only
 // when no guest can be running: none was ever launched, or the provider confirmed
-// its destruction. Until then the row stays Releasing and the workflow retries.
+// its destruction. Until then the row stays Terminating and the workflow retries.
 // A row the store refuses to insert is given up, as it never had a guest.
 func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload.Resource) error {
 	record, err := a.ensure(ctx, request)
@@ -67,13 +67,13 @@ func (a ResourceWorkloads) DestroyWorkload(ctx context.Context, request workload
 	}
 
 	item := record.Workload
-	if item.State != workload.WorkloadProvisioning && item.State != workload.Releasing {
+	if item.State != workload.WorkloadProvisioning && item.State != workload.WorkloadTerminating {
 		return nil
 	}
 
 	// Only a claimed generation reaches Launch.
 	if item.Generation > 0 {
-		item, err = a.claim(ctx, item, workload.Releasing)
+		item, err = a.claim(ctx, item, workload.WorkloadTerminating)
 		if err != nil {
 			return err
 		}

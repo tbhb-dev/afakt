@@ -35,7 +35,7 @@ x-afakt-code:
 
 ## Effect
 
-`exec` and `shell` don't work for that workload. For a worker's workload whose create failed, the virtual machine also keeps its memory, and its record stays `releasing`. Severity is 2 because work stops and needs a person.
+`exec` and `shell` don't work for that workload. For a worker's workload whose create failed, the virtual machine also keeps its memory, and its record stays `terminating`. Severity is 2 because work stops and needs a person.
 
 ## Cause
 

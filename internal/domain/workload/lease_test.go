@@ -19,7 +19,7 @@ func TestTransition(t *testing.T) {
 		workload.Provision,
 		workload.Booted,
 		workload.Checkpoint,
-		workload.Release,
+		workload.TerminateLease,
 		workload.BootFailed,
 		workload.Expire,
 		workload.Revoke,
