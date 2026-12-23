@@ -30,6 +30,7 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 	}
 
 	paths := ResolveFolders(lookup, cfg.Folders.Assets)
+
 	home, _ := lookup("HOME")
 	if !filepath.IsAbs(home) {
 		return paths, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
