@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -389,8 +388,6 @@ func TestServerBinds(t *testing.T) {
 
 	custom := load(`[server]
 api_address="fd00::1"
-gateway_address="127.0.0.1:0"
-preview_address="[::1]:0"
 unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 `)
 
@@ -435,22 +432,12 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		{"fd00::1", false},
 		{"localhost", false},
 	} {
-		for _, listener := range []string{"api", "gateway", "preview"} {
-			settings := defaults
+		settings := defaults
+		settings.API = test.host
 
-			switch listener {
-			case "api":
-				settings.API = test.host
-			case "gateway":
-				settings.Gateway = net.JoinHostPort(test.host, "0")
-			case "preview":
-				settings.Preview = net.JoinHostPort(test.host, "0")
-			}
-
-			err := settings.Validate()
-			if test.allowed && err != nil || !test.allowed && !errors.Is(err, config.ErrBind) {
-				t.Errorf("%s %s: %v", listener, test.host, err)
-			}
+		err := settings.Validate()
+		if test.allowed && err != nil || !test.allowed && !errors.Is(err, config.ErrBind) {
+			t.Errorf("%s: %v", test.host, err)
 		}
 	}
 }

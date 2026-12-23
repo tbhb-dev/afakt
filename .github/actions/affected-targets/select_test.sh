@@ -4,7 +4,7 @@
 
 set -euo pipefail
 script=$PWD/.github/actions/affected-targets/select.sh
-scratch=$(mktemp -d)
+scratch=$(mktemp -d "${TEST_TMPDIR:?}/select.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export RUNNER_TEMP=$scratch GITHUB_OUTPUT=$scratch/output EVENT=pull_request
 export GITHUB_STEP_SUMMARY=$scratch/summary

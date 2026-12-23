@@ -6,7 +6,7 @@ x-afakt-id: 01mag2b34fe8nb1rgf5gc9xzpe
 x-afakt-procedure-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:45:44Z"
+  at: "2026-12-23T18:03:07Z"
 x-afakt-relations:
   part-of: [index.md]
 sidebar:
@@ -21,7 +21,7 @@ This finds the failure conditions that a feature can meet, and how it handles ea
 
 - You're adding a feature that stores data or depends on another program.
 - You're changing what happens when something goes wrong.
-- A part of afakt has no fault pages yet.
+- A part of afakt has no fault pages yet, such as a feature that merged without an analysis.
 
 Use something else in these cases:
 
@@ -43,6 +43,7 @@ Use something else in these cases:
    - **It runs today:** analyze it.
    - **It's in place, but nothing starts it yet:** analyze it, and set `x-afakt-fault-dormant` on its pages.
    - **Only tests or a development setting use it:** leave it out, and say so.
+   - **Other features use it too:** analyze only what it does for yours. Where a fault page covers it already, add what's different for your feature.
 2. List the steps that the code goes through, in order. For something that keeps running, add each thing that it depends on while it runs.
 3. List every limit in the code: times, counts, and sizes. One limit can affect more than one step, which makes it easy to miss when you only go step by step.
 4. Ask the [questions](#questions-to-ask) about each step and each limit. Keep a table with one row for each, and note which questions found something.
@@ -50,22 +51,23 @@ Use something else in these cases:
 
 ### Check what you found
 
-6. Trigger each fault that takes a few minutes to trigger. Always trigger one that can lose work or expose data. Use a small test with a stand-in, or the real program with temporary folders.
-7. Write down which parts you triggered and which you only read in the code.
-8. Read the tests for each step. Note the ones that cause a fault, and whether they use a stand-in or the real thing.
+6. Trigger each fault that takes a few minutes to trigger. Always trigger one that can lose work or expose data. Use the real program with temporary folders if you can, and a small test with a stand-in otherwise. A stand-in behaves the way its author expected, so it can hide a fault.
+7. Use the feature the way a person would, with the real program. Interrupt it with Ctrl-C, close its terminal, and run it twice at once. If you can't run it, say in the pull request that nobody has tried this.
+8. Write down which parts you triggered and which you only read in the code.
+9. Read the tests for each step. Note the ones that cause a fault, and whether they use a stand-in or the real thing.
 
 ### Record it
 
-9. Sort each finding with [the table of findings](fault-pages.md#fault-or-defect). A condition that afakt handles well is still a fault, so keep it. Then group the faults into [one page for each condition](fault-pages.md#one-page-for-each-condition).
-10. Search the fault pages for each one. If a page covers it, add your cause to that page.
-11. Search the open issues and the open pull requests, once each. Read the pull requests that change the same files, because a title doesn't say everything that a fix covers.
-12. Write a page for each new fault. Give it the response and the scores that are true now. Missing handling goes under Not built yet. Look in the design first, and don't make up a plan.
-13. File a defect for each thing that's wrong in the code. If it's about a fault, link the fault's page from the issue.
-14. Check the pages. Put them in the same pull request as the change, or in one of their own if there's no change.
+10. Sort each finding with [the table of findings](fault-pages.md#fault-or-defect). A condition that afakt handles well is still a fault, so keep it. Then group the faults into [one page for each condition](fault-pages.md#one-page-for-each-condition).
+11. Search the fault pages for each one. If a page covers it, add your cause to that page.
+12. Search the open issues and the open pull requests, once each. Read the pull requests that change the same files, because a title doesn't say everything that a fix covers.
+13. Write a page for each new fault. Give it the response and the scores that are true now. Missing handling goes under Not built yet. Look in the design first, and don't make up a plan.
+14. File a defect for each thing that's wrong in the code. If it's about a fault, link the fault's page from the issue. If GitHub refuses the issue, put its title and text in the pull request, and ask the reviewer to file it.
+15. Check the pages. Put them in the same pull request as the change, or in one of their own if there's no change.
 
 ## Done when
 
-- The pull request has the table of steps and limits, the commit that you read, and the parts that you didn't cover.
+- The pull request has the table of steps and limits, the commit that you read, and the parts that you didn't cover. They go under Verification.
 - Each page passes the schema, and the files, functions, and tests on it exist.
 - Each page says what you triggered and what you only read.
 - Each page says what afakt does, what a person or agent should do, and what isn't built yet.
@@ -73,7 +75,7 @@ Use something else in these cases:
 
 ## When to stop and ask
 
-- **You found a way to lose work or expose data and nobody is fixing it.** Tell the maintainer as soon as you've triggered it, or read every step of it. Say which. Don't wait for the end of the analysis.
+- **You found a way to lose work or expose data and nobody is fixing it.** Tell the maintainer as soon as you've triggered it, or read every step of it. Say which. Don't wait for the end of the analysis. If you can't reach anyone, put a way to lose work at the top of the pull request. A way to expose data never goes there, because the pull request is public. Report it as a security problem.
 - **The fix would change the purpose of the feature.** Ask the maintainer. Read the design first, because it may already have the answer.
 - **You'd need a real host or an outage to trigger it.** Ask before you cause one.
 - **The fault is in code that someone else is analyzing.** Agree on who writes the page.

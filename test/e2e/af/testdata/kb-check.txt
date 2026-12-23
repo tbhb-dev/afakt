@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+exec git init -q
+exec git config user.name test
+exec git config user.email test@example.invalid
+exec git add .
+exec git commit -qm base
+
+af kb check --plain --base HEAD
+stdout '^0 errors and 0 advice on 0 pages. Checked 1 page.$'
+! stderr .
+
+cd docs/src/content/docs
+cp broken.txt page.md
+! af kb check --plain --base HEAD page.md
+stdout '^1 error and 0 advice on 1 page. Checked 1 page.$'
+stdout '^docs/src/content/docs/page.md$'
+stdout '  4:10 error link.broken:'
+cd ../..
+# Only the named page is reported.
+! af kb check --json --base HEAD content/docs/page.md
+stdout '"errors":1'
+
+-- docs/src/content/docs/page.md --
+---
+title: Test
+---
+[Home](/) [generated](/generated/123) [static](/static)
+-- docs/src/content/docs/broken.txt --
+---
+title: Test
+---
+[broken](missing.md)
+-- docs/src/pages/index.astro --
+<h1>Home</h1>
+-- docs/src/pages/generated/[id].astro --
+<h1>Generated</h1>
+-- docs/src/pages/static.astro --
+<h1>Static</h1>

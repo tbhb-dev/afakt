@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -18,5 +18,14 @@ go_library(
         "//internal/cmd/release-list/renew",
         "//internal/cmd/release-list/root",
         "//internal/cmdutil",
+    ],
+)
+
+go_test(
+    name = "release-list_test",
+    srcs = ["releaselist_test.go"],
+    deps = [
+        ":release-list",
+        "//internal/adapter/outbound/releaselist",
     ],
 )

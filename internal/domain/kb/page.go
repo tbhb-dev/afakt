@@ -57,7 +57,8 @@ const WIP = "wip"
 
 // Corpus holds the pages in one view of the knowledge base.
 type Corpus struct {
-	Pages []*Page
+	Pages     []*Page
+	SitePages []string // Astro page paths relative to docs/src/pages.
 }
 
 // ID reads the declared page identifier.

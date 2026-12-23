@@ -26,10 +26,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: version
-        run: |
-          .github/release/version_test.sh
-          .github/release/version.sh >> "$GITHUB_OUTPUT"
+      - name: Choose the release version
+        id: version
+        run: .github/release/version.sh >> "$GITHUB_OUTPUT"
 
   # A release can wait for a macOS runner, and a queued pull request can't.
   queue:
@@ -43,7 +42,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - env:
+      - name: Wait for the merge queue's macOS jobs
+        env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/merge-queue.sh wait
 

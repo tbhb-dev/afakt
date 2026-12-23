@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zne7880zt3d7mne00g
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a workload shuts down on request
+  system: supervisor
+  shall: leave each file on the disk as last written
+x-afakt-reason: A file with a damaged end after a good shutdown costs work without anyone knowing.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  constant-writer:
+    method: test
+    level: whole
+    shows: After many shutdowns with a program that keeps writing, its file has everything that the program had finished writing, and no damaged end.

@@ -5,15 +5,15 @@ description: The caller goes away, and the supervisor stops the main process of 
 x-afakt-id: 01mahxmpx9fm6axfr3h86hqga4
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:02:06Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T18:18:04Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: stop
 x-afakt-fault-severity: 4
-x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 8
+x-afakt-fault-probability: 4
+x-afakt-fault-criticality: 16
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnect"
@@ -37,7 +37,7 @@ x-afakt-relations:
 
 | Area | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Stop | 4 | 2 | 8, critical | Reproduced | Stand in |
+| Workloads | Stop | 4 | 4 | 16, critical | Reproduced | Stand in |
 
 The terminal closes, something kills the caller, or its output pipe closes during `run`. The supervisor sees the end of the caller's lifetime pipe.
 
@@ -47,7 +47,7 @@ The supervisor stops a main process that has started. Someone loses running work
 
 ## Cause
 
-A connection to the terminal ends unexpectedly or the caller crashes. A write to redirected output can also fail. Probability is 2, a guess. Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
+A connection to the terminal ends unexpectedly or the caller crashes. A write to redirected output can also fail. Probability is 4 because people close terminals all the time, as with [a command from `exec`](client-disconnects.md). Stand-in tests close the lifetime pipe before and after the gate opens, and interrupt the wait twice. The real workload checks in the original run change also ended the caller during boot and execution. The code also shows how the supervisor removes the disks on disconnect.
 
 ## Prevention
 

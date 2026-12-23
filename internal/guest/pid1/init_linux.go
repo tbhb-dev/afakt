@@ -23,7 +23,6 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/launch"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 	"go.tbhb.dev/afakt/internal/guest/runtime"
-	"go.tbhb.dev/afakt/internal/guest/tun"
 	"go.tbhb.dev/afakt/internal/guest/workspace"
 )
 
@@ -43,7 +42,6 @@ const (
 var _ error = unix.Errno(0)
 
 var (
-	errRelay      = errors.New("relay requires loopback")
 	errModuleLock = errors.New("kernel did not deny late module insertion with EPERM")
 	errScratch    = errors.New("scratch is not blank")
 )
@@ -52,7 +50,6 @@ type guest struct {
 	setup   sync.Mutex
 	docker  bool
 	session atomic.Pointer[rpc.Session]
-	relay   net.Listener
 	// landlock says why the kernel can't limit a task. Then none starts.
 	landlock error
 }
@@ -181,21 +178,6 @@ func (supervisor *guest) configure(req rpc.Request) error {
 		return supervisor.landlock
 	}
 
-	if req.Relay != "" && supervisor.relay == nil {
-		a, err := net.ResolveTCPAddr("tcp4", req.Relay)
-		if err != nil || !a.IP.IsLoopback() {
-			return errRelay
-		}
-
-		listener, err := net.ListenTCP("tcp4", a)
-		if err != nil {
-			return fmt.Errorf("guest setup: %w", err)
-		}
-
-		supervisor.relay = listener
-		go supervisor.forward(listener, "Relay")
-	}
-
 	if req.Docker && !supervisor.docker {
 		err := daemon(
 			"dockerd",
@@ -258,6 +240,17 @@ func daemon(name string, args ...string) error {
 	return nil
 }
 
+// The guest's listeners need loopback. It has no other network interface.
+func loopbackUp() error {
+	data, err := exec.CommandContext(context.Background(), "ip", "link", "set", "lo", "up").
+		CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("ip link set lo up: %s: %w", data, err)
+	}
+
+	return nil
+}
+
 func boot() error {
 	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", "/work/workspace", "/work/result"} {
 		const dirMode = 0o750
@@ -278,7 +271,7 @@ func boot() error {
 		return fmt.Errorf("guest setup: %w", err)
 	}
 
-	err = tun.Setup()
+	err = loopbackUp()
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
