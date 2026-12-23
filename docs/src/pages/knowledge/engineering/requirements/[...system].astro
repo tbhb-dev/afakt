@@ -1,0 +1,57 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import type { InferGetStaticPropsType } from "astro"
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import Prose from "../../../../components/Prose.astro"
+import { capital, index, systems } from "../../../../records/model"
+import { withArticle } from "../../../../records/sentence"
+
+export async function getStaticPaths() {
+  return (await systems()).map(system => ({ params: { system: system.path.slice(0, -1) || undefined }, props: { system } }))
+}
+
+const { system } = Astro.props as InferGetStaticPropsType<typeof getStaticPaths>
+const sections = await index(system)
+const count = sections.reduce((sum, { rows }) => sum + rows.length, 0)
+const title = `Requirements for ${withArticle(system.title)}`
+---
+<StarlightPage frontmatter={{ type: "Requirement List", title, description: system.description, tableOfContents: false }}>
+  <div class="catalog not-content" data-pagefind-ignore>
+    <p>{system.description}</p>
+    <p class="muted">{count === 1 ? "1 requirement" : `${count || "No"} requirements`}</p>
+    {sections.map(({ level, title, href, rows }) => {
+      const Heading = `h${Math.min(level, 6)}` as "h2"
+      return (
+        <section>
+          {level > 1 && <Heading><a {href}>{capital(title)}</a></Heading>}
+          {rows.length > 0 && <ul>
+            {rows.map(row => (
+              <li>
+                <a href={row.href}><Prose text={row.sentence} /></a>
+                <p class="muted">
+                  {row.origins.map(({ kind, label }) => <span>{kind}: {label}</span>)}
+                  <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>
+                </p>
+              </li>
+            ))}
+          </ul>}
+        </section>
+      )
+    })}
+  </div>
+</StarlightPage>
+<style>
+  li a { color: var(--afakt-docs-text-accent); }
+  li .muted { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-title-gap); }
+  h2 { font: var(--afakt-docs-text-h2); }
+  h3 { font: var(--afakt-docs-text-h3); }
+  h4 { font: var(--afakt-docs-text-h4); }
+  h5, h6 { font: var(--afakt-docs-text-h5); }
+  :is(h2, h3, h4, h5, h6) a { color: inherit; }
+  section { margin-block-start: var(--afakt-docs-content-gap-y); }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { padding-block: var(--afakt-docs-content-title-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
+  .muted { color: var(--afakt-docs-text-muted); font: var(--afakt-docs-text-body-small); }
+</style>

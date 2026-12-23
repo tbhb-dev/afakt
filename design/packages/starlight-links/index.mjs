@@ -17,7 +17,7 @@ export function resolveLink(value, fileURL, root, base, parse) {
   const entry = path.relative(root, file)
   let href
   // A requirement is a YAML file outside the docs folder, with a page of its own.
-  const requirement = /^\.\.\/\.\.\/requirements\/([^/]+)\.yaml$/.exec(entry)?.[1]
+  const requirement = /^\.\.\/\.\.\/requirements\/(.+)\.yaml$/.exec(entry)?.[1]
   if (requirement) {
     href = path.posix.join(base, "knowledge/engineering/requirements", requirement, "/")
   } else if (entry.startsWith("../") || entry.endsWith(".dsl")) {

@@ -13,4 +13,5 @@ for (const { parts, sentence: want } of examples) assert.equal(sentence(parts), 
 
 const link = (url: string) => resolveLink(url, new URL("file:///repo/docs/src/content/docs/a/b.md"), "/repo/docs/src/content/docs", "/", parse)
 assert.equal(link("../../../requirements/own-machine.yaml"), "/knowledge/engineering/requirements/own-machine/")
+assert.equal(link("../../../requirements/supervisor/own-machine.yaml"), "/knowledge/engineering/requirements/supervisor/own-machine/")
 assert.match(link("../../../needs/easy-to-run.yaml")!, /^https:\/\/github\.com\//)

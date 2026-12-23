@@ -6,9 +6,8 @@ import { glob } from "astro/loaders"
 import { z } from "astro/zod"
 
 // The site checks only what it reads. docs/cue/requirement.cue has every rule, and //docs:records_test runs it.
-// An ID is the name of the file, without its folder, so a page keeps its address when its record moves.
 const records = <T extends z.ZodRawShape>(folder: string, fields: T) => defineCollection({
-  loader: glob({ pattern: "**/*.yaml", base: `./src/${folder}`, generateId: ({ entry }) => entry.replace(/^.*\/|\.yaml$/g, "") }),
+  loader: glob({ pattern: "**/*.yaml", base: `./src/${folder}`, generateId: ({ entry }) => entry.replace(/\.yaml$/, "") }),
   schema: z.looseObject(fields),
 })
 const paths = z.array(z.string())

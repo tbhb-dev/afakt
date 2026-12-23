@@ -32,7 +32,7 @@ try {
   await accessible()
 
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
-  await page.waitForURL(/\/delete-removes-files\/$/)
+  await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
   assert.match(await page.locator("h1").textContent(), /^When a person deletes a workload, the delete command shall /)
   assert.match(await page.locator("main").textContent(), /Need: The operator needs to /)
   assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())
@@ -40,14 +40,25 @@ try {
   const current = page.locator('.sidebar-content [aria-current="page"]:visible')
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Requirements"])
   await accessible()
-  await page.getByRole("navigation", { name: "Breadcrumbs" }).getByRole("link", { name: "Requirements" }).click()
+  // The index of a system has the requirements of the systems below it too, under smaller headings.
+  const breadcrumbs = page.getByRole("navigation", { name: "Breadcrumbs" })
+  await breadcrumbs.getByRole("link", { name: "command-line-tool" }).click()
+  await page.waitForURL(`${list}command-line-tool/`)
+  assert.equal(await page.locator("h1").textContent(), "Requirements for the command-line tool")
+  assert.equal(await page.locator(".catalog").getByRole("heading", { level: 2, name: "Workload commands" }).count(), 1)
+  assert.equal(await page.locator(".catalog").getByRole("heading", { level: 3, name: "Delete command" }).count(), 1)
+  assert.ok(await rows.count() < total)
+  assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Requirements"])
+  await accessible()
+  await breadcrumbs.getByRole("link", { name: "Requirements" }).click()
   await page.waitForURL(list)
 
   // The Markdown copies have the same rows and the same parts of a page.
   const copy = path => readFileSync(`dist/knowledge/engineering/requirements/${path}index.md`, "utf8")
   assert.equal(copy("").match(/^- \[/gm).length, total)
-  assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/delete-removes-files\/\)/)
-  assert.match(copy("delete-removes-files/"), /## Why[\s\S]+- Need: The operator needs to [\s\S]+## Verification\n\n- /)
+  assert.match(copy("command-line-tool/"), /^## Workload commands\n\n### Delete command\n\n- \[/m)
+  assert.match(copy(""), /\]\(https:\/\/docs\.afakt\.dev\/knowledge\/engineering\/requirements\/command-line-tool\/workload-commands\/delete-command\/delete-removes-files\/\)/)
+  assert.match(copy("command-line-tool/workload-commands/delete-command/delete-removes-files/"), /## Why[\s\S]+- Need: The operator needs to [\s\S]+## Verification\n\n- /)
 
   assert.deepEqual(errors, [])
 } finally {
