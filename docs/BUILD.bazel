@@ -109,6 +109,16 @@ js_test(
 )
 
 js_test(
+    name = "pinned_links_test",
+    size = "small",
+    data = PAGES + glob(
+        ["src/**/*.yaml"],
+        allow_empty = True,
+    ),
+    entry_point = "pinned-links.test.mjs",
+)
+
+js_test(
     name = "sidebar_test",
     data = PAGES + [
         "src/design-tabs.ts",
@@ -263,6 +273,16 @@ js_test(
     size = "small",
     data = ["src/pagefind-guard.mjs"],
     entry_point = "pagefind-guard.test.mjs",
+)
+
+js_test(
+    name = "pagefind_index_test",
+    size = "small",
+    data = [
+        "src/pagefind-index.mjs",
+        ":node_modules/pagefind",
+    ],
+    entry_point = "pagefind-index.test.mjs",
 )
 
 js_test(

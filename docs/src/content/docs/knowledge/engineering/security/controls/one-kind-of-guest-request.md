@@ -17,7 +17,9 @@ x-afakt-relations:
     - ../threats/host-process-takeover.md
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/prepare_darwin.go
-    names: [incoming, digest]
+    names: [incoming]
+  - file: internal/adapter/outbound/vmprovider/mirror.go
+    names: [serveMirror, digest]
 x-afakt-requirements:
   - id: image-parts-only
     text: The supervisor refuses each request except one for an image part or the version check.
@@ -52,4 +54,4 @@ It doesn't open connections for the guest.
 
 ## Source files
 
-`incoming` in [`prepare_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go). No test checks this control.
+`incoming` in [`prepare_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/prepare_darwin.go) passes each request to `serveMirror` in [`mirror.go`](../../../../../../../../internal/adapter/outbound/vmprovider/mirror.go). No test checks either requirement. `FuzzMirror` in [`guestinput_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/guestinput_test.go) checks that no reply holds a file from beside the image's parts.
