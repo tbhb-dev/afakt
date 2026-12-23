@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//docs:defs.bzl", "standards_docs")
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
+
+repo_files()
+
+standards_docs(
+    name = "standards_docs_test",
+    srcs = glob(["**/*.md"]),
+    strip_prefix = "docs/src/content/docs/knowledge/engineering/rules",
+)
+
+copy_to_bin(
+    name = "pages",
+    srcs = glob(["**/*.md"]),
+    visibility = ["//docs:__pkg__"],
+)
+
+copy_to_bin(
+    name = "sidebar_configs",
+    srcs = glob(
+        ["**/_sidebar.yaml"],
+        allow_empty = True,
+    ),
+    visibility = ["//docs:__pkg__"],
+)

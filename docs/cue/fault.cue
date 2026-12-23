@@ -11,10 +11,10 @@ import "list"
 
 #Fault: {
 	#Common...
-	type:                    "Fault"
-	"x-afakt-fault-status"!: #Approval
-	"x-afakt-fault-area"!:   "workloads" | "launches" | "llm-gateway" | "workers" | "server"
-	"x-afakt-fault-step"!:   #Slug
+	type:                             "Fault"
+	"x-afakt-fault-status"~(status)!: #Approval
+	"x-afakt-fault-area"!:            "workloads" | "launches" | "llm-gateway" | "workers" | "server"
+	"x-afakt-fault-step"!:            #Slug
 
 	// The code is in place, but nothing in afakt starts it yet.
 	"x-afakt-fault-dormant"?: true
@@ -39,7 +39,7 @@ import "list"
 		file!:  =~"^[a-z][A-Za-z0-9_./-]*$"
 		names?: [_, ...] & list.UniqueItems() & [...=~"^[A-Za-z_][A-Za-z0-9_]*$"]
 	}]
-	"x-afakt-relations"?: "can-cause"!: [_, ...] & list.UniqueItems() & [...=~"^\(#PageFile)"]
+	"x-afakt-relations"?: #Relations & {#type: "Fault", #retired: status == "retired"} & {"can-cause"?: [...=~"^\(#PageFile)"]}
 }
 
 if frontmatter.type == "Fault" {

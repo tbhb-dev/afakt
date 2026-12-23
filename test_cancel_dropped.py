@@ -22,7 +22,9 @@ GH = """#!/usr/bin/env bash
 set -eu
 for arg; do
   case $arg in
-  */cancel) echo "$arg" >>"$FAKE/cancelled"; [[ ! -e $FAKE/conflict ]]; exit ;;
+  */cancel) echo "$arg" >>"$FAKE/cancelled"
+    [[ ! -e $FAKE/refusal ]] || { echo "gh: $(<"$FAKE/refusal")" >&2; exit 1; }
+    exit ;;
   */actions/runs\\?*) exec cat "$FAKE/runs" ;;
   sha=*) exec cat "$FAKE/${arg#sha=}" ;;
   esac
@@ -55,7 +57,7 @@ def cancel(
     runs: list[dict[str, Any]],
     answers: dict[str, dict[str, Any]],
     *,
-    conflict: bool = False,
+    refusal: str = "",
 ) -> tuple[int, list[int]]:
     """Run the step, and return its status and the runs that it cancelled."""
     (tmp_path / "gh").write_text(GH)
@@ -63,8 +65,8 @@ def cancel(
     (tmp_path / "runs").write_text(json.dumps({"workflow_runs": runs}))
     for sha, body in answers.items():
         (tmp_path / sha).write_text(json.dumps(body))
-    if conflict:
-        (tmp_path / "conflict").touch()
+    if refusal:
+        (tmp_path / "refusal").write_text(refusal)
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "FAKE": str(tmp_path),
@@ -128,10 +130,20 @@ def test_an_answer_without_a_comparison_keeps_the_run(tmp_path: Path) -> None:
     assert cancel(tmp_path, [run(1, "sha")], {"sha": body}) == (0, [])
 
 
-def test_a_refused_cancellation_goes_on(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("refusal", "status"),
+    [
+        ("Cannot cancel a workflow run that is completed. (HTTP 409)", 0),
+        ("Another conflict (HTTP 409)", 1),
+        ("Resource not accessible by integration (HTTP 403)", 1),
+    ],
+)
+def test_a_refused_cancellation_goes_on(
+    tmp_path: Path, refusal: str, status: int
+) -> None:
     runs = [run(2, "gone"), run(1, "gone")]
     answers = {"gone": answer(None, "DIVERGED")}
-    assert cancel(tmp_path, runs, answers, conflict=True) == (1, [2, 1])
+    assert cancel(tmp_path, runs, answers, refusal=refusal) == (status, [2, 1])
 
 
 def test_only_this_job_can_cancel_and_nothing_waits_for_it() -> None:
