@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "dnsutil",
+    srcs = [
+        "common.go",
+        "compat.go",
+        "dnsutil.go",
+        "labels.go",
+        "nsec3.go",
+        "response.go",
+        "reverse.go",
+        "shared.go",
+        "skip.go",
+        "smimea.go",
+        "string.go",
+        "truncate.go",
+        "tsla.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/dnsutil",
+    importpath = "codeberg.org/miekg/dns/dnsutil",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/codeberg.org/miekg/dns",
+        "//vendor/codeberg.org/miekg/dns/internal/dnsstring",
+        "//vendor/codeberg.org/miekg/dns/internal/pack",
+    ],
+)

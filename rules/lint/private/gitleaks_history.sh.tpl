@@ -53,6 +53,10 @@ if [[ -n $test_mode ]]; then
   set -- "--log-opts=--diff-merges=first-parent $revs" "$@"
 else
   cd "${BUILD_WORKSPACE_DIRECTORY:?run this target with bazel run}"
+  if [[ -n ${GITLEAKS_HISTORY_RANGE:-} ]]; then
+    revs=$GITLEAKS_HISTORY_RANGE
+    set -- "--log-opts=--diff-merges=first-parent $revs" "$@"
+  fi
 fi
 
 staged=

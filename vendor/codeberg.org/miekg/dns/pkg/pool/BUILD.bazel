@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "pool",
+    srcs = ["pool.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/pkg/pool",
+    importpath = "codeberg.org/miekg/dns/pkg/pool",
+    visibility = ["//visibility:public"],
+)
