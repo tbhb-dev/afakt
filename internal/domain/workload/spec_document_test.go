@@ -102,6 +102,12 @@ func TestResolveSpecDocumentProblems(t *testing.T) {
 				"/containers/0/resources/memory /containers/0/startup_probe /containers/1/startup_probe/exec",
 		},
 		{`{"type":"empty","containers":[{"name":"a"},{"name":"b"}]}`, "/containers"},
+		{
+			`{"type":"job","resources":{"memory":"8GB"},"containers":[{"name":"a","working_dir":"/a\u0000b",
+		"ports":[0],"startup_probe":{"tcp":0},"resources":{"memory":"` + strings.Repeat("9", 400) + `B"}}]}`,
+			"/resources/memory /containers/0/working_dir /containers/0/ports/0 /containers/0/startup_probe/tcp " +
+				"/containers/0/resources/memory",
+		},
 		{`{"type":"job","containers":[` + strings.Repeat("{},", 99) + `{}]}`, "more problems omitted"},
 	} {
 		_, err := workload.ResolveSpecDocument([]byte(row.input))
@@ -126,18 +132,49 @@ func TestResolveSpecDocumentProblems(t *testing.T) {
 func TestResolveSpecDocumentLimits(t *testing.T) {
 	t.Parallel()
 
-	env := `{"env":[` + strings.Repeat(`"",`, 126) + `""]}`
-	input := `{"type":"empty","init_containers":[` + strings.Repeat(env+",", 31) +
-		`{"env":[` + strings.Repeat(`"",`, 95) + `""]}]}`
+	containers := make([]string, 32)
+	for i := range containers {
+		containers[i] = fmt.Sprintf(`{"name":"c%d","env":[%s""]}`, i, strings.Repeat(`"",`, 126))
+	}
 
-	_, err := workload.DecodeSpecDocument([]byte(input))
+	input := []byte(`{"type":"empty","init_containers":[` + strings.Join(containers, ",") + `]}`)
+
+	_, err := workload.DecodeSpecDocument(input)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = workload.ResolveSpecDocument([]byte(input))
-	if err == nil {
-		t.Fatal("accepted a specification whose resolved form exceeds the limits")
+	_, err = workload.ResolveSpecDocument(input)
+	if err == nil || !strings.Contains(err.Error(), "resolved specification: ") ||
+		!strings.Contains(err.Error(), "total item limit") {
+		t.Fatalf("want a refusal of the resolved form, got %v", err)
+	}
+}
+
+// A document that doesn't decode isn't checked for meaning.
+func TestResolveSpecDocumentUndecodable(t *testing.T) {
+	t.Parallel()
+
+	resolved, err := workload.ResolveSpecDocument([]byte(`{"surprise":true}`))
+	if err == nil || !strings.HasPrefix(err.Error(), "decode specification: ") ||
+		strings.Contains(err.Error(), "/type") || resolved != (workload.ResolvedSpec{}) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestContainerSpecIsSidecar(t *testing.T) {
+	t.Parallel()
+
+	for policy, want := range map[workload.RestartPolicy]bool{
+		"": false, workload.RestartNever: false, workload.RestartOnFailure: false, workload.RestartAlways: true,
+	} {
+		var container workload.ContainerSpec
+
+		container.RestartPolicy = policy
+
+		if got := container.IsSidecar(); got != want {
+			t.Errorf("restart policy %q: sidecar %v, want %v", policy, got, want)
+		}
 	}
 }
 
