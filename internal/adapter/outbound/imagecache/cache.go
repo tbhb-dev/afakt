@@ -32,6 +32,8 @@ const (
 	lockFile = "lock"
 	// workloads holds a link to the folder of each workload that recorded its uses.
 	workloads = "workloads"
+
+	private = 0o600
 )
 
 // Use keeps [Clean] away from the cache in dir until the lock ends. Hold it while fetching, and
@@ -61,9 +63,9 @@ func Record(dir, folder string, uses []string) error {
 		return errors.Join(err)
 	}
 
-	err = replace(filepath.Join(folder, UsesFile), strings.Join(uses, "\n"))
+	err = os.WriteFile(filepath.Join(folder, UsesFile), []byte(strings.Join(uses, "\n")), private)
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
 	sum := sha256.Sum256([]byte(folder))
@@ -74,28 +76,6 @@ func Record(dir, folder string, uses []string) error {
 	}
 
 	return errors.Join(err)
-}
-
-// replace writes data to a temporary file and renames it to name, so that a crash never leaves
-// name half written. An empty record would let [Clean] remove what the workload uses.
-func replace(name, data string) error {
-	file, err := os.CreateTemp(filepath.Dir(name), filepath.Base(name)+"-*")
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	_, err = file.WriteString(data)
-
-	err = errors.Join(err, file.Close())
-	if err == nil {
-		err = os.Rename(file.Name(), name)
-	}
-
-	if err != nil {
-		return errors.Join(err, os.Remove(file.Name()))
-	}
-
-	return nil
 }
 
 type entry struct {
