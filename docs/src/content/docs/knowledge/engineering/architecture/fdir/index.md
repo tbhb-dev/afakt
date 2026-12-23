@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Fault detection, isolation, and recovery
 
-<!-- cspell:words FDIR -->
+<!-- cspell:words AUTOSAR FDIR -->
 
 These pages describe how afakt handles [faults](../../faults/index.md) while it runs. Each part of afakt deals with its own, and reports them to a **fault manager** in the server. The fault manager decides on everything that affects more than one part. Nobody has built it yet. [Today](#today) says what exists.
 
@@ -74,11 +74,14 @@ Workloads with `--local` have no fault manager. The subsystem's own handling is 
 - **Isolation** means finding where the cause is, as in NASA's handbook. In the European standard, it means keeping a failure from spreading. These pages call that containment.
 - **Fault manager (proposed)** is the part of the server. [Fault management](../../../processes/fault-management/index.md) is what people and agents do: they analyze changes, write the fault pages, and look into failures.
 - **System health management** is the wider discipline. It also covers design that prevents failures, forecasts, and learning from failures.
+- **Function (proposed)** is something that a subsystem does for others. AUTOSAR, the standard for software in cars, uses the word in the same way.
+- **Restriction (proposed)** means that a function starts no new work. AUTOSAR says "inhibition". Kubernetes says "cordon", but only for a whole machine.
 - **Safe mode** has nothing to do with embedded and hosted mode, which say where the server's services run.
 
 ## Later
 
 - **Fallbacks.** The fault manager doesn't switch to another secret, model, or store. The [secrets design](../secrets/failures.md#rules) rules that out for secrets, and nothing else has a second choice yet.
+- **Pausing a running agent.** The [secrets design](../secrets/failures.md#running-agents) has the server pause a launch while its secret doesn't work. That's a response across subsystems, so the fault manager would do it.
 - **Restarting a part of the server.** Until then, that's an action for the agent or person who has the alarm.
 - **More than one server.** Each would need the others' reports and restrictions.
 - **Forecasts,** such as a disk that will be full tomorrow.

@@ -6,7 +6,7 @@ sidebar:
 description: The rules every change to afakt follows, and how each rule is checked.
 tags: [afakt, standards]
 status: draft
-updated: "2026-12-18"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.351

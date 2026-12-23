@@ -38,9 +38,10 @@ This standard applies to every subsystem of afakt that runs in the server, in a 
 | `fault-handling-008` | `must` | After giving up, keep checking at a slow, fixed interval whether the condition is gone. | The subsystem recovers without a restart. | Pull request review |
 | `fault-handling-009` | `must` | Report `ended` only after a check that the condition is gone. | An action that ran isn't proof that it helped. | Pull request review |
 | `fault-handling-010` | `must` | Respond only inside the subsystem, and leave the rest to the fault manager. | Two subsystems can't work against each other. | Pull request review |
-| `fault-handling-011` | `must` | Never delete a person's work, or end it, as an automatic response to a fault. | Recovery can't cause the worst outcome itself. | Pull request review |
-| `fault-handling-012` | `must` | Ask the fault manager before starting new work, if the server is there. | A restriction takes effect everywhere. | Pull request review |
-| `fault-handling-013` | `must` | Add a test that causes the fault, and checks the report and the state after the limit. | Handling that nobody has run doesn't count. | Pull request review |
+| `fault-handling-011` | `must` | Never delete files that may hold someone's work as an automatic response to a fault. | Recovery can't cause the worst outcome itself. | Pull request review |
+| `fault-handling-012` | `must` | End running work as an automatic response only if the fault page gives the reason. | Someone has compared the harm of ending it with the harm of going on. | Pull request review |
+| `fault-handling-013` | `must` | Ask the fault manager before starting new work, if the server is there. | A restriction takes effect everywhere. | Pull request review |
+| `fault-handling-014` | `must` | Add a test that causes the fault, and checks the report and the state after the limit. | Handling that nobody has run doesn't count. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
@@ -48,11 +49,11 @@ This standard applies to every subsystem of afakt that runs in the server, in a 
 
 A reviewer compares each change that handles a failure with this page, and cites the rule in a finding. The review looks at the fault page, the limits, the report, and the test.
 
-Once the `Reporter` interface exists, three rules get automatic checks. For rule 001, the names are constants made from the fault pages, so another name doesn't compile. For rule 002, a test fails if a fault page names code that never reports it. For rule 013, a test fails if a fault that's reported has no test on its page.
+Once the `Reporter` interface exists, three rules get automatic checks. For rule 001, the names are constants made from the fault pages, so another name doesn't compile. For rule 002, a test fails if a fault page names code that never reports it. For rule 014, a test fails if a fault that's reported has no test on its page.
 
 ## Exceptions
 
-- `fault-handling-011`: a supervisor may turn off a guest that has [stopped answering](../faults/guest-stops-answering.md). The files stay. How long it waits first is still open.
+This standard has no exceptions.
 
 ## Related
 
