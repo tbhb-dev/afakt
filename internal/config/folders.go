@@ -31,7 +31,7 @@ func resolveFolders(
 ) (Folders, error) {
 	var folders Folders
 
-	if override, _ := lookup("AFAKT_VM_ASSETS"); override != "" {
+	if override, _ := lookup("AFAKT_STORAGE_ASSETS"); override != "" {
 		assets = override
 	}
 

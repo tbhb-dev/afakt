@@ -18,7 +18,7 @@ func openStore(ctx context.Context, state string) (sqlite.Store, error) {
 
 	if state != "" {
 		if !filepath.IsAbs(state) {
-			return sqlite.Store{}, fmt.Errorf("AFAKT_VM_ASSETS: %w", os.ErrInvalid)
+			return sqlite.Store{}, fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
 		}
 
 		err := config.PrepareDirectory(state)

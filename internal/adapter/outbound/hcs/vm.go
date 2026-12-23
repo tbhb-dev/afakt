@@ -4,13 +4,10 @@
 package hcs
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
-
-	"github.com/Microsoft/go-winio/pkg/guid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -32,14 +29,6 @@ func checkDisks(disks []workload.Disk) error {
 	}
 
 	return nil
-}
-
-// account is the SID of "NT VIRTUAL MACHINE\<id>", under which Windows runs the
-// VM with this runtime ID: the ID's 16 bytes as four numbers.
-func account(id guid.GUID) string {
-	return fmt.Sprintf("S-1-5-83-1-%d-%d-%d-%d",
-		id.Data1, uint32(id.Data2)|uint32(id.Data3)<<16,
-		binary.LittleEndian.Uint32(id.Data4[:4]), binary.LittleEndian.Uint32(id.Data4[4:]))
 }
 
 // exit reads the service's report about a VM that ended. A VM whose guest shut
