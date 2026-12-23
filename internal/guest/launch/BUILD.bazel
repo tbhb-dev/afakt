@@ -10,6 +10,7 @@ go_library(
     name = "launch",
     srcs = [
         "doc.go",
+        "landlock_linux.go",
         "launch_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/launch",
@@ -30,11 +31,16 @@ go_library(
 go_test(
     name = "launch_test",
     size = "small",
-    srcs = ["launch_linux_test.go"],
+    srcs = [
+        "landlock_linux_internal_test.go",
+        "landlock_linux_test.go",
+        "launch_linux_test.go",
+    ],
     data = select({
         "@platforms//cpu:x86_64": ["//cmd/afakt-launch:launch_amd64"],
         "//conditions:default": ["//cmd/afakt-launch"],
     }),
+    embed = [":launch"],
     env = select({
         "@platforms//cpu:x86_64": {"AFAKT_LAUNCH": "$(rootpath //cmd/afakt-launch:launch_amd64)"},
         "//conditions:default": {"AFAKT_LAUNCH": "$(rootpath //cmd/afakt-launch)"},
@@ -42,13 +48,4 @@ go_test(
     rundir = ".",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__pkg__"],
-    deps = select({
-        "@rules_go//go/platform:android": [
-            ":launch",
-        ],
-        "@rules_go//go/platform:linux": [
-            ":launch",
-        ],
-        "//conditions:default": [],
-    }),
 )

@@ -10,10 +10,18 @@ cp "$2" "$stage/input/guest"
 cp "$3" "$stage/input/init"
 build=$4
 out=$5
-shift 5
+cp "$6" "$stage/input/launch"
+cp "$7" "$stage/input/runc"
+# The pin's URL is the one place that names runc's version.
+runc_version=$(sed -n "s|.*/opencontainers/runc/releases/download/v\([^/]*\)/runc\.$arch\".*|\1|p" "$8")
+if [ -z "$runc_version" ]; then
+  echo "No runc pin for $arch in MODULE.bazel" >&2
+  exit 1
+fi
+shift 8
 cp "$@" "$stage/input/"
 docker run --rm --platform "linux/$arch" -i \
   -v "$stage/input:/input:ro" -v "$stage/out:/out" \
   alpine@sha256:4b7ce07002c69e8f3d704a9c5d6fd3053be500b7f1c69fc0d80990c2ad8dd412 \
-  sh -s "$arch" <"$build"
+  sh -s "$arch" "$runc_version" <"$build"
 tar -C "$stage/out" -cf "$out" SHA256SUMS architecture base kernel initrd

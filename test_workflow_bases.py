@@ -197,6 +197,13 @@ def test_only_main_image_publishers_can_sign() -> None:
         assert "latest" not in runs
 
 
+def test_no_workflow_names_the_images_with_agents() -> None:
+    # A package that a workflow of this public repository creates is public, and
+    # the agents' licenses don't let us publish their programs.
+    for path in Path(".github/workflows").glob("*.y*ml"):
+        assert "workload-alpine" not in path.read_text(), path.name
+
+
 def test_no_job_that_can_sign_runs_a_build() -> None:
     found = {}
     for path in Path(".github/workflows").glob("*.y*ml"):
