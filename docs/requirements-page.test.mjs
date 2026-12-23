@@ -26,7 +26,9 @@ try {
     assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes[0].html]), [])
   }
 
+  const titleSize = () => page.locator("h1").evaluate(title => parseFloat(getComputedStyle(title).fontSize))
   await page.goto(list)
+  const listSize = await titleSize()
   const total = await rows.count()
   assert.ok(total > 1)
   // The header has the number of requirements and the description of the system.
@@ -38,6 +40,7 @@ try {
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()
   await page.waitForURL(`${list}command-line-tool/workload-commands/delete-command/delete-removes-files/`)
   assert.match(await page.locator("h1").textContent(), /^When a person deletes a workload, the delete command shall /)
+  assert.ok(await titleSize() < listSize, "A sentence as the title has smaller text")
   assert.match(await page.locator("main").textContent(), /Need: The operator needs to /)
   assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())
   // The sidebar has no link to this page, so it stays open at the list.

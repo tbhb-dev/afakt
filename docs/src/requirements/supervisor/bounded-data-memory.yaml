@@ -18,7 +18,7 @@ x-afakt-verification:
   endless-streams:
     method: test
     level: part
-    shows: Streams that never end stay under the limit.
+    shows: Many streams that never end stay under the limit together, all at the same time.
   random-input:
     method: test
     level: part
