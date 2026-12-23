@@ -72,6 +72,7 @@ bzl_library(
     deps = [
         ":go_srcs",
         ":go_unit",
+        ":golangci_lint",
         "@bazel_skylib//lib:shell",
     ],
 )
