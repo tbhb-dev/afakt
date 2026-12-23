@@ -19,6 +19,8 @@ path = [
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "go.sum",
+  "third_party/oapi-codegen/go.mod",
+  "third_party/oapi-codegen/go.sum",
   "mise.lock",
   ".rylignore",
   "docs/src/content/docs/**/*.md",

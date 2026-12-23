@@ -25,3 +25,7 @@ bazel-*
 /docs/.astro/
 /docs/dist/
 /docs/.cache/
+
+# Written by go generate from api/. Bazel writes its own copies.
+/api/**/gen/
+/api/**/types.gen.go

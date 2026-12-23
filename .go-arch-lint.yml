@@ -46,6 +46,9 @@ components:
   activities: {in: internal/workflow/activities}
   config: {in: internal/config}
   apigen: {in: internal/apigen/**}
+  apigen_command: {in: internal/cmd/apigen/apigen}
+  cmd_apigen: {in: cmd/apigen}
+  api: {in: api/**}
   control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
@@ -130,6 +133,9 @@ deps:
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
+  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  cmd_apigen: {mayDependOn: [apigen_command]}
+  api: {mayDependOn: [api]}
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}

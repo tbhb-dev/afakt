@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+repo_files()
+
+go_library(
+    name = "apigen_lib",
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/cmd/apigen",
+    visibility = ["//:__pkg__"],
+    deps = ["//internal/cmd/apigen/apigen"],
+)
+
+go_binary(
+    name = "apigen",
+    embed = [":apigen_lib"],
+    visibility = ["//visibility:public"],
+)
+
+exports_files(
+    ["main.go"],
+    visibility = ["//api:__pkg__"],
+)
