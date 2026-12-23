@@ -30,7 +30,7 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 | Virtual machine | Runs its own Linux kernel. It has 4 virtual CPUs, and 6 GiB of memory |
 | `afakt-guest-init`, the guest init | Runs as the first process in the virtual machine, and carries out the supervisor's requests |
 | containerd | Unpacks the container image, and starts the container and each command in it |
-| Container | Holds Alpine Linux and your commands |
+| Container | Holds Alpine Linux, with bash and Git, and your commands |
 
 `afakt` runs for one command at a time. All the other parts run until you delete the workload.
 
