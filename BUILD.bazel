@@ -101,6 +101,14 @@ filegroup(
     output_group = "linux_only",
 )
 
+# The architecture rules don't cover images, so only golangci-lint lists these.
+filegroup(
+    name = "linux_only_image_go_srcs",
+    testonly = True,
+    srcs = ["//images/vm-base:go_targets"],
+    output_group = "linux_only",
+)
+
 filegroup(
     name = "windows_only_go_srcs",
     testonly = True,
@@ -615,7 +623,10 @@ golangci_lint_test(
     # expects their files.
     expect_linted_exclude_files = [":unlinted_go_srcs"] + select({
         "@platforms//os:linux": [],
-        "//conditions:default": [":linux_only_go_srcs"],
+        "//conditions:default": [
+            ":linux_only_go_srcs",
+            ":linux_only_image_go_srcs",
+        ],
     }) + select({
         "@platforms//os:windows": [],
         "//conditions:default": [":windows_only_go_srcs"],

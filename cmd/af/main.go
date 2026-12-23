@@ -5,7 +5,10 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/af"
 )
@@ -13,5 +16,9 @@ import (
 var version = "dev"
 
 func main() {
-	os.Exit(af.Main(os.Args[1:], os.Stdout, os.Stderr, version))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := af.Main(ctx, os.Args[1:], os.Stdout, os.Stderr, version)
+
+	stop()
+	os.Exit(code)
 }
