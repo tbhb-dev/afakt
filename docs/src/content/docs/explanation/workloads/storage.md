@@ -15,7 +15,7 @@ updated: "2026-12-23"
 
 # Storage in a local workload
 
-A workload has its own disks. They start empty, and deleting the workload deletes them. Your own files stay outside.
+A workload has its own disks, and deleting the workload deletes them. The disk for your work starts empty. Your own files stay outside.
 
 ## Where commands can write
 
@@ -45,7 +45,7 @@ When a workload starts, the guest checks that its scratch disk is empty. If it f
 
 ## Disk space
 
-Each disk can hold 2 GB, but your Mac stores only the parts that have data. A new workload takes about 110 MB, most of it for images. That number goes up as commands write files. It doesn't go down when they delete files, only when you delete the workload.
+Scratch and work can hold 2 GB each, but your Mac stores only the parts that have data. A new workload takes about 110 MB, most of it for images. That number goes up as commands write files. It doesn't go down when they delete files, only when you delete the workload.
 
 Scratch and work begin as copies of two empty disks in the same folder. macOS makes such a copy without duplicating any data, so it's quick and takes no room. This needs a volume in the Apple File System format, the default on a Mac.
 

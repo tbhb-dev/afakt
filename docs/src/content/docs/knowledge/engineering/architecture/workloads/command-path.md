@@ -51,7 +51,7 @@ Each workload has a folder in the [state directory](../../../../reference/comman
 
 On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use either folder (`afakt` or `ID`) if it's a symbolic link, belongs to another user, or has a mode other than `0700`.
 
-The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. With `AFAKT_VM_ASSETS`, it's `supervisor.log` in the workload's folder.
+The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_VM_ASSETS` or `storage.assets` selects another folder for workloads, it's `supervisor.log` in the workload's folder.
 
 `enter` refuses the command in four cases:
 
@@ -122,7 +122,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the first frame | 1 second | `serveStream` in `rpc` |
-| Accepting a new stream in the guest | 5 seconds, or the supervisor stops the virtual machine | `StreamOpenTimeout` in `rpc` |
+| Accepting a new stream in the guest | 5 seconds, or the supervisor stops the virtual machine | `StreamOpenTimeout` of `yamux`, set by `New` in `rpc` |
 | One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
 | Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
 | One frame | 65,536 bytes | `maxFrame` in `rpc` |
