@@ -20,22 +20,17 @@ test -d /sys/module/fuse
 s6-svscanctl -t /run/service
 wait "$scan"
 cmdline=$(cat /proc/cmdline)
-# The driver supplies byte counts and sets the corresponding device serials.
+# The driver supplies byte counts. The guest program finds each disk by its serial,
+# or by its LUN on Hyper-V.
 disk() {
-	id=$1
 	expected=$2
 	readonly=$3
-	found=
-	for d in /sys/block/*; do
-		serial=$(cat "$d/serial" 2>/dev/null || cat "$d/device/serial" 2>/dev/null || true)
-		[ "$serial" = "afakt-$id" ] || continue
-		[ -z "$found" ] || return 1
-		ro=$(cat "$d/ro")
-		[ "$ro" = "$readonly" ] || return 1
-		sectors=$(cat "$d/size")
-		[ "$((sectors * 512))" = "$expected" ] || return 1
-		found=/dev/${d##*/}
-	done
+	found=$(/guest disk "$1")
+	d=/sys/block/${found##*/}
+	ro=$(cat "$d/ro")
+	[ "$ro" = "$readonly" ] || return 1
+	sectors=$(cat "$d/size")
+	[ "$((sectors * 512))" = "$expected" ] || return 1
 	[ -b "$found" ] || return 1
 	echo "$found"
 }

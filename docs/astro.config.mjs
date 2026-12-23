@@ -39,6 +39,32 @@ const standardsItems = [
     .map(({ item }) => item),
 ]
 
+// The security pages, in reading order. Starlight would label each set with its folder name.
+const security = "knowledge/engineering/security"
+const securityItems = [
+  { label: "Overview", slug: security },
+  { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: `${security}/threat-model` } }] },
+  ...[
+    ["Threats", "threats"], ["Controls", "controls"], ["Host guarantees", "guarantees"], ["Boundaries", "boundaries"],
+    ["Trust zones", "zones"], ["Threat actors", "actors"], ["Assumptions", "assumptions"], ["Assets", "assets"],
+  ].map(([label, name]) => ({
+    label, collapsed: true, items: [{ autogenerate: { directory: `${security}/${name}`, collapsed: true } }],
+  })),
+]
+
+// The pages stay in one folder, so a page can change groups and keep its address.
+const workloads = dir => [
+  { label: "Overview", slug: dir },
+  ...[
+    ["Basics", ["model", "lifecycle", "supervision", "identity", "containment", "add-ons"]],
+    ["VM", ["vm-init", "vm-images", "vm-disks", "vm-hardening", "vm-control-api"]],
+    ["Container", ["container-images", "container-init", "container-filesystem", "container-hardening", "security-presets", "command-execution"]],
+    ["Network", ["network-egress", "network-ingress", "network-policies", "network-credentials", "process-identity"]],
+    ["Systems", ["macos-vmm", "linux-vmm", "windows-vmm"]],
+    ["The code today", ["command-path"]],
+  ].map(([label, names]) => ({ label, collapsed: true, items: names.map(name => ({ slug: `${dir}/${name}` })) })),
+]
+
 // Each folder under Components is a sidebar group. Starlight would label it with
 // the folder name, so give it a sentence-case label instead.
 const components = "development/design/components"
@@ -50,6 +76,17 @@ const componentGroups = readdirSync(new URL(`./src/content/docs/${components}/`,
     label: name[0].toUpperCase() + name.slice(1).replaceAll("-", " "),
     collapsed: true,
     items: [{ autogenerate: { directory: `${components}/${name}`, collapsed: true } }],
+  }))
+
+// Each request for comments is a group with its number, because more pages can join its index.
+const rfcs = dir => readdirSync(new URL(`./src/content/docs/${dir}/`, import.meta.url), { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && /^\d{4}-/.test(entry.name))
+  .map(entry => entry.name)
+  .sort()
+  .map(name => ({
+    label: `${name.slice(0, 4)} ${name[5].toUpperCase()}${name.slice(6).replaceAll("-", " ")}`,
+    collapsed: true,
+    items: [{ autogenerate: { directory: `${dir}/${name}`, collapsed: true } }],
   }))
 
 export default {
@@ -74,15 +111,6 @@ export default {
           { label: "Architecture", collapsed: true, items: [{ autogenerate: { directory: "development/architecture", collapsed: true } }] },
           { label: "Standards", collapsed: true, items: standardsItems },
           {
-            label: "Security",
-            collapsed: true,
-            items: [
-              { label: "Overview", slug: "development/security" },
-              { label: "Threat model", collapsed: true, items: [{ autogenerate: { directory: "development/security/threat-model", collapsed: true } }] },
-              { label: "Controls", collapsed: true, items: [{ autogenerate: { directory: "development/security/controls", collapsed: true } }] },
-            ],
-          },
-          {
             label: "Design",
             collapsed: true,
             items: [
@@ -102,9 +130,11 @@ export default {
         items: [
           { label: "Engineering", collapsed: true, items: [
             { label: "Architecture", collapsed: true, items: [
-              { label: "Workloads", collapsed: true, items: [{ autogenerate: { directory: "knowledge/engineering/architecture/workloads" } }] },
+              { label: "Workloads", collapsed: true, items: workloads("knowledge/engineering/architecture/workloads") },
             ] },
+            { label: "Security", collapsed: true, items: securityItems },
           ] },
+          { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
         ],
       },
       {

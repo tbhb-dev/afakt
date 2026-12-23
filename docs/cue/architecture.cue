@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// An Architecture page says how a part of afakt works on main today. The planned design has a type of its own.
+// An Architecture page says how a part of afakt works, or how it will.
+// wip: the design has open decisions. draft: the design is settled, but the code may not match it yet.
+// approved: a review accepted the page, and it matches the code.
 package docs
 
 #Architecture: {
