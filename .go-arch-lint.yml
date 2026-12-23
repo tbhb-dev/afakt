@@ -30,6 +30,7 @@ components:
   af_kb_check: {in: internal/cmd/af/kb/check}
   af_pr: {in: internal/cmd/af/pr}
   af_pr_size: {in: internal/cmd/af/pr/size}
+  af_pr_coverage: {in: internal/cmd/af/pr/coverage}
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
   af_e2e: {in: test/e2e/af}
@@ -207,7 +208,8 @@ deps:
   af_factory: {mayDependOn: [af_factory]}
   af_kb: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
   af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
-  af_pr: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
+  af_pr: {mayDependOn: [af_factory, af_pr_size, af_pr_coverage, cmdutil, prsize], canUse: [cobra]}
+  af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
   af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
