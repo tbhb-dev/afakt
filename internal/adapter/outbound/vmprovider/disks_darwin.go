@@ -45,7 +45,7 @@ func (p Provider) CheckControlPath() error {
 func PrepareDisks(dir string) error {
 	path := filepath.Join(dir, workspaceDisk)
 
-	err := errors.Join(createDisk(filepath.Join(dir, "scratch"), false), createDisk(path, true))
+	err := errors.Join(createDisk(filepath.Join(dir, scratchDisk), false), createDisk(path, true))
 	if err != nil {
 		return err
 	}

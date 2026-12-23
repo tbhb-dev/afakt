@@ -29,6 +29,7 @@ const (
 	bootDir     = "boot"
 	imageFile   = "image"
 	vmImageFile = "vm-image" // images.sh writes it.
+	scratchDisk = "scratch"
 	fetchLimit  = 45 * time.Second
 	reasonFile  = "reason"
 	reasonLimit = 512
@@ -124,7 +125,7 @@ func (plan boot) finished(dir string) (boot, error) {
 		return plan, err
 	}
 
-	for _, name := range []string{"kernel", "initrd", "base", "scratch", work, "oci/blobs"} {
+	for _, name := range []string{"kernel", "initrd", "base", scratchDisk, work, "oci/blobs"} {
 		_, err = os.Stat(filepath.Join(plan.Assets, name))
 		if err != nil {
 			return plan, fmt.Errorf("assets folder %s is missing %s: %w", plan.Assets, name, err)

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func summary(view workload.LocalView) string {
 
 	code := "-"
 	if view.ExitCode != nil {
-		code = fmt.Sprint(*view.ExitCode)
+		code = strconv.Itoa(*view.ExitCode)
 	}
 
 	fmt.Fprintf(&out, "%s %s %s@%s %s %v", view.State, code, view.Image, view.ImageDigest,
@@ -36,11 +37,11 @@ func summary(view workload.LocalView) string {
 	return out.String()
 }
 
-func TestView(t *testing.T) {
-	t.Parallel()
+// runningFolder writes the folder of a held workload, and returns a function that
+// writes one of its files.
+func runningFolder(t *testing.T, dir string) func(name, data string) {
+	t.Helper()
 
-	provider, end := localFolder(t)
-	dir := provider.Folder("one")
 	write := func(name, data string) {
 		err := errors.Join(
 			os.MkdirAll(filepath.Join(dir, bootDir), privateDir),
@@ -66,7 +67,17 @@ func TestView(t *testing.T) {
 	write("boot/vm-image", "vm@sha256:def\n")
 	write("work", "data")
 
-	err = keepRefs(dir)
+	return write
+}
+
+func TestView(t *testing.T) {
+	t.Parallel()
+
+	provider, end := localFolder(t)
+	dir := provider.Folder("one")
+	write := runningFolder(t, dir)
+
+	err := keepRefs(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

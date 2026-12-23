@@ -31,13 +31,13 @@ type Local struct {
 type LocalView struct {
 	Local
 
-	ImageDigest string   `json:"image_digest,omitempty"`
-	VMImage     string   `json:"vm_image,omitempty"` // With its digest.
-	HasCommand  *bool    `json:"has_command,omitempty"`
-	Command     []string `json:"command,omitempty"` // May hold something private.
-	Disks       []LocalDisk   `json:"disks"`
-	Folder      string   `json:"folder"`
-	Damaged     []Damage `json:"damaged,omitempty"`
+	ImageDigest string      `json:"image_digest,omitempty"`
+	VMImage     string      `json:"vm_image,omitempty"` // With its digest.
+	HasCommand  *bool       `json:"has_command,omitempty"`
+	Command     []string    `json:"command,omitempty"` // May hold something private.
+	Disks       []LocalDisk `json:"disks"`
+	Folder      string      `json:"folder"`
+	Damaged     []Damage    `json:"damaged,omitempty"`
 }
 
 // LocalDisk is one disk of a local workload.

@@ -131,7 +131,7 @@ func viewDisks(view *workload.LocalView, dir string) {
 
 	for _, disk := range [][2]string{
 		{baseDisk, filepath.Join(bootDir, baseDisk)},
-		{"scratch", "scratch"},
+		{scratchDisk, scratchDisk},
 		{workDisk, workDisk},
 	} {
 		info, err := os.Stat(filepath.Join(dir, disk[1]))

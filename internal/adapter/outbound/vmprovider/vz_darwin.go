@@ -450,7 +450,7 @@ func (plan boot) storage() ([]vz.StorageDeviceConfiguration, string, error) {
 
 	var diskArgs strings.Builder
 
-	for _, serial := range []string{baseDisk, "scratch", workDisk} {
+	for _, serial := range []string{baseDisk, scratchDisk, workDisk} {
 		path, err := plan.clone(serial)
 		if err != nil {
 			return nil, "", err

@@ -21,6 +21,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+const unknown = "unknown"
+
 // Options is one request to view a workload.
 type Options struct {
 	ID          string
@@ -102,7 +104,7 @@ func writeText(out io.Writer, found workload.LocalView) error {
 		row("Exit status:", strconv.Itoa(*found.ExitCode))
 	}
 
-	created := "unknown"
+	created := unknown
 	if !found.CreatedAt.IsZero() {
 		created = found.CreatedAt.Format(time.RFC3339) + " (" +
 			cmdutil.Age(time.Since(found.CreatedAt)) + " ago)"
@@ -168,7 +170,7 @@ func why(found workload.LocalView) string {
 
 func orUnknown(value string) string {
 	if value == "" {
-		return "unknown"
+		return unknown
 	}
 
 	return cmdutil.Escape(value)
@@ -178,7 +180,7 @@ func orUnknown(value string) string {
 func commandLine(found workload.LocalView) string {
 	switch {
 	case found.HasCommand == nil:
-		return "unknown"
+		return unknown
 	case !*found.HasCommand:
 		return "none"
 	case found.Command == nil:
