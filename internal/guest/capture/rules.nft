@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Send every TCP connection that is routed to afakt0 to the listener on 15001,
+# with its destination unchanged, and refuse UDP. Mark 91 routes to loopback.
+table inet afakt {
+	chain output {
+		type route hook output priority mangle; policy accept;
+		# A drop here makes the sender's call fail.
+		oifname "afakt0" meta l4proto udp drop
+		oifname "afakt0" meta l4proto tcp meta mark set 91
+	}
+
+	# Before Docker's address translation.
+	chain prerouting {
+		type filter hook prerouting priority mangle; policy accept;
+		# The guest's own packets, back on loopback after the mark.
+		iifname "lo" meta mark 91 meta l4proto tcp tproxy to :15001 accept
+		# Packets that a container's bridge forwards.
+		iifname != "lo" fib daddr oifname "afakt0" meta l4proto tcp meta mark set 91 tproxy to :15001 accept
+		iifname != "lo" fib daddr oifname "afakt0" meta l4proto udp drop
+	}
+}
