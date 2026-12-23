@@ -17,13 +17,16 @@ cat >"$scratch/bazel" <<'MOCK'
 case "$*" in
 *//cmd/afakt\ +*) printf '%s\n' //internal/app:app.go //internal/app:BUILD.bazel ;;
 *//images/kernel:*) printf '%s\n' //images/kernel:common.config //internal/guest/rpc:rpc.go ;;
+*//images/base-alpine:unlinked_*) echo //cmd/af:main.go ;;
 *hostile_test*) echo //internal/adapter/outbound/vmsandbox:launcher.go ;;
+*boottest_test*) printf '%s\n' //internal/adapter/outbound/vmsandbox:launcher.go \
+  //internal/adapter/outbound/cloudhypervisor/boottest:images.txt ;;
 *) exit 1 ;;
 esac
 MOCK
 chmod +x "$scratch/bazel"
 
-checks=(binary kernel hostile vendor gazelle gazelle_js jobs_test select_test images_test
+checks=(binary kernel hostile boot agents vendor gazelle gazelle_js jobs_test select_test images_test
   prune_test previews_test)
 git init -q "$scratch/repo"
 cd "$scratch/repo"
@@ -61,10 +64,15 @@ change vendor/example.org/mod/mod.go vendor gazelle
 # The VM image and the hypervisor's driver.
 change images/kernel/common.config kernel
 change internal/guest/rpc/rpc.go kernel gazelle
-change internal/adapter/outbound/vmsandbox/launcher.go hostile gazelle
-change MODULE.bazel binary kernel hostile gazelle gazelle_js
+change internal/adapter/outbound/vmsandbox/launcher.go hostile boot gazelle
+change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
+change MODULE.bazel binary kernel hostile boot agents gazelle gazelle_js
 change design/a.tsx gazelle_js
 change .github/release/prune.py binary images_test prune_test
+# The image with the agents, its base, and the program in the base.
+change images/workload-alpine/version_test.sh agents
+change images/base-alpine/rootfs.sh agents
+change cmd/af/main.go binary agents gazelle
 # The workflow itself picks everything, and so does a push.
 change .github/workflows/ci.yml "${checks[@]}"
 change README.md
@@ -78,6 +86,6 @@ chosen binary gazelle
 
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go gazelle
-FAIL_QUERY=1 chosen binary kernel hostile gazelle
+FAIL_QUERY=1 chosen binary kernel hostile boot agents gazelle
 BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
 echo 'choose-jobs: every choice matched'

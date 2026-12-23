@@ -153,7 +153,7 @@ type: Design Appendix
 
 ### Sidebar
 
-The sidebar groups pages by their folders. Set `label`, `order`, `flatten: true` (promote the folder's entries into its parent), or `hidden: true` in a folder's `_sidebar.yaml`. For pages that the site makes from data, set `link: true` in the folder that matches their address. The folder then shows as one link. A page's frontmatter `sidebar` sets its own `label`, `order`, and `hidden`. Folders and pages sort on the same order scale. Entries without an order follow by name, with an unordered index first. Keep section index labels as "Overview".
+The sidebar groups pages by their folders. Set `label`, `order`, `flatten: true` (promote the folder's entries into its parent), or `hidden: true` in a folder's `_sidebar.yaml`. For pages that the site makes from data, set `link: true` in the folder that matches their address. The folder then shows as one link. A page's frontmatter `sidebar` sets its own `label`, `order`, and `hidden`. Folders and pages sort on the same order scale. A decimal, such as `1.5`, puts an entry between two others. On a security page, the order is always the number in its label. Entries without an order follow by name, with an unordered index first. Keep section index labels as "Overview".
 
 ### Site indexes
 
@@ -168,7 +168,7 @@ An `Architecture` page has `x-afakt-architecture-status` instead of `status`. `d
 | `approved` | A review accepted the page, and it matches the code. |
 | `retired` | The page no longer applies. |
 
-Pages with the types Architecture, Process, Procedure, Rules, RFC, RFC Page, and Fault have their date in `generated.at`. Every other page there sets `updated`. The docs build fails without a date. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its date moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A moved page keeps its date. So does a page whose relative links only follow files that moved in the same pull request. The check doesn't follow links that start with `/`.
+Pages with the types Architecture, Process, Procedure, Rules, RFC, RFC Page, and Fault have their date in `generated.at`. Every other page there sets `updated`. The docs build fails without a date. CI runs `//docs:updated_check`, which fails a pull request that changes a page's content unless its date moves past the base's date. A date that already equals the change's day in Coordinated Universal Time (UTC), or the day before, also passes, and no date may be later than the change. A merge group or a push dates the change by its merge commit, so a page that keeps a same-day date fails if the pull request merges two or more days later. A moved page keeps its date. So does a page whose relative or site links only follow files that moved in the same pull request. Site links in frontmatter keep their literal addresses.
 
 ## Exceptions
 

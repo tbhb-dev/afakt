@@ -24,8 +24,12 @@ type Link struct {
 	At     Span
 }
 
+// Kind describes the schema metadata for a page type.
+type Kind struct{ StatusKey string }
+
 // Page stores parsed metadata and Markdown elements.
 type Page struct {
+	Kind       Kind
 	Path       string
 	Source     []byte
 	Data       map[string]any
@@ -57,13 +61,19 @@ type Corpus struct {
 }
 
 // ID reads the declared page identifier.
-func (p *Page) ID() string { return p.field("id") }
+func (p *Page) ID() string { return p.field("x-afakt-id") }
 
 // Type reads the declared page classification.
 func (p *Page) Type() string { return p.field("type") }
 
 // Status reads the declared review status.
-func (p *Page) Status() string { return p.field("status") }
+func (p *Page) Status() string {
+	if p.Kind.StatusKey == "" {
+		return ""
+	}
+
+	return p.field(p.Kind.StatusKey)
+}
 
 func (p *Page) field(key string) string {
 	value, _ := p.Data[key].(string)

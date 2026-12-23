@@ -29,10 +29,14 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 | `afakt-workload`, the supervisor | Runs one virtual machine, and connects `afakt` to it |
 | Virtual machine | Runs its own Linux kernel. It has 4 virtual CPUs, and 6 GiB of memory |
 | `afakt-guest-init`, the guest init | Runs as the first process in the virtual machine, and carries out the supervisor's requests |
-| containerd | Unpacks the container image, and starts the container and each command in it |
+| containerd | Starts the container and each command in it |
 | Container | Holds Alpine Linux, with bash and Git, and your commands |
 
 `afakt` runs for one command at a time. All the other parts run until you delete the workload.
+
+## How the image gets into the virtual machine
+
+Before the boot, `afakt` unpacks the container image on your Mac into a read-only disk. It keeps that disk in the cache, so the next workload with the same image starts without this step. The guest lays its scratch disk over the image disk, and starts the container there. Your command and its changes never touch the image disk.
 
 ## What happens when you run a command
 
@@ -43,11 +47,11 @@ Suppose that you run `afakt workload exec --local ID -- ls`. The first three ste
 3. There, the guest init has containerd start `ls` in the container, as user 1000.
 4. The output and the exit status come back the same way. `afakt` prints the output and exits with that status.
 
-Between commands, the container stays up. Its main process only sleeps, unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) a command. A process that you leave in the background keeps running after `exec` returns.
+Between commands, the container stays up. Its main process only sleeps, unless you gave [`create`](../../reference/commands/afakt/afakt-workload-create.1.md) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md) a command. A process that you leave in the background keeps running after `exec` returns.
 
 ## Why there's a supervisor for each workload
 
-`afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal.
+`afakt` exits as soon as your command ends, but a virtual machine on macOS lives only as long as the process that created it. For that reason, `afakt workload create` starts a separate process for the virtual machine, and that process keeps running after you close the terminal. With `afakt workload run`, it also watches the `afakt` that waits for the command. If that one goes first, the supervisor stops the command. If the command hasn't started yet, the supervisor deletes the workload too.
 
 Each workload has its own supervisor. If one crashes, only its workload stops.
 

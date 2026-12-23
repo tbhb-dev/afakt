@@ -83,7 +83,7 @@ afakt worker start --temporal-address 127.0.0.1:7233 --temporal-namespace defaul
 
 An option takes precedence over its variable, and a variable takes precedence over the configuration files.
 
-`AFAKT_PORT`
+`AFAKT_SERVER_PORT`
 : The port, from 0 to 65535, like `--port`.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
@@ -96,9 +96,9 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : A file that contains the PostgreSQL password. It replaces any password in the URL.
 
 `AFAKT_NATS_URL`
-: The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDS_FILE` to keep them out of the environment.
+: The NATS server, like `--nats-url`. Unlike the option, the variable accepts a URL that contains credentials. Use `AFAKT_NATS_CREDENTIALS_FILE` to keep them out of the environment.
 
-`AFAKT_NATS_CREDS_FILE`
+`AFAKT_NATS_CREDENTIALS_FILE`
 : A NATS credentials file.
 
 `AFAKT_CONFIG`
@@ -108,7 +108,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
-: Where to find the system and user configuration files outside macOS. See [afakt.toml(5)](afakt.toml.5.md#files).
+: Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
 
 `AFAKT_LINK_ADDRESS`
 : The address of the server's worker link. When you set it, the worker connects there as it starts. The worker then also needs the three files below.

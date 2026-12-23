@@ -42,12 +42,13 @@ func TestLinuxFolders(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	env := map[string]string{
-		homeEnv: "/home/user", "AFAKT_NO_USER_CONFIG": "true",
+		homeEnv: "/home/user", "AFAKT_NO_USER_CONFIG": enabled,
 		"XDG_DATA_HOME": relativeDir, "XDG_STATE_HOME": relativeDir,
 		"XDG_CACHE_HOME": relativeDir, "XDG_RUNTIME_DIR": relativeDir,
 	}
 
 	want := config.Folders{
+		SystemConfig: "", UserConfig: "", ServiceState: "", ServiceLogs: "",
 		Assets: "/home/user/.local/share/afakt/workloads",
 		State:  "/home/user/.local/state/afakt", Logs: "/home/user/.local/state/afakt",
 		Cache: "/home/user/.cache/afakt", Store: "",
@@ -61,6 +62,7 @@ func TestLinuxFolders(t *testing.T) {
 	env["XDG_CACHE_HOME"], env["XDG_RUNTIME_DIR"] = "/cache", "/runtime"
 
 	want = config.Folders{
+		SystemConfig: "", UserConfig: "", ServiceState: "", ServiceLogs: "",
 		Assets: "/data/afakt/workloads", State: "/state/afakt", Logs: "/state/afakt",
 		Cache: "/cache/afakt", Runtime: "/runtime/afakt", RuntimeFallback: false, Store: "",
 	}
@@ -121,7 +123,7 @@ func TestLinuxSystemFiles(t *testing.T) {
 		t.Errorf("replacement: %+v", got)
 	}
 
-	env["AFAKT_VM_ASSETS"] = "/override"
+	env["AFAKT_STORAGE_ASSETS"] = "/override"
 
 	got = loadLinux(t, env)
 	if got.Folders.Assets != "/override" || got.Folders.Store != "/override/run" {

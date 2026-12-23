@@ -12,16 +12,26 @@ import (
 // Folders separates workload data from history, logs and disposable files.
 // An empty path means that no absolute base was available.
 type Folders struct {
+	SystemConfig, UserConfig            string
+	ServiceState, ServiceLogs           string
 	Assets, State, Logs, Cache, Runtime string
 	Store                               string // Empty keeps the embedded database in memory.
 	RuntimeFallback                     bool
 }
 
 // ResolveFolders applies environment overrides to the configured assets path.
-func ResolveFolders(lookup func(string) (string, bool), assets string) Folders {
+func ResolveFolders(lookup func(string) (string, bool), assets string) (Folders, error) {
+	return resolveFolders(lookup, assets, true)
+}
+
+func resolveFolders(
+	lookup func(string) (string, bool),
+	assets string,
+	includeLocal bool,
+) (Folders, error) {
 	var folders Folders
 
-	if override, _ := lookup("AFAKT_VM_ASSETS"); override != "" {
+	if override, _ := lookup("AFAKT_STORAGE_ASSETS"); override != "" {
 		assets = override
 	}
 
@@ -29,9 +39,9 @@ func ResolveFolders(lookup func(string) (string, bool), assets string) Folders {
 		folders.Assets, folders.Store = assets, filepath.Join(assets, "run")
 	}
 
-	folders.platform(lookup)
+	err := folders.platform(lookup, includeLocal)
 
-	return folders
+	return folders, err
 }
 
 const privateMode = 0o700

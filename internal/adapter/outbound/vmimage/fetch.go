@@ -45,6 +45,9 @@ type pull struct {
 
 	name string // The reference as the caller gave it.
 	repo *remote.Repository
+
+	//exhaustruct:optional
+	resolved string // The digest of the VM archive's manifest.
 }
 
 func (f Fetcher) open(reference string) (*pull, error) {

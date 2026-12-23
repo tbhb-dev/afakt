@@ -25,7 +25,7 @@ Use this standard to explain which input supplied each setting of the command-li
 
 ## Scope
 
-This standard covers macOS and Linux. The configuration loader alone reads the environment, flags, and files for the configuration model. Other config packages operate on supplied values. Rule IDs use the prefix `configuration`.
+This standard covers macOS, Linux, and Windows. The configuration loader alone reads the environment, flags, and files for the configuration model. Other config packages operate on supplied values. Rule IDs use the prefix `configuration`.
 
 ## Rules
 
@@ -33,8 +33,8 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 | --- | --- | --- | --- | --- |
 | `configuration-001` | `must` | For a client, apply defaults, system file, user file, committed repository file, repository-local file, worktree file, environment, and changed flags in order. For a server or worker, apply only defaults, system file, user file, environment, and changed flags. Later layers win. | Starting a service in a checkout must never let that checkout control the service. | Pull request review and golden file `precedence` for each process |
 | `configuration-002` | `must` | Take layer 1 values from the schema embedded in the binary. | A default doesn't depend on the host. | Pull request review and golden file `defaults` |
-| `configuration-003` | `must` | Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. On Linux, read all absolute entries from last to first so the first entry wins for each key. On macOS, read layer 2 from `/Library/Application Support/dev.afakt/config.toml`. | Hosts with and without an override find the same file. | Pull request review and golden file `system` |
-| `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](#linux-directories) table. On macOS, read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. Default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*` on macOS. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit. | The user file has a predictable location on each system. | Pull request review and golden file `user` |
+| `configuration-003` | `must` | Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. On Linux, read all absolute entries from last to first so the first entry wins for each key. On macOS, read layer 2 from `/Library/Application Support/dev.afakt/config.toml`. On Windows, use `%ProgramData%\afakt\config.toml` instead. Keep service state in `%ProgramData%\afakt\state` and service logs in `%ProgramData%\afakt\logs`. | Hosts with and without an override find the same file. | Pull request review and golden file `system` |
+| `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](#linux-directories) table. On macOS, read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. Default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*` on macOS. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit. On Windows, read `%APPDATA%\afakt\config.toml` instead and save contexts beside it. Use `%LOCALAPPDATA%\afakt` for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections. | The user file has a predictable location on each system. | Pull request review and golden file `user` |
 | `configuration-005` | `must` | Read layer 4 from `ROOT/.afakt/config.toml` and accept only keys explicitly marked safe for repository configuration. | A committed file can't change a setting that nobody reviewed as repository-safe. | Pull request review and golden file `committed` |
 | `configuration-006` | `must` | Read layer 5 from `COMMON/afakt/config.toml` so that every worktree of one repository sees it. | One file sets a value for all linked checkouts. | Pull request review and golden file `repository-local` |
 | `configuration-007` | `must` | Read layer 6 from `GITDIR/afakt/config.worktree.toml` so that it applies to one worktree. | Each worktree has its own values. | Pull request review and golden file `worktree` |
@@ -61,6 +61,8 @@ This standard covers macOS and Linux. The configuration loader alone reads the e
 | `configuration-028` | `must` | Accept a secret setting only as a path to a secret file or a store reference (`secret:NAME`). Never accept the secret itself in a configuration file. Linux servers often lack a system keychain, so they usually specify a secret file by path. | Copying a configuration file mustn't copy the secret. | Pull request review and golden file `file-binding` |
 | `configuration-029` | `must` | Allow a raw secret in the environment only when the registry marks the name as raw and records why. The first exception is `AFAKT_TOKEN` for CI jobs that can't share a file. | Child processes can inherit credentials from the environment. | Pull request review and golden file `environment` |
 | `configuration-030` | `must` | Reject credentials in URL settings in every layer before merging. | A URL can expose credentials wherever the tool displays the setting. | Pull request review and golden file `rejection` |
+
+For rules `configuration-003` and `configuration-004`, Windows paths denote known folders. Call `SHGetKnownFolderPath` with `FOLDERID_ProgramData`, `FOLDERID_RoamingAppData`, and `FOLDERID_LocalAppData` respectively. Ignore the corresponding environment variables and all `XDG_*` variables. A roaming profile can point to a network share. Keep the defaults for disks under local application data. Explicit paths in `AFAKT_CONFIG` and `storage.assets` take precedence.
 
 **Retired IDs (never reused):** none.
 
@@ -113,7 +115,7 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | – | `AFAKT_SERVER_API_ADDRESS` | Key binding | Server | `server.api_address` | No |
 | – | `AFAKT_SERVER_GATEWAY_ADDRESS` | Key binding | Server | `server.gateway_address` | No |
 | – | `AFAKT_SERVER_MODE` | Key binding | Server | `server.mode` | No |
-| `AFAKT_PORT` | `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` | No |
+| `AFAKT_SERVER_PORT` | `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` | No |
 | – | `AFAKT_SERVER_PREVIEW_ADDRESS` | Key binding | Server | `server.preview_address` | No |
 | – | `AFAKT_SERVER_SOCKET` | Key binding | Server | `server.socket` | No |
 | – | `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` | No |
@@ -121,16 +123,16 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | `AFAKT_TEMPORAL_NAMESPACE` | `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` | No |
 | `AFAKT_POSTGRES_PASSWORD_FILE` | `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` | No |
 | `AFAKT_POSTGRES_URL` | `AFAKT_POSTGRES_URL` | Key binding | Server and worker | `postgres.url` | No |
-| `AFAKT_NATS_CREDS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
+| `AFAKT_NATS_CREDENTIALS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
 | `AFAKT_NATS_URL` | `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` | No |
-| `AFAKT_VM_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
+| `AFAKT_STORAGE_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
 | `AFAKT_LINK_STUB` | `AFAKT_LINK_STUB` | Key binding | Server | `link.stub` for development only | No |
 | – | `AFAKT_LINK_LISTEN` | Key binding | Server | `link.listen` | No |
 | `AFAKT_LINK_ADDRESS` | `AFAKT_LINK_ADDRESS` | Key binding | Worker | `link.address` | No |
 | `AFAKT_LINK_CA` | `AFAKT_LINK_CA` | Key binding | Server and worker | `link.ca` | No |
 | `AFAKT_LINK_CERT` | `AFAKT_LINK_CERTIFICATE` | Key binding | Server and worker | `link.certificate` | No |
 | `AFAKT_LINK_KEY` | `AFAKT_LINK_KEY_FILE` | Key binding | Server and worker | `link.key` | No |
-| `AFAKT_GITHUB_WEBHOOK_SECRET` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
+| `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
 | `AFAKT_CONFIG` | `AFAKT_CONFIG` | Loader control | Loader | Replacement file | No |
 | `AFAKT_NO_USER_CONFIG` | `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files | No |
 | `HOME` | `HOME` | Loader control | Loader | Home directory. On macOS, an absolute path is required for local workloads. The default data folder is `$HOME/Library/Application Support/dev.afakt/`. | No |

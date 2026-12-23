@@ -37,22 +37,23 @@ const (
 func summed() []string { return []string{archFile, rootFSFile, kernelFile, initrdFile} }
 
 // Archive fetches the VM archive that reference names, verifies it for arch and
-// unpacks its files into dir, a private folder of the caller.
-func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) error {
+// unpacks its files into dir, a private folder of the caller. It returns the
+// digest of the archive's manifest.
+func (f Fetcher) Archive(ctx context.Context, reference, arch, dir string) (string, error) {
 	puller, err := f.open(reference)
 	// Don't name a reference that didn't parse: it may hold a password.
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	defer puller.finish()
 
 	err = puller.archive(ctx, arch, dir)
 	if err != nil {
-		return fmt.Errorf("fetch %s: %w", reference, err)
+		return "", fmt.Errorf("fetch %s: %w", reference, err)
 	}
 
-	return nil
+	return puller.resolved, nil
 }
 
 func (p *pull) archive(ctx context.Context, arch, dir string) error {
@@ -60,6 +61,8 @@ func (p *pull) archive(ctx context.Context, arch, dir string) error {
 	if err != nil {
 		return err
 	}
+
+	p.resolved = desc.Digest.String()
 
 	var manifest ocispec.Manifest
 

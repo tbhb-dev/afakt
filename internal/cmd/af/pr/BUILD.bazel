@@ -13,6 +13,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/cmd/af/factory",
+        "//internal/cmd/af/pr/coverage",
         "//internal/cmd/af/pr/size",
         "//internal/cmdutil",
         "//internal/prsize",

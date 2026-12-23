@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "namespaces",
+    srcs = [
+        "context.go",
+        "grpc.go",
+        "store.go",
+        "ttrpc.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/namespaces",
+    importpath = "github.com/containerd/containerd/v2/pkg/namespaces",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/pkg/identifiers",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/google.golang.org/grpc/metadata",
+    ],
+)

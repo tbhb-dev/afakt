@@ -10,9 +10,16 @@ repo_files()
 exports_files(["repo_layout.sh.tpl"])
 
 bzl_library(
+    name = "go_targets_bzl",
+    srcs = ["go_targets.bzl"],
+    visibility = ["//repo:__subpackages__"],
+)
+
+bzl_library(
     name = "repo_files_bzl",
     srcs = ["repo_files.bzl"],
     visibility = ["//repo:__subpackages__"],
+    deps = [":go_targets_bzl"],
 )
 
 bzl_library(

@@ -1,0 +1,27 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proxy",
+    srcs = [
+        "content_reader.go",
+        "content_store.go",
+        "content_writer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/content/proxy",
+    importpath = "github.com/containerd/containerd/v2/core/content/proxy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/content/v1:content",
+        "//vendor/github.com/containerd/containerd/v2/core/content",
+        "//vendor/github.com/containerd/containerd/v2/defaults",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/github.com/opencontainers/go-digest",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+    ],
+)

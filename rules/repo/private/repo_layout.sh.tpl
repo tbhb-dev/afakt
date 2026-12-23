@@ -36,11 +36,28 @@ member() {
   return 1
 }
 
+# Go reads a system or architecture from the end of a file's name only.
+goos='aix|android|darwin|dragonfly|freebsd|illumos|ios|js|linux|netbsd|openbsd|plan9|solaris|wasip1|windows|zos'
+goarch='386|amd64|arm|arm64|loong64|mips|mipsle|mips64|mips64le|ppc64|ppc64le|riscv64|s390x|wasm'
+suffix_os="_($goos)$"
+suffix_arch="_($goarch)$"
+middle="_($goos|$goarch)(_|$)"
+
 problems=()
 unknown=()
 count=0
 while IFS=$'\t' read -r path runfile; do
   count=$((count + 1))
+  if [[ $path == *.go && /$path != */testdata/* ]]; then
+    stem=${path##*/}
+    stem=${stem%.go}
+    stem=${stem%_test}
+    [[ $stem =~ $suffix_arch ]] && stem=${stem%_*}
+    [[ $stem =~ $suffix_os ]] && stem=${stem%_*}
+    if [[ $stem =~ $middle ]] && ! grep -q '^//go:build ' "$runfile"; then
+      problems+=("$path: Go ignores a system or architecture inside a name; move it to the end or add //go:build")
+    fi
+  fi
   [[ $path == */* ]] || continue
   dir=${path%%/*}
   if ! member "$dir" ${top[@]+"${top[@]}"}; then
