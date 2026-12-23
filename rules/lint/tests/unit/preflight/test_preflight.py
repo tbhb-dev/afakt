@@ -666,16 +666,6 @@ def _configure_single_check(mocker: MockerFixture, check_name: str) -> None:
     mocker.patch.object(preflight, "git", autospec=True, return_value="")
 
 
-def _outcome_error(outcome: str) -> BaseException | None:
-    errors: dict[str, BaseException] = {
-        "fail": preflight.CheckError(outcome),
-        "timeout": TimeoutError(),
-        "cancel": asyncio.CancelledError(),
-        "interrupt": KeyboardInterrupt(),
-    }
-    return errors.get(outcome)
-
-
 def test_pr_size_measures_with_the_server_of_the_workspace(
     tmp_path: Path, mocker: MockerFixture
 ) -> None:
