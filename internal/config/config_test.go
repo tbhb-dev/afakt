@@ -141,6 +141,7 @@ func TestConfigContentErrorsOmitPath(t *testing.T) {
 		}
 
 		changed := map[string]string{noUserConfig: enabled}
+
 		_, err = config.LoadFlags(changed, lookup, 8080, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), test.want) ||
 			strings.Contains(err.Error(), marker) {
