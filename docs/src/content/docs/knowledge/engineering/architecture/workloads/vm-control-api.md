@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T05:29:28Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T05:29:28Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -1113,6 +1113,8 @@ The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol.
 | After a break | The guest dials again, but the host has closed its port. A guest that's silent for 5 seconds loses its connection, and the host then ends the virtual machine (tbhb-dev/afakt#627) |
 | Calls at the same time | 16, and a running command counts (tbhb-dev/afakt#632). The next one fails without a reason |
 | Who reads the guest's messages | The supervisor itself. There's no proxy yet |
+
+Two parts of the new protocol are on the main branch, and nothing uses them yet: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
 
 The new protocol replaces the old one in one step, before networking, because networking needs it. They don't run side by side. At first, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. The calls for files, Git, and workspaces come after networking.
 
