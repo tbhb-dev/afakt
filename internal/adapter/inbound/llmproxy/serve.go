@@ -13,27 +13,46 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/support/httphead"
 )
 
-const crlf = "\r\n"
+const (
+	crlf = "\r\n"
+
+	// headTimeout is how long a head may take from its first byte, and the TLS
+	// handshake before the first one.
+	headTimeout = 10 * time.Second
+	// idleTimeout is how long a connection waits for its next request.
+	idleTimeout = time.Minute
+	// stallTimeout is how long one write waits for an agent to read.
+	stallTimeout = 5 * time.Minute
+)
+
+var errHeadTimeout = errors.New("the request head took too long")
 
 type connection struct {
 	source *bufio.Reader
+	sink   *io.PipeWriter // what fills source
 	out    *bufio.Writer
 	link   port.ModelLink
+	copies *sync.WaitGroup
 }
 
 // Serve answers the requests on one connection of an agent, one at a time, and
 // then closes it. conn carries the bytes inside the encrypted session. Ending
 // the context closes the connection.
 //
-// It sets no time limit of its own. Limits on an upload and on the start of an
-// answer are the server's job.
+// It limits the wait for a request, its head, and each write of an answer.
+// Limits on an upload and on the start of an answer are the server's job.
 func Serve(ctx context.Context, conn net.Conn, link port.ModelLink) {
+	var copies sync.WaitGroup
+
+	defer copies.Wait() // once everything that they read and write is closed
 	defer func() { _ = conn.Close() }()
 	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 
@@ -44,15 +63,16 @@ func Serve(ctx context.Context, conn net.Conn, link port.ModelLink) {
 	source, sink := io.Pipe()
 	defer func() { _ = source.Close() }()
 
-	go func() {
+	copies.Go(func() {
 		_, err := io.Copy(sink, conn)
 		_ = sink.CloseWithError(err)
 
 		gone()
-	}()
+	})
 
 	served := &connection{
-		source: bufio.NewReader(source), out: bufio.NewWriter(conn), link: link,
+		source: bufio.NewReader(source), sink: sink,
+		out: bufio.NewWriter(stalling{conn}), link: link, copies: &copies,
 	}
 	for served.next(ctx) {
 	}
@@ -60,7 +80,7 @@ func Serve(ctx context.Context, conn net.Conn, link port.ModelLink) {
 
 // next serves one request and reports whether the connection can take another.
 func (c *connection) next(ctx context.Context) bool {
-	head, err := httphead.Read(c.source)
+	head, err := c.head()
 	if err != nil {
 		c.refuseHead(err)
 
@@ -81,6 +101,25 @@ func (c *connection) next(ctx context.Context) bool {
 	return false
 }
 
+// head waits for the next request and reads its head, each within its limit.
+//
+//nolint:wrapcheck // refuseHead compares the errors.
+func (c *connection) head() (httphead.Head, error) {
+	idle := time.AfterFunc(idleTimeout, func() { _ = c.sink.Close() })
+	_, err := c.source.Peek(1)
+
+	idle.Stop()
+
+	if err != nil {
+		return httphead.Head{}, err
+	}
+
+	slow := time.AfterFunc(headTimeout, func() { _ = c.sink.CloseWithError(errHeadTimeout) })
+	defer slow.Stop()
+
+	return httphead.Read(c.source)
+}
+
 func (c *connection) forward(ctx context.Context, head httphead.Head) bool {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -96,14 +135,14 @@ func (c *connection) forward(ctx context.Context, head httphead.Head) bool {
 	message, sink := io.Pipe()
 	defer func() { _ = message.Close() }()
 
-	go func() {
+	c.copies.Go(func() {
 		err := upload(sink, c.source, head)
 		sent.Store(err == nil)
 		// A closed pipe is the link's doing, and not a fault in the request.
 		bad.Store(err != nil && !errors.Is(err, io.ErrClosedPipe))
 
 		_ = sink.CloseWithError(err)
-	}()
+	})
 
 	response, err := c.link.Send(ctx, Name, message)
 	if err != nil {
@@ -225,6 +264,18 @@ func (c *connection) answerHead(response port.ModelResponse, chunked, again bool
 	}
 
 	_, _ = c.out.WriteString(crlf)
+}
+
+// stalling gives up on a write that the agent doesn't read.
+type stalling struct{ net.Conn }
+
+//nolint:wrapcheck // A connection passes its errors through.
+func (s stalling) Write(data []byte) (int, error) {
+	_ = s.SetWriteDeadline(time.Now().Add(stallTimeout))
+	// TLS can write while it reads, so no deadline stays behind.
+	defer func() { _ = s.SetWriteDeadline(time.Time{}) }()
+
+	return s.Conn.Write(data)
 }
 
 // flushing sends each piece on at once.
