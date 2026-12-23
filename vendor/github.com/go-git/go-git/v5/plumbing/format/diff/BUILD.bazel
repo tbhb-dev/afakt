@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "diff",
+    srcs = [
+        "colorconfig.go",
+        "patch.go",
+        "unified_encoder.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/plumbing/format/diff",
+    importpath = "github.com/go-git/go-git/v5/plumbing/format/diff",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-git/go-git/v5/plumbing",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/color",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/filemode",
+    ],
+)

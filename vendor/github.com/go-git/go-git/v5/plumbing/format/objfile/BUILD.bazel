@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "objfile",
+    srcs = [
+        "doc.go",
+        "reader.go",
+        "writer.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/plumbing/format/objfile",
+    importpath = "github.com/go-git/go-git/v5/plumbing/format/objfile",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-git/go-git/v5/plumbing",
+        "//vendor/github.com/go-git/go-git/v5/plumbing/format/packfile",
+        "//vendor/github.com/go-git/go-git/v5/utils/sync",
+    ],
+)

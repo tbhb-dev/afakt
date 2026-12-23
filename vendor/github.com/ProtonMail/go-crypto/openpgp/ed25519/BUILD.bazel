@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ed25519",
+    srcs = ["ed25519.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/openpgp/ed25519",
+    importpath = "github.com/ProtonMail/go-crypto/openpgp/ed25519",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/ProtonMail/go-crypto/openpgp/errors",
+        "//vendor/github.com/cloudflare/circl/sign/ed25519",
+    ],
+)
