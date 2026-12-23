@@ -5,7 +5,7 @@
 import type { InferGetStaticPropsType } from "astro"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
-import { capital, index, systems } from "../../../../records/model"
+import { capital, index, plain, systems } from "../../../../records/model"
 import { withArticle } from "../../../../records/sentence"
 
 export async function getStaticPaths() {
@@ -15,12 +15,12 @@ export async function getStaticPaths() {
 const { system } = Astro.props as InferGetStaticPropsType<typeof getStaticPaths>
 const sections = await index(system)
 const count = sections.reduce((sum, { rows }) => sum + rows.length, 0)
+const lead = plain(system.description)
+const note = count === 1 ? "1 requirement" : `${count || "No"} requirements`
 const title = `Requirements for ${withArticle(system.title)}`
 ---
-<StarlightPage frontmatter={{ type: "Requirement List", title, description: system.description, tableOfContents: false }}>
+<StarlightPage frontmatter={{ type: "Requirement List", title, description: lead, header: { note, lead }, tableOfContents: false }}>
   <div class="catalog not-content" data-pagefind-ignore>
-    <p>{system.description}</p>
-    <p class="muted">{count === 1 ? "1 requirement" : `${count || "No"} requirements`}</p>
     {sections.map(({ level, title, href, rows }) => {
       const Heading = `h${Math.min(level, 6)}` as "h2"
       return (

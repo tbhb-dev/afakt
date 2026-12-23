@@ -29,6 +29,10 @@ try {
   await page.goto(list)
   const total = await rows.count()
   assert.ok(total > 1)
+  // The header has the number of requirements and the description of the system.
+  const band = page.locator(".page-title-band")
+  assert.ok(await band.getByText(`${total} requirements`, { exact: true }).isVisible())
+  assert.match(await band.locator(".page-lead").textContent(), /^A software factory\. /)
   await accessible()
 
   await rows.getByRole("link", { name: /remove every file of the workload/ }).click()

@@ -7,6 +7,8 @@ import { sentence } from "./sentence"
 
 /** The index of the requirements for afakt. The other systems and the requirements are below it, in the folders of their files. */
 const REQUIREMENTS = "/knowledge/engineering/requirements/"
+/** Text from a record without its backticks, for places that show no markup. */
+export const plain = (text: string) => text.replaceAll("`", "")
 export const capital = (text: string) => (text === "afakt" ? text : text[0]!.toUpperCase() + text.slice(1))
 
 type Origin = { kind: string; label: string; text: string; href?: string }

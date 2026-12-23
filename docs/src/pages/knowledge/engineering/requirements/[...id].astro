@@ -5,14 +5,13 @@
 import { getCollection } from "astro:content"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
-import { requirement } from "../../../../records/model"
+import { plain, requirement } from "../../../../records/model"
 
 export async function getStaticPaths() {
   return (await getCollection("requirements")).map(entry => ({ params: { id: entry.id }, props: { entry } }))
 }
 
 const { sentence, reason, state, part, origins, verifications } = await requirement(Astro.props.entry)
-const plain = (text: string) => text.replaceAll("`", "")
 const headings = [
   { depth: 2, slug: "why", text: "Why" },
   { depth: 2, slug: "verification", text: "Verification" },
