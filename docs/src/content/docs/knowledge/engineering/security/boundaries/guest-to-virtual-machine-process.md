@@ -10,11 +10,11 @@ updated: "2026-12-22"
 x-afakt-id: 01mafc4gsqe3crj6v1bceecnwd
 x-afakt-label: TB1
 x-afakt-relations:
-  from:
+  goes-from:
     - ../zones/guest.md
-  to:
+  goes-to:
     - ../zones/virtual-machine-process.md
-  protected_by:
+  protected-by:
     - ../controls/one-machine-per-workload.md
     - ../controls/short-device-list.md
 ---

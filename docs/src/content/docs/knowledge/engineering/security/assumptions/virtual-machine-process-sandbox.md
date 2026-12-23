@@ -10,7 +10,7 @@ updated: "2026-12-22"
 x-afakt-id: 01mafc4gswf4gaerssd1e0qbj7
 x-afakt-label: A5
 x-afakt-relations:
-  boundaries:
+  relied-on-by:
     - ../boundaries/guest-to-virtual-machine-process.md
 ---
 

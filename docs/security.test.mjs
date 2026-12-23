@@ -68,10 +68,12 @@ export function check(files) {
   // Pairs of labels, from each page that declares a relation to its target.
   const own = new Map([...items.values()].map(item => [item.short, new Set()]))
   const back = new Map([...own.keys()].map(short => [short, new Set()]))
-  for (const [path, { short, relations }] of items) {
-    for (const target of Object.values(relations).flat()) {
+  for (const [path, { short, type, relations }] of items) {
+    for (const [relation, targets] of Object.entries(relations)) for (const target of targets) {
+      if (target.startsWith("https://")) continue
       const item = items.get(posix.join(posix.dirname(path), target))
       if (!item) { problems.push(`${path}: ${target} isn't a security page`); continue }
+      if (relation === "superseded-by" && item.type !== type) problems.push(`${path}: superseded-by points to a ${item.type}`)
       own.get(short).add(item.short)
       back.get(item.short).add(short)
     }
@@ -185,6 +187,7 @@ const good = new Map([
   [overview, "---\ntype: Threat Model\n---\n| ID | Threat | Risk | Controls |\n| --- | --- | --- | --- |\n| [R1](takeover.md) | Takeover | High | [C1](../controls/limit.md) |\n"],
 ])
 assert.deepEqual(check(good), [])
+assert.deepEqual(check(new Map(good).set(control, good.get(control).replace("takeover.md]", "takeover.md, https://www.cve.org/CVERecord?id=CVE-2024-1234]"))), [])
 const broken = (path, from, to) => {
   const source = good.get(path)
   assert.ok(source.includes(from))
