@@ -29,7 +29,7 @@ afaktup version
 
 Prints the version of the `afaktup` program on standard output, followed by a newline. A build without a release version prints `dev`.
 
-It reads no settings and makes no network requests.
+It doesn't read settings and doesn't make network requests.
 
 ## Examples
 
