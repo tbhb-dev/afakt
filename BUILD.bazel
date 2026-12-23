@@ -114,6 +114,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/store/postgres:postgres_test",
     "//internal/adapter/outbound/store/records",
     "//internal/adapter/outbound/store/sqlite:sqlite_test",
+    "//internal/adapter/outbound/secretstore:secretstore_test",
     "//internal/adapter/outbound/secretstore/secretstoretest:secretstoretest_test",
     "//internal/adapter/outbound/store/storetest",
     "//internal/adapter/outbound/temporalserver",
@@ -571,6 +572,7 @@ go_arch_lint_test(
     files = [
         "//internal/adapter/outbound/cloudhypervisor:repo_files",
         "//internal/adapter/outbound/cloudhypervisor/boottest:repo_files",
+        "//internal/adapter/outbound/secretstore:repo_files",
         "//internal/adapter/outbound/vmsandbox:repo_files",
         "//internal/adapter/outbound/vz:repo_files",
         "//internal/adapter/outbound/vz/boottest:repo_files",

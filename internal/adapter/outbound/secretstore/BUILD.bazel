@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "secretstore",
+    srcs = [
+        "doc.go",
+        "keychain_darwin.go",
+        "unsupported.go",
+    ],
+    cgo = True,
+    clinkopts = select({
+        "@rules_go//go/platform:darwin": [
+            "-framework CoreFoundation -framework Security",
+        ],
+        "@rules_go//go/platform:ios": [
+            "-framework CoreFoundation -framework Security",
+        ],
+        "//conditions:default": [],
+    }),
+    copts = select({
+        "@rules_go//go/platform:darwin": [
+            "-Wno-deprecated-declarations",
+        ],
+        "@rules_go//go/platform:ios": [
+            "-Wno-deprecated-declarations",
+        ],
+        "//conditions:default": [],
+    }),
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretstore",
+    visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:aix": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:android": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:js": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:osx": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//internal/domain/port",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "secretstore_test",
+    srcs = [
+        "keychain_darwin_test.go",
+        "unsupported_test.go",
+    ],
+    embed = [":secretstore"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:aix": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:android": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/secretstore/secretstoretest",
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/secretstore/secretstoretest",
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:js": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:osx": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:plan9": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:qnx": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//internal/domain/port",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//internal/domain/port",
+        ],
+        "//conditions:default": [],
+    }),
+)
