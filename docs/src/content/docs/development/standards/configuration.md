@@ -115,7 +115,7 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | – | `AFAKT_SERVER_API_ADDRESS` | Key binding | Server | `server.api_address` | No |
 | – | `AFAKT_SERVER_GATEWAY_ADDRESS` | Key binding | Server | `server.gateway_address` | No |
 | – | `AFAKT_SERVER_MODE` | Key binding | Server | `server.mode` | No |
-| `AFAKT_PORT` | `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` | No |
+| `AFAKT_SERVER_PORT` | `AFAKT_SERVER_PORT` | Key binding | Server | `server.port` | No |
 | – | `AFAKT_SERVER_PREVIEW_ADDRESS` | Key binding | Server | `server.preview_address` | No |
 | – | `AFAKT_SERVER_SOCKET` | Key binding | Server | `server.socket` | No |
 | – | `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` | No |
@@ -123,16 +123,16 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | `AFAKT_TEMPORAL_NAMESPACE` | `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` | No |
 | `AFAKT_POSTGRES_PASSWORD_FILE` | `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` | No |
 | `AFAKT_POSTGRES_URL` | `AFAKT_POSTGRES_URL` | Key binding | Server and worker | `postgres.url` | No |
-| `AFAKT_NATS_CREDS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
+| `AFAKT_NATS_CREDENTIALS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
 | `AFAKT_NATS_URL` | `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` | No |
-| `AFAKT_VM_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
+| `AFAKT_STORAGE_ASSETS` | `AFAKT_STORAGE_ASSETS` | Key binding | Client and server | `storage.assets` | No |
 | `AFAKT_LINK_STUB` | `AFAKT_LINK_STUB` | Key binding | Server | `link.stub` for development only | No |
 | – | `AFAKT_LINK_LISTEN` | Key binding | Server | `link.listen` | No |
 | `AFAKT_LINK_ADDRESS` | `AFAKT_LINK_ADDRESS` | Key binding | Worker | `link.address` | No |
 | `AFAKT_LINK_CA` | `AFAKT_LINK_CA` | Key binding | Server and worker | `link.ca` | No |
 | `AFAKT_LINK_CERT` | `AFAKT_LINK_CERTIFICATE` | Key binding | Server and worker | `link.certificate` | No |
 | `AFAKT_LINK_KEY` | `AFAKT_LINK_KEY_FILE` | Key binding | Server and worker | `link.key` | No |
-| `AFAKT_GITHUB_WEBHOOK_SECRET` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
+| `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
 | `AFAKT_CONFIG` | `AFAKT_CONFIG` | Loader control | Loader | Replacement file | No |
 | `AFAKT_NO_USER_CONFIG` | `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files | No |
 | `HOME` | `HOME` | Loader control | Loader | Home directory. On macOS, an absolute path is required for local workloads. The default data folder is `$HOME/Library/Application Support/dev.afakt/`. | No |

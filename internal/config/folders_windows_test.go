@@ -38,7 +38,7 @@ func TestWindowsFolders(t *testing.T) {
 	}
 
 	t.Setenv("APPDATA", "")
-	t.Setenv("AFAKT_VM_ASSETS", "")
+	t.Setenv("AFAKT_STORAGE_ASSETS", "")
 
 	got, err := ResolveFolders(os.LookupEnv, "")
 	want := Folders{

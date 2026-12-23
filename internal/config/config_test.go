@@ -32,7 +32,7 @@ func TestLoadFlags(t *testing.T) {
 
 	const (
 		filePort = "port=12"
-		envPort  = "AFAKT_PORT"
+		envPort  = "AFAKT_SERVER_PORT"
 	)
 
 	for _, test := range []struct {
@@ -77,6 +77,44 @@ func TestLoadFlags(t *testing.T) {
 				t.Fatalf("got %v, %v; want port %d, invalid %t", got, err, test.want, test.invalid)
 			}
 		})
+	}
+}
+
+func TestRenamedEnvironmentBindings(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	path := filepath.Join(root, "config.toml")
+
+	err := os.WriteFile(path, nil, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assets := filepath.Join(root, "assets")
+	credentials := filepath.Join(root, "nats.creds")
+	secret := filepath.Join(root, "github.secret")
+	env := map[string]string{
+		configEnv:                           path,
+		"AFAKT_SERVER_PORT":                 "4321",
+		"AFAKT_STORAGE_ASSETS":              assets,
+		"AFAKT_NATS_CREDENTIALS_FILE":       credentials,
+		"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE": secret,
+	}
+	lookup := func(key string) (string, bool) {
+		value, ok := env[key]
+
+		return value, ok
+	}
+
+	got, err := config.LoadFlags(nil, lookup, 8080, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Port != 4321 || got.Source != "AFAKT_SERVER_PORT" || got.Folders.Assets != assets ||
+		got.NATSCredsFile != credentials || got.WebhookSecretFile != secret {
+		t.Errorf("unexpected configuration: %+v", got)
 	}
 }
 

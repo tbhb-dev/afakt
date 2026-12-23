@@ -50,7 +50,7 @@ stderr '^error: usage:'
 [!darwin] stderr 'local workloads require macOS'
 
 # No supervisor or signed helper is needed to report an unknown ID.
-[darwin] env AFAKT_VM_ASSETS=$WORK/assets
+[darwin] env AFAKT_STORAGE_ASSETS=$WORK/assets
 
 [darwin] ! afakt workload exec --local missing -- uname -a
 [darwin] ! stdout .
