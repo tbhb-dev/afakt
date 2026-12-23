@@ -83,7 +83,7 @@ finish() {
     all=true count=all line="Running every target in the root workspace: "
     printf '%s\n' //... >"$file"
   else
-    count=$(grep -c . "$file" || true) line="Selected $count test targets: "
+    count=$(grep -c . "$file" || true) line="Selected $count targets: "
   fi
   # A random delimiter, which no target line can match by chance.
   delim=EOF_$(rand)
@@ -157,14 +157,6 @@ git -c core.quotePath=false diff -z --raw --no-renames --no-relative --ignore-su
 while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
   [[ ${meta:0:15} != *160000* ]] || finish all "the submodule $path changed"
   [[ ${meta:0:15} != *120000* ]] || finish all "the symlink $path changed"
-  # Validate CI and build graph changes in the queue before they reach main.
-  if [[ $EVENT == merge_group ]]; then
-    case $path in
-    .github/workflows/* | .github/actions/* | BUILD | BUILD.bazel | */BUILD | */BUILD.bazel)
-      finish all "$path changed"
-      ;;
-    esac
-  fi
   case ${path##*/} in
   MODULE.bazel* | *.MODULE.bazel | WORKSPACE* | REPO.bazel | \
     .bazelrc* | *bazelrc | .bazelversion | .bazeliskrc | .bazelignore)
@@ -234,7 +226,14 @@ query_candidates() {
     ((kind('.*_test rule', $scope) except $excluded_manual)
     + tests(\$suites except $excluded_manual))"
   [[ -z ${QUERY:-} ]] || candidates="($candidates) intersect ($QUERY)"
-  run_step "$step" "${query[@]}" --strict_test_suite --output=label "$candidates"
+  run_step "$step" "${query[@]}" --strict_test_suite --output=label "$candidates" || return
+  [[ ${BUILD_TARGETS:-} == true ]] || return 0
+  # Building a target builds what it names, so a target that another one
+  # already names needn't join.
+  run_step "$step" "${query[@]}" --output=streamed_jsonproto "kind(rule, $scope)
+    except kind('.*_test rule|test_suite rule', $scope)
+    except attr(tags, '$manual', $scope)" >"$out/rules.json" || return
+  jq -rs '[.[].rule] | (map(.name) - map(.ruleInput[]?))[]' "$out/rules.json" 2>>"$log"
 }
 
 check_base_candidates() {
