@@ -35,7 +35,7 @@ function exportPage(file: string, source: string) {
 }
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "process", "rfc"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "process", "rfc", "architecture"].map(name => `docs/cue/${name}.cue`)
 
 function vet(file: string, source: string) {
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-"], {
@@ -383,3 +383,11 @@ for (const type of ["Process", "Procedure", "Rules"]) {
     })
   }
 }
+
+for (const state of ["wip", "draft", "approved", "retired"]) vet("doc.md", doc("Architecture", state))
+for (const [source, want] of [
+  [doc("Architecture", "stable"), /x-afakt-architecture-status/],
+  [doc("Architecture", "draft", "status: draft\n"), /status.*not allowed/],
+] as const) assert.throws(() => vet("doc.md", source), want)
+const zzz = doc("Architecture", "draft").replace("generated: {", "generated: {zzz: 1, ")
+assert.throws(() => vet("doc.md", zzz), /generated\.zzz.*not allowed/)
