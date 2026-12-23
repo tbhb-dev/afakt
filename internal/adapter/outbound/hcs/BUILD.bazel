@@ -30,6 +30,9 @@ go_test(
     name = "hcs_test",
     srcs = ["hcs_test.go"],
     embed = [":hcs"],
+    # Only CI's Windows job can run it. Preflight on another system would name it
+    # and fail.
+    tags = ["ci-only"],
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__pkg__"],
     deps = select({
