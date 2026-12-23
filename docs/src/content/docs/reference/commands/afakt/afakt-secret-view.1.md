@@ -103,7 +103,7 @@ Rotated:         2026-12-22 18:40 UTC
 Last used:       2026-12-22 21:02 UTC
 Last decrypted:  never
 Used by:         profile codex:primary
-Revoke at:       https://chatgpt.com/#settings/Security
+Revoke at:       https://chatgpt.com (in the settings)
 ```
 
 ## Failures

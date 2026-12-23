@@ -136,7 +136,8 @@ When the two disagree:
 | Record at version 8, item 7 still exists | A crash before the cleanup | Deletes item 7 |
 | Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Sets the state to `missing`. `rotate` repairs it |
 | An item for a deleted secret | An interrupted deletion | Deletes the item |
-| An item with an unknown secret ID | An older database came back from a backup | Keeps it, and warns. It never deletes a value that it can't explain |
+| An item whose secret has a lease but no record | A crash during `create` | Deletes the item and the lease |
+| An item with an unknown secret ID and no lease | An older database came back from a backup | Keeps it, and warns. It never deletes a value that it can't explain |
 | An item of another deployment | Another server uses the same store | Ignores it |
 
 The server runs this comparison at start and once a day, under the secret's [lease](rotation.md#one-writer-at-a-time). A `locked` or `unavailable` store never counts as a missing item.

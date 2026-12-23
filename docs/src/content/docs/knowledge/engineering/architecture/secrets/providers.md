@@ -54,14 +54,14 @@ The server starts one process for each run (proposed). Each message is one JSON 
 
 | Message | From | Fields | Meaning |
 | --- | --- | --- | --- |
-| `start` | Server | `release`, `operation`, `secret_type`, `name`, `home`, `options`, `value` | Begin. `operation` is `create`, `refresh`, or `check`. `value` is there for the last two |
+| `start` | Server | `release`, `operation`, `secret_type`, `name`, `home`, `options`, `value` | Begin. `operation` is `create` or `refresh`. `value` is there only for `refresh` |
 | `ready` | Provider | `release` | The provider can begin |
 | `say` | Provider | `text` | Show one line of progress |
 | `open` | Provider | `url`, `code` | The person opens this link. `code` is there when the person has to type one in |
 | `ask` | Provider | `id`, `prompt`, `hidden`, `choices` | Ask the person. `hidden` turns the echo off |
 | `answer` | Server | `id`, `text` | The answer |
 | `cancel` | Server | | Stop, and clean up |
-| `done` | Provider | `value`, `account`, `expires_at`, `access_expires_at` | The run succeeded. After `refresh`, no `value` means that nothing was due. After `check`, there's never one |
+| `done` | Provider | `value`, `account`, `expires_at`, `access_expires_at` | The run succeeded. After `refresh`, no `value` means that nothing was due |
 | `failed` | Provider | `code`, `message`, `issued` | The run failed. `issued` says whether the vendor had already granted access |
 
 A Codex sign-in looks like this, with the value cut out:
@@ -100,8 +100,9 @@ Vendors' tools keep a sign-in in files, and for `codex` and `agy` nobody can avo
 
 1. Before the run, the server creates a folder that only its user can open. `start` has the path. On Linux it's in memory, under `$XDG_RUNTIME_DIR` or the service's runtime folder. On macOS and Windows it's on disk, in the user's temporary folder.
 2. The provider starts the vendor's tool with that folder as its home, and with a short list of environment variables. It inherits nothing else, so it can't reach an SSH agent or a desktop session. Never put a secret in a variable.
-3. Settings make the tool use files: `cli_auth_credentials_store = "file"` for [Codex](https://learn.chatgpt.com/docs/auth), and the same for `agy`. Otherwise the tool could write to the keychain of the server's user.
-4. After the run, the server deletes the folder, but not before the store has the value. At its start, it also deletes the folders that a crash left, except one that a [refresh](rotation.md#after-a-crash) can still use.
+3. Settings make the tool use files: `cli_auth_credentials_store = "file"` for [Codex](https://learn.chatgpt.com/docs/auth), and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` for `agy`. Otherwise the tool could write to the keychain of the server's user.
+4. For a refresh, the tool can connect only to the vendor's hosts that a refresh needs, through a proxy on the same machine.
+5. After the run, the server deletes the folder, but not before the store has the value. At its start, it also deletes the folders that a crash left, except one that a [refresh](rotation.md#after-a-crash) can still use.
 
 On a disk, deleting a file doesn't guarantee that nobody can read its bytes again. Disk encryption covers that case.
 
@@ -119,7 +120,7 @@ On a disk, deleting a file doesn't guarantee that nobody can read its bytes agai
 - **Tested versions only.** Each sign-in provider lists the versions of the vendor's tool that its tests cover, and refuses others. It has to recognize links, prompts, and tokens in the output, and those change between versions.
 - **A provider doesn't guess.** At output that it doesn't recognize, it ends the run with `provider-failed`. The person never sees that output, because it could contain a token.
 - **The browser is the person's.** `afakt secret` opens the link on the person's machine, or only prints it with `--no-browser`. On the server, the provider keeps the vendor's tool from opening one.
-- **Keys go through one shared package.** A provider for an API key is a few lines.
+- **Keys go through one shared package.** The server checks the key afterward, and [that check](types.md#checks) isn't part of the provider.
 - **Codex's structured interface (proposed).** Codex's [app server](https://learn.chatgpt.com/docs/app-server) offers the same device sign-in as JSON messages. The link and the code are fields, and the provider doesn't have to read a terminal.
 
 ## Runs in the API
@@ -152,10 +153,9 @@ A run is a resource, so a terminal and a browser use it in the same way:
 | `provider-timeout` | The time limit passed |
 | `sign-in-refused` | The vendor refused the sign-in, or the person declined it |
 | `value-invalid` | The value isn't what its type expects |
-| `value-refused` | The vendor refused the value when afakt checked it |
 | `cancelled` | The person cancelled |
 
-[Failures](failures.md) has the text that a person sees for each.
+After the provider ends, the server checks the value and can still fail with `value-refused`. [Failures](failures.md) has the text that a person sees for each code.
 
 ## Open questions
 

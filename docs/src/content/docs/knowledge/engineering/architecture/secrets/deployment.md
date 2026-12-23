@@ -64,7 +64,7 @@ ssh -t build.example.com afakt secret create codex-login codex-primary --no-brow
 
 A person copies the link from the terminal to a browser on the laptop. Where the server runs as a user of its own, the members of one system group can use the socket (proposed). Once authentication exists, the same command works from the laptop over an encrypted connection.
 
-A terminal over SSH has two limits. On a Mac, the session can find the keychain locked, and [the failure page](failures.md) says how to open it. `decrypt` needs a passkey in the web UI, because a server in a data center has no one in front of it.
+A terminal over SSH has two limits. On a Mac, the session can find the keychain locked, and [the failure page](failures.md) says how to open it. `decrypt` doesn't work on a server without a desktop yet, and refuses with `presence-unavailable`. A passkey in the web UI needs authentication first.
 
 ## More than one server instance
 

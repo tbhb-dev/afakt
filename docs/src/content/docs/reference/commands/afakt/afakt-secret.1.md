@@ -52,8 +52,6 @@ To replace the value and keep everything else, use `rotate`. Use `update` to cha
 
 ## Commands
 
-<!-- vale ai-tells-experimental.SentenceStartRepetition = NO -->
-
 [`afakt secret create`](afakt-secret-create.1.md)
 : Create a secret with a provider.
 
@@ -74,8 +72,6 @@ To replace the value and keep everything else, use `rotate`. Use `update` to cha
 
 [`afakt secret view`](afakt-secret-view.1.md)
 : Show a secret without its value.
-
-<!-- vale ai-tells-experimental.SentenceStartRepetition = YES -->
 
 ## Exit status
 

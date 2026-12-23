@@ -83,7 +83,7 @@ Each type is a Go package in the server. The [provider](providers.md) creates va
 - **Account:** which of the account's details the value itself gives away. The secrets service refuses a rotation to a different account, and warns about a second secret for the same one.
 - **Expiry:** whether the vendor says when the value ends.
 - **Change in use:** whether using the secret can produce a new value. If so, only a [refresh](rotation.md) does that.
-- **Check:** the cheapest call that shows whether the vendor accepts the value. It must not cost tokens. For a subscription, only the vendor's own tool can do it. Without such a call, a new secret starts as `unchecked`.
+- **Check:** the smallest request that shows whether the vendor accepts the value. [Checks](#checks) says who sends it and what it costs.
 - **Users:** which parts of the server can use it. The gateway can't get a signing key, and the forge can't get a model login.
 - **Decrypt:** whether [`afakt secret decrypt`](access.md#decrypt) can show it, and whether it warns first.
 
@@ -99,6 +99,18 @@ Each type is a Go package in the server. The [provider](providers.md) creates va
 | `gemini-api` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM gateway, provider `gemini-api` |
 
 For `codex-login` and `agy-login`, a short access token expires within hours or days, and afakt replaces it without a person. The `expires_at` field is about the whole sign-in, and the vendors don't publish a date for that.
+
+### Checks
+
+afakt never sends a request of its own to a model vendor, because a vendor could treat that as misuse of a subscription. For a check, the server runs the vendor's own tool in an empty home, pointed at the gateway. That home has a placeholder and no secret. The gateway adds the credential, as it does for a workload.
+
+| Type | Request | Cost |
+| --- | --- | --- |
+| `codex-login`, `agy-login` | A question about the account's limits or usage | None |
+| `claude-code-oauth-token` | One short model request | A little of the plan |
+| `anthropic-api`, `openai-api`, `gemini-api` | One short model request | Less than a cent |
+
+`create` and `rotate` check a new value before they store it. `--no-check` skips that, and the secret is `unchecked` until its first use.
 
 ## Other secrets
 
@@ -155,5 +167,5 @@ The API and `--json` use one form. It never has a field for the value, not even 
 
 1. **Which project does a server setting without a project use?** Recommendation: a default project that the server creates at first start.
 2. **Does the type list for other secrets hold?** Recommendation: accept it as the direction, and settle each type with the feature that needs it.
-3. **Can `claude`, `codex`, and `agy` check a sign-in without a model request?** Recommendation: test each tool. For one that can't, show `unchecked` until the first use.
+3. **Can a check cost money or a part of a plan?** Recommendation: yes, because without a check, a person learns about a wrong key only when an agent fails.
 4. **Can afakt learn which account a Claude token belongs to?** Recommendation: no. Ask the person for a description, and don't call an undocumented address to find out.

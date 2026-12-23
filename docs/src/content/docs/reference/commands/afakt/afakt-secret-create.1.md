@@ -40,7 +40,7 @@ Creates a secret with the name `NAME`. `PROVIDER` is one of the names below. It 
 
 A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a letter. You can't rename a secret, because settings refer to it by name.
 
-The provider runs on the server's machine. Your terminal shows its links and questions and never the value. When the value arrives, the server checks it with the service, if the service has a way to do that, and stores it. If any step fails, the server doesn't store anything, and the name is still free.
+The provider runs on the server's machine. Your terminal shows its links and questions and never the value. When the value arrives, the server checks it with the service and stores it. For some providers, the check uses a little of your plan or costs less than a cent. If any step fails, the server doesn't store anything, and the name is still free.
 
 ## Providers
 
@@ -53,7 +53,7 @@ The provider runs on the server's machine. Your terminal shows its links and que
 | `openai-api` | The OpenAI API | You paste a key | `--stdin` |
 | `gemini-api` | The Gemini API | You paste a key | `--stdin` |
 
-The other options work with every provider. For a sign-in, the server's machine needs the service's own tool: `claude`, `codex`, or `agy`.
+The other options work with every provider. The server's machine needs the service's own tool for a sign-in or a check: `claude`, `codex`, or `agy`.
 
 ## Options
 
@@ -92,7 +92,7 @@ One object with `schema_version`, which is `v1`, and `secret`, which has the fie
 ## Exit status
 
 `0`
-: The secret exists. [afakt-secret-view(1)](afakt-secret-view.1.md) shows whether the service accepted it.
+: The secret exists, and the service accepted it, unless you used `--no-check`.
 
 `1`
 : The server didn't create a secret, or an option was wrong.
@@ -130,6 +130,7 @@ Open this link and approve the sign-in:
   https://claude.ai/oauth/authorize?example
 
 Paste the code from the browser:
+Checking the token with one short request, which uses a little of the plan.
 Created claude-primary (claude-code-oauth-token, version 1).
 It expires around 2027-12-23.
 ```
@@ -154,7 +155,7 @@ Created agy-primary (agy-login, version 1).
 ```console
 $ afakt secret create anthropic-api anthropic-ci --expires 2027-06-30
 Paste the API key (it stays hidden):
-Checking the key with Anthropic.
+Checking the key with one short request, which costs less than a cent.
 Created anthropic-ci (anthropic-api, version 1).
 It expires on 2027-06-30.
 ```

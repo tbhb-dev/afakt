@@ -39,7 +39,7 @@ Shows the value of one secret. This is the only command that does. Use it to mov
 Each time, it needs two things from you, and no option skips them:
 
 1. You type the name of the secret.
-2. You prove that you're there. On a Mac, use Touch ID or your password, and on Windows, use Windows Hello. On a Linux desktop, type your password. For a server on another machine or without a desktop, confirm with a passkey in the web UI.
+2. You prove that you're there. On a Mac, use Touch ID or your password, and on Windows, use Windows Hello. On a Linux desktop, type your password. For a server on another machine or without a desktop, confirm with a passkey in the web UI. That works only once the server requires a sign-in to afakt.
 
 In a terminal, the value appears on a separate screen until you press a key, and the terminal's history doesn't keep it. A program that records the terminal still does.
 

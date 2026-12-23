@@ -23,7 +23,7 @@ afakt needs credentials for model vendors, forges, and other services. These pag
 - **A provider creates it.** `afakt secret create codex-login codex-primary` makes the server start a small program for that type, the [provider](providers.md). It runs the vendor's own sign-in or asks for a key.
 - **The value goes into a store.** On a person's computer that's the system's keychain. A server can use encrypted files or 1Password Connect. The rest of the server uses one [interface](stores.md) for all, and settings refer to a secret as `secret:codex-primary`.
 - **The database has the rest,** such as the name, the type, the state, and the number of the current version. It never has a value.
-- **Parts of the server use it.** For each launch, the LLM gateway gets a [grant](access.md#grants), and afakt records it first. It adds the credential to a request that has already left the workload. An agent never sees a secret, and can't manage one.
+- **Parts of the server use it.** For each launch, the LLM gateway gets a [grant](access.md#grants), and afakt records it first. It adds the credential to a request that has already left the workload. An agent never sees a secret.
 - **Some secrets change in use.** One server at a time [refreshes](rotation.md) a Codex or `agy` sign-in, and writes a new version before anyone uses it.
 - **A person can look, with proof.** `afakt secret decrypt` is the only command that shows a value. It [requires](access.md#decrypt) a fingerprint, a password, or a passkey each time.
 
@@ -40,7 +40,7 @@ Everything that touches a value runs on the server's machine. The command can ru
 | [Access](access.md) | Permissions, grants, audit entries, gateway profiles, the API, and decrypt | In progress |
 | [Deployment](deployment.md) | Which part runs on which machine | In progress |
 | [Failures](failures.md) | Each error, and what a person and an agent see | In progress |
-| [Exposure](exposure.md) | What a break-in gives an attacker, and what afakt can't prevent | Draft |
+| [Exposure](exposure.md) | What a break-in gives an attacker, and what afakt can't prevent | In progress |
 
 Some points don't wait for a decision anymore. Secrets have types, and each of the first six types has a provider binary. The gateway has profiles. Values go into the system's keychain, behind an interface, and the commands have their names. A page in progress ends with its open questions. Look for the mark (proposed): it shows a choice that still waits for a decision, and everything that follows from it waits too.
 

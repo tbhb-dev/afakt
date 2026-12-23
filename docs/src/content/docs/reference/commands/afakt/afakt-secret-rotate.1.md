@@ -91,11 +91,11 @@ The same object as [afakt-secret-view(1)](afakt-secret-view.1.md), with the new 
 ```console
 $ afakt secret rotate anthropic-ci --expires 2027-12-31
 Paste the new API key (it stays hidden):
-Checking the key with Anthropic.
+Checking the key with one short request, which costs less than a cent.
 Rotated anthropic-ci from version 1 to 2.
 It expires on 2027-12-31.
 The old key still works at Anthropic. Delete it at:
-  https://console.anthropic.com/settings/keys
+  https://platform.claude.com/keys/api-keys
 ```
 
 A sign-in for the wrong account doesn't change the secret:
@@ -117,9 +117,6 @@ Sign in with that account, or create a second secret:
 
 `account-mismatch`
 : Sign in with the account that the message shows.
-
-`secret-refreshing`
-: The server is refreshing this secret, and the wait took more than 60 seconds. Run the command again.
 
 `value-refused`
 : The service didn't accept the new value. The old value remains.

@@ -95,9 +95,6 @@ Point the profile to another secret first, or add --force.
 `secret-in-use`
 : Change what the message lists, or use `--force`.
 
-`secret-refreshing`
-: The server is refreshing this secret. Run the command again in a minute.
-
 `no-terminal`
 : The command can't ask you. Add `--yes`.
 

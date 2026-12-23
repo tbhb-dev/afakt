@@ -29,14 +29,16 @@ People manage secrets, and parts of the server use them. An agent does neither. 
 | Who | Create, rotate, update, delete | List and view | Use the value | See the value |
 | --- | --- | --- | --- | --- |
 | A person who manages the project | Yes | Yes | No | Only through [decrypt](#decrypt) |
-| LLM gateway | Writes a new version after a refresh | Its own types | Its own types | |
+| LLM gateway | No, but it can ask the secrets service for a refresh | Its own types | Its own types | |
 | Other parts of the server, such as the forge | No | Their own types | Their own types | |
-| An agent, wherever it runs | No | No | No | No |
+| An agent with an identity of its own | No | No | No | No |
 | A workload | No | No | Through the gateway, which adds the credential outside the workload | No |
 
 **An agent never gets a permission on secrets.** One rule in the server's policy denies it for every agent and workload identity, and other rules can't override that. The agents' command, `af`, has no `secret` command, and a workload can't call the management API at all.
 
-An agent can still do harm with a secret that it can't see. It can spend money through the gateway. Limits for that belong to the gateway.
+**One gap remains until the API has authentication.** An agent that a person runs on their own computer, outside a workload, has the same user as the person. Through the server's socket, it can list, rotate, update, or delete secrets. Only `decrypt` stops it, because that needs [proof of presence](#decrypt).
+
+Even without seeing a secret, an agent can spend money through the gateway. Limits for that belong to the gateway.
 
 ## Grants
 
@@ -45,7 +47,7 @@ A **grant** allows one part of the server to use one secret for one purpose. The
 | Part | Purpose | Ends |
 | --- | --- | --- |
 | LLM gateway | The model requests of one launch, through one profile | With the launch |
-| LLM gateway | One refresh or one check | With the run |
+| Secrets service | One refresh or one check | With the run |
 | Usage job | One read of a vendor's usage report | With the request |
 | Forge, webhooks, telemetry | One operation, or one connection | With it |
 
@@ -105,7 +107,7 @@ With `?dry_run=true`, a request only checks the caller, the options, the provide
 | Windows | [Windows Hello](https://learn.microsoft.com/en-us/uwp/api/windows.security.credentials.ui.userconsentverifier) |
 | Anywhere else, and every remote server | A passkey, in the web UI |
 
-If none of these works, `decrypt` refuses with `presence-unavailable`. A typed confirmation isn't enough, because a program can type it.
+If the command runs on another machine than the server, the proof is always a passkey. The value then crosses the network once, over an encrypted connection. Both need authentication in the API. [Until then](deployment.md#until-the-api-has-authentication), `decrypt` works only on the server's machine, with the proof of that system. If none of these works, it refuses with `presence-unavailable`. A typed confirmation isn't enough, because a program can type it.
 
 A call takes these steps:
 

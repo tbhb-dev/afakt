@@ -3,7 +3,7 @@ type: Architecture
 title: Exposure of secrets
 description: What someone who breaks into each part gets, what afakt keeps out of logs and backups, and what it can't prevent.
 x-afakt-id: 01magajv3ze6s901f61z11xnsg
-x-afakt-architecture-status: draft
+x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T02:19:25Z"
@@ -64,6 +64,7 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 ## Limits
 
 - **The administrator of the machine gets everything,** and so does someone who controls the server's process.
+- **An agent on the person's own computer runs as that person.** Until the API has authentication, it can manage secrets through the server's socket, though it can't see one.
 - **On Linux and Windows, the keychain doesn't stop a program of the same user.** Run the server as a user of its own if that matters. The [encrypted file store](stores.md#linux-server) works that way.
 - **Go can't reliably erase memory.** Copies of a value can remain until the program ends. Go has [an experiment](https://pkg.go.dev/runtime/secret) for that. It can come later without changing the design.
 - **A vendor's tool can change.** It could write a token to a new place, and the tests wouldn't notice. The list of tested versions and the short environment make that less likely.
@@ -76,3 +77,8 @@ A thief can use a value until someone revokes it at the vendor. For that reason,
 2. Run `afakt secret rotate` with a new value.
 3. Read the audit entries of the secret for uses that nobody expected.
 4. Compare them with the vendor's own usage page. A thief doesn't use the gateway, so afakt's log can't show that use.
+
+## Open questions
+
+1. **Does the server on a personal computer run as a user of its own?** Then other programs of the person couldn't read its store or its memory. Recommendation: no, at first. The login keychain and the prompts for `decrypt` belong to the person's session, and a second user has neither.
+2. **Does afakt turn on Go's experiment for erasing memory?** Recommendation: not until Go supports it without an experiment flag.
