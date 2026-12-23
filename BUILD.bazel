@@ -87,6 +87,7 @@ GO_TARGETS = [
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
     "//cmd/apigen:apigen_lib",
+    "//cmd/release-list",
     "//internal/adapter/control:control_test",
     "//internal/adapter/inbound/guestconn",
     "//internal/adapter/inbound/guestconn:guestconn_test",
@@ -145,6 +146,10 @@ GO_TARGETS = [
     "//internal/cmd/afakt/workload",
     "//internal/cmd/afakt/workload/list:list_test",
     "//internal/cmd/apigen/apigen:apigen_test",
+    "//internal/cmd/release-list/factory",
+    "//internal/cmd/release-list/publish",
+    "//internal/cmd/release-list/release-list",
+    "//internal/cmd/release-list/root",
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
@@ -152,6 +157,7 @@ GO_TARGETS = [
     "//internal/domain/kblint:kblint_test",
     "//internal/domain/kblint/rules:rules_test",
     "//internal/domain/port",
+    "//internal/domain/secret:secret_test",
     "//internal/domain/typeid:typeid_test",
     "//internal/domain/workload:workload_test",
     "//internal/guest/dns",
@@ -180,6 +186,7 @@ GO_TARGETS = [
     "//test/e2e/af:af_test",
     "//test/e2e/afakt:afakt_test",
     "//test/e2e/bundle:bundle_test",
+    "//test/e2e/release-list:release-list_test",
 ]
 
 # Targets that only Linux can build. Named elsewhere, one would make the whole
@@ -210,6 +217,7 @@ go_fix_test(
         "//test/e2e/afakt:testdata/help.txt",
         "//test/e2e/afakt:testdata/services.txt",
         "//test/e2e/afakt:testdata/version.txt",
+        "//test/e2e/release-list:testdata/publish.txt",
         "//vendor:modules.txt",
         "//vendor/github.com/boyter/scc/v4/processor:embed_files",
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
