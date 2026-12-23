@@ -18,8 +18,9 @@ import (
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/oci"
-	passwd "github.com/moby/sys/user"
 	"github.com/opencontainers/runtime-spec/specs-go"
+
+	passwd "github.com/moby/sys/user"
 
 	"go.tbhb.dev/afakt/internal/guest/launch"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
@@ -45,7 +46,7 @@ func Exec(conn net.Conn, req rpc.Request) error {
 
 func execJob(
 	req rpc.Request, logbook *events, done chan<- struct{},
-) (_ io.WriteCloser, err error) {
+) (io.WriteCloser, error) {
 	daemon, err := connect()
 	if err != nil {
 		return nil, err
@@ -125,32 +126,40 @@ func startCommand(
 		return nil, err
 	}
 
-	go func() {
-		defer func() { _ = release() }()
-
-		status := <-exited
-
-		_ = reader.CloseWithError(errEnded) // Nothing reads more input.
-
-		drained := make(chan struct{})
-
-		go func() { defer close(drained); process.IO().Wait() }()
-
-		select {
-		case <-drained:
-		case <-time.After(outputWait):
-		}
-
-		logExit(int(status.ExitCode()), logbook, done)
-
-		// Deleting the process closes its output, so it waits for what still
-		// holds that. The container's end does so at the latest.
-		<-drained
-
-		_, _ = process.Delete(ctx)
-	}()
+	go awaitCommand(ctx, process, reader, exited, logbook, done, release)
 
 	return writer, nil
+}
+
+// awaitCommand logs the command's exit status, deletes its process, and then
+// calls release.
+func awaitCommand(
+	ctx context.Context, process client.Process, reader *io.PipeReader,
+	exited <-chan client.ExitStatus, logbook *events, done chan<- struct{},
+	release func() error,
+) {
+	defer func() { _ = release() }()
+
+	status := <-exited
+
+	_ = reader.CloseWithError(errEnded) // Nothing reads more input.
+
+	drained := make(chan struct{})
+
+	go func() { defer close(drained); process.IO().Wait() }()
+
+	select {
+	case <-drained:
+	case <-time.After(outputWait):
+	}
+
+	logExit(int(status.ExitCode()), logbook, done)
+
+	// Deleting the process closes its output, so it waits for what still
+	// holds that. The container's end does so at the latest.
+	<-drained
+
+	_, _ = process.Delete(ctx)
 }
 
 // commandProcess describes the launcher, which becomes the command. It has the
@@ -201,12 +210,13 @@ func commandProcess(ctx context.Context, spec *oci.Spec, req rpc.Request) (*spec
 		home = entry.Home
 	}
 
-	env := []string{"HOME=" + cmp.Or(home, "/")}
+	env := make([]string, 0, 1+len(req.Command.Env))
+	env = append(env, "HOME="+cmp.Or(home, "/"))
 
 	process.Env = slices.Clone(process.Env)
 	replace := oci.WithEnv(append(env, req.Command.Env...))
 
-	err = replace(ctx, nil, nil, &oci.Spec{Process: &process}) //nolint:exhaustruct // Env only.
+	err = replace(ctx, nil, nil, &oci.Spec{Process: &process}) //nolint:exhaustruct_v5 // Env only.
 	if err != nil {
 		return nil, fmt.Errorf("set the environment: %w", err)
 	}

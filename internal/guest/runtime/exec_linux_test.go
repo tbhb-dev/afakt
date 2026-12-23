@@ -75,11 +75,15 @@ type process struct {
 	shim   shim
 }
 
-func (p *process) Wait(context.Context) (<-chan client.ExitStatus, error) { return p.shim.exited, nil }
+func (p *process) Wait(
+	context.Context,
+) (<-chan client.ExitStatus, error) {
+	return p.shim.exited, nil
+}
 
 func (p *process) Start(context.Context) error {
-	open := func(path string, flags int) (file *os.File) {
-		file, _ = os.OpenFile(path, flags, 0) //nolint:gosec // A pipe that containerd made.
+	open := func(path string, flags int) *os.File {
+		file, _ := os.OpenFile(path, flags, 0) //nolint:gosec // A pipe that containerd made.
 
 		return file // A failure shows as missing input or output.
 	}
@@ -88,6 +92,7 @@ func (p *process) Start(context.Context) error {
 		paths, side := p.io.Config(), p.shim
 		side.in = open(paths.Stdin, os.O_RDONLY)
 		side.out, side.errs = open(paths.Stdout, os.O_WRONLY), open(paths.Stderr, os.O_WRONLY)
+
 		p.daemon.behave(side)
 	}()
 
@@ -108,6 +113,7 @@ func (p *process) Delete(
 	p.io.Cancel()
 	p.io.Wait()
 	_ = p.io.Close()
+
 	p.daemon.deleted <- struct{}{}
 
 	return nil, nil //nolint:nilnil // Nothing reads it.
@@ -129,7 +135,9 @@ func run(t *testing.T, dir string, daemon *containerd) (io.WriteCloser, *os.File
 	input, startErr := startCommand(
 		t.Context(), daemon, req, dir, &logbook, make(chan struct{}), func() error { return nil },
 	)
-	if err := errors.Join(err, readErr, startErr); err != nil || input == nil {
+
+	err = errors.Join(err, readErr, startErr)
+	if err != nil || input == nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test.
 	}
 
@@ -137,8 +145,10 @@ func run(t *testing.T, dir string, daemon *containerd) (io.WriteCloser, *os.File
 }
 
 // logged reads a command's log up to its exit status.
-func logged(t *testing.T, log *os.File) (got string) {
+func logged(t *testing.T, log *os.File) string {
 	t.Helper()
+
+	var got strings.Builder
 
 	defer func() { _ = log.Close() }()
 
@@ -148,9 +158,10 @@ func logged(t *testing.T, log *os.File) (got string) {
 			t.Fatal(err)
 		}
 
-		got += frame.Kind + "=" + string(frame.Data) + ";"
+		got.WriteString(frame.Kind + "=" + string(frame.Data) + ";")
+
 		if frame.Kind == "exit" {
-			return got
+			return got.String()
 		}
 	}
 }
@@ -191,6 +202,7 @@ func TestCommand(t *testing.T) {
 
 		_, err := side.out.Write(make([]byte, 1<<20))
 		_ = side.out.Close()
+
 		written <- err
 	})
 	begun := time.Now()
@@ -218,14 +230,20 @@ func TestCommand(t *testing.T) {
 
 	<-daemon.deleted
 
-	described := daemon.process
+	described(t, daemon.process)
+}
+
+// described checks what a command was started with.
+func described(t *testing.T, process *specs.Process) {
+	t.Helper()
+
 	command := `/.afakt/bin/afakt-launch {"dir":"/src","command":["cat"]}`
 
-	if strings.Join(described.Args, " ") != command || described.Cwd != "/" ||
-		described.User.UID != 1000 || described.User.GID != 1000 || !described.NoNewPrivileges ||
-		described.Capabilities == nil || len(described.Capabilities.Bounding) != 0 ||
-		strings.Join(described.Env, " ") != "PATH=/bin HOME=/home/run" {
-		t.Fatal(described.Args, described.Env, described.User, described.Capabilities)
+	if strings.Join(process.Args, " ") != command || process.Cwd != "/" ||
+		process.User.UID != 1000 || process.User.GID != 1000 || !process.NoNewPrivileges ||
+		process.Capabilities == nil || len(process.Capabilities.Bounding) != 0 ||
+		strings.Join(process.Env, " ") != "PATH=/bin HOME=/home/run" {
+		t.Fatal(process.Args, process.Env, process.User, process.Capabilities)
 	}
 }
 
