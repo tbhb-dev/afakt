@@ -15,16 +15,19 @@ x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
-x-afakt-tests: []
+x-afakt-tests:
+  - test: "internal/adapter/outbound/vmimage/fetch_test.go#TestFetchCore"
+    shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/images.sh
+  - file: internal/adapter/outbound/vmimage/fetch.go
+    names: [resolve]
 ---
 
 # The image registry doesn't answer
 
 | Area | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 2 | 2 | 4 | Read in code | No |
+| Workloads | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
 `create` asks `ghcr.io` which image is the latest before it looks at its own copy. If the registry doesn't answer, it stops there.
 
@@ -42,13 +45,13 @@ None. The command's manual page says that it needs network access each time.
 
 ## Detection
 
-`create` fails and names the image it couldn't resolve.
+`create` fails, names the image it couldn't resolve, and says why. If the image was resolved before, the error also says that `afakt` doesn't work offline yet.
 
 ## Handling
 
 ### What afakt does
 
-`create` fails. It doesn't try again or use the saved image.
+`create` fails. It doesn't use the saved image.
 
 ### What to do
 

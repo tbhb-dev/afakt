@@ -7,7 +7,7 @@ sidebar:
 description: "What the threat model takes as true, and what happens if it isn't."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 ---
 
 # Assumptions
@@ -21,7 +21,7 @@ The model depends on these. Each page says what follows if the assumption is wro
 | [A3](hypervisor-isolation.md) | Apple's hypervisor isolates a guest from the Mac and from other guests |
 | [A4](registry-serves-published-images.md) | GitHub's container registry serves what afakt's CI published |
 | [A5](virtual-machine-process-sandbox.md) | Apple's virtual machine process stays in its sandbox |
-| [A6](authentic-image-tools.md) | The user's command path leads to the real versions of the tools that fetch and check images |
+| [A6](authentic-image-tools.md) | No longer relied on: the user's command path leads to the real versions of the tools that fetch and check images |
 | [A7](safe-terminal.md) | A control sequence from a guest can't run code through the user's terminal |
 
 ---

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "llmgateway",
+    srcs = ["echo.go"],
+    importpath = "go.tbhb.dev/afakt/internal/app/llmgateway",
+    visibility = ["//:__subpackages__"],
+)
+
+go_test(
+    name = "llmgateway_test",
+    srcs = ["echo_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [":llmgateway"],
+)

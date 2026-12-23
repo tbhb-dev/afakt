@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+host: The user's account on the host {
+  supervisor: "Supervisor\nkeys, network, time limits"
+
+  hypersandbox: Sandbox {
+    hypervisor: Hypervisor process {
+      vm: Virtual machine {
+        guest: "Guest\nassumed hostile"
+      }
+    }
+  }
+
+  proxysandbox: Sandbox {
+    proxy: "Workload proxy\nreads what the guest sends"
+  }
+
+  hypersandbox.hypervisor.vm.guest -> supervisor: bytes, not read
+  supervisor <-> proxysandbox.proxy: "bytes, and a few\nfixed messages"
+}
+
+network: "Network and server"
+host.supervisor -> network: checked connections
