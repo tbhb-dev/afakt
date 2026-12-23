@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "bcrypt_pbkdf",
+    srcs = ["bcrypt_pbkdf.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/ssh/internal/bcrypt_pbkdf",
+    importpath = "golang.org/x/crypto/ssh/internal/bcrypt_pbkdf",
+    visibility = ["//vendor/golang.org/x/crypto/ssh:__subpackages__"],
+    deps = ["//vendor/golang.org/x/crypto/blowfish"],
+)

@@ -1,0 +1,20 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "gcfg",
+    srcs = [
+        "doc.go",
+        "errors.go",
+        "read.go",
+        "set.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/gcfg",
+    importpath = "github.com/go-git/gcfg",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-git/gcfg/scanner",
+        "//vendor/github.com/go-git/gcfg/token",
+        "//vendor/github.com/go-git/gcfg/types",
+        "//vendor/gopkg.in/warnings.v0:warnings_v0",
+    ],
+)
