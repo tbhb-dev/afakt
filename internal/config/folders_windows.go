@@ -11,6 +11,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+const allowRelativeAssets = true
+
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
 var _ error = syscall.Errno(0)
 
