@@ -22,7 +22,7 @@ generated:
 
 ## Purpose
 
-This standard sets how fast to fix a known vulnerability, and what to do when a fix doesn't exist yet.
+This standard sets how fast to fix a known vulnerability, and what to do when a fix doesn't exist yet. The deadlines are for the operator's own use, and they aren't a promise to anyone else.
 
 ## Scope
 
