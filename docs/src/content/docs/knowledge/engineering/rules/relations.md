@@ -17,7 +17,7 @@ Tools can find related documents and check that their links make sense.
 
 ## Scope
 
-Markdown pages and YAML records in the knowledge base. Terms retain their existing fields until their migration.
+Markdown pages and YAML records in the knowledge base.
 
 ## Rules
 
@@ -85,7 +85,7 @@ CUE validates the names and target formats. The following registry identifies th
 
 ## Exceptions
 
-A type may require a relation or restrict targets further. Controls must name at least one local threat. Terms and term aliases use their current schema until they migrate.
+A type may require a relation or restrict targets further. Controls must name at least one local threat. A former name of a term is a retired term alias, and `alias-of` names the current term.
 
 ## Related
 
