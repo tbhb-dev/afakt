@@ -114,6 +114,7 @@ GO_TARGETS = [
     "//internal/adapter/outbound/store/postgres:postgres_test",
     "//internal/adapter/outbound/store/records",
     "//internal/adapter/outbound/store/sqlite:sqlite_test",
+    "//internal/adapter/outbound/secretstore/secretstoretest:secretstoretest_test",
     "//internal/adapter/outbound/store/storetest",
     "//internal/adapter/outbound/temporalserver",
     "//internal/adapter/outbound/vmimage:vmimage_test",
@@ -151,6 +152,7 @@ GO_TARGETS = [
     "//internal/cmd/release-list/factory",
     "//internal/cmd/release-list/publish",
     "//internal/cmd/release-list/release-list",
+    "//internal/cmd/release-list/renew",
     "//internal/cmd/release-list/root",
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
@@ -158,9 +160,12 @@ GO_TARGETS = [
     "//internal/domain/kb:kb_test",
     "//internal/domain/kblint:kblint_test",
     "//internal/domain/port",
+    "//internal/domain/port:port_test",
     "//internal/domain/secret:secret_test",
     "//internal/domain/typeid:typeid_test",
     "//internal/domain/workload:workload_test",
+    "//internal/guest/capture",
+    "//internal/guest/capture:capture_test",
     "//internal/guest/dns",
     "//internal/guest/dns:dns_test",
     "//internal/guest/launch",
@@ -182,6 +187,8 @@ GO_TARGETS = [
     "//internal/support/httphead:httphead_test",
     "//internal/support/muxconn",
     "//internal/support/process:process_test",
+    "//internal/support/wire:wire_test",
+    "//internal/support/wirecheck:wirecheck_test",
     "//internal/support/testkit",
     "//internal/workflow",
     "//internal/workflow/activities",
@@ -196,6 +203,7 @@ GO_TARGETS = [
 LINUX_GO_TARGETS = select({
     "@platforms//os:linux": [
         "//internal/adapter/outbound/cloudhypervisor:cloudhypervisor_test",
+        "//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test",
         "//internal/adapter/outbound/vmsandbox:vmsandbox_test",
         "//internal/adapter/outbound/vmsandbox/hostile:hostile_test",
         "//internal/adapter/outbound/vmsandbox/testdata/guestprobe:guestprobe_lib",
@@ -212,6 +220,7 @@ go_fix_test(
         "//api/guest/v1:sources",
         "//internal/adapter/outbound/store/postgres:embed_files",
         "//internal/adapter/outbound/store/sqlite:embed_files",
+        "//internal/guest/capture:rules.nft",
         "//test/e2e/af:testdata/pr-size.txt",
         "//test/e2e/af:testdata/usage.txt",
         "//test/e2e/af:testdata/version.txt",
@@ -568,6 +577,7 @@ go_arch_lint_test(
     # Check the imports of the packages for one system on every platform.
     files = [
         "//internal/adapter/outbound/cloudhypervisor:repo_files",
+        "//internal/adapter/outbound/cloudhypervisor/boottest:repo_files",
         "//internal/adapter/outbound/vmsandbox:repo_files",
         "//internal/adapter/outbound/vz:repo_files",
         "//internal/adapter/outbound/vz/boottest:repo_files",
@@ -586,6 +596,8 @@ golangci_lint_test(
     expect_linted_exclude = ["third_party/analyzers.go"] + select({
         "@platforms//os:linux": [],
         "//conditions:default": [
+            "internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go",
+            "internal/adapter/outbound/cloudhypervisor/boottest/guest_linux_test.go",
             "internal/adapter/outbound/cloudhypervisor/doc.go",
             "internal/adapter/outbound/cloudhypervisor/driver_linux.go",
             "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go",

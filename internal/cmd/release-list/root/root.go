@@ -9,11 +9,15 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/release-list/factory"
 	"go.tbhb.dev/afakt/internal/cmd/release-list/publish"
+	"go.tbhb.dev/afakt/internal/cmd/release-list/renew"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
-// NewCmdRoot builds release-list, with run behind its publish command.
-func NewCmdRoot(deps factory.Factory, run func(publish.Options) error) *cobra.Command {
+// NewCmdRoot builds release-list, with one runner behind each command.
+func NewCmdRoot(
+	deps factory.Factory, runPublish func(publish.Options) error,
+	runRenew func(renew.Options) error,
+) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use = "release-list"
 	cmd.Short = "Maintain the signed list of releases"
@@ -27,7 +31,7 @@ func NewCmdRoot(deps factory.Factory, run func(publish.Options) error) *cobra.Co
 	help := new(cobra.Command)
 	help.Hidden = true
 	cmd.SetHelpCommand(help)
-	cmd.AddCommand(publish.NewCmdPublish(deps, run))
+	cmd.AddCommand(publish.NewCmdPublish(deps, runPublish), renew.NewCmdRenew(deps, runRenew))
 
 	return cmd
 }
