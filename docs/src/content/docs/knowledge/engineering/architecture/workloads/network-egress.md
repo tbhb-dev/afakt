@@ -313,7 +313,7 @@ Each of them runs on every hypervisor, including the one of Windows.
 
 ## In the first iteration
 
-- **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../explanation/workloads/index.md) describes the rest.
+- **A workload has no network at all.** Nothing leads out of it, and the host doesn't open connections for it. [No network](../../security/guarantees/no-network.md) states this as a guarantee, and [How local workloads work](../../../../manual/explanation/workloads/index.md) describes the rest.
 
 The first step (planned):
 

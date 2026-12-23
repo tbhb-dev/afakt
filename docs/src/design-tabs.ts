@@ -32,7 +32,9 @@ function tabsOf(entries: Entry[]): Map<string, Link> | undefined {
   const base = links.map((e) => trim(e.href)).sort((a, b) => a.length - b.length)[0]
   const found = new Map<string, Link>()
   for (const link of links) {
-    const rest = trim(link.href).slice(base.length).replace(/^\//, "")
+    const href = trim(link.href)
+    if (href !== base && !href.startsWith(base + "/")) return
+    const rest = href.slice(base.length).replace(/^\//, "")
     if (!TABS.some(([slug]) => slug === rest)) return
     found.set(rest, link)
   }

@@ -17,6 +17,7 @@ go_library(
         "secretauditreader.go",
         "secrets.go",
         "secretstore.go",
+        "serverlock.go",
         "vmdriver.go",
         "vmprovider.go",
         "workloadstore.go",
