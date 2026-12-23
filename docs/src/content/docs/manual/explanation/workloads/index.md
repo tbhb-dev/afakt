@@ -60,7 +60,7 @@ Each workload has its own supervisor. If one crashes, only its workload stops.
 - **The virtual machine protects your Mac.** The guest has its own kernel, and there's no shared folder or network interface between the two. To get at your files, a command has to break out of the virtual machine.
 - **The container gives your commands a place of their own.** They see Alpine Linux and `/workspace`. The guest's own system, with containerd and the guest init, stays outside.
 
-afakt treats everything in the virtual machine as untrusted, even its root user. The [threat model](../../knowledge/engineering/security/threat-model/index.md) describes what an attacker could try there, and the [controls](../../knowledge/engineering/security/controls/index.md) describe what stops them.
+afakt treats everything in the virtual machine as untrusted, even its root user. The [threat model](../../../knowledge/engineering/security/threat-model/index.md) describes what an attacker could try there, and the [controls](../../../knowledge/engineering/security/controls/index.md) describe what stops them.
 
 ## Where it runs
 

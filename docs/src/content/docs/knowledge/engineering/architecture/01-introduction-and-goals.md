@@ -9,10 +9,11 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T06:17:29Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Introduction and goals
 type: Architecture Overview
+sidebar: {order: 1}
 ---
 
 # 1. Introduction and goals

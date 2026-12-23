@@ -13,6 +13,7 @@ updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Glossary
 type: Architecture Overview
+sidebar: {order: 12}
 ---
 
 # 12. Glossary

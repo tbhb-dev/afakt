@@ -13,6 +13,7 @@ updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
+sidebar: {order: 5}
 ---
 
 # 5. Building block view
