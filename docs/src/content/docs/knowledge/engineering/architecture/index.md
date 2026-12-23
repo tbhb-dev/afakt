@@ -6,7 +6,7 @@ sidebar:
 description: Explore the twelve arc42 sections and the Structurizr diagrams.
 tags: [afakt, architecture]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -19,7 +19,7 @@ generated:
 
 # afakt architecture
 
-The architecture of afakt's destination design in the twelve sections of arc42. Each page stays a draft until the code matches it. The diagrams come from one Structurizr workspace, [workspace.dsl](workspace.dsl). Run `bazel run //docs/src/content/docs/development/architecture:workspace` after changing it to refresh the exports.
+The architecture of afakt's destination design in the twelve sections of arc42. Each page stays a draft until the code matches it. The diagrams come from one Structurizr workspace, [workspace.dsl](workspace.dsl). Run `bazel run //docs/src/content/docs/knowledge/engineering/architecture:workspace` after changing it to refresh the exports.
 
 - [Introduction and goals](01-introduction-and-goals.md): what afakt is for and its quality goals.
 - [Constraints](02-constraints.md): the technical and organizational limits.

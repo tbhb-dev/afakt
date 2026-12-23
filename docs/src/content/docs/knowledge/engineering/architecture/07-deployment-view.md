@@ -6,10 +6,11 @@ generated:
     model: anthropic:claude-sonnet-5-6
     at: "2026-12-22T05:04:25Z"
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
+sidebar: {order: 7}
 ---
 
 # 7. Deployment view
