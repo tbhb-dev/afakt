@@ -25,6 +25,7 @@ func TestStore(t *testing.T) {
 
 	storetest.Workloads(t, store, openStore(t, path), database, false)
 	storetest.Outbox(t, store, openStore(t, path), database, false)
+	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 }
 

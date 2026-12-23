@@ -6,7 +6,7 @@ title: Database schema standard
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 status: active
 owner: tools
-updated: "2026-12-22"
+updated: "2026-12-23"
 ---
 
 <!-- cspell:words fkey varchar xact bytea smallint uuidv pgvector pgvectorscale textsearch -->
@@ -111,6 +111,7 @@ Postgres truncates a name past 63 bytes without an error, so no check sees it, a
 
 A `must` rule requires compliance unless an exception here allows a departure. A `should` rule allows a departure when the author explains the reason.
 
+- `database-020`: `secret_audit_events.secret_id` declares no foreign key, because an entry can precede its secret's record and outlives it.
 - `database-012`: a singleton `schema_info` table stores exactly one row. It may use `id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1)`, because the fixed key keeps it to one row.
 
 ## Related

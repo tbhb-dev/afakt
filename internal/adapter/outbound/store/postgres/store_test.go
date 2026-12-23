@@ -88,6 +88,7 @@ func TestStore(t *testing.T) {
 
 	storetest.Workloads(t, store, store, database, true)
 	storetest.Outbox(t, store, store, database, true)
+	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 }
 
