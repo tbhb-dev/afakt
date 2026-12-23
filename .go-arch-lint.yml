@@ -36,6 +36,7 @@ components:
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
   bundle_e2e: {in: test/e2e/bundle}
+  systems_test: {in: test/systems}
   cmdutil: {in: internal/cmdutil}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
@@ -216,6 +217,7 @@ deps:
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  systems_test: {mayDependOn: [systems_test]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app, s_httphead, out_secretstoretest]}
