@@ -11,13 +11,9 @@ import (
 
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
-
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 var errNotReady = errors.New("embedded NATS server did not become ready")
-
-var _ port.EventBus = (*Bus)(nil)
 
 // Bus owns an embedded NATS server and its in-process connection.
 type Bus struct {
@@ -64,26 +60,6 @@ func (b Bus) Stop() {
 	if b.srv != nil {
 		b.srv.Shutdown()
 	}
-}
-
-// Publish queues a message for delivery to the subject.
-func (b Bus) Publish(subject string, data []byte) error {
-	err := b.conn.Publish(subject, data)
-	if err != nil {
-		return fmt.Errorf("publish to %s: %w", subject, err)
-	}
-
-	return nil
-}
-
-// Subscribe delivers matching messages to receive until the bus stops.
-func (b Bus) Subscribe(subject string, receive func([]byte)) error {
-	_, err := b.conn.Subscribe(subject, func(msg *nats.Msg) { receive(msg.Data) })
-	if err != nil {
-		return fmt.Errorf("subscribe to %s: %w", subject, err)
-	}
-
-	return nil
 }
 
 // Connect uses the embedded broker when no external URL is supplied.

@@ -12,7 +12,7 @@ go_library(
     name = "af_lib",
     srcs = ["main.go"],
     importpath = "go.tbhb.dev/afakt/cmd/af",
-    visibility = ["//visibility:private"],
+    visibility = ["//:__pkg__"],
     deps = ["//internal/cmd/af/af"],
 )
 
