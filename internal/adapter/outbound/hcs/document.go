@@ -30,11 +30,6 @@ type object = map[string]any
 // document describes the VM to the compute service. Only account may reach the
 // guest's sockets, and the VM ends when the last handle to it closes.
 func document(machine workload.Machine, pipe, account string) (string, error) {
-	err := checkNames(machine.Disks)
-	if err != nil {
-		return "", err
-	}
-
 	attachments := object{}
 	luns := make([]string, 0, len(machine.Disks))
 

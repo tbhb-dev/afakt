@@ -10,7 +10,6 @@ go_library(
     name = "hcs",
     srcs = [
         "console.go",
-        "disk.go",
         "doc.go",
         "document.go",
     ],
