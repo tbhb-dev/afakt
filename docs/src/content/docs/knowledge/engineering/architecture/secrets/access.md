@@ -1,0 +1,140 @@
+---
+type: Architecture
+title: Access to secrets
+description: Who can manage, use, or see a secret, how afakt gets a token for a private image, how it records each use, and how reveal works.
+x-afakt-id: 01magajv3mf3htqh1dv1navjy8
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T04:44:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      effort: high
+      at: "2026-12-23T04:44:00Z"
+tags: [afakt, secrets, architecture]
+sidebar: {label: Access, order: 6}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Access to secrets
+
+This page is for people and agents who build the API, the audit log, or a part of the server that needs a secret.
+
+## Who can do what
+
+| Who | Manage, list, and view | Use the value | See the value |
+| --- | --- | --- | --- |
+| The person who runs afakt | Yes | No | Only through [reveal](#reveal) |
+| LLM gateway | Lists and views its own types, and can ask for a refresh | Its own types | |
+| `afakt` with `--local` | No | No, but it can get an [image token](#tokens-for-private-images) (proposed) | No |
+| A worker, or an agent with an identity of its own | No | No | No |
+| A workload | No | Through the gateway, which adds the credential outside the workload | No |
+
+**An agent never gets a permission on secrets.** One rule in the server's policy denies it for every agent and workload identity, and other rules can't override that. An agent can still spend money through the gateway, which has limits for that.
+
+## Reaching the server
+
+Today, anyone who can connect to the API can call it. Until callers have to sign in, **the server accepts requests for secrets only through its Unix socket (proposed)** and answers others with `not-allowed`. Only the person's user can open the socket, or a system group where the server runs as a user of its own. The server also checks which user connects, and records it.
+
+For a server on another machine, a person runs the command there over SSH, and opens the link in a browser at hand. For a [Claude token](providers.md#claude), the person pastes the token instead:
+
+```sh
+ssh -t build.example.com afakt secret create codex-login codex-primary --no-browser
+```
+
+**One gap remains.** An agent that a person runs outside a workload has the same user as the person. Through the socket, it can do everything except `reveal`.
+
+## Grants
+
+A **grant** allows one part of the server to use one secret for one purpose:
+
+| Part | Purpose | Ends |
+| --- | --- | --- |
+| LLM gateway | The model requests of one launch, through one profile | With the launch |
+| Secrets service | One refresh or one check | With the run |
+| Secrets service | One image token (proposed) | When GitHub has answered |
+
+**Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
+
+## Tokens for private images
+
+Images with agents in them are private packages in GitHub's container registry. **With `--local`, the `afakt` command pulls them with a short-lived token from the server (proposed).**
+
+One GitHub App can only read packages. Its key is a secret of the type `github-app-key`.
+
+**The key never leaves the server.** A setting says which secret belongs to a registry:
+
+```toml
+[registries."ghcr.io"]
+secret = "secret:images-app"
+```
+
+1. The command sends the image's name to the server through the socket. It does that even when the image is in its cache, because only the registry knows which version the name stands for now.
+2. The server writes the audit entry. Then it signs a request with the App's key, and gets an [installation token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) that can only read packages. GitHub ends it after an hour.
+3. The command pulls with its own Go code, which keeps the token in memory and sends it only to the registry. It doesn't run the `oras` program, which would need the token in a file or on a command line. A pull of more than an hour needs another token.
+4. Afterward it [revokes](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token) the token. After a crash, the token ends by itself.
+
+The token is never in a log or the workload either. It reads every package that the App can read, because GitHub documents a narrower limit only for repositories.
+
+**What lost:** a classic personal access token on each machine, the only kind that GitHub [documents](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) for such a pull. It works for months, for every package that its owner can read. Pulls through the server lost too, because every image would cross its connection.
+
+## Audit entries
+
+**The audit entry comes first.** The server writes one for each grant and each management call, before it does anything else. If it can't, it refuses the call with `audit-unavailable`.
+
+| Event | Contents besides time, secret ID, and version |
+| --- | --- |
+| Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old description or date |
+| Granted | Which part, for which purpose, and which launch it's for |
+| Token made (proposed) | For whom, for which image, with which permissions, and until when |
+| Revealed, or refused | Who, from which client, how they proved presence, and where the value went: terminal or pipe |
+| Failed | What the server tried, and the error code |
+
+A model request has an entry of its own in the gateway's log, with the ID of its grant. Entries never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
+
+## Gateway profiles
+
+A **profile** pairs one of the gateway's LLM providers with one secret of the type that it takes. `claude-code:primary` and `claude-code:secondary` use the same LLM provider with two secrets. A profile stores the secret's ID, and the gateway refuses a pair that doesn't fit. Profiles with the same secret share its rate limit and its spending cap, because the vendor counts them together too.
+
+## API
+
+The routes start with `/api/v1` (proposed).
+
+| Request | For |
+| --- | --- |
+| `POST /secret-runs` | `create`, and `rotate` with the secret's ID |
+| `GET /secret-runs/{id}/events` | What the [provider](providers.md#the-interface) shows, opens, and asks, and the result without the value, as server-sent events. A client that lost the connection continues from the last event |
+| `POST /secret-runs/{id}/answer`, `POST /secret-runs/{id}/cancel` | One answer, or the end of the run |
+| `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
+| `POST /secrets/{id}/reveal` | `reveal` |
+| `POST /image-tokens` | A private image, by its name |
+
+With `?dry_run=true`, a request only checks the caller, the options, the vendor's tool, and the store.
+
+## Reveal
+
+[`afakt secret reveal`](../../../../manual/reference/commands/afakt/afakt-secret-reveal.1.md) is the only command that shows a value. afakt itself never needs it.
+
+**Each call needs proof that a person is there (proposed).** On macOS, that's [Touch ID, Apple Watch, or the password](https://developer.apple.com/documentation/localauthentication/lapolicy/deviceownerauthentication) of the Mac's user. On Linux with a desktop, it's the user's password, through [`polkit`](https://polkit.pages.freedesktop.org/polkit/polkit.8.html). Anywhere else, also over SSH, the command refuses with `presence-unavailable`.
+
+1. The person types the secret's name. That alone isn't proof, because a program can type it.
+2. The system's window shows the secret's name and the program that asked. It closes after 60 seconds.
+3. The server writes the audit entry, or stops. Then the value goes to the command, in a response that no cache can store.
+
+No option skips the proof. There's no JSON output either, because scripts and logs keep JSON.
+
+Both are exceptions to the standards for commands, `ux-cli-human-023` and `ux-cli-agent-008`. The change that builds the command records them there.
+
+For `codex-login` and `agy-login`, the command warns that using the copy can end afakt's own sign-in. For `github-app-key` (proposed), it always refuses. GitHub makes a new key at any time.
+
+An agent that runs as the same user can start the command. But it can't give a fingerprint, and it doesn't know the password. A rule in the agent's settings can forbid `afakt secret` too. To stop accidents, the command also refuses when it finds `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` in its environment.
+
+**A person can still approve the wrong request.** A window that nobody expected is a reason to refuse. A program that already controls the person's account can also wait for a real `reveal` and read the screen.
+
+## Open questions
+
+1. **Does GitHub's container registry accept an installation token outside GitHub's own workflows?** GitHub documents only a classic personal access token. Recommendation: test it before building any of this, with both of the package permissions that the [API](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) knows, `packages` and `organization_packages`. If the registry refuses, pulls go through the server, which adds one classic token as the gateway does for model requests.

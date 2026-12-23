@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "disk",
+    srcs = [
+        "ftypes.go",
+        "types.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/erofs/go-erofs/internal/disk",
+    importpath = "github.com/erofs/go-erofs/internal/disk",
+    visibility = ["//vendor/github.com/erofs/go-erofs:__subpackages__"],
+)

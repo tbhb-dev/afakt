@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package run runs a command as the main process of a new local workload.
+package run
+
+import (
+	"context"
+	"errors"
+	"io"
+
+	"github.com/spf13/cobra"
+
+	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
+	"go.tbhb.dev/afakt/internal/cmdutil"
+)
+
+var errCommand = errors.New("give a command, and put -- before it")
+
+// Runner runs a command in a new workload.
+type Runner func(context.Context, factory.LocalWorkloads, []string, bool, io.Writer, io.Writer) error
+
+// NewCmdRun constructs the run command.
+func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
+	cmd := new(cobra.Command)
+	cmd.Use, cmd.Short = "run -- COMMAND [ARG...]", "Run a command in a new workload"
+	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. Exit status 125 is afakt's own."
+	cmd.Example = "  afakt workload run --local --rm -- make test"
+	factory.RequireLocal(cmd)
+
+	remove := cmd.Flags().Bool("rm", false, "Delete the workload afterwards")
+
+	// A usage error is afakt's own failure too, or it would read as the command's.
+	requireLocal := cmd.PreRunE
+	cmd.PreRunE = func(command *cobra.Command, args []string) error {
+		err := requireLocal(command, args)
+		if len(args) == 0 || command.ArgsLenAtDash() != 0 {
+			err = cmdutil.FlagErrorFunc(command, errCommand)
+		}
+
+		return tool(err)
+	}
+	cmd.SetFlagErrorFunc(func(command *cobra.Command, err error) error {
+		return tool(cmdutil.FlagErrorFunc(command, err))
+	})
+
+	cmd.RunE = func(command *cobra.Command, args []string) error {
+		return run(command.Context(), deps.LocalWorkloads, args, *remove,
+			command.OutOrStdout(), command.ErrOrStderr())
+	}
+
+	return cmd
+}
+
+func tool(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return &cmdutil.ToolError{Err: err}
+}
+
+// Run streams the command's output and returns its exit status.
+func Run(
+	ctx context.Context,
+	local factory.LocalWorkloads,
+	args []string,
+	remove bool,
+	stdout, stderr io.Writer,
+) error {
+	code, err := local.Run(ctx, args, remove, stdout, stderr)
+
+	switch {
+	case errors.Is(err, context.Canceled):
+		return errors.Join(err)
+	case err != nil:
+		return tool(err)
+	case code != 0:
+		return &cmdutil.SilentError{Err: &cmdutil.ExitError{ExitCode: code}}
+	}
+
+	return nil
+}

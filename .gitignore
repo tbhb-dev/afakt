@@ -25,3 +25,7 @@ bazel-*
 /docs/.astro/
 /docs/dist/
 /docs/.cache/
+
+# Copied from Bazel's outputs by go generate ./api/...
+/api/**/gen/
+/api/**/types.gen.go

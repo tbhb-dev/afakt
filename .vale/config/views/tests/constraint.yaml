@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Constraint
+x-afakt-id: terminate  # not prose
+x-afakt-constraint:
+  imposed-by: terminate  # not prose
+  fact: requires programs to terminate
+x-afakt-consequence: Programs terminate.
+x-afakt-look-again: When programs terminate

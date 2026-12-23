@@ -1,0 +1,62 @@
+---
+type: Fault
+title: Something ends a create partway
+description: The command ends before it can clean up, and leaves a folder and a partial download behind.
+x-afakt-id: 01maff46vce7dbebck1enc7bkt
+x-afakt-fault-status: draft
+generated:
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:23Z"
+x-afakt-fault-area: workloads
+x-afakt-fault-step: fetch
+x-afakt-fault-leads-to: not-cleaned-up
+x-afakt-fault-response: none
+x-afakt-fault-severity: 1
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 2
+x-afakt-fault-evidence: read-in-code
+x-afakt-tests: []
+x-afakt-code:
+  - file: internal/adapter/outbound/vmprovider/provider_darwin.go
+    names: [spawn, liveSupervisor]
+  - file: internal/adapter/outbound/vmprovider/discover_darwin.go
+    names: [inspect]
+---
+
+# Something ends a create partway
+
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 1 | 2 | 2 | Read in code | No |
+
+Ctrl-C cleans up after itself. A `create` or `run` killed outright during the image fetch, or cut off by a power loss, can't.
+
+## Effect
+
+The workload's folder stays on the disk until someone deletes it, and so does a partial download in the cache. The next `create` continues that download. Severity is 1.
+
+## Cause
+
+`kill -9`, a crash or a power loss during `create` or during the fetch of `run`. The original run change reproduced this during the fetch with `--rm`. After the supervisor starts, its lifetime pipe handles [a disconnected run](run-client-disconnects.md). The probability is a guess, because nobody has counted.
+
+## Prevention
+
+None.
+
+## Detection
+
+`create` ended before it printed the workload's ID, or `run` ended before it started the main process, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead. afakt doesn't report partial downloads. This comes from reading the code.
+
+## Handling
+
+### What afakt does
+
+afakt can't clean up before a supervisor starts.
+
+### What to do
+
+Run `afakt workload list --local`. Run `delete` for a workload that you don't recognize, and remove a folder that the warning shows by hand.
+
+### Not built yet
+
+The plan has `prune`, which would remove such folders.

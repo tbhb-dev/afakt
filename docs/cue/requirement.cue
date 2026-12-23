@@ -42,7 +42,7 @@ import (
 	"x-afakt-requirement-status"~(status)!: #Approval
 	"x-afakt-ears"!:                        #EARS
 	"x-afakt-reason"!:                      #Prose
-	"x-afakt-relations"!:                   {"derived-from"!: [#Path, ...#Path] & list.UniqueItems()}
+	"x-afakt-relations"!:                   #Relations & {#type: "Requirement", #retired: status == "retired"} & {"derived-from"!: _}
 	"x-afakt-verification"?: [#Slug]: #Expectation
 	if status == "approved" {
 		"x-afakt-verification"!: struct.MinFields(1)
@@ -51,8 +51,9 @@ import (
 
 #Constraint: {
 	#Record...
-	type!:                        "Constraint"
-	"x-afakt-constraint-status"!: #Approval
+	type!:                                 "Constraint"
+	"x-afakt-constraint-status"~(status)!: #Approval
+	"x-afakt-relations"?:                  #Relations & {#type: "Constraint", #retired: status == "retired"}
 	"x-afakt-constraint"!: {
 		"imposed-by"!: #Clause & !~"(?i)^(the )?(afakt|supervisor|guest|worker)\\b"
 		fact!:         #Clause & =~"^(allows|requires|doesn't provide|forbids) " & !~"(?i)\\b(must|should|has to|needs to)\\b"
@@ -65,9 +66,10 @@ import (
 
 #Need: {
 	#Record...
-	type!:                  "Need"
-	title!:                 #OneLine & strings.MaxRunes(40)
-	"x-afakt-need-status"!: #Approval
+	type!:                           "Need"
+	title!:                          #OneLine & strings.MaxRunes(40)
+	"x-afakt-need-status"~(status)!: #Approval
+	"x-afakt-relations"?:            #Relations & {#type: "Need", #retired: status == "retired"}
 	"x-afakt-need"!: {
 		who!:        "operator" | "agent"
 		"needs-to"!: #Clause & !~"(?i)^(be able to|need)\\b"
@@ -77,10 +79,10 @@ import (
 // A part of afakt that can have requirements. Each part is a system of interest itself, with parts of its own.
 #System: {
 	#Record...
-	type!:                    "System"
-	title!:                   #Name                   // What requirements call it.
-	description!:             #Prose
-	"x-afakt-system-status"!: #Approval
-	"x-afakt-relations"?:     {"part-of"!: [#Path]}   // One parent. Only the whole has none.
-	"x-afakt-model"?:         =~"^[a-z][A-Za-z0-9]*$" // Its identifier in the architecture model.
+	type!:                             "System"
+	title!:                            #Name                   // What requirements call it.
+	description!:                      #Prose
+	"x-afakt-system-status"~(status)!: #Approval
+	"x-afakt-relations"?:              #Relations & {#type: "System", #retired: status == "retired"}
+	"x-afakt-model"?:                  =~"^[a-z][A-Za-z0-9]*$" // Its identifier in the architecture model.
 }

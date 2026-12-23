@@ -15,7 +15,7 @@
       "properties": {
         "a": {"$ref": "#/$defs/Big"},
         "b": {"$ref": "#/$defs/Big"},
-        "c": {"description": "d", "type": "integer", "enum": [9223372036854775807]},
+        "c": {"description": "d", "type": "integer", "enum": [9007199254740991]},
         "d": {"description": "d", "type": "string", "minLength": 1, "maxLength": 1048576, "pattern": "^a"}
       }
     }

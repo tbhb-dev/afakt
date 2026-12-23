@@ -18,21 +18,23 @@ import (
 	status!:       "draft" | "stable" | "deprecated"
 	tags!:         [#Slug, ...#Slug] & list.UniqueItems()
 	updated!:      #Date
-	sidebar!:      {order!: int}
+	sidebar!:      #PageSidebar & {order!: int}
 	"x-afakt-id"!: #Id
 	// The label changes when an earlier item is removed, so only these pages should use it.
 	"x-afakt-label"!: =~"^[A-Z]+[1-9][0-9]*$"
 }
 
-#PageFile: "[a-z0-9]+(-[a-z0-9]+)*\\.md$"
+#PageFile:     "[a-z0-9]+(-[a-z0-9]+)*\\.md$"
+#ThreatTarget: =~"^\\.\\./threats/\(#PageFile)"
 
 #Control: {
 	#SecurityItem...
+	status~(S)!:       _
 	type!:             "Security Control"
 	"x-afakt-tested"!: "none" | "partial" | "automated" | "real-guest"
-	"x-afakt-relations"!: {
-		satisfies?: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./guarantees/\(#PageFile)"]
-		mitigates!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./threats/\(#PageFile)"]
+	"x-afakt-relations"!: #Relations & {#type: "Security Control", #retired: S == "deprecated"} & {
+		satisfies?: [...(#URL | =~"^\\.\\./guarantees/\(#PageFile)")]
+		mitigates!: [...(#URL | #ThreatTarget)] & list.MatchN(>=1, #ThreatTarget)
 	}
 	// The code that carries out the control. Paths start at the repository root.
 	"x-afakt-code"!: [_, ...] & [...{
@@ -60,54 +62,66 @@ import (
 
 #Threat: {
 	#SecurityItem...
-	type!:                 "Threat"
+	status~(S)!:                  _
+	type!:                        "Threat"
 	"x-afakt-threat-severity"!:   "low" | "medium" | "high" | "critical"
 	"x-afakt-threat-likelihood"!: "unlikely" | "possible" | "likely" | "very-likely"
 	"x-afakt-threat-risk"!:       "low" | "medium" | "high" | "critical"
-	"x-afakt-layers"!:     [_, ...] & list.UniqueItems() & [...=~"^L[1-7]$"]
-	"x-afakt-asi"!:        [_, ...] & list.UniqueItems() & [...=~"^T[1-9][0-9]*$"]
-	"x-afakt-relations"!: actors!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./actors/\(#PageFile)"]
+	"x-afakt-layers"!:            [_, ...] & list.UniqueItems() & [...=~"^L[1-7]$"]
+	"x-afakt-asi"!:               [_, ...] & list.UniqueItems() & [...=~"^T[1-9][0-9]*$"]
+	"x-afakt-relations"!:         #Relations & {#type: "Threat", #retired: S == "deprecated"} & {"carried-out-by"!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./actors/\(#PageFile)"]}
 }
 
 #Guarantee: {
 	#SecurityItem...
-	type!: "Host Guarantee"
+	status~(S)!:          _
+	type!:                "Host Guarantee"
+	"x-afakt-relations"?: #Relations & {#type: "Host Guarantee", #retired: S == "deprecated"}
 }
 
 #Zone: {
 	#SecurityItem...
-	type!: "Trust Zone"
+	status~(S)!:          _
+	type!:                "Trust Zone"
+	"x-afakt-relations"?: #Relations & {#type: "Trust Zone", #retired: S == "deprecated"}
 }
 
 #TrustBoundary: {
 	#SecurityItem...
-	type!: "Trust Boundary"
-	"x-afakt-relations"!: {
-		from!: [_] & [...=~"^\\.\\./zones/\(#PageFile)"]
-		to!: [_] & [...=~"^\\.\\./zones/\(#PageFile)"]
-		protected_by!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
+	status~(S)!: _
+	type!:       "Trust Boundary"
+	"x-afakt-relations"!: #Relations & {#type: "Trust Boundary", #retired: S == "deprecated"} & {
+		"goes-from"!:    [_] & [...=~"^\\.\\./zones/\(#PageFile)"]
+		"goes-to"!:      [_] & [...=~"^\\.\\./zones/\(#PageFile)"]
+		"protected-by"!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
 	}
 }
 
 #ThreatActor: {
 	#SecurityItem...
-	type!:               "Threat Actor"
+	status~(S)!:                      _
+	type!:                            "Threat Actor"
 	"x-afakt-threat-actor-priority"!: "low" | "medium" | "high"
+	"x-afakt-relations"?:             #Relations & {#type: "Threat Actor", #retired: S == "deprecated"}
 }
 
 #Assumption: {
 	#SecurityItem...
-	type!: "Security Assumption"
-	"x-afakt-relations"?: boundaries!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]
+	status~(S)!:          _
+	type!:                "Security Assumption"
+	"x-afakt-relations"?: #Relations & {#type: "Security Assumption", #retired: S == "deprecated"} & {
+		"relied-on-by"?: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]
+	}
 }
 
 #Asset: {
 	#SecurityItem...
-	type!:            "Asset"
+	status~(S)!:            _
+	type!:                  "Asset"
 	"x-afakt-asset-class"!: "internal" | "confidential" | "restricted"
-	"x-afakt-relations"!: {
-		boundaries?:    [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]
-		protected_by!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
+	"x-afakt-relations"!: #Relations & {#type: "Asset", #retired: S == "deprecated"} & {
+		crosses?:        [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]
+		"protected-by"!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
 	}
 }
 
@@ -118,7 +132,7 @@ _securityPage: {
 	#sections: [...string]
 	frontmatter: {
 		"x-afakt-label"!: =~"^\(#prefix)[0-9]+$"
-		title!:              strings.HasSuffix(" (" + frontmatter."x-afakt-label" + ")")
+		title!:           strings.HasSuffix(" (" + frontmatter."x-afakt-label" + ")")
 		sidebar!: order!: strconv.Atoi(strings.TrimPrefix(frontmatter."x-afakt-label", #prefix))
 		...
 	}

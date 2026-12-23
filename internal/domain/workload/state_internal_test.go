@@ -58,6 +58,27 @@ func TestWorkloadTransition(t *testing.T) {
 	}
 }
 
+// Callers enumerate the states, so the set is complete and its order is fixed.
+func TestStates(t *testing.T) {
+	t.Parallel()
+
+	want := []State{
+		Busy, Created, Exited, Idle, Lost, WorkloadProvisioning,
+		WorkloadTerminated, WorkloadTerminating,
+	}
+
+	got := States()
+	if !slices.Equal(got, want) {
+		t.Fatalf("states: got %v, want %v", got, want)
+	}
+
+	got[0] = "changed"
+
+	if !slices.Equal(States(), want) {
+		t.Error("a caller changed the states")
+	}
+}
+
 func TestWorkloadOwner(t *testing.T) {
 	t.Parallel()
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Component pages under development/design are folders of tab pages:
+// Component pages under the design section are folders of tab pages:
 // index (Guidelines), specifications, code and accessibility. List each
 // component once in the sidebar and give its pages their tabs.
 import { defineRouteMiddleware, type StarlightRouteData } from "@astrojs/starlight/route-data"
@@ -18,8 +18,8 @@ export const TABS = [
   ["accessibility", "Accessibility"],
 ] as const
 
-/** Route prefix for design pages. */
-export const SECTION = "/development/design/"
+/** Route prefixes for design pages. */
+export const SECTIONS = ["/knowledge/design/"] as const
 
 const trim = (href: string) => href.replace(/\/$/, "")
 
@@ -28,11 +28,13 @@ const trim = (href: string) => href.replace(/\/$/, "")
 function tabsOf(entries: Entry[]): Map<string, Link> | undefined {
   const links = entries.filter((e): e is Link => e.type === "link")
   if (!links.length || links.length !== entries.length) return
-  if (!links.every((e) => e.href.startsWith(SECTION))) return
+  if (!links.every((e) => SECTIONS.some(section => e.href.startsWith(section)))) return
   const base = links.map((e) => trim(e.href)).sort((a, b) => a.length - b.length)[0]
   const found = new Map<string, Link>()
   for (const link of links) {
-    const rest = trim(link.href).slice(base.length).replace(/^\//, "")
+    const href = trim(link.href)
+    if (href !== base && !href.startsWith(base + "/")) return
+    const rest = href.slice(base.length).replace(/^\//, "")
     if (!TABS.some(([slug]) => slug === rest)) return
     found.set(rest, link)
   }
@@ -64,5 +66,5 @@ export const onRequest = defineRouteMiddleware((context) => {
   const { starlightRoute: route } = context.locals as { starlightRoute: StarlightRouteData & { tabs?: Tab[] } }
   const out: { tabs?: Tab[] } = {}
   route.sidebar = collapse(route.sidebar, path, out)
-  if (out.tabs && (path + "/").startsWith(SECTION)) route.tabs = out.tabs
+  if (out.tabs && SECTIONS.some(section => (path + "/").startsWith(section))) route.tabs = out.tabs
 })

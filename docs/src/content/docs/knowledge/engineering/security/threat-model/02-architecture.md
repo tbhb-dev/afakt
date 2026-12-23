@@ -6,7 +6,7 @@ sidebar:
 description: The components of a local workload on the MAESTRO layers, the links between them and the paths that matter most.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 ---
 
 # Phase 2: Architecture
@@ -21,7 +21,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | `afakt-workload`, the supervisor | The user's account, without a sandbox | Owns one virtual machine from its start to its stop. Serves the control socket and the guest's one connection |
 | Apple's virtual machine process | The user's account, in a macOS sandbox | Runs the guest and emulates its devices |
 | Guest | Its own Linux kernel | Runs containerd and one Alpine container. The user's commands run in that container |
-| State folder | Files of the user's account | Contains the image cache, and a private folder for each workload |
+| State folder | Files of the user's account | Contains a private folder for each workload. By default, macOS keeps the image cache and logs in separate folders |
 | GitHub's container registry | GitHub | Serves the guest's kernel, system disk, and container image |
 
 The virtual machine has three disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
@@ -42,16 +42,16 @@ The virtual machine has three disks, a socket device, and a source of random num
 
 | Link | Protocol and authentication |
 | --- | --- |
-| `afakt` to the supervisor | A Unix socket in the workload's private folder. Each connection starts with the workload's 32-byte key |
+| `afakt` to the supervisor | A Unix socket at `afakt/ID/control` under the user's private temporary directory. The key stays with the boot record. Each connection starts with the workload's 32-byte key |
 | Guest to the supervisor | One virtual socket connection for each boot, with a stream for each request. The guest dials it, and the supervisor then closes the port. The supervisor doesn't authenticate the guest |
 | Guest to `afakt` | A stream inside that connection. The supervisor copies its bytes to `afakt` without reading them |
-| `afakt` to the registry | HTTPS, through the `oras` program with the user's own registry sign-in, if there is one |
+| `afakt` to the registry | HTTPS, without a sign-in. `afakt` reads no registry credentials |
 
 ## Critical paths
 
 1. **Launch.** Registry → `afakt`, which checks digests → the workload's folder → supervisor → guest. The guest's kernel comes in this way.
 2. **Guest output.** Guest → supervisor, which copies it → `afakt`, which reads the frames → the user's terminal.
-3. **Guest requests.** Guest → supervisor. During the boot, the guest requests the parts of its container image. The supervisor answers such requests until the workload ends.
+3. **Guest requests.** Guest → supervisor. The supervisor refuses each request that the guest opens. The guest gets its container image as a read-only disk.
 4. **Stop.** `afakt` → supervisor → Apple's virtual machine process.
 
 ---

@@ -10,16 +10,16 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
 import { parse } from "yaml"
-import { SECTION, TABS } from "./src/design-tabs.ts"
+import { SECTIONS, TABS } from "./src/design-tabs.ts"
 
 const root = "docs/src/content/docs"
 const page = /\.mdx?$/
 const failures = []
-const design = join(root, SECTION)
+const design = SECTIONS.map(section => join(root, section))
 const tabPages = new Set(TABS.map(([slug]) => `${slug || "index"}.mdx`))
 
 function isComponent(dir, pages) {
-  return dir.startsWith(design) &&
+  return design.some(section => dir.startsWith(section)) &&
     pages.some(e => e.name === "index.mdx") &&
     pages.every(e => tabPages.has(e.name))
 }
@@ -31,7 +31,10 @@ function check(dir) {
   if (dir !== root && pages.length > 0 && !manual && !isComponent(dir, pages)) {
     const index = pages.find(e => /^index\.mdx?$/.test(e.name))
     if (!index) {
-      failures.push(`${dir}: section has no index page`)
+      // The two CLI rules form a group without a separate overview page.
+      if (dir !== join(root, "knowledge/design/rules")) {
+        failures.push(`${dir}: section has no index page`)
+      }
     } else {
       const text = readFileSync(join(dir, index.name), "utf8")
       const head = /^---\n([\s\S]*?)\n---/.exec(text)

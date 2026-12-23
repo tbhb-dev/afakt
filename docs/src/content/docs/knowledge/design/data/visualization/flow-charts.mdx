@@ -1,0 +1,36 @@
+---
+type: Reference
+title: Flow charts
+description: Use a flow diagram when a branch or a join explains the wait.
+tags: [design-system, data-visualization]
+status: draft
+updated: "2026-12-20"
+---
+
+Use a flow diagram when a branch or a join explains the wait. An ordered list of stages needs only a table.
+
+```d2 Release 4.2 can't close until the docs review and the migration test both pass
+direction: right
+docs: "Docs review\nPassed"
+migration: "Migration test\nRunning · owner Platform · due 16:00 UTC"
+milestone: "Release 4.2 milestone\nCurrent · waiting"
+milestone.style.stroke-width: 3
+docs -> milestone: "Review approved"
+migration -> milestone: "Missing: test result"
+```
+
+## Pipeline flow
+
+Read from the first step on the left to the outcome on the right. In Planning, show where two prerequisite issues must both finish before a milestone can close. Trace the Factory route from intake through build and review to delivery. Show the steps between release approval and rollout. Label each step with its queue count, oldest wait, and limit. Fix node positions across updates. Draw the main path with a heavier neutral arrow and secondary routes with thinner arrows. Show returns explicitly. Width indicates route role only.
+
+Use [Line overview](/knowledge/design/components/time-and-workflows/line-overview/#route-grammar) for the route key and table.
+
+Avoid alluvial ribbons. Retries can send the same issue through a step twice, so ribbon width can overstate distinct deliveries.
+
+## One dependency
+
+Label each relationship. Distinguish a planning parent from a prerequisite, a host from its dependent deployment and a citation from a required decision in a knowledge graph. Limit the network to the selected item and the prerequisites that explain its state. Point from prerequisite to dependent. Label each edge with the gate it satisfies. Use dashed leaders without arrows for notes. Mark the current node with an outline and a word. Put exceptions beside nodes so connections stay clear.
+
+When two prerequisites gate one step, draw both incoming edges. Label the missing result. Link the wait to that prerequisite. Include its owner and deadline. Show a shared prerequisite once and count its wait once.
+
+Offer the same links in a table of prerequisite, dependent, gate, state, owner, and due time. On a phone, start with the blocked item. List its incoming edges first.

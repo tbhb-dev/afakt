@@ -50,7 +50,7 @@ func TestArchive(t *testing.T) {
 	t.Parallel()
 
 	good := vmimagetest.VMFiles(vmArch)
-	registry, fetcher, _, _ := publishVM(t, append(slices.Clone(good),
+	registry, fetcher, manifest, _ := publishVM(t, append(slices.Clone(good),
 		vmimagetest.File{Name: "../escape", Data: "x"}, vmimagetest.File{Name: "extra", Data: "x"}))
 
 	var progress bytes.Buffer
@@ -62,9 +62,9 @@ func TestArchive(t *testing.T) {
 
 		dir := t.TempDir()
 
-		err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, dir)
-		if err != nil {
-			t.Fatal(err)
+		digest, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, dir)
+		if digest != manifest.Digest.String() {
+			t.Fatal(digest, err)
 		}
 
 		for _, file := range good {
@@ -129,7 +129,7 @@ func TestRejectedArchives(t *testing.T) {
 
 			registry, fetcher, manifest, layer := publishVM(t, test.files)
 
-			err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
+			_, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
 			if err == nil || !strings.Contains(err.Error(), test.want) ||
 				!strings.Contains(err.Error(), manifest.Digest.String()) {
 				t.Fatalf("accepted: %v", err)
@@ -158,7 +158,7 @@ func TestRejectedArchiveLayers(t *testing.T) {
 	} {
 		registry.Tag(vmRepository, "latest", registry.Manifest(t, config, layers...))
 
-		err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
+		_, err := fetcher.Archive(t.Context(), vmReference(registry), vmArch, t.TempDir())
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", want, err)
 		}

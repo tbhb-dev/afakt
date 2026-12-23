@@ -11,7 +11,7 @@ x-afakt-id: 01mafc4gsxe3qa73c295y63ztm
 x-afakt-label: AF6
 x-afakt-asset-class: internal
 x-afakt-relations:
-  protected_by:
+  protected-by:
     - ../controls/control-key.md
 ---
 
@@ -25,7 +25,7 @@ What a supervisor writes about its workload.
 
 ## Location
 
-The workload's folder.
+`~/Library/Logs/dev.afakt/` by default, or the workload's folder when you set a custom data directory.
 
 ## When it's destroyed
 

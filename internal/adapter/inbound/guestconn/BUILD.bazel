@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "guestconn",
+    srcs = [
+        "call.go",
+        "connect.go",
+        "control.go",
+        "doc.go",
+        "guard.go",
+        "serve.go",
+        "session.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/guestconn",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//api/guest/v1",
+        "//internal/domain/typeid",
+        "//internal/support/guestconn",
+        "//internal/support/wirecheck",
+    ],
+)
+
+go_test(
+    name = "guestconn_test",
+    srcs = [
+        "connect_test.go",
+        "control_test.go",
+        "guard_test.go",
+        "serve_test.go",
+    ],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":guestconn",
+        "//api/guest/v1",
+        "//internal/support/guestconn",
+    ],
+)

@@ -7,63 +7,173 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor launc
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 )
 
 const fixtureImage = "fixture"
 
-//nolint:paralleltest // Sets PATH for the fake registry client.
-func TestCachedArchiveVerification(t *testing.T) {
-	dir, digest := cachedArchiveFixture(t)
-	plan := fixturePlan(dir)
+// fixtureRegistry is a registry inside the test with an assets folder that uses
+// it.
+type fixtureRegistry struct {
+	*vmimagetest.Registry
 
-	first := t.TempDir()
+	assets, cache string
+	from          source
+}
 
-	err := prepareAssets(t.Context(), first, plan, imagesScript)
-	if err != nil {
-		t.Fatalf("valid cached archive rejected: %v", err)
+func newFixtureRegistry(t *testing.T) *fixtureRegistry {
+	t.Helper()
+
+	var reg fixtureRegistry
+
+	reg.Registry, reg.assets = vmimagetest.New(t), filepath.Join(t.TempDir(), "assets")
+	reg.from.prefix = reg.Host() + "/test/afakt"
+	reg.from.fetcher.Transport = reg.Transport()
+	reg.cache = filepath.Join(t.TempDir(), "cache")
+
+	for _, path := range []string{"workspaces", "oci/blobs"} {
+		err := os.MkdirAll(filepath.Join(reg.assets, path), privateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	_, err = plan.finished(first)
+	for _, name := range []string{scratchDisk, "workspace.ext4"} {
+		err := os.WriteFile(filepath.Join(reg.assets, name), nil, privateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	reg.publish(t, runtime.GOARCH)
+	writeImageLayout(t, filepath.Join(reg.assets, "oci"))
+
+	return &reg
+}
+
+// writeImageLayout fills dir with the smallest image that becomes a disk: one
+// layer, a tar archive without entries.
+func writeImageLayout(t *testing.T, dir string) {
+	t.Helper()
+
+	put := func(name string, data []byte) string {
+		sum := sha256.Sum256(data)
+		if name == "" {
+			name = filepath.Join("blobs", "sha256", hex.EncodeToString(sum[:]))
+		}
+
+		err := os.WriteFile(filepath.Join(dir, name), data, privateFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return fmt.Sprintf(`"digest":"sha256:%x","size":%d`, sum, len(data))
+	}
+
+	err := os.MkdirAll(filepath.Join(dir, "blobs", "sha256"), privateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	corruptCache(t, dir)
-
-	second := t.TempDir()
-	log := filepath.Join(second, "log")
-
-	err = prepareAssets(t.Context(), second, plan, "exec 2>'"+log+"'\n"+imagesScript)
-	if err == nil || !strings.Contains(err.Error(), "VM archive failed verification for "+digest) {
-		t.Fatalf("changed cached archive: %v", err)
-	}
-
-	diagnostic, err := os.ReadFile(log) //nolint:gosec // Inside the test directory.
-	if err != nil || !strings.Contains(string(diagnostic), digest) {
-		t.Fatalf("verification error omits %s: %s %v", digest, diagnostic, err)
-	}
-
-	checkNoFolder(t, second)
+	layer := make([]byte, 1024)
+	blob := put("", layer)
+	config := put("", fmt.Appendf(nil,
+		`{"os":"linux","architecture":%q,"rootfs":{"type":"layers","diff_ids":["sha256:%x"]}}`,
+		runtime.GOARCH, sha256.Sum256(layer)))
+	manifest := put("", fmt.Appendf(nil, `{"config":{%s},"layers":[{`+
+		`"mediaType":"application/vnd.oci.image.layer.v1.tar",%s}]}`, config, blob))
+	put("index.json", fmt.Appendf(nil, `{"manifests":[{`+
+		`"mediaType":"application/vnd.oci.image.manifest.v1+json",%s}]}`, manifest))
 }
 
-//nolint:paralleltest // Sets PATH for the fake registry client.
+// publish tags a VM archive that claims to be built for arch.
+func (reg *fixtureRegistry) publish(t *testing.T, arch string) {
+	t.Helper()
+
+	reg.Archive(
+		t,
+		"test/afakt-vm-base-"+runtime.GOARCH,
+		vmimagetest.Tar(t, vmimagetest.VMFiles(arch)),
+	)
+}
+
+func (reg *fixtureRegistry) plan() boot {
+	var plan boot
+
+	plan.Managed = true
+	plan.Assets, plan.Cache = reg.assets, reg.cache
+	plan.Spec.ImageRef = fixtureImage
+
+	return plan
+}
+
+// The built-in images come from the registry once, then from the cache.
+func TestPrepareBuiltInImage(t *testing.T) {
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	manifest, layer := reg.Image(t, "test/afakt-base-ubuntu", runtime.GOARCH)
+	plan := reg.plan()
+	plan.Spec.ImageRef = "ubuntu"
+
+	for range 2 {
+		workload := t.TempDir()
+
+		err := prepareAssets(t.Context(), workload, plan, reg.from)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ready, err := plan.finished(workload)
+		if err != nil || ready.Spec.ImageRef != "ubuntu@"+manifest.Digest.String() {
+			t.Fatalf("image: %q, %v", ready.Spec.ImageRef, err)
+		}
+
+		_, err = os.Stat(filepath.Join(ready.Assets, "oci/blobs/sha256", layer.Digest.Encoded()))
+		index, indexErr := os.ReadFile(filepath.Join(ready.Assets, "oci/index.json"))
+
+		if errors.Join(err, indexErr) != nil ||
+			!strings.Contains(string(index), manifest.Digest.String()) {
+			t.Fatal(err, indexErr, string(index))
+		}
+
+		got, err := os.ReadFile(filepath.Join(ready.Assets, vmImageFile))
+		if !strings.HasPrefix(string(got), reg.from.prefix+"-vm-base-"+runtime.GOARCH+"@sha256:") {
+			t.Fatalf("VM image record: %q, %v", got, err)
+		}
+	}
+
+	// The VM manifest and archive, then the index, manifest, config and layer.
+	if got := reg.Downloads(); len(got) != 6 {
+		t.Fatalf("downloads: %v", got)
+	}
+}
+
 func TestHalfWrittenFolder(t *testing.T) {
-	dir, _ := cachedArchiveFixture(t)
-	plan := fixturePlan(dir)
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
+	plan := reg.plan()
 	workload := t.TempDir()
 
 	// A failed preparation leaves neither a final folder nor a partial one.
-	err := prepareAssets(t.Context(), workload, plan, "touch kernel initrd base; exit 1")
-	if err == nil {
-		t.Fatal("failed fetch accepted")
+	reg.publish(t, "other")
+
+	err := prepareAssets(t.Context(), workload, plan, reg.from)
+	if err == nil || !strings.Contains(err.Error(), "failed verification") {
+		t.Fatalf("failed fetch accepted: %v", err)
 	}
 
 	checkNoFolder(t, workload)
@@ -79,7 +189,9 @@ func TestHalfWrittenFolder(t *testing.T) {
 		t.Fatalf("partial folder accepted: %v", err)
 	}
 
-	err = prepareAssets(t.Context(), workload, plan, imagesScript)
+	reg.publish(t, runtime.GOARCH)
+
+	err = prepareAssets(t.Context(), workload, plan, reg.from)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,11 +201,11 @@ func TestHalfWrittenFolder(t *testing.T) {
 
 // The supervisor boots nothing from a folder that lacks a file.
 func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
-	dir, _ := cachedArchiveFixture(t)
-	plan := fixturePlan(dir)
+	reg := newFixtureRegistry(t)
+	plan := reg.plan()
 	workload := t.TempDir()
 
-	err := prepareAssets(t.Context(), workload, plan, imagesScript)
+	err := prepareAssets(t.Context(), workload, plan, reg.from)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,26 +228,27 @@ func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // Sets PATH for the fake registry client.
 func TestConcurrentPrepare(t *testing.T) {
-	dir, _ := cachedArchiveFixture(t)
-	plan := fixturePlan(dir)
+	t.Parallel()
+
+	reg := newFixtureRegistry(t)
 	shared := t.TempDir()
 
 	// The same final folder, then separate folders that share one cache.
 	for _, workloads := range [][]string{{shared, shared}, {t.TempDir(), t.TempDir()}} {
-		prepareTogether(t, plan, workloads)
+		prepareTogether(t, reg, workloads)
 	}
 }
 
-func prepareTogether(t *testing.T, plan boot, workloads []string) {
+func prepareTogether(t *testing.T, reg *fixtureRegistry, workloads []string) {
 	t.Helper()
 
+	plan := reg.plan()
 	results := make(chan error, len(workloads))
 
 	for _, workload := range workloads {
 		go func() {
-			results <- prepareAssets(t.Context(), workload, plan, imagesScript)
+			results <- prepareAssets(t.Context(), workload, plan, reg.from)
 		}()
 	}
 
@@ -162,7 +275,7 @@ func prepareTogether(t *testing.T, plan boot, workloads []string) {
 func checkMissingFiles(t *testing.T, plan boot, workload string) {
 	t.Helper()
 
-	for _, name := range []string{"kernel", "initrd", "base", "scratch", "workspace.ext4"} {
+	for _, name := range []string{"kernel", "initrd", "base", scratchDisk, "workspace.ext4"} {
 		path := filepath.Join(workload, bootDir, name)
 
 		err := os.Rename(path, path+".gone")
@@ -182,35 +295,6 @@ func checkMissingFiles(t *testing.T, plan boot, workload string) {
 	}
 }
 
-func fixturePlan(dir string) boot {
-	var plan boot
-
-	plan.Managed = true
-	plan.Assets = filepath.Join(dir, "assets")
-	plan.Spec.ImageRef = fixtureImage
-
-	return plan
-}
-
-// A changed archive with a matching inner checksum must fail before boot.
-func corruptCache(t *testing.T, dir string) {
-	t.Helper()
-
-	change := exec.CommandContext(t.Context(), "/bin/bash", "-ec", `
-printf 'changed\n' > base
-shasum -a 256 architecture base kernel initrd > SHA256SUMS
-tar -cf archive.tar architecture base kernel initrd SHA256SUMS
-cache=(../assets/*.tar)
-mv archive.tar "${cache[0]}"
-`)
-	change.Dir = filepath.Join(dir, "fixture")
-
-	output, err := change.CombinedOutput()
-	if err != nil {
-		t.Fatalf("change fixture: %v: %s", err, output)
-	}
-}
-
 func checkNoFolder(t *testing.T, workload string) {
 	t.Helper()
 
@@ -220,141 +304,27 @@ func checkNoFolder(t *testing.T, workload string) {
 	}
 }
 
-func cachedArchiveFixture(t *testing.T) (string, string) {
-	t.Helper()
-
-	dir := t.TempDir()
-
-	// Create a registry manifest and its cached archive without network access.
-	setup := exec.CommandContext(t.Context(), "/bin/bash", "-ec", `
-mkdir assets fixture bin
-touch assets/scratch assets/workspace.ext4
-mkdir -p assets/workspaces assets/oci/blobs
-cd fixture
-printf '%s\n' "$1" > architecture
-touch base kernel initrd
-shasum -a 256 architecture base kernel initrd > SHA256SUMS
-tar -cf archive.tar architecture base kernel initrd SHA256SUMS
-layer=$(shasum -a 256 archive.tar)
-printf '{"layers":[{"mediaType":"application/vnd.afakt.vm.v1.tar","digest":"sha256:%s"}]}' \
-  "${layer%% *}" > manifest.json
-digest=$(shasum -a 256 manifest.json)
-cp archive.tar "../$1.tar"
-mv archive.tar "../assets/$1-${digest%% *}.tar"
-
-cat > ../bin/oras <<'EOF'
-#!/bin/bash
-set -euo pipefail
-case "$1" in
-resolve)
-  digest=$(shasum -a 256 "$VM_MANIFEST")
-  printf 'sha256:%s\n' "${digest%% *}"
-  ;;
-manifest)
-  test "$2" = fetch
-  test "$3" = --output
-  cp "$VM_MANIFEST" "$4"
-  ;;
-pull)
-  cp "${VM_MANIFEST%/*/*}"/*.tar .
-  ;;
-*) exit 1 ;;
-esac
-EOF
-chmod 700 ../bin/oras
-printf 'sha256:%s' "${digest%% *}"
-`, "fixture", runtime.GOARCH)
-	setup.Dir = dir
-
-	output, err := setup.CombinedOutput()
-	if err != nil {
-		t.Fatalf("create fixture: %v: %s", err, output)
-	}
-
-	t.Setenv("VM_MANIFEST", filepath.Join(dir, "fixture", "manifest.json"))
-	t.Setenv("PATH", filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
-
-	return dir, string(output)
-}
-
-// A registry client's output can carry a credential, so only the script's own
-// reason reaches the error.
-func TestFetchErrorReason(t *testing.T) {
-	bin := t.TempDir()
-
-	client := "#!/bin/sh\necho 'https://user:hunter2@registry.invalid?token=hunter2' >&2\nexit 1\n"
-	//nolint:gosec // A stand-in registry client in the test directory.
-	err := os.WriteFile(filepath.Join(bin, "oras"), []byte(client), 0o700)
-	// Without the client the error has the same reason, so check the write.
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Setenv("PATH", bin)
-
-	plan := fixturePlan(bin)
-
-	err = prepareAssets(t.Context(), t.TempDir(), plan, imagesScript)
-	if err == nil || !strings.Contains(err.Error(), "VM manifest resolve failed") ||
-		strings.Contains(err.Error(), "hunter2") {
-		t.Fatalf("fetch error: %v", err)
-	}
-
-	long := "printf -v pad '%2000s'; echo \"${pad// /x}\" >" + reasonFile + "; exit 1"
-
-	err = prepareAssets(t.Context(), t.TempDir(), plan, long)
-	if err == nil || strings.Count(err.Error(), "x") < reasonLimit ||
-		len(err.Error()) > reasonLimit+100 {
-		t.Fatalf("unbounded reason: %v", err)
-	}
-}
-
-// A failed pull precedes disk creation. Retrying the same launch must be safe.
-func TestFetchRetry(t *testing.T) {
-	dir := t.TempDir()
-
-	var plan boot
-
-	plan.Managed = true
-
-	// With no registry client available the embedded pull must fail.
-	t.Setenv("PATH", t.TempDir())
-
-	err := prepareAssets(t.Context(), dir, plan, imagesScript)
-	if err == nil {
-		t.Fatal("failed fetch accepted")
-	}
-
-	checkNoFolder(t, dir)
-
-	err = prepareAssets(t.Context(), dir, plan, "echo resolved")
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
+// The caller's context ends a fetch at once.
 func TestFetchDeadline(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
+	reg := newFixtureRegistry(t)
+	reg.Intercept = func(_ http.ResponseWriter, r *http.Request, _ []byte) bool {
+		<-r.Context().Done()
+
+		return true
+	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 
-	var plan boot
-
-	plan.Managed = true
-
+	dir := t.TempDir()
 	start := time.Now()
 
-	err := prepareAssets(ctx, dir, plan, "sleep 10 & wait")
-	if err == nil || ctx.Err() == nil {
+	err := prepareAssets(ctx, dir, reg.plan(), reg.from)
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 5*time.Second {
 		t.Fatalf("expected fetch timeout, got %v", err)
 	}
 
 	checkNoFolder(t, dir)
-
-	if time.Since(start) > 5*time.Second || fetchLimit+time.Second >= time.Minute {
-		t.Fatal("fetch exceeded provisioning budget")
-	}
 }

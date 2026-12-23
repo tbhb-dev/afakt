@@ -1,0 +1,30 @@
+---
+type: Reference
+title: Read-only states
+description: Show a value as read-only when people can inspect or copy it but can’t edit it here.
+tags: [design-system, patterns]
+status: draft
+updated: "2026-12-20"
+---
+
+## Problem
+
+Show a value as read-only when people can inspect or copy it but can’t edit it here.
+
+## Rules
+
+Show recorded facts as labelled text on the background. Keep units, source, and observation time. In a mixed form keep the field label and use a native read-only input for selectable text.
+
+Explain whether the value comes from another system, a closed revision, or a temporary lock. Remove edit cues. On release of a lock offer Edit explicitly. Mark stale values with the last good time. Show Unknown for missing data.
+
+### Across views
+
+Keep the original statement visible beside the measured result. A session instruction can't rewrite factory evidence.
+
+**Keyboard and speech.** Let Tab reach selectable fields and Copy. Expose the read-only state, label, and lock reason to speech. Leave static facts in reading order.
+
+**Phone.** Stack labels before values and allow selection. Offer Copy for long identifiers.
+
+## Components used
+
+[Evidence card](/knowledge/design/components/records/evidence-card/) · [Side panel](/knowledge/design/components/overlays/side-panel/) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](/knowledge/design/components/#common-contract)

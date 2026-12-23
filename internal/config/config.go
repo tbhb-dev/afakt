@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -29,7 +28,7 @@ type Config struct {
 	Source string
 	Server Server
 
-	PostgresPasswordFile, NATSCredsFile string
+	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
 }
 
 var _ error = (*fs.PathError)(nil)
@@ -44,6 +43,7 @@ func defaults(defaultPort uint16) Config {
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
+		WebhookSecretFile:    "",
 
 		Port:   defaultPort,
 		Source: "default",
@@ -83,21 +83,14 @@ func (c *Config) load(
 	lookup func(string) (string, bool),
 	invalid error,
 ) (Config, error) {
-	skip, err := skipUserConfig(changed, lookup)
+	err := c.loadFolders(changed, lookup)
 	if err != nil {
 		return Config{}, err
 	}
 
-	err = c.files(lookup, skip)
-	if err != nil {
-		return Config{}, err
-	}
+	raw, present := lookup("AFAKT_SERVER_PORT")
 
-	c.Folders = ResolveFolders(lookup, c.Folders.Assets)
-
-	raw, present := lookup("AFAKT_PORT")
-
-	source := "AFAKT_PORT"
+	source := "AFAKT_SERVER_PORT"
 	if value, ok := changed["port"]; ok {
 		raw, present, source = value, true, "--port"
 	}
@@ -120,13 +113,30 @@ func (c *Config) load(
 	}
 
 	c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
-	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDS_FILE")
+	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDENTIALS_FILE")
+	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
 
 	if invalid != nil {
 		return Config{}, invalid
 	}
 
 	return *c, nil
+}
+
+func (c *Config) loadFolders(changed map[string]string, lookup func(string) (string, bool)) error {
+	skip, err := skipUserConfig(changed, lookup)
+	if err != nil {
+		return err
+	}
+
+	err = c.files(lookup, skip)
+	if err != nil {
+		return err
+	}
+
+	c.Folders, err = resolveFolders(lookup, c.Folders.Assets, false)
+
+	return err
 }
 
 func skipUserConfig(changed map[string]string, lookup func(string) (string, bool)) (bool, error) {
@@ -267,31 +277,6 @@ func configReadError(source string, err error) error {
 	return fmt.Errorf("could not read config file (%s): %w", source, err)
 }
 
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	for _, system := range systemDirs(dirs) {
-		err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	user, _ := lookup("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(user) {
-		home, _ := lookup("HOME")
-		user = filepath.Join(home, ".config")
-	}
-
-	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 // Addresses selects external services. Empty addresses preserve local startup.
 type Addresses struct {
 	TemporalAddress   string `toml:"temporal_address"`
@@ -302,7 +287,7 @@ type Addresses struct {
 
 var (
 	errPostgres = errors.New("--postgres-url rejects passwords, use AFAKT_POSTGRES_PASSWORD_FILE")
-	errNATS     = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDS_FILE")
+	errNATS     = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDENTIALS_FILE")
 )
 
 func checkPostgresURL(raw string) error {
@@ -329,35 +314,24 @@ func checkPostgresURL(raw string) error {
 	return nil
 }
 
-// systemDirs returns the least important file first so later reads win.
-func systemDirs(raw string) []string {
-	var dirs []string
-
-	for dir := range strings.SplitSeq(raw, ":") {
-		if filepath.IsAbs(dir) {
-			dirs = append(dirs, dir)
-
-			if !linuxFolders {
-				break
-			}
-		}
-	}
-
-	if len(dirs) == 0 {
-		return []string{"/etc/xdg"}
-	}
-
-	slices.Reverse(dirs)
-
-	return dirs
-}
-
 type storage struct {
 	Assets *string `toml:"assets"`
 }
 
 func (c *Config) setAssets(section *storage, source string, committed bool) error {
 	if section == nil {
+		return nil
+	}
+
+	if allowRelativeAssets {
+		if committed {
+			return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
+		}
+
+		if section.Assets != nil {
+			c.Folders.Assets = *section.Assets
+		}
+
 		return nil
 	}
 

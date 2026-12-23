@@ -48,9 +48,12 @@ func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 	spec.Labels = map[string]string{"afakt.workload": t.Name()}
 
 	return vmprovider.Provider{
+		Cache: filepath.Join(t.TempDir(), "cache"), Logs: "", Sockets: "",
 		Assets: assets,
 		Binary: filepath.Join(assets, "afakt-workload"),
 		State:  filepath.Join(assets, "run"),
+		// A test has nobody to tell.
+		Progress: nil,
 	}, spec
 }
 

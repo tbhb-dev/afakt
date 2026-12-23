@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+host: Host {
+  supervisor: afakt-workload\n(workload supervisor)
+  proxy: afakt-workload-proxy\n(workload proxy)
+  supervisor <-> proxy: pipe
+}
+
+vm: Workload, one virtual machine {
+  label.near: bottom-center
+  system: Services, run by s6 {
+    label.near: top-right
+    agent: afakt-guest-agent
+    containerd: containerd
+    addon: Add-on services,\nsuch as dockerd
+    agent -> containerd
+  }
+  containers: Containers {
+    label.near: bottom-center
+    init: Init containers
+    sidecar: Sidecars
+    main: Main containers
+    own: editor and debug,\nadded by afakt
+  }
+  volumes: Volumes {
+    shape: cylinder
+  }
+  system.containerd -> containers: create, start, stop
+  containers -> volumes: mount
+}
+
+host.supervisor -> vm: boots
+host.proxy <- vm.system.agent: guest connection

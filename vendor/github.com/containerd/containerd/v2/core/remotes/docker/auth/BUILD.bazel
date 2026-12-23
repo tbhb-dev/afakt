@@ -1,0 +1,18 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "auth",
+    srcs = [
+        "fetch.go",
+        "parse.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/remotes/docker/auth",
+    importpath = "github.com/containerd/containerd/v2/core/remotes/docker/auth",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/v2/core/remotes/errors",
+        "//vendor/github.com/containerd/containerd/v2/pkg/tracing",
+        "//vendor/github.com/containerd/containerd/v2/version",
+        "//vendor/github.com/containerd/log",
+    ],
+)

@@ -36,11 +36,25 @@ const process = {
   retired: { label: "Retired", variant: "danger", meaning: "Don't use this page. It stays so that old links work." },
 }
 
+const requirement = {
+  wip: { label: "In progress", variant: "note", meaning: "This requirement isn't finished. Something in it is undecided." },
+  draft: { label: "Draft", variant: "caution", meaning: "This requirement is finished, but nobody has approved it." },
+  approved: { label: "Approved", variant: "success", meaning: "afakt has to do this." },
+  retired: { label: "Retired", variant: "danger", meaning: "afakt no longer has to do this. The page stays so that old links work." },
+}
+
 export const statuses = {
   default: lifecycle,
   Process: process,
   Procedure: process,
   Rules: process,
+  Requirement: requirement,
+  Fault: {
+    wip: { label: "In progress", variant: "note", meaning: "This page isn't finished. Parts of it are missing." },
+    draft: { label: "Draft", variant: "caution", meaning: "This page is finished, but nobody has approved it. Check a step before you rely on it." },
+    approved: { label: "Approved", variant: "success", meaning: "A review accepted this page. The fault can still happen." },
+    retired: { label: "Retired", variant: "danger", meaning: "This fault can't happen anymore. The page stays so that old links work." },
+  },
   RFC: {
     wip: { label: "In progress", variant: "note", meaning: "People are still writing this proposal. Parts of it are missing." },
     draft: { label: "Draft", variant: "caution", meaning: "This proposal is ready for a decision. Don't build from it yet." },
@@ -49,7 +63,12 @@ export const statuses = {
   },
   Term: term,
   "Term Alias": term,
-  Architecture: architecture,
+  Architecture: {
+    ...process,
+    wip: { ...process.wip, meaning: "This design still has open decisions. Don't build from it yet." },
+    draft: { ...process.draft, meaning: "This design is settled, but the code may not match it yet." },
+    approved: { ...process.approved, meaning: "A review accepted this page, and it matches the code." },
+  },
   "Architecture Overview": architecture,
   "Design Draft": design,
   "Design Appendix": design,

@@ -6,7 +6,7 @@ sidebar:
 description: "A workload boots an image that someone else put in afakt's registry."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsnef5v1196za3y5h7b
 x-afakt-label: R4
 x-afakt-threat-severity: medium
@@ -15,7 +15,7 @@ x-afakt-threat-risk: medium
 x-afakt-layers: [L4, L6]
 x-afakt-asi: [T13]
 x-afakt-relations:
-  actors:
+  carried-out-by:
     - ../actors/image-publisher.md
 ---
 
@@ -35,4 +35,4 @@ Someone gets write access to afakt's image repositories, or to the account behin
 
 ## Residual
 
-The digest comes from the same registry as the image. It shows that the download is complete, and doesn't show who published it. CI signs the images, and `afakt` doesn't check the signature. The image controls the guest. To get from there to the Mac, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in `oras`, `jq`, or `tar`, which read the publisher's files with the user's rights.
+The digest comes from the same registry as the image. It shows that the download is complete, and doesn't show who published it. CI signs the images, and `afakt` doesn't check the signature. The image controls the guest. To get from there to the Mac, the attacker still needs [R1](host-process-takeover.md), [R2](virtual-machine-process-takeover.md), or [R3](misleading-terminal-output.md). A shorter way is a bug in the code that reads the publisher's files with the user's rights: `oras-go`, and the Go packages that read JSON and `tar` files.

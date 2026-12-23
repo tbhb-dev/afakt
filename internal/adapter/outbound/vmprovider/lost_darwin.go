@@ -103,6 +103,11 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 	handle := new(guest)
 	handle.dir, handle.key, handle.done = dir, record.Key, make(chan struct{})
 
+	handle.logPath = p.supervisorLog(dir)
+	if record.Socket != "" {
+		handle.socket = p.controlSocket(dir)
+	}
+
 	go handle.watch(dir, lock)
 
 	return handle, nil
@@ -111,7 +116,14 @@ func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 // Booting reports whether a workload that [Provider.Adopt] returned has yet to
 // listen for commands. Its supervisor removes and then makes the socket.
 func (p Provider) Booting(workloadID string) bool {
-	_, err := os.Lstat(filepath.Join(p.Folder(workloadID), "control"))
+	dir := p.Folder(workloadID)
+	path := filepath.Join(dir, "control")
+
+	if record, _ := readBoot(dir); record.Socket != "" {
+		path = p.controlSocket(dir)
+	}
+
+	_, err := os.Lstat(path)
 
 	return errors.Is(err, os.ErrNotExist)
 }
@@ -175,5 +187,24 @@ func (p Provider) DiscardLost(workloadID string) error {
 		return errManaged
 	}
 
-	return errors.Join(os.RemoveAll(dir))
+	return removeLocal(dir, p.supervisorLog(dir), p.controlSocket(dir))
+}
+
+func removeLocal(dir, log, socket string) error {
+	err := os.RemoveAll(dir)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if socket != "" {
+		_ = os.Remove(socket)
+		_ = os.Remove(filepath.Dir(socket))
+	}
+
+	err = os.Remove(log)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	return errors.Join(err)
 }

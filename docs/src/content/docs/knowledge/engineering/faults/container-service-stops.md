@@ -1,0 +1,62 @@
+---
+type: Fault
+title: A workload's container service stops
+description: The program that starts each command in the guest ends, and no command can run after that.
+x-afakt-id: 01mafncxjne5jaz9xkb7c5mjk4
+x-afakt-fault-status: draft
+generated:
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:36Z"
+x-afakt-fault-area: workloads
+x-afakt-fault-step: exec
+x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 3
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 6
+x-afakt-fault-evidence: assumed
+x-afakt-tests: []
+x-afakt-code:
+  - file: internal/guest/pid1/init_linux.go
+    names: [daemon, handle]
+  - file: internal/guest/runtime/container_linux.go
+    names: [command, runJob, Signal]
+---
+
+# A workload's container service stops
+
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 3 | 2 | 6, critical | Assumed | No |
+
+In the guest, a program called containerd starts each command. The guest starts containerd once, at boot. If it ends, nothing starts it again.
+
+## Effect
+
+Every `exec` and `shell` fails until someone deletes the workload. A new `run` needs the service during boot and signal delivery to a running main process needs it too. `/workspace` is intact, but commands can't read it. Severity is 3 because the workload needs repair, and there's no way in to repair it.
+
+## Cause
+
+A crash, or the guest running out of memory and ending containerd to free some. Nobody has seen or triggered either one, so probability is a guess. From reading the code, afakt doesn't restart it. The run cases also come from reading the code.
+
+## Prevention
+
+None.
+
+## Detection
+
+Each command fails at once with an error from `ctr`, the tool that talks to containerd. The error arrives as if the command had printed it, with exit status 1. The health check still passes, because it doesn't ask containerd.
+
+## Handling
+
+### What afakt does
+
+The command fails, and afakt doesn't do more than that. `run` fails to start if containerd is unavailable during boot. If the service stops afterward, the signal call can fail and the wait ignores that error.
+
+### What to do
+
+Copy the workload's folder if you need its files, then run `delete`.
+
+### Not built yet
+
+Nobody has decided whether the guest should restart containerd, or whether the health check should cover it.

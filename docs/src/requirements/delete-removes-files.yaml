@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3znfnbvt24ab79tqewy
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person deletes a workload
+  system: delete command
+  shall: remove every file of the workload from the computer
+x-afakt-reason: Files left behind fill the disk, and they may be private.
+x-afakt-relations:
+  derived-from:
+    - "../needs/desktop-and-commodity-compute.yaml"
+    - "../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  running:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: After a running workload is deleted, none of its files are left.
+  ended:
+    method: test
+    level: whole
+    shows: After a workload that crashed is deleted, none of its files are left.

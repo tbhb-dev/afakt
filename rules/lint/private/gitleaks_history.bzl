@@ -75,7 +75,8 @@ its own git invocation fails), and, under
 `GITLEAKS_CONFIG_TOML`. A shallow clone scans only the commits it
 has, so CI should fetch the full history. It scans every ref unless given
 `--log-opts`: `bazel run <target> -- --log-opts=HEAD` scans only the
-checked-out branch. The private config
+checked-out branch. With `GITLEAKS_HISTORY_RANGE=BASE..HEAD` set it scans
+only those commits. The private config
 (`GITLEAKS_CONFIG_TOML`) changes out of band; its changes surface on the next
 full scan (push to main), the same accepted limit as a rules version bump.
 The working tree is `gitleaks_test`'s job.""",

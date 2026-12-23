@@ -15,7 +15,7 @@ x-afakt-threat-risk: medium
 x-afakt-layers: [L4]
 x-afakt-asi: [T4]
 x-afakt-relations:
-  actors:
+  carried-out-by:
     - ../actors/hostile-guest-code.md
     - ../actors/runaway-program.md
 ---
@@ -36,6 +36,8 @@ Each virtual machine has a fixed size ([C11](../controls/fixed-machine-size.md))
 
 ## Residual
 
-afakt doesn't limit the number of workloads or how long they run. A workload runs until the user deletes it or the Mac shuts down. No command lists the workloads that are running. The image cache grows with each new image, because afakt doesn't delete old ones.
+afakt doesn't limit the number of workloads or how long they run. A workload runs until the user deletes it or the Mac shuts down, even if its main process has ended. `list` shows each workload and its state.
+
+The image cache grows with each new image, because afakt doesn't delete old ones.
 
 While a guest boots, the supervisor collects a list of its open ports. A hostile image can't grow that list without limit, because the boot fails after 128 port events, or if the ports don't settle within 5 seconds.

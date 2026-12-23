@@ -121,7 +121,7 @@ func (s Store) FinishOutbox(ctx context.Context, claim port.OutboxClaim) error {
 // outboxClock returns SQL for now, a new claim's time and the lapse cutoff.
 func (s Store) outboxClock() (string, string, string) {
 	if s.postgres {
-		current := "now()"
+		current := s.now()
 
 		return current, current, current + "-interval '" + outboxLease + "'"
 	}
