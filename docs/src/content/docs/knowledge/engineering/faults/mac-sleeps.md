@@ -37,7 +37,7 @@ After the Mac wakes, the guest's clock may be behind. Files get the wrong time, 
 
 ## Cause
 
-Closing a laptop, or leaving the Mac idle. Laptops do this daily, so probability is 4. The pause can also break the output stream of a waiting `run`. This comes from reading the code. Nobody has tested whether macOS corrects the guest's clock, or whether a workload still runs after the wake. The supervisor and the guest check on each other every 5 seconds. If one wakes well before the other, the supervisor could [turn the workload off](guest-stops-answering.md).
+Closing a laptop, or leaving the Mac idle. Laptops do this daily, so probability is 4. The pause can also break the output stream of a waiting `run`. This comes from reading the code. Nobody has tested whether macOS corrects the guest's clock, or whether a workload still runs after the wake. The guest checks on its supervisor every 5 seconds. If the guest wakes well before the supervisor, it closes their connection, and the supervisor turns the workload off.
 
 ## Prevention
 

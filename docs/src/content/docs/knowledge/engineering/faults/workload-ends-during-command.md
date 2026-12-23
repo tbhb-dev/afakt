@@ -43,7 +43,7 @@ A script can act on a wrong answer. `exec` returns 1, and so do ordinary command
 
 ## Cause
 
-A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md) or a [silent guest](guest-stops-answering.md). Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
+A `delete` ends the virtual machine, and so does a [crash](supervisor-crash.md), or a guest that closes its connection. Reproduced with a stand-in guest. The probability is a guess. The run path comes from reading the code.
 
 ## Prevention
 

@@ -42,7 +42,7 @@ Anything that reads the record believes that the workload is ready. Severity is 
 
 ## Cause
 
-The supervisor [crashed](supervisor-crash.md), the guest [stopped answering](guest-stops-answering.md), or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
+The supervisor [crashed](supervisor-crash.md), the guest closed its connection, or [the Mac restarted](mac-restarts.md). Reproduced with a stand-in guest. How often it happens is a guess. No afakt command creates a worker's workload yet. Only a program that talks to Temporal directly can.
 
 ## Prevention
 

@@ -33,7 +33,7 @@ Every workload can use up to 6 GiB of memory and 4 CPUs. `create` and `run` star
 
 ## Effect
 
-Every workload and program on the Mac slows down. Severity is 2. It can lead to worse, because afakt [turns off a guest that gets too slow](guest-stops-answering.md). Nobody has tested either.
+Every workload and program on the Mac slows down. Severity is 2. It can lead to worse, because a [guest can stop answering](guest-stops-answering.md). Nobody has tested either.
 
 ## Cause
 
