@@ -61,22 +61,12 @@ func TestList(t *testing.T) {
 	} {
 		found, skipped, err := provider.List()
 
-		var got strings.Builder
-
-		for _, item := range found {
-			code := "-"
-			if item.ExitCode != nil {
-				code = strconv.Itoa(*item.ExitCode)
-			}
-
-			fmt.Fprintf(&got, "%s %s %s %s;", item.ID, item.State, code, item.Image)
-		}
-
-		checkView(t, provider, got.String())
+		got := summarize(found)
+		checkView(t, provider, got)
 
 		want := step.want + " ;older lost - alpine;"
-		if err != nil || got.String() != want || len(skipped) != 1 || skipped[0].Dir != debris {
-			t.Fatalf("list: %q, %+v, %v", got.String(), skipped, err)
+		if err != nil || got != want || len(skipped) != 1 || skipped[0].Dir != debris {
+			t.Fatalf("list: %q, %+v, %v", got, skipped, err)
 		}
 
 		step.next()
@@ -109,6 +99,22 @@ func checkDamagedExit(t *testing.T, provider Provider) {
 	if err != nil || view.State != workload.LocalExited || len(view.Damaged) != 1 {
 		t.Fatalf("damaged exit record: %+v, %v", view, err)
 	}
+}
+
+// summarize writes one part for each workload.
+func summarize(found []workload.Local) string {
+	var out strings.Builder
+
+	for _, item := range found {
+		code := "-"
+		if item.ExitCode != nil {
+			code = strconv.Itoa(*item.ExitCode)
+		}
+
+		fmt.Fprintf(&out, "%s %s %s %s;", item.ID, item.State, code, item.Image)
+	}
+
+	return out.String()
 }
 
 // checkView holds View to the state that List gives for "one".
