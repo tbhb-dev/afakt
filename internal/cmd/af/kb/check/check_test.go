@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -35,11 +36,17 @@ func TestCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	base := &kb.Corpus{Pages: []*kb.Page{{Path: oldPage, Source: []byte("a\néx")}}}
+	base := &kb.Corpus{Pages: []*kb.Page{
+		{Path: oldPage, Source: []byte("a\r\néx")},
+		{Path: "new.md", Source: []byte("no location")},
+	}}
 	problem := kblint.Problem{
-		Page: oldPage, At: kb.Span{Start: 4, End: 5},
+		Page: oldPage, At: kb.Span{Start: 5, End: 6},
 		Message: "bad\n\x1b" + strings.Repeat("é", 250), Allowed: []string{"yes", "no"},
-		Related: []kblint.Related{{Page: oldPage, At: kb.Span{Start: 2, End: 4}, Note: "see"}},
+		Related: []kblint.Related{
+			{Page: oldPage, At: kb.Span{Start: 3, End: 5}, Note: "see\x1b\r"},
+			{Page: "other\x1b.md", Note: "check"},
+		},
 	}
 	first := kblint.Finding{Rule: ruleName, Level: kblint.Error, Problem: problem}
 	second := kblint.Finding{
@@ -51,7 +58,7 @@ func TestCheck(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			t.Parallel()
 
-			run := runner{rules: rules, format: format}
+			run := runner{rules: rules, format: format, all: false}
 			run.checkFindings(t, base, first, second)
 			run.checkStatus(t, base, second)
 		})
@@ -61,6 +68,7 @@ func TestCheck(t *testing.T) {
 type runner struct {
 	rules  *kblint.Set
 	format string
+	all    bool
 }
 
 func (r runner) checkFindings(t *testing.T, base *kb.Corpus, first, second kblint.Finding) {
@@ -98,9 +106,11 @@ func checkPositions(t *testing.T, format, out string) {
 
 		expect(t, out, `"line":2,"column":2,"page":"old.md","end":{"line":2,"column":3}`,
 			`"page":"new.md","rule"`, `"line":2,"column":1,"page":"old.md"`,
+			`"note":"see  "`, `"page":"other .md"`,
 			`"pages_checked":396,"errors":1,"advice":1,"findings_shown":2`)
 	} else {
-		expect(t, out, "2:2 error", "  advice page.check", "2 pages. Checked 396 pages.")
+		expect(t, out, "2:2 error", "  advice page.check",
+			"2 pages. Checked 396 pages.", "1 error and")
 	}
 }
 
@@ -141,14 +151,120 @@ func (r runner) execute(
 			report.Skipped = []kblint.Scope{kblint.BaseScope}
 		}
 
-		return report, &kb.Corpus{Pages: nil}, base, nil
+		return report, &kb.Corpus{Pages: nil, SitePages: nil}, base, nil
 	}
 	deps := factory.Factory{Stdout: &out, Stderr: &stderr, Getenv: nil, Version: "test"}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
 	cmd := check.NewCmdCheck(deps, chooseMode, load, r.rules)
-	cmd.SetArgs([]string{"--base", "main", "--staged", oldPage})
+	args := []string{"--base", "main", "--staged", oldPage}
+
+	if r.all {
+		args = append(args, "--all")
+	}
+
+	cmd.SetArgs(args)
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	status := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &stderr, mode)
 
 	return out.String(), status, stderr.String()
+}
+
+//nolint:exhaustruct_v5 // The fixtures populate only report fields.
+func TestReportLimit(t *testing.T) {
+	t.Parallel()
+
+	set, err := kblint.NewSet(kblint.Rule{
+		Name: ruleName, Level: kblint.Error, Check: kblint.SchemaCheck{},
+		Summary: "summary", Why: "reason", Fix: "Correct the page.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	item := kblint.Finding{
+		Rule: ruleName, Level: kblint.Error, Page: oldPage, Message: strings.Repeat("x", 180),
+	}
+
+	for _, format := range []string{cmdutil.ModePlain, cmdutil.ModeJSON} {
+		t.Run(format, func(t *testing.T) {
+			t.Parallel()
+
+			limited := runner{rules: set, format: format, all: false}
+			full := runner{rules: set, format: format, all: true}
+
+			var findings []kblint.Finding
+
+			for {
+				findings = append(findings, item)
+				out, _, _ := full.execute(t, nil, findings...)
+
+				if len(out) > 8000 {
+					findings = findings[:len(findings)-1]
+
+					break
+				}
+			}
+
+			near, _, _ := limited.execute(t, nil, findings...)
+			want, _, _ := full.execute(t, nil, findings...)
+
+			if near != want || len(near) < 7500 || len(near) > 8000 {
+				t.Fatalf("near limit: %d bytes", len(near))
+			}
+
+			limited.checkLimit(t, full, slices.Repeat(findings, 4), false)
+
+			huge := item
+			huge.Allowed = slices.Repeat([]string{strings.Repeat("x", 200)}, 50)
+			limited.checkLimit(t, full, []kblint.Finding{huge, item}, true)
+		})
+	}
+}
+
+func (r runner) checkLimit(t *testing.T, full runner, findings []kblint.Finding, none bool) {
+	t.Helper()
+
+	out, status, _ := r.execute(t, nil, findings...)
+	unlimited, fullStatus, _ := full.execute(t, nil, findings...)
+
+	if len(out) > 8000 || len(unlimited) <= 8000 || status != 1 || fullStatus != 1 {
+		t.Fatalf("limited: %d bytes, status %d; full: %d bytes, status %d",
+			len(out), status, len(unlimited), fullStatus)
+	}
+
+	expect(t, out, "--all")
+
+	marker := "error page.check:"
+	if r.format == cmdutil.ModeJSON {
+		marker = `"rule":"page.check"`
+	}
+
+	shown := strings.Count(out, marker)
+	if shown >= len(findings) || (shown == 0) != none {
+		t.Fatalf("shown %d of %d findings", shown, len(findings))
+	}
+
+	if strings.Count(unlimited, marker) != len(findings) || strings.Contains(unlimited, "--all") {
+		t.Fatal("incomplete unlimited report")
+	}
+
+	checkReportCounts(t, r.format, out, unlimited, shown, len(findings))
+}
+
+func checkReportCounts(t *testing.T, format, out, unlimited string, shown, total int) {
+	t.Helper()
+
+	if format == cmdutil.ModeJSON {
+		if !json.Valid([]byte(out)) || !json.Valid([]byte(unlimited)) {
+			t.Fatal("invalid JSON")
+		}
+
+		expect(t, out, fmt.Sprintf(`"findings_shown":%d,"findings_total":%d`, shown, total))
+	} else {
+		expect(t, out, fmt.Sprintf("Showing %d of %d findings.", shown, total))
+
+		if shown > 0 && !strings.HasSuffix(out, "Correct the page.\n") {
+			t.Fatal("partial text finding")
+		}
+	}
 }
