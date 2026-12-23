@@ -4,6 +4,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -30,14 +31,9 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("%w", err)
 	}
 
-	var secret []byte
-
-	if cfg.WebhookSecretFile != "" {
-		// #nosec G304 -- Operator-provided secret path.
-		secret, err = os.ReadFile(cfg.WebhookSecretFile)
-		if err != nil {
-			return fmt.Errorf("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: %w", err)
-		}
+	secret, err := readWebhookSecret(cfg.WebhookSecretFile)
+	if err != nil {
+		return err
 	}
 
 	stopLink, err := startLink(ctx, log)
@@ -66,6 +62,24 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	defer func() { _ = store.Close() }()
 
 	return runServer(ctx, log, cfg, store, secret)
+}
+
+func readWebhookSecret(path string) ([]byte, error) {
+	if path == "" {
+		return nil, nil
+	}
+
+	// #nosec G304 -- Operator-provided secret path.
+	secret, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: %w", err)
+	}
+
+	if trimmed, ok := bytes.CutSuffix(secret, []byte("\r\n")); ok {
+		return trimmed, nil
+	}
+
+	return bytes.TrimSuffix(secret, []byte("\n")), nil
 }
 
 func runServer(

@@ -121,7 +121,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
 
 `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE`
-: The path to a protected file containing the secret that signs GitHub webhooks sent to `/webhooks/github`. The server reads the file at startup and uses its exact contents. Without a secret, the server rejects every webhook with status 401.
+: The path to a protected file containing the secret that signs GitHub webhooks sent to `/webhooks/github`. The server reads the file at startup and removes one trailing line break (LF or CRLF). Without a secret, the server rejects every webhook with status 401.
 
 `AFAKT_STORAGE_ASSETS`
 : An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. On a Mac, the variable also turns on the server's support for workloads.
