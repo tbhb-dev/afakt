@@ -28,11 +28,14 @@ func TestStore(t *testing.T) {
 	storetest.Secrets(t, store, openStore(t, path), database)
 }
 
+//nolint:ireturn // The contract takes the port.
 func lockServer(_ context.Context, path string) (port.ServerLock, error) {
 	return sqlite.LockServer(path) //nolint:wrapcheck // The contract looks at the error.
 }
 
 func TestServerLockHolder(t *testing.T) {
+	t.Parallel()
+
 	storetest.HoldServerLock(t, lockServer)
 }
 

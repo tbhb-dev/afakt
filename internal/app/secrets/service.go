@@ -93,7 +93,9 @@ func (s *Service) Create(
 	// Without the lock, another server's Recover can have taken the value.
 	err = s.lock.Held(ctx)
 	if err != nil {
-		return secret.Secret{}, fmt.Errorf("create secret: %w", errors.Join(err, s.values.Delete(ctx, key)))
+		err = errors.Join(err, s.values.Delete(ctx, key))
+
+		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
 
 	err = s.records.InsertSecret(ctx, record)

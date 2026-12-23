@@ -23,7 +23,7 @@ var errPooled = errors.New("the server's lock needs a connection to PostgreSQL w
 // LockServer takes the session advisory lock that keeps a second server off the
 // database. The address must reach PostgreSQL directly: a pooler would hand the
 // session, and the lock with it, to other clients.
-func LockServer(ctx context.Context, address, passwordFile string) (port.ServerLock, error) {
+func LockServer(ctx context.Context, address, passwordFile string) (*ServerLock, error) {
 	address, err := withPassword(address, passwordFile)
 	if err != nil {
 		return nil, err
@@ -44,7 +44,7 @@ func LockServer(ctx context.Context, address, passwordFile string) (port.ServerL
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
 
-	return &serverLock{connection: connection}, nil
+	return &ServerLock{mutex: sync.Mutex{}, connection: connection}, nil
 }
 
 func takeLock(ctx context.Context, connection *pgx.Conn) error {
@@ -88,14 +88,15 @@ func takeLock(ctx context.Context, connection *pgx.Conn) error {
 	return nil
 }
 
-type serverLock struct {
+// ServerLock is a [port.ServerLock].
+type ServerLock struct {
 	mutex      sync.Mutex // A connection takes one query at a time.
 	connection *pgx.Conn
 }
 
 // Held asks the session that took the lock to answer, which proves that it had
 // the lock until then. A connection that fails stays closed.
-func (l *serverLock) Held(ctx context.Context) error {
+func (l *ServerLock) Held(ctx context.Context) error {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 
@@ -114,7 +115,7 @@ func (l *serverLock) Held(ctx context.Context) error {
 }
 
 // Release unlocks before it closes, so that the lock is free when it returns.
-func (l *serverLock) Release() error {
+func (l *ServerLock) Release() error {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 

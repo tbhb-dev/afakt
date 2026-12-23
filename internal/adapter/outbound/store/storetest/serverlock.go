@@ -19,6 +19,9 @@ import (
 // holderEnv names the database whose lock a child process takes.
 const holderEnv, holding = "AFAKT_TEST_SERVER_LOCK", "locked\n"
 
+// A database has noticedIn to see a death, and the next look comes after pause.
+const noticedIn, pause = 10 * time.Second, 10 * time.Millisecond
+
 // LockServer takes the server's lock on the named database.
 type LockServer func(ctx context.Context, database string) (port.ServerLock, error)
 
@@ -72,8 +75,8 @@ func ServerLock(t *testing.T, lock LockServer, database string) {
 
 	// A database learns of a death a moment after it happens.
 	next, err := lock(t.Context(), database)
-	for end := time.Now().Add(10 * time.Second); errors.Is(err, port.ErrServerRunning) && time.Now().Before(end); {
-		time.Sleep(10 * time.Millisecond)
+	for end := time.Now().Add(noticedIn); errors.Is(err, port.ErrServerRunning) && time.Now().Before(end); {
+		time.Sleep(pause)
 
 		next, err = lock(t.Context(), database)
 	}

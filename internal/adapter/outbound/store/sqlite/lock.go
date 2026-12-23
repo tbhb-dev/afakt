@@ -15,7 +15,7 @@ import (
 
 // LockServer takes the lock that keeps a second server off the database file at
 // path. It's the system's lock on a file beside the database.
-func LockServer(path string) (port.ServerLock, error) {
+func LockServer(path string) (*ServerLock, error) {
 	beside := path + ".lock"
 
 	err := files.Create(beside)
@@ -32,16 +32,17 @@ func LockServer(path string) (port.ServerLock, error) {
 		return nil, fmt.Errorf("lock server: %w", err)
 	}
 
-	return &serverLock{lock: lock}, nil
+	return &ServerLock{lock: lock, released: atomic.Bool{}}, nil
 }
 
-type serverLock struct {
+// ServerLock is a [port.ServerLock].
+type ServerLock struct {
 	lock     *files.Lock
 	released atomic.Bool
 }
 
 // Held only looks for a release, because the system never takes a file lock back.
-func (l *serverLock) Held(context.Context) error {
+func (l *ServerLock) Held(context.Context) error {
 	if l.released.Load() {
 		return port.ErrServerLockLost
 	}
@@ -49,7 +50,8 @@ func (l *serverLock) Held(context.Context) error {
 	return nil
 }
 
-func (l *serverLock) Release() error {
+// Release frees the lock. Releasing twice succeeds.
+func (l *ServerLock) Release() error {
 	if l.released.Swap(true) {
 		return nil
 	}

@@ -103,11 +103,14 @@ func TestMigrations(t *testing.T) {
 	})
 }
 
+//nolint:ireturn // The contract takes the port.
 func lockServer(ctx context.Context, path string) (port.ServerLock, error) {
 	return postgres.LockServer(ctx, path, "") //nolint:wrapcheck // The contract looks at the error.
 }
 
 func TestServerLockHolder(t *testing.T) {
+	t.Parallel()
+
 	storetest.HoldServerLock(t, lockServer)
 }
 
