@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:16:12Z"
+  at: "2026-12-23T02:31:11Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:16:12Z"
+      at: "2026-12-23T02:31:11Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -106,7 +106,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 - **IDs are strings:** `c_` and a [ULID](https://github.com/ulid/spec). `g_` is reserved for requests from the guest, and there aren't any.
 - **`params` is always an object,** even an empty one. There are no batches.
 - **`_meta`** can be in the `params` of each request. It has `timeout_ms`, and `traceparent` and `tracestate` from [W3C Trace Context](https://www.w3.org/TR/trace-context/).
-- **Names in the JSON** use `snake_case`.
+- **Names in the JSON** use `snake_case`. Only `Width` and `Height` of a terminal don't, because containerd's type has them like that.
 - **Each connection has one control stream.** When it ends, for whatever reason, the session is over. The guest closes the connection and dials again. A second way to recover would only be more code.
 
 ### Cancel and time limits
@@ -350,7 +350,7 @@ A **mount** has a `type`, a `path`, and `read_only`. All of them are `nosuid` an
 | `workspace_not_hydrated` | `-32003` | The workspace isn't ready |
 | `unknown_addon` | `-32003` | The guest image doesn't have it |
 | `home_seed_too_large` | `-32003` | The image's home folder needs more than half the home disk |
-| `scratch_full` | `-32004` | No space for a writable layer or a volume |
+| `scratch_full` | `-32004` | No space for a writable layer or a volume. From `writeRunFiles`: no space on the system disk, where `/input` and `/context` are |
 | `containerd_not_ready` | `-32006` | No containerd after 15 s |
 | `addon_not_ready`, `create_failed` | `-32603` | The add-on's check failed, or anything else |
 
@@ -522,7 +522,7 @@ A **transfer's status** is `{"type": "end", "bytes": 1024, "sha256": "…"}`. Th
 
 - **One message is one entry of the log.** The first message has the number `offset`, the next one the number after that. So both sides know the position without sending it.
 - **One tunnel is the writer.** A new writer replaces the old one. Up to 3 readers can be there too. A reader that sends something gets closed.
-- **Closing a tunnel means detaching.** The task goes on, and its input stays open. Only `[255, 0]` closes the input.
+- **Closing a tunnel means detaching.** The task goes on, and its input stays open. Only `[255, 0]` closes the input. When a task has to end because a person's connection broke, as with a foreground `run`, the host sends a `signal`. [Workload lifecycle](lifecycle.md) has that rule.
 - **After `exit`, the host closes the tunnel in the normal way.** That confirms the exit code, and the guest deletes the log 10 minutes later. After any other end, the next `attach` gets the exit code again.
 - **The host waits 1 second for the end of the stream** after an `exit`, then resets it.
 - **The host never sends input twice.** After a break, nobody knows whether it arrived.

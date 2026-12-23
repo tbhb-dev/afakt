@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsefmmazgdbw3vxtktv
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:11:31Z"
+  at: "2026-12-23T02:31:11Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:11:31Z"
+      at: "2026-12-23T02:31:11Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -224,7 +224,7 @@ The format is proposed as a whole. It has to be settled before the first release
 | Associated data | Workspace ID, role, and number of the chunk |
 | Blob | 16 chunks, so 64 MiB of the disk |
 | Manifest, one for each disk and generation | The digest of each chunk, the number of chunks, and the size of the disk. Encrypted in the same way, with the workspace ID, the generation, and the role as associated data |
-| Storage | One [OCI artifact](https://github.com/opencontainers/image-spec/blob/v1.1.1/manifest.md) for each disk, in the repository `sessions/WORKSPACE_ID` with the tag `gN` for generation N |
+| Storage | One [OCI artifact](https://github.com/opencontainers/image-spec/blob/147f9c13cedb47a0c4d9a11a222961073d585877/manifest.md) for each disk, in the repository `sessions/WORKSPACE_ID` with the tag `gN` for generation N |
 | Record in the database | The generation and the digest of each manifest |
 
 - **The same content gives the same encrypted chunk.** A park therefore stores and sends only what changed. In a test, one working session changed 81 to 145 of 2,560 chunks. With blobs of 64 MiB, that's 162 to 286 MB instead of 1.5 GB.
@@ -286,7 +286,7 @@ A local workload has three disks: base, scratch, and work. [Storage in a local w
 
 ## Open questions
 
-The first five come with the proposal for storage, and the page is written as if the answer were yes.
+The first five come from the proposal for [workload storage](../../../rfcs/0001-workload-storage/index.md), which also explains the alternatives. This page is written as if the answer to each were yes.
 
 - **Does the guest get a system disk of its own?** Recommendation: yes. It's the only option that covers every way in which a container can fill a disk.
 - **Do all sizes go into `resources.disks`, with `--disk NAME=SIZE`?** Recommendation: yes.

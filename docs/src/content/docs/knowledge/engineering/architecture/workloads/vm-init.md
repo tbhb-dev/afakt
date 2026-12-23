@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs8e41s7wcbgckwse6a
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:57:05Z"
+  at: "2026-12-23T02:31:11Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:57:05Z"
+      at: "2026-12-23T02:31:11Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -79,8 +79,9 @@ A shell script. It sets up what lives in the kernel and has no process behind it
 - the file systems `devpts`, `cgroup2`, and `bpffs`,
 - the loopback device `lo`, and the dummy device `afakt0` with the default routes for IPv4 and IPv6,
 - the `nftables` rules that send outgoing connections to the guest agent. [Network egress](network-egress.md) explains them,
-- `net.mptcp.enabled=0`, because Multipath TCP could go around the network rules of [Landlock](https://docs.kernel.org/userspace-api/landlock.html) in a container,
 - `net.ipv4.ip_local_port_range=60000 61023`, because those rules name the ports that a program gets when it doesn't ask for a certain one.
+
+Nothing has to turn off Multipath TCP, which could go around the network rules of [Landlock](https://docs.kernel.org/userspace-api/landlock.html). The [guest's kernel](vm-images.md) doesn't have it.
 
 ### The service `bpf`
 

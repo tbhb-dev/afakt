@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:23:58Z"
+  at: "2026-12-23T02:31:11Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:23:58Z"
+      at: "2026-12-23T02:31:11Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -40,8 +40,7 @@ It isn't a container image. A [container image](container-images.md) has the too
 | `kernel` | Linux, built by afakt | Not limited yet |
 | `initrd` | BusyBox, the kernel modules, and `/init`, the script that finds and mounts the disks | Not limited yet |
 | `base.erofs` | Alpine Linux with containerd, runc, Git, and s6 | About 80 MB, and at most 100 MB |
-| `base.verity` | Hashes of all blocks of the base. See [Integrity while it runs](#integrity-while-it-runs) | Not measured |
-| `docker.erofs`, `docker.verity` | The disk of the Docker [add-on](add-ons.md), with its hashes | 93.7 MB on arm64, 100.7 MB on amd64 |
+| `docker.erofs` | The disk of the Docker [add-on](add-ons.md) | 93.7 MB on arm64, 100.7 MB on amd64 |
 | Disk templates | Empty ext4 file systems. See [Virtual machine disks](vm-disks.md) | Nearly nothing, compressed |
 
 **Two programs are missing on purpose:** the guest agent and `afakt-container-init`. They come from the host. See [What the host adds](#what-the-host-adds).
@@ -56,7 +55,7 @@ A **target** is a kind of host. There's one kernel for each:
 | `virtio-amd64` | [Cloud Hypervisor](linux-vmm.md) | `vmlinux`, uncompressed, with a PVH entry | virtio, found by serial | virtio | `ttyS0` |
 | `hyperv-amd64` | [Hyper-V](windows-vmm.md) | `vmlinux`, uncompressed | SCSI, found by position | `hv_sock` | `ttyS0` |
 
-- **The two amd64 kernels can't be one.** Linux lets one driver carry connections from a guest to its host. With the drivers for virtio and Hyper-V both built in, the virtio driver takes that place, and `hv_sock` can't register.
+- **The two amd64 targets have separate kernels.** Linux lets one driver carry connections from a guest to its host. With the drivers for virtio and Hyper-V both built in, the virtio driver takes that place, and `hv_sock` can't register. In a test, a setting on the kernel's command line got around that. With two kernels, nobody can forget the setting, and neither kernel has drivers that it doesn't need.
 - **The base is the same file for both amd64 targets.** The initrd isn't, because modules belong to one kernel.
 - **afakt only has targets that it can test.** For that reason, there's none for Linux or Windows on arm64. No available runner in CI can boot them.
 - **On macOS, a disk that arrives after the boot is a USB device.** `vz-arm64` needs the drivers for that, which it doesn't have yet. See [Virtual machine disks](vm-disks.md).
@@ -115,7 +114,7 @@ Most of the kernel is built in. What only some workloads use is a module, in one
 | `kvm-amd64` | KVM, for virtual machines in the guest | The amd64 ones |
 
 - **The `docker` pack isn't only for Docker.** Containers of a test suite need bridges too.
-- **The KVM modules load only if the CPU offers the feature.** Hosts don't offer it today. See [Virtual machine hardening](vm-hardening.md).
+- **The KVM modules load only if the virtual CPU offers the feature.** [Virtual machine hardening](vm-hardening.md) says why the host shouldn't offer it.
 - **Each boot loads all packs, and then sets [`kernel.modules_disabled`](https://docs.kernel.org/admin-guide/sysctl/kernel.html) to 1.** After that, nobody can load another module until the machine ends, not even root. `/init` checks that at each boot: it tries to load a module again, and continues only if the kernel refuses.
 - **The kernel only accepts signed modules,** through [`MODULE_SIG_FORCE`](https://docs.kernel.org/admin-guide/module-signing.html). It has a single certificate built in, `images/kernel/production.pem`. It refuses a module without a signature, with another key's signature, or with changed bytes.
 
@@ -160,7 +159,7 @@ The command line carries what `/init` has to know in advance:
 | `afakt.ID=BYTES` | The size of the disk with this ID |
 | `afakt.luns=ID,ID` | Hyper-V only: the IDs in the order of their positions |
 | `afakt.ID.template=UUID` | The disk is a fresh copy of this template (proposed) |
-| `afakt.verity=HASH` | The root hash of the base (proposed) |
+| `afakt.ID.verity=HASH,SALT,BLOCKS` | How to check this disk while it runs (proposed). See [Integrity while it runs](#integrity-while-it-runs) |
 
 ### What the host adds
 
@@ -182,13 +181,15 @@ Some files are different for each workload, or belong to the installed version o
 
 The host checks a file when it downloads it. The kernel and the initrd get a second check before each boot. For the base, that would mean reading 80 MB each time, so [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it.
 
-1. The build calculates a tree of hashes for the base. The root of the tree is a single hash, and it's in the signed configuration.
-2. The host passes the root hash on the kernel's command line.
+1. The build calculates a tree of hashes for the base, and appends it to the same file, behind the file system (proposed). So the guest needs no other disk for it. The root of the tree is one hash, and it's in the signed configuration.
+2. The host passes the root hash, the salt, and the number of blocks before the tree on the kernel's command line.
 3. The guest's kernel compares each block with the tree. If one is wrong, the machine stops (proposed).
+
+The disk of an add-on works the same way.
 
 **This protects against damaged or changed files in the host's cache.** It doesn't protect the guest from its own root user, who can replace programs in memory.
 
-**It comes after the first releases** (proposed). Until then, the check at the download and the read-only disk have to be enough. The kernel already has what's needed built in, and the build records the root hash from the start. Two things are still to be measured: the time that it costs, and whether [`dm-mod.create`](https://docs.kernel.org/admin-guide/device-mapper/dm-init.html) can find the disk on Hyper-V, where the order of the devices isn't fixed.
+**It comes after the first releases** (proposed). Until then, the check at the download and the read-only disk have to be enough. The kernel already has what's needed built in, and the files have their trees from the first set. Two things are still to be measured: the time that it costs, and whether [`dm-mod.create`](https://docs.kernel.org/admin-guide/device-mapper/dm-init.html) can find the disk on Hyper-V, where the order of the devices isn't fixed.
 
 ## Image set
 
@@ -206,6 +207,7 @@ index                                        signed, its digest is the identity
 - **The annotation `afakt.target` names the target.** The CPU type alone isn't enough, because two targets have amd64.
 - **Each file is a layer with a media type of its own,** such as `application/vnd.afakt.guest.kernel.v1`. The two amd64 manifests refer to the same base, and a registry keeps it once.
 - **The layers aren't compressed again.** The digest in the manifest is then also the digest of the file that boots. Only the templates are compressed, with `zstd`, because they're nearly all zeros.
+- **The configuration of the templates' manifest** has a list with one entry for each size: `bytes`, the `uuid` of the file system, and the `digest` of the unpacked file. The host checks the unpacked file against it, and puts the UUID on the kernel's command line.
 
 The configuration of a manifest tells the host what it needs to know before it boots:
 
@@ -230,7 +232,7 @@ The configuration of a manifest tells the host what it needs to know before it b
     "base.erofs": {"digest": "sha256:…", "size": 0}
   },
   "verity": {
-    "base.erofs": {"root_hash": "…", "salt": "…"}
+    "base.erofs": {"root_hash": "…", "salt": "…", "blocks": 0}
   }
 }
 ```
@@ -243,6 +245,7 @@ The configuration of a manifest tells the host what it needs to know before it b
 | `kernel.landlock_abi` | The lowest ABI that the boot test accepts |
 | `command_line` | The fixed part. The host adds the disks |
 | `files` | Digest and size in bytes of each file. They have to be the same as in the manifest |
+| `verity` | For each disk, the root hash, the salt, and the number of blocks of 4 KiB before the tree |
 
 ### Version
 
@@ -285,7 +288,7 @@ These are the targets for the finished parts (names proposed, except the kernels
 | `//images/kernel:TARGET_config_test` | Fails if a requested option is missing |
 | `//images/vm-base:apk_lock` | The list of packages |
 | `//images/vm-base:initrd_TARGET` | The initrd |
-| `//images/vm-base:base_ARCH`, `:base_verity_ARCH` | The base, and its tree of hashes |
+| `//images/vm-base:base_ARCH` | The base, with its tree of hashes |
 | `//images/vm-base:docker_ARCH` | The disk of the add-on, with its tree |
 | `//images/vm-base:size_test_ARCH` | Fails above 100 MB for the base |
 | `//images/vm-base:repro_test` | Builds twice, and compares |
@@ -342,9 +345,9 @@ A program that runs during a build can ask for every token that its job may have
 
 - **The publish job runs no code from the build.** It only runs on `main`.
 - **Two signed statements go with the set:** the list of software, and the [origin of the build](https://slsa.dev/spec/v1.1/provenance).
-- **`latest` never moves back by accident.** If an older job ends late, the tag stays on the newer version.
+- **`latest` never moves back.** If an older job ends late, the tag stays on the newer version. The answer to a bad set is another one with a higher number, even if its contents are those of an older one.
 - **The registry is GitHub's, `ghcr.io`,** and the images are public. A host needs no account to get them.
-- **The registry keeps the last 10 sets of each contract** (proposed), and each set that a release or a server's configuration names.
+- **The registry keeps the last 10 sets of each contract, and every set for at least 90 days** (proposed). CI can't know which sets the servers of other people use. Their workers have copies in their caches.
 
 ## Tests
 
@@ -387,14 +390,14 @@ The signature has to come from exactly this identity. afakt has both values buil
 | Issuer | `https://token.actions.githubusercontent.com` |
 
 - **The signature covers the index, and the digests cover the rest.** Everything in the set is then as good as signed.
-- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could offer an older one, with its bugs. The server isn't affected, because it names a digest. For a local workload, afakt prints a warning if `latest` is older than a set on the machine (proposed).
+- **A signature doesn't say that a set is the newest.** Somebody who controls the registry could offer an older one, with its bugs. The server isn't affected, because it names a digest. For a local workload, afakt compares the versions. If `latest` is older than a set on the machine, it takes the one on the machine, and says so (proposed).
 
 | Limit | Value |
 | --- | --- |
 | Index, manifest, or configuration | 4 MiB |
 | Time without any data | 30 seconds. Then the download fails, and the next try continues where it stopped |
 | Size of a file | Exactly the size in the manifest |
-| Template after unpacking | Exactly the size in the configuration |
+| Template after unpacking | Exactly the `bytes` in the configuration |
 
 ### Cache
 
@@ -433,7 +436,7 @@ The signature has to come from exactly this identity. afakt has both values buil
 
 - **A worker that isn't ready stays on its set** and keeps working.
 - **The server refuses a set with a contract that its own release doesn't support.**
-- **A workload keeps its set as long as its machine runs.** A restart of the worker doesn't change that. After a [park](lifecycle.md), it gets a new machine, and with it the current set. Its disks are plain ext4 and don't depend on the set. Its container images stay the same.
+- **A workload keeps its set as long as its machine runs.** A restart of the worker doesn't change that. After a [park](lifecycle.md), it gets a new machine, and with it the current set (proposed). Its disks are plain ext4 and don't depend on the set. Its container images stay the same.
 - **Going back is a switch to the digest before.** Each worker still has it, so there's no download and nothing to convert. Workloads on the bad set stay until they end. The server can list them by digest.
 
 ### On a person's machine

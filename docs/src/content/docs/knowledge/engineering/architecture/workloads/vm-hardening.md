@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azshf418dkgn7vxe7f0d
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:16:12Z"
+  at: "2026-12-23T02:31:11Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:16:12Z"
+      at: "2026-12-23T02:31:11Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -261,9 +261,9 @@ Only macOS runs workloads. [Virtual machine process](../../security/zones/virtua
 | Hypervisor process | Apple's process and sandbox |
 | Supervisor and proxy | One process, without a sandbox. It reads the guest's messages with the rights of the user. [Host process taken over by a guest](../../security/threats/host-process-takeover.md) rates that |
 | Control socket | Has its key |
-| Linux | The launcher with the sandbox for the hypervisor process is in `internal/adapter/outbound/vmsandbox`. It has all the layers from this page, but no driver calls it yet |
+| Linux | The launcher with the sandbox for the hypervisor process is in `internal/adapter/outbound/vmsandbox`. It has all the layers from this page, but no workload starts with it yet |
 | Windows | Nothing yet |
-| Output | `exec` and `logs` pass on control characters |
+| Output | `exec` passes on control characters. There's no `logs` yet |
 | The hostile test | CI runs one on Linux, in place of the hypervisor process. There's none for the proxy, and none on macOS or Windows |
 
 The split into supervisor and proxy comes with the new hop, and before Linux and Windows get code of their own for it. Until the test passes, only run code in a workload that you'd accept in your own account.
