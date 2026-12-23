@@ -14,6 +14,7 @@ go_library(
         "outbox.go",
         "secretaudit.go",
         "secrets.go",
+        "serverlock.go",
         "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest",

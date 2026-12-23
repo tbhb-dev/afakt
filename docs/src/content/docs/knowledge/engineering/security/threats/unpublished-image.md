@@ -15,7 +15,7 @@ x-afakt-threat-risk: medium
 x-afakt-layers: [L4, L6]
 x-afakt-asi: [T13]
 x-afakt-relations:
-  actors:
+  carried-out-by:
     - ../actors/image-publisher.md
 ---
 
