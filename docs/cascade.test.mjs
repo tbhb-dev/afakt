@@ -36,6 +36,7 @@ const exceptions = {
   ".mobile-preferences": { "column-gap": "1rem", padding: "0.5rem" },
   ".sidebar-content": { gap: "1rem" },
   ".top-level > li + li": { margin: ["0.5rem", "0.75rem"] },
+  ".right-sidebar": { margin: "-1px" }, // Overlap the divider, so the current entry's mark covers it.
   // Contents controls need room for the current heading, caret and inset focus ring.
   ".right-sidebar-panel h2": { margin: "0.5rem" },
   a: { padding: "0.25rem" },
