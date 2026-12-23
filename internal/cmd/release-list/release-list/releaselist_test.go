@@ -34,17 +34,13 @@ func TestRenewPassesThePreviousRootToTheList(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for previous, want := range map[string]string{
-		broken:        "renew: verify previous root: ",
-		dir + "/none": "read previous root: ",
-	} {
-		var stdout, stderr bytes.Buffer
+	var stdout, stderr bytes.Buffer
 
-		args := []string{"renew", "--dir", dir, "--root", root, "--previous-root", previous}
-		status := command.Main(args, &stdout, &stderr, func(string) string { return text })
+	args := []string{"renew", "--dir", dir, "--root", root, "--previous-root", broken}
+	status := command.Main(args, &stdout, &stderr, func(string) string { return text })
 
-		if status != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
-			t.Fatal(previous, status, stderr.String())
-		}
+	// Only the list reads what is in the file.
+	if status != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "renew: verify previous root: ") {
+		t.Fatal(status, stderr.String())
 	}
 }

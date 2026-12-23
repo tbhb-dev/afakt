@@ -770,6 +770,9 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	check(t, list.publish(now, 1000, "b"))
 	list.want("dev/latest.json", `"sequence":1000`)
 
+	cache := t.TempDir()
+	check(t, os.CopyFS(cache, os.DirFS(list.seen)))
+
 	first := list.root
 	second, online := list.next(first)
 	renew := func() error {
@@ -782,6 +785,10 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	list.refused("forged list", renew(), "far ahead of the clock", before, every)
 
 	list.dir = history
+	// A day ahead of the clock is carried on, and a second more is not.
+	list.raise(now.Truncate(time.Second).Add(day).Unix() + 1)
+	list.refused("over a day", renew(), "far ahead of the clock", list.files(every), every)
+	list.raise(now.Truncate(time.Second).Add(day).Unix())
 
 	check(t, renew())
 	list.serve(2, second)
@@ -791,6 +798,10 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	check(t, list.publish(now, 2, "c"))
 
 	list.root = first
+	list.want("dev/latest.json", `"sequence":2,`)
+
+	// A client that saved the newer root, beside what it cached before.
+	list.root, list.seen = second, cache
 	list.want("dev/latest.json", `"sequence":2,`)
 }
 

@@ -99,19 +99,9 @@ func TestNoRootIsLeftWithoutItsKeys(t *testing.T) {
 		}
 	}
 
-	if info, err := file.Stat(); err != nil || info.Size() != 0 {
-		t.Fatal("wrote to a file:", err)
-	}
-
-	for want, refused := range map[string]struct{ key, command, root string }{
-		"RELEASE_ROOT_KEY is not one":   {"no key", "renew", "1.root.json"},
-		"did not sign the current root": {keys["online"], "renew", "1.root.json"},
-		"renew: verify current root: ":  {keys["root"], "renew", "none.json"},
-		"create: create: ":              {keys["root"], "create", "1.root.json"},
-	} {
-		status, stderr := run(gone, refused.key, refused.command, "--root", dir+"/"+refused.root)
-		if status != 1 || !strings.Contains(stderr, want) {
-			t.Fatal(want, status, stderr)
-		}
+	// The end-to-end test has the other refusals.
+	status, stderr := run(gone, keys["root"], "renew", "--root", dir+"/none.json")
+	if status != 1 || !strings.Contains(stderr, "renew: verify current root: ") {
+		t.Fatal(status, stderr)
 	}
 }
