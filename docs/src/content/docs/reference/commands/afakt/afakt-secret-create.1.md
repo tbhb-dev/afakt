@@ -49,11 +49,13 @@ The provider runs on the server's machine. Your terminal shows its links and que
 | `claude-code-oauth-token` | Claude Code with a Claude subscription | Sign-in with a code that you paste | `--no-browser` |
 | `codex-login` | Codex with a ChatGPT subscription | Sign-in with a one-time code | `--no-browser` |
 | `agy-login` | Antigravity with a Google Account | Sign-in with a code that you paste | `--no-browser` |
-| `anthropic-api` | The Anthropic API | You paste a key | `--stdin` |
-| `openai-api` | The OpenAI API | You paste a key | `--stdin` |
-| `gemini-api` | The Gemini API | You paste a key | `--stdin` |
+| `anthropic-api-key` | The Anthropic API | You paste a key | `--stdin` |
+| `openai-api-key` | The OpenAI API | You paste a key | `--stdin` |
+| `gemini-api-key` | The Gemini API | You paste a key | `--stdin` |
 
 The other options work with every provider. The server's machine needs the service's own tool for a sign-in or a check: `claude`, `codex`, or `agy`.
+
+Use a subscription sign-in only for your own work. For a server that other people use too, create an API key.
 
 ## Options
 
@@ -150,20 +152,20 @@ Created agy-primary (agy-login, version 1).
 
 ### API key
 
-`openai-api` and `gemini-api` work like this too:
+`openai-api-key` and `gemini-api-key` work like this too:
 
 ```console
-$ afakt secret create anthropic-api anthropic-ci --expires 2027-06-30
+$ afakt secret create anthropic-api-key anthropic-ci --expires 2027-06-30
 Paste the API key (it stays hidden):
 Checking the key with one short request, which costs less than a cent.
-Created anthropic-ci (anthropic-api, version 1).
+Created anthropic-ci (anthropic-api-key, version 1).
 It expires on 2027-06-30.
 ```
 
 Read the key from another program, so that it's never on the screen or in the shell's history:
 
 ```sh
-op read "op://ci/openai/key" | afakt secret create openai-api openai-ci --stdin
+op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --stdin
 ```
 
 ## Failures

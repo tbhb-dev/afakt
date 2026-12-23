@@ -99,7 +99,7 @@ One object with `schema_version`, which is `v1`, and `secrets`, a list in the sa
 ```console
 $ afakt secret list
 NAME            TYPE                     STATE           EXPIRES      LAST USED
-anthropic-ci    anthropic-api            ready           2027-06-30   3h
+anthropic-ci    anthropic-api-key        ready           2027-06-30   3h
 claude-primary  claude-code-oauth-token  ready           ~2027-01-14  2m
 codex-primary   codex-login              needs-rotation  -            1d
 warning: claude-primary expires in 22 days. Run: afakt secret rotate claude-primary

@@ -76,7 +76,7 @@ Entries never contain a value, a hidden answer, or the text of a vendor's error.
 A **profile** pairs one of the gateway's LLM providers with one secret of the type that this provider takes. `claude-code:primary` and `claude-code:secondary` use the same LLM provider with two secrets.
 
 - **A profile stores the secret's ID,** so a [new secret with the same name](types.md#names-and-references) doesn't become part of it.
-- **The gateway refuses a pair that doesn't fit,** such as `codex` with a secret of the type `anthropic-api`.
+- **The gateway refuses a pair that doesn't fit,** such as `codex` with a secret of the type `anthropic-api-key`.
 - **Limits belong to the secret.** If two profiles use one secret, they share its rate limit and its spending cap. When the plan runs out, it runs out for both. The vendor counts them together too.
 - **An LLM provider and a secret provider aren't the same.** The first is where the gateway sends requests. The second is the program that creates a secret.
 

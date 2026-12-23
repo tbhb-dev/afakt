@@ -59,7 +59,7 @@ A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a lett
 | API | The ID in a path. A list can filter by name |
 | Database records, grants, and gateway profiles | The ID |
 
-A reference never says which store holds the value or which version it wants. A move to another store changes one server setting, and a rotation doesn't change any. Profiles and references remain as they are.
+A reference never says which store holds the value or which version it wants. A move to another store changes one server setting, and a rotation doesn't change any. Profiles and references don't change.
 
 If someone deletes `codex-primary` and creates a new secret with that name, the old profiles and grants don't apply to it, because they contain the old ID. A setting of the server itself, such as the secret of a webhook, looks up the name in the project that the setting belongs to. Where a setting has no project, the server uses its default project (proposed).
 
@@ -94,11 +94,15 @@ Each type is a Go package in the server. The [provider](providers.md) creates va
 | `claude-code-oauth-token` | One token | `estimated`: one year after the [sign-in](https://code.claude.com/docs/en/authentication) | No | Unknown. The token doesn't say | LLM gateway, provider `claude-code` |
 | `codex-login` | The file `auth.json` | `unknown` | Yes | The email address, plan, and account ID | LLM gateway, provider `codex` |
 | `agy-login` | The token files of `agy` | `unknown` | Yes | The email address | LLM gateway, provider `agy` |
-| `anthropic-api` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM gateway, provider `anthropic-api` |
-| `openai-api` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM gateway, provider `openai-api` |
-| `gemini-api` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM gateway, provider `gemini-api` |
+| `anthropic-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM gateway, provider `anthropic-api` |
+| `openai-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM gateway, provider `openai-api` |
+| `gemini-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM gateway, provider `gemini-api` |
 
 For `codex-login` and `agy-login`, a short access token expires within hours or days, and afakt replaces it without a person. The `expires_at` field is about the whole sign-in, and the vendors don't publish a date for that.
+
+The gateway's LLM providers for API keys have shorter names than the types: `anthropic-api` takes a secret of the type `anthropic-api-key`.
+
+**Subscription sign-ins are for a person's own use.** Anthropic [doesn't let developers](https://code.claude.com/docs/en/legal-and-compliance) collect or store the Claude sign-ins of other people. For others, use API keys.
 
 ### Checks
 
@@ -108,7 +112,7 @@ afakt never sends a request of its own to a model vendor, because a vendor could
 | --- | --- | --- |
 | `codex-login`, `agy-login` | A question about the account's limits or usage | None |
 | `claude-code-oauth-token` | One short model request | A little of the plan |
-| `anthropic-api`, `openai-api`, `gemini-api` | One short model request | Less than a cent |
+| `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | One short model request | Less than a cent |
 
 `create` and `rotate` check a new value before they store it. `--no-check` skips that, and the secret is `unchecked` until its first use.
 
@@ -123,7 +127,7 @@ Most other secrets that afakt needs fit the same model (proposed). Each gets a p
 | `webhook-secret` | afakt generates it, or a person pastes it | For a while, the old and the new version both count, because the sender changes later |
 | `telemetry-headers` | A person pastes it | Header lines for a telemetry service |
 | `mcp-login` | A sign-in in the browser | Changes in use |
-| `anthropic-admin-api`, `openai-admin-api` | A person pastes it | Only the job that reads usage reports can get one. The gateway never sends a model request with it |
+| `anthropic-admin-api-key`, `openai-admin-api-key` | A person pastes it | Only the job that reads usage reports can get one. The gateway never sends a model request with it |
 | `google-service-account` | A person pastes the file | The same job uses it |
 | `generic` | A person pastes it | afakt can store, show, and replace it, but never uses it by itself |
 

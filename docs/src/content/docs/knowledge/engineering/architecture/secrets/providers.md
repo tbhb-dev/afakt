@@ -22,7 +22,7 @@ sidebar: {label: Providers, order: 3}
 
 # Secret providers
 
-A secret provider is a Go binary that creates secrets of one [type](types.md). For `codex-login`, it runs the Codex sign-in. For `anthropic-api`, it asks for a key. This page is for people and agents who build a provider, or the part of the server that runs one.
+A secret provider is a Go binary that creates secrets of one [type](types.md). For `codex-login`, it runs the Codex sign-in. For `anthropic-api-key`, it asks for a key. This page is for people and agents who build a provider, or the part of the server that runs one.
 
 ## Location
 
@@ -113,9 +113,9 @@ On a disk, deleting a file doesn't guarantee that nobody can read its bytes agai
 | `claude-code-oauth-token` | [`claude setup-token`](https://code.claude.com/docs/en/authentication) | Opens a link, approves, and pastes the code that the browser shows | The token, read from the output of `claude`, which prints it and stores it nowhere |
 | `codex-login` | [`codex login --device-auth`](https://learn.chatgpt.com/docs/auth) | Opens a link and types a one-time code there | The contents of `auth.json`, and the account that it names |
 | `agy-login` | [`agy login --no-browser`](https://antigravity.google/docs/cli/install) | Opens a link, approves, and pastes a code | The contents of the token files, and the account's address |
-| `anthropic-api` | Nothing | Pastes a key at a hidden prompt | The key |
-| `openai-api` | Nothing | Pastes a key at a hidden prompt | The key |
-| `gemini-api` | Nothing | Pastes a key at a hidden prompt | The key |
+| `anthropic-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
+| `openai-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
+| `gemini-api-key` | Nothing | Pastes a key at a hidden prompt | The key |
 
 - **Tested versions only.** Each sign-in provider lists the versions of the vendor's tool that its tests cover, and refuses others. It has to recognize links, prompts, and tokens in the output, and those change between versions.
 - **A provider doesn't guess.** At output that it doesn't recognize, it ends the run with `provider-failed`. The person never sees that output, because it could contain a token.

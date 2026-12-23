@@ -76,7 +76,7 @@ One test suite runs against every adapter. It covers each error, a value of 32 K
 
 The server picks the first four by system, and `secrets.store` in its configuration names another. It never falls back from one store to another by itself. A person who locks the keychain shouldn't find new secrets in a file.
 
-**A new store starts empty.** afakt doesn't copy values from the old one, and after a change of `secrets.store`, the state of each secret is `missing` until a person rotates it.
+**A new store starts empty.** afakt doesn't copy values from the old one, and after a change of `secrets.store`, each secret has the state `missing` until a person rotates it.
 
 ### macOS
 

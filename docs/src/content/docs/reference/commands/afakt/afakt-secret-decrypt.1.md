@@ -79,7 +79,7 @@ The exact value, with one line break at the end in a terminal and without one in
 
 ```console
 $ afakt secret decrypt anthropic-ci
-This shows the value of anthropic-ci (anthropic-api) on your screen.
+This shows the value of anthropic-ci (anthropic-api-key) on your screen.
 Anyone who gets it can use your Anthropic account. The server records this call.
 Type the name of the secret to go on: anthropic-ci
 Confirm with Touch ID on this Mac.
@@ -105,7 +105,7 @@ For a server without a desktop, the command prints a link:
 
 ```console
 $ afakt secret decrypt openai-ci --output openai.key
-This writes the value of openai-ci (openai-api) to openai.key.
+This writes the value of openai-ci (openai-api-key) to openai.key.
 Anyone who gets it can use your OpenAI account. The server records this call.
 Type the name of the secret to go on: openai-ci
 Open this link and confirm with your passkey:

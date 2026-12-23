@@ -76,7 +76,7 @@ One object with `schema_version`, which is `v1`, and `secret`, with `id`, `name`
 
 ```console
 $ afakt secret delete openai-ci
-Delete openai-ci (openai-api)? You can't undo this. [y/N] y
+Delete openai-ci (openai-api-key)? You can't undo this. [y/N] y
 Deleted openai-ci.
 The key still works at OpenAI. Delete it at:
   https://platform.openai.com/api-keys
