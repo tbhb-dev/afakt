@@ -42,6 +42,10 @@ This standard applies to every subsystem of afakt that runs in the server, in a 
 | `fault-handling-012` | `must` | End running work as an automatic response only if the fault page gives the reason. | Someone has compared the harm of ending it with the harm of going on. | Pull request review |
 | `fault-handling-013` | `must` | Ask the fault manager before starting new work, if the server is there. | A restriction takes effect everywhere. | Pull request review |
 | `fault-handling-014` | `must` | Add a test that causes the fault, and checks the report and the state after the limit. | Handling that nobody has run doesn't count. | Pull request review |
+| `fault-handling-015` | `must` | Check for a fault that no code path runs into with a [detector](../architecture/fdir/detectors.md), and change nothing in its check. | All detectors count, wait, and report in the same way. | Pull request review |
+| `fault-handling-016` | `must` | Treat missing or old data as unknown, and never as healthy. | A broken check can't hide a fault. | Pull request review |
+| `fault-handling-017` | `must` | Give each process that runs work a detector one level above it that notices when it goes silent. | A dead process can't report itself. | Pull request review |
+| `fault-handling-018` | `must` | Give each Temporal activity a number of tries, a total time, and the fault that a timeout stands for. | Temporal tries forever by default, and a timeout doesn't say what's wrong. | Pull request review |
 
 **Retired IDs (never reused):** none.
 

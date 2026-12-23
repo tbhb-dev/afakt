@@ -8,7 +8,7 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-23T19:26:44Z"
 tags: [afakt, faults, architecture]
-sidebar: {label: Responses, order: 2}
+sidebar: {label: Responses, order: 4}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -102,6 +102,11 @@ The fault catalog holds every known fault, with its scores, the faults that it c
 | Field | Meaning | Default |
 | --- | --- | --- |
 | `handled-by`, a [relation](../../rules/relations.md) | The [subsystem](index.md#who-handles-what) that handles and reports the fault. Replaces `x-afakt-fault-area`. | None, it's required |
+| `x-afakt-fault-detection` | How afakt [notices the fault](detectors.md#faults-that-nobody-notices) | None, it's required |
+| `x-afakt-fault-check-interval` | How often its [detector](detectors.md) checks | 30 seconds |
+| `x-afakt-fault-check-time-limit` | How long one check may take | 5 seconds |
+| `x-afakt-fault-failure-threshold` | Checks in a row that start the fault | 3 |
+| `x-afakt-fault-success-threshold` | Checks in a row that end it | 2 |
 | `x-afakt-fault-tries` | How often the subsystem tries | 3 |
 | `x-afakt-fault-time-limit` | How long it may take in all | 1 minute |
 | `x-afakt-fault-restricts` | Functions to restrict | None |
@@ -110,6 +115,7 @@ The fault catalog holds every known fault, with its scores, the faults that it c
 ## Tests that have to pass
 
 - For each fault that a subsystem can report, a test causes it and sees the report.
+- For each detector, a test shows all three results, and that an unknown one doesn't end the fault.
 - With the database stopped, the fault manager still answers, and `launch-agent` is refused.
 - With three symptoms and no reported cause, there's one alarm, and it names the likely cause.
 - After a restart in safe mode, the server is still in safe mode.

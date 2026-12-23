@@ -75,7 +75,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Fault, response, and alarm
 
-1. A detector records a fault occurrence and runs the automatic response.
+1. The code that runs into a fault reports it, or a [detector](fdir/detectors.md) finds it. The system that handles the fault tries to fix it, and the [fault manager](fdir/index.md) responds if it affects others. Both are proposed.
 2. If that fails or can't apply, `RaiseAlarm` opens or updates the alarm occurrence for its subject in one transaction and starts `RespondToAlarm`.
 3. The first responder in the alarm's chain takes a turn. An agent responder launches with the alarm's procedure as its skill and acts within its authority levels.
 4. A responder that declines, fails verification, runs out of time or needs more authority passes the alarm to the next responder. The chain ends with the operator. The detector clears an occurrence. A responder can't.

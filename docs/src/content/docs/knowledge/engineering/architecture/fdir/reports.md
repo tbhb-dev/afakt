@@ -38,6 +38,7 @@ type Reporter interface {
 | `since` | When the subsystem first noticed it | |
 | `tries` | How often it tried to fix it | `3` |
 | `last_error` | The code of the last error. Never a secret, or text from a vendor's tool | `guest-timeout` |
+| `source` | What found it | A detector, an activity, or a function |
 | `trace_id` | Where to find the details | |
 
 **The states:**
@@ -45,6 +46,8 @@ type Reporter interface {
 - **`handling`:** the subsystem is still trying, within its limits.
 - **`unresolved`:** it has reached a limit, or there's nothing that it could try.
 - **`ended`:** the subsystem has checked that the condition is gone. That it did something about it isn't enough.
+
+**Two sources can report the same fault** on the same subject. It's one fault, and it ends when a detector says so. Without a detector, it ends when each source has said so. A fault also ends when its subject doesn't exist anymore, such as a workload that afakt cleaned up.
 
 **A report doesn't ask for a response.** The subsystem doesn't know what else is failing. It does know what it can't do anymore, and others may depend on that. In [_GN&C Fault Protection Fundamentals_](https://d2pn8kiwq2w21t.cloudfront.net/documents/GNC_Fault_Protection_Fundamentals.pdf), Robert Rasmussen gives both reasons: finding a fault is separate from deciding what to do, and the loss of an ability is the one effect that never stays local.
 
@@ -60,13 +63,25 @@ The last point makes a lost report harmless. The fault manager works from what's
 
 ## Who reports
 
-| Reporter | How |
+Only afakt's own long-running processes report. Each reports on itself and on what it runs, and nothing else. The server checks that.
+
+| Source | Path to the fault manager |
 | --- | --- |
 | Subsystems in the server | A function call |
-| Workers and workload supervisors | A message on the connection that each has to the server |
-| `afakt` with `--local`, and its supervisors | A line in the workload's log. Nothing sends it to a server later |
+| Workers | A message on the connection that each has to the server |
+| Workload supervisors | A message on their own connection to the server |
+| [Workflows](workflows.md) and their activities | Two wrappers on the worker, and then the worker's path |
+| [Detectors](detectors.md) | Their runner, and then the path of the process that they run in |
+| `afakt` with `--local`, and its supervisors | None. They write a line to the workload's log |
 
-The guest never reports. It could be hostile, so its supervisor decides what a message from it means. A supervisor can report only on its own workload, and a worker only on itself and its workloads. The server checks that.
+**The others only show a fault, or get watched:**
+
+| Source | What happens instead |
+| --- | --- |
+| `afakt` commands that use the server | They show the person the fault that the server names. If they can't reach the server, they say so. The probe outside raises the alarm. |
+| The web UI | The same. Errors in the browser itself go to the server as logs, and a detector can look for a pattern. |
+| Workloads, and the agents in them | They may be hostile, so the supervisor decides what a message or a silence means. An agent that finds a problem files an issue. |
+| Agents and people who answer an alarm | They confirm or reject the likely cause. They can't report a fault, or end one. |
 
 **Silence is a fault too.** When a worker's or a supervisor's connection ends, the server reports that itself. It doesn't assume that the workload has ended.
 
