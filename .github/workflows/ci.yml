@@ -222,7 +222,6 @@ jobs:
           # shellcheck disable=SC2016 # $d is a Bazel query variable.
           bazel query --config=ci --output=label \
             'let d = deps(//cmd/afakt + //cmd/afakt-workload:signed +
-              //internal/adapter/outbound/secretstore:secretstore_test +
               //internal/adapter/outbound/vmprovider:vmprovider_test) in
               kind("source file", $d) + buildfiles($d)' >"$RUNNER_TEMP/sources" || binary=true
           sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
@@ -360,7 +359,7 @@ jobs:
       # These need cgo but no VM. A hosted runner costs nothing to a public
       # repository and runs on pull requests. The vz workflow's runner only
       # boots on main. This job already has Xcode, Bazel and the cache.
-      - name: Test the provider and the keychain with cgo
+      - name: Test the provider with cgo
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         timeout-minutes: 10
         run: bash .github/macos-cgo-test.sh --config=ci

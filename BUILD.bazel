@@ -101,7 +101,6 @@ GO_TARGETS = [
     "//internal/adapter/outbound/store/postgres:postgres_test",
     "//internal/adapter/outbound/store/records",
     "//internal/adapter/outbound/store/sqlite:sqlite_test",
-    "//internal/adapter/outbound/secretstore:secretstore_test",
     "//internal/adapter/outbound/secretstore/secretstoretest:secretstoretest_test",
     "//internal/adapter/outbound/store/storetest",
     "//internal/adapter/outbound/temporalserver",

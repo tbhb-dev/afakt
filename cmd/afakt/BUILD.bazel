@@ -17,11 +17,7 @@ go_binary(
     name = "afakt",
     embed = [":afakt_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
-    # The macOS keychain needs cgo.
-    pure = select({
-        "@platforms//os:macos": "off",
-        "//conditions:default": "on",
-    }),
+    pure = "on",
     tags = ["no-remote-cache-upload"],
     visibility = [
         "//:__pkg__",

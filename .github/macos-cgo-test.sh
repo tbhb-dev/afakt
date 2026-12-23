@@ -8,8 +8,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 names=(TestAcceptGuest TestAcceptGuestTimeout TestAuthorityDuringBoot
-  TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync TestKeychain
-  TestKeychainForeignItem TestKeychainMissing TestKeychainStatusErrors TestMainProcess
+  TestFollow TestFollowFailsGuest TestGate TestHaltReportsTheSync TestMainProcess
   TestOwnerProtocol TestRelease TestSave TestSaveOutlastsTheCommand
   TestSignalRetriesUnregisteredProcess)
 status=0
@@ -32,7 +31,6 @@ pattern=$(
 )
 "${BAZEL:-bazel}" test "$@" --@rules_go//go/config:pure=false --nocache_test_results \
   --test_output=all --test_arg=-test.v --test_arg="-test.run=^($pattern)\$" \
-  //internal/adapter/outbound/secretstore:secretstore_test \
   //internal/adapter/outbound/vmprovider:vmprovider_test 2>&1 | tee "$log" || status=1
 
 # `go test` exits 0 after a skip, or when a name matches no test.
