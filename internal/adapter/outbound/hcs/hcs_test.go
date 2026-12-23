@@ -33,7 +33,7 @@ func TestDocument(t *testing.T) {
 		VCPUs:       2,
 		MemoryBytes: 1 << 30,
 		Disks: []workload.Disk{
-			{Name: "base", Path: `C:\w\vm\base.vhd`, ReadOnly: true},
+			{Name: base, Path: `C:\w\vm\base.vhd`, ReadOnly: true},
 			{Name: "scratch", Path: `C:\w\vm\scratch.vhd`, ReadOnly: false},
 			{Name: work, Path: `C:\w\vm\work.vhd`, ReadOnly: false},
 		},
