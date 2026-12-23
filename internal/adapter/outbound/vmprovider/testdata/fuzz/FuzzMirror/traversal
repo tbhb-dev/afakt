@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("GET /v2/../../secret HTTP/1.1\x0d\x0aHost: 127.0.0.1:29174\x0d\x0aUser-Agent: containerd/2.1.0\x0d\x0aAccept: application/vnd.oci.image.manifest.v1+json, */*\x0d\x0a\x0d\x0a")

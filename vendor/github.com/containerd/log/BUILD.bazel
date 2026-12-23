@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "log",
+    srcs = ["context.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/log",
+    importpath = "github.com/containerd/log",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/sirupsen/logrus"],
+)

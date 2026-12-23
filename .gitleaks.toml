@@ -73,6 +73,14 @@ regexTarget = "line"
 regexes = ['(?m)^github\.com/nats-io/nkeys v0\.4\.17 h1:JAJrlDhOyQqOt0a1eg4cbIZ1Kc7\+vmkCigAltpwQpVA=$']
 
 [[allowlists]]
+description = "Public Go module checksum for github.com/containerd/containerd/api v1.9.0"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['^go\.sum$']
+regexTarget = "line"
+regexes = ['(?m)^github\.com/containerd/containerd/api v1\.9\.0 h1:HZ/licowTRazus\+wt9fM6r/9BQO7S0vD5lMcWspGIg0=$']
+
+[[allowlists]]
 description = "Public Go module checksums that golang-migrate brought in"
 targetRules = ["generic-api-key"]
 condition = "AND"

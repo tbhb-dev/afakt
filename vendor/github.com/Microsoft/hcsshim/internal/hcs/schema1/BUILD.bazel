@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "schema1",
+    srcs = ["schema1.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/hcs/schema1",
+    importpath = "github.com/Microsoft/hcsshim/internal/hcs/schema1",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/github.com/Microsoft/hcsshim/internal/hcs/schema2",
+        ],
+        "//conditions:default": [],
+    }),
+)

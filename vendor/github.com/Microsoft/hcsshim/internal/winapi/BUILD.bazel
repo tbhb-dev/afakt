@@ -1,0 +1,39 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "winapi",
+    srcs = [
+        "bindflt.go",
+        "cimfs.go",
+        "console.go",
+        "devices.go",
+        "doc.go",
+        "elevation.go",
+        "errors.go",
+        "filesystem.go",
+        "jobobject.go",
+        "logon.go",
+        "memory.go",
+        "net.go",
+        "offlinereg.go",
+        "path.go",
+        "process.go",
+        "processor.go",
+        "system.go",
+        "thread.go",
+        "user.go",
+        "utils.go",
+        "winapi.go",
+        "zsyscall_windows.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/winapi",
+    importpath = "github.com/Microsoft/hcsshim/internal/winapi",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -34,7 +34,10 @@ go_library(
 go_test(
     name = "config_test",
     srcs = [
+        "config_darwin_test.go",
+        "config_linux_test.go",
         "config_test.go",
+        "config_windows_test.go",
         "folders_linux_test.go",
         "folders_windows_test.go",
     ],

@@ -1,0 +1,28 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "types",
+    srcs = [
+        "descriptor.pb.go",
+        "doc.go",
+        "event.pb.go",
+        "fieldpath.pb.go",
+        "introspection.pb.go",
+        "metrics.pb.go",
+        "mount.pb.go",
+        "platform.pb.go",
+        "platform_helpers.go",
+        "sandbox.pb.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/api/types",
+    importpath = "github.com/containerd/containerd/api/types",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/google.golang.org/protobuf/reflect/protoreflect",
+        "//vendor/google.golang.org/protobuf/runtime/protoimpl",
+        "//vendor/google.golang.org/protobuf/types/descriptorpb",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)

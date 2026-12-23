@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proxy",
+    srcs = ["differ.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/diff/proxy",
+    importpath = "github.com/containerd/containerd/v2/core/diff/proxy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/diff/v1:diff",
+        "//vendor/github.com/containerd/containerd/v2/core/diff",
+        "//vendor/github.com/containerd/containerd/v2/core/mount",
+        "//vendor/github.com/containerd/containerd/v2/pkg/epoch",
+        "//vendor/github.com/containerd/containerd/v2/pkg/oci",
+        "//vendor/github.com/containerd/containerd/v2/pkg/protobuf/types",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
+        "//vendor/google.golang.org/protobuf/types/known/timestamppb",
+    ],
+)
