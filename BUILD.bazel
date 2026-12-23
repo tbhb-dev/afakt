@@ -331,8 +331,10 @@ pytest_test(
     srcs = [
         ".github/previews/docs/wrangler.latest.json",
         ".github/previews/resolve.py",
+        ".github/previews/storybook/wrangler.latest.json",
         ".github/previews/test_previews.py",
         ".github/workflows/docs-latest.yml",
+        ".github/workflows/storybook-latest.yml",
     ] + glob([
         ".github/previews/*/wrangler.json",
         ".github/workflows/previews-*.yml",
