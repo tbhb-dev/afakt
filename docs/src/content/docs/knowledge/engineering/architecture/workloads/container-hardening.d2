@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+vm: "Virtual machine\nThe security boundary"
+container: "Container\nNamespaces, capabilities, system call filter,\nhidden paths, read-only root"
+task: "Task\nUser, no_new_privs, Landlock"
+program: Program
+
+host: "Host: network policies"
+
+program -> task: a file, a port, a signal
+task -> container: if Landlock and the user allow it
+container -> vm: if the filter and the capabilities allow it
+vm -> host: a connection
