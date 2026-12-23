@@ -16,4 +16,4 @@ x-afakt-verification:
   holds-the-cause:
     method: test
     level: whole
-    shows: After a start that fails, the log exists and holds the cause.
+    shows: After a start that fails, the error has the path of the log, and the log holds the cause.

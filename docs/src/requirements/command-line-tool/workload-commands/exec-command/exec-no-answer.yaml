@@ -16,4 +16,4 @@ x-afakt-verification:
   silent-workload:
     method: test
     level: part
-    shows: With a stand-in that never answers, `exec` fails after 60 seconds.
+    shows: With a stand-in that never answers, `exec` fails after 60 seconds, and the error names the workload.

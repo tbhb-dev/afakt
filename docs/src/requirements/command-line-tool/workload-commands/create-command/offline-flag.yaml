@@ -16,4 +16,4 @@ x-afakt-verification:
   no-request:
     method: test
     level: part
-    shows: With `--offline`, a stand-in for the registry receives nothing.
+    shows: With `--offline`, `create` opens no connection to any address, and starts from the newest VM image on the computer.

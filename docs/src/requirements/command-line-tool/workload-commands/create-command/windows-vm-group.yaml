@@ -19,4 +19,4 @@ x-afakt-verification:
     level: whole
     platforms:
       - Windows
-    shows: From an account outside the Hyper-V Administrators group, `create` fails and says how to join.
+    shows: From an account that isn't an administrator or in the Hyper-V Administrators group, `create` fails and says how to join.

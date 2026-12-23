@@ -16,4 +16,4 @@ x-afakt-verification:
   interrupted:
     method: test
     level: part
-    shows: An interrupted `exec` leaves a workload that doesn't answer running.
+    shows: With a workload that doesn't answer, an interrupted `exec` and an interrupted `shell` both leave it running.

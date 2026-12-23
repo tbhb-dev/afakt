@@ -20,4 +20,4 @@ x-afakt-verification:
   after-an-interrupt:
     method: test
     level: whole
-    shows: After Ctrl-C, the workload doesn't exist any more.
+    shows: After Ctrl-C ends a command that doesn't ignore it, the workload doesn't exist any more.

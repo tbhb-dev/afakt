@@ -16,4 +16,4 @@ x-afakt-verification:
   refused:
     method: test
     level: part
-    shows: An image for another type of processor is refused, and the error names both types.
+    shows: An image for another type of processor is refused before a virtual machine starts, and the error names both types.

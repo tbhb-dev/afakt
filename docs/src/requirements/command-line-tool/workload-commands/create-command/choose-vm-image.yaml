@@ -16,11 +16,11 @@ x-afakt-verification:
   version:
     method: test
     level: part
-    shows: "`create` with an older version uses that version."
+    shows: "`create` with an older version uses that version, and `view` shows it."
   file:
     method: test
     level: whole
-    shows: Without a connection, a workload starts from a file.
+    shows: Without a connection, a workload starts from a file, and `view` shows its digest.
   file-changed:
     method: test
     level: whole

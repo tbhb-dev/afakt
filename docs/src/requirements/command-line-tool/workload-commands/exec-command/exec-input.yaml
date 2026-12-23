@@ -16,7 +16,7 @@ x-afakt-verification:
   large-file:
     method: test
     level: whole
-    shows: A file of 100 MB arrives in full.
+    shows: A file of 100 MB arrives with the same bytes.
   end-of-input:
     method: test
     level: whole

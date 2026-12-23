@@ -17,4 +17,4 @@ x-afakt-verification:
   after-an-hour:
     method: test
     level: part
-    shows: Input and output both arrive after more than an hour of simulated time.
+    shows: Input and output both arrive after more than an hour of simulated time, also when the command was quiet until then.

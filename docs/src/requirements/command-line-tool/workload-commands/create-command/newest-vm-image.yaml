@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mafxg3yzfjfs2x5htdyzba8e
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a person doesn't choose a VM image
+  when: a person doesn't choose a VM image and the image registry can be reached
   system: create command
-  shall: use the newest published VM image
+  shall: start the workload from the newest published VM image
 x-afakt-reason: Fixes then reach people without a step of their own.
 x-afakt-relations:
   derived-from:

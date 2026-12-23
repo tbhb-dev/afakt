@@ -17,4 +17,4 @@ x-afakt-verification:
   debian:
     method: test
     level: whole
-    shows: A workload from a Debian image runs `apt --version`.
+    shows: A workload from a Debian image runs `apt --version`, and `view` shows that image.

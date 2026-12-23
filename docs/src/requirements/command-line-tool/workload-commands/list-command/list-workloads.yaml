@@ -16,4 +16,4 @@ x-afakt-verification:
   running-and-crashed:
     method: test
     level: whole
-    shows: The list has two running workloads and one that crashed, each with its state.
+    shows: The list has two running workloads and one that crashed, each with its ID, state, image, and age.

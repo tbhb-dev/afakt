@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mafx7s8kevfaenqp0ftyy9vz
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: the image registry can't be reached
+  if: a person doesn't choose a VM image and the image registry can't be reached
   system: create command
   shall: start the workload from the newest VM image on the computer
 x-afakt-reason: Work goes on when the network is down or a firewall blocks the registry.

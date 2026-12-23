@@ -8,7 +8,7 @@ x-afakt-ears:
   if: an image doesn't match the expected digest
   system: create command
   shall: refuse to start a workload from the image
-x-afakt-reason: A damaged or swapped image could fail in ways that look like the person's own mistake, or change the results of their work.
+x-afakt-reason: A new download can replace a damaged copy, but afakt never runs the damaged one. A damaged or swapped image could fail in ways that look like the person's own mistake, or change the results of their work.
 x-afakt-relations:
   derived-from:
     - "../../../../content/docs/knowledge/engineering/security/threats/unpublished-image.md"
@@ -17,7 +17,7 @@ x-afakt-verification:
   vm-image:
     method: test
     level: part
-    shows: A stored VM image that has changed is refused, and the error names the digest.
+    shows: A stored VM image that has changed is never started. Without a good copy to download, `create` fails, and the error names the digest.
   container-image:
     method: test
     level: part
