@@ -53,6 +53,7 @@ Usage:
   af [command]
 
 Available Commands:
+  pr          Check pull requests
   version     Print the af version
 
 Flags:

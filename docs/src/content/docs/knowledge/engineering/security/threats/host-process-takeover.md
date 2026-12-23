@@ -35,7 +35,7 @@ The supervisor reads these:
 - the stream protocol
 - the answers during the boot
 - the requests for image parts
-- the output and exit status of the workload's main command, until that command ends
+- the output and exit status of the workload's main process, until that process ends
 
 `afakt` reads the output frames of each command that `exec` or `shell` runs.
 

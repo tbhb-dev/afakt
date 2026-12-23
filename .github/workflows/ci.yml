@@ -44,6 +44,11 @@ jobs:
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //:hooks_test //docs:updated_check
+      - name: Check the pull request's size
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
+        run: |
+          bazel build --config=ci "$GO_ACTION_ENV" //cmd/af
+          .bazel-bin/cmd/af/af_/af pr size "$GITHUB_SHA^1" "$GITHUB_SHA"
       - name: Check vendored Go sources and BUILD files
         run: |
           bash third_party/vendor.sh

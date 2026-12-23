@@ -27,7 +27,7 @@ The workspace disk and scratch disk of a workload.
 
 ## Location
 
-The workload's folder. afakt doesn't encrypt them.
+The workload's folder under `~/Library/Application Support/dev.afakt/state/` by default. afakt doesn't encrypt them.
 
 ## When it's destroyed
 

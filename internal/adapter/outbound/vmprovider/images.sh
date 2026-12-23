@@ -20,7 +20,7 @@ digest=$(oras resolve "$vm:latest") || fail "VM manifest resolve failed for $vm"
 if [[ ! $digest =~ ^sha256:[0-9a-f]{64}$ ]]; then
   fail "Invalid VM manifest digest for $vm"
 fi
-cache="$assets/$arch-${digest#sha256:}.tar"
+cache="${4:-$assets}/$arch-${digest#sha256:}.tar"
 if ! oras manifest fetch --output manifest.json "$vm@$digest" >&2; then
   fail "VM manifest fetch failed for $digest"
 fi
