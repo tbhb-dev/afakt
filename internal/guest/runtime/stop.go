@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// termGrace is what a process has to end after TERM. A save has
-	// rpc.SaveLimit in all, and a host from before that limit allows 1 second.
+	// termGrace is what a process has to end after TERM. It's part of the
+	// rpc.SaveLimit that a save has in all.
 	termGrace = 500 * time.Millisecond
 	// killWait is how long killed processes have to leave their cgroups.
 	killWait = time.Second

@@ -18,4 +18,4 @@ The guest has no access to a network, and the host doesn't open connections for 
 ## Upheld by
 
 - Short device list ([C2](../controls/short-device-list.md))
-- One kind of guest request ([C4](../controls/one-kind-of-guest-request.md))
+- No requests from the guest ([C4](../controls/one-kind-of-guest-request.md))

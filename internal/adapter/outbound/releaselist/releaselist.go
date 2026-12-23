@@ -5,14 +5,20 @@
 package releaselist
 
 import (
+	"cmp"
 	"crypto"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/sigstore/sigstore/pkg/signature"
@@ -21,20 +27,37 @@ import (
 )
 
 const (
-	channel           = "dev"
-	latest            = channel + "/latest.json"
-	day               = 24 * time.Hour
+	channel = "dev"
+	latest  = channel + "/latest.json"
+	day     = 24 * time.Hour
+	// Releases older than maxAge leave the list, except for the newest keep.
+	maxAge, keep      = 14 * day, 10
 	dirMode, fileMode = 0o750, 0o600
 	// The top-level targets role only delegates, and lasts as long as dev.
 	devLife, snapshotLife, timestampLife = 14 * day, 7 * day, day
 )
 
 var (
-	errRoot   = errors.New("root is expired or unsuitable")
-	errExists = errors.New("directory already has metadata: adding to a list isn't supported yet")
+	errSequence = errors.New("sequence is not higher than the newest release")
+	errList     = errors.New("published list is incomplete")
+	errRoot     = errors.New("root is expired or unsuitable")
+	errClock    = errors.New("clock is behind the newest release")
+	errRelease  = errors.New("release is invalid")
+	errNoList   = errors.New("no list to renew: publish a release first")
+	errStopped  = errors.New("no timestamp.json: restore the directory from its history, " +
+		"and discard it only if nothing was ever published")
 )
 
-// Platform locates one platform's bundle.
+var (
+	digestForm = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	// A registry host and a repository, without a tag, digest or scheme.
+	repositoryForm = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
+)
+
+// Platform locates one platform's bundle. Its Address is the registry artifact
+// that holds every bundle and .sigstore.json file, as registry/repository@sha256:…,
+// and its Digest is the bundle's own. So from one fixed reference, a host reads
+// the artifact's manifest, finds the bundle by Digest, and its signature beside it.
 type Platform struct {
 	Address string `json:"address"`
 	Digest  string `json:"digest"`
@@ -56,40 +79,173 @@ type entry struct {
 	Published time.Time `json:"published"`
 }
 
-// Publish writes the first list into dir, with release as the newest one of the
-// channel dev. It refuses a directory that already has metadata.
+// check refuses a release that hosts must not trust.
+func (r Release) check() error {
+	wrong := func(field string) error { return fmt.Errorf("%w: %s", errRelease, field) }
+	// The platforms that .github/release/bundle.py packs.
+	names := []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"}
+
+	for field, missing := range map[string]bool{
+		"version": r.Version == "", "commit": r.Commit == "", "sequence": r.Sequence <= 0,
+		"identity": r.Identity == "", "platforms": len(r.Platforms) != len(names),
+	} {
+		if missing {
+			return wrong(field)
+		}
+	}
+
+	for _, name := range names {
+		platform := r.Platforms[name] // A missing one has no digest.
+		repository, artifact, _ := strings.Cut(platform.Address, "@")
+
+		switch {
+		case !digestForm.MatchString(platform.Digest):
+			return wrong(name + " digest")
+		case platform.Size <= 0:
+			return wrong(name + " size")
+		// An artifact's digest is never that of a file in it.
+		case !repositoryForm.MatchString(repository) || !digestForm.MatchString(artifact) ||
+			artifact == platform.Digest:
+			return wrong(name + " address")
+		}
+	}
+
+	return nil
+}
+
+// Publish adds a release to the list in dir as the newest one of the channel
+// dev, and reports whether it did. It does nothing when the list holds it with
+// the same bundle digests. It refuses an invalid release before it signs anything.
+//
+// It can't tell that all of dir, or only its signed timestamp.json, was put back
+// to an older state, which rewinds the list. So dir must come from the protected
+// repository's history, never from a download of the website.
 func Publish(
 	dir string, rootData []byte, key ed25519.PrivateKey, release Release, now time.Time,
-) error {
+) (bool, error) {
+	now = now.UTC().Truncate(time.Second)
+
+	err := release.check()
+	if err != nil {
+		return false, err
+	}
+
+	root, ids, err := trust(rootData, now)
+	if err != nil {
+		return false, err
+	}
+
+	old, err := listed(dir, root, now)
+	if err != nil {
+		return false, err
+	}
+
+	entries := old.entries
+
+	if slices.ContainsFunc(entries, func(old entry) bool { return release.same(old.Release) }) {
+		return false, nil
+	}
+
+	if len(entries) > 0 && release.Sequence <= entries[0].sequence() {
+		return false, errSequence
+	}
+
+	if clockBehind(entries, now) {
+		return false, errClock
+	}
+
+	entries = slices.Insert(entries, 0, entry{Release: release, Published: now})
+
+	recent := min(keep, len(entries))
+	expired := func(e entry) bool { return now.Sub(e.Published) > maxAge }
+	older := slices.DeleteFunc(entries[recent:], expired)
+
+	err = signAll(dir, root, ids, key, entries[:recent+len(older)], old.version, now)
+
+	return err == nil, err
+}
+
+// Renew signs the list in dir again before it expires, with the same releases,
+// and reports whether it signed every role. Otherwise it signs only a new
+// timestamp.json for the same snapshot. It never starts a list, and it has the
+// same limit as Publish on where dir comes from.
+func Renew(dir string, rootData []byte, key ed25519.PrivateKey, now time.Time) (bool, error) {
 	now = now.UTC().Truncate(time.Second)
 
 	root, ids, err := trust(rootData, now)
 	if err != nil {
+		return false, err
+	}
+
+	old, err := listed(dir, root, now)
+	if err != nil {
+		return false, err
+	}
+
+	if len(old.entries) == 0 {
+		return false, errNoList
+	}
+
+	if clockBehind(old.entries, now) {
+		return false, errClock
+	}
+
+	targets, err := topTargets(dir, root, old.snapshot)
+	if err == nil {
+		err = intact(dir, old.dev.Signed.Targets)
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	due := func(expires time.Time, life time.Duration) bool { return expires.Sub(now) < life/2 }
+	if due(old.snapshot.Signed.Expires, snapshotLife) ||
+		due(old.dev.Signed.Expires, devLife) || due(targets.Signed.Expires, devLife) {
+		err = signAll(dir, root, ids, key, old.entries, old.version, now)
+
+		return err == nil, err
+	}
+
+	stamp := timestampRole(max(old.version+1, now.Unix()), old.snapshot.Signed.Version, now)
+
+	return false, commit(dir, root, key, []role{stamp})
+}
+
+func clockBehind(entries []entry, now time.Time) bool {
+	return slices.ContainsFunc(entries, func(old entry) bool { return now.Before(old.Published) })
+}
+
+// signAll writes the descriptor of each entry, newest first, and signs every role.
+func signAll(
+	dir string, root *metadata.Metadata[metadata.RootType], ids []string, key ed25519.PrivateKey,
+	entries []entry, version int64, now time.Time,
+) error {
+	files := map[string]*metadata.TargetFiles{}
+
+	var err error
+
+	files[latest], err = target(dir, latest, entries[0])
+	if err != nil {
 		return err
 	}
 
-	found, err := os.ReadDir(filepath.Join(dir, "metadata"))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read metadata: %w", err)
-	}
+	for _, old := range entries {
+		name := fmt.Sprintf("%s/%d.json", channel, old.Release.Sequence)
 
-	if len(found) > 0 {
-		return errExists
-	}
-
-	first := entry{Release: release, Published: now}
-	files := map[string]*metadata.TargetFiles{}
-
-	for _, name := range []string{latest, fmt.Sprintf("%s/%d.json", channel, release.Sequence)} {
-		files[name], err = target(dir, name, first)
+		files[name], err = target(dir, name, old)
 		if err != nil {
 			return err
 		}
 	}
 
-	// All roles of one publish share a version.
-	return commit(dir, root, ids, key, files, now.Unix(), now)
+	// All roles signed together share a version, above that of every file.
+	return commit(dir, root, key, roles(root, ids, files, max(version+1, now.Unix()), now))
 }
+
+func (e entry) sequence() int64 { return e.Release.Sequence }
+
+func newestFirst(a, b entry) int { return cmp.Compare(b.sequence(), a.sequence()) }
 
 // trust returns a root that can sign a list, and the online key's identifiers.
 func trust(data []byte, now time.Time) (*metadata.Metadata[metadata.RootType], []string, error) {
@@ -106,6 +262,185 @@ func trust(data []byte, now time.Time) (*metadata.Metadata[metadata.RootType], [
 	return trusted.Root, online.KeyIDs, nil
 }
 
+func (r Release) same(other Release) bool {
+	return r.Version == other.Version && r.Commit == other.Commit && r.Sequence == other.Sequence &&
+		maps.EqualFunc(r.Platforms, other.Platforms, sameDigest)
+}
+
+func sameDigest(a, b Platform) bool { return a.Digest == b.Digest }
+
+// published is what the signed files of a list hold.
+type published struct {
+	entries  []entry // Newest first.
+	version  int64   // The highest of its files.
+	snapshot *metadata.Metadata[metadata.SnapshotType]
+	dev      *metadata.Metadata[metadata.TargetsType]
+}
+
+// listed reads the published list. A directory without metadata holds no list
+// yet.
+func listed(
+	dir string, root *metadata.Metadata[metadata.RootType], now time.Time,
+) (published, error) {
+	var (
+		list  published
+		empty published
+	)
+
+	folder := filepath.Join(dir, "metadata")
+
+	found, err := os.ReadDir(folder)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && len(found) == 0) {
+		return empty, nil
+	}
+
+	stamp, devErr := list.read(folder, root)
+	if err != nil || devErr != nil {
+		return empty, errors.Join(errList, err, devErr)
+	}
+
+	list.version, err = highest(found, stamp, now)
+	if err != nil {
+		return empty, err
+	}
+
+	releases := maps.Clone(list.dev.Signed.Targets)
+	delete(releases, latest) // It repeats the newest release.
+
+	for path, file := range releases {
+		var old entry
+
+		if file.Custom == nil || json.Unmarshal(*file.Custom, &old) != nil {
+			return empty, fmt.Errorf("%w: no release for %s", errList, path)
+		}
+
+		list.entries = append(list.entries, old)
+	}
+
+	slices.SortFunc(list.entries, newestFirst)
+
+	return list, nil
+}
+
+// highest is the version that the next publish has to pass: the signed one, or
+// that of a role file, which is at most a day ahead of the clock or signed.
+func highest(found []fs.DirEntry, signed int64, now time.Time) (int64, error) {
+	version, limit := signed, max(signed, now.Add(day).Unix())
+
+	for _, file := range found {
+		number := fileVersion(file.Name())
+		if number > limit {
+			return 0, fmt.Errorf("%w: %s is ahead of the clock", errList, file.Name())
+		}
+
+		version = max(version, number)
+	}
+
+	return version, nil
+}
+
+// fileVersion is the version in the name of a role file, or zero for any other.
+func fileVersion(name string) int64 {
+	prefix, rest, _ := strings.Cut(name, ".")
+	suffixes := []string{channel + ".json", "targets.json", "snapshot.json"}
+
+	number, err := strconv.ParseInt(prefix, 10, 64)
+	if err != nil || !slices.Contains(suffixes, rest) {
+		return 0
+	}
+
+	return number
+}
+
+// read takes the snapshot and dev role that are published, and returns the
+// timestamp's version. Like a client, it takes each file's version from the
+// signed file before it.
+func (p *published) read(folder string, root *metadata.Metadata[metadata.RootType]) (int64, error) {
+	timestamp, err := open[metadata.TimestampType](root, metadata.TIMESTAMP,
+		filepath.Join(folder, "timestamp.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, errStopped
+	}
+
+	if err != nil || timestamp.Signed.Meta["snapshot.json"] == nil {
+		return 0, errors.Join(errList, err)
+	}
+
+	want := timestamp.Signed.Meta["snapshot.json"].Version
+
+	p.snapshot, err = open[metadata.SnapshotType](root, metadata.SNAPSHOT,
+		filepath.Join(folder, fmt.Sprintf("%d.snapshot.json", want)))
+	if err != nil || p.snapshot.Signed.Version != want ||
+		p.snapshot.Signed.Meta[channel+".json"] == nil {
+		return 0, errors.Join(errList, err)
+	}
+
+	want = p.snapshot.Signed.Meta[channel+".json"].Version
+
+	// The online key signs dev too, so the root's targets role verifies it.
+	p.dev, err = open[metadata.TargetsType](root, metadata.TARGETS,
+		filepath.Join(folder, fmt.Sprintf("%d.%s.json", want, channel)))
+	if err != nil || p.dev.Signed.Version != want {
+		return 0, errors.Join(errList, err)
+	}
+
+	return timestamp.Signed.Version, nil
+}
+
+// topTargets reads the top-level targets role that snapshot names.
+func topTargets(
+	dir string, root *metadata.Metadata[metadata.RootType],
+	snapshot *metadata.Metadata[metadata.SnapshotType],
+) (*metadata.Metadata[metadata.TargetsType], error) {
+	named := snapshot.Signed.Meta["targets.json"]
+	if named == nil {
+		return nil, errList
+	}
+
+	targets, err := open[metadata.TargetsType](root, metadata.TARGETS,
+		filepath.Join(dir, "metadata", fmt.Sprintf("%d.targets.json", named.Version)))
+	if err != nil || targets.Signed.Version != named.Version {
+		return nil, errors.Join(errList, err)
+	}
+
+	return targets, nil
+}
+
+// intact checks that each descriptor is still the one that dev describes.
+func intact(dir string, files map[string]*metadata.TargetFiles) error {
+	for name, file := range files {
+		data, err := os.ReadFile(descriptor(dir, name, file))
+		if err == nil {
+			err = file.VerifyLengthHashes(data)
+		}
+
+		if err != nil {
+			return errors.Join(errList, err)
+		}
+	}
+
+	return nil
+}
+
+// descriptor is where the file of a target is, under a name with its digest.
+func descriptor(dir, name string, file *metadata.TargetFiles) string {
+	base := file.Hashes["sha256"].String() + "." + filepath.Base(name)
+
+	return filepath.Join(dir, "targets", channel, base)
+}
+
+// open reads a published file and checks that role signed it.
+func open[T metadata.Roles](
+	root *metadata.Metadata[metadata.RootType], role, path string,
+) (*metadata.Metadata[T], error) {
+	file, err := new(metadata.Metadata[T]).FromFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read metadata: %w", err)
+	}
+
+	return file, errors.Join(root.VerifyDelegate(role, file))
+}
+
 // target writes a descriptor under the name that starts with its digest.
 func target(dir, name string, listed entry) (*metadata.TargetFiles, error) {
 	data, dataErr := json.Marshal(listed.Release)
@@ -118,8 +453,7 @@ func target(dir, name string, listed entry) (*metadata.TargetFiles, error) {
 
 	file.Custom = (*json.RawMessage)(&custom)
 
-	base := file.Hashes["sha256"].String() + "." + filepath.Base(name)
-	path := filepath.Join(dir, "targets", channel, base)
+	path := descriptor(dir, name, file)
 
 	err = errors.Join(dataErr, customErr,
 		os.MkdirAll(filepath.Dir(path), dirMode), os.WriteFile(path, data, fileMode))
@@ -164,31 +498,35 @@ func roles(
 	snapshot.Signed.Meta = map[string]*metadata.MetaFiles{
 		"targets.json": metadata.MetaFile(version), channel + ".json": metadata.MetaFile(version),
 	}
-	timestamp := metadata.Timestamp(now.Add(timestampLife))
-	timestamp.Signed.Meta["snapshot.json"] = metadata.MetaFile(version)
 	targets.Signed.Version, dev.Signed.Version = version, version
-	snapshot.Signed.Version, timestamp.Signed.Version = version, version
+	snapshot.Signed.Version = version
 
 	return []role{
 		{fmt.Sprintf("%d.%s.json", version, channel), metadata.TARGETS, dev, os.O_EXCL},
 		{fmt.Sprintf("%d.targets.json", version), metadata.TARGETS, targets, os.O_EXCL},
 		{fmt.Sprintf("%d.snapshot.json", version), metadata.SNAPSHOT, snapshot, os.O_EXCL},
-		{"timestamp.json.tmp", metadata.TIMESTAMP, timestamp, os.O_TRUNC},
+		timestampRole(version, version, now),
 	}
 }
 
-// commit signs every role. It writes no metadata until all of them verify
-// against the root, and writes the timestamp last.
+func timestampRole(version, snapshot int64, now time.Time) role {
+	timestamp := metadata.Timestamp(now.Add(timestampLife))
+	timestamp.Signed.Meta["snapshot.json"] = metadata.MetaFile(snapshot)
+	timestamp.Signed.Version = version
+
+	return role{"timestamp.json.tmp", metadata.TIMESTAMP, timestamp, os.O_TRUNC}
+}
+
+// commit signs the roles, of which the timestamp is the last. It writes no
+// metadata until all of them verify against the root.
 func commit(
-	dir string, root *metadata.Metadata[metadata.RootType], ids []string, key ed25519.PrivateKey,
-	files map[string]*metadata.TargetFiles, version int64, now time.Time,
+	dir string, root *metadata.Metadata[metadata.RootType], key ed25519.PrivateKey, all []role,
 ) error {
 	signer, err := signature.LoadSigner(key, crypto.Hash(0))
 	if err != nil {
 		return fmt.Errorf("load key: %w", err)
 	}
 
-	all := roles(root, ids, files, version, now)
 	encoded := make([][]byte, len(all))
 
 	for index, next := range all {

@@ -17,7 +17,9 @@ x-afakt-relations:
     - ../threats/virtual-machine-process-takeover.md
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/vz_darwin.go
-    names: [Serve, machine]
+    names: [Serve, run]
+  - file: internal/adapter/outbound/vz/driver.go
+    names: [Start]
 x-afakt-requirements:
   - id: own-machine
     text: Each workload has its own virtual machine.
@@ -51,4 +53,4 @@ Each workload has its own supervisor, and each supervisor creates one virtual ma
 
 ## Source files
 
-`Serve` and `machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go). No test checks this control.
+`Serve` and `run` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `Start` in [`driver.go`](../../../../../../../../internal/adapter/outbound/vz/driver.go). No test checks this control.

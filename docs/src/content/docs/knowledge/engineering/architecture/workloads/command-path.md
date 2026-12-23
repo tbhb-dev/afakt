@@ -14,7 +14,7 @@ generated:
       effort: medium
       at: "2026-12-23T06:35:53Z"
 tags: [afakt, workloads, architecture]
-sidebar: {label: Path of a command, order: 1}
+sidebar: {label: Path of a command, order: 26}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -37,7 +37,7 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 | `internal/adapter/control` | Checks the key on each new connection |
 | `internal/guest/rpc` | Sessions, streams, and frames. The supervisor, `afakt`, and the guest all use it |
 | `internal/guest/pid1` | Receives requests in the guest |
-| `internal/guest/runtime` | Runs `ctr`, and stores and replays output |
+| `internal/guest/runtime` | Starts the container with containerd's Go client and each command with `ctr`, and stores and replays output |
 
 ## Find the workload
 
@@ -112,9 +112,9 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 
 ## Signals and input
 
-- **A signal is a call of its own.** `Signal` runs `ctr tasks kill` with the ID of the process. It retries for up to a second, because `ctr` may not have created the process yet.
+- **A signal is a call of its own.** `Signal` asks containerd, through its Go client, to signal the process. It retries for up to a second, because `ctr` may not have created the process yet.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
-- **The end of the input waits for the process.** `ctr` loses an end that arrives before the process starts. After `eof`, the guest sends `SIGCONT` until it succeeds, which shows that the process is running, and only then closes the input. Guests from older images don't wait, so `exec` does the same check before it sends `eof`.
+- **The end of the input waits for the process.** `ctr` loses an end that arrives before the process starts. After `eof`, the guest sends `SIGCONT` until it succeeds, which shows that the process is running, and only then closes the input.
 
 ## Limits
 
@@ -156,6 +156,6 @@ Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's
 - **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../../../../development/architecture/03-context-and-scope.md).
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
-- **The guest agent uses containerd's Go client,** and not `ctr`. A small launcher applies Landlock in the container and then becomes the command. [Container processes](container-init.md) describes both.
+- **The guest agent uses containerd's Go client for commands too,** and not `ctr`. A small launcher applies Landlock in the container and then becomes the command. [Container processes](container-init.md) describes both.
 - **The virtual machine stops when the main process has ended.** Today, it runs on until a `delete`, although `exec` refuses to work. A `start` then boots the workload again.
 - **`catatonit` holds a container without a command open.** Today, that's `sleep infinity` from the image. A main process from the spec waits behind a small shell script at first, until the supervisor has connected to its output.

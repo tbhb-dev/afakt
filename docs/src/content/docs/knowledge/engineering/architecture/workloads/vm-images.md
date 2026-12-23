@@ -14,6 +14,7 @@ generated:
       effort: medium
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
+sidebar: {order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -550,7 +551,8 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 - **CI doesn't publish the image for Hyper-V yet.** Its kernel has a configuration test, and no boot test.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
 - **`create` always asks for `latest`,** and fails without a connection. tbhb-dev/afakt#645 adds the fallback and `--offline`, tbhb-dev/afakt#644 the two options, and tbhb-dev/afakt#641 the commands for the images on the machine. The commands start out as `afakt vmimage`, and get the name `afakt vm-image` right after that. Until then, each image stays, with about 89 MB.
-- **runc is version 1.3,** which its project doesn't maintain anymore. [Container processes](container-init.md#versions) has the version that afakt needs. `catatonit` and the launcher don't exist there yet.
+- **runc is its project's own release,** because Alpine's is too old. [Container processes](container-init.md#versions) has the version that afakt needs. The build checks it against a SHA-256. The package database of the base records its version and licenses.
+- **The launcher and `catatonit` are part of the image too.** `catatonit` is Alpine's package. Both are in the initrd, and `/init` copies them to `/sbin`, beside `afakt-guest-init`. Nothing in afakt starts them yet.
 - **The guest's program is part of the image.** The build puts `afakt-guest-init` into the initrd, so each change to it needs a new image. It moves to the host with the split into a guest agent.
 - **The initrd is compressed,** because the host doesn't add anything to it yet.
 - **s6 only runs in the initrd,** to load the modules. In the base, it comes after networking.

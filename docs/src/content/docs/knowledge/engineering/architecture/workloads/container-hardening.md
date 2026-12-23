@@ -14,6 +14,7 @@ generated:
       effort: high
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
+sidebar: {order: 15}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -300,7 +301,7 @@ Some of this ran with a prototype, on Linux 6.12 with ABI 6 and on a kernel with
 
 ## In the first iteration
 
-- **There's no Landlock and no system call filter.** `ctr run` only sets a filter with `--seccomp`, and afakt doesn't pass that.
+- **There's no Landlock and no system call filter.** containerd's Go client only sets a filter when it's asked to, and afakt doesn't ask.
 - **The container has the default 14 capabilities.** Its processes run as user 1000 and have none.
 - **`no_new_privs` is on for all processes,** which is the default of containerd. `sudo` doesn't work.
 - **Masked paths** are the defaults of containerd.

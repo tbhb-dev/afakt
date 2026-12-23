@@ -7,6 +7,7 @@ package vmimage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -26,7 +27,7 @@ const (
 )
 
 // Image fetches the linux image for arch that reference names, and puts its
-// blobs under layout/blobs/sha256. It returns the digest of the image's
+// blobs under layout/blobs/sha256, with an index that lists it. It returns the digest of the image's
 // manifest.
 func (f Fetcher) Image(ctx context.Context, reference, arch, layout string) (string, error) {
 	puller, err := f.open(reference)
@@ -69,7 +70,28 @@ func (p *pull) image(ctx context.Context, arch, layout string) (string, error) {
 		return "", fmt.Errorf("%s is no image manifest: %w", desc.Digest, os.ErrInvalid)
 	}
 
-	return desc.Digest.String(), p.copy(ctx, desc, arch, blobs)
+	err = p.copy(ctx, desc, arch, blobs)
+	if err != nil {
+		return "", err
+	}
+
+	return desc.Digest.String(), writeIndex(layout, desc)
+}
+
+// writeIndex makes the folder at layout an OCI layout that holds one image.
+func writeIndex(layout string, image ocispec.Descriptor) error {
+	var index ocispec.Index
+
+	index.SchemaVersion, index.MediaType = 2, ocispec.MediaTypeImageIndex
+	index.Manifests = []ocispec.Descriptor{image}
+
+	data, err := json.Marshal(index)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	//nolint:mnd // Private.
+	return errors.Join(os.WriteFile(filepath.Join(layout, ocispec.ImageIndexFile), data, 0o600))
 }
 
 // copy places the manifest, configuration and layers of an image, and checks

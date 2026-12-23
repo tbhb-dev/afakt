@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "cause",
+    srcs = ["cause.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/errdefs/pkg/internal/cause",
+    importpath = "github.com/containerd/errdefs/pkg/internal/cause",
+    visibility = ["//vendor/github.com/containerd/errdefs/pkg:__subpackages__"],
+)

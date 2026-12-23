@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+# The agents' licenses don't let us publish their programs. CI's remote cache is
+# public, and its wildcard builds would fill it, so each target has both tags.
+PRIVATE = [
+    "manual",
+    "no-remote-cache",
+]
+
+ARCHES = [
+    "amd64",
+    "arm64_v8",
+]
+
+[
+    pkg_tar(
+        name = "claude_" + arch,
+        extension = "tar.gz",
+        files = {"@claude_musl_%s//file" % arch: "opt/claude/claude"},
+        mode = "0755",
+        owner = "0.0",
+        symlinks = {"usr/local/bin/claude": "/opt/claude/claude"},
+        tags = PRIVATE,
+    )
+    for arch in ARCHES
+]
+
+[
+    pkg_tar(
+        name = "codex_" + arch,
+        extension = "tar.gz",
+        files = {
+            "@codex_musl_%s//:codex-%s-unknown-linux-musl" % (arch, cpu): "opt/codex/codex",
+            "codex.toml": "etc/codex/config.toml",
+        },
+        mode = "0755",
+        modes = {"etc/codex/config.toml": "0644"},
+        owner = "0.0",
+        symlinks = {"usr/local/bin/codex": "/opt/codex/codex"},
+        tags = PRIVATE,
+    )
+    for arch, cpu in [
+        ("amd64", "x86_64"),
+        ("arm64_v8", "aarch64"),
+    ]
+]
+
+[
+    oci_image(
+        name = arch,
+        base = "//images/base-alpine:unlinked_" + arch,
+        env = {"DISABLE_AUTOUPDATER": "1"},
+        tags = PRIVATE,
+        tars = [
+            ":claude_" + arch,
+            ":codex_" + arch,
+        ],
+    )
+    for arch in ARCHES
+]
+
+oci_image_index(
+    name = "index",
+    images = [":" + arch for arch in ARCHES],
+    tags = PRIVATE,
+)
+
+[
+    sh_test(
+        name = "version_%s_test" % arch,
+        timeout = "long",
+        srcs = ["version_test.sh"],
+        args = [
+            "$(rootpath @jq_toolchains//:resolved_toolchain)",
+            "$(rootpath :%s)" % arch,
+            arch,
+        ],
+        data = [
+            ":" + arch,
+            "@jq_toolchains//:resolved_toolchain",
+        ],
+        tags = PRIVATE + ["local"],
+        target_compatible_with = ["@platforms//os:linux"],
+    )
+    for arch in ARCHES
+]

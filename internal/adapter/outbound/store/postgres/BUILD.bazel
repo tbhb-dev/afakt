@@ -6,12 +6,6 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
-filegroup(
-    name = "embed_files",
-    srcs = glob(["migrations/*.sql"]),
-    visibility = ["//:__pkg__"],
-)
-
 go_library(
     name = "postgres",
     srcs = [
@@ -29,6 +23,7 @@ go_library(
         "migrations/0006_create_workload_execs.up.sql",
         "migrations/0007_create_outbox_messages.up.sql",
         "migrations/0008_create_idempotency_keys.up.sql",
+        "migrations/0009_create_secrets.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],

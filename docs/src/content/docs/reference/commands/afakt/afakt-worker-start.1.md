@@ -106,7 +106,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
-: Where to find the system and user configuration files outside macOS. See [afakt.toml(5)](afakt.toml.5.md#files).
+: Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
 
 ## Files
 

@@ -28,6 +28,7 @@ if [[ -n ${VZ_INPUTS:-} ]]; then
 else
   inputs "$dir"
 fi
+./worker image-disk
 git init -b main seed
 git -C seed -c user.name=test -c user.email=test@example.invalid commit --allow-empty -m seed
 git clone --bare seed mirror

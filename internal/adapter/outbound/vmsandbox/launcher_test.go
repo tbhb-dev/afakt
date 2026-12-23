@@ -381,3 +381,14 @@ func TestUntrustedBubblewrap(t *testing.T) {
 		}
 	}
 }
+
+// A bubblewrap that can't make a user namespace gets an error that says how to
+// allow them.
+func TestUserNamespaceRefused(t *testing.T) {
+	t.Parallel()
+
+	err := checkUserNamespace(t.Context(), "/bin/false")
+	if err == nil || !strings.Contains(err.Error(), "allow unprivileged user namespaces") {
+		t.Errorf("checkUserNamespace = %v", err)
+	}
+}

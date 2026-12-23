@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "userns",
+    srcs = ["idmap.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/userns",
+    importpath = "github.com/containerd/containerd/v2/internal/userns",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+    deps = ["//vendor/github.com/opencontainers/runtime-spec/specs-go"],
+)

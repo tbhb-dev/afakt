@@ -38,7 +38,8 @@ if [[ $host == "$cpu" || -e /proc/sys/fs/binfmt_misc/qemu-$cpu ]]; then
       def blob: "blobs/sha256/" + (.digest | split(":")[1]);
       [{Config: (.config | blob), RepoTags: [$tag], Layers: [.layers[] | blob]}]
     ' "$manifest" >"$TEST_TMPDIR/manifest.json"
-    tar -chf - -C "$image" blobs -C "$TEST_TMPDIR" manifest.json | docker load
+    tar -chf "$TEST_TMPDIR/image.tar" -C "$image" blobs -C "$TEST_TMPDIR" manifest.json
+    docker load -i "$TEST_TMPDIR/image.tar"
     trap 'docker image rm "$tag" >/dev/null' EXIT
     actual=$(docker run --rm --network none --platform "linux/$arch" "$tag" /usr/local/bin/af version)
   else

@@ -14,6 +14,7 @@ generated:
       effort: high
       at: "2026-12-23T05:38:22Z"
 tags: [afakt, workloads, architecture]
+sidebar: {order: 25}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -139,7 +140,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 
 ```json
 {
-  "SchemaVersion": {"Major": 2, "Minor": 1},
+  "SchemaVersion": {"Major": 2, "Minor": 2},
   "Owner": "afakt",
   "ShouldTerminateOnLastHandleClosed": true,
   "VirtualMachine": {
@@ -173,7 +174,7 @@ The supervisor sends HCS this document. The [schema](https://learn.microsoft.com
 | --- | --- |
 | `ShouldTerminateOnLastHandleClosed` | The virtual machine ends when the supervisor does. At first, only the supervisor may hold a handle. Later, only the service may. With a second one open elsewhere, the machine would run on. Without the setting, it runs on in any case |
 | `StopOnReset` | A reboot in the guest ends the virtual machine |
-| `ComPorts` | The console goes through a named pipe to a file with a size limit. Besides the account, the pipe admits `S-1-5-83-0`, the group of all virtual machines, because `vmwp.exe` opens it |
+| `ComPorts` | The console goes through a named pipe to a file with a size limit. Besides the account, the pipe admits the account of this one virtual machine, to read and write, because `vmwp.exe` opens it |
 | `HvSocketConfig` | Only this account can listen for the guest. The document allows it, so the usual [entry in the registry](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/user-guide/make-integration-service) isn't necessary |
 
 - **Leave `AllowWildcardBinds` off.** With it, any account on the computer could take the guest's connection, even though the access list names one account. The list also has to name the account itself. One with only `SYSTEM` and the administrators refused the supervisor.
@@ -289,7 +290,7 @@ With the service, the isolation level is `full`, because the system confines eac
 
 ## In the first iteration
 
-The first iteration is `--local`. Windows follows macOS and Linux there, and the driver isn't on the main branch yet.
+The first iteration is `--local`. Windows follows macOS and Linux there. The driver can create, start, watch, and end a virtual machine, but nothing calls it yet, and it hasn't started one. It takes disks that already have their footer, because the step that adds it isn't built.
 
 - **The account is in the Hyper-V Administrators group,** with all that [the section about it](#rights-of-the-group) lists. There's no service.
 - **There's no proxy.** The supervisor reads the guest's messages itself, with the rights of the group. A guest that takes it over gets those rights too, because it has no sandbox yet.

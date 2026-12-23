@@ -5,29 +5,25 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 const (
-	requestLimit = 8192
-	shellFlags   = "-ec"
-	goImage      = "go:tool"
+	shellFlags = "-ec"
 )
 
 func must[T any](v T, e error) T { //nolint:ireturn // Preserve constructor types.
@@ -39,66 +35,21 @@ func must[T any](v T, e error) T { //nolint:ireturn // Preserve constructor type
 }
 
 func main() {
+	if os.Args[1] == "image-disk" {
+		imageDisk()
+
+		return
+	}
+
 	started := must(strconv.ParseInt(os.Args[1], 10, 64))
 	serve(os.Stdin, time.UnixMilli(started))
 }
 
-var digest = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
-
-func mirror(conn net.Conn) {
-	request := must(http.ReadRequest(bufio.NewReader(io.LimitReader(conn, requestLimit))))
-	defer func() { _ = request.Body.Close() }()
-
-	path := request.URL.Path
-	if path == "/v2/" {
-		must(
-			io.WriteString(
-				conn,
-				"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
-			),
-		)
-
-		return
-	}
-
-	parts := strings.Split(path, "/")
-
-	const pathFields = 5
-	if len(parts) != pathFields || parts[1] != "v2" || parts[2] != "go" {
-		return
-	}
-
-	hash := parts[4]
-
-	mime := "application/octet-stream"
-	if parts[3] == "manifests" {
-		mime = "application/vnd.oci.image.manifest.v1+json"
-
-		if hash == "tool" {
-			hash = "sha256:ac555adf0aa5588ce5c707a2534b7d2d6f9f3938faa3560ab12eedeb6a18541f"
-		}
-	}
-
-	if !digest.MatchString(hash) {
-		return
-	}
-
-	file := must(os.Open("oci/blobs/sha256/" + strings.TrimPrefix(hash, "sha256:")))
-	defer func() { _ = file.Close() }()
-
-	must(fmt.Fprintf(conn, "HTTP/1.1 200 OK\r\nDocker-Content-Digest: %s\r\n", hash))
-	must(
-		fmt.Fprintf(
-			conn,
-			"Connection: close\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n",
-			mime,
-			must(file.Stat()).Size(),
-		),
-	)
-
-	if request.Method != http.MethodHead {
-		must(io.Copy(conn, file))
-	}
+// imageDisk makes the disk that boot.swift attaches, from the layout in oci.
+func imageDisk() {
+	cache := must(imagedisk.Open("images"))
+	image := must(cache.Image(context.Background(), "oci", "arm64", ""))
+	check(os.Rename(image.Disk, "image"))
 }
 
 func check(err error) {
@@ -113,8 +64,6 @@ type worker struct {
 
 func (host worker) incoming(conn net.Conn, operation string, _ rpc.Request) error {
 	switch operation {
-	case "Mirror":
-		mirror(conn)
 	case "Fetch", "Push":
 		service := "upload-pack"
 		if operation == "Push" {
@@ -214,8 +163,6 @@ func serve(conn io.ReadWriteCloser, started time.Time) {
 	host.call("SyncClock", req, "")
 	req.Ref = "main"
 	host.call("PrepareWorkspace", req, "")
-	req.Image = goImage
-
 	host.call("EnsureImage", req, "")
 
 	if os.Getenv("VERIFY_ROOT") == "1" {
@@ -232,7 +179,6 @@ func serve(conn io.ReadWriteCloser, started time.Time) {
 func (host worker) verifyRoot() {
 	var req rpc.Request
 
-	req.Image = goImage
 	req.Root = true
 	req.Command.Args = []string{
 		"sh",
@@ -249,7 +195,6 @@ func (host worker) verifyRoot() {
 func (host worker) verifyUser() {
 	var req rpc.Request
 
-	req.Image = goImage
 	req.Command.Args = []string{"sh", shellFlags, "id -u; exec sleep 300"}
 
 	job := must(host.session.Call("RunContainer", req, time.Minute))

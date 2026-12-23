@@ -8,6 +8,12 @@
 # reaches them. .github/choose-jobs.sh decides. A push to main checks
 # everything, to catch what a narrow choice missed and what only other systems
 # show. A merge needs `conclusion` alone.
+#
+# A new push to a pull request cancels the run before it. On main, a run that's
+# going finishes and only the newest of the pushes behind it waits, so some
+# commits get no run of their own. The next run checks everything in them, and
+# their merge groups already checked their commit messages and docs dates. Each
+# merge group has a group of its own, so nothing cancels it.
 name: CI
 
 on:
@@ -18,6 +24,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.event.merge_group.head_sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Keep analysis across CI steps without configuring nested Bazel workspaces.
@@ -246,6 +256,8 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
+          # go vet reads the source tree, which lacks the generated files.
+          bazel run --config=ci "$GO_ACTION_ENV" //api:generate
           vet linux arm64 ./... ./internal/adapter/outbound/vmsandbox/testdata/guestprobe
           vet windows amd64 ./...
 
@@ -258,6 +270,7 @@ jobs:
     environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
     timeout-minutes: 15
     outputs:
+      agents: ${{ steps.choose.outputs.agents }}
       binary: ${{ steps.choose.outputs.binary }}
       kernel: ${{ steps.choose.outputs.kernel }}
     steps:
@@ -275,7 +288,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash .github/choose-jobs.sh binary kernel
+        run: bash .github/choose-jobs.sh agents binary kernel
 
   binary:
     name: afakt (${{ matrix.os }})
@@ -368,9 +381,10 @@ jobs:
           test --config=ci --experimental_enable_thread_dump --experimental_thread_dump_interval=5m
           //cmd/afakt:afakt_test //internal/cmdutil/...
           //test/e2e/af:af_test //test/e2e/afakt:afakt_test
-          //internal/adapter/control:control_test //internal/support/files:files_test
+          //internal/adapter/control:control_test //internal/support/files:files_test //internal/config:config_test
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
+          ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
@@ -403,7 +417,7 @@ jobs:
       # These need cgo but no VM. A hosted runner costs nothing to a public
       # repository and runs on pull requests. The vz workflow's runner only
       # boots on main. This job already has Xcode, Bazel and the cache.
-      - name: Test the provider with cgo
+      - name: Test the provider and the keychain with cgo
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         timeout-minutes: 10
         run: bash .github/macos-cgo-test.sh --config=ci
@@ -459,10 +473,46 @@ jobs:
           timeout -k 30s 13m .github/release/with-btf-tools.sh amd64
           test --nocache_test_results --test_output=all --test_env=PATH //images/kernel:virtio-amd64_boot_test
 
+  # Tests the image with the coding agents. Their licenses don't let us publish
+  # their programs, so they must not leave the runner: no artifact, no remote or
+  # GitHub cache, no push, and no secret. test_workflow_bases.py holds this job
+  # to that.
+  agent-image:
+    name: Test the agents' image (${{ matrix.runner }})
+    needs: choose
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'push' ||
+      needs.choose.outputs.agents != 'false') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            test: //images/workload-alpine:version_amd64_test
+          - runner: ubuntu-26.04-arm
+            test: //images/workload-alpine:version_arm64_v8_test
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+        with:
+          cache-save: false
+      - name: Test the image
+        env:
+          TEST: ${{ matrix.test }}
+        run: bazel test --config=ci "$GO_ACTION_ENV" --test_output=all "$TEST"
+
   conclusion:
     name: conclusion
     if: always()
-    needs: [choose, checks, files, vet, binary, kernel-boot]
+    needs: [choose, checks, files, vet, binary, kernel-boot, agent-image]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -478,5 +528,6 @@ jobs:
           # a successful choice ruled out.
           skippable: >-
             ${{ github.event_name == 'push' && 'choose' ||
-            format('vet {0} {1}', needs.choose.outputs.binary == 'false' && 'binary' || '',
-            needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '') }}
+            format('vet {0} {1} {2}', needs.choose.outputs.binary == 'false' && 'binary' || '',
+            needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
+            needs.choose.outputs.agents == 'false' && 'agent-image' || '') }}

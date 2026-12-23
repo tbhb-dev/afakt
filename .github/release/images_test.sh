@@ -19,7 +19,7 @@ git init -q -b main
 git config user.name test
 git config user.email test@example.org
 git config commit.gpgsign false
-mkdir -p .github/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-guest-init
+mkdir -p .github/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-{guest-init,launch}
 cp "$root/.github/release/version.sh" .github/release/
 git add .
 git commit -qm initial
@@ -71,6 +71,7 @@ mkdir images/kernel
 check_change images/kernel/build.sh vm-base
 check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
+check_change cmd/afakt-launch/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
 check_change .bazelrc all
 check_change .github/release/sign-image.sh all
