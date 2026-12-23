@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Runs `go fix -diff ./...` over a scratch copy of a module, offline.
+# Runs `go fix -diff` over a scratch copy of a module, offline.
 # Generated from go_fix_test.sh.tpl by go_fix_test; the @@NAME@@ markers
 # are filled in at analysis time.
 
@@ -12,6 +12,7 @@ root=$(pwd -P)
 go="$root/@@GO@@"
 manifest=@@MANIFEST@@
 proxy_rel=@@PROXY@@
+patterns=(@@PATTERNS@@)
 
 work="$TEST_TMPDIR/work"
 mod="$work/mod"
@@ -54,8 +55,23 @@ export GOTELEMETRY=off
 export CGO_ENABLED=0
 
 cd "$mod"
+if [[ ${patterns[*]-} != ./... ]]; then
+  # `go fix` fails on a directory with no Go file that it builds, which
+  # `./...` skips. A file that doesn't parse stays, for go fix to report.
+  packages=()
+  if ((${#patterns[@]} > 0)); then
+    listed=$("$go" list -e -f '{{if or .GoFiles .TestGoFiles .XTestGoFiles .InvalidGoFiles}}{{.ImportPath}}{{end}}' \
+      "${patterns[@]}")
+    for package in $listed; do packages+=("$package"); done
+  fi
+  if ((${#packages[@]} == 0)); then
+    echo "go_fix_test: ok: no selected package holds Go code"
+    exit 0
+  fi
+  patterns=("${packages[@]}")
+fi
 status=0
-"$go" fix -diff ./... || status=$?
+"$go" fix -diff "${patterns[@]}" || status=$?
 if ((status != 0)); then
   echo "go_fix_test: FAIL: go fix -diff exited $status: Go code needs modernization (diff above) or failed to load" >&2
   exit 1

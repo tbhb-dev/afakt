@@ -424,6 +424,7 @@ verified:
     at: "2026-12-30T15:00:00Z"
 sidebar:
   label: Example
+  order: 1.5
 x-afakt-generated-from:
   source: Example
   digest: sha256:${"0".repeat(64)}
