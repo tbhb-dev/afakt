@@ -9,15 +9,16 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Cross-cutting concepts
 type: Architecture Overview
+sidebar: {order: 8}
 ---
 
 # 8. Cross-cutting concepts
 
-The [threat model](../../knowledge/engineering/security/threat-model/index.md) covers who attacks afakt and how. The [security controls](../../knowledge/engineering/security/controls/index.md) say which control answers each threat. Both describe what the code does, and these pages describe the design.
+The [threat model](../security/threat-model/index.md) covers who attacks afakt and how. The [security controls](../security/controls/index.md) say which control answers each threat. Both describe what the code does, and these pages describe the design.
 
 ## Ports and adapters
 
@@ -75,7 +76,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 ## Configuration
 
-The [configuration standard](../standards/configuration.md) sets the rules this section applies.
+The [configuration standard](../../../development/standards/configuration.md) sets the rules this section applies.
 
 afakt's configuration comes in kinds: process config, secrets, per-launch config from profiles pinned in the launch spec, and records and repository files. Whether afakt adopts live flags as a fifth kind is open.
 
@@ -87,7 +88,7 @@ Process config loads in layers, and each layer overrides the one before it. The 
 
 ## Errors
 
-The [errors and exit codes standard](../standards/errors-and-exit-codes.md) sets the shared exit codes.
+The [errors and exit codes standard](../../../development/standards/errors-and-exit-codes.md) sets the shared exit codes.
 
 - **API errors** are Request for Comments (RFC) 9457 problem documents with a stable `code`, the `trace_id` and a list of field errors.
 - **Command-line tool errors** have types, and each exit code has one meaning across commands: success, failure, interruption, a write a check refused, missing credentials, and a write whose target changed. `workload exec` and `workload shell` pass the remote command's status through. Which codes they use for afakt's own failures is open.
@@ -106,7 +107,7 @@ Every automatic or agent action has an authority level: `act-alone`, `act-then-t
 
 ## Observability
 
-The [observability standard](../standards/observability.md) sets the rules this section applies.
+The [observability standard](../../../development/standards/observability.md) sets the rules this section applies.
 
 - **Traces.** One W3C trace ID follows a request through the API, workflows, gateways and the supervisor, and the API returns it as `Afakt-Trace-Id`.
 - **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the launch's identity. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.

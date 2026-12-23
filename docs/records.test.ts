@@ -88,7 +88,7 @@ const pageType = (file: string) =>
 assert.deepEqual(problems(records, pageType), [])
 
 // The architecture model has each part that names one.
-const model = readFileSync("docs/src/content/docs/development/architecture/workspace.dsl", "utf8")
+const model = readFileSync("docs/src/content/docs/knowledge/engineering/architecture/workspace.dsl", "utf8")
 for (const [file, record] of records) {
   const name = record["x-afakt-model"]
   if (name) assert.match(model, new RegExp(`^\\s*${name} = (softwareSystem|container|component) `, "m"), file)

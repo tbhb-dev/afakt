@@ -20,10 +20,10 @@ for (const file of readdirSync(root, { recursive: true })) {
   assert.doesNotMatch(read(md), /^import .*\.astro"|^import .*\?raw"/m, md)
 }
 
-assert.match(page("development/architecture"), /https:\/\/[^/]+\/development\/architecture\/02-constraints\//)
-const asset = page("development/architecture/03-context-and-scope").match(/!\[System context\]\((https:\/\/[^)]+)\)/)
+assert.match(page("knowledge/engineering/architecture"), /https:\/\/[^/]+\/knowledge\/engineering\/architecture\/02-constraints\//)
+const asset = page("knowledge/engineering/architecture/03-context-and-scope").match(/!\[System context\]\((https:\/\/[^)]+)\)/)
 assert.ok(asset && existsSync(root + new URL(asset[1]).pathname))
-assert.match(page("development/architecture/07-deployment-view"), /```d2\n# SPDX-[\s\S]+direction: right[\s\S]+\n```/)
+assert.match(page("knowledge/engineering/architecture/07-deployment-view"), /```d2\n# SPDX-[\s\S]+direction: right[\s\S]+\n```/)
 // An inline diagram is markup on the page, with its description, and only the description here.
 for (const file of readdirSync(root, { recursive: true }).filter(file => file.endsWith("/index.html"))) {
   for (const [, label] of read(file).matchAll(/<span class="diagram" tabindex="0" role="img" aria-label="([^"]+)"><svg /g)) {
