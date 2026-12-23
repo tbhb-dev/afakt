@@ -6,7 +6,9 @@
 package vmprovider //nolint:testpackage // Exercise the private supervisor protocol.
 
 import (
+	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 func TestSignalRetriesUnregisteredProcess(t *testing.T) {
@@ -73,5 +76,60 @@ func TestSignalRetriesUnregisteredProcess(t *testing.T) {
 	err = <-result
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLaunchRefusesOpenEgress(t *testing.T) {
+	t.Parallel()
+
+	var spec workload.WorkloadSpec
+
+	spec.Egress = workload.EgressOpen
+
+	_, err := new(Provider).Launch(t.Context(), spec)
+	if !errors.Is(err, workload.ErrUnsupported) {
+		t.Fatal(err)
+	}
+}
+
+// A start that finds a live supervisor with its boot record adopts it, and
+// removes the folder once that supervisor lets go of the lock.
+func TestStartAdopts(t *testing.T) {
+	t.Parallel()
+
+	var plan boot
+
+	plan.Key = make([]byte, control.KeySize)
+	handle := new(guest)
+	handle.dir, handle.done = t.TempDir(), make(chan struct{})
+	lock := filepath.Join(handle.dir, ownerLock)
+
+	err := errors.Join(writeBoot(handle.dir, plan), files.Create(lock))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	held, err := files.TryLock(lock, files.Exclusive)
+	if err != nil || held == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	err = new(Provider).start(t.Context(), handle, plan.Spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = held.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	<-handle.done
+
+	_, err = os.Stat(handle.dir)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the folder stayed", err)
 	}
 }
