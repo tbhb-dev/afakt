@@ -111,6 +111,7 @@ components:
   s_process: {in: internal/support/process}
   # guest
   guest: {in: internal/guest/**}
+  guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # composition roots
   boot_server: {in: internal/bootstrap/server}
   boot_localworkload: {in: internal/bootstrap/localworkload}
@@ -247,8 +248,10 @@ deps:
   s_process: {mayDependOn: [s_process], canUse: [xsys]}
 
   guest:
-    mayDependOn: [s_errs, domain, guest, s_muxconn]
+    mayDependOn: [s_errs, domain, guest, s_muxconn, api, s_guestconn, s_wire, s_guestrules]
     canUse: [dns, grpc, netlink, xsys, yamux, vsock, pty]
+
+  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn]}
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
