@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -176,18 +175,8 @@ func TestLoadFlagsCredentials(t *testing.T) {
 	}
 }
 
-func TestLoadFlagsUserConfig(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows ignores XDG configuration paths")
-	}
-
-	root := t.TempDir()
-	t.Chdir(root)
-
-	dir := "afakt"
-	if runtime.GOOS == "darwin" {
-		dir = macUserDir
-	}
+func testLoadFlagsUserConfig(t *testing.T, root, dir string) {
+	t.Helper()
 
 	err := os.MkdirAll(dir, 0o700)
 	if err != nil {
@@ -267,28 +256,6 @@ func TestLoadFlagsAddresses(t *testing.T) {
 		got.PostgresURL != changed["postgres-url"] || got.NATSURL != changed["nats-url"] {
 		t.Errorf("address flags: got %v, %v", got.Addresses, err)
 	}
-}
-
-const macUserDir = "Library/Application Support/dev.afakt"
-
-func hostFiles(t *testing.T, write func(string, string), env map[string]string) []string {
-	t.Helper()
-
-	if runtime.GOOS == "windows" {
-		env["AFAKT_NO_USER_CONFIG"] = enabled
-
-		return nil
-	}
-
-	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
-
-	if runtime.GOOS == "darwin" {
-		write(files[0], "invalid")
-		write(files[1], "invalid")
-		files = []string{macUserDir + "/config.toml"}
-	}
-
-	return files
 }
 
 func TestFileLayers(t *testing.T) {

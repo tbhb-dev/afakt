@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "guestrequest",
+    srcs = ["types.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Microsoft/hcsshim/internal/protocol/guestrequest",
+    importpath = "github.com/Microsoft/hcsshim/internal/protocol/guestrequest",
+    visibility = ["//vendor/github.com/Microsoft/hcsshim:__subpackages__"],
+)

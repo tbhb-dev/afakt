@@ -17,7 +17,12 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/guest/rpc",
+        "//vendor/github.com/containerd/containerd/v2/client",
+        "//vendor/github.com/containerd/containerd/v2/pkg/cio",
+        "//vendor/github.com/containerd/containerd/v2/pkg/oci",
         "//vendor/github.com/creack/pty",
+        "//vendor/github.com/opencontainers/runtime-spec/specs-go",
+        "//vendor/golang.org/x/sys/unix",
     ],
 )
 

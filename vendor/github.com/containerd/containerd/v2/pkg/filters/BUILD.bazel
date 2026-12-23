@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "filters",
+    srcs = [
+        "adaptor.go",
+        "filter.go",
+        "parser.go",
+        "quote.go",
+        "scanner.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/pkg/filters",
+    importpath = "github.com/containerd/containerd/v2/pkg/filters",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/log",
+    ],
+)

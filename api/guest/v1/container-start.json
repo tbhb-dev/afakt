@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/container-start.json",
+  "title": "container.start, a request from the host",
+  "$defs": {
+    "ContainerStartParams": {
+      "description": "Starts a created container. A container with hold takes only the name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "_meta": {"$ref": "conventions.json#/$defs/Meta"},
+        "name": {"$ref": "conventions.json#/$defs/ContainerName"},
+        "task_id": {"$ref": "conventions.json#/$defs/TaskId"},
+        "tty_size": {"$ref": "conventions.json#/$defs/TtySize"},
+        "tunnel": {"$ref": "conventions.json#/$defs/ExecTunnel"}
+      }
+    },
+    "ContainerStartResult": {
+      "description": "The container runs. A missing program is no error here: the container exits with 127.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["started"],
+      "properties": {
+        "started": {"description": "False: the same request had started it already.", "type": "boolean"}
+      }
+    }
+  }
+}
