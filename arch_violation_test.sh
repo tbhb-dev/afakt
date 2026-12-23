@@ -5,7 +5,7 @@
 set -euo pipefail
 tool="$PWD/$1"
 # Stage only first-party packages, even when the checkout has vendor/.
-cp -RL cmd internal test "$TEST_TMPDIR/"
+cp -RL api cmd internal test "$TEST_TMPDIR/"
 cp go.mod .go-arch-lint.yml "$TEST_TMPDIR/"
 cd "$TEST_TMPDIR"
 "$tool" check --output-color=false

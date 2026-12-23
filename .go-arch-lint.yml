@@ -43,6 +43,9 @@ components:
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
+  apigen_command: {in: internal/cmd/apigen/apigen}
+  cmd_apigen: {in: cmd/apigen}
+  api: {in: api/**}
   domain: {in: internal/domain/**}  # one component: domain packages may import each other
   app: {in: internal/app/**}
   workflow: {in: internal/workflow}
@@ -199,6 +202,9 @@ deps:
 
   cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
+  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  cmd_apigen: {mayDependOn: [apigen_command]}
+  api: {mayDependOn: [api]}
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,

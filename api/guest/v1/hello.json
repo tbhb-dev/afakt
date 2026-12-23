@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/hello.json",
+  "title": "hello, the first call on the link from a guest to its host",
+  "$defs": {
+    "HelloParams": {
+      "description": "What the guest sends first on each session.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_seq"],
+      "properties": {
+        "session_seq": {
+          "description": "The number of this session since the guest booted, so that the host can tell a newer session.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "HelloResult": {
+      "description": "The host's answer. It has no fields yet, and a guest ignores the ones that it doesn't know.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  }
+}
