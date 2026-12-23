@@ -17,8 +17,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/opencontainers/go-digest"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -119,42 +117,6 @@ func prepareAssets(ctx context.Context, dir string, plan boot, from source) erro
 	}
 
 	return errors.Join(err)
-}
-
-// makeImage makes the disk of the workload's image, unless the cache has it, and
-// records it in the workload directory dir. A reference with a digest takes that
-// manifest from the image's layout.
-func (plan boot) makeImage(ctx context.Context, dir string) error {
-	ready, err := plan.finished(dir)
-	if err != nil {
-		return err
-	}
-
-	folder, err := filepath.Abs(filepath.Join(cmp.Or(plan.Cache, dir), "images"))
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	cache, err := imagedisk.Open(folder)
-	if err != nil {
-		return fmt.Errorf("image disks: %w", err)
-	}
-
-	_, sum, _ := strings.Cut(ready.Spec.ImageRef, "@")
-
-	image, err := cache.Image(
-		ctx, filepath.Join(ready.Assets, "oci"), runtime.GOARCH, digest.Digest(sum),
-	)
-	if err != nil {
-		return fmt.Errorf("image %s: %w", ready.Spec.ImageRef, err)
-	}
-
-	data, err := json.Marshal(image)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
 }
 
 // finished returns the plan that boots from the workload directory dir. It
