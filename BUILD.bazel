@@ -86,6 +86,8 @@ GO_TARGETS = [
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
     "//internal/adapter/control:control_test",
+    "//internal/adapter/inbound/guestconn",
+    "//internal/adapter/inbound/guestconn:guestconn_test",
     "//internal/adapter/inbound/httpapi",
     "//internal/adapter/inbound/otlp",
     "//internal/adapter/inbound/otlp:otlp_test",
@@ -94,7 +96,10 @@ GO_TARGETS = [
     "//internal/adapter/outbound/cow:cow_test",
     "//internal/adapter/outbound/egress",
     "//internal/adapter/outbound/egress:egress_test",
+    "//internal/adapter/outbound/imagedisk",
+    "//internal/adapter/outbound/imagedisk:imagedisk_test",
     "//internal/adapter/outbound/gitsnapshot:gitsnapshot_test",
+    "//internal/adapter/outbound/kbmarkdown:kbmarkdown_test",
     "//internal/adapter/outbound/nats",
     "//internal/adapter/outbound/nats:nats_test",
     "//internal/adapter/outbound/oci:oci_test",
@@ -118,6 +123,8 @@ GO_TARGETS = [
     "//internal/bootstrap/worker/testdata/dial:dial_lib",
     "//internal/cmd/af/af",
     "//internal/cmd/af/factory",
+    "//internal/cmd/af/pr",
+    "//internal/cmd/af/pr/size:size_test",
     "//internal/cmd/af/root:root_test",
     "//internal/cmd/af/version",
     "//internal/cmd/afakt/afakt:afakt_test",
@@ -132,6 +139,7 @@ GO_TARGETS = [
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
     "//internal/config:config_test",
+    "//internal/domain/kb",
     "//internal/domain/port",
     "//internal/domain/typeid",
     "//internal/domain/workload:workload_test",
@@ -179,6 +187,7 @@ go_fix_test(
         "//internal/adapter/outbound/store/postgres:embed_files",
         "//internal/adapter/outbound/store/sqlite:embed_files",
         "//internal/adapter/outbound/vmprovider:images.sh",
+        "//test/e2e/af:testdata/pr-size.txt",
         "//test/e2e/af:testdata/usage.txt",
         "//test/e2e/af:testdata/version.txt",
         "//test/e2e/afakt:testdata/errors.txt",
@@ -543,6 +552,8 @@ golangci_lint_test(
         "@platforms//os:linux": [],
         "//conditions:default": [
             "internal/adapter/outbound/cloudhypervisor/doc.go",
+            "internal/adapter/outbound/cloudhypervisor/driver_linux.go",
+            "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux_test.go",
             "internal/adapter/outbound/vmsandbox/confine.go",
@@ -572,6 +583,9 @@ vale_test(
     include = [
         "*.md",
         "*.mdx",
+        "docs/src/constraints/*.yaml",
+        "docs/src/needs/*.yaml",
+        "docs/src/requirements/*.yaml",
     ],
     packages = VALE_PACKAGES,
 )
@@ -586,8 +600,12 @@ sh_test(
     name = "vale_rule_tests",
     srcs = ["vale_rule_tests.sh"],
     args = ["$(rootpath @afakt_rules_vale//:vale)"],
-    data = ["@afakt_rules_vale//:vale"] + glob([
+    data = [
+        ".vale.ini",
+        "@afakt_rules_vale//:vale",
+    ] + glob([
         ".vale/afakt/**/*.yml",
+        ".vale/config/views/**",
         ".vale/project/**/*.yml",
     ]),
 )

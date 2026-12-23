@@ -1,0 +1,25 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-erofs",
+    srcs = [
+        "block.go",
+        "erofs.go",
+        "format.go",
+        "layout.go",
+        "mkfs.go",
+        "mkfs_darwin.go",
+        "mkfs_image.go",
+        "mkfs_other.go",
+        "mkfs_unix.go",
+        "writer.go",
+        "xattr.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/erofs/go-erofs",
+    importpath = "github.com/erofs/go-erofs",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/erofs/go-erofs/internal/builder",
+        "//vendor/github.com/erofs/go-erofs/internal/disk",
+    ],
+)

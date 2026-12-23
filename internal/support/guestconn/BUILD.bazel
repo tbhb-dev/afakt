@@ -12,6 +12,8 @@ go_library(
         "credentials.go",
         "doc.go",
         "handshake.go",
+        "message.go",
+        "tunnel.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/support/guestconn",
     visibility = ["//:__subpackages__"],
@@ -19,7 +21,13 @@ go_library(
 
 go_test(
     name = "guestconn_test",
-    srcs = ["handshake_internal_test.go"],
+    srcs = [
+        "fuzz_test.go",
+        "handshake_internal_test.go",
+        "message_test.go",
+        "tunnel_test.go",
+    ],
+    data = glob(["testdata/**"]),
     embed = [":guestconn"],
     visibility = ["//:__pkg__"],
 )

@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package guestconn is the guest connection, between a workload's VM (the
-// guest) and its host.
+// guest) and its host. It also frames what passes over that connection.
 //
 // In the handshake, the guest is the TLS client and trusts only its workload's
 // certificate. It then proves that it holds the workload's token, with an HMAC

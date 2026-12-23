@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Only the fields that every requirement has. A view that expects an optional field stops with an error here.
+---
+type: Requirement
+x-afakt-ears:
+  system: supervisor
+  shall: terminate one
+x-afakt-reason: We terminate two.
