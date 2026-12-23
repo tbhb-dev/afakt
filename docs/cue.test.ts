@@ -346,10 +346,9 @@ x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: assumed
-x-afakt-fault-priority: medium
 x-afakt-tests: [{test: internal/a_test.go#TestA, shows: stand-in}]
 x-afakt-code: [{file: internal/a.go, names: [Run]}]
 x-afakt-relations: {can-cause: [other.md]}
@@ -379,18 +378,10 @@ A condition.
 ### Not built yet
 `
 vet("fault.md", fault)
-const scores = (s: number, o: number, d: number, priority: string) => fault
-  .replace("severity: 3", `severity: ${s}`).replace("occurrence: 3", `occurrence: ${o}`)
-  .replace("detection: 2", `detection: ${d}`).replace("priority: medium", `priority: ${priority}`)
-for (const [s, o, d, priority] of [
-  [5, 1, 1, "high"], [4, 3, 1, "high"], [4, 1, 3, "high"], [1, 4, 4, "high"],
-  [4, 2, 2, "low"], [3, 1, 3, "medium"], [3, 2, 2, "low"], [2, 5, 3, "low"],
-] as const) {
-  vet("fault.md", scores(s, o, d, priority))
-  assert.throws(() => vet("fault.md", scores(s, o, d, priority === "medium" ? "high" : "medium")), /x-afakt-fault-priority/)
-}
 for (const [source, want] of [
-  [fault.replace("severity: 3", "severity: 6"), /x-afakt-fault-severity/],
+  [fault.replace("severity: 3", "severity: 5"), /x-afakt-fault-severity/],
+  [fault.replace("probability: 2", "probability: 0"), /x-afakt-fault-probability/],
+  [fault.replace("criticality: 6", "criticality: 5"), /x-afakt-fault-criticality/],
   [fault.replace("response: fail", "response: hope"), /x-afakt-fault-response/],
   [fault.replace(/x-afakt-fault-response.*\n/, ""), /x-afakt-fault-response.*required/],
   [fault.replace("a_test.go#TestA", "a.go#TestA"), /x-afakt-tests/],

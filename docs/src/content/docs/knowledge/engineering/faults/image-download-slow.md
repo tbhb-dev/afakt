@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: medium
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestFetchDeadline"
     shows: stand-in
@@ -26,19 +25,19 @@ x-afakt-code:
 
 # The image download is too slow
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | Medium | 3 | 3 | 2 | Read in code | Stand in |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
 `create` has 45 seconds to fetch everything it needs. On a slow connection, that isn't enough.
 
 ## Effect
 
-No workload starts, and trying again doesn't help. Severity is 3.
+No workload starts, and trying again doesn't help. Severity is 2.
 
 ## Cause
 
-A slow connection or a slow registry. Nobody has measured how fast a connection has to be, so occurrence is a guess.
+A slow connection or a slow registry. Nobody has measured how fast a connection has to be, so probability is a guess.
 
 ## Prevention
 

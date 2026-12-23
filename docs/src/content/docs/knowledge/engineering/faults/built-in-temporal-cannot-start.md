@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: start-temporal
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/temporalserver/server.go
@@ -26,19 +25,19 @@ x-afakt-code:
 
 # The built-in Temporal can't start
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Panic | Medium | 3 | 3 | 2 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Panic | 2 | 2 | 4 | Reproduced | No |
 
 Without another Temporal service in its settings, the server starts one inside its own process. That can fail.
 
 ## Effect
 
-The server doesn't start. Severity is 3.
+The server doesn't start. Severity is 2.
 
 ## Cause
 
-The built-in Temporal needs about ten free ports and at least 25 open files. Another program can take a port right before Temporal opens it. A slow computer can also run past the time limit. Reproduced by allowing the process only 24 open files. The other causes come from reading the code. The occurrence score is a guess, because nobody has counted.
+The built-in Temporal needs about ten free ports and at least 25 open files. Another program can take a port right before Temporal opens it. A slow computer can also run past the time limit. Reproduced by allowing the process only 24 open files. The other causes come from reading the code. The probability is a guess, because nobody has counted.
 
 ## Prevention
 

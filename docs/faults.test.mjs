@@ -11,11 +11,12 @@ import { parse } from "yaml"
 const root = "docs/src/content/docs/knowledge/engineering/faults"
 const word = value => (value[0].toUpperCase() + value.slice(1)).replaceAll("-", " ")
 
-/** The cells of a fault's own table. The index has the first three and the last. */
+/** The cells of a fault's own table. The index has the area, response, criticality, and tests. */
 function cells(data) {
   const get = name => data[`x-afakt-fault-${name}`]
   const shows = [...new Set(data["x-afakt-tests"].map(({ shows }) => word(shows)))].sort().join(", ")
-  return [word(get("area")), word(get("response")), word(get("priority")), get("severity"), get("occurrence"), get("detection"), word(get("evidence")), shows || "No"]
+  const critical = get("severity") === 4 || get("criticality") >= 6
+  return [word(get("area")), word(get("response")), get("severity"), get("probability"), `${get("criticality")}${critical ? ", critical" : ""}`, word(get("evidence")), shows || "No"]
 }
 
 function check(files) {
@@ -26,7 +27,7 @@ function check(files) {
     const data = parse(/^---\n([\s\S]*?)\n---/.exec(text)[1])
     const all = cells(data)
     const row = all.join(" | ")
-    const short = [...all.slice(0, 3), all.at(-1)].join(" | ")
+    const short = [all[0], all[1], all[4], all[6]].join(" | ")
     if (!text.includes(`\n| ${row} |\n`)) failures.push(`${name}: the table needs the row | ${row} |`)
     const listed = index.split("\n").filter(line => line.includes(`](${name})`) && line.startsWith("|"))
     if (listed.length !== 1 || listed[0] !== `| [${data.title}](${name}) | ${short} |`) {
@@ -49,20 +50,23 @@ title: Example
 x-afakt-id: ${id}
 x-afakt-fault-area: server
 x-afakt-fault-response: fail
-x-afakt-fault-priority: low
 x-afakt-fault-severity: 2
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 1
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: [{test: a, shows: stand-in}]
 ${more}---
-| Server | Fail | Low | 2 | 3 | 1 | Read in code | Stand in |
+| Server | Fail | 2 | 2 | 4 | Read in code | Stand in |
 `
-const row = name => `| [Example](${name}) | Server | Fail | Low | Stand in |\n`
+const row = name => `| [Example](${name}) | Server | Fail | 4 | Stand in |\n`
 const good = { "a.md": page("1", "x-afakt-relations: {can-cause: [b.md]}\n"), "b.md": page("2"), "index.md": row("a.md") + row("b.md") }
 assert.deepEqual(check(good), [])
+for (const [severity, probability, cell] of [[3, 2, "6, critical"], [4, 1, "4, critical"], [2, 4, "8, critical"], [1, 4, "4"], [3, 1, "3"]]) {
+  assert.equal(cells({ "x-afakt-fault-area": "server", "x-afakt-fault-response": "fail", "x-afakt-fault-evidence": "assumed", "x-afakt-tests": [],
+    "x-afakt-fault-severity": severity, "x-afakt-fault-probability": probability, "x-afakt-fault-criticality": severity * probability })[4], cell)
+}
 for (const [change, want] of [
-  [{ "b.md": page("2").replace("| Low |", "| High |") }, /b\.md: the table needs the row/],
+  [{ "b.md": page("2").replace("| 4 |", "| 4, critical |") }, /b\.md: the table needs the row/],
   [{ "index.md": row("a.md") }, /index\.md: needs one row.*b\.md/],
   [{ "index.md": row("a.md") + row("b.md").replace("Fail", "Stop") }, /index\.md: needs one row.*b\.md/],
   [{ "b.md": page("1") }, /b\.md: a\.md has the same x-afakt-id/],

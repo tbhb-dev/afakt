@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 4
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/images.sh
@@ -25,19 +24,19 @@ x-afakt-code:
 
 # A program that create needs is missing
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | Medium | 3 | 4 | 2 | Read in code | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 2 | 4 | 8, critical | Read in code | No |
 
 `create` runs a script that needs `oras` and `jq`. afakt doesn't install them.
 
 ## Effect
 
-No workload starts until someone installs the program. Severity is 3.
+No workload starts until someone installs the program. Severity is 2.
 
 ## Cause
 
-A Mac that never had them, or an update that removed one. Occurrence is 4 because it's certain on a new Mac.
+A Mac that never had them, or an update that removed one. Probability is 4 because it's certain on a new Mac.
 
 ## Prevention
 

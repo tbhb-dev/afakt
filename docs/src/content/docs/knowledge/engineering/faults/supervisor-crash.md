@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 5
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 3
+x-afakt-fault-severity: 4
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: assumed
-x-afakt-fault-priority: high
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
     shows: stand-in
@@ -30,19 +29,19 @@ x-afakt-code:
 
 # A workload's supervisor crashes
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | High | 5 | 3 | 3 | Assumed | Stand in |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 4 | 2 | 8, critical | Assumed | Stand in |
 
 Each workload has one supervisor process, which runs its virtual machine. If the supervisor crashes or something kills it, the virtual machine ends at once.
 
 ## Effect
 
-Everything running in the workload ends, and so does anything not yet written to its disk. The files stay. Severity is 5 because people lose running work.
+Everything running in the workload ends, and so does anything not yet written to its disk. The files stay. Severity is 4 because people lose running work.
 
 ## Cause
 
-A bug in the supervisor or the hypervisor library, or macOS ending the process. Nobody has seen one, so occurrence is a guess.
+A bug in the supervisor or the hypervisor library, or macOS ending the process. Nobody has seen one, so probability is a guess.
 
 ## Prevention
 

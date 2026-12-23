@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: recover
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 3
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
@@ -23,15 +22,15 @@ x-afakt-code:
 
 # PostgreSQL goes away while the server runs
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Recover | Medium | 3 | 3 | 3 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Recover | 2 | 2 | 4 | Reproduced | No |
 
 The PostgreSQL server stops, restarts, or doesn't answer while afakt is running.
 
 ## Effect
 
-Until the database is back, the server can't store or read anything. Severity is 3 because work that needs it stops, although no afakt command does yet.
+Until the database is back, the server can't store or read anything. Severity is 2 because work that needs it stops, although no afakt command does yet.
 
 ## Cause
 
@@ -43,7 +42,7 @@ None.
 
 ## Detection
 
-`/readyz` answers 503 with `"postgresql":false`. The server doesn't log it, so detection is 3.
+`/readyz` answers 503 with `"postgresql":false`. The server doesn't log it.
 
 ## Handling
 

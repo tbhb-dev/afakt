@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: delete
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
-x-afakt-fault-severity: 2
-x-afakt-fault-occurrence: 2
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 1
+x-afakt-fault-probability: 1
+x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: low
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider_darwin.go
@@ -26,9 +25,9 @@ x-afakt-code:
 
 # afakt can't delete a workload's files
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | Low | 2 | 2 | 5 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 1 | 1 | 1 | Reproduced | No |
 
 After the workload stops, `delete` removes its folder. macOS can refuse, such as when someone locked a file in Finder.
 
@@ -38,7 +37,7 @@ The workload's disks stay on the Mac, with everything that was in them. Someone 
 
 ## Cause
 
-A locked file, or changed permissions. That's unusual in this folder, so occurrence is 2, a guess. Reproduced on an earlier commit by locking the disk file of a stand-in workload. The code hasn't changed.
+A locked file, or changed permissions. That's unusual in this folder, so probability is 1, a guess. Reproduced on an earlier commit by locking the disk file of a stand-in workload. The code hasn't changed.
 
 ## Prevention
 

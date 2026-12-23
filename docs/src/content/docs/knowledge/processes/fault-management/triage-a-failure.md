@@ -40,7 +40,7 @@ Use something else in these cases:
 3. Decide whether it's a failure. Refusing a bad request isn't one, and neither is a missing feature. Explain that in the issue, correct its type, and stop.
 4. Ask whether it could still happen if the code did what its authors meant. Otherwise it's only a defect. Write that in the issue and stop.
 5. Look through the fault pages for the condition, such as a full disk. Don't search for what afakt got wrong.
-6. If a page matches, update its evidence, and its occurrence if this shows that it happens more often. If afakt or a person handled it in another way than the page says, correct the page.
+6. If a page matches, update its evidence, and its probability if this shows that it happens more often. If afakt or a person handled it in another way than the page says, correct the page.
 7. If no page matches, write one.
 8. Link the page from the issue if afakt should have handled it better. Otherwise, say in the issue that the handling is good enough.
 9. If the page is new, ask which question in Analyze a change would have found it. Then ask that question about the steps before and after it. If none would have, propose a new question.

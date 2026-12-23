@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
-x-afakt-fault-severity: 5
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 4
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: assumed
-x-afakt-fault-priority: high
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/disks_darwin.go
@@ -26,19 +25,19 @@ x-afakt-code:
 
 # The Mac's disk fills up
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | High | 5 | 3 | 5 | Assumed | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 4 | 2 | 8, critical | Assumed | No |
 
 Each workload has two disks that can grow to 2 GiB each. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
 
 ## Effect
 
-Writes inside the guest fail, and that may damage its file system. Severity is 5 because people can lose work. Nobody has tested what the guest does.
+Writes inside the guest fail, and that may damage its file system. Severity is 4 because people can lose work. Nobody has tested what the guest does.
 
 ## Cause
 
-Disks of old and running workloads, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it. The occurrence score is a guess, because nobody has counted.
+Disks of old and running workloads, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it. The probability is a guess, because nobody has counted.
 
 ## Prevention
 

@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 5
-x-afakt-fault-occurrence: 4
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 4
+x-afakt-fault-probability: 3
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: high
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
     shows: stand-in
@@ -30,19 +29,19 @@ x-afakt-code:
 
 # The Mac restarts while workloads are running
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | High | 5 | 4 | 2 | Read in code | Stand in |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 4 | 3 | 12, critical | Read in code | Stand in |
 
 A restart, a shutdown or a power loss ends every virtual machine on the Mac. After it, afakt reports each local workload as `lost`.
 
 ## Effect
 
-Everything running in the workloads ends, and so does anything not yet written to a disk. The files stay. Severity is 5 because people lose running work.
+Everything running in the workloads ends, and so does anything not yet written to a disk. The files stay. Severity is 4 because people lose running work.
 
 ## Cause
 
-A system update, a power loss, or someone restarting the Mac. Every restart does this to every running workload. Occurrence is 4, a guess at how often a Mac in daily use restarts. Nobody has tried a real restart. A test with a stand-in folder shows that a lost workload refuses commands and keeps its files.
+A system update, a power loss, or someone restarting the Mac. Every restart does this to every running workload. Probability is 3, a guess at how often a Mac in daily use restarts. Nobody has tried a real restart. A test with a stand-in folder shows that a lost workload refuses commands and keeps its files.
 
 ## Prevention
 

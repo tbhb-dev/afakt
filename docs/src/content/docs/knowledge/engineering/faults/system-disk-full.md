@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
-x-afakt-fault-severity: 4
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 3
+x-afakt-fault-probability: 3
+x-afakt-fault-criticality: 9
 x-afakt-fault-evidence: observed
-x-afakt-fault-priority: high
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/guest/runtime/container.go
@@ -26,9 +25,9 @@ x-afakt-code:
 
 # A workload's system disk fills up
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | High | 4 | 3 | 5 | Observed | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 3 | 3 | 9, critical | Observed | No |
 
 The container's files, `/tmp` and the output of every command share one system disk. When it's full, commands lose their output, fail, or hang.
 
@@ -36,7 +35,7 @@ The container's files, `/tmp` and the output of every command share one system d
 
 The command that fills the disk can lose its output and still exit with status 0, or never return. Later commands fail or hang as well. Even deleting the large file takes a command.
 
-`/workspace` is on another disk and is intact, but commands can't read it. Severity is 4 because the workload needs repair, and nobody can run a command to repair it.
+`/workspace` is on another disk and is intact, but commands can't read it. Severity is 3 because the workload needs repair, and nobody can run a command to repair it.
 
 ## Cause
 

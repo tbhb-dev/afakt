@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: stop
-x-afakt-fault-severity: 5
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 3
+x-afakt-fault-severity: 4
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: high
 x-afakt-tests: []
 x-afakt-relations:
   can-cause: [mac-disk-full.md]
@@ -28,19 +27,19 @@ x-afakt-code:
 
 # A workload's guest stops answering
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Stop | High | 5 | 3 | 3 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Stop | 4 | 2 | 8, critical | Reproduced | No |
 
 A workload's supervisor keeps one connection to its guest and checks it every 5 seconds. A guest that has hung doesn't answer. Neither does one that's only paused and would recover.
 
 ## Effect
 
-Everything running in the workload ends, and so does anything not yet written to its disk. The files stay. Severity is 5 because people lose running work.
+Everything running in the workload ends, and so does anything not yet written to its disk. The files stay. Severity is 4 because people lose running work.
 
 ## Cause
 
-A bug in the guest's kernel can hang it until the next boot. A Mac that's short of memory could pause it for a while. Nobody has measured either, so occurrence is a guess.
+A bug in the guest's kernel can hang it until the next boot. A Mac that's short of memory could pause it for a while. Nobody has measured either, so probability is a guess.
 
 Reproduced on a real virtual machine by freezing its process: a pause of 15 seconds ended it with no command running. That was an earlier build. The check that ended it hasn't changed since. The limit for accepting a call was 1 second then and is 5 seconds now, and nobody has tested the new one.
 

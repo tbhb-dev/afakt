@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
@@ -26,15 +25,15 @@ x-afakt-code:
 
 # The database accepts a connection but doesn't answer
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | None | Medium | 3 | 3 | 5 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | None | 2 | 2 | 4 | Reproduced | No |
 
 The server connects to PostgreSQL before it does anything else that shows. Something can accept the connection and then say nothing.
 
 ## Effect
 
-The server isn't listening, but its process is running. Whoever started it sees nothing. Severity is 3.
+The server isn't listening, but its process is running. Whoever started it sees nothing. Severity is 2.
 
 ## Cause
 
@@ -46,7 +45,7 @@ None by default. With `?connect_timeout=5` in the PostgreSQL address, the server
 
 ## Detection
 
-None from afakt, so detection is 5. In the Docker deployment, the container turns unhealthy.
+None from afakt. In the Docker deployment, the container turns unhealthy.
 
 ## Handling
 

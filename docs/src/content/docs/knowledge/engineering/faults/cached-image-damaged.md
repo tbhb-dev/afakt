@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 2
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 1
+x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: assumed
-x-afakt-fault-priority: low
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/images_darwin_test.go#TestCorruptCacheStopsLaunch"
     shows: stand-in
@@ -33,19 +32,19 @@ x-afakt-code:
 
 # Something damages the saved image
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | Low | 3 | 2 | 2 | Assumed | Stand in |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 2 | 1 | 2 | Assumed | Stand in |
 
 afakt keeps the virtual machine image between workloads. A failing disk or another program can damage the saved copy, or cut it short.
 
 ## Effect
 
-`create` fails once. Severity is 3. If afakt used the image anyway, a workload could misbehave in confusing ways.
+`create` fails once. Severity is 2. If afakt used the image anyway, a workload could misbehave in confusing ways.
 
 ## Cause
 
-A failing disk, or another program that writes to the file. Occurrence is 2, a guess, because afakt puts a file in place only when it's complete.
+A failing disk, or another program that writes to the file. Probability is 1, a guess, because afakt puts a file in place only when it's complete.
 
 ## Prevention
 

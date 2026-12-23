@@ -12,11 +12,10 @@ x-afakt-fault-step: record
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: retry
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/workflow/activities/create.go
@@ -27,15 +26,15 @@ x-afakt-code:
 
 # The database fails during a create
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Retry | Medium | 3 | 3 | 2 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Retry | 2 | 2 | 4 | Reproduced | No |
 
 After a workload starts, the worker records it as `idle`. The database can refuse that write, or save it and then lose the reply.
 
 ## Effect
 
-The create fails though the workload was ready. Severity is 3, and there's no work to lose because nobody has used the workload yet.
+The create fails though the workload was ready. Severity is 2, and there's no work to lose because nobody has used the workload yet.
 
 ## Cause
 

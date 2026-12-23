@@ -7,7 +7,7 @@ package docs
 
 import "list"
 
-#FaultScore: int & >=1 & <=5
+#FaultScore: int & >=1 & <=4
 
 #Fault: {
 	#Common...
@@ -25,18 +25,10 @@ import "list"
 	// What afakt does about it today. The body says what isn't built yet.
 	"x-afakt-fault-response"!: "recover" | "retry" | "stop" | "fail" | "panic" | "none"
 
-	"x-afakt-fault-severity"~(S)!:   #FaultScore
-	"x-afakt-fault-occurrence"~(O)!: #FaultScore
-	"x-afakt-fault-detection"~(D)!:  #FaultScore
-	"x-afakt-fault-evidence"!:       "observed" | "reproduced" | "read-in-code" | "assumed"
-
-	// The scores decide the priority.
-	let high = S == 5 || (S == 4 && (O >= 3 || D >= 3)) || (O >= 4 && D >= 4)
-	let medium = S >= 3 && (O >= 3 || D >= 3)
-	"x-afakt-fault-priority"!: string
-	if high {"x-afakt-fault-priority": "high"}
-	if !high && medium {"x-afakt-fault-priority": "medium"}
-	if !high && !medium {"x-afakt-fault-priority": "low"}
+	"x-afakt-fault-severity"~(S)!:    #FaultScore
+	"x-afakt-fault-probability"~(P)!: #FaultScore
+	"x-afakt-fault-criticality"!:     S * P
+	"x-afakt-fault-evidence"!:        "observed" | "reproduced" | "read-in-code" | "assumed"
 
 	// Tests that cause the fault and check what happens. An empty list is a gap.
 	"x-afakt-tests"!: [...{

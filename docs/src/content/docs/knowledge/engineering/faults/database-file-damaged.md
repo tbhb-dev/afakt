@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 2
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 1
+x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: low
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/store/sqlite/store.go
@@ -26,19 +25,19 @@ x-afakt-code:
 
 # Something damages the server's database file
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Fail | Low | 3 | 2 | 2 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Fail | 2 | 1 | 2 | Reproduced | No |
 
 With `AFAKT_VM_ASSETS` set, the server keeps its built-in database in `run/server.db`. A failing disk or another program can damage that file.
 
 ## Effect
 
-The server doesn't start. No afakt command stores anything in this database yet, so the damage doesn't lose any work. Severity is 3.
+The server doesn't start. No afakt command stores anything in this database yet, so the damage doesn't lose any work. Severity is 2.
 
 ## Cause
 
-A failing disk, or another program that writes to the file. Reproduced by filling the file with random bytes. Nobody has tried damage that leaves the start of the file intact. It may take longer to show. Occurrence is 2, a guess, because SQLite can recover from a crash or a power loss.
+A failing disk, or another program that writes to the file. Reproduced by filling the file with random bytes. Nobody has tried damage that leaves the start of the file intact. It may take longer to show. Probability is 1, a guess, because SQLite can recover from a crash or a power loss.
 
 ## Prevention
 

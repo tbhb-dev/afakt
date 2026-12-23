@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: prepare
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 2
-x-afakt-fault-detection: 1
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 1
+x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: assumed
-x-afakt-fault-priority: low
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/disks_darwin_test.go#TestDamagedDiskRefused"
     shows: stand-in
@@ -26,19 +25,19 @@ x-afakt-code:
 
 # Something damages the blank workspace disk
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | Low | 3 | 2 | 1 | Assumed | Stand in |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 2 | 1 | 2 | Assumed | Stand in |
 
 Every workload's `/workspace` starts as a copy of one disk file. Something can write to that file and damage it.
 
 ## Effect
 
-No new workload starts until someone moves the file aside. Severity is 3.
+No new workload starts until someone moves the file aside. Severity is 2.
 
 ## Cause
 
-Something other than afakt writes to the file. Workloads only ever write to their own copies. Occurrence is 2, a guess.
+Something other than afakt writes to the file. Workloads only ever write to their own copies. Probability is 1, a guess.
 
 ## Prevention
 

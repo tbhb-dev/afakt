@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: none
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 3
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
@@ -24,15 +23,15 @@ x-afakt-code:
 
 # The database password changes while the server runs
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | None | Medium | 3 | 3 | 3 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | None | 2 | 2 | 4 | Reproduced | No |
 
 The server reads the password file when it starts and never again. After the password changes, it keeps using the old one.
 
 ## Effect
 
-Open connections keep working. When they close, the server can't open new ones. The failure can come long after the password change, which makes the link hard to see. Severity is 3.
+Open connections keep working. When they close, the server can't open new ones. The failure can come long after the password change, which makes the link hard to see. Severity is 2.
 
 ## Cause
 

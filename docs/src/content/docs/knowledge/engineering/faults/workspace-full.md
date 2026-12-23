@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/disks_darwin.go
@@ -24,15 +23,15 @@ x-afakt-code:
 
 # A workload's workspace fills up
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | Medium | 3 | 3 | 5 | Read in code | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 2 | 2 | 4 | Read in code | No |
 
 `/workspace` holds 2 GiB, and there's no option for a larger one. The [system disk](system-disk-full.md) is a separate one.
 
 ## Effect
 
-Programs in the workload fail to write. Work stops until someone deletes files. Severity is 3.
+Programs in the workload fail to write. Work stops until someone deletes files. Severity is 2.
 
 ## Cause
 

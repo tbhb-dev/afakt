@@ -12,11 +12,10 @@ x-afakt-fault-step: run
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: none
-x-afakt-fault-severity: 4
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 4
+x-afakt-fault-severity: 3
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: high
 x-afakt-tests: []
 x-afakt-relations:
   can-cause: [mac-disk-full.md]
@@ -31,15 +30,15 @@ x-afakt-code:
 
 # A worker's workload ends by itself
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | High | 4 | 3 | 4 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 3 | 2 | 6, critical | Reproduced | No |
 
 Once a workload has started, the worker records it as `idle` and stops watching it. Its virtual machine can end later.
 
 ## Effect
 
-Anything that reads the record believes that the workload is ready. Severity is 4, because a person has to correct the record. Its disks also stay on the Mac.
+Anything that reads the record believes that the workload is ready. Severity is 3, because a person has to correct the record. Its disks also stay on the Mac.
 
 ## Cause
 

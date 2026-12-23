@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: listen
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/bootstrap/server/listeners.go
@@ -26,15 +25,15 @@ x-afakt-code:
 
 # A killed server leaves its socket file behind
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Fail | Medium | 3 | 3 | 2 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Fail | 2 | 2 | 4 | Reproduced | No |
 
 The server can also listen on a Unix socket, which is a file. A normal stop removes the file. A killed server can't.
 
 ## Effect
 
-The next server doesn't start until someone deletes the file. Severity is 3.
+The next server doesn't start until someone deletes the file. Severity is 2.
 
 ## Cause
 

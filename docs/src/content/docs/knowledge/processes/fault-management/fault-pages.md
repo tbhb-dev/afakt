@@ -53,8 +53,8 @@ These come on top of the fields that each page in the knowledge base has. The sc
 | `x-afakt-fault-dormant` | `true` if the code is in place but nothing in afakt starts it yet. Leave it out otherwise. |
 | `x-afakt-fault-leads-to` | The worst [outcome](#outcomes) |
 | `x-afakt-fault-response` | The [response](#responses), which is what afakt does about it today |
-| `x-afakt-fault-severity`, `x-afakt-fault-occurrence`, `x-afakt-fault-detection` | The [scores](#scores), from 1 to 5 |
-| `x-afakt-fault-priority` | `high`, `medium`, or `low`. The scores decide it, and the schema refuses another value. |
+| `x-afakt-fault-severity`, `x-afakt-fault-probability` | The [scores](#scores), from 1 to 4 |
+| `x-afakt-fault-criticality` | Severity times probability. The schema refuses another value. |
 | `x-afakt-fault-evidence` | The proof that it can happen: `observed` in use, `reproduced` on purpose, `read-in-code`, or `assumed` |
 | `x-afakt-tests` | Tests in the repository that cause the fault. `shows` says what the test used: `stand-in`, `real-guest`, `real-service`, or `manual`. An empty list is a gap. |
 | `x-afakt-code` | The files and functions where it happens |
@@ -76,7 +76,7 @@ Each outcome is one of afakt's duties going wrong, such as keeping someone's wor
 
 ## Responses
 
-The response says what happens now, not what should happen. When the handling changes, change it in the same pull request. If commands handle a fault in different ways, use the most common one and explain the rest in the text.
+The response is what NASA calls a failure response ([2](#sources)). It says what happens now, not what should happen. When the handling changes, change it in the same pull request. If commands handle a fault in different ways, use the most common one and explain the rest in the text.
 
 | Response | What afakt does today |
 | --- | --- |
@@ -89,30 +89,35 @@ The response says what happens now, not what should happen. When the handling ch
 
 ## Scores
 
-| Score | Severity: the worst realistic harm | Occurrence: how often the cause happens | Detection: when someone finds out |
-| --- | --- | --- | --- |
-| 5 | Someone loses work, or data gets out | Weekly or more, or always under a known load | Never, or only by chance |
-| 4 | A person has to repair something | In the last month | Only in a check by hand |
-| 3 | Work stops until a person acts, and the data is intact | Once, or nobody knows | Within an hour |
-| 2 | A delay, and afakt recovers by itself | Possible, but afakt prevents the usual cause | Within minutes, or the command reports it at once |
-| 1 | A line in a log | A guard rules it out | Before it does any harm |
+The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-30-02C ([1](#sources)). It lets each project say what the severities mean, and judge the probability when it has no failure data. The descriptions in both tables are afakt's own.
+
+| Severity | Name in the standard | The worst realistic harm |
+| --- | --- | --- |
+| 4 | Catastrophic | Someone loses work, or data gets out |
+| 3 | Critical | A person has to repair something |
+| 2 | Major | Work stops until a person acts, or gets much slower, and nothing is lost |
+| 1 | Negligible | A delay, a leftover, or less |
+
+| Probability | Name in the standard | How often it happens in ordinary use |
+| --- | --- | --- |
+| 4 | Probable | Regularly, or always in a known situation |
+| 3 | Occasional | It has happened, or will from time to time |
+| 2 | Remote | It could happen, but nobody has seen it in use |
+| 1 | Extremely remote | Only after something unusual, such as a failing disk, or a guard with a test prevents it |
 
 - **Severity** comes from the harm alone. A guard doesn't lower it.
-- **Occurrence** is for ordinary use. Only a guard that has a test brings it under 3.
-- **Detection** counts only signals that exist today.
+- **Probability** is 2 when nobody knows. Say on the page that it's a guess. Causing a fault on purpose shows that it can happen, not how often.
 
-The priority follows from the scores:
+**Criticality** is severity times probability, from 1 to 16. A fault is critical if its severity is 4 or its criticality is 6 or more. The tables say so after the number.
 
-- **High:** severity is 5. It's also high if severity is 4 and one of the other two is 3 or more, or if both of the other two are 4 or more.
-- **Medium:** severity is 3 or more, and one of the other two is 3 or more.
-- **Low:** everything else.
+Detection has no score, because the standard scores it only for processes such as assembly. The page still says what shows the fault.
 
 ## Sections
 
 The first paragraph says what the condition is. These sections follow, in this order:
 
 1. **Effect:** the harm, and the reason for the severity.
-2. **Cause:** how it happens, and the reason for the occurrence.
+2. **Cause:** how it happens, and the reason for the probability.
 3. **Prevention:** what stops it from happening today.
 4. **Detection:** what shows that it happened, today.
 5. **Handling,** with three parts:
@@ -127,3 +132,8 @@ A test that you wrote only to trigger the fault doesn't go in `x-afakt-tests`, b
 ## The tables
 
 The table at the top of each page repeats the fields, and [the index](../../engineering/faults/index.md) lists every fault with some of them. When you change a field, change the tables too. `//docs:faults_test` fails if they differ, and prints the row that it wants.
+
+## Sources
+
+1. European Cooperation for Space Standardization. *Space product assurance: Failure modes, effects (and criticality) analysis (FMEA/FMECA)*. [ECSS-Q-ST-30-02C](https://ecss.nl/standard/ecss-q-st-30-02c-failure-modes-effects-and-criticality-analysis-fmeafmeca/), 6 March 2009. Clause 4.2 covers severity, 5.2 covers probability and criticality, and 5.3 says which items are critical.
+2. National Aeronautics and Space Administration. *Fault Management Handbook*. [NASA-HDBK-1002, Draft 2](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf), 2 April 2012. See "Failure Response" in the definitions.

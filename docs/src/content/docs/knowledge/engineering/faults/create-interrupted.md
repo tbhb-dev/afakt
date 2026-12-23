@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
-x-afakt-fault-severity: 2
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 1
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: low
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider_darwin.go
@@ -26,19 +25,19 @@ x-afakt-code:
 
 # Something ends a create partway
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | Low | 2 | 3 | 5 | Read in code | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 1 | 2 | 2 | Read in code | No |
 
 Ctrl-C cleans up after itself. A `create` that's killed outright, or cut off by a power loss, can't.
 
 ## Effect
 
-The workload's folder stays on the disk until someone deletes it, and so does a partial download. Severity is 2.
+The workload's folder stays on the disk until someone deletes it, and so does a partial download. Severity is 1.
 
 ## Cause
 
-`kill -9`, a crash or a power loss during `create`. The occurrence score is a guess, because nobody has counted.
+`kill -9`, a crash or a power loss during `create`. The probability is a guess, because nobody has counted.
 
 ## Prevention
 

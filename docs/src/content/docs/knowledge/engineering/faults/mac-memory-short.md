@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-relations:
   can-cause: [guest-stops-answering.md, guest-boot-fails.md, supervisor-crash.md]
@@ -26,19 +25,19 @@ x-afakt-code:
 
 # The Mac runs short of memory
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | Medium | 3 | 3 | 5 | Assumed | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 2 | 2 | 4 | Assumed | No |
 
 Every workload can use up to 6 GiB of memory and 4 CPUs. `create` starts another one without counting those that already run.
 
 ## Effect
 
-Every workload and program on the Mac slows down. Severity is 3. It can lead to worse, because afakt [turns off a guest that gets too slow](guest-stops-answering.md). Nobody has tested either.
+Every workload and program on the Mac slows down. Severity is 2. It can lead to worse, because afakt [turns off a guest that gets too slow](guest-stops-answering.md). Nobody has tested either.
 
 ## Cause
 
-More workloads than the Mac has memory for, or other programs that need a lot of memory. The occurrence score is a guess, because nobody has counted.
+More workloads than the Mac has memory for, or other programs that need a lot of memory. The probability is a guess, because nobody has counted.
 
 ## Prevention
 

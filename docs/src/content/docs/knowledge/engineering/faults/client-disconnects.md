@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 5
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: high
 x-afakt-tests: []
 x-afakt-relations:
   can-cause: [system-disk-full.md]
@@ -30,15 +29,15 @@ x-afakt-code:
 
 # A running command loses its connection
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | High | 3 | 5 | 5 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 2 | 4 | 8, critical | Reproduced | No |
 
 A terminal closes, or something kills `afakt`, while a command from `exec` or `shell` is running. The command keeps running in the workload. That's on purpose, but afakt has no way back to it.
 
 ## Effect
 
-Whoever started the command can't see the rest of its output or its exit status. It keeps using CPU and memory, and it can keep changing files. Someone who runs it again has two copies working on the same files. Its output still [fills the system disk](system-disk-full.md). Severity is 3 because someone has to find and end it.
+Whoever started the command can't see the rest of its output or its exit status. It keeps using CPU and memory, and it can keep changing files. Someone who runs it again has two copies working on the same files. Its output still [fills the system disk](system-disk-full.md). Severity is 2 because someone has to find and end it.
 
 ## Cause
 
@@ -46,7 +45,7 @@ Whoever started the command can't see the rest of its output or its exit status.
 - **The output has nowhere to go.** In `exec ID -- COMMAND | head`, `head` ends first, and then `afakt` ends on its next write.
 - **Ctrl-C on a command that started others.** The signal goes to the first process only.
 
-Occurrence is 5 because people close terminals all the time. Reproduced with the real guest code. The Ctrl-C case comes from reading the code.
+Probability is 4 because people close terminals all the time. Reproduced with the real guest code. The Ctrl-C case comes from reading the code.
 
 ## Prevention
 

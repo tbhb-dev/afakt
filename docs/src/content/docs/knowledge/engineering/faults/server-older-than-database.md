@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
@@ -25,19 +24,19 @@ x-afakt-code:
 
 # The server is older than its database
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Fail | Medium | 3 | 3 | 2 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Fail | 2 | 2 | 4 | Reproduced | No |
 
 A new version can change the database's tables, and the database remembers the number of the last change. Someone then starts an older version.
 
 ## Effect
 
-Going back to the previous version doesn't work, and the server is down if the new version doesn't run either. The data is intact. Severity is 3.
+Going back to the previous version doesn't work, and the server is down if the new version doesn't run either. The data is intact. Severity is 2.
 
 ## Cause
 
-The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number. Nobody has run the updater itself. The occurrence score is a guess, because nobody has counted.
+The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number. Nobody has run the updater itself. The probability is a guess, because nobody has counted.
 
 ## Prevention
 

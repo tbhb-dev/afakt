@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: retry
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 3
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/nats/bus.go
@@ -27,9 +26,9 @@ x-afakt-code:
 
 # The server loses its connection to NATS
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Retry | Medium | 3 | 3 | 3 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Retry | 2 | 2 | 4 | Reproduced | No |
 
 The server can use a separate NATS server as its message bus. That server can stop, restart, or stop answering.
 
@@ -47,7 +46,7 @@ The NATS server that's built into afakt isn't affected.
 
 ## Detection
 
-`/readyz` shows `"nats":false`, and Docker marks the container unhealthy. Detection is 3 because the server doesn't log it.
+`/readyz` shows `"nats":false`, and Docker marks the container unhealthy. The server doesn't log it.
 
 ## Handling
 

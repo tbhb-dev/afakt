@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: none
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/bootstrap/server/run.go
@@ -28,19 +27,19 @@ x-afakt-code:
 
 # A built-in service stops working
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | None | Medium | 3 | 3 | 5 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | None | 2 | 2 | 4 | Reproduced | No |
 
 By default, Temporal, the message bus and the database all run inside the server's process. One of them can fail while the process goes on.
 
 ## Effect
 
-The server says that it's ready while it can't do its job. That hides the problem. Severity is 3 because work stops until a person finds out.
+The server says that it's ready while it can't do its job. That hides the problem. Severity is 2 because work stops until a person finds out.
 
 ## Cause
 
-Temporal running out of memory, or the database file being on a full disk. Nobody has seen one fail in a running server, so occurrence is a guess. A test did stop all three.
+Temporal running out of memory, or the database file being on a full disk. Nobody has seen one fail in a running server, so probability is a guess. A test did stop all three.
 
 ## Prevention
 

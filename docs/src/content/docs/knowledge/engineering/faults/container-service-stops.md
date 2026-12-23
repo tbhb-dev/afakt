@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 4
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 3
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: assumed
-x-afakt-fault-priority: high
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/guest/pid1/init_linux.go
@@ -26,19 +25,19 @@ x-afakt-code:
 
 # A workload's container service stops
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | High | 4 | 3 | 2 | Assumed | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 3 | 2 | 6, critical | Assumed | No |
 
 In the guest, a program called containerd starts each command. The guest starts containerd once, at boot. If it ends, nothing starts it again.
 
 ## Effect
 
-Every `exec` and `shell` fails until someone deletes the workload. `/workspace` is intact, but commands can't read it. Severity is 4 because the workload needs repair, and there's no way in to repair it.
+Every `exec` and `shell` fails until someone deletes the workload. `/workspace` is intact, but commands can't read it. Severity is 3 because the workload needs repair, and there's no way in to repair it.
 
 ## Cause
 
-A crash, or the guest running out of memory and ending containerd to free some. Nobody has seen or triggered either one, so occurrence is a guess. From reading the code, afakt doesn't restart it.
+A crash, or the guest running out of memory and ending containerd to free some. Nobody has seen or triggered either one, so probability is a guess. From reading the code, afakt doesn't restart it.
 
 ## Prevention
 

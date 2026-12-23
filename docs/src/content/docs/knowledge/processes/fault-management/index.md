@@ -20,7 +20,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 
 - The fault pages cover the failure conditions that afakt can meet, and show which ones do the most harm.
 - Each page says what afakt does, what a person or an agent does, and which handling isn't built yet.
-- Each high-priority fault has a test that causes it and checks the handling.
+- Each critical fault has a test that causes it and checks the handling.
 - An unexpected failure leads to a new page or a better one.
 
 ## When it runs
@@ -39,7 +39,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 | The author of a change | Analyzes it, and updates the fault pages in the same pull request |
 | The reviewer | Checks the response, the scores, and what each test shows |
 | Whoever looks into a bug | Links it to a fault page, or says that it's only a defect |
-| The maintainer | Decides whether to accept a high-priority fault |
+| The maintainer | Decides whether to accept a critical fault |
 
 ## What comes out
 
@@ -51,5 +51,5 @@ A fault is a known failure condition, such as a full disk or a database that's d
 
 ## How to tell that it works
 
-- Released features don't have a high-priority fault without a test.
+- Released features don't have a critical fault without a test.
 - Failures seldom come from a condition that has no fault page. Each one that does shows a gap in an analysis. A bug that's only a defect doesn't count.

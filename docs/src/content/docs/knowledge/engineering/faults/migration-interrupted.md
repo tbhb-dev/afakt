@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 4
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 3
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: high
 x-afakt-tests:
   - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestMigrations"
     shows: stand-in
@@ -34,15 +33,15 @@ x-afakt-code:
 
 # Something interrupts a database update
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Fail | High | 4 | 3 | 2 | Reproduced | Real service, Stand in |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Fail | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
 
 At each start, the server brings its database's tables up to date in numbered steps. It marks a step as unfinished, runs it, then clears the mark. Something can stop it before it clears the mark.
 
 ## Effect
 
-The server refuses to start while the mark is there, even after someone fixes the cause. Severity is 4 because a person has to repair the database.
+The server refuses to start while the mark is there, even after someone fixes the cause. Severity is 3 because a person has to repair the database.
 
 ## Cause
 

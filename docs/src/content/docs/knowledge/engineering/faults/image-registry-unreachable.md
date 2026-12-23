@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/images.sh
@@ -23,19 +22,19 @@ x-afakt-code:
 
 # The image registry doesn't answer
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | Medium | 3 | 3 | 2 | Read in code | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 2 | 2 | 4 | Read in code | No |
 
 `create` asks `ghcr.io` which image is the latest before it looks at its own copy. If the registry doesn't answer, it stops there.
 
 ## Effect
 
-No new workload starts, though the image may already be on the Mac. Running workloads aren't affected. Severity is 3.
+No new workload starts, though the image may already be on the Mac. Running workloads aren't affected. Severity is 2.
 
 ## Cause
 
-No network, or a registry outage. The occurrence score is a guess, because nobody has counted.
+No network, or a registry outage. The probability is a guess, because nobody has counted.
 
 ## Prevention
 

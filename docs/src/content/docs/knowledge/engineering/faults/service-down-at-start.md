@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: connect-services
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/store.go
@@ -30,19 +29,19 @@ x-afakt-code:
 
 # A service that the server needs is down when it starts
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Fail | Medium | 3 | 3 | 2 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Fail | 2 | 2 | 4 | Reproduced | No |
 
 The server can use a PostgreSQL database, a NATS message bus and a Temporal service that run elsewhere. When the server starts, one of them can be down or refuse it.
 
 ## Effect
 
-The server doesn't start. After a power cut or a host restart, the server is down until all three are up and something starts it again. Severity is 3.
+The server doesn't start. After a power cut or a host restart, the server is down until all three are up and something starts it again. Severity is 2.
 
 ## Cause
 
-A service that's down or still starting, a wrong address, or wrong credentials. Reproduced for all three with a closed port, and for PostgreSQL with a wrong password and a missing database. The occurrence score is a guess, because nobody has counted.
+A service that's down or still starting, a wrong address, or wrong credentials. Reproduced for all three with a closed port, and for PostgreSQL with a wrong password and a missing database. The probability is a guess, because nobody has counted.
 
 ## Prevention
 

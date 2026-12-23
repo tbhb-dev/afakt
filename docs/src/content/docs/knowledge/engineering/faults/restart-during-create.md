@@ -12,11 +12,10 @@ x-afakt-fault-step: restart
 x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
-x-afakt-fault-severity: 4
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 3
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
-x-afakt-fault-priority: high
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/temporalserver/server.go
@@ -31,15 +30,15 @@ x-afakt-code:
 
 # The server restarts during a create
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workers | None | High | 4 | 3 | 5 | Reproduced | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workers | None | 3 | 2 | 6, critical | Reproduced | No |
 
 The server's built-in Temporal keeps its jobs in memory, but the database is a file. If the server restarts during a create or its cleanup, it forgets the job, and the record stays.
 
 ## Effect
 
-The record says `provisioning` or `releasing` forever. If a virtual machine had started, it may keep running with nothing in charge of it. Severity is 4, because a person has to repair both.
+The record says `provisioning` or `releasing` forever. If a virtual machine had started, it may keep running with nothing in charge of it. Severity is 3, because a person has to repair both.
 
 ## Cause
 

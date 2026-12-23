@@ -69,7 +69,7 @@ Use something else in these cases:
 - Each page passes the schema, and the files, functions, and tests on it exist.
 - Each page says what you triggered and what you only read.
 - Each page says what afakt does, what a person or agent should do, and what isn't built yet.
-- Each high-priority fault has a test, or an issue to write one.
+- Each critical fault has a test, or an issue to write one.
 
 ## When to stop and ask
 

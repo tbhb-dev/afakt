@@ -11,11 +11,10 @@ x-afakt-fault-area: server
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: panic
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
-x-afakt-fault-priority: medium
 x-afakt-tests: []
 x-afakt-relations:
   can-cause: [socket-left-behind.md, migration-interrupted.md, restart-during-create.md]
@@ -30,19 +29,19 @@ x-afakt-code:
 
 # The server process crashes
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Server | Panic | Medium | 3 | 3 | 5 | Assumed | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Server | Panic | 2 | 2 | 4 | Assumed | No |
 
 By default, one process runs the API, the built-in Temporal, the message bus, the database, and the workers. If one of them crashes, the others stop too.
 
 ## Effect
 
-No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. The database is in memory too, unless you set `AFAKT_VM_ASSETS`. No afakt command stores anything there yet. Severity is 3.
+No API and no jobs until the server starts again. The built-in Temporal keeps its jobs in memory and loses them. The database is in memory too, unless you set `AFAKT_VM_ASSETS`. No afakt command stores anything there yet. Severity is 2.
 
 ## Cause
 
-A bug in afakt or in one of the libraries, or the system ending the process to free memory. The built-in Temporal comes from the test tools of Temporal, which end the process on errors that they don't expect. Nobody has seen a running server crash, so occurrence is a guess.
+A bug in afakt or in one of the libraries, or the system ending the process to free memory. The built-in Temporal comes from the test tools of Temporal, which end the process on errors that they don't expect. Nobody has seen a running server crash, so probability is a guess.
 
 ## Prevention
 

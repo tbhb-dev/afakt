@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 4
-x-afakt-fault-occurrence: 2
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 3
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: low
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/lost_darwin.go
@@ -24,19 +23,19 @@ x-afakt-code:
 
 # A running workload is older than afakt
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | Low | 4 | 2 | 2 | Read in code | No |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 3 | 2 | 6, critical | Read in code | No |
 
 A workload keeps running while someone updates `afakt`. Its record, its supervisor and its guest are still from the old version.
 
 ## Effect
 
-If the new version stores or sends something differently, `exec`, `shell`, and `delete` don't work on the workload. The workload keeps running. Severity is 4 because it takes a person to repair.
+If the new version stores or sends something differently, `exec`, `shell`, and `delete` don't work on the workload. The workload keeps running. Severity is 3 because it takes a person to repair.
 
 ## Cause
 
-An update that changes how `afakt` stores the ID or the key, or how it talks to the supervisor or the guest. Occurrence is 2, a guess, because few changes affect those.
+An update that changes how `afakt` stores the ID or the key, or how it talks to the supervisor or the guest. Few changes affect those, and nobody has seen it happen. Probability is 2, a guess.
 
 ## Prevention
 

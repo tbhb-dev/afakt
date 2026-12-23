@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
 x-afakt-fault-response: none
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 5
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: medium
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/stop_darwin_test.go#TestStopFallback"
     shows: stand-in
@@ -28,19 +27,19 @@ x-afakt-code:
 
 # A workload's supervisor stops answering
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | Medium | 3 | 3 | 5 | Read in code | Stand in |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 2 | 2 | 4 | Read in code | Stand in |
 
 `exec`, `shell`, and `delete` connect to a workload through its supervisor. If that process hangs, the workload may still run, but nobody can get to it.
 
 ## Effect
 
-`exec` and `shell` don't work for that workload. For a worker's workload whose create failed, the virtual machine also keeps its memory, and its record stays `releasing`. Severity is 3 because work stops and needs a person.
+`exec` and `shell` don't work for that workload. For a worker's workload whose create failed, the virtual machine also keeps its memory, and its record stays `releasing`. Severity is 2 because work stops and needs a person.
 
 ## Cause
 
-A bug in the supervisor or the hypervisor library, or someone pausing the process. Nobody has seen it, so occurrence is a guess. That `exec` has no time limit here comes from reading the code. Tests with stand-ins reproduced the failed cleanup and the forced stop.
+A bug in the supervisor or the hypervisor library, or someone pausing the process. Nobody has seen it, so probability is a guess. That `exec` has no time limit here comes from reading the code. Tests with stand-ins reproduced the failed cleanup and the forced stop.
 
 ## Prevention
 

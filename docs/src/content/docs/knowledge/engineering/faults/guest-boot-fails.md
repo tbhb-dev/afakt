@@ -11,11 +11,10 @@ x-afakt-fault-area: workloads
 x-afakt-fault-step: boot
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
-x-afakt-fault-occurrence: 3
-x-afakt-fault-detection: 2
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
-x-afakt-fault-priority: medium
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestAcceptGuestTimeout"
     shows: stand-in
@@ -28,19 +27,19 @@ x-afakt-code:
 
 # A workload fails to start
 
-| Area | Response | Priority | Severity | Occurrence | Detection | Evidence | Tested |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | Medium | 3 | 3 | 2 | Read in code | Stand in |
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
 The guest has 60 seconds to connect to its supervisor, and `create` waits 90 seconds in all. A guest that ends or needs longer than that doesn't become a workload.
 
 ## Effect
 
-The workload doesn't start. Severity is 3, and there's no work to lose because nobody has used the workload yet.
+The workload doesn't start. Severity is 2, and there's no work to lose because nobody has used the workload yet.
 
 ## Cause
 
-A busy Mac, an image that lacks a program, or a guest that hangs while starting. Nobody has measured a busy Mac, so occurrence is a guess.
+A busy Mac, an image that lacks a program, or a guest that hangs while starting. Nobody has measured a busy Mac, so probability is a guess.
 
 ## Prevention
 
