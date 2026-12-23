@@ -87,6 +87,7 @@ components:
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
+  out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
@@ -207,6 +208,7 @@ deps:
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
+  out_cloudhypervisor_boot: {mayDependOn: [out_cloudhypervisor, domain, guest]}
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
   out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
 
