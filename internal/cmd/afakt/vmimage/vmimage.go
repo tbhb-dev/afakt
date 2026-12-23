@@ -9,7 +9,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/vmimage/list"
-	"go.tbhb.dev/afakt/internal/cmd/afakt/vmimage/view"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
@@ -20,7 +19,7 @@ func NewCmdVMImage(deps factory.Factory) *cobra.Command {
 	cmd.Long = cmd.Short + ".\n\nA VM image is the kernel and its system that a workload boots. " +
 		"Container images,\nsuch as Alpine, aren't part of this group."
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	cmd.AddCommand(list.NewCmdList(deps, list.Run), view.NewCmdView(deps, view.Run))
+	cmd.AddCommand(list.NewCmdList(deps, list.Run))
 
 	return cmd
 }

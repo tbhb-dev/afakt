@@ -7,8 +7,6 @@ package vmimage
 
 import (
 	"cmp"
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -19,11 +17,6 @@ const (
 	shortLength = 12
 )
 
-var (
-	errNoImage   = errors.New("no VM image")
-	errAmbiguous = errors.New("more than one VM image starts with this digest")
-)
-
 // Image is one VM image on this machine.
 //
 //nolint:tagliatelle // The CLI result schema uses snake_case fields.
@@ -32,10 +25,9 @@ type Image struct {
 	Digest       string    `json:"digest"`  // The registry manifest's.
 	ShortDigest  string    `json:"short_digest"`
 	Architecture string    `json:"architecture"`
-	Size         int64     `json:"size_bytes"` // Only what has arrived, if partial.
+	Size         int64     `json:"size_bytes"`
 	Added        time.Time `json:"added_at"`
 	Workloads    int       `json:"workloads"` // The workloads that use it.
-	Partial      bool      `json:"partial"`   // A download that hasn't finished.
 }
 
 // Catalog counts the workloads that use each image, and puts the newest first.
@@ -58,23 +50,4 @@ func Catalog(images []Image, uses []string) []Image {
 	})
 
 	return found
-}
-
-// Find returns the one image whose digest starts with ref, which may omit
-// "sha256:".
-func Find(images []Image, ref string) (Image, error) {
-	want := prefix + strings.TrimPrefix(ref, prefix)
-
-	found := slices.DeleteFunc(slices.Clone(images), func(image Image) bool {
-		return want == prefix || !strings.HasPrefix(image.Digest, want)
-	})
-
-	switch len(found) {
-	case 0:
-		return Image{}, fmt.Errorf("%w %q", errNoImage, ref)
-	case 1:
-		return found[0], nil
-	default:
-		return Image{}, fmt.Errorf("%q: %w", ref, errAmbiguous)
-	}
 }

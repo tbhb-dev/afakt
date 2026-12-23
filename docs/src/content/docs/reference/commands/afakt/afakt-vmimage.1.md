@@ -29,7 +29,6 @@ afakt-vmimage - manage the VM images on this machine
 
 ```text
 afakt vmimage list [--json]
-afakt vmimage view DIGEST [--json]
 ```
 
 ## Description
@@ -44,9 +43,6 @@ No command removes an image yet. To remove one by hand, delete its file, named `
 
 [`afakt vmimage list`](afakt-vmimage-list.1.md)
 : List the VM images.
-
-[`afakt vmimage view`](afakt-vmimage-view.1.md)
-: Show one VM image.
 
 ## Environment
 

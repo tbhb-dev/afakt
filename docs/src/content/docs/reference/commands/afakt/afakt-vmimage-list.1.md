@@ -45,16 +45,13 @@ Prints one JSON object on standard output. Its `schema_version` is `v1`, and `im
 : The processor that the image is for, such as `arm64`.
 
 `size_bytes`
-: The size of the image's file. A partial download has the size that arrived.
+: The size of the image's file.
 
 `added_at`
 : When the file was last written, in UTC.
 
 `workloads`
 : How many workloads use the image, counting lost workloads whose folders remain. A workload created by an earlier version of `afakt` isn't counted.
-
-`partial`
-: `true` for a download that hasn't finished.
 
 ## Options
 
@@ -77,4 +74,4 @@ afakt vmimage list
 
 ## See also
 
-[afakt-vmimage(1)](afakt-vmimage.1.md), [afakt-vmimage-view(1)](afakt-vmimage-view.1.md)
+[afakt-vmimage(1)](afakt-vmimage.1.md)

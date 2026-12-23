@@ -38,7 +38,6 @@ components:
   afakt_version: {in: internal/cmd/afakt/version}
   afakt_vmimage: {in: internal/cmd/afakt/vmimage}
   afakt_vmimage_list: {in: internal/cmd/afakt/vmimage/list}
-  afakt_vmimage_view: {in: internal/cmd/afakt/vmimage/view}
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
@@ -187,10 +186,9 @@ deps:
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
   # VM image commands reach images only through the application code.
   afakt_vmimage:
-    mayDependOn: [afakt_factory, cmdutil, afakt_vmimage_list, afakt_vmimage_view]
+    mayDependOn: [afakt_factory, cmdutil, afakt_vmimage_list]
     canUse: [cobra]
   afakt_vmimage_list: {mayDependOn: [app, afakt_factory, cmdutil], canUse: [cobra]}
-  afakt_vmimage_view: {mayDependOn: [app, afakt_factory, cmdutil], canUse: [cobra]}
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}

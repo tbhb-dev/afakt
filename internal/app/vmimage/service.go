@@ -6,7 +6,6 @@ package vmimage
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -24,16 +23,4 @@ func (s Service) List(ctx context.Context) ([]vmimage.Image, error) {
 	}
 
 	return vmimage.Catalog(images, uses), nil
-}
-
-// View returns the image that ref names.
-func (s Service) View(ctx context.Context, ref string) (vmimage.Image, error) {
-	images, err := s.List(ctx)
-	if err != nil {
-		return vmimage.Image{}, err
-	}
-
-	image, err := vmimage.Find(images, ref)
-
-	return image, errors.Join(err)
 }

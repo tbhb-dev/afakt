@@ -6,26 +6,12 @@ afakt vmimage list
 stdout '^\{"images":\[\],"schema_version":"v1"\}$'
 ! stderr .
 
-# A stored image with a workload on it, and a download in progress.
+# A stored image with workloads on it, and a download that isn't listed.
 env AFAKT_VM_ASSETS=$WORK/assets
 afakt vmimage list
-stdout '"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","short_digest":"aaaaaaaaaaaa","architecture":"arm64","size_bytes":6,"added_at":"[^"]+Z","workloads":2,"partial":false'
-stdout '"digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","short_digest":"bbbbbbbbbbbb","architecture":"amd64","size_bytes":3,"added_at":"[^"]+Z","workloads":1,"partial":true'
+stdout '"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","short_digest":"aaaaaaaaaaaa","architecture":"arm64","size_bytes":6,"added_at":"[^"]+Z","workloads":2\}'
+! stdout bbbb
 ! stderr .
-
-afakt vmimage view --json bbbb
-stdout '^\{"image":\{"version":"","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",.*"schema_version":"v1"\}$'
-! stdout aaaa
-
-! afakt vmimage view cccc
-! stdout .
-stderr '^error: failure: no VM image "cccc"'
-
-! afakt vmimage view ''
-stderr 'no VM image'
-
-! afakt vmimage view
-stderr '^error: usage: '
 
 afakt vmimage --help
 stdout 'Container images,'
