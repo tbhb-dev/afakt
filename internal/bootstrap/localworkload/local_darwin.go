@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
@@ -25,7 +26,13 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const workloadLabel = "afakt.workload"
+const (
+	workloadLabel = "afakt.workload"
+
+	// The supervisor stops a command that nothing waits for.
+	stoppedWaiting = "stopped waiting, so the workload stops its command"
+	termGrace      = 10 * time.Second
+)
 
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
 
@@ -392,4 +399,38 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	}
 
 	return nil
+}
+
+// wait sees a main process to its end. A first signal goes to it, and a second
+// one stops waiting. TERM asks afakt to end, so a kill follows it in time.
+func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
+	var exit workload.Exit
+
+	var err error
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		exit, err = proc.Wait()
+	}()
+
+	for interrupted := false; ; interrupted = true {
+		select {
+		case <-done:
+			return exit.Code, errors.Join(err)
+		case sig := <-signals:
+			if interrupted {
+				return 0, interruption(stoppedWaiting)
+			}
+
+			// The send must not delay a second interrupt.
+			go func() { _ = proc.Signal(guestSignal(sig)) }()
+
+			if sig == syscall.SIGTERM {
+				time.AfterFunc(termGrace, func() { _ = proc.Signal(workload.Kill) })
+			}
+		}
+	}
 }

@@ -34,9 +34,6 @@ const (
 	commandEnded = "the command in the workload ended"
 	commandKill  = "killed the command in the workload"
 	stillRunning = "the command may still be running in the workload"
-	// The supervisor stops a command that nothing waits for.
-	stoppedWaiting = "stopped waiting, so the workload stops its command"
-	termGrace      = 10 * time.Second
 )
 
 // interruption reports a signal to the CLI. It counts as a canceled context,
@@ -101,40 +98,6 @@ func execute(
 		killErr := proc.Signal(workload.Kill)
 
 		return 0, errors.Join(fmt.Errorf("read standard input: %w", inputErr), killErr)
-	}
-}
-
-// wait sees a main process to its end. A first signal goes to it, and a second
-// one stops waiting. TERM asks afakt to end, so a kill follows it in time.
-func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
-	var exit workload.Exit
-
-	var err error
-
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		exit, err = proc.Wait()
-	}()
-
-	for interrupted := false; ; interrupted = true {
-		select {
-		case <-done:
-			return exit.Code, errors.Join(err)
-		case sig := <-signals:
-			if interrupted {
-				return 0, interruption(stoppedWaiting)
-			}
-
-			// The send must not delay a second interrupt.
-			go func() { _ = proc.Signal(guestSignal(sig)) }()
-
-			if sig == syscall.SIGTERM {
-				time.AfterFunc(termGrace, func() { _ = proc.Signal(workload.Kill) })
-			}
-		}
 	}
 }
 
