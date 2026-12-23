@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Need
+title: To terminate one
+x-afakt-id: terminate  # not prose
+x-afakt-need:
+  who: operator
+  needs-to: terminate two
