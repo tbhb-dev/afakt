@@ -9,10 +9,10 @@ repo_files()
 go_library(
     name = "runtime",
     srcs = [
-        "container.go",
+        "container_linux.go",
         "doc.go",
         "exec_linux.go",
-        "stop.go",
+        "stop_linux.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/guest/runtime",
     visibility = ["//:__subpackages__"],
@@ -40,7 +40,7 @@ go_test(
     name = "runtime_test",
     srcs = [
         "exec_linux_test.go",
-        "stop_test.go",
+        "stop_linux_test.go",
     ],
     embed = [":runtime"],
     visibility = ["//:__pkg__"],

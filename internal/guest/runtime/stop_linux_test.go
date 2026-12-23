@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build unix
-
 package runtime //nolint:testpackage // Tests the unexported cgroup steps.
 
 import (

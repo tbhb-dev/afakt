@@ -3,6 +3,11 @@
 
 package secret
 
+import (
+	"maps"
+	"slices"
+)
+
 // Type names a kind of secret.
 type Type string
 
@@ -17,10 +22,14 @@ const (
 	GitHubAppKey         Type = "github-app-key"
 )
 
-// Types returns every secret type in lexical order.
-func Types() []Type {
-	return []Type{
-		AgyLogin, AnthropicAPIKey, ClaudeCodeOAuthToken, CodexLogin,
-		GeminiAPIKey, GitHubAppKey, OpenAIAPIKey,
-	}
+// The lint test fails when a type is missing here.
+var gatewayTypes = map[Type]bool{ //nolint:gochecknoglobals // The table of types.
+	AgyLogin: true, AnthropicAPIKey: true, ClaudeCodeOAuthToken: true, CodexLogin: true,
+	GeminiAPIKey: true, GitHubAppKey: false, OpenAIAPIKey: true,
 }
+
+// Types returns every secret type in lexical order.
+func Types() []Type { return slices.Sorted(maps.Keys(gatewayTypes)) }
+
+// ForGateway reports whether the LLM gateway may use a secret of the type.
+func (t Type) ForGateway() bool { return gatewayTypes[t] }
