@@ -333,7 +333,8 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp, out_vmprovider,
-                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress]
+                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress,
+                  out_secretstore, out_secretstoretest]
     canUse: [temporal_sdk]
   boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
   boot_localworkload:

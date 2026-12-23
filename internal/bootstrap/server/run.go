@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/oci"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -35,6 +36,13 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+
+	lock, err := lockServer(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
+	defer func() { _ = lock.Release() }()
 
 	stopLink, err := startLink(ctx, log)
 	if err != nil {
@@ -61,7 +69,18 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	defer func() { _ = store.Close() }()
 
-	return runServer(ctx, log, cfg, store, secret)
+	err = startSecrets(ctx, log, store, lock, secretstore.New())
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+
+	serveCtx, cancelServe := context.WithCancel(ctx)
+	defer cancelServe()
+
+	stopWatch, lockErr := watchLock(ctx, cancelServe, lock, lockCheckInterval, log)
+	defer stopWatch()
+
+	return errors.Join(runServer(serveCtx, log, cfg, store, secret), lockErr())
 }
 
 func readWebhookSecret(path string) ([]byte, error) {

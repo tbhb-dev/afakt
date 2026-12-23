@@ -71,6 +71,11 @@ func (s *Service) Create(
 	}
 	defer done()
 
+	err = s.checkCreate(ctx, value)
+	if err != nil {
+		return secret.Secret{}, err
+	}
+
 	record.ID, record.Version, record.Revision = secret.NewID(time.Now()), 1, 1
 	record.State = secret.Unchecked
 
@@ -222,6 +227,12 @@ func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 		return nil
 	}
 
+	// Re-check immediately before deleting, in case an earlier step stalled.
+	err = s.lock.Held(ctx)
+	if err != nil {
+		return err //nolint:wrapcheck // Recover's caller gets the lock's error.
+	}
+
 	return s.values.Delete(ctx, key) //nolint:wrapcheck // As above.
 }
 
@@ -233,6 +244,24 @@ func (s *Service) wait(ctx context.Context) (func(), error) {
 	case <-ctx.Done():
 		return nil, fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, ctx.Err())
 	}
+}
+
+func (s *Service) checkCreate(ctx context.Context, value []byte) error {
+	err := s.lock.Held(ctx)
+	if err != nil {
+		return fmt.Errorf("create secret: %w", err)
+	}
+
+	caps, err := s.values.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("create secret: %w", err)
+	}
+
+	if caps.MaxBytes > 0 && len(value) > caps.MaxBytes {
+		return port.ErrSecretTooLarge
+	}
+
+	return nil
 }
 
 func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {

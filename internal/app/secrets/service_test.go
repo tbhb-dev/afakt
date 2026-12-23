@@ -65,9 +65,20 @@ func (d *database) HasSecretCreation(_ context.Context, id string) (bool, error)
 }
 
 // lock is the server's hold on the database.
-type lock struct{ err error }
+type lock struct {
+	err   error
+	after int // Fail once Held has been called this many times (when > 0).
+	calls int
+}
 
-func (l *lock) Held(context.Context) error { return l.err }
+func (l *lock) Held(context.Context) error {
+	l.calls++
+	if l.after > 0 && l.calls > l.after {
+		return port.ErrServerLockLost
+	}
+
+	return l.err
+}
 
 func (*lock) Release() error { return nil }
 
@@ -318,6 +329,56 @@ func TestCreateRefusesItsInput(t *testing.T) {
 	}
 
 	fix.check(t, 0)
+}
+
+func TestCreateRefusesTooLarge(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture()
+	fix.values = secretstoretest.NewFake(len(madeUpValue) - 1)
+	fix.service = secrets.New(
+		fix.database, fix.values, fix.database, fix.lock,
+		slog.New(slog.NewTextHandler(fix.output, nil)), "d1",
+	)
+
+	_, err := fix.add(t, secret.ClaudeCodeOAuthToken)
+	if !errors.Is(err, port.ErrSecretTooLarge) {
+		t.Fatalf("Create() = %v, want ErrSecretTooLarge", err)
+	}
+
+	if len(fix.database.entries) != 0 {
+		t.Errorf("entries = %v, want none", fix.database.entries)
+	}
+
+	fix.check(t, 0)
+}
+
+func TestRecoverRechecksLockBeforeDelete(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture()
+
+	var empty secret.Secret
+
+	crashed := secret.NewID(empty.CreatedAt)
+	fix.database.entries = append(fix.database.entries, created(crashed))
+
+	key := port.SecretKey("d1", crashed, 1)
+
+	err := fix.values.Put(t.Context(), key, []byte(madeUpValue))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// First Held (after List) succeeds; second Held (before Delete) fails.
+	fix.lock.after = 1
+
+	err = fix.service.Recover(t.Context())
+	if !errors.Is(err, port.ErrServerLockLost) {
+		t.Fatalf("Recover() = %v, want ErrServerLockLost", err)
+	}
+
+	fix.check(t, 1)
 }
 
 // The record is there although its insert failed, so its value has to stay.
