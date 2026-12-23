@@ -129,12 +129,11 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 
 		// All request bytes reached the destination connection.
 		uploaded.Store(true)
-		_ = upstream.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
-		if err := upstream.CloseWrite(); err != nil {
+
+		err = upstream.CloseWrite()
+		if err != nil {
 			broken.Store(true)
 			closeUpstream(true)
-
-			return
 		}
 	})
 
@@ -149,6 +148,7 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 
 	// Both unblock the upload.
 	closeUpstream(failed || !uploaded.Load())
+
 	_ = request.Body.Close()
 
 	uploading.Wait()

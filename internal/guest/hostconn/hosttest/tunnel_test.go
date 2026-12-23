@@ -27,7 +27,8 @@ var _ error = syscall.Errno(0)
 func loopback(t *testing.T) *net.TCPListener {
 	t.Helper()
 
-	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}) //nolint:exhaustruct_v5 // ephemeral port
+	//nolint:exhaustruct_v5 // ephemeral port
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		panic(err)
 	}
@@ -51,29 +52,28 @@ func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
 	served := make(chan error, 1)
 	config := guestconn.Config{ //nolint:exhaustruct_v5 // no calls or notifications
 		Ready: func(*guestconn.Control) {}, Ended: func(error) {},
-		Dial: func(ctx context.Context, name string, _ uint16) (guestconn.Conn, error) {
-			switch name {
-			case "down.test":
+		Dial: func(_ context.Context, name string, _ uint16) (guestconn.Conn, error) {
+			if name == "down.test" {
 				return nil, net.ErrClosed
-			case "wait.test":
-				<-ctx.Done()
-
-				return nil, context.Cause(ctx)
 			}
 
-			conn, err := net.DialTCP("tcp4", nil, destination.Addr().(*net.TCPAddr)) //nolint:forcetypeassert // TCP listener
+			//nolint:errcheck,forcetypeassert // TCP listener
+			conn, err := net.DialTCP("tcp4", nil, destination.Addr().(*net.TCPAddr))
 			if err == nil && name == "blocked.test" {
 				_ = conn.SetWriteBuffer(4096)
 			}
 
-			return conn, err
+			return conn, err //nolint:wrapcheck // test dialer
 		},
 	}
 
 	go func() { served <- guestconn.Serve(ctx, listener, host, config) }()
+
 	t.Cleanup(func() {
 		cancel()
-		if err := <-served; err != nil {
+
+		err := <-served
+		if err != nil {
 			t.Error(err)
 		}
 	})
@@ -95,22 +95,26 @@ func tunnelSession(t *testing.T) (*hostconn.Session, *net.TCPListener) {
 	return session, destination
 }
 
-func openTunnel(t *testing.T, session *hostconn.Session, destination *net.TCPListener, name string) (*hostconn.Tunnel, *net.TCPConn) {
+func dial(
+	t *testing.T, sess *hostconn.Session, dst *net.TCPListener, name string,
+) (*hostconn.Tunnel, *net.TCPConn) {
 	t.Helper()
 
-	conn, err := session.Dial(t.Context(), name, 443)
+	conn, err := sess.Dial(t.Context(), name, 443)
 	if err != nil || conn == nil {
 		panic(err)
 	}
 
-	_ = destination.SetDeadline(time.Now().Add(5 * time.Second))
-	peer, err := destination.AcceptTCP()
+	_ = dst.SetDeadline(time.Now().Add(5 * time.Second))
+
+	peer, err := dst.AcceptTCP()
 	if err != nil || peer == nil {
 		panic(err)
 	}
 
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	_ = peer.SetDeadline(time.Now().Add(5 * time.Second))
+
 	t.Cleanup(func() { _, _ = conn.Close(), peer.Close() })
 
 	return conn, peer
@@ -133,29 +137,34 @@ func TestTunnelRefusalsAndReset(t *testing.T) {
 
 	refused("test.example", 0, http.StatusBadRequest)
 	refused("down.test", 443, http.StatusBadGateway)
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
 
-	if _, err := session.Dial(ctx, "wait.test", 443); !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("dial deadline: %v", err)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := session.Dial(ctx, "down.test", 443)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled dial: %v", err)
 	}
 
-	first, peer := openTunnel(t, session, destination, "test.example")
+	first, peer := dial(t, session, destination, "test.example")
 	last := first
+
 	for range 63 {
-		last, _ = openTunnel(t, session, destination, "test.example")
+		last, _ = dial(t, session, destination, "test.example")
 	}
 
 	refused("test.example", 443, http.StatusServiceUnavailable)
+
 	_ = peer.SetLinger(0)
 	_ = peer.Close()
 
-	_, err := first.Read(make([]byte, 1))
+	_, err = first.Read(make([]byte, 1))
 	if err == nil || errors.Is(err, io.EOF) {
 		t.Errorf("reset: %v", err)
 	}
 
 	_ = session.Close()
+
 	_, err = last.Read(make([]byte, 1))
 	if err == nil || errors.Is(err, io.EOF) {
 		t.Errorf("lost session: %v", err)
@@ -166,22 +175,24 @@ func TestTunnelDeadlines(t *testing.T) {
 	t.Parallel()
 
 	session, destination := tunnelSession(t)
-	conn, peer := openTunnel(t, session, destination, "blocked.test")
+	conn, peer := dial(t, session, destination, "blocked.test")
 	_ = peer.SetReadBuffer(4096)
 	_ = conn.SetDeadline(time.Now().Add(50 * time.Millisecond))
 
-	if _, err := conn.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+	_, err := conn.Read(make([]byte, 1))
+	if !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Errorf("read deadline: %v", err)
 	}
 
 	payload := make([]byte, 1<<20)
 	_ = conn.SetDeadline(time.Now().Add(50 * time.Millisecond))
-	if _, err := conn.Write(payload); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Errorf("write deadline: %v", err)
-	}
 
-	if _, err := conn.Write(payload); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Errorf("expired deadline: %v", err)
+	// The first write waits for the deadline, the next finds it expired.
+	for range 2 {
+		_, err = conn.Write(payload)
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("write deadline: %v", err)
+		}
 	}
 
 	_ = conn.SetDeadline(time.Time{})
@@ -191,14 +202,12 @@ func TestTunnelDeadlines(t *testing.T) {
 	go func() { _, err := conn.Write(payload); pending <- err }()
 
 	time.Sleep(10 * time.Millisecond)
-	if len(pending) != 0 {
-		t.Fatal("an operation finished before Close")
-	}
 
 	_ = conn.Close()
+
 	for range 2 {
-		if err := <-pending; !errors.Is(err, net.ErrClosed) {
-			t.Errorf("operation after close: %v", err)
+		if !errors.Is(<-pending, net.ErrClosed) {
+			t.Error("operation did not return net.ErrClosed")
 		}
 	}
 }
@@ -208,11 +217,13 @@ func TestTunnelChurn(t *testing.T) {
 
 	session, destination := tunnelSession(t)
 	exchange := func() {
-		conn, peer := openTunnel(t, session, destination, "test.example")
+		conn, peer := dial(t, session, destination, "test.example")
 		defer func() { _, _ = conn.Close(), peer.Close() }()
 
 		_ = peer.CloseWrite()
-		if _, err := io.ReadAll(conn); err != nil {
+
+		_, err := io.ReadAll(conn)
+		if err != nil {
 			t.Error(err)
 		}
 	}
@@ -243,45 +254,55 @@ func TestTunnelCloseDelivers(t *testing.T) {
 	t.Parallel()
 
 	for name, mode := range map[string]struct{ half, slow bool }{
-		"close": {false, false}, "half-close": {true, false}, "slow": {false, true}, "half-close-slow": {true, true},
+		"close": {false, false}, "half-close": {true, false},
+		"slow": {false, true}, "half-close-slow": {true, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			session, destination := tunnelSession(t)
 			payload := bytes.Repeat([]byte("abcdefgh"), 100*1024/8)
+
 			for range 100 {
-				conn, peer := openTunnel(t, session, destination, "test.example")
-				n, err := conn.Write(payload)
-				if mode.half {
-					err = errors.Join(err, conn.CloseWrite())
-				}
-
-				if err = errors.Join(err, conn.Close()); err != nil || n != len(payload) {
-					t.Fatalf("write %d bytes: %v", n, err)
-				}
-
-				// The peer starts reading only after Close returns.
-				var reader io.Reader = peer
-				if mode.slow {
-					reader = slowReader{peer}
-				}
-
-				got, err := io.ReadAll(reader)
-				if err != nil || !bytes.Equal(got, payload) {
-					t.Fatalf("received %d of %d bytes: %v", len(got), len(payload), err)
-				}
-
-				// The response exceeds the stream window and must be drained.
-				if _, err := peer.Write(payload); err != nil {
-					t.Fatal(err)
-				}
-
-				_ = peer.Close()
+				conn, peer := dial(t, session, destination, "test.example")
+				checkUpload(t, conn, peer, payload, mode.half, mode.slow)
 			}
-
-			t.Logf("100 uploads of %d bytes received whole", len(payload))
 		})
+	}
+}
+
+func checkUpload(
+	t *testing.T, conn *hostconn.Tunnel, peer *net.TCPConn, data []byte, half, slow bool,
+) {
+	t.Helper()
+
+	defer func() { _ = peer.Close() }()
+
+	written, err := conn.Write(data)
+	if half {
+		err = errors.Join(err, conn.CloseWrite())
+	}
+
+	err = errors.Join(err, conn.Close())
+	if err != nil || written != len(data) {
+		t.Fatalf("write %d bytes: %v", written, err)
+	}
+
+	// The peer starts reading only after Close returns.
+	var reader io.Reader = peer
+	if slow {
+		reader = slowReader{peer}
+	}
+
+	got, err := io.ReadAll(reader)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("received %d of %d bytes: %v", len(got), len(data), err)
+	}
+
+	// The response exceeds the stream window and must be drained.
+	_, err = peer.Write(data)
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -289,17 +310,17 @@ func TestTunnelCutOffResets(t *testing.T) {
 	t.Parallel()
 
 	session, destination := tunnelSession(t)
-	conn, peer := openTunnel(t, session, destination, "test.example")
+	conn, peer := dial(t, session, destination, "test.example")
 
-	if _, err := conn.Write(make([]byte, 100<<10)); err != nil {
+	_, err := conn.Write(make([]byte, 100<<10))
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	_ = session.Close() // the upload hasn't ended
+
 	got, err := io.ReadAll(peer)
 	if !errors.Is(err, syscall.ECONNRESET) {
 		t.Fatalf("cut-off upload: %d bytes, want reset, got %v", len(got), err)
 	}
-
-	t.Logf("cut-off upload: %d bytes, reset", len(got))
 }

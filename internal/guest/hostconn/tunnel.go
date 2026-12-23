@@ -48,17 +48,18 @@ func (s *Session) Dial(dialCtx context.Context, name string, port uint16) (*Tunn
 	trace := &httptrace.ClientTrace{
 		WroteRequest: func(httptrace.WroteRequestInfo) { close(written) },
 	}
-	ctx, cancel := context.WithCancel(httptrace.WithClientTrace(context.Background(), trace))
+	ctx, cancel := context.WithCancel(context.WithoutCancel(dialCtx))
 	stop := context.AfterFunc(dialCtx, cancel)
 	body, send := net.Pipe()
 	//nolint:exhaustruct_v5 // the target authority is independent of the session address
 	request := (&http.Request{
 		Method: http.MethodConnect, URL: &url.URL{Scheme: "http", Host: "host"},
 		Host: authority, Body: body, ContentLength: -1, Header: make(http.Header),
-	}).WithContext(ctx)
+	}).WithContext(httptrace.WithClientTrace(ctx, trace))
 
 	response, err := s.client.RoundTrip(request)
-	if !stop() {
+
+	if !stop() || err != nil {
 		_ = send.Close()
 		if response != nil {
 			_ = response.Body.Close()
@@ -66,15 +67,7 @@ func (s *Session) Dial(dialCtx context.Context, name string, port uint16) (*Tunn
 
 		cancel()
 
-		return nil, fmt.Errorf("CONNECT: %w", context.Cause(dialCtx))
-	}
-
-	if err != nil {
-		_ = send.Close()
-
-		cancel()
-
-		return nil, fmt.Errorf("CONNECT: %w", err)
+		return nil, fmt.Errorf("CONNECT: %w", cmp.Or(context.Cause(dialCtx), err))
 	}
 
 	if response.StatusCode != http.StatusOK {
