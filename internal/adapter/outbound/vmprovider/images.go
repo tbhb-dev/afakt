@@ -24,6 +24,7 @@ const (
 	privateDir  = 0o700
 	bootDir     = "boot"
 	imageFile   = "image"
+	vmImageFile = "vm-image"
 	scratchDisk = "scratch"
 )
 
@@ -163,9 +164,19 @@ func (plan boot) fetchImages(ctx context.Context, dir string, from source) (stri
 	fetcher := from.fetcher
 	fetcher.Cache = plan.Cache
 
-	err := fetcher.Archive(ctx, vmReference(prefix, arch), arch, dir)
+	reference := vmReference(prefix, arch)
+
+	vmDigest, err := fetcher.Archive(ctx, reference, arch, dir)
 	if err != nil {
 		return "", fmt.Errorf("fetch workload images: %w", err)
+	}
+
+	// Kept with the workload, for "afakt workload view".
+	record := strings.TrimSuffix(reference, ":latest") + "@" + vmDigest
+
+	err = os.WriteFile(filepath.Join(dir, vmImageFile), []byte(record), privateFile)
+	if err != nil {
+		return "", errors.Join(err)
 	}
 
 	for _, template := range []string{scratchDisk, "workspace.ext4", "workspaces"} {

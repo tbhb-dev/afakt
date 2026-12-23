@@ -44,7 +44,7 @@ func Workloads(t *testing.T, store, writer WorkloadStore, database *sql.DB, post
 	t.Helper()
 
 	now := time.Now()
-	project := "project_01kc000000e008000000000001" // The default project.
+	project := defaultProject
 	workspace := workload.NewWorkspaceID(now)
 	projectKey, workspaceKey := project, workspace
 
@@ -229,7 +229,10 @@ func checkResource(t *testing.T, store WorkloadStore, want workload.Resource) {
 	}
 }
 
-const unknownProject = "project_01kc000000e008000000000002"
+const (
+	defaultProject = "project_01kc000000e008000000000001"
+	unknownProject = "project_01kc000000e008000000000002"
+)
 
 func checkProjects(t *testing.T, database *sql.DB, insert, project string, postgres bool) {
 	t.Helper()

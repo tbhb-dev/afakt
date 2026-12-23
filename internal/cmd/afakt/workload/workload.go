@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/list"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/run"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/shell"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/view"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
@@ -28,6 +29,7 @@ func NewCmdWorkload(deps factory.Factory) *cobra.Command {
 		exec.NewCmdExec(deps, exec.Run),
 		shell.NewCmdShell(deps, shell.Run),
 		list.NewCmdList(deps, list.Run),
+		view.NewCmdView(deps, view.Run),
 		remove.NewCmdDelete(deps, remove.Run),
 	)
 

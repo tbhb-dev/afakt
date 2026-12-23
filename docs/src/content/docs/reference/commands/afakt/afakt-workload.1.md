@@ -4,7 +4,7 @@ title: afakt-workload(1)
 sidebar:
   label: afakt workload
   order: 6
-description: Create, use, list, and delete workloads.
+description: Create, use, list, view, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
 updated: "2026-12-23"
@@ -22,7 +22,7 @@ generated:
 
 ## Name
 
-afakt-workload - create, use, list, and delete workloads
+afakt-workload - create, use, list, view, and delete workloads
 
 ## Synopsis
 
@@ -32,6 +32,7 @@ afakt workload run --local [--rm] -- COMMAND [ARG...]
 afakt workload exec --local ID -- COMMAND [ARG...]
 afakt workload shell --local ID
 afakt workload list --local
+afakt workload view --local ID
 afakt workload delete --local ID
 ```
 
@@ -57,7 +58,7 @@ Network
 
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it.
 
-If you lose the ID that `create` or `run` printed, `list` shows it again.
+If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
 ## Commands
 
@@ -76,6 +77,9 @@ If you lose the ID that `create` or `run` printed, `list` shows it again.
 [`afakt workload list`](afakt-workload-list.1.md)
 : List the workloads on this Mac.
 
+[`afakt workload view`](afakt-workload-view.1.md)
+: Show one workload in detail.
+
 [`afakt workload delete`](afakt-workload-delete.1.md)
 : Stop a workload and delete its files.
 
@@ -91,7 +95,7 @@ afakt workload delete --local "$id"
 ## Environment
 
 `AFAKT_VM_ASSETS`
-: The folder for disks, your own image layout, and the state of running workloads. On a Mac, downloaded images stay in `~/Library/Caches/dev.afakt/`. Use the same value for every command on a workload.
+: The folder for disks, your own image layout, and the state of running workloads. On a Mac, downloaded images stay in `~/Library/Caches/dev.afakt/`. Use the same value for every command on a workload. `create` closes this folder to other accounts, so don't name one that you share.
 
 `AFAKT_CONFIG`
 : Use this file for [configuration](afakt.toml.5.md#files). The `assets` key in the `[storage]` table selects a workload folder when `AFAKT_VM_ASSETS` is empty.

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package imagedisk turns a workload image into a read-only EROFS disk. It applies the image's layers
-// in memory, so no file of the image reaches the host's file system.
+// Package imagedisk turns a workload image into a read-only EROFS disk. It reads the image from an OCI
+// layout and applies its layers in memory, so no file of the image reaches the host's file system.
 package imagedisk
 
 import (
@@ -28,8 +28,8 @@ const (
 
 	// Limits on one image. One with three coding agents unpacks to about 3 GB. maxBytes bounds the
 	// temporary files, the others bound what stays in memory until the disk is written.
-	maxBytes   = 8 << 30 // the unpacked layers, and apart from that the sizes of their files
-	maxEntries = 500_000
+	maxBytes   = 8 << 30  // the unpacked layers, and apart from that the sizes of their files
+	maxEntries = 200_000  // small files stay in memory, about 1 GB of it at this many
 	maxText    = 64 << 20 // names, link targets and attributes together
 
 	// Linux's file type bits, the same on every host.
