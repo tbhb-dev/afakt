@@ -536,6 +536,8 @@ golangci_lint_test(
         "@platforms//os:linux": [],
         "//conditions:default": [
             "internal/adapter/outbound/cloudhypervisor/doc.go",
+            "internal/adapter/outbound/cloudhypervisor/driver_linux.go",
+            "internal/adapter/outbound/cloudhypervisor/driver_linux_test.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux.go",
             "internal/adapter/outbound/cloudhypervisor/folder_linux_test.go",
             "internal/adapter/outbound/vmsandbox/confine.go",
