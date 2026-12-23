@@ -297,7 +297,7 @@ func (proc *process) Wait() (workload.Exit, error) {
 func (proc *process) Signal(sig workload.Signal) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	// The exec stream opens before ctr has registered the process.
+	// The exec stream opens before containerd has registered the process.
 	for {
 		var req rpc.Request
 
@@ -318,7 +318,7 @@ func (proc *process) Signal(sig workload.Signal) error {
 	}
 }
 
-// unregistered reports whether ctr has yet to create the signaled process.
+// unregistered reports whether containerd has yet to create the signaled process.
 func unregistered(err error) bool {
 	return strings.Contains(err.Error(), "process does not exist") ||
 		strings.Contains(err.Error(), "process not created")

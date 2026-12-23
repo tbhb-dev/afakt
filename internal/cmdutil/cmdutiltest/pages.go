@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package root_test
+package cmdutiltest
 
 import (
 	"io/fs"
@@ -12,12 +12,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
-
-	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
-	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 )
-
-const pagesDir = "../../../../docs/src/content/docs/manual/reference/commands/afakt"
 
 var (
 	draft  = regexp.MustCompile(`(?m)^status: draft$`)
@@ -26,19 +21,17 @@ var (
 	option = regexp.MustCompile("`(--?[a-z][a-z-]*)")
 )
 
-// TestPages checks that the docs site's page for each visible command has the
-// command's subcommands and flags, and nothing else. It skips a draft page for a
-// command that doesn't exist.
-func TestPages(t *testing.T) {
-	t.Parallel()
-
-	var deps factory.Factory
+// CheckPages checks that the docs site's page for each visible command under
+// root has the command's subcommands and flags, and nothing else. It skips a
+// draft page for a command that doesn't exist.
+func CheckPages(t *testing.T, root *cobra.Command, pagesDir string) {
+	t.Helper()
 
 	var want []string
 
 	pages := os.DirFS(pagesDir)
 
-	for _, cmd := range visible(root.NewCmdRoot(deps)) {
+	for _, cmd := range visible(root) {
 		name := page(cmd)
 		want = append(want, name)
 

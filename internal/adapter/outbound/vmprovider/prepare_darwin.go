@@ -95,7 +95,7 @@ func (b boot) prepare(session rpc.Session, attached attachment) error {
 }
 
 func waitForJob(session rpc.Session) error {
-	// ctr starts asynchronously. Verify that exec can enter the job.
+	// The container starts while RunContainer runs. Verify that exec can enter it.
 	for i := range 100 {
 		var ready rpc.Request
 

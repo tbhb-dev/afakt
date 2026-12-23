@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_test(
+    name = "afaktup_test",
+    srcs = ["afaktup_test.go"],
+    data = ["//cmd/afaktup"],  # keep: scripts run it
+    embedsrcs = ["testdata/afaktup.txt"],
+    env = {"AFAKTUP_TEST_BINARY": "$(rootpath //cmd/afaktup)"},
+    rundir = ".",
+    deps = [
+        "//internal/support/testkit",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+    ],
+)
