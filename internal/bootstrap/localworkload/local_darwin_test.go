@@ -72,7 +72,18 @@ func TestAssetsOverride(t *testing.T) {
 
 // prepare closes an open folder. 70 bytes of socket folder fit the socket limit.
 func TestPrepare(t *testing.T) {
-	t.Parallel()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+
+	// An assets folder of the operator's own has a cache folder and no log folder.
+	own, load := provider(t.Context())
+	open := errors.Join(os.MkdirAll(own.Cache, 0o700), os.Chmod(own.Cache, 0o755)) //nolint:gosec // It starts open.
+	made := prepare(own)
+
+	cache, cacheErr := os.Stat(own.Cache)
+	if errors.Join(load, open, made, cacheErr) != nil || own.Logs != "" || cache == nil || cache.Mode().Perm() != 0o700 {
+		t.Fatal(own, cache, load, open, made, cacheErr)
+	}
 
 	var local vmprovider.Provider
 
