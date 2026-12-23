@@ -47,7 +47,7 @@ None.
 
 ## Detection
 
-None. The command doesn't end, and doesn't print anything. For a worker's workload, the server logs `destroy failed: cleanup will retry`.
+None. The command doesn't end, and doesn't print anything. `list` still shows the workload as `running`. For a worker's workload, the server logs `destroy failed: cleanup will retry`.
 
 ## Handling
 

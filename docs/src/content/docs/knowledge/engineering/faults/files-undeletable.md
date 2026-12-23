@@ -45,7 +45,7 @@ None.
 
 ## Detection
 
-None for a workload that was running, because `delete` returns 0. For a lost one, `delete` reports the problem.
+For a workload that was running, `delete` returns 0 and says nothing. From reading the code, `list` then shows the workload or warns about its folder. For a lost one, `delete` reports the problem.
 
 ## Handling
 

@@ -49,7 +49,7 @@ None.
 
 ## Detection
 
-A connected command ends with `read length: EOF`. The next command reports the workload as `lost`, but not why.
+A connected command ends with `read length: EOF`. The next command reports the workload as `lost`, and so does `list`, but not why.
 
 ## Handling
 

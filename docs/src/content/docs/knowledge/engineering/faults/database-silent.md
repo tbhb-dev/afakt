@@ -10,7 +10,7 @@ generated:
 x-afakt-fault-area: server
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
-x-afakt-fault-response: none
+x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
@@ -27,36 +27,36 @@ x-afakt-code:
 
 | Area | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Server | None | 2 | 2 | 4 | Reproduced | No |
+| Server | Fail | 2 | 2 | 4 | Reproduced | No |
 
-The server connects to PostgreSQL before it does anything else that shows. Something can accept the connection and then say nothing.
+The server connects to PostgreSQL before it does anything else that shows. Something can accept the connection and then not answer.
 
 ## Effect
 
-The server isn't listening, but its process is running. Whoever started it sees nothing. Severity is 2.
+For a minute, the server's process runs, but it isn't listening and shows nothing. Then it ends. Severity is 2 because a person has to fix the database and start the server again.
 
 ## Cause
 
-A frozen database, a proxy without its database, or a port that belongs to another kind of service. Reproduced with a listener that never answers. The server was still waiting after 45 seconds, when the test ended. How often it happens is a guess.
+A frozen database, a proxy without its database, or a port that belongs to another kind of service. Reproduced with a listener that never answers. The server gave up after 60 seconds. How often it happens is a guess.
 
 ## Prevention
 
-None by default. With `?connect_timeout=5` in the PostgreSQL address, the server gave up after 5 seconds in the test. The server's manual page doesn't mention it.
+None. With `?connect_timeout=5` in the PostgreSQL address, an earlier version of the server gave up after 5 seconds. The server's manual page doesn't mention it.
 
 ## Detection
 
-None from afakt. In the Docker deployment, the container turns unhealthy.
+Nothing for a minute. Then the start fails with `cannot open PostgreSQL database`, the same error as for a [database that's down](service-down-at-start.md).
 
 ## Handling
 
 ### What afakt does
 
-It waits forever.
+The server waits for a minute, and then exits with an error.
 
 ### What to do
 
-Stop the server with Ctrl-C. Check the database, then start again.
+Check the database, then start the server again. You don't have to wait for the minute, because Ctrl-C stops it.
 
 ### Not built yet
 
-Nobody has decided how long the server should wait before it gives up and says so.
+Nobody has decided whether the error should say that the database didn't answer.

@@ -18,7 +18,9 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [Migrate]
+    names: [Migrate, ErrTooNew]
+  - file: internal/adapter/outbound/store/postgres/store.go
+    names: [compare]
   - file: deploy/compose/server/update.py
 ---
 
@@ -36,7 +38,7 @@ Going back to the previous version doesn't work, and the server is down if the n
 
 ## Cause
 
-The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number. Nobody has run the updater itself. The probability is a guess, because nobody has counted.
+The updater for the Docker deployment goes back to the previous version when a new one isn't healthy. Someone can also start an older build by hand. Reproduced on SQLite and PostgreSQL by raising the recorded number, before the PostgreSQL error changed. Nobody has run the updater itself. The probability is a guess, because nobody has counted.
 
 ## Prevention
 
@@ -44,7 +46,7 @@ None. The updater doesn't check whether the update changed the database.
 
 ## Detection
 
-The start fails at once with `no migration found for version 9`. It doesn't say that the database is newer than the server.
+The start fails at once. On PostgreSQL, the error says that the database is newer than this afakt, and to run the newer version. On SQLite, it says only `no migration found for version 9`.
 
 ## Handling
 

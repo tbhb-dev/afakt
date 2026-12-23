@@ -55,8 +55,8 @@ Nothing.
 
 ### What to do
 
-Free some space, or delete workloads that you don't need. Folders of ended workloads are in the `local` folder of the state folder.
+Free some space, or delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space.
 
 ### Not built yet
 
-The plan has an alarm for low space on a worker's computer, before the disk is full. The plan has `list` and `prune` for local workloads, which make old ones easy to find and remove. Nobody has decided whether `create` should check for space.
+The plan has an alarm for low space on a worker's computer, before the disk is full. The plan has `prune` for local workloads, which removes old ones. Nobody has decided whether `create` should check for space.

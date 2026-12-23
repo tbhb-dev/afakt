@@ -49,7 +49,7 @@ None.
 
 ## Detection
 
-afakt doesn't report it when it happens. The next command for that workload reports it as `lost`.
+afakt doesn't report it when it happens. The next command for that workload reports it as `lost`, and so does `list`.
 
 ## Handling
 

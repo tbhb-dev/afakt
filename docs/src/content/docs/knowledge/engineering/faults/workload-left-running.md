@@ -29,7 +29,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | None | 1 | 2 | 2 | Read in code | No |
 
-`create` prints the workload's ID once, and the workload runs until someone deletes it. Nobody may remember to.
+A workload runs until someone deletes it, and nobody may remember to.
 
 ## Effect
 
@@ -45,7 +45,7 @@ None. The manual page says to keep the ID.
 
 ## Detection
 
-None.
+`list` shows each workload with its state and age, but only when someone runs it.
 
 ## Handling
 
@@ -55,8 +55,8 @@ Nothing.
 
 ### What to do
 
-Find the ID in the `spec` file in the workload's folder, then run `delete`.
+Find the ID with `afakt workload list --local`, then run `delete`.
 
 ### Not built yet
 
-The plan has `list` and `prune`, a limit on how long a workload lives, and a timeout for an idle one.
+The plan has `prune`, a limit on how long a workload lives, and a timeout for an idle one.

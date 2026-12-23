@@ -19,7 +19,7 @@ x-afakt-tests: []
 x-afakt-code:
   - file: internal/cmdutil/exit.go
     names: [classify]
-  - file: internal/adapter/outbound/vmprovider/guest_darwin.go
+  - file: internal/adapter/outbound/vmprovider/output.go
     names: [readOutput]
   - file: internal/adapter/outbound/vmprovider/lost_darwin.go
     names: [Adopt]

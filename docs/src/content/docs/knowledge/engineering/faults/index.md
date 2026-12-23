@@ -16,7 +16,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 
 The response is [what afakt does today](../../processes/fault-management/fault-pages.md#responses). The criticality is [how severe the fault is times how probable it is](../../processes/fault-management/fault-pages.md#scores), from 1 to 16. Each list groups the faults by the worst outcome that they lead to, with the most critical first.
 
-These pages describe afakt at commit `14efda81`. They cover the server and the workloads on a Mac, including those that a worker creates. Nobody has analyzed agent launches yet. For attacks, see the [threat model](../security/threat-model/index.md).
+These pages describe afakt at commit `92e40a1d`. They cover the server and the workloads on a Mac, including those that a worker creates. Nobody has analyzed agent launches yet. For attacks, see the [threat model](../security/threat-model/index.md).
 
 Nobody has used most of afakt for real work yet, which makes most of the probabilities a guess.
 
@@ -40,7 +40,7 @@ Nobody has used most of afakt for real work yet, which makes most of the probabi
 | [PostgreSQL goes away while the server runs](postgresql-down.md) | Server | Recover | 4 | No |
 | [Temporal turns the server's workers away](temporal-rejects-workers.md) | Server | None | 4 | No |
 | [The built-in Temporal can't start](built-in-temporal-cannot-start.md) | Server | Panic | 4 | No |
-| [The database accepts a connection but doesn't answer](database-silent.md) | Server | None | 4 | No |
+| [The database accepts a connection but doesn't answer](database-silent.md) | Server | Fail | 4 | No |
 | [The database password changes while the server runs](database-password-changes.md) | Server | None | 4 | No |
 | [The server is older than its database](server-older-than-database.md) | Server | Fail | 4 | No |
 | [The server loses its connection to NATS](nats-down.md) | Server | Retry | 4 | No |

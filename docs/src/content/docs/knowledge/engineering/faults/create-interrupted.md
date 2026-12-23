@@ -45,7 +45,7 @@ None.
 
 ## Detection
 
-None. `create` ended before it printed the workload's ID, and afakt can't list workloads yet.
+`create` ended before it printed the workload's ID, but `list` shows the workload as `running` or `lost`. If `create` ended before it wrote the workload's record, `list` warns about the folder instead. Nothing shows a partial download. This comes from reading the code.
 
 ## Handling
 
@@ -55,8 +55,8 @@ Nothing.
 
 ### What to do
 
-Look in the `local` folder of the state folder for one that belongs to no workload you know, and delete it.
+Run `afakt workload list --local`. Run `delete` for a workload that you don't recognize, and remove a folder that the warning shows by hand.
 
 ### Not built yet
 
-The plan has `list` and `prune`, which would show and remove such folders.
+The plan has `prune`, which would remove such folders.

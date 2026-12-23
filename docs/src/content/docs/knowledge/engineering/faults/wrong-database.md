@@ -20,11 +20,13 @@ x-afakt-tests:
     shows: real-service
 x-afakt-code:
   - file: internal/adapter/outbound/store/records/migrate.go
-    names: [CheckRecorded, Migrate]
+    names: [CheckRecorded]
   - file: internal/adapter/outbound/store/records/store.go
     names: [ErrOutdated]
   - file: internal/adapter/outbound/store/postgres/store.go
     names: [migrateDatabase]
+  - file: internal/adapter/outbound/store/postgres/migrate.go
+    names: [migrate, apply]
 ---
 
 # The server gets another program's database
@@ -48,7 +50,7 @@ Severity is 4 because following the server's own advice loses data.
 
 ## Cause
 
-A mistake in the address, or a shared database. A test with the real server and PostgreSQL 18 reproduced each case. Nobody deleted anything in the test. The probability is a guess, because nobody has counted.
+A mistake in the address, or a shared database. A test with the real server and PostgreSQL 18 reproduced each case, before the server's way of running the steps changed. The new code has the same cases. Nobody deleted anything in the test. The probability is a guess, because nobody has counted.
 
 ## Prevention
 
