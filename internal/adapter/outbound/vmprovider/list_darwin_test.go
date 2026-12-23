@@ -12,6 +12,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 func TestList(t *testing.T) {
@@ -57,22 +61,63 @@ func TestList(t *testing.T) {
 	} {
 		found, skipped, err := provider.List()
 
-		var got strings.Builder
-
-		for _, item := range found {
-			code := "-"
-			if item.ExitCode != nil {
-				code = strconv.Itoa(*item.ExitCode)
-			}
-
-			fmt.Fprintf(&got, "%s %s %s %s;", item.ID, item.State, code, item.Image)
-		}
+		got := summarize(found)
+		checkView(t, provider, got)
 
 		want := step.want + " ;older lost - alpine;"
-		if err != nil || got.String() != want || len(skipped) != 1 || skipped[0].Dir != debris {
-			t.Fatalf("list: %q, %+v, %v", got.String(), skipped, err)
+		if err != nil || got != want || len(skipped) != 1 || skipped[0].Dir != debris {
+			t.Fatalf("list: %q, %+v, %v", got, skipped, err)
 		}
 
 		step.next()
+	}
+
+	checkDamagedExit(t, provider)
+}
+
+// checkDamagedExit holds "older", and gives it an exit record that can't be read.
+func checkDamagedExit(t *testing.T, provider Provider) {
+	t.Helper()
+
+	// Only an ended main process leaves an exit record, even a damaged one.
+	dir := provider.Folder("older")
+	//nolint:gosec // The owner lock is inside the test directory.
+	lock, openErr := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
+
+	defer func() { _ = lock.Close() }()
+
+	err := errors.Join(openErr, unix.Flock(int(lock.Fd()), unix.LOCK_EX),
+		os.WriteFile(filepath.Join(dir, exitedRecord), []byte("?"), privateFile))
+	view, viewErr := provider.View("older")
+
+	err = errors.Join(err, viewErr)
+	if err != nil || view.State != workload.LocalExited || len(view.Damaged) != 1 {
+		t.Fatalf("damaged exit record: %+v, %v", view, err)
+	}
+}
+
+// summarize writes one part for each workload.
+func summarize(found []workload.Local) string {
+	var out strings.Builder
+
+	for _, item := range found {
+		code := "-"
+		if item.ExitCode != nil {
+			code = strconv.Itoa(*item.ExitCode)
+		}
+
+		fmt.Fprintf(&out, "%s %s %s %s;", item.ID, item.State, code, item.Image)
+	}
+
+	return out.String()
+}
+
+// checkView holds View to the state that List gives for "one".
+func checkView(t *testing.T, provider Provider, listed string) {
+	t.Helper()
+
+	view, err := provider.View("one")
+	if err != nil || !strings.HasPrefix(listed, "one "+string(view.State)+" ") {
+		t.Fatalf("view: %+v, %v", view, err)
 	}
 }
