@@ -5,12 +5,12 @@ import { z } from "astro/zod"
 
 // The site checks only the keys its own components read. docs/cue/term.cue is the
 // full, closed schema, and //docs:cue_test runs it on every term.
+const targets = z.array(z.string())
 const state = z.enum(["draft", "approved", "retired"])
 const page = {
   title: z.string(),
   description: z.string(),
   updated: z.string(),
-  superseded_by: z.string().optional(),
 }
 
 export const term = z.object({
@@ -24,7 +24,11 @@ export const term = z.object({
     status: z.enum(["admitted", "deprecated"]),
     note: z.string().optional(),
   })).default([]),
-  "x-afakt-distinct-from": z.array(z.string()).default([]),
+  "x-afakt-relations": z.object({
+    "derived-from": targets.default([]),
+    "distinct-from": targets.default([]),
+    "superseded-by": targets.default([]),
+  }).default({ "derived-from": [], "distinct-from": [], "superseded-by": [] }),
 })
 
 export const alias = z.object({
@@ -32,5 +36,8 @@ export const alias = z.object({
   type: z.literal("Term Alias"),
   "x-afakt-term-alias-status": state,
   "x-afakt-alias-kind": z.enum(["initialism", "acronym", "former-name"]),
-  "x-afakt-alias-of": z.string(),
+  "x-afakt-relations": z.object({
+    "alias-of": targets.length(1),
+    "superseded-by": targets.default([]),
+  }),
 })

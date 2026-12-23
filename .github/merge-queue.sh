@@ -39,8 +39,8 @@ passed() {
   return 1
 }
 
-# A run wants a runner until its macOS job is over. A skipped matrix job keeps
-# the unexpanded name.
+# A run wants a runner until its macOS job is over, unless its matrix left macOS
+# out. A skipped matrix job keeps the unexpanded name.
 pending() {
   local status ids id list
   for status in queued in_progress; do
@@ -48,7 +48,8 @@ pending() {
     for id in $ids; do
       list=$(jobs "$id") || return 1
       # shellcheck disable=SC2016 # The name is GitHub's, not a variable.
-      grep -Eq '^completed [a-z_]+ afakt \((macos-latest|\$\{\{ matrix\.os \}\})\)$' <<<"$list" || return 0
+      grep -Eq '^completed [a-z_]+ afakt \((macos-latest|\$\{\{ matrix\.os \}\})\)$' <<<"$list" ||
+        { grep -Fq ' afakt (ubuntu' <<<"$list" && ! grep -Fq " $mac" <<<"$list"; } || return 0
     done
   done
   return 1

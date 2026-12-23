@@ -30,10 +30,11 @@ type database struct {
 	records           map[string]secret.Secret
 	entries           []secret.AuditEntry
 	insertErr, logErr error
+	writes            bool // The insert happens even though it fails.
 }
 
 func (d *database) InsertSecret(_ context.Context, record secret.Secret) error {
-	if d.insertErr == nil {
+	if d.insertErr == nil || d.writes {
 		d.records[record.ID] = record
 	}
 
@@ -63,11 +64,19 @@ func (d *database) HasSecretCreation(_ context.Context, id string) (bool, error)
 	}), d.logErr
 }
 
+// lock is the server's hold on the database.
+type lock struct{ err error }
+
+func (l *lock) Held(context.Context) error { return l.err }
+
+func (*lock) Release() error { return nil }
+
 type fixture struct {
 	database *database
 	values   *secretstoretest.Fake
 	service  *secrets.Service
 	output   *bytes.Buffer
+	lock     *lock
 }
 
 func newFixture() fixture {
@@ -77,9 +86,11 @@ func newFixture() fixture {
 	values, output := secretstoretest.NewFake(0), &bytes.Buffer{}
 	log := slog.New(slog.NewTextHandler(output, nil))
 
-	service := secrets.New(&store, values, &store, log, "d1")
+	var held lock
 
-	return fixture{&store, values, service, output}
+	service := secrets.New(&store, values, &store, &held, log, "d1")
+
+	return fixture{&store, values, service, output, &held}
 }
 
 func (fix fixture) add(t *testing.T, kind secret.Type) (secret.Secret, error) {
@@ -243,4 +254,83 @@ func TestRecover(t *testing.T) {
 	}
 
 	fix.check(t, 3)
+}
+
+func TestLostLock(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture()
+
+	record, err := fix.add(t, secret.ClaudeCodeOAuthToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	crashed := secret.NewID(record.CreatedAt)
+	fix.database.entries = append(fix.database.entries, created(crashed))
+
+	err = fix.values.Put(t.Context(), port.SecretKey("d1", crashed, 1), []byte(madeUpValue))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fix.lock.err = port.ErrServerLockLost
+
+	grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
+	if !errors.Is(err, port.ErrServerLockLost) || grant.ID != "" {
+		t.Errorf("grant: %v", err)
+	}
+
+	_, createErr := fix.add(t, secret.ClaudeCodeOAuthToken)
+	recoverErr := fix.service.Recover(t.Context())
+
+	for _, err := range []error{createErr, recoverErr} {
+		if !errors.Is(err, port.ErrServerLockLost) {
+			t.Error(err)
+		}
+	}
+
+	if len(fix.database.records) != 1 {
+		t.Errorf("records = %v", fix.database.records)
+	}
+
+	fix.check(t, 2, createErr, recoverErr)
+}
+
+func TestCreateRefusesItsInput(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture()
+
+	var record secret.Secret
+
+	record.Type = secret.ClaudeCodeOAuthToken
+
+	_, emptyErr := fix.service.Create(t.Context(), "user", record, nil)
+	_, typeErr := fix.add(t, "password")
+
+	if !errors.Is(emptyErr, secrets.ErrEmptyValue) || !errors.Is(typeErr, secrets.ErrUnknownType) {
+		t.Errorf("%v, %v", emptyErr, typeErr)
+	}
+
+	if len(fix.database.entries) != 0 {
+		t.Errorf("entries = %v", fix.database.entries)
+	}
+
+	fix.check(t, 0)
+}
+
+// The record is there although its insert failed, so its value has to stay.
+func TestInsertFailsAfterItWrote(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture()
+	fix.database.insertErr, fix.database.writes = errDown, true
+
+	_, err := fix.add(t, secret.ClaudeCodeOAuthToken)
+	if !errors.Is(err, errDown) || len(fix.database.records) != 1 {
+		t.Errorf("Create() = %v, records %v", err, fix.database.records)
+	}
+
+	fix.check(t, 1, err)
 }

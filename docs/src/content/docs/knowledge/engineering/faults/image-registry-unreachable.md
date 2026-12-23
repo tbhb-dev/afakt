@@ -5,8 +5,8 @@ description: A new workload needs the registry, even if its image is already on 
 x-afakt-id: 01maff46vafx3rfw6vpayme9wk
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:23Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
@@ -29,7 +29,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Fail | 2 | 2 | 4 | Read in code | Stand in |
 
-`create` asks `ghcr.io` which image is the latest before it looks at its own copy. If the registry doesn't answer, it stops there.
+`create` and `run` ask `ghcr.io` which image is the latest before it looks at its own copy. If the registry doesn't answer, it stops there.
 
 ## Effect
 
@@ -45,7 +45,7 @@ None. The command's manual page says that it needs network access each time.
 
 ## Detection
 
-`create` fails, names the image it couldn't resolve, and says why. If the image was resolved before, the error also says that `afakt` doesn't work offline yet.
+`create` fails, names the image it couldn't resolve, and says why. `run` returns 125. The original run change reproduced a dead proxy. The current command-line test uses a stand-in image error. If afakt resolved the image before, the error also says that `afakt` doesn't work offline yet.
 
 ## Handling
 
@@ -55,7 +55,7 @@ None. The command's manual page says that it needs network access each time.
 
 ### What to do
 
-Wait for the network, then run `create` again.
+Wait for the network, then run the command again.
 
 ### Not built yet
 

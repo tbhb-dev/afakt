@@ -1,0 +1,8 @@
+---
+type: Need
+title: Learns and improves
+x-afakt-id: 01mafxg406e35sw36tyq0fznbq
+x-afakt-need-status: draft
+x-afakt-need:
+  who: operator
+  needs-to: have the factory learn from what goes wrong and improve itself
