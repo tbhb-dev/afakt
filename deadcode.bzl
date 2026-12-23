@@ -18,6 +18,8 @@ _GUEST = "Only PID 1 calls it, and the guest binary is checked as a Linux build 
 _MACOS = "Only the macOS local commands call it, since local workloads run on macOS alone."
 _LEASE = "tbhb-dev/afakt#595 deleted the agent launch path, whose activities were the lease's one caller. internal/app/workload still uses it, but no binary links that package. tbhb-dev/afakt#550 tracks unused code."
 
+_SOCKET = "tbhb-dev/afakt#621, part of tbhb-dev/afakt#584, added the socket path helper for Linux. No binary opens such a socket yet."
+
 _EVERYWHERE = {
     _CREATE: ["internal/bootstrap/server/agents.go AgentClient.Create"],
     _SPEC: [
@@ -96,6 +98,7 @@ _LINUX = {
         ]
     ],
     _CGO: ["internal/guest/rpc/session.go Session.Shutdown"],
+    _SOCKET: ["internal/config/folders_linux.go Folders.SocketPath"],
 }
 
 _DARWIN = {

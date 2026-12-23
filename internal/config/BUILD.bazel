@@ -12,6 +12,12 @@ go_library(
         "binds.go",
         "config.go",
         "doc.go",
+        "folders.go",
+        "folders_darwin.go",
+        "folders_linux.go",
+        "folders_other.go",
+        "folders_unix.go",
+        "folders_windows.go",
         "repository.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/config",
@@ -21,7 +27,10 @@ go_library(
 
 go_test(
     name = "config_test",
-    srcs = ["config_test.go"],
+    srcs = [
+        "config_test.go",
+        "folders_linux_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [":config"],
 )

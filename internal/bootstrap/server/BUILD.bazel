@@ -51,6 +51,7 @@ go_test(
     name = "server_test",
     srcs = [
         "listeners_internal_test.go",
+        "store_internal_test.go",
         "workload_internal_test.go",
     ],
     data = glob(["testdata/**"]),

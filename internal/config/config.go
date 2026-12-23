@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,6 +22,8 @@ import (
 // Config holds the server settings, port and its origin. Zero requests a free port.
 type Config struct {
 	Addresses
+
+	Folders Folders
 
 	Port   uint16
 	Source string
@@ -34,7 +37,10 @@ var _ error = (*fs.PathError)(nil)
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 func defaults(defaultPort uint16) Config {
+	var folders Folders
+
 	return Config{
+		Folders:         folders,
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
@@ -84,6 +90,8 @@ func (c *Config) load(
 	if err != nil {
 		return Config{}, err
 	}
+
+	c.Folders = ResolveFolders(lookup, c.Folders.Assets)
 
 	raw, present := lookup("AFAKT_PORT")
 
@@ -220,8 +228,9 @@ func (c *Config) read(path, source string, committed bool) error {
 	var file struct {
 		*Addresses
 
-		Server *Server `toml:"server"`
-		Port   *uint16 `toml:"port"`
+		Server  *Server  `toml:"server"`
+		Storage *storage `toml:"storage"`
+		Port    *uint16  `toml:"port"`
 	}
 
 	if !committed {
@@ -244,7 +253,7 @@ func (c *Config) read(path, source string, committed bool) error {
 		c.Port, c.Source = *file.Port, path
 	}
 
-	return nil
+	return c.setAssets(file.Storage, source, committed)
 }
 
 func configReadError(source string, err error) error {
@@ -258,19 +267,11 @@ func configReadError(source string, err error) error {
 
 func (c *Config) host(lookup func(string) (string, bool)) error {
 	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	system := "/etc/xdg"
-
-	for dir := range strings.SplitSeq(dirs, ":") {
-		if filepath.IsAbs(dir) {
-			system = dir
-
-			break
+	for _, system := range systemDirs(dirs) {
+		err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
+		if err != nil {
+			return err
 		}
-	}
-
-	err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-	if err != nil {
-		return err
 	}
 
 	user, _ := lookup("XDG_CONFIG_HOME")
@@ -321,6 +322,53 @@ func checkPostgresURL(raw string) error {
 		case "password", "passfile", "sslpassword", "sslkey", "service", "servicefile":
 			return errPostgres
 		}
+	}
+
+	return nil
+}
+
+// systemDirs returns the least important file first so later reads win.
+func systemDirs(raw string) []string {
+	var dirs []string
+
+	for dir := range strings.SplitSeq(raw, ":") {
+		if filepath.IsAbs(dir) {
+			dirs = append(dirs, dir)
+
+			if !linuxFolders {
+				break
+			}
+		}
+	}
+
+	if len(dirs) == 0 {
+		return []string{"/etc/xdg"}
+	}
+
+	slices.Reverse(dirs)
+
+	return dirs
+}
+
+type storage struct {
+	Assets *string `toml:"assets"`
+}
+
+func (c *Config) setAssets(section *storage, source string, committed bool) error {
+	if section == nil {
+		return nil
+	}
+
+	if committed || !linuxFolders {
+		return fmt.Errorf("%s: storage needs private Linux config: %w", source, os.ErrInvalid)
+	}
+
+	if assets := section.Assets; assets != nil {
+		if !filepath.IsAbs(*assets) {
+			return fmt.Errorf("%s: storage.assets must be absolute: %w", source, os.ErrInvalid)
+		}
+
+		c.Folders.Assets = *assets
 	}
 
 	return nil

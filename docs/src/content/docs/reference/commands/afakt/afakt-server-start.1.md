@@ -37,7 +37,7 @@ afakt server start [--port PORT] [--temporal-address ADDRESS]
 
 Starts the server and runs it in the foreground until you interrupt it or it gets a termination signal. It listens on `127.0.0.1`, port 8080 unless you choose another.
 
-You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_VM_ASSETS`.
+You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. That database is in memory, so stopping the server erases it, unless you set `AFAKT_VM_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`.
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
 
@@ -122,7 +122,10 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The secret that signs GitHub webhooks sent to `/webhooks/github`. Without it, the server rejects every webhook with status 401.
 
 `AFAKT_VM_ASSETS`
-: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. Without this variable, that database is in memory. On a Mac, the variable also turns on the server's support for workloads.
+: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`. On a Mac, the variable also turns on the server's support for workloads.
+
+`STATE_DIRECTORY`
+: On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_VM_ASSETS` or `storage.assets`. On Linux, the server refuses to use a database folder owned by another user. It sets permissions on its own folder to `0700` and warns if it changes them.
 
 ## Files
 
