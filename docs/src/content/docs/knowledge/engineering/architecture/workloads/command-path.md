@@ -6,13 +6,13 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T01:37:50Z"
+  at: "2026-12-23T02:00:56Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T01:37:50Z"
+      at: "2026-12-23T02:00:56Z"
 tags: [afakt, workloads, architecture]
 sidebar: {label: Path of a command, order: 1}
 ---
@@ -57,9 +57,9 @@ Each workload has a folder in `local/`, inside the folder that `AFAKT_VM_ASSETS`
 3. **Still booting.** The `control` socket doesn't exist yet.
 4. **Ended.** The `exited` file exists.
 
-Otherwise, `Adopt` reads the key from `spec`. It checks the lock again, and returns a handle for the workload.
+After the second check, `Adopt` checks the lock again, reads the key from `spec`, and makes the handle that the rest of the command uses.
 
-`exec` and `shell` never boot, stop, or delete a workload. Only `create` calls `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of a lost one with `DiscardLost`.
+`exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` calls `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of a lost one with `DiscardLost`.
 
 ## Connect to the supervisor
 
@@ -128,7 +128,7 @@ After an hour, the call can't read input anymore, and it ends as soon as output 
 
 ## When it fails
 
-`exec` returns 1 for its own failures, which a command can return too. The message on standard error tells them apart.
+`exec` returns 1 for its own failures, or 2 after an interrupt. A command can return those too. The message on standard error tells them apart.
 
 | What went wrong | What `exec` reports |
 | --- | --- |
