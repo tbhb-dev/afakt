@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "wirecheck",
+    srcs = ["wirecheck.go"],
+    importpath = "go.tbhb.dev/afakt/internal/support/wirecheck",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/support/wire",
+        "//vendor/github.com/google/jsonschema-go/jsonschema",
+    ],
+)
+
+go_test(
+    name = "wirecheck_test",
+    srcs = ["wirecheck_test.go"],
+    data = glob(["testdata/**"]),
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":wirecheck",
+        "//api/guest/v1",
+        "//internal/support/wire",
+    ],
+)
