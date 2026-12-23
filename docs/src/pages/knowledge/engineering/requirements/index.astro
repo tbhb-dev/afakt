@@ -1,0 +1,48 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import { getCollection } from "astro:content"
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import Prose from "../../../../components/Prose.astro"
+import { DESCRIPTION, requirement } from "../../../../records/model"
+
+const rows = await Promise.all((await getCollection("requirements")).map(requirement))
+const capital = (text: string) => (text === "afakt" ? text : text[0]!.toUpperCase() + text.slice(1))
+
+// Sorting by path puts a part below its parent.
+const sections = [...Map.groupBy(rows, ({ part }) => part.join("/"))]
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([path, rows]) => ({ path: path.split("/"), rows }))
+---
+<StarlightPage frontmatter={{ type: "Requirement List", title: "Requirements", description: DESCRIPTION, tableOfContents: false }}>
+  <div class="catalog not-content" data-pagefind-ignore>
+    <p class="muted">{rows.length} requirements</p>
+    {sections.map(({ path, rows }) => (
+      <section>
+        <h2>{capital(path.at(-1)!)}</h2>
+        {path.length > 1 && <p class="muted">{path.slice(0, -1).map(capital).join(" › ")}</p>}
+        <ul>
+          {rows.map(row => (
+            <li>
+              <a href={row.href}><Prose text={row.sentence} /></a>
+              <p class="muted">
+                {row.origins.map(({ kind, label }) => <span>{kind}: {label}</span>)}
+                <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+</StarlightPage>
+<style>
+  li a { color: var(--afakt-docs-text-accent); }
+  li .muted { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-heading-gap); }
+  h2 { font: var(--afakt-docs-text-h4); }
+  section { margin-block-start: var(--afakt-docs-content-gap-y); }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { padding-block: var(--afakt-docs-content-heading-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
+  .muted { color: var(--afakt-docs-text-muted); font: var(--afakt-docs-text-body-small); }
+</style>

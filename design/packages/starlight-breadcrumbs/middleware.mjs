@@ -11,20 +11,28 @@ function landing(entries) {
   }
 }
 
-function trail(entries) {
+function trail(entries, found) {
   for (const item of entries) {
     if (item.type === "link") {
-      if (item.isCurrent) return [{ label: item.label, href: item.href }]
+      if (found(item)) return [{ label: item.label, href: item.href }]
     } else {
-      const children = trail(item.entries)
+      const children = trail(item.entries, found)
       if (children) return [{ label: item.label, href: landing(item.entries) }, ...children]
     }
   }
 }
 
+// A page that isn't in the sidebar goes below the page above it, such as a record below its list.
+function below(entries, path) {
+  const up = path.replace(/[^/]+\/?$/, "")
+  if (up === "/") return
+  const crumbs = trail(entries, item => item.href === up)
+  return crumbs && [...crumbs, { label: path.slice(up.length).replace(/\/$/, ""), href: path }]
+}
+
 export function onRequest({ locals, url }) {
   const route = locals.starlightRoute
-  const crumbs = trail(route.sidebar) ?? [{ label: route.entry.data.title, href: url.pathname }]
+  const crumbs = trail(route.sidebar, item => item.isCurrent) ?? below(route.sidebar, url.pathname) ?? [{ label: route.entry.data.title, href: url.pathname }]
   if (route.topic) {
     const { label, href, landingPage } = route.topic
     crumbs.unshift({ label, href: href ?? landingPage })

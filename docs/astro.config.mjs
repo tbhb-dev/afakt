@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+import { ORIGIN } from "./src/origin.mjs"
 import { satteri } from "@astrojs/markdown-satteri"
 import react from "@astrojs/react"
 import starlight from "@astrojs/starlight"
@@ -116,7 +117,10 @@ export default {
         label: "Knowledge",
         collapsed: true,
         items: [
-          { label: "Engineering", collapsed: true, items: [{ label: "Security", collapsed: true, items: securityItems }] },
+          { label: "Engineering", collapsed: true, items: [
+            { label: "Security", collapsed: true, items: securityItems },
+            { label: "Requirements", link: "/knowledge/engineering/requirements/" },
+          ] },
           { label: "RFCs", collapsed: true, items: rfcs("knowledge/rfcs") },
         ],
       },
@@ -139,7 +143,7 @@ export default {
     routeMiddleware: "./src/design-tabs.ts",
     plugins: [
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs,
-      asMarkdown({ origin: "https://docs.afakt.dev", registry }),
+      asMarkdown({ origin: ORIGIN, registry }),
     ],
   }))],
 }

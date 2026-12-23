@@ -1,0 +1,8 @@
+---
+type: Need
+title: Asked only when needed
+x-afakt-id: 01mafxg401ef1vfcncg3s1b8q7
+x-afakt-need-status: draft
+x-afakt-need:
+  who: operator
+  needs-to: be asked only for what an automation or agent can't decide
