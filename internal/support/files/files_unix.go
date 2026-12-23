@@ -8,6 +8,7 @@ package files
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 
@@ -18,6 +19,33 @@ const privateDir = 0o700
 
 // Tells the errortype analyzer that unix.Errno is compared by value.
 var _ error = unix.Errno(0)
+
+// NextData returns the first offset at or after offset where file holds data, and
+// [io.EOF] when there's none. It can move the file's read and write position.
+func NextData(file *os.File, offset int64) (int64, error) {
+	next, err := unix.Seek(int(file.Fd()), offset, unix.SEEK_DATA)
+
+	switch {
+	case err == nil:
+		return next, nil
+	case errors.Is(err, unix.ENXIO):
+		return 0, io.EOF
+	case !errors.Is(err, unix.ENOTTY) && !errors.Is(err, unix.ENOTSUP):
+		return 0, fmt.Errorf("find data: %w", err)
+	}
+
+	// This file system can't tell where the holes are, so all of the file is data.
+	info, err := file.Stat()
+	if err != nil {
+		return 0, fmt.Errorf("find data: %w", err)
+	}
+
+	if offset >= info.Size() {
+		return 0, io.EOF
+	}
+
+	return offset, nil
+}
 
 // TryLock takes the lock on the file at path without waiting. It returns
 // [ErrLocked] when someone else holds it.

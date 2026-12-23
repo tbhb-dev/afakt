@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "types",
+    srcs = [
+        "bool.go",
+        "doc.go",
+        "enum.go",
+        "int.go",
+        "scan.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/gcfg/types",
+    importpath = "github.com/go-git/gcfg/types",
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,15 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sha3",
+    srcs = [
+        "hashes.go",
+        "legacy_hash.go",
+        "legacy_keccakf.go",
+        "shake.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/sha3",
+    importpath = "golang.org/x/crypto/sha3",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/sys/cpu"],
+)

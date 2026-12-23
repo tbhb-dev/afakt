@@ -46,6 +46,7 @@ components:
   activities: {in: internal/workflow/activities}
   config: {in: internal/config}
   apigen: {in: internal/apigen/**}
+  prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
@@ -63,6 +64,7 @@ components:
   out_egress: {in: internal/adapter/outbound/egress/**}
   out_vmimagetest: {in: internal/adapter/outbound/vmimage/vmimagetest}
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
+  out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
@@ -112,6 +114,7 @@ vendors:
   term: {in: golang.org/x/term}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
+  scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
@@ -130,6 +133,7 @@ deps:
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
+  prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control]}
   in_httpapi: {mayDependOn: [s_errs, domain]}
@@ -150,7 +154,8 @@ deps:
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_vmimagetest: {canUse: [oci_registry]}
-  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest], canUse: [oci_registry, xsys]}
+  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
+  out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, hcsshim, vsock, xsys]

@@ -13,7 +13,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/files"
 )
 
-// Two rules are left: the system's and this account's. A second call changes nothing.
+// Three rules are left, for SYSTEM, Administrators and this account, and what's made
+// inside inherits them. A second call changes nothing.
 func TestMakePrivate(t *testing.T) {
 	t.Parallel()
 
@@ -50,8 +51,9 @@ func TestMakePrivate(t *testing.T) {
 		}
 
 		got := rights.String()
-		if strings.Count(got, "(A;") != 2 || !strings.HasPrefix(got, "D:P") ||
-			!strings.Contains(got, ";;;SY)") || !strings.Contains(got, account) {
+		if strings.Count(got, "(A;") != 3 || !strings.HasPrefix(got, "D:P") ||
+			!strings.Contains(got, "(A;OICI;FA;;;SY)") || !strings.Contains(got, "(A;OICI;FA;;;BA)") ||
+			!strings.Contains(got, "(A;OICI;FA"+account) {
 			t.Errorf("the folder's rules are %s", got)
 		}
 	}
