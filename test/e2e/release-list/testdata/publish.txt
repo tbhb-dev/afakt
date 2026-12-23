@@ -205,6 +205,29 @@ stdout '^added '
 client got.json
 grep '"sequence":2' got.json
 
+# A fresh list gets only a new timestamp.
+release-list renew --dir list --root root.json
+stdout '\Asigned timestamp\n\z'
+client got.json
+grep '"sequence":2' got.json
+tree before
+
+# renew takes no release, needs the key, and never starts a list.
+! release-list renew --dir list --root root.json --release release.json
+stderr 'unknown flag: --release'
+! release-list renew --dir none --root root.json
+! stdout .
+stderr '\Aerror: failure: renew: no list to renew'
+! exists none
+env RELEASE_LIST_KEY=$OTHER_KEY
+! release-list renew --dir list --root root.json
+stderr 'renew: sign '
+env RELEASE_LIST_KEY=
+! release-list renew --dir list --root root.json
+stderr 'RELEASE_LIST_KEY is not '
+tree after
+cmp before after
+
 -- release.json --
 {"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":1,
 "identity":"https://example.test/release.yml@refs/heads/main",

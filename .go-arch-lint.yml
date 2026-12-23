@@ -15,6 +15,7 @@ components:
   release_list_root: {in: internal/cmd/release-list/root}
   release_list_factory: {in: internal/cmd/release-list/factory}
   release_list_publish: {in: internal/cmd/release-list/publish}
+  release_list_renew: {in: internal/cmd/release-list/renew}
   release_list_e2e: {in: test/e2e/release-list}
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
@@ -94,12 +95,15 @@ components:
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
+  out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_files: {in: internal/support/files}
   s_guestconn: {in: internal/support/guestconn}
   s_httphead: {in: internal/support/httphead}
   s_testkit: {in: internal/support/testkit}
+  s_wire: {in: internal/support/wire}
+  s_wirecheck: {in: internal/support/wirecheck}
   s_muxconn: {in: internal/support/muxconn}
   s_process: {in: internal/support/process}
   # guest
@@ -123,7 +127,7 @@ vendors:
   yamux: {in: github.com/hashicorp/yamux}
   vz: {in: github.com/Code-Hex/vz/v4}
   vsock: {in: github.com/mdlayher/vsock}
-  hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
+  winio: {in: [github.com/Microsoft/go-winio, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]}
   migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
@@ -146,6 +150,7 @@ vendors:
   yaml: {in: go.yaml.in/yaml/v3}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
+  jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
@@ -153,10 +158,19 @@ deps:
   cmd_af: {mayDependOn: [af]}
   cmd_release_list: {mayDependOn: [release_list]}
   release_list:
-    mayDependOn: [release_list_factory, release_list_root, release_list_publish, cmdutil, out_releaselist]
-  release_list_root: {mayDependOn: [release_list_factory, release_list_publish, cmdutil], canUse: [cobra]}
+    mayDependOn:
+      - release_list_factory
+      - release_list_root
+      - release_list_publish
+      - release_list_renew
+      - cmdutil
+      - out_releaselist
+  release_list_root:
+    mayDependOn: [release_list_factory, release_list_publish, release_list_renew, cmdutil]
+    canUse: [cobra]
   release_list_factory: {mayDependOn: [release_list_factory]}
   release_list_publish: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
+  release_list_renew: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
   release_list_e2e: {mayDependOn: [s_testkit], canUse: [testscript, tuf]}
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
@@ -169,7 +183,7 @@ deps:
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
-  app: {mayDependOn: [domain, app]}
+  app: {mayDependOn: [domain, app, s_httphead]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml]}
@@ -206,7 +220,7 @@ deps:
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain, s_muxconn, guest]
-    canUse: [hcsshim, vsock, xsys]
+    canUse: [winio, vsock, xsys]
   out_vmsandbox: {canUse: [xsys]}
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
@@ -214,10 +228,13 @@ deps:
   out_cloudhypervisor_boot: {mayDependOn: [out_cloudhypervisor, domain, guest]}
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
   out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
+  out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_guestconn: {mayDependOn: [s_guestconn]}
+  s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
+  s_wirecheck: {mayDependOn: [api, s_wire, s_wirecheck], canUse: [jsonschema_go]}
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
@@ -253,7 +270,7 @@ deps:
   afakt_workload_list:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
     canUse: [cobra]
-  afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_run], canUse: [cobra]}
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
   afakt_workload_view:
     mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]

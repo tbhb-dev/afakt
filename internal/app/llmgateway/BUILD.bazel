@@ -8,14 +8,29 @@ repo_files()
 
 go_library(
     name = "llmgateway",
-    srcs = ["echo.go"],
+    srcs = [
+        "claudecode.go",
+        "echo.go",
+        "request.go",
+        "routes.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/app/llmgateway",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/port",
+        "//internal/support/httphead",
+    ],
 )
 
 go_test(
     name = "llmgateway_test",
-    srcs = ["echo_test.go"],
+    srcs = [
+        "echo_test.go",
+        "request_test.go",
+    ],
     visibility = ["//:__pkg__"],
-    deps = [":llmgateway"],
+    deps = [
+        ":llmgateway",
+        "//internal/domain/port",
+    ],
 )

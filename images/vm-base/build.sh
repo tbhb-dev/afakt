@@ -12,15 +12,17 @@ busybox=1.37.0-r24
 set -- brotli-libs=1.1.1-r0 busybox="$busybox" busybox-binsh="$busybox" \
   c-ares=1.34.9-r0 ca-certificates-bundle=20261020-r0 containerd=2.1.5-r2 \
   containerd-ctr=2.1.5-r2 e2fsprogs=1.47.2-r2 e2fsprogs-libs=1.47.2-r2 \
-  git=2.49.1-r0 git-init-template=2.49.1-r0 iproute2=6.15.0-r0 \
+  git=2.49.1-r0 git-init-template=2.49.1-r0 gmp=6.3.0-r3 iproute2=6.15.0-r0 \
   iproute2-minimal=6.15.0-r0 iproute2-ss=6.15.0-r0 iproute2-tc=6.15.0-r0 \
   libblkid=2.41.6-r1 libcap2=2.78-r0 libcom_err=1.47.2-r2 \
   libcrypto3=3.5.10-r0 libcurl=8.14.1-r4 libeconf=0.6.3-r0 \
-  libelf=0.193-r0 libexpat=2.11.0-r0 libidn2=2.3.7-r0 \
-  libmnl=1.0.5-r2 libpsl=0.21.5-r3 \
+  jansson=2.14.1-r0 libelf=0.193-r0 libexpat=2.11.0-r0 libidn2=2.3.7-r0 \
+  libmnl=1.0.5-r2 libncursesw=6.5_p20250503-r0 libnftnl=1.2.9-r0 \
+  libpsl=0.21.5-r3 \
   libssl3=3.5.10-r0 libunistring=1.3-r0 libuuid=2.41.6-r1 \
-  libxtables=1.8.11-r1 musl=1.2.5-r13 nghttp2-libs=1.69.0-r0 \
-  pcre2=10.46-r1 ssl_client="$busybox" \
+  libxtables=1.8.11-r1 musl=1.2.5-r13 ncurses-terminfo-base=6.5_p20250503-r0 \
+  nftables=1.1.3-r0 nghttp2-libs=1.69.0-r0 pcre2=10.46-r1 readline=8.2.13-r1 \
+  ssl_client="$busybox" \
   zlib=1.4-r0 zstd-libs=1.6.0-r1
 ram_packages() {
   action=$1
