@@ -81,6 +81,7 @@ components:
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
+  out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   # support, one each
@@ -193,6 +194,7 @@ deps:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
+  out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
 
   s_errs: {mayDependOn: [s_errs]}
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
