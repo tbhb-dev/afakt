@@ -53,9 +53,12 @@ func (l listenerLog) Handle(_ context.Context, record slog.Record) error {
 func listenerConfig(host, socket string) config.Config {
 	var addresses config.Addresses
 
+	var folders config.Folders
+
 	return config.Config{
 		Addresses:            addresses,
-		PostgresPasswordFile: "", NATSCredsFile: "",
+		Folders:              folders,
+		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
 
 		Port: 0, Source: "test",
 		Server: config.Server{
@@ -111,7 +114,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, log, cfg, nil) }()
+	go func() { done <- serve(ctx, log, cfg, nil, nil) }()
 
 	defer func() {
 		cancel()

@@ -9,7 +9,8 @@
 # The runner group accepts this workflow only on main. Boot only on pushes
 # to main so branch pushes and merge groups never wait for an ineligible
 # runner. They still build the guest inputs on Ubuntu when AFAKT_VZ_RUNNER
-# is true.
+# is true and .github/choose-jobs.sh says that the change reaches the guest
+# or the Mac's supervisor.
 name: vz boot test
 on:
   push:
@@ -29,9 +30,42 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  choose:
+    name: Choose whether to boot vz
+    # A push to main always boots.
+    if: >-
+      !(github.event_name == 'push' && github.ref == 'refs/heads/main') &&
+      vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      vz: ${{ steps.choose.outputs.vz }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      # A branch's change is all that it has beyond main, not only the last push.
+      - name: Choose the jobs
+        id: choose
+        env:
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          BASE_SHA=${QUEUE_BASE:-$(git merge-base origin/main HEAD)}
+          BASE_SHA=$BASE_SHA bash .github/choose-jobs.sh vz
+
   inputs:
     name: Prepare the guest inputs
-    if: vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
+    needs: choose
+    # A failed choice builds.
+    if: >-
+      !cancelled() && needs.choose.outputs.vz != 'false' &&
+      vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
     # Kconfig checks for ML-DSA support in OpenSSL 3.5 or newer.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
@@ -44,11 +78,12 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Test af in both arm64 workload bases
+      - name: Test the arm64 workload bases
         run: >-
           timeout -k 30s 10m bazel test --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
           //images/base-alpine:af_arm64_v8_test
           //images/base-ubuntu:af_arm64_v8_test
+          //images/base-alpine:user_arm64_v8_test
       - name: Build vm-base, the workspace disk and the workload image
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
@@ -72,7 +107,9 @@ jobs:
   boot:
     name: Boot vm-base on vz
     needs: inputs
+    # The skipped choice on main would skip this job without a status check.
     if: >-
+      !cancelled() && needs.inputs.result == 'success' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
     runs-on: tbhb-dev-macos-arm64-vz
@@ -114,6 +151,15 @@ jobs:
           { read -r supervisor && read -r tests && read -r local_tests; } <<<"$outputs"
           bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
             "$local_tests"
+      - name: Boot vm-base through the Mac VM driver alone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
+        run: |
+          binary=$(bash images/vm-base/built.sh --jobs=2 \
+            //internal/adapter/outbound/vz/boottest:boottest_test)
+          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary"
       - name: Record the boot time
         if: always()
         run: |

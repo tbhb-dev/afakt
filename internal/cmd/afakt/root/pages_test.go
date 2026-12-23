@@ -17,16 +17,18 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 )
 
-const pagesDir = "../../../../docs/src/content/docs/reference/commands/afakt"
+const pagesDir = "../../../../docs/src/content/docs/manual/reference/commands/afakt"
 
 var (
+	draft  = regexp.MustCompile(`(?m)^status: draft$`)
 	entry  = regexp.MustCompile("(?m)^\\[?`.*$")
 	usage  = regexp.MustCompile(`(?m)^ +(?:(-\w), )?(--[a-z][a-z-]*)`)
 	option = regexp.MustCompile("`(--?[a-z][a-z-]*)")
 )
 
 // TestPages checks that the docs site's page for each visible command has the
-// command's subcommands and flags, and nothing else.
+// command's subcommands and flags, and nothing else. It skips a draft page for a
+// command that doesn't exist.
 func TestPages(t *testing.T) {
 	t.Parallel()
 
@@ -56,6 +58,13 @@ func TestPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// A draft page can describe a command that nobody has built yet.
+	names = slices.DeleteFunc(names, func(name string) bool {
+		text, err := fs.ReadFile(pages, name)
+
+		return err == nil && draft.Match(text) && !slices.Contains(want, name)
+	})
 
 	compare(t, "pages", names, want)
 }

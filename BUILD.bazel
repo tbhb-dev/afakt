@@ -12,6 +12,7 @@ load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
+load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
@@ -46,6 +47,9 @@ repo_files(
         "vendor",
         "vendor/**",
     ],
+    # go-arch-lint has no component for the guest driver under images, so only
+    # golangci_lint_test names it.
+    go_exclude_subpackages = ["images/**"],
 )
 
 filegroup(
@@ -79,103 +83,42 @@ repo_layout_test(
     ],
 )
 
-GO_TARGETS = [
-    "//cmd/af",
-    "//cmd/afakt:afakt_test",
-    "//cmd/afakt-guest-init",
-    # Use the library to match the pure Go analysis configuration.
-    "//cmd/afakt-workload:afakt-workload_lib",
-    "//internal/adapter/control:control_test",
-    "//internal/adapter/inbound/httpapi",
-    "//internal/adapter/inbound/otlp",
-    "//internal/adapter/inbound/otlp:otlp_test",
-    "//internal/adapter/inbound/webhook",
-    "//internal/adapter/inbound/webhook:webhook_test",
-    "//internal/adapter/outbound/egress",
-    "//internal/adapter/outbound/egress:egress_test",
-    "//internal/adapter/outbound/nats",
-    "//internal/adapter/outbound/nats:nats_test",
-    "//internal/adapter/outbound/oci:oci_test",
-    "//internal/adapter/outbound/store/postgres:postgres_test",
-    "//internal/adapter/outbound/store/records",
-    "//internal/adapter/outbound/store/sqlite:sqlite_test",
-    "//internal/adapter/outbound/store/storetest",
-    "//internal/adapter/outbound/temporalserver",
-    "//internal/adapter/outbound/vmimage:vmimage_test",
-    "//internal/adapter/outbound/vmprovider:vmprovider_test",
-    "//internal/adapter/outbound/vmprovider/vmprovidertest:vmprovidertest_test",
-    "//internal/apigen:apigen_test",
-    "//internal/app",
-    "//internal/app/workload",
-    "//internal/bootstrap/localworkload:localworkload_test",
-    "//internal/bootstrap/server:server_test",
-    "//internal/bootstrap/workload:workload_test",
-    "//internal/bootstrap/worker",
-    "//internal/bootstrap/worker:worker_test",
-    "//internal/bootstrap/worker/testdata/dial:dial_lib",
-    "//internal/cmd/af/af",
-    "//internal/cmd/af/factory",
-    "//internal/cmd/af/root:root_test",
-    "//internal/cmd/af/version",
-    "//internal/cmd/afakt/afakt:afakt_test",
-    "//internal/cmd/afakt/config/check:check_test",
-    "//internal/cmd/afakt/config/show:show_test",
-    "//internal/cmd/afakt/factory",
-    "//internal/cmd/afakt/root:root_test",
-    "//internal/cmd/afakt/server",
-    "//internal/cmd/afakt/server/start",
-    "//internal/cmd/afakt/workload",
-    "//internal/cmdutil:cmdutil_test",
-    "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
-    "//internal/config:config_test",
-    "//internal/domain/port",
-    "//internal/domain/typeid",
-    "//internal/domain/workload:workload_test",
-    "//internal/guest/pid1",
-    "//internal/guest/proxy",
-    "//internal/guest/proxy:proxy_test",
-    "//internal/guest/rpc",
-    "//internal/guest/rpc:rpc_test",
-    "//internal/guest/runtime",
-    "//internal/guest/tun",
-    "//internal/guest/workspace",
-    "//internal/support/errs",
-    "//internal/support/muxconn",
-    "//internal/support/testkit",
-    "//internal/workflow",
-    "//internal/workflow/activities",
-    "//test/e2e/af:af_test",
-    "//test/e2e/afakt:afakt_test",
-    "//test/e2e/bundle:bundle_test",
-]
+# `repo_files` declares a `go_targets` in every package, which gathers its Go
+# rules and those below it, so a new Go package needs no entry here. These
+# filegroups hold the sources of the targets that only Linux or only Windows
+# builds, and of those tagged no-go-lint.
+filegroup(
+    name = "linux_only_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "linux_only",
+)
 
-# Targets that only Linux can build. Named elsewhere, one would make the whole
-# test that lists it incompatible, and Bazel would skip it.
-LINUX_GO_TARGETS = select({
-    "@platforms//os:linux": [
-        "//internal/adapter/outbound/vmsandbox:vmsandbox_test",
-        "//internal/adapter/outbound/vmsandbox/hostile:hostile_test",
-        "//internal/adapter/outbound/vmsandbox/testdata/guestprobe:guestprobe_lib",
-    ],
-    "//conditions:default": [],
-})
+filegroup(
+    name = "windows_only_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "windows_only",
+)
 
+filegroup(
+    name = "unlinted_go_srcs",
+    testonly = True,
+    srcs = [":go_targets"],
+    output_group = "unlinted",
+)
+
+# Both tests check every package. CI passes pull requests' changed packages in
+# AFAKT_LINT_PACKAGES; see .github/lint-packages.sh.
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
-    srcs = GO_TARGETS + LINUX_GO_TARGETS,
+    srcs = [":go_targets"],
     data = [
-        "//internal/adapter/outbound/store/postgres:embed_files",
-        "//internal/adapter/outbound/store/sqlite:embed_files",
-        "//internal/adapter/outbound/vmprovider:images.sh",
-        "//test/e2e/af:testdata/usage.txt",
-        "//test/e2e/af:testdata/version.txt",
-        "//test/e2e/afakt:testdata/errors.txt",
-        "//test/e2e/afakt:testdata/healthcheck.txt",
-        "//test/e2e/afakt:testdata/help.txt",
-        "//test/e2e/afakt:testdata/services.txt",
-        "//test/e2e/afakt:testdata/version.txt",
+        # The files that Go rules embed, and the Go files they generate.
+        ":go_targets",
         "//vendor:modules.txt",
+        "//vendor/github.com/boyter/scc/v4/processor:embed_files",
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
@@ -184,6 +127,7 @@ go_fix_test(
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",
+    packages = LINT_PACKAGES,
 )
 
 pytest_test(
@@ -209,6 +153,16 @@ sh_test(
         "no-sandbox",
     ],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "cancel_dropped_test",
+    srcs = [
+        ".github/workflows/ci.yml",
+        "test_cancel_dropped.py",
+    ],
+    args = ["test_cancel_dropped.py"],
+    coverage = ["test_cancel_dropped"],
 )
 
 pytest_test(
@@ -414,6 +368,18 @@ exports_files([
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
 
+# The VM image build reads the version of runc from its pin.
+exports_files(
+    ["MODULE.bazel"],
+    visibility = ["//images/vm-base:__pkg__"],
+)
+
+# For the gobco_test targets.
+exports_files(
+    ["go.mod"],
+    visibility = ["//internal/domain:__pkg__"],
+)
+
 test_suite(
     name = "rules_tests",
     tests = [
@@ -510,34 +476,36 @@ nogo(
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
-    srcs = GO_TARGETS,
+    srcs = [":go_targets"],
     config = ".go-arch-lint.yml",
-    # Check the Linux package's imports on every platform.
-    files = ["//internal/adapter/outbound/vmsandbox:repo_files"],
+    # Check the imports of the packages for one system on every platform.
+    files = [
+        ":linux_only_go_srcs",
+        ":unlinted_go_srcs",
+        ":windows_only_go_srcs",
+    ],
     go_mod = "go.mod",
 )
 
 golangci_lint_test(
     name = "golangci_lint_test",
-    # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
-    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + LINUX_GO_TARGETS,
+    srcs = [
+        ":go_targets",
+        "//images/vm-base:go_targets",
+    ],
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
-    # Only Linux can reach the sandbox, so only Linux expects its files.
-    expect_linted_exclude = ["third_party/analyzers.go"] + select({
+    expect_linted_exclude = ["third_party/analyzers.go"],
+    # Only Linux or only Windows builds some targets, so only that system
+    # expects their files.
+    expect_linted_exclude_files = [":unlinted_go_srcs"] + select({
         "@platforms//os:linux": [],
-        "//conditions:default": [
-            "internal/adapter/outbound/vmsandbox/confine.go",
-            "internal/adapter/outbound/vmsandbox/doc.go",
-            "internal/adapter/outbound/vmsandbox/hostile/attacks_test.go",
-            "internal/adapter/outbound/vmsandbox/hostile/confinement_test.go",
-            "internal/adapter/outbound/vmsandbox/hostile/program_test.go",
-            "internal/adapter/outbound/vmsandbox/launcher.go",
-            "internal/adapter/outbound/vmsandbox/launcher_test.go",
-            "internal/adapter/outbound/vmsandbox/seccomp.go",
-            "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
-        ],
+        "//conditions:default": [":linux_only_go_srcs"],
+    }) + select({
+        "@platforms//os:windows": [],
+        "//conditions:default": [":windows_only_go_srcs"],
     }),
+    packages = LINT_PACKAGES,
 )
 
 VALE_PACKAGES = {
@@ -554,6 +522,9 @@ vale_test(
     include = [
         "*.md",
         "*.mdx",
+        "docs/src/constraints/*.yaml",
+        "docs/src/needs/*.yaml",
+        "docs/src/requirements/*.yaml",
     ],
     packages = VALE_PACKAGES,
 )
@@ -568,8 +539,12 @@ sh_test(
     name = "vale_rule_tests",
     srcs = ["vale_rule_tests.sh"],
     args = ["$(rootpath @afakt_rules_vale//:vale)"],
-    data = ["@afakt_rules_vale//:vale"] + glob([
+    data = [
+        ".vale.ini",
+        "@afakt_rules_vale//:vale",
+    ] + glob([
         ".vale/afakt/**/*.yml",
+        ".vale/config/views/**",
         ".vale/project/**/*.yml",
     ]),
 )
@@ -602,6 +577,18 @@ gazelle(
 )
 
 sh_test(
+    name = "lint_packages_test",
+    size = "small",
+    srcs = [".github/lint-packages_test.sh"],
+    args = ["$(rootpath .github/lint-packages.sh)"],
+    data = [".github/lint-packages.sh"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+sh_test(
     name = "go_fetch_test",
     size = "small",
     srcs = [".github/go_fetch_test.sh"],
@@ -610,6 +597,9 @@ sh_test(
         ".github/workflows/ci.yml",
         "go.mod",
         "go.sum",
+        # The go command reads each go.mod that go_deps reads.
+        "//third_party/oapi-codegen:go.mod",
+        "//third_party/oapi-codegen:go.sum",
         "@rules_go//go",
     ],
     tags = ["requires-network"],
@@ -629,6 +619,22 @@ sh_test(
         "no-cache",
         "requires-network",
     ],
+)
+
+# It makes keychains of its own, which the sandbox refuses, and asks Apple for
+# the time of each signature.
+sh_test(
+    name = "macos_sign_test",
+    srcs = [".github/release/macos-sign_test.sh"],
+    data = [
+        ".github/release/macos-sign.sh",
+        "//images/vm-base:vz.plist",
+    ],
+    tags = [
+        "local",
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 HOOK_TOOLS = select({

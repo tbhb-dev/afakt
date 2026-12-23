@@ -10,6 +10,7 @@ import formats from "ajv-formats"
 import fields from "@fields/fields.mjs"
 import schema from "@fields/schema.json"
 import { generateId } from "@afakt/starlight-links"
+import { collections as records } from "./records/schema"
 import { alias, term } from "./terms/schema"
 import { withDiagrams } from "@afakt/starlight-d2/loader"
 
@@ -43,6 +44,16 @@ const security = z.looseObject({
   updated: z.string(),
 })
 
+// These have the shared fields of docs/cue/common.cue, and a status key of their own.
+const process = z.looseObject({
+  type: z.enum(["Process", "Procedure", "Rules", "RFC", "RFC Page", "Architecture", "Fault"]),
+  generated: z.looseObject({ at: z.string() }),
+})
+
+// The pages made from requirement records. docs/cue checks the records themselves.
+const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List"]) })
+
 export const collections = {
-  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, term, alias, extend]) }) }),
+  ...records,
+  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, term, alias, process, requirement, extend]) }) }),
 }

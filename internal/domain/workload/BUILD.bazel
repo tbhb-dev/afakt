@@ -11,6 +11,8 @@ go_library(
     srcs = [
         "id.go",
         "lease.go",
+        "local.go",
+        "machine.go",
         "spec_decode.go",
         "spec_document.go",
         "spec_resolve.go",
@@ -31,5 +33,8 @@ go_test(
         "state_internal_test.go",
     ],
     embed = [":workload"],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
 )

@@ -25,6 +25,18 @@ stdout '^  create +Create '
 stdout '^  exec +Run '
 stdout '^  delete +Delete '
 stdout '^  shell +Open '
+stdout '^  list +List '
+stdout '^  view +Show '
+! stderr .
+
+afakt workload list --help
+stdout 'Print only the IDs'
+stdout 'Exit status'
+! stderr .
+
+afakt workload view --help
+stdout 'show-command'
+stdout 'Exit status'
 ! stderr .
 
 afakt workload delete --help

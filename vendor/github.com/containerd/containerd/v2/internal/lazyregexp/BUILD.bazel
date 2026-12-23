@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "lazyregexp",
+    srcs = ["lazyregexp.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/internal/lazyregexp",
+    importpath = "github.com/containerd/containerd/v2/internal/lazyregexp",
+    visibility = ["//vendor/github.com/containerd/containerd/v2:__subpackages__"],
+)

@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "chroot",
+    srcs = ["chroot.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-billy/v5/helper/chroot",
+    importpath = "github.com/go-git/go-billy/v5/helper/chroot",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/go-git/go-billy/v5:go-billy",
+        "//vendor/github.com/go-git/go-billy/v5/helper/polyfill",
+    ],
+)

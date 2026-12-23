@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package llmproxy_test
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/domain/port"
+)
+
+const (
+	line  = "POST /v1/messages HTTP/1.1\r\nhost: llm.afakt.internal\r\n"
+	plain = line + "Content-Length: 2\r\n\r\nhi"
+)
+
+// link is a fake of the link to the server.
+type link func(ctx context.Context, message io.Reader) (port.ModelResponse, error)
+
+func (l link) Send(ctx context.Context, _ string, message io.Reader) (port.ModelResponse, error) {
+	return l(ctx, message)
+}
+
+func ok(body io.Reader) port.ModelResponse {
+	return port.ModelResponse{Status: 200, Header: map[string][]string{}, Body: io.NopCloser(body)}
+}
+
+// echo answers with the request as the server got it.
+func echo(_ context.Context, message io.Reader) (port.ModelResponse, error) {
+	all, err := io.ReadAll(message)
+
+	return ok(strings.NewReader(string(all))), err
+}
+
+type agent struct {
+	net.Conn
+
+	answers *bufio.Reader
+}
+
+// connect serves one end of a connection and returns the agent's end.
+func connect(t *testing.T, server link) agent {
+	t.Helper()
+
+	near, far := net.Pipe()
+	go llmproxy.Serve(context.Background(), far, server)
+
+	t.Cleanup(func() { _ = near.Close() })
+
+	return agent{Conn: near, answers: bufio.NewReader(near)}
+}
+
+func (a agent) send(text string) {
+	go func() { _, _ = io.WriteString(a.Conn, text) }()
+}
+
+// receive reads one answer and puts it in one line: the status, afakt's code,
+// whether the connection closes, the body, and the error that ended it.
+func (a agent) receive(t *testing.T) string {
+	t.Helper()
+
+	response, err := http.ReadResponse(a.answers, nil)
+	if err != nil || response == nil || response.Body == nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
+
+	return fmt.Sprintf("%d %s %t %s%v", response.StatusCode,
+		response.Header.Get("Afakt-Gateway-Error"), response.Close, body, err)
+}
+
+func TestRequest(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		client := connect(t, echo)
+
+		client.send(line + "X-b: 1\r\nConnection: keep-alive\r\nKeep-Alive: 5\r\nTE: gzip\r\n" +
+			"Expect: 100-continue\r\nx-A: 2\r\nContent-Length: 2\r\n\r\n")
+
+		interim := client.receive(t)
+
+		client.send("hi")
+
+		got := client.receive(t)
+
+		want := "200  false " + line + "X-b: 1\r\nx-A: 2\r\nContent-Length: 2\r\n\r\nhi<nil>"
+		if interim != "100  false <nil>" || got != want {
+			t.Errorf("%q, then %q", interim, got)
+		}
+
+		// The same connection takes another, with its chunks written anew.
+		chunked := line + "Transfer-Encoding: chunked\r\n\r\n"
+		client.send(chunked + "1;x=y\r\nh\r\n1\r\ni\r\n0\r\n\r\n")
+
+		got = client.receive(t)
+		if got != "200  false "+chunked+"2\r\nhi\r\n0\r\n\r\n<nil>" {
+			t.Errorf("chunked: %q", got)
+		}
+
+		large := line + "Content-Length: " + strconv.Itoa(32<<20) + "\r\n\r\n" +
+			strings.Repeat("a", 32<<20)
+		client.send(large)
+
+		got = client.receive(t)
+		if got != "200  false "+large+"<nil>" {
+			t.Errorf("32 MiB: %d bytes", len(got))
+		}
+	})
+}
+
+func TestStream(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		for _, end := range []error{nil, io.ErrClosedPipe} {
+			body, server := io.Pipe()
+			slow := func(_ context.Context, sent io.Reader) (port.ModelResponse, error) {
+				_, _ = io.Copy(io.Discard, sent)
+
+				return ok(body), nil
+			}
+			client := connect(t, slow)
+
+			go func() {
+				for range 10 {
+					time.Sleep(time.Minute)
+
+					_, _ = io.WriteString(server, "piece")
+				}
+
+				_ = server.CloseWithError(end)
+			}()
+
+			client.send(plain)
+
+			start := time.Now()
+
+			response, err := http.ReadResponse(client.answers, nil)
+			if err != nil || response == nil {
+				t.Fatal(err)
+			}
+
+			defer func() { _ = response.Body.Close() }()
+
+			_, err = io.ReadFull(response.Body, make([]byte, len("piece")))
+			waited := time.Since(start)
+
+			rest, cut := io.ReadAll(response.Body)
+			clean, whole := cut == nil, end == nil
+
+			if err != nil || waited != time.Minute || len(rest) != 45 || whole != clean {
+				t.Errorf("end %v: first after %s, %d more, %v", end, waited, len(rest), cut)
+			}
+		}
+	})
+}
+
+func TestAgentGone(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		for _, answered := range []bool{false, true} {
+			ended := make(chan struct{})
+			server := func(ctx context.Context, message io.Reader) (port.ModelResponse, error) {
+				_, _ = io.Copy(io.Discard, message)
+				body, sink := io.Pipe()
+
+				context.AfterFunc(ctx, func() {
+					_ = sink.CloseWithError(ctx.Err())
+
+					close(ended)
+				})
+
+				if !answered {
+					<-ctx.Done()
+
+					return port.ModelResponse{}, ctx.Err()
+				}
+
+				return ok(body), nil
+			}
+
+			client := connect(t, server)
+
+			client.send(plain)
+			synctest.Wait()
+
+			if answered {
+				_, _ = client.answers.Peek(1) // The head, of an answer with no end.
+			}
+
+			_ = client.Close()
+
+			<-ended
+		}
+	})
+}
+
+func TestRefusals(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		down := func(context.Context, io.Reader) (port.ModelResponse, error) {
+			return port.ModelResponse{}, port.ErrModelServerUnreachable
+		}
+
+		for _, test := range []struct {
+			request, code string
+			status        int
+			server        link
+		}{
+			{plain, "server-unavailable", 503, down},
+			{line + "Upgrade: websocket\r\n\r\n", "upgrade-refused", 426, echo},
+			{"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", "ambiguous-authority", 400, echo},
+			{"GET http://x/ HTTP/1.1\r\n\r\n", "invalid-request", 400, echo},
+			{line + "Transfer-Encoding: chunked\r\n\r\nzz\r\n", "invalid-request", 400, echo},
+			{line + "X: " + strings.Repeat("a", 64<<10), "head-too-large", 431, echo},
+		} {
+			client := connect(t, test.server)
+			client.send(test.request)
+
+			got := client.receive(t)
+			head := fmt.Sprintf("%d %s true ", test.status, test.code)
+			message := `"message":"afakt gateway: ` + test.code + ": "
+
+			if !strings.HasPrefix(got, head) || !strings.Contains(got, message) {
+				t.Errorf("%s: %s", test.code, got)
+			}
+		}
+	})
+}

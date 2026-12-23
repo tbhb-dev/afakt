@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "binary",
+    srcs = [
+        "read.go",
+        "write.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/utils/binary",
+    importpath = "github.com/go-git/go-git/v5/utils/binary",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/go-git/go-git/v5/plumbing"],
+)

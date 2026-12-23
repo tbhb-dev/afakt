@@ -36,6 +36,7 @@ const exceptions = {
   ".mobile-preferences": { "column-gap": "1rem", padding: "0.5rem" },
   ".sidebar-content": { gap: "1rem" },
   ".top-level > li + li": { margin: ["0.5rem", "0.75rem"] },
+  ".right-sidebar": { margin: "-1px" }, // Overlap the divider, so the current entry's mark covers it.
   // Contents controls need room for the current heading, caret and inset focus ring.
   ".right-sidebar-panel h2": { margin: "0.5rem" },
   a: { padding: "0.25rem" },
@@ -166,7 +167,7 @@ try {
     const page = await browser.newPage({ colorScheme: mode })
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 720 })
-      for (const path of ["development/architecture/01-introduction-and-goals/", "development/design/components/actions/button/code/"]) {
+      for (const path of ["knowledge/engineering/architecture/01-introduction-and-goals/", "knowledge/design/components/actions/button/code/"]) {
         const response = await page.goto(new URL(path, server.resolvedUrls.local[0]).href)
         assert.ok(response.ok(), path)
         if (path.endsWith("/code/")) await page.locator(".expressive-code pre").first().waitFor()

@@ -19,7 +19,7 @@ git init -q -b main
 git config user.name test
 git config user.email test@example.org
 git config commit.gpgsign false
-mkdir -p .github/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-guest-init
+mkdir -p .github/release images/{vm-base,base-alpine} internal/{guest,domain/workload} cmd/afakt-{guest-init,launch}
 cp "$root/.github/release/version.sh" .github/release/
 git add .
 git commit -qm initial
@@ -52,7 +52,7 @@ check_change() {
   echo change >>"$1"
   git add .
   git commit -qm change
-  for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64; do
+  for image in base-alpine base-ubuntu vm-base-arm64 vm-base-amd64 vm-base-hyperv-amd64; do
     case_name="selection after changing $1 ($image)"
     actual=$(select_image "$image")
     if [[ $2 == all || $image == "$2"* ]]; then
@@ -69,8 +69,15 @@ check_change images/vm-base/load-modules.sh vm-base
 check_change images/vm-base/services.sh vm-base
 mkdir images/kernel
 check_change images/kernel/build.sh vm-base
+check_change images/kernel/hyperv-amd64.config vm-base-hyperv
+# "vm-base-a" is the images for amd64 and arm64 hosts other than Hyper-V.
+check_change images/kernel/virtio-amd64.config vm-base-a
+check_change images/kernel/vz-arm64.config vm-base-a
+check_change images/kernel/gpu-virtio.modules vm-base-a
+check_change images/kernel/amd64.config vm-base
 check_change internal/guest/main.go vm-base
 check_change cmd/afakt-guest-init/main_linux.go vm-base
+check_change cmd/afakt-launch/main_linux.go vm-base
 check_change internal/domain/workload/spec.go vm-base
 check_change .bazelrc all
 check_change .github/release/sign-image.sh all
@@ -101,122 +108,6 @@ check_change cmd/af/README.md none
 check_change images/base-alpine/BUILD.bazel base-alpine
 mkdir images/base-ubuntu
 check_change images/base-ubuntu/base.MODULE.bazel base-ubuntu
-
-cat >bin/oras <<'STUB'
-#!/usr/bin/env bash
-set -eu
-case "$*" in
-"resolve ghcr.io/tbhb-dev/afakt-vm-base-arm64:latest")
-  echo "$VM_DIGEST"
-  ;;
-"manifest fetch --output manifest.json ghcr.io/tbhb-dev/afakt-vm-base-arm64@$VM_DIGEST")
-  cp "$REGISTRY/manifest.json" manifest.json
-  ;;
-"pull ghcr.io/tbhb-dev/afakt-vm-base-arm64@$VM_DIGEST")
-  echo pull >>"$LOG"
-  cp "$REGISTRY/arm64.tar" arm64.tar
-  ;;
-"resolve --platform linux/arm64 ghcr.io/tbhb-dev/afakt-base-$BASE:latest")
-  echo "$DIGEST"
-  ;;
-"cp --to-oci-layout ghcr.io/tbhb-dev/afakt-base-$BASE@$DIGEST oci:base")
-  mkdir oci
-  ;;
-*) exit 1 ;;
-esac
-STUB
-chmod +x bin/oras
-export BASE DIGEST VM_DIGEST LOG="$dir/pulls" REGISTRY="$dir/registry"
-mkdir "$REGISTRY"
-script=$root/internal/adapter/outbound/vmprovider/images.sh
-
-make_vm_fixture() {
-  (
-    cd "$REGISTRY"
-    local layer
-    echo "${2:-arm64}" >architecture
-    touch base initrd
-    : >kernel
-    if [[ $1 == incomplete ]]; then
-      shasum -a 256 architecture >SHA256SUMS
-    else
-      shasum -a 256 architecture base kernel initrd >SHA256SUMS
-    fi
-    if [[ $1 == checksum ]]; then echo bad >kernel; fi
-    tar -cf arm64.tar architecture base kernel initrd SHA256SUMS
-    layer=$(shasum -a 256 arm64.tar | cut -d' ' -f1)
-    printf '{"layers":[{"mediaType":"application/vnd.afakt.vm.v1.tar","digest":"sha256:%s"}]}' "$layer" >manifest.json
-  )
-  VM_DIGEST=sha256:$(shasum -a 256 "$REGISTRY/manifest.json" | cut -d' ' -f1)
-  cache="$dir/assets/arm64-${VM_DIGEST#sha256:}.tar"
-}
-
-case_name="valid VM archive"
-make_vm_fixture valid
-for BASE in alpine ubuntu; do
-  case_name="valid VM archive ($BASE)"
-  mkdir "$BASE"
-  cd "$dir/$BASE"
-  DIGEST=sha256:$(printf %s "$BASE" | shasum -a 256 | cut -d' ' -f1)
-  ref=$(bash "$script" "$dir/assets" arm64 "${BASE/alpine/}")
-  [[ $ref == "$BASE@$DIGEST" && -f base && -d oci ]]
-  cd "$dir"
-done
-case_name="reuse cached VM archive"
-pulls=$(wc -l <"$LOG")
-[[ $pulls -eq 1 ]]
-
-expect_rejection() {
-  if bash "$script" "$dir/assets" arm64 ubuntu 2>error; then
-    echo "Unexpectedly accepted $case_name" >&2
-    exit 1
-  fi
-  if ! grep -qF "$VM_DIGEST" error; then
-    cat error >&2
-    return 1
-  fi
-  [[ ! -e oci && ! -e $cache ]]
-}
-
-# Reject a changed cache entry before extracting it, even if its internal
-# checksums agree with its contents.
-case_name="changed cache archive and checksums"
-mkdir changed
-cd "$dir/changed"
-tar -xf "$cache"
-printf changed >kernel
-shasum -a 256 architecture base kernel initrd >SHA256SUMS
-tar -cf "$cache" architecture base kernel initrd SHA256SUMS
-mkdir boot
-cd boot
-expect_rejection
-[[ ! -e kernel ]]
-cd "$dir"
-
-# A truncated checksum list can still pass shasum -c. Reject and evict the
-# cache entry even when it matches the registry layer digest.
-case_name="incomplete checksums"
-make_vm_fixture incomplete
-cp "$REGISTRY/arm64.tar" "$cache"
-mkdir incomplete
-cd "$dir/incomplete"
-expect_rejection
-[[ -f kernel ]]
-cd "$dir"
-
-for failure in checksum architecture; do
-  case_name="invalid VM archive ($failure)"
-  mkdir "$failure"
-  cd "$dir/$failure"
-  if [[ $failure == checksum ]]; then
-    make_vm_fixture checksum
-  else
-    make_vm_fixture architecture amd64
-  fi
-  expect_rejection
-  [[ -f kernel ]]
-  cd "$dir"
-done
 
 # The build job stages the modules for signing; the publish job attaches the
 # signed ones and pushes only with publish=true.
@@ -270,12 +161,13 @@ find work/modules -type f >staged
 staged=$(wc -l <staged)
 [[ $staged -eq 3 ]]
 
+sign_packs="docker fuse gpu"
 # Sign the staged modules as the signing runner would, with key $1 and cms flags.
 sign() {
   local key=$1 signer=$2 pack
   shift 2
   rm -rf signed
-  for pack in docker fuse gpu; do
+  for pack in $sign_packs; do
     mkdir -p "signed/$pack/lib/modules/test"
     openssl cms -sign -binary "$@" -nocerts -in "work/modules/$pack/lib/modules/test/driver.ko" \
       -signer "$signer" -inkey "$key" -outform DER -out signature
@@ -338,6 +230,27 @@ sign key "$cert" -noattr
 printf stray >signed/docker/extra.ko
 if publish; then exit 1; fi
 grep -q 'Unexpected signed files' notice
+
+# The Hyper-V image is an amd64 target with a name of its own.
+export IMAGE=vm-base-hyperv-amd64
+cat >.github/release/with-btf-tools.sh <<'STUB'
+#!/usr/bin/env bash
+[[ $* == "amd64 build //images/vm-base:hyperv-amd64" ]]
+STUB
+mv packs/gpu.cpio.gz packs/kvm.cpio.gz
+sha256sum packs/* >SHA256SUMS
+printf '%s\n' ./SHA256SUMS ./packs/* | cpio --quiet -o -H newc | gzip >initrd
+echo amd64 >outer/architecture
+cp initrd outer/
+(cd outer && sha256sum architecture base kernel initrd >SHA256SUMS)
+tar -C outer -cf .bazel-bin/images/vm-base/hyperv-amd64.tar SHA256SUMS architecture base kernel initrd
+case_name="publish the signed Hyper-V archive"
+prepare
+sign_packs="docker fuse kvm"
+sign key "$cert" -noattr
+publish
+grep -qx publish=true "$GITHUB_OUTPUT"
+test -s work/signed/hyperv-amd64.tar
 
 # latest moves only after the index and every platform manifest verify.
 cat >bin/cosign <<'STUB'

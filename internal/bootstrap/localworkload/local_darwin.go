@@ -6,24 +6,36 @@ package localworkload
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
+
+	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 const (
 	workloadLabel = "afakt.workload"
 	answerWait    = 10 * time.Second // A running guest has this long to answer.
+
+	// The supervisor stops a command that nothing waits for.
+	stoppedWaiting = "stopped waiting, so the workload stops its command"
+	termGrace      = 10 * time.Second
 )
 
 var errBooting = errors.New("still booting: wait for it to start, then run the command again")
@@ -31,40 +43,21 @@ var errBooting = errors.New("still booting: wait for it to start, then run the c
 // Workloads manages local workloads across command invocations.
 type Workloads struct{}
 
-// assetsFolder is AFAKT_VM_ASSETS, or else a folder of the user's state.
-func assetsFolder() (string, error) {
-	if assets := os.Getenv("AFAKT_VM_ASSETS"); assets != "" {
-		path, err := filepath.Abs(assets)
-
-		return path, errors.Join(err)
-	}
-
-	base := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(base) {
-		home := os.Getenv("HOME")
-		if !filepath.IsAbs(home) {
-			return "", fmt.Errorf("no absolute HOME or XDG_STATE_HOME: %w", os.ErrInvalid)
-		}
-
-		base = filepath.Join(home, ".local", "state")
-	}
-
-	return filepath.Join(base, "afakt", "workloads"), nil
-}
-
-// prepare makes the folder and the disks that a new workload needs.
+// prepare makes the folders and the disks that a new workload needs.
 func prepare(local vmprovider.Provider) error {
 	err := local.CheckControlPath()
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	if os.Getenv("AFAKT_VM_ASSETS") == "" {
-		const private = 0o700
+	for _, folder := range []string{local.Assets, local.State, local.Cache, local.Logs} {
+		// An assets folder of the operator's own has no log folder beside it.
+		if folder == "" {
+			continue
+		}
 
 		// A folder that was already there may be open to others.
-		//nolint:gosec // A folder needs the search bit.
-		err = errors.Join(os.MkdirAll(local.Assets, private), os.Chmod(local.Assets, private))
+		err = files.MakePrivate(folder)
 		if err != nil {
 			return errors.Join(err)
 		}
@@ -73,29 +66,128 @@ func prepare(local vmprovider.Provider) error {
 	return errors.Join(vmprovider.PrepareDisks(local.Assets))
 }
 
-func provider() (vmprovider.Provider, error) {
+func provider(ctx context.Context) (vmprovider.Provider, error) {
 	var local vmprovider.Provider
 
-	assets, err := assetsFolder()
+	paths, err := config.LocalFolders(ctx, os.LookupEnv)
 	if err != nil {
-		return local, err
+		return local, errors.Join(err)
 	}
+
+	local.Assets, local.State, local.Logs = paths.Assets, paths.State, paths.Logs
+	local.Cache, local.Sockets = paths.Cache, paths.Runtime
 
 	exe, err := os.Executable()
 	if err != nil {
 		return local, errors.Join(err)
 	}
 
-	local.Assets = assets
-	local.State = filepath.Join(assets, "local")
 	local.Binary = filepath.Join(filepath.Dir(exe), "afakt-workload")
+
+	// Only a person at a terminal sees progress: scripts see nothing new.
+	if term.IsTerminal(int(os.Stderr.Fd())) {
+		local.Progress = os.Stderr
+	}
 
 	return local, nil
 }
 
-// Create boots a new unmanaged workload and returns its ID.
-func (Workloads) Create(ctx context.Context) (string, error) {
-	local, err := provider()
+// Create boots a new unmanaged workload and returns its ID. A command becomes
+// its main process.
+func (Workloads) Create(ctx context.Context, command []string) (string, error) {
+	return create(ctx, command, func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+		_, err := local.Launch(ctx, spec)
+
+		return errors.Join(err)
+	})
+}
+
+// Run boots a workload with command as its main process and waits for it.
+// remove deletes the workload afterwards. Without it, the new ID goes to stderr.
+func (Workloads) Run(ctx context.Context, command []string, remove bool,
+	stdout, stderr io.Writer,
+) (int, error) {
+	signals := make(chan os.Signal, 2) //nolint:mnd // A first and a second interrupt.
+
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+
+	var attached *vmprovider.Attached
+
+	// The same signals cancel ctx, and so does a closed terminal until the
+	// command has started. A canceled launch leaves no workload.
+	launching, stop := hangup(ctx)
+	defer stop()
+
+	_, err := create(launching, command,
+		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
+			// The ID must be out before anything can take the terminal away.
+			if !remove {
+				_, err := fmt.Fprintln(stderr, spec.Labels[workloadLabel])
+				if err != nil {
+					return errors.Join(err)
+				}
+			}
+
+			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: remove})
+			attached = launched
+
+			return errors.Join(err)
+		})
+
+	interrupted := launching.Err() != nil
+	// From here on a hangup ends afakt, and the supervisor sees it go.
+	stop()
+
+	if interrupted {
+		if attached != nil {
+			err = errors.Join(attached.Remove(context.WithoutCancel(ctx)))
+		}
+
+		return 0, errors.Join(interruption(notStarted), err)
+	}
+
+	if err != nil || attached == nil {
+		return 0, err
+	}
+
+	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
+
+	code, err := wait(attached, signals)
+	if remove && finished(err) {
+		err = errors.Join(err, attached.Remove(context.WithoutCancel(ctx)))
+	}
+
+	return code, err
+}
+
+// hangup returns ctx, also canceled by SIGHUP unless the caller ignores that,
+// as under nohup.
+func hangup(ctx context.Context) (context.Context, context.CancelFunc) {
+	if signal.Ignored(syscall.SIGHUP) {
+		return context.WithCancel(ctx)
+	}
+
+	return signal.NotifyContext(ctx, syscall.SIGHUP)
+}
+
+// finished says whether the wait left nothing running that needs a TERM. After
+// another failure the command may still run, so the supervisor stops it, and
+// deletes the workload, once afakt is gone.
+func finished(err error) bool {
+	return err == nil || errors.Is(err, context.Canceled) || errors.Is(err, workload.ErrStopped)
+}
+
+// create prepares a new workload that runs command, and launch boots it.
+func create(ctx context.Context, command []string,
+	launch func(vmprovider.Provider, workload.WorkloadSpec) error,
+) (string, error) {
+	err := checkCommand(command)
+	if err != nil {
+		return "", err
+	}
+
+	local, err := provider(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -111,6 +203,7 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 
 	spec.Labels = map[string]string{workloadLabel: workloadID}
 	spec.ImageRef = "alpine"
+	spec.Command = command
 
 	// A prepared offline fixture contains the digest of its Alpine image.
 	data, err := os.ReadFile(filepath.Join(local.Assets, "digest"))
@@ -120,7 +213,7 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 		return "", errors.Join(err)
 	}
 
-	_, err = local.Launch(ctx, spec)
+	err = launch(local, spec)
 	if errors.Is(err, workload.ErrStopped) {
 		// The guest's console is lost, so name the likely cause.
 		return "", fmt.Errorf("stopped while booting: the image may lack a tool, or check %s: %w",
@@ -134,9 +227,63 @@ func (Workloads) Create(ctx context.Context) (string, error) {
 	return workloadID, nil
 }
 
+// checkCommand refuses a command that wouldn't reach the guest as written. The
+// error never repeats it.
+func checkCommand(command []string) error {
+	// A guest request is one frame of 64 KiB, and escaping can grow the text.
+	const limit = 32 << 10
+
+	// The guest's shell hands the first word to exec, which takes a leading -
+	// for an option.
+	if len(command) > 0 && strings.HasPrefix(command[0], "-") {
+		return fmt.Errorf("the command's first word can't start with -, "+
+			"which the guest's shell reads as an option: %w", os.ErrInvalid)
+	}
+
+	data, err := json.Marshal(command)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	if len(data) > limit || slices.ContainsFunc(command, func(arg string) bool {
+		return !utf8.ValidString(arg)
+	}) {
+		return fmt.Errorf("the command must be UTF-8 and at most 32 KiB: %w", os.ErrInvalid)
+	}
+
+	return nil
+}
+
+// enter finds a live workload whose main process hasn't ended.
+//
 //nolint:ireturn // The provider returns the Guest port.
-func find(_ context.Context, workloadID string) (port.Guest, error) {
-	local, lost, err := lookup(workloadID)
+func enter(ctx context.Context, workloadID string) (port.Guest, error) {
+	guest, err := live(ctx, workloadID)
+	if err != nil {
+		return nil, err
+	}
+
+	local, err := provider(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	status, ended, err := local.Exited(workloadID)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	if ended {
+		return nil, fmt.Errorf("workload %q: its main process has ended with status %d: %w",
+			workloadID, status, workload.ErrStopped)
+	}
+
+	return guest, nil
+}
+
+//nolint:ireturn // The provider returns the Guest port.
+func find(ctx context.Context, workloadID string) (port.Guest, error) {
+	local, lost, err := lookup(ctx, workloadID)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +311,7 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 		return nil, err
 	}
 
-	local, err := provider()
+	local, err := provider(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -182,22 +329,59 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 }
 
 // lookup says whether the workload with this ID is lost.
-func lookup(workloadID string) (vmprovider.Provider, bool, error) {
-	local, err := provider()
+func lookup(ctx context.Context, workloadID string) (vmprovider.Provider, bool, error) {
+	local, err := provider(ctx)
 	if err != nil {
 		return local, false, err
 	}
 
 	lost, err := local.Lost(workloadID)
-	if errors.Is(err, os.ErrNotExist) {
-		return local, false, fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
-	}
-
 	if err != nil {
-		return local, false, fmt.Errorf("workload %q: %w", workloadID, err)
+		return local, false, refusal(workloadID, err)
 	}
 
 	return local, lost, nil
+}
+
+// refusal says why a command can't use the workload with this ID.
+func refusal(workloadID string, err error) error {
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("no such local workload %q: %w", workloadID, os.ErrNotExist)
+	}
+
+	return fmt.Errorf("workload %q: %w", workloadID, err)
+}
+
+// View describes one local workload.
+func (Workloads) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
+	var view workload.LocalView
+
+	local, err := provider(ctx)
+	if err != nil {
+		return view, err
+	}
+
+	view, err = local.View(workloadID)
+	if err != nil {
+		return view, refusal(workloadID, err)
+	}
+
+	return view, nil
+}
+
+// List describes the local workloads, newest first.
+func (Workloads) List(ctx context.Context) ([]workload.Local, error) {
+	local, err := provider(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	found, skipped, err := local.List()
+	for _, left := range skipped {
+		slog.Warn("local workload folder not listed", "folder", left.Dir, "reason", left.Reason)
+	}
+
+	return found, errors.Join(err)
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.
@@ -215,7 +399,7 @@ func (Workloads) Exec(
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 
-	connect := func(ctx context.Context) (port.Guest, error) { return live(ctx, workloadID) }
+	connect := func(ctx context.Context) (port.Guest, error) { return enter(ctx, workloadID) }
 
 	return execute(ctx, connect, args, stdin, stdout, stderr, signals)
 }
@@ -223,7 +407,7 @@ func (Workloads) Exec(
 // Delete stops a running local workload, or discards a lost one. Either way,
 // its folder and disks are removed.
 func (Workloads) Delete(ctx context.Context, workloadID string) error {
-	local, lost, err := lookup(workloadID)
+	local, lost, err := lookup(ctx, workloadID)
 	if err != nil {
 		return err
 	}
@@ -249,4 +433,38 @@ func (Workloads) Delete(ctx context.Context, workloadID string) error {
 	}
 
 	return nil
+}
+
+// wait sees a main process to its end. A first signal goes to it, and a second
+// one stops waiting. TERM asks afakt to end, so a kill follows it in time.
+func wait(proc port.Process, signals <-chan os.Signal) (int, error) {
+	var exit workload.Exit
+
+	var err error
+
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		exit, err = proc.Wait()
+	}()
+
+	for interrupted := false; ; interrupted = true {
+		select {
+		case <-done:
+			return exit.Code, errors.Join(err)
+		case sig := <-signals:
+			if interrupted {
+				return 0, interruption(stoppedWaiting)
+			}
+
+			// The send must not delay a second interrupt.
+			go func() { _ = proc.Signal(guestSignal(sig)) }()
+
+			if sig == syscall.SIGTERM {
+				time.AfterFunc(termGrace, func() { _ = proc.Signal(workload.Kill) })
+			}
+		}
+	}
 }

@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "reverse",
+    srcs = ["reverse.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/internal/reverse",
+    importpath = "codeberg.org/miekg/dns/internal/reverse",
+    visibility = ["//vendor/codeberg.org/miekg/dns:__subpackages__"],
+)

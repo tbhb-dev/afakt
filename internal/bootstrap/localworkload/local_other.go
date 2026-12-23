@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"os"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 var errUnsupported = errors.New("local workloads require macOS")
@@ -18,7 +20,12 @@ var errUnsupported = errors.New("local workloads require macOS")
 type Workloads struct{}
 
 // Create reports that local workloads are unavailable.
-func (Workloads) Create(context.Context) (string, error) { return "", errUnsupported }
+func (Workloads) Create(context.Context, []string) (string, error) { return "", errUnsupported }
+
+// Run reports that local workloads are unavailable.
+func (Workloads) Run(context.Context, []string, bool, io.Writer, io.Writer) (int, error) {
+	return 0, errUnsupported
+}
 
 // Exec reports that local workloads are unavailable.
 func (Workloads) Exec(
@@ -30,6 +37,14 @@ func (Workloads) Exec(
 	io.Writer,
 ) (int, error) {
 	return 0, errUnsupported
+}
+
+// List reports that local workloads are unavailable.
+func (Workloads) List(context.Context) ([]workload.Local, error) { return nil, errUnsupported }
+
+// View reports that local workloads are unavailable.
+func (Workloads) View(context.Context, string) (workload.LocalView, error) {
+	return workload.LocalView{}, errUnsupported //nolint:exhaustruct // There's none to describe.
 }
 
 // Delete reports that local workloads are unavailable.

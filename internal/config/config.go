@@ -22,11 +22,13 @@ import (
 type Config struct {
 	Addresses
 
+	Folders Folders
+
 	Port   uint16
 	Source string
 	Server Server
 
-	PostgresPasswordFile, NATSCredsFile string
+	PostgresPasswordFile, NATSCredsFile, WebhookSecretFile string
 }
 
 var _ error = (*fs.PathError)(nil)
@@ -34,10 +36,14 @@ var _ error = (*fs.PathError)(nil)
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 func defaults(defaultPort uint16) Config {
+	var folders Folders
+
 	return Config{
+		Folders:         folders,
 		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
+		WebhookSecretFile:    "",
 
 		Port:   defaultPort,
 		Source: "default",
@@ -77,19 +83,14 @@ func (c *Config) load(
 	lookup func(string) (string, bool),
 	invalid error,
 ) (Config, error) {
-	skip, err := skipUserConfig(changed, lookup)
+	err := c.loadFolders(changed, lookup)
 	if err != nil {
 		return Config{}, err
 	}
 
-	err = c.files(lookup, skip)
-	if err != nil {
-		return Config{}, err
-	}
+	raw, present := lookup("AFAKT_SERVER_PORT")
 
-	raw, present := lookup("AFAKT_PORT")
-
-	source := "AFAKT_PORT"
+	source := "AFAKT_SERVER_PORT"
 	if value, ok := changed["port"]; ok {
 		raw, present, source = value, true, "--port"
 	}
@@ -112,13 +113,30 @@ func (c *Config) load(
 	}
 
 	c.PostgresPasswordFile, _ = lookup("AFAKT_POSTGRES_PASSWORD_FILE")
-	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDS_FILE")
+	c.NATSCredsFile, _ = lookup("AFAKT_NATS_CREDENTIALS_FILE")
+	c.WebhookSecretFile, _ = lookup("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE")
 
 	if invalid != nil {
 		return Config{}, invalid
 	}
 
 	return *c, nil
+}
+
+func (c *Config) loadFolders(changed map[string]string, lookup func(string) (string, bool)) error {
+	skip, err := skipUserConfig(changed, lookup)
+	if err != nil {
+		return err
+	}
+
+	err = c.files(lookup, skip)
+	if err != nil {
+		return err
+	}
+
+	c.Folders, err = resolveFolders(lookup, c.Folders.Assets, false)
+
+	return err
 }
 
 func skipUserConfig(changed map[string]string, lookup func(string) (string, bool)) (bool, error) {
@@ -222,8 +240,9 @@ func (c *Config) read(path, source string, committed bool) error {
 	var file struct {
 		*Addresses
 
-		Server *Server `toml:"server"`
-		Port   *uint16 `toml:"port"`
+		Server  *Server  `toml:"server"`
+		Storage *storage `toml:"storage"`
+		Port    *uint16  `toml:"port"`
 	}
 
 	if !committed {
@@ -246,7 +265,7 @@ func (c *Config) read(path, source string, committed bool) error {
 		c.Port, c.Source = *file.Port, path
 	}
 
-	return nil
+	return c.setAssets(file.Storage, source, committed)
 }
 
 func configReadError(source string, err error) error {
@@ -256,39 +275,6 @@ func configReadError(source string, err error) error {
 	}
 
 	return fmt.Errorf("could not read config file (%s): %w", source, err)
-}
-
-func (c *Config) host(lookup func(string) (string, bool)) error {
-	dirs, _ := lookup("XDG_CONFIG_DIRS")
-	system := "/etc/xdg"
-
-	for dir := range strings.SplitSeq(dirs, ":") {
-		if filepath.IsAbs(dir) {
-			system = dir
-
-			break
-		}
-	}
-
-	err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
-	if err != nil {
-		return err
-	}
-
-	user, _ := lookup("XDG_CONFIG_HOME")
-	if !filepath.IsAbs(user) {
-		home, _ := lookup("HOME")
-		user = filepath.Join(home, ".config")
-	}
-
-	if filepath.IsAbs(user) {
-		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
 }
 
 // Addresses selects external services. Empty addresses preserve local startup.
@@ -301,7 +287,7 @@ type Addresses struct {
 
 var (
 	errPostgres = errors.New("--postgres-url rejects passwords, use AFAKT_POSTGRES_PASSWORD_FILE")
-	errNATS     = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDS_FILE")
+	errNATS     = errors.New("--nats-url rejects credentials, use AFAKT_NATS_CREDENTIALS_FILE")
 )
 
 func checkPostgresURL(raw string) error {
@@ -323,6 +309,42 @@ func checkPostgresURL(raw string) error {
 		case "password", "passfile", "sslpassword", "sslkey", "service", "servicefile":
 			return errPostgres
 		}
+	}
+
+	return nil
+}
+
+type storage struct {
+	Assets *string `toml:"assets"`
+}
+
+func (c *Config) setAssets(section *storage, source string, committed bool) error {
+	if section == nil {
+		return nil
+	}
+
+	if allowRelativeAssets {
+		if committed {
+			return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
+		}
+
+		if section.Assets != nil {
+			c.Folders.Assets = *section.Assets
+		}
+
+		return nil
+	}
+
+	if committed || !linuxFolders {
+		return fmt.Errorf("%s: storage needs private Linux config: %w", source, os.ErrInvalid)
+	}
+
+	if assets := section.Assets; assets != nil {
+		if !filepath.IsAbs(*assets) {
+			return fmt.Errorf("%s: storage.assets must be absolute: %w", source, os.ErrInvalid)
+		}
+
+		c.Folders.Assets = *assets
 	}
 
 	return nil

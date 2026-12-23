@@ -54,6 +54,8 @@ go_test(
     name = "server_test",
     srcs = [
         "listeners_internal_test.go",
+        "run_internal_test.go",
+        "store_internal_test.go",
         "workload_internal_test.go",
     ],
     data = glob(["testdata/**"]),
@@ -62,6 +64,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/adapter/inbound/httpapi",
+        "//internal/adapter/inbound/webhook",
         "//internal/adapter/outbound/store/sqlite",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/config",

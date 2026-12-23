@@ -12,38 +12,49 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-// A guest that answers neither pings nor new calls keeps its host session. It
-// connects only once, so closing the session would end it.
+// A peer that answers neither pings nor new calls keeps its session. The guest
+// connects only once, so closing the session would end the workload.
 func TestSilentGuestKeepsSession(t *testing.T) {
 	t.Parallel()
 
-	local, remote := net.Pipe()
+	for name, guest := range map[string]bool{
+		"host":  false,
+		"guest": true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	go func() { _, _ = io.Copy(io.Discard, remote) }()
+			local, remote := net.Pipe()
 
-	host, err := rpc.New(local, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+			go func() { _, _ = io.Copy(io.Discard, remote) }()
 
-	t.Cleanup(func() { _ = host.Close(); _ = remote.Close() })
+			session, err := rpc.New(local, guest)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	var empty rpc.Request
+			t.Cleanup(func() { _ = session.Close(); _ = remote.Close() })
 
-	conn, err := host.Call("Health", empty, time.Second)
-	if err != nil || conn == nil {
-		t.Fatal(err)
+			if !guest {
+				var empty rpc.Request
 
-		return
-	}
+				conn, err := session.Call("Health", empty, time.Second)
+				if err != nil || conn == nil {
+					t.Fatal(err)
 
-	_ = conn.Close()
+					return
+				}
 
-	// A keepalive would end the session after 10 seconds, and an unanswered
-	// call after 5.
-	select {
-	case <-host.CloseChan():
-		t.Fatal("silence closed the session")
-	case <-time.After(12 * time.Second):
+				_ = conn.Close()
+			}
+
+			// A keepalive would end the session after 10 seconds, and an unanswered
+			// host call after 5.
+			select {
+			case <-session.CloseChan():
+				t.Fatal("silence closed the session")
+			case <-time.After(12 * time.Second):
+			}
+		})
 	}
 }

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "secretstoretest",
+    testonly = True,
+    srcs = [
+        "doc.go",
+        "fake.go",
+        "suite.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/port"],
+)
+
+go_test(
+    name = "secretstoretest_test",
+    srcs = ["fake_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":secretstoretest",
+        "//internal/domain/port",
+    ],
+)

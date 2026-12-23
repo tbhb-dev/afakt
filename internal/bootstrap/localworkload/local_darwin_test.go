@@ -4,6 +4,7 @@
 package localworkload //nolint:testpackage // Test the private workload matching predicate.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -22,52 +23,129 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-//nolint:paralleltest // Sets the environment.
-func TestAssetsFolder(t *testing.T) {
-	for _, test := range []struct{ assets, state, home, want string }{
-		{"/assets", "/state", "/h", "/assets"},
-		{"", "/state", "/h", "/state/afakt/workloads"},
-		{"", "relative", "/h", "/h/.local/state/afakt/workloads"},
-		{"", "", "/h", "/h/.local/state/afakt/workloads"},
-		{"", "", "", ""},
-		{"", "", "relative", ""},
-	} {
-		t.Setenv("HOME", test.home)
-		t.Setenv("AFAKT_VM_ASSETS", test.assets)
-		t.Setenv("XDG_STATE_HOME", test.state)
+func TestFolders(t *testing.T) {
+	t.Setenv("HOME", "/Users/"+strings.Repeat("u", 31))
+	t.Setenv("XDG_STATE_HOME", "/ignored")
+	t.Setenv("AFAKT_STORAGE_ASSETS", "")
+	file := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv("AFAKT_CONFIG", file)
 
-		got, err := assetsFolder()
-		if got != test.want || (err != nil) != (test.want == "") {
-			t.Fatalf("%+v: %q, %v", test, got, err)
+	err := os.WriteFile(file, nil, 0o600)
+	mac, load := provider(t.Context())
+	lib := os.Getenv("HOME") + "/Library/"
+	data := lib + "Application Support/dev.afakt"
+
+	got := [...]string{mac.Assets, mac.State, mac.Logs, mac.Cache}
+	want := [...]string{data, data + "/state", lib + "Logs/dev.afakt", lib + "Caches/dev.afakt"}
+
+	if errors.Join(err, load, mac.CheckControlPath()) != nil || mac.Sockets == "" || got != want {
+		t.Fatal(mac, err, load)
+	}
+
+	t.Setenv("TMPDIR", "/ignored")
+
+	err = os.WriteFile(file, []byte("[storage]\nassets='/custom'"), 0o600)
+	alt, load := provider(t.Context())
+
+	if errors.Join(err, load) != nil || alt.Assets != "/custom" || alt.Sockets != mac.Sockets ||
+		alt.Cache != mac.Cache {
+		t.Fatal(alt, err, load)
+	}
+}
+
+func TestAssetsOverride(t *testing.T) {
+	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
+
+	local, err := provider(t.Context())
+	if err != nil || local.State != "/assets/local" {
+		t.Fatal(local, err)
+	}
+
+	for _, home := range []string{"", "relative"} {
+		t.Setenv("HOME", home)
+
+		_, err = provider(t.Context())
+		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "HOME") {
+			t.Fatal(home, err)
 		}
 	}
 }
 
-// prepare closes an open folder. 70 bytes of state folder fit the socket limit.
+// An assets folder of the operator's own has a cache folder and no log folder.
+func checkOwnAssets(t *testing.T) {
+	t.Helper()
+
+	own, load := provider(t.Context())
+	//nolint:gosec // The folder starts open to others.
+	open := errors.Join(os.MkdirAll(own.Cache, 0o700), os.Chmod(own.Cache, 0o755))
+	made := prepare(own)
+
+	info, err := os.Stat(own.Cache)
+	if errors.Join(load, open, made, err) != nil || info == nil || own.Logs != "" ||
+		info.Mode().Perm() != 0o700 {
+		t.Fatal(own, info, load, open, made, err)
+	}
+}
+
+// prepare closes an open folder. 70 bytes of socket folder fit the socket limit.
 func TestPrepare(t *testing.T) {
-	t.Setenv("AFAKT_VM_ASSETS", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
+	checkOwnAssets(t)
 
 	var local vmprovider.Provider
 
-	local.Assets, local.State = t.TempDir(), "/"+strings.Repeat("a", 69)
+	local.Assets, local.Cache, local.Logs = t.TempDir(), t.TempDir(), t.TempDir()
+	local.State, local.Sockets = filepath.Join(local.Assets, "local"), "/"+strings.Repeat("a", 69)
+
 	//nolint:gosec // The folder starts open to others.
 	err := errors.Join(os.Chmod(local.Assets, 0o755), prepare(local))
 	info, statErr := os.Stat(local.Assets)
-	local.State += "a"
+	state, stateErr := os.Stat(local.State)
+	local.Sockets += "a"
 
 	deep := prepare(local)
-	if errors.Join(err, statErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
-		!errors.Is(deep, os.ErrInvalid) {
-		t.Fatal(info, err, statErr, deep)
+	if errors.Join(err, statErr, stateErr) != nil || info == nil || info.Mode().Perm() != 0o700 ||
+		state == nil || state.Mode().Perm() != 0o700 || !errors.Is(deep, os.ErrInvalid) {
+		t.Fatal(info, state, err, statErr, stateErr, deep)
 	}
 }
 
 func TestUnknownWorkload(t *testing.T) {
-	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
 	err := (Workloads{}).Delete(t.Context(), "missing")
 	if err == nil || !strings.Contains(err.Error(), `no such local workload "missing"`) {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCreateRefusesCommand(t *testing.T) {
+	t.Parallel()
+
+	// JSON would alter the first, and the second doesn't fit in a guest request.
+	for _, arg := range []string{"\xff", strings.Repeat("a", 32<<10)} {
+		_, err := (Workloads{}).Create(t.Context(), []string{"echo", arg})
+		if !errors.Is(err, os.ErrInvalid) || strings.Contains(err.Error(), arg) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+}
+
+func TestCreateRefusesOption(t *testing.T) {
+	t.Parallel()
+
+	for _, first := range []string{"-x", "--", "-"} {
+		_, err := (Workloads{}).Create(t.Context(), []string{first, "make"})
+		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "start with -") {
+			t.Fatalf("%q: unexpected error: %v", first, err)
+		}
+	}
+
+	// Only the first word goes to the shell's exec as a name or an option.
+	err := checkCommand([]string{"printf", "-n", "--"})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -79,7 +157,7 @@ func TestLocalControlKey(t *testing.T) {
 		t.Skip("requires prepared VM assets")
 	}
 
-	t.Setenv("AFAKT_VM_ASSETS", assets)
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 	installSupervisor(t, assets)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
@@ -87,7 +165,7 @@ func TestLocalControlKey(t *testing.T) {
 
 	var workloads Workloads
 
-	workloadID, err := workloads.Create(ctx)
+	workloadID, err := workloads.Create(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,11 +276,12 @@ func bootKey(t *testing.T, assets string) []byte {
 	return record.Key
 }
 
-// A folder without a lock is a lost workload. No supervisor or helper is needed.
+// A folder without a lock is a lost workload, even with an exit record. No
+// supervisor or helper is needed.
 func TestLostWorkload(t *testing.T) {
-	t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+	t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
-	local, err := provider()
+	local, err := provider(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,6 +292,7 @@ func TestLostWorkload(t *testing.T) {
 		os.MkdirAll(dir, 0o700),
 		os.WriteFile(filepath.Join(dir, "spec"),
 			[]byte(`{"Spec":{"Labels":{"afakt.workload":"gone"}}}`), 0o600),
+		os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -246,7 +326,7 @@ func TestHeldLock(t *testing.T) {
 		"reader":     {unix.LOCK_SH, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("AFAKT_VM_ASSETS", t.TempDir())
+			t.Setenv("AFAKT_STORAGE_ASSETS", t.TempDir())
 
 			dir := heldFolder(t, test.mode)
 
@@ -276,7 +356,7 @@ func TestHeldLock(t *testing.T) {
 func heldFolder(t *testing.T, mode int) string {
 	t.Helper()
 
-	local, err := provider()
+	local, err := provider(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,4 +387,41 @@ func heldFolder(t *testing.T, mode int) string {
 	}
 
 	return dir
+}
+
+// The first signal reaches a main process, and the second stops the wait.
+func TestWait(t *testing.T) {
+	t.Parallel()
+
+	guest, _ := newExecGuest(t)
+	reader, writer := io.Pipe()
+	signals := make(chan os.Signal, 2)
+
+	go func() {
+		lines := bufio.NewReader(reader)
+		// One line says the trap is set, and the next that it ran.
+		for range 2 {
+			_, _ = lines.ReadString('\n')
+
+			signals <- os.Interrupt
+		}
+
+		_, _ = io.Copy(io.Discard, lines)
+	}()
+
+	var command workload.Command
+
+	command.Args = shellArgs(`trap echo INT; echo; while :; do sleep 0.05; done`)
+
+	proc, err := guest.Start(t.Context(), command, writer, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = proc.Signal(workload.Kill) }()
+
+	_, err = wait(proc, signals)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
 }

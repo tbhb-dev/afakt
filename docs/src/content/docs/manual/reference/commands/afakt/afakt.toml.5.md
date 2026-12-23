@@ -1,0 +1,125 @@
+---
+type: Reference
+title: afakt.toml(5)
+sidebar:
+  label: afakt.toml
+  order: 8
+description: The configuration files that the afakt server and worker read.
+tags: [afakt, cli, configuration]
+status: stable
+updated: "2026-12-22"
+generated:
+  - role: generated
+    harness: claude-code:2.1.354
+    model: anthropic:claude-opus-5-6
+    surface: cli
+    at: "2026-12-22T17:00:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt.toml(5)
+
+## Name
+
+afakt.toml - configuration files for afakt
+
+## Synopsis
+
+```text
+/Library/Application Support/dev.afakt/config.toml
+~/Library/Application Support/dev.afakt/config.toml
+/etc/xdg/afakt/config.toml
+%ProgramData%\afakt\config.toml
+%APPDATA%\afakt\config.toml
+~/.config/afakt/config.toml
+.afakt/config.toml
+.git/afakt/config.toml
+GIT_DIR/afakt/config.worktree.toml
+```
+
+## Description
+
+[`afakt server start`](afakt-server-start.1.md) and [`afakt worker start`](afakt-worker-start.1.md) read their settings from these TOML files. Every file is optional.
+
+`afakt` reads the files in the order below, and a later file overrides an earlier one key by key. Environment variables override the files, and options override both.
+
+An unknown key is an error, and so is a value of the wrong type.
+
+## Files
+
+On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and `%APPDATA%\afakt\config.toml`, in that order. The second file follows your roaming profile. `afakt` asks Windows for both locations through its known-folder API. A required lookup that fails reports the folder name. A service that skips these files does not look up their known folders. Windows also ignores `XDG_CONFIG_DIRS` and `XDG_CONFIG_HOME`. The Windows worker installer makes the system file readable by all local users. Keep credentials out of it.
+
+`/Library/Application Support/dev.afakt/config.toml`
+: The system file on macOS.
+
+`~/Library/Application Support/dev.afakt/config.toml`
+: The user file on macOS. Reading this layer requires an absolute `HOME`. On a Mac, afakt ignores all `XDG_*` variables.
+
+`/etc/xdg/afakt/config.toml`
+: The default system file on Linux. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. The first directory that supplies a key wins. With no absolute entries, it uses `/etc/xdg`.
+
+`~/.config/afakt/config.toml`
+: The user file on Linux. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
+
+`.afakt/config.toml`
+: The file at the root of the current Git repository, for settings to commit. It can set only `port`. The server and worker refuse to start if this file or its folder is a symbolic link.
+
+`.git/afakt/config.toml`
+: Settings for the repository on this computer, shared by its worktrees.
+
+`GIT_DIR/afakt/config.worktree.toml`
+: Settings for one worktree. `GIT_DIR` is the directory that `git rev-parse --git-dir` prints in that worktree.
+
+`AFAKT_CONFIG` names one file to read in place of these. `--no-user-config` and `AFAKT_NO_USER_CONFIG` skip the system and user files.
+
+## Keys
+
+`port`
+: A port to listen on, from 0 to 65535. With 0, the system picks a free port. The default is 8080 for the server and 8081 for the worker.
+
+`temporal_address`, `temporal_namespace`
+: The Temporal service to use, and the namespace in it.
+
+`postgres_url`
+: The PostgreSQL database to use. It can contain a password, but `AFAKT_POSTGRES_PASSWORD_FILE` keeps the password out of this file.
+
+`nats_url`
+: Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDENTIALS_FILE` keeps them out of this file.
+
+## The storage table
+
+`assets`
+: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. `AFAKT_STORAGE_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services need no default workload data folder. Windows workload commands do not use it yet.
+
+## The server table
+
+The `[server]` table sets where the server listens.
+
+`api_address`
+: An IP address for the API, `127.0.0.1` by default.
+
+`socket`
+: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket. On Linux the path can take at most 107 bytes.
+
+`gateway_address`, `preview_address`
+: More addresses to listen on, such as `127.0.0.1:9091`. Requests to them get status 404.
+
+`unauthenticated_binds`
+: The addresses that the server may listen on, since it has no sign-in. An entry is `loopback`, `unix`, `100.64.0.0/10`, an IP address, or `interface:NAME`. The first three are the default. Whatever the list says, the server refuses a public address.
+
+## Examples
+
+Run the server on another port, and serve the API on a socket too:
+
+```toml
+port = 9090
+
+[server]
+socket = "/tmp/afakt.sock"
+```
+
+## See also
+
+[afakt-server-start(1)](afakt-server-start.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md)

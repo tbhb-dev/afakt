@@ -1,0 +1,30 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sha1cd",
+    srcs = [
+        "detection.go",
+        "sha1cd.go",
+        "sha1cdblock_amd64.go",
+        "sha1cdblock_amd64.s",
+        "sha1cdblock_arm64.go",
+        "sha1cdblock_arm64.s",
+        "sha1cdblock_generic.go",
+        "sha1cdblock_noasm.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/pjbgf/sha1cd",
+    importpath = "github.com/pjbgf/sha1cd",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/pjbgf/sha1cd/internal",
+        "//vendor/github.com/pjbgf/sha1cd/ubc",
+    ] + select({
+        "@rules_go//go/platform:amd64": [
+            "//vendor/github.com/klauspost/cpuid/v2:cpuid",
+        ],
+        "@rules_go//go/platform:arm64": [
+            "//vendor/github.com/klauspost/cpuid/v2:cpuid",
+        ],
+        "//conditions:default": [],
+    }),
+)

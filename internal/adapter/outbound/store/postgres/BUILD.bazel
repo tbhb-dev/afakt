@@ -6,16 +6,12 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
-filegroup(
-    name = "embed_files",
-    srcs = glob(["migrations/*.sql"]),
-    visibility = ["//:__pkg__"],
-)
-
 go_library(
     name = "postgres",
     srcs = [
         "doc.go",
+        "lock.go",
+        "migrate.go",
         "migration.go",
         "store.go",
     ],
@@ -28,22 +24,30 @@ go_library(
         "migrations/0006_create_workload_execs.up.sql",
         "migrations/0007_create_outbox_messages.up.sql",
         "migrations/0008_create_idempotency_keys.up.sql",
+        "migrations/0009_create_secrets.up.sql",
+        "migrations/0010_create_secret_audit_events.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
-        "//vendor/github.com/golang-migrate/migrate/v4/database/pgx/v5:pgx",
+        "//internal/domain/port",
+        "//vendor/github.com/jackc/pgx/v5:pgx",
         "//vendor/github.com/jackc/pgx/v5/stdlib",
     ],
 )
 
 go_test(
     name = "postgres_test",
-    srcs = ["store_test.go"],
+    srcs = [
+        "await_test.go",
+        "store_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":postgres",
+        "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
+        "//internal/domain/port",
     ],
 )

@@ -29,11 +29,46 @@ const term = {
   retired: { label: "Retired", variant: "danger", meaning: "Don't use this word in new text. The page stays so that old links work." },
 }
 
+const process = {
+  wip: { label: "In progress", variant: "note", meaning: "This page isn't finished. Parts of it are missing." },
+  draft: { label: "Draft", variant: "caution", meaning: "This page is finished, but nobody has approved it. You can try it. Check each result." },
+  approved: { label: "Approved", variant: "success", meaning: "A review accepted this page. You can rely on it." },
+  retired: { label: "Retired", variant: "danger", meaning: "Don't use this page. It stays so that old links work." },
+}
+
+const requirement = {
+  wip: { label: "In progress", variant: "note", meaning: "This requirement isn't finished. Something in it is undecided." },
+  draft: { label: "Draft", variant: "caution", meaning: "This requirement is finished, but nobody has approved it." },
+  approved: { label: "Approved", variant: "success", meaning: "afakt has to do this." },
+  retired: { label: "Retired", variant: "danger", meaning: "afakt no longer has to do this. The page stays so that old links work." },
+}
+
 export const statuses = {
   default: lifecycle,
+  Process: process,
+  Procedure: process,
+  Rules: process,
+  Requirement: requirement,
+  Fault: {
+    wip: { label: "In progress", variant: "note", meaning: "This page isn't finished. Parts of it are missing." },
+    draft: { label: "Draft", variant: "caution", meaning: "This page is finished, but nobody has approved it. Check a step before you rely on it." },
+    approved: { label: "Approved", variant: "success", meaning: "A review accepted this page. The fault can still happen." },
+    retired: { label: "Retired", variant: "danger", meaning: "This fault can't happen anymore. The page stays so that old links work." },
+  },
+  RFC: {
+    wip: { label: "In progress", variant: "note", meaning: "People are still writing this proposal. Parts of it are missing." },
+    draft: { label: "Draft", variant: "caution", meaning: "This proposal is ready for a decision. Don't build from it yet." },
+    approved: { label: "Approved", variant: "success", meaning: "This proposal has approval. Its results are moving to pages of their own." },
+    retired: { label: "Retired", variant: "danger", meaning: "This proposal is over. Don't build from it. The page stays so that old links work." },
+  },
   Term: term,
   "Term Alias": term,
-  Architecture: architecture,
+  Architecture: {
+    ...process,
+    wip: { ...process.wip, meaning: "This design still has open decisions. Don't build from it yet." },
+    draft: { ...process.draft, meaning: "This design is settled, but the code may not match it yet." },
+    approved: { ...process.approved, meaning: "A review accepted this page, and it matches the code." },
+  },
   "Architecture Overview": architecture,
   "Design Draft": design,
   "Design Appendix": design,
@@ -62,6 +97,15 @@ export const statuses = {
     complete: { label: "Complete", variant: "success", meaning: "This spike answered its questions." },
     invalid: { label: "Invalid", variant: "danger", meaning: "This spike's results don't hold, so don't rely on them." },
   },
+}
+
+/** A page's status and last-change date. Knowledge base types have a status key of their own, and `generated.at`. */
+export function attributes(data) {
+  const key = `x-afakt-${data.type?.toLowerCase().replaceAll(" ", "-")}-status`
+  const value = data.status ?? data[key]
+  // Older pages have a list in `generated`, and a list's own `at` is a function.
+  const at = Array.isArray(data.generated) ? undefined : data.generated?.at
+  return { state: value && status(data.type, value), updated: data.updated ?? at?.slice(0, 10) }
 }
 
 /** The label, badge variant and meaning for a page's status. Throws when the status has no meaning. */

@@ -5,45 +5,82 @@
 # Deploys the sites that previews-build.yml built as a Cloudflare Preview,
 # pr-N, on each site's own Worker, then records a GitHub deployment on the pull
 # request's head. It runs from main and never runs pull request code: it reads
-# the configs from main, takes the pull request number from the event, and
-# treats each artifact as static files (tbhb-dev/afakt#305).
+# the configs from main, asks GitHub which open pull request has the built
+# branch and commit, and treats each artifact as static files
+# (tbhb-dev/afakt#305, tbhb-dev/afakt#697). It starts two ways:
+# - workflow_run of previews-build.yml: deploys that run's sites.
+# - schedule: deploys for a pull request that opened after its push, which may
+#   conflict with main and so start no run of its own. GitHub can start a
+#   schedule hours late or skip it, so no preview should depend on this one.
 name: Previews deploy
 
 on:
   workflow_run:  # zizmor: ignore[dangerous-triggers] checks out main and treats the artifact as static files only
     workflows: [Previews build]
     types: [completed]
+  schedule:
+    - cron: "7,37 * * * *"
 
 permissions:
   contents: read
 
 jobs:
-  deploy:
-    name: Deploy ${{ matrix.site }}
+  resolve:
+    name: Find previews to deploy
     if: >-
+      github.event_name == 'schedule' && github.repository == 'tbhb-dev/afakt' ||
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.pull_requests[0] != null
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      pull-requests: read
+    outputs:
+      targets: ${{ steps.find.outputs.targets }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: List the pull requests and sites to deploy
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -I .github/previews/resolve.py targets
+
+  deploy:
+    name: Deploy pr-${{ matrix.pr }} ${{ matrix.site }}
+    needs: resolve
+    if: needs.resolve.outputs.targets != '[]'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: cloudflare-previews
+    # Wait for a deploy in flight, so the check below sees what it recorded.
+    # previews-cleanup.yml shares the group and cancels it on close.
     concurrency:
-      group: previews-deploy-${{ github.event.workflow_run.pull_requests[0].number }}-${{ matrix.site }}
-      cancel-in-progress: true
+      group: previews-deploy-${{ matrix.pr }}-${{ matrix.site }}
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: read
       deployments: write
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - site: storybook
-          - site: docs
+        include: ${{ fromJSON(needs.resolve.outputs.targets) }}
     env:
       SITE: ${{ matrix.site }}
-      PR: ${{ github.event.workflow_run.pull_requests[0].number }}
-      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      PR: ${{ matrix.pr }}
+      HEAD_SHA: ${{ matrix.sha }}
     steps:
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -55,20 +92,26 @@ jobs:
           [[ $PR =~ ^[1-9][0-9]{0,8}$ ]] || { echo "bad pull request number" >&2; exit 1; }
           if [[ -f .github/previews/$SITE/wrangler.json ]]; then ready=true; else ready=false; fi
           echo "ready=$ready" | tee -a "$GITHUB_OUTPUT"
+      # The pull request may have moved, closed or been deployed while this job waited.
+      - name: Check that the pull request still needs this commit
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: python3 -I .github/previews/resolve.py check
       # Install before the download, so pull request files never land among the packages.
       - name: Install Wrangler
-        if: steps.check.outputs.ready == 'true'
+        if: steps.check.outputs.ready == 'true' && steps.current.outputs.deploy == 'true'
         working-directory: .github/previews
         run: npm ci --ignore-scripts --no-fund --no-audit
       - name: Download ${{ matrix.site }}
-        if: steps.check.outputs.ready == 'true'
+        if: steps.check.outputs.ready == 'true' && steps.current.outputs.deploy == 'true'
         id: download
-        continue-on-error: true  # previews-build.yml skips a site the change doesn't reach.
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: preview-${{ matrix.site }}
           path: .github/previews/${{ matrix.site }}/site
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ matrix.run }}
           github-token: ${{ github.token }}
       - name: Deploy the pr-${{ env.PR }} Preview
         if: steps.download.outcome == 'success'
@@ -113,3 +156,15 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/deployments" -X POST --input - --jq .id)
           gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -X POST \
             -f state=success -f environment_url="$URL" -F auto_inactive=false >/dev/null
+      # Without this record, the schedule would retry a broken deploy each time it runs.
+      - name: Record a failed deployment
+        if: failure() && steps.current.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(jq -n --arg ref "$HEAD_SHA" --arg env "preview-$SITE" --arg desc "pr-$PR preview of $SITE failed" \
+            '{ref: $ref, environment: $env, description: $desc, auto_merge: false,
+              required_contexts: [], transient_environment: true}' |
+            gh api "repos/$GITHUB_REPOSITORY/deployments" -X POST --input - --jq .id)
+          gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -X POST \
+            -f state=failure -F auto_inactive=false >/dev/null

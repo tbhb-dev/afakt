@@ -36,9 +36,9 @@ func silentSupervisor(t *testing.T) <-chan struct{} {
 	assets, err := os.MkdirTemp("/tmp", "att") //nolint:usetesting // See above.
 	check(err)
 	t.Cleanup(func() { _ = os.RemoveAll(assets) })
-	t.Setenv("AFAKT_VM_ASSETS", assets)
+	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
 
-	local, err := provider()
+	local, err := provider(t.Context())
 	check(err)
 
 	dir := local.Folder(silentID)

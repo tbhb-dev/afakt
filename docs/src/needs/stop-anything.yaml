@@ -1,0 +1,8 @@
+---
+type: Need
+title: Stop anything
+x-afakt-id: 01mafxg402fqybepz32d2esb0j
+x-afakt-need-status: draft
+x-afakt-need:
+  who: operator
+  needs-to: stop anything at once

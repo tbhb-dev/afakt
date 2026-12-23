@@ -1,0 +1,62 @@
+---
+type: Fault
+title: A workload's workspace fills up
+description: Work in /workspace needs more than its 2 GiB disk holds.
+x-afakt-id: 01maff46v6eh8svd10ff496jhk
+x-afakt-fault-status: draft
+generated:
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:36Z"
+x-afakt-fault-area: workloads
+x-afakt-fault-step: run
+x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-response: none
+x-afakt-fault-severity: 2
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
+x-afakt-fault-evidence: read-in-code
+x-afakt-tests: []
+x-afakt-code:
+  - file: internal/adapter/outbound/vmprovider/disks_darwin.go
+    names: [diskSize]
+---
+
+# A workload's workspace fills up
+
+| Area | Response | Severity | Probability | Criticality | Evidence | Tested |
+| --- | --- | --- | --- | --- | --- | --- |
+| Workloads | None | 2 | 2 | 4 | Read in code | No |
+
+`/workspace` holds 2 GiB, and there's no option for a larger one. The [system disk](system-disk-full.md) is a separate one.
+
+## Effect
+
+Programs in the workload fail to write. Work stops until someone deletes files. Severity is 2.
+
+## Cause
+
+A large repository or build. How often work needs more is a guess.
+
+The main command of `run` uses the same disk. This comes from reading the code.
+
+## Prevention
+
+None.
+
+## Detection
+
+None from afakt. The program that failed to write reports it.
+
+## Handling
+
+### What afakt does
+
+Nothing. The workload still takes commands.
+
+### What to do
+
+Delete files in the workload.
+
+### Not built yet
+
+The plan has a setting for the size of a workspace.

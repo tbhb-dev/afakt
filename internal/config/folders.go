@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package config
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// Folders separates workload data from history, logs and disposable files.
+// An empty path means that no absolute base was available.
+type Folders struct {
+	SystemConfig, UserConfig            string
+	ServiceState, ServiceLogs           string
+	Assets, State, Logs, Cache, Runtime string
+	Store                               string // Empty keeps the embedded database in memory.
+	RuntimeFallback                     bool
+}
+
+// ResolveFolders applies environment overrides to the configured assets path.
+func ResolveFolders(lookup func(string) (string, bool), assets string) (Folders, error) {
+	return resolveFolders(lookup, assets, true)
+}
+
+func resolveFolders(
+	lookup func(string) (string, bool),
+	assets string,
+	includeLocal bool,
+) (Folders, error) {
+	var folders Folders
+
+	if override, _ := lookup("AFAKT_STORAGE_ASSETS"); override != "" {
+		assets = override
+	}
+
+	if assets != "" {
+		folders.Assets, folders.Store = assets, filepath.Join(assets, "run")
+	}
+
+	err := folders.platform(lookup, includeLocal)
+
+	return folders, err
+}
+
+const privateMode = 0o700
+
+// PrepareDirectory creates a private directory and checks existing Linux directories.
+func PrepareDirectory(path string) error {
+	err := os.MkdirAll(path, privateMode)
+	if err != nil {
+		return fmt.Errorf("create directory: %w", err)
+	}
+
+	return checkDirectory(path)
+}

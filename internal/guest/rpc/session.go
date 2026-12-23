@@ -57,15 +57,16 @@ func New(conn io.ReadWriteCloser, guest bool) (Session, error) {
 	cfg.LogOutput = io.Discard
 
 	// A keepalive or a late stream acknowledgement that times out closes the
-	// whole session, and a guest connects only once. The host therefore has
-	// neither: silence alone must not end a guest, and each call has its own
-	// deadline. Opening a stream waits while AcceptBacklog opens are unanswered.
+	// whole session, and a guest connects only once. Neither side runs
+	// keepalive, so silence alone must not end a guest or a frozen supervisor's
+	// workload. Each host call has its own deadline; opening a stream waits
+	// while AcceptBacklog opens are unanswered.
 	cfg.EnableKeepAlive, cfg.StreamOpenTimeout = false, 0
 
 	start := yamux.Server
 	if guest {
 		start = yamux.Client
-		cfg.EnableKeepAlive, cfg.StreamOpenTimeout = true, time.Second
+		cfg.StreamOpenTimeout = time.Second
 	}
 
 	s, err := start(conn, cfg)

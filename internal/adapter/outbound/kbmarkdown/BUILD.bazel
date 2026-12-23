@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "kbmarkdown",
+    srcs = [
+        "jsx.go",
+        "parse.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/kbmarkdown",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/kb",
+        "//vendor/github.com/yuin/goldmark/v2/ast",
+        "//vendor/github.com/yuin/goldmark/v2/extension",
+        "//vendor/github.com/yuin/goldmark/v2/parser",
+        "//vendor/github.com/yuin/goldmark/v2/text",
+        "//vendor/github.com/yuin/goldmark/v2/util",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
+)
+
+go_test(
+    name = "kbmarkdown_test",
+    srcs = [
+        "jsx_test.go",
+        "parse_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":kbmarkdown",
+        "//internal/domain/kb",
+    ],
+)

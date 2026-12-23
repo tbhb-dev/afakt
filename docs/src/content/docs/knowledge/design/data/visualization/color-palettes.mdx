@@ -1,0 +1,35 @@
+---
+type: Reference
+title: Color palettes
+description: Use the foundation palette.
+tags: [design-system, data-visualization]
+status: draft
+updated: "2026-12-23"
+---
+
+import TokenTable from "../../../../../../components/TokenTable.astro"
+import { tokenFile } from "@afakt/tokens"
+
+Use the [foundation palette](/knowledge/design/foundations/color/). Keep each mark and label consistent across dashboards, boards, messages, articles, live lists, and forms. Look up each role below in the <a href={tokenFile}>palette token group</a> using the [primitive naming rule](/knowledge/design/foundations/tokens/). Follow the [alarm policy](/knowledge/design/patterns/alarms/) for conditions that require operator action. Color only the affected symbol and short state label.
+
+<TokenTable prefix="color.chart" preview="color" contrast="color.surface.level-1" />
+
+| Purpose | Treatment |
+|---|---|
+| Categorical | Assign `color.chart.series.1` through `color.chart.series.5` in order on `color.surface.level-1`. Use `color.chart.series.context` for a comparison trace. Give each series its own symbol or dash and its name, so readers never depend on color alone to tell series apart. Split more than five traces into aligned panels. |
+| Sequential | Order low to high by position or length. Use muted then text ink for two brightness steps with explicit values. For more steps use labeled bars. Avoid gradients. |
+| Focus and selection | Draw a solid two-pixel accent outline outside the control for focus. Draw the selection outline inside the edge. Label the selected item. Use the same symbols after selection. |
+| Attention | Keep Watch neutral and give Decision a cyan tint. Keep routine retries gray. |
+| Alarm | Use red for ▲ P1 High, amber for ◆ P2 Medium and plum for ● P3 Low. |
+
+Never assign priority colors to categories, scale steps, thresholds, or entire traces. A threshold crossing alone can’t set priority. See [alarm and event markers](/knowledge/design/data/visualization/alarm-and-event-markers/).
+
+## Plot contrast
+
+Draw range brackets, target ticks and each [sparkline](/knowledge/design/components/measures/sparkline/) in `color.fg.muted` on `color.surface.level-1`. Give the actual marker its own row in `color.fg.default` against panel. Leave a panel gap at crossings so the marker never depends on contrast with the muted stroke.
+
+Check [contrast](/knowledge/design/foundations/accessibility/#contrast-checks) against the surrounding background. Require 3∶1 for essential marks, focus, and large text and 4.5∶1 for ordinary text. Check priorities in grayscale and on selected rows.
+
+## Light and dark modes
+
+Use series colors and neutral values that contrast with the background in each mode, muted labels, and a labeled fault outline. Keep marks steady. Use the three alarm priorities and test each foreground against its own fill.

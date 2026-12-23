@@ -1,0 +1,55 @@
+---
+type: Index
+title: Foundations
+sidebar:
+  label: Overview
+description: Use these rules on every platform and across all seven experience layers.
+tags: [design-system, design-language]
+status: draft
+updated: "2026-12-23"
+---
+
+import { tokenFile } from "@afakt/tokens"
+
+Use these rules on every platform and across all seven experience layers. They cover product overviews, conversations, planning boards, live factory displays, administration, dashboards, and long-form reading. Services set workflow policy and determine who can act.
+
+Use the same design system in light and dark modes.
+
+See [Tokens](/knowledge/design/foundations/tokens/) for naming and <a href={tokenFile}>token definitions</a> for values. [Components](/knowledge/design/components/) define the controls and [patterns](/knowledge/design/patterns/) show how they work together.
+
+## Recommended defaults
+
+- Open pointer tables in compact mode, general work in standard mode, and articles and phones in relaxed mode. Let readers change density.
+- Use a four pixel unit. Count one through four units, then use six, eight, twelve, and sixteen. Reserve half a unit for optical alignment. Keep rows at least 32, 40, or 48 pixels high. Use 16 for gutters and 16 or 24 for page margins.
+- Follow the type scale for prose and labels. Set code and data in the mono face.
+- Keep adjoining cells square. Use `corner.4` for controls, `corner.8` for panels, and `corner.max` for pills. Draw selection inside the edge and a solid two-pixel accent outline outside the control for focus.
+- Start plots in slate. Reserve alarm colors for alarms.
+- Keep live updates and reduced motion instant. Fade only on request. Allow 110 milliseconds for disclosure, 150 for exit, and 240 for panel entry.
+
+## Topics
+
+- [Principles](/knowledge/design/foundations/principles/)
+- [Color](/knowledge/design/foundations/color/)
+- [Nested surfaces](/knowledge/design/foundations/surfaces/)
+- [Accessibility](/knowledge/design/foundations/accessibility/)
+- [Grid](/knowledge/design/foundations/grid/)
+- [Spacing](/knowledge/design/foundations/spacing/)
+- [Typography](/knowledge/design/foundations/typography/)
+- [Shapes](/knowledge/design/foundations/shapes/)
+- [Motion](/knowledge/design/foundations/motion/)
+- [Iconography](/knowledge/design/foundations/iconography/)
+- [Display levels](/knowledge/design/foundations/display-levels/)
+- [Layout](/knowledge/design/foundations/layout/)
+- [Data visualization](/knowledge/design/data/visualization/)
+- [Tokens](/knowledge/design/foundations/tokens/)
+- [Z-index](/knowledge/design/foundations/z-index/)
+
+## Checking a screen
+
+Read the labels and inspect the layout on desktop and phone.
+
+- Ages don’t overlap labels on a phone.
+- Phone pages fit without horizontal scrolling.
+- A parent waiting on child items shows the wait instead of “In review.”
+- The layout makes it clear which item each branch belongs to.
+- Counts fit in full and checks keep their padding.

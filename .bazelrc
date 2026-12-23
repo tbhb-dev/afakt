@@ -2,12 +2,18 @@
 # Copyright Tony Burns
 
 import %workspace%/rules/preset.bazelrc
+# Names this repository to the remote cache, which then reads its CI results
+# first. It does nothing without --remote_cache.
+common --remote_header=Bazel-Cache-Repository=tbhb-dev/afakt
 common --symlink_prefix=.bazel-
 common --nosandbox_default_allow_network
 # Bound cache waits before execution, which test timeouts cannot cover.
 common:ci --remote_timeout=30
 common:ci --remote_retries=1
 common:ci --remote_download_outputs=minimal
+# Most hosts hold a read-only cache token. CI's remote-cache action turns uploads
+# back on in ~/.bazelrc, which Bazel reads after this file.
+common:ci --noremote_upload_local_results
 test --test_output=errors
 test --test_timeout=60,180,300,900
 common --downloader_config=third_party/zig-downloader.cfg
@@ -16,3 +22,13 @@ test:macos --@rules_go//go/config:pure
 build:macos --xcode_version=27.2
 build:macos --action_env=DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 build --workspace_status_command=cmd/afakt/status.sh
+# Test runs that also write Go coverage for `af pr coverage`. CI's Build and test
+# job uses it for every command, so that pull requests reuse main's results.
+# Only afakt's own packages are instrumented, so the dependencies come from the
+# cache as usual. Each test writes go.cover.
+common:cover --@rules_go//go/config:cover_packages=internal
+common:cover --nozip_undeclared_test_outputs
+common:cover --remote_download_regex=.*/test\.outputs/go\.cover$
+# That job writes `common --config=cover` here. A test that starts its own Bazel
+# reads ~/.bazelrc too, in a workspace without this config, but not this file.
+try-import /etc/afakt-ci.bazelrc

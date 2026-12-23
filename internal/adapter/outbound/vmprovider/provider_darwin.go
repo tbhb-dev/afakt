@@ -5,6 +5,7 @@ package vmprovider
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -30,7 +31,6 @@ import (
 const (
 	workDisk    = "work"
 	baseDisk    = "base"
-	doneFrame   = "done"
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
@@ -41,6 +41,16 @@ var _ error = syscall.Errno(0)
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
 	Binary, Assets, State string
+	Cache, Logs, Sockets  string
+
+	// Progress gets the progress of image fetches, for a person. Nil keeps quiet.
+	Progress io.Writer
+	images   source // Set only by tests.
+
+	//exhaustruct:optional
+	client *Client // Set for a command that waits for the main process.
+	//exhaustruct:optional
+	life *os.File // That command's pipe, which the supervisor reads.
 }
 type guest struct {
 	owner    workload.Owner
@@ -49,9 +59,12 @@ type guest struct {
 	shutdown func() error // The shutdown in progress.
 	child    *os.Process  // Set only for a supervisor this worker started.
 	dir      string
+	logPath  string
+	socket   string
 	key      []byte
 	done     chan struct{}
-	dialed   func() // Set only by tests, to delay a request.
+	dialed   func()      // Set only by tests, to delay a request.
+	keep     atomic.Bool // A supervisor that ends unasked leaves its folder.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
@@ -76,6 +89,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	handle := new(guest)
 	handle.dir = dir
+	handle.logPath = p.supervisorLog(dir)
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
@@ -148,6 +162,22 @@ func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
 	}
 
 	return specs, stranded, nil
+}
+
+func (p Provider) controlSocket(dir string) string {
+	if p.Sockets != "" {
+		return filepath.Join(p.Sockets, filepath.Base(dir), "control")
+	}
+
+	return ""
+}
+
+func (p Provider) supervisorLog(dir string) string {
+	if p.Logs == "" {
+		return filepath.Join(dir, "supervisor.log")
+	}
+
+	return filepath.Join(p.Logs, filepath.Base(dir)+".log")
 }
 
 func liveSupervisor(dir string) (bool, error) {
@@ -254,7 +284,9 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 	default:
 	}
 
-	conn, err := new(net.Dialer).DialContext(ctx, "unix", filepath.Join(handle.dir, "control"))
+	path := cmp.Or(handle.socket, filepath.Join(handle.dir, "control"))
+
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", path)
 	if err != nil {
 		// Only a free owner lock, which closes done, means gone. A live
 		// supervisor that doesn't listen is silent.
@@ -419,7 +451,12 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	plan := boot{Managed: spec.Owner.Generation != 0, Assets: p.Assets, Spec: spec, Key: nil}
+	handle.socket = p.controlSocket(dir)
+	plan := boot{
+		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache,
+		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
+	}
+	plan.Client = p.client
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
@@ -457,12 +494,14 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
-	if handle.owner.Generation != 0 {
-		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
-		dir = filepath.Join(dir, bootDir)
+	if handle.owner.Generation == 0 {
+		_ = removeLocal(dir, handle.logPath, handle.socket)
+
+		return
 	}
 
-	_ = os.RemoveAll(dir)
+	_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
+	_ = os.RemoveAll(filepath.Join(dir, bootDir))
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
@@ -480,7 +519,9 @@ func (handle *guest) monitor(dir string, lock *os.File) {
 func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
 	_ = cmd.Wait()
 
-	handle.release(dir)
+	if !handle.keep.Load() || handle.stops.Load() > 0 {
+		handle.release(dir)
+	}
 
 	_ = lock.Close()
 
@@ -524,7 +565,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 		return errors.Join(err)
 	}
 
-	err = handle.stageBoot(ctx, dir, plan)
+	err = handle.stageBoot(ctx, dir, plan, p.imageSource())
 	if err != nil {
 		return err
 	}
@@ -545,7 +586,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	cmd.ExtraFiles = []*os.File{lock}
+	cmd.ExtraFiles = p.inherited(lock)
 
 	if handle.owner.Generation == 0 {
 		output, err := handle.openSupervisorLog()
@@ -562,6 +603,8 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 
 	err = cmd.Start()
 	if err != nil {
+		_ = os.Remove(handle.logPath)
+
 		_ = os.RemoveAll(dir)
 
 		return errors.Join(err)
@@ -573,10 +616,31 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	return nil
 }
 
+// inherited is what a supervisor gets: the owner lock, and then the pipe of a
+// command that waits for it.
+func (p Provider) inherited(lock *os.File) []*os.File {
+	if p.client == nil {
+		return []*os.File{lock}
+	}
+
+	return []*os.File{lock, p.life}
+}
+
+// imageSource is where a boot gets its images, with progress for the caller.
+func (p Provider) imageSource() source {
+	images := p.images
+	images.fetcher.Progress = p.Progress
+
+	return images
+}
+
 // reset removes a previous boot's files and names a managed guest's first
 // owner.
 func (handle *guest) reset(dir string) error {
-	for _, name := range []string{workDisk, "scratch", "control", "pid", processRecord} {
+	for _, name := range []string{
+		workDisk, scratchDisk, "control", "pid", processRecord, exitedRecord,
+		imageFile, vmImageFile,
+	} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
 
@@ -588,7 +652,7 @@ func (handle *guest) reset(dir string) error {
 }
 
 // stageBoot replaces the last boot's records and fetches the images for a new supervisor.
-func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error {
+func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, images source) error {
 	err := handle.reset(dir)
 	// The record precedes the fetch: the owner lock already reads as live.
 	if err == nil {
@@ -599,7 +663,7 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot) error
 		return errors.Join(err)
 	}
 
-	err = provision(ctx, dir, plan)
+	err = provision(ctx, dir, plan, images)
 	if err != nil {
 		handle.release(dir)
 	}
@@ -630,10 +694,8 @@ func writeBoot(dir string, plan boot) error {
 
 // A local supervisor outlives the invoking CLI and its output pipes.
 func (handle *guest) openSupervisorLog() (*os.File, error) {
-	path := filepath.Join(handle.dir, "supervisor.log")
-	//nolint:gosec // The log belongs to the private workload directory.
 	output, err := os.OpenFile(
-		path,
+		handle.logPath,
 		os.O_CREATE|os.O_WRONLY|os.O_APPEND|unix.O_NOFOLLOW,
 		privateFile,
 	)
