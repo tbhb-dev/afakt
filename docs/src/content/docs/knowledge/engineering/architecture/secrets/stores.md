@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3demwv5h1v96a1q3h7
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:10:00Z"
+  at: "2026-12-23T04:44:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:10:00Z"
+      at: "2026-12-23T04:44:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
 ---
@@ -22,7 +22,7 @@ sidebar: {label: Store, order: 4}
 
 # Secret store
 
-The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or an adapter. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled).
+The secret store keeps the values of [secrets](types.md) and of the server's own keys. The rest of the server uses one interface, and doesn't know whether a keychain, a file, or something else is behind it. This page is for people and agents who build the interface or an adapter. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
 
 ## Interface
 
@@ -37,8 +37,6 @@ Its port is in `internal/domain/port`, and each adapter is a package under `inte
 | `Status()` | Says whether the store works right now, and what it can do |
 
 A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps two servers on one machine apart. An item also repeats its key inside the value, and the server refuses an item whose contents belong to another key.
-
-Each version is a new item, so the interface can't change one.
 
 | Error | Meaning | Retry |
 | --- | --- | --- |
@@ -76,7 +74,7 @@ The adapter uses the `SecItem` functions and the user's login keychain. Each ite
 - **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
 - **Sign development builds too.** Otherwise macOS asks again after each build.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
-- **A locked keychain** gives `locked`. That happens after a restart until the user logs in, and in an SSH session.
+- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. A test wrote, read, and deleted items in an open keychain. Nobody has tested a locked one.
 
 ### Linux desktop
 
@@ -92,7 +90,7 @@ The adapter writes generic credentials with `CredWriteW` to the Credential Manag
 
 ### Linux server
 
-A server without a desktop has no keychain. There, afakt encrypts each item into a file of its own with an authenticated cipher (proposed). The cipher also covers the item's key, so nobody can swap two files unnoticed. The server creates the files so that only its user can read them, and refuses to start when others can. The encryption key comes from one file:
+A server without a desktop has no keychain. There, afakt encrypts each item into a file of its own with an authenticated cipher (proposed). The cipher also covers the item's key, so nobody can swap two files unnoticed. In a test, changed files didn't open. The server creates the files so that only its user can read them, and refuses to start when others can. The encryption key comes from one file:
 
 - **With systemd:** a [credential](https://systemd.io/CREDENTIALS/) that `systemd-creds` encrypted, with the machine's security chip where there is one. systemd decrypts it into memory for the service. For a user service, [`systemd-creds encrypt --user`](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html) has to make it, which needs systemd 256 or later.
 - **In a container:** a file that the platform mounts.
@@ -101,7 +99,7 @@ systemd credentials can't be the store itself, because a service can't change th
 
 ## Store and database
 
-The database is the record of which secrets exist, and which version counts. At start and once a day, the server compares it with the store, under each secret's [lock](rotation.md#one-writer-at-a-time). An answer of `locked` or `unavailable` never means that an item is missing. When the two disagree:
+The database is the record of which secrets exist, and which version counts. At start, the server compares it with the store. An answer of `locked` or `unavailable` never means that an item is missing. When the two disagree:
 
 | Found | Meaning | The server |
 | --- | --- | --- |

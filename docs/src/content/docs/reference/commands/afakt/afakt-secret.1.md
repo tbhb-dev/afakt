@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T04:10:00Z"
+    at: "2026-12-23T04:44:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -115,6 +115,9 @@ These can happen with every command in this group:
 
 `audit-unavailable`
 : The server can't write its audit log and refuses the call. Check the server's database.
+
+`internal-error`
+: afakt has a mistake. The server's log says where.
 
 ## See also
 

@@ -6,13 +6,13 @@ x-afakt-id: 01magajv36eahsbra2xet9ey32
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:10:00Z"
+  at: "2026-12-23T04:44:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:10:00Z"
+      at: "2026-12-23T04:44:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Types, order: 2}
 ---
@@ -22,7 +22,7 @@ sidebar: {label: Types, order: 2}
 
 # Secrets and their types
 
-A secret is a credential that afakt keeps for one project and uses for its own calls to a service. This page is for people and agents who build the secrets service, or a part that uses a secret. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled).
+A secret is a credential that afakt keeps for one project and uses for its own calls to a service. This page is for people and agents who build the secrets service, or a part that uses a secret. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
 
 ## Record and value
 
@@ -38,7 +38,7 @@ afakt keeps the value in the [secret store](stores.md). The database has a recor
 
 **The owner is the project.** The [audit entries](access.md#audit-entries) say which local account acted.
 
-**afakt never records any characters of the value, its length, or a hash,** because those help someone who tries to guess it. A vendor's error message could contain the value, so afakt doesn't record that either.
+**afakt never records any characters of the value, its length, or a hash,** because those help someone who tries to guess it. It doesn't record a vendor's error message either. OpenAI's answer to a refused key repeats the last four characters.
 
 ## Names and references
 
@@ -64,11 +64,11 @@ Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted 
 
 ## Types
 
-Each type is a Go package in the server, and has a [provider](providers.md) of the same name:
+Each type has a [provider](providers.md) of the same name:
 
 | Type | Value | Expiry | Changes in use | Account | Used by |
 | --- | --- | --- | --- | --- | --- |
-| `claude-code-oauth-token` | One token | `estimated`: one year after the [sign-in](https://code.claude.com/docs/en/authentication) | No | Unknown | LLM provider `claude-code` |
+| `claude-code-oauth-token` | One token | `estimated`: one year after the [sign-in](https://code.claude.com/docs/en/authentication), or after the day when a person pasted the token | No | Unknown | LLM provider `claude-code` |
 | `codex-login` | The file `auth.json` | `unknown` | Yes | Known | LLM provider `codex` |
 | `agy-login` | The token files of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
@@ -76,7 +76,7 @@ Each type is a Go package in the server, and has a [provider](providers.md) of t
 
 In `codex-login` and `agy-login`, a short access token expires within hours or days, and afakt replaces it without a person. The table is about the whole sign-in.
 
-**The limit for a value is 32 KiB.** Only the part in the last column can get the value. The secrets service refuses a rotation to a different account, and warns about a second secret for the same one.
+**The limit for a value is 32 KiB.** Only the part in the last column can get the value. Where the type can tell the account, the secrets service refuses a rotation to a different one. It warns about a second secret for the same account.
 
 ## Secrets outside the model
 

@@ -12,7 +12,7 @@ generated:
   - role: generated
     harness: claude-code
     model: anthropic:claude-opus-5-6
-    at: "2026-12-23T04:10:00Z"
+    at: "2026-12-23T04:44:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -29,7 +29,7 @@ afakt-secret-reveal - show the value of a secret to a person
 ## Synopsis
 
 ```text
-afakt secret reveal NAME [--output FILE | --output -]
+afakt secret reveal NAME [--output -]
 ```
 
 ## Description
@@ -46,13 +46,10 @@ The command refuses to run for an agent. It never shows a `github-app-key` (prop
 
 ## Options
 
-`--output FILE`
-: Write the value to a new file that only you can read. The command never overwrites a file.
-
 `--output -`
 : Write the value to standard output, even if that's a pipe. Without this option, the command refuses to write to anything except a terminal.
 
-A file or a pipe gets the exact value, without a line break at the end. There's no JSON output.
+A pipe gets the exact value, without a line break at the end. There's no JSON output.
 
 ## Exit status
 

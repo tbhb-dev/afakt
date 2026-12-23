@@ -6,13 +6,13 @@ x-afakt-id: 01magajv3hegg8vngdg8bvvzcm
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T04:10:00Z"
+  at: "2026-12-23T04:44:00Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T04:10:00Z"
+      at: "2026-12-23T04:44:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Rotation, order: 5}
 ---
@@ -22,7 +22,7 @@ sidebar: {label: Rotation, order: 5}
 
 # Rotation and versions
 
-To give a secret a new value, a person **rotates** it. The server also does it alone when it **refreshes** a sign-in that changes in use. Both write a new version. This page is for people and agents who build the secrets service or the gateway. Treat everything here as a proposal, apart from [what's settled](index.md#whats-settled).
+To give a secret a new value, a person **rotates** it. The server also does it alone when it **refreshes** a sign-in that changes in use. Both write a new version. This page is for people and agents who build the secrets service or the gateway. Everything here is a proposal, apart from [what's settled](index.md#whats-settled).
 
 ## Versions
 
@@ -35,9 +35,11 @@ To give a secret a new value, a person **rotates** it. The server also does it a
 
 A failed attempt leaves a gap in the numbers, so two attempts never write the same item. A crash after any step leaves at least one complete version. Overwriting one item in place lost, because a crash halfway could leave neither value.
 
-- **A refresh takes the lock first,** because the provider spends the current refresh token.
-- **A rotation by a person runs the provider first,** and takes the lock when it has a checked value. A sign-in can take 15 minutes, and refreshes go on in the meantime.
+- **A refresh takes the lock first,** because the vendor's tool spends the current refresh token.
+- **A rotation by a person calls the provider first,** and takes the lock when it has a checked value. A sign-in can take 15 minutes, and refreshes go on in the meantime.
 - **A `create` writes a lock with the new ID and the name first,** and the record last.
+
+**The gateway closes a connection that outlasts its version (proposed).** In a test, Codex ran a whole turn over one WebSocket, and finished it with the old key. After a rotation by a person, or at the end of a grant, the gateway lets the answer under way finish. Then it closes the connection, and Codex connects again.
 
 People can't return to an older version. For a key, `rotate` with the old key does the same.
 
@@ -47,12 +49,12 @@ People can't return to an older version. For a key, `rotate` with the old key do
 
 Workloads have no copy, so any number of them can use one secret at once.
 
-![Workload 1 sends a model request, and version 7 ends soon. The secrets service locks the secret and reserves version 8. A request from workload 2 waits for the same refresh. The provider turns version 7 into a new value. The service writes the item for version 8 and changes the record, which ends the lock. After that, the gateway answers both workloads. The item for version 7 goes later.](./refresh.d2)
+![Version 7 ends in 5 minutes. The secrets service locks the secret and reserves version 8. It starts the vendor's tool. Meanwhile, a request from workload 1 goes on with version 7. The service writes the new value as the item for version 8, and changes the record, which ends the lock. The next request, from workload 2, uses version 8. The item for version 7 goes later.](./refresh.d2)
 
-- **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#the-temporary-home), within 2 minutes. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request, and afakt never calls the vendor's token address itself.
+- **How:** the vendor's own tool refreshes the value in a [temporary home](providers.md#vendors-tools), within 2 minutes. For Codex that's an account query to its app server, and for `agy` it's the usage command. Neither sends a model request, and afakt never calls the vendor's token address itself.
 - **When:** right before the access token expires. That includes secrets that nobody uses, because a sign-in can lapse. The tool refreshes only a token that's due:
-  - **Codex** refreshes from 5 minutes before the token's end. Only [the source](https://github.com/openai/codex/blob/cbb138b70e02f03cdc676cd14fc47ebd919b86b8/codex-rs/login/src/auth/manager.rs#L252-L253) says that. OpenAI's documentation has another rule, about 8 days after the last refresh, which the source uses for a token without a readable end.
-  - **`agy`** has no documented time. In a test, it refreshed a token with 5 seconds left.
+  - **Codex** refreshes from 5 minutes before the token's end. Only [the source](https://github.com/openai/codex/blob/cbb138b70e02f03cdc676cd14fc47ebd919b86b8/codex-rs/login/src/auth/manager.rs#L252-L253) says that. For a token without a readable end, it's 8 days after the last refresh, which are 192 hours. In a test with a made-up sign-in, Codex refreshed after 193 hours, but not yet after 169.
+  - **`agy`** has no documented time. In a test, it refreshed a token with 5 seconds left. On Linux, version 1.5.32 wrote the new sign-in to a second file beside the old one. The provider keeps only the new one.
 - **Meanwhile:** requests go on with the current version as long as it's valid. Otherwise they wait for up to 60 seconds, and then the agent gets an [error that it can retry](failures.md#running-agents).
 
 ### Refused requests
@@ -67,13 +69,16 @@ A 401 from the vendor doesn't prove that the secret is bad. A workload writes th
 
 A **lock** is a row in the database (proposed). It has the reserved version. While a refresh runs, other callers wait for its result, and so do `afakt secret rotate` and `delete`, for 2 minutes at most.
 
-**The lock has no end time, because the first version runs one server.** A second server on the same database refuses to start (proposed). In PostgreSQL, the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own. When that connection breaks, it stops writing versions until it has the lock again.
+**The lock has no end time, because the first version runs one server.** A second server on the same database refuses to start (proposed):
+
+- **SQLite:** the server holds a lock on a file beside the database until it ends. After a crash, the system releases it.
+- **PostgreSQL:** the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own. When that connection breaks, it stops writing versions until it has the lock again.
 
 An open transaction as the lock lost, because a long one blocks the database's cleanup.
 
 ## After a crash
 
-At its start, the server looks at each lock that's left. When only the provider crashed, it does the same right away. A lock without a record comes from a `create`: the server deletes the item with that ID, and the name is free again. For a refresh or a rotation, it looks for the new value in this order:
+At its start, the server looks at each lock that's left. When only the provider or the vendor's tool failed, it does the same right away. A lock without a record comes from a `create`: the server deletes the item with that ID, and the name is free again. For a refresh or a rotation, it looks for the new value in this order:
 
 1. **An item with the reserved version in the store.** The server changes the record to that version.
 2. **The folder of the interrupted refresh.** If the sign-in there differs from the current version, the server stores it as the next one.
@@ -83,9 +88,9 @@ afakt can't prevent one case. If the power fails between the vendor's answer and
 
 ## Rotation by a person
 
-[`afakt secret rotate`](../../../../reference/commands/afakt/afakt-secret-rotate.1.md) runs the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
+[`afakt secret rotate`](../../../../reference/commands/afakt/afakt-secret-rotate.1.md) calls the same provider as `create`. It keeps the name, the ID, and everything that uses the secret.
 
-- **The account has to match.** Otherwise the command fails with `account-mismatch`.
+- **The account has to match,** where the type can tell it. Otherwise the command fails with `account-mismatch`.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
 - **A GitHub App can have more than one key (proposed).** Create the new one at GitHub, rotate, and delete the old one there.
 
@@ -105,4 +110,4 @@ Keeping the value until the last launch ends lost, because `--force` should stop
 
 ## Open questions
 
-1. **Does `agy` replace its refresh token at each use?** Google's documentation doesn't say. Recommendation: treat it like Codex, which is safe in either case.
+1. **Does Google replace the refresh token of `agy` at each use?** Its documentation doesn't say, and no test recorded a real answer. Recommendation: treat it like Codex, which is safe in either case.
