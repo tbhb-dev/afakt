@@ -18,11 +18,6 @@ type Store struct {
 	postgres bool
 }
 
-// ErrOutdated refuses a database that holds tables but no migration record.
-var ErrOutdated = errors.New(
-	"the database was created before afakt recorded migrations: delete it and start again",
-)
-
 // Open opens the database and runs migrate on it.
 func Open(ctx context.Context, driver, path string, migrate func(*sql.DB) error) (Store, error) {
 	database, err := sql.Open(driver, path)

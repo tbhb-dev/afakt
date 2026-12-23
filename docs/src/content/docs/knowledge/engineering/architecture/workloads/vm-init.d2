@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+initrd: "/init in the initrd"
+
+s6: s6 {
+  svscan: "s6-svscan\n(PID 1)"
+  log: s6-log
+  svscan -> log
+}
+
+services: "Services, in this order" {
+  early: "early\n(once)"
+  bpf: "bpf\n(once)"
+  containerd: containerd
+  agent: afakt-guest-agent
+  addons: "Services of add-ons"
+  early -> bpf -> containerd
+  containerd -> agent
+  containerd -> addons
+}
+
+containers: "Containers, with their shims"
+
+initrd -> s6.svscan: hands over
+s6.svscan -> services: "one s6-supervise for each"
+services.containerd -> containers: starts

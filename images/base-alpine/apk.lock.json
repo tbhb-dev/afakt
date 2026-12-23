@@ -1,0 +1,49 @@
+{
+  "packages": {
+    "aarch64": {
+      "bash-5.3.9-r2": "f66ab988732e7c6bcf2c109515be8ea88b36fa78b496a1b84aa014a2da774569",
+      "brotli-libs-1.2.1-r0": "9f485a46db3e67d0a624f0c5962af08766726cab2c88df7faa0efdfd2f619ac3",
+      "c-ares-1.34.9-r0": "078f3ce0ca803a75446be9bdd00330dc53bb9aba9153d70dfc58858600920103",
+      "git-2.56.1-r0": "2dc7ee6770f8cb3a3661c7270598550569090257f0837ee6641453e78c116d3c",
+      "git-init-template-2.56.1-r0": "b2b5d28ccca6eb930209a4929aa62372747d162c745c1bee76d08f31db68081f",
+      "libcurl-8.24.0-r0": "734c16c44e72b6ef69508211f62d60aa5888ddf8fbc492d71d4790a7ccfb4ccc",
+      "libexpat-2.11.0-r0": "1de19ead6e129c911efdee98b13ef20c1fd18cc6d331401a706fb4c09d6c4de8",
+      "libidn2-2.3.8-r0": "8d2e2970cbfa3476dfbcd2c22f5989d558bb6964606a01fd601e13014fe39a4f",
+      "libncursesw-6.6_p20261114-r0": "33a6a5597ced274e2db7de049b19a186444e166b405037646bf69e2280caa170",
+      "libpsl-0.21.5-r3": "1fe08cbf8c39359b30b08bbf79b26a8e3c8c09314401241c7ddede39d83967b8",
+      "libunistring-1.4.2-r0": "801fc51e2b6dcdbff14b2a0617598cea071473517710e2fafa6b021cb269503b",
+      "ncurses-terminfo-base-6.6_p20261114-r0": "cd4968a52a48151b77f4b836dfe66e0126f84d8291c7253e2de8df69095cf478",
+      "nghttp2-libs-1.71.0-r0": "62b8eaab0521a92640c77afaeef1316a3e1a78b76ae5dc47678df625183cd228",
+      "pcre2-10.49-r0": "7d05ae7554ef131759c854469af8229ee9ba23ce0cd6f382f1b91a1ec1781430",
+      "readline-8.3.3-r1": "cb6835c250e155df7dc6a183e676a01c7e8858c08119769c167dd64a397e79da",
+      "zstd-libs-1.6.0-r1": "550368c84713ae0b199e2acdeb2151310b97688f2c8cc89f71ffa8870dc03d30"
+    },
+    "x86_64": {
+      "bash-5.3.9-r2": "8c82fc6267127e862a54a3217599e00071cae762035565a425771bda80bc6e53",
+      "brotli-libs-1.2.1-r0": "c67ba30081a2718359e979d9985e5c2cc361eab02ec050d8a24e74ead74e44e4",
+      "c-ares-1.34.9-r0": "704193543b3545becd01384efb4f0fea7daf6ee4a636d4120f27e4f904bd9a51",
+      "git-2.56.1-r0": "e67afa2053e54794f80d4cde76f5a1003413f0f6a6bc4f4b8e3f1ea8ba70ed04",
+      "git-init-template-2.56.1-r0": "ac783b918e63820d7dc2fee5596ca4a272cfef63d5dc31952fcf6e0ffdaafe9e",
+      "libcurl-8.24.0-r0": "9d5fac45f2cf4828a57a82f92abd01af839316e1060d1e1ed3178648100f4281",
+      "libexpat-2.11.0-r0": "1d397c489b4790fd35ff5d697882d5dfb3b91dc8d28b214812db36f7505760f6",
+      "libidn2-2.3.8-r0": "a94195a91e5b8fabdd36d15512c105ac57e4ed4e5f17fe9df9a640ab9912d119",
+      "libncursesw-6.6_p20261114-r0": "8b587a65d09ecbd5d83ad02bec88eaacf7c7420539bf4a8597b42c541216dceb",
+      "libpsl-0.21.5-r3": "de8ff95a0a92d8820ec6fc35c8d4f70ed5e3bbedb6d7d2454d77f79d5bb778e3",
+      "libunistring-1.4.2-r0": "395e8f8778d969718746266339546d9333afec1129993b732f3bacb7ab5254e7",
+      "ncurses-terminfo-base-6.6_p20261114-r0": "6649525d0ab6e6e0654b7a91b06295e72b97e79cd9b875280680f6fc6a687f4b",
+      "nghttp2-libs-1.71.0-r0": "3e542df1d06b72257c820bf02651de589fe05403bcf2420319ffe2afcd032810",
+      "pcre2-10.49-r0": "84902f21a0c62429d59e06e5a1f572619eee7da3770c07070bdb66dea395b85c",
+      "readline-8.3.3-r1": "066658219a8e18f88abefff0dd71d44fabf30b65acb5ed28de03d56edc1d117a",
+      "zstd-libs-1.6.0-r1": "caf4a298cda1f30b9c538dc51cd6871993f4595d2e05c95d611dab305a713b7b"
+    }
+  },
+  "repository": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main",
+  "tools": {
+    "aarch64": {
+      "apk-tools-static-3.0.14-r0": "066c4a102f3ecee9dca51ba8d1ad2ad79e12d0e82fdd508b1efb450b3d0ccc05"
+    },
+    "x86_64": {
+      "apk-tools-static-3.0.14-r0": "f5c79815ca3c559d4d10aa242282a59922f6c641a90006ecd9e1ae1593451db7"
+    }
+  }
+}

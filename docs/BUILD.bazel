@@ -26,7 +26,18 @@ genrule(
     cmd = "cp $< $@",
 )
 
-SITE = glob(["src/**"]) + [
+SIDEBAR_CONFIGS = glob(["src/content/docs/**/_sidebar.yaml"]) + [
+    "//docs/src/content/docs/development/architecture:sidebar_configs",
+    "//docs/src/content/docs/development/design:sidebar_configs",
+    "//docs/src/content/docs/development/standards:sidebar_configs",
+    "//docs/src/content/docs/knowledge/design:sidebar_configs",
+    "//docs/src/content/docs/knowledge/engineering/security:sidebar_configs",
+]
+
+SITE = glob(
+    ["src/**"],
+    exclude = ["src/content/docs/**/_sidebar.yaml"],
+) + SIDEBAR_CONFIGS + [
     "astro.config.mjs",
     "package.json",
     "public/favicon.svg",
@@ -35,6 +46,7 @@ SITE = glob(["src/**"]) + [
     "//docs/src/content/docs/development/architecture:pages",
     "//docs/src/content/docs/development/standards:pages",
     "//docs/src/content/docs/development/design:pages",
+    "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
 
@@ -82,6 +94,7 @@ PAGES = glob(
 ) + [
     "//docs/src/content/docs/development/architecture:pages",
     "//docs/src/content/docs/development/design:pages",
+    "//docs/src/content/docs/knowledge/design:pages",
     "//docs/src/content/docs/knowledge/engineering/security:pages",
     "//docs/src/content/docs/development/standards:pages",
 ]
@@ -168,8 +181,20 @@ js_test(
     data = PAGES + glob(
         ["src/**/*.yaml"],
         allow_empty = True,
+        exclude = ["src/content/docs/**/_sidebar.yaml"],
     ),
     entry_point = "pinned-links.test.mjs",
+)
+
+js_test(
+    name = "sidebar_config_test",
+    data = SIDEBAR_CONFIGS + [
+        "cue/definitions.cue",
+        "cue/sidebar.cue",
+        "@afakt_rules//pins:cue",
+    ],
+    entry_point = "sidebar-config.test.mjs",
+    env = {"CUE_BIN": "$(rlocationpath @afakt_rules//pins:cue)"},
 )
 
 js_test(
@@ -186,7 +211,9 @@ js_test(
 CONTROL_CODE = [
     "//images/vm-base:repo_files",
     "//internal/adapter/control:repo_files",
+    "//internal/adapter/outbound/vmimage:repo_files",
     "//internal/adapter/outbound/vmprovider:repo_files",
+    "//internal/adapter/outbound/vz:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
     "//internal/bootstrap/worker:repo_files",
     "//internal/guest/rpc:repo_files",

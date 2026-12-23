@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+guest: afakt-guest-agent
+proxy: afakt-workload-proxy
+supervisor: afakt-workload
+worker: Worker
+server: afakt server
+
+worker -> supervisor: control key, workload configuration
+supervisor -> proxy: guest connection certificate and token
+supervisor -> supervisor: make a key
+supervisor -> worker: certificate request
+worker -> server: certificate request
+server -> supervisor: certificate, through the worker
+supervisor -> server: supervisor connection, with the certificate
+guest -> proxy: TLS, checks the guest connection certificate
+guest -> proxy: HMAC, made with the token
+proxy -> guest: accepted

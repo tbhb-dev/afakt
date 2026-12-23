@@ -52,14 +52,17 @@ This is the tbhb-dev constitution, short version, adopted by @tbhb. It binds eve
 
 <!-- vale on -->
 
-See the [full draft](docs/src/content/docs/reference/policies/factory-constitution.md) for context. The short version governs.
+See the [full draft](docs/src/content/docs/knowledge/policies/factory-constitution.md) for context. The short version governs.
 
 Keep credentials and private infrastructure details out of this public repository. Run the root checks and the tests for each rules module you change before pushing.
 
-- Build with `bazel build //...`.
-- Run tests with `bazel test //...`.
+- Build with `bazel build //...` and test with `bazel test //...`.
 - Check Go targets with `bazel run //:gazelle_go -- -mode=diff` and the other Gazelle targets with `bazel run //:gazelle.check`.
 - Run all hooks for the pre-commit stage with `prek run --all-files`.
+
+## Changes
+
+afakt has no backwards compatibility code. A change replaces the old way everywhere and deletes it: no fallbacks for old data, version checks, aliases, transition flags, or migrations of old files. A person with an old workload or database deletes it and starts again.
 
 ## Standards
 
