@@ -102,14 +102,12 @@ go_test(
             "//internal/adapter/control",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
-            "//vendor/github.com/hashicorp/yamux",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/control",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/domain/workload",
-            "//vendor/github.com/hashicorp/yamux",
             "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [

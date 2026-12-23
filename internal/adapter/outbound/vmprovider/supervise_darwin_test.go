@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/yamux"
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -85,10 +84,9 @@ func superviseGuest(t *testing.T, finish <-chan struct{}) *supervision {
 
 	s.host, hostErr = rpc.New(local, false)
 
-	// A paused VM runs no timers, so this guest runs no keepalive.
-	config := yamux.DefaultConfig()
-	config.EnableKeepAlive, config.LogOutput = false, io.Discard
-	s.guest.Session, guestErr = yamux.Client(s.conn, config)
+	// A paused VM runs no timers. The guest's end takes the host's settings,
+	// which run no keepalive, to get the same effect.
+	s.guest, guestErr = rpc.New(s.conn, false)
 
 	if hostErr != nil || guestErr != nil {
 		t.Fatal(hostErr, guestErr)
