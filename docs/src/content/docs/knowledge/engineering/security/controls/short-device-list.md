@@ -3,10 +3,10 @@ type: Security Control
 title: "Short device list (C2)"
 sidebar:
   order: 2
-description: "The virtual machine has three disks, a socket device and a source of random numbers. It has no other devices."
+description: "The virtual machine has four disks, a socket device and a source of random numbers. It has no other devices."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsjfmsavzp2ssb61qrj
 x-afakt-label: C2
 x-afakt-tested: none
@@ -22,7 +22,7 @@ x-afakt-code:
     names: [storage]
 x-afakt-requirements:
   - id: no-other-device
-    text: The virtual machine has three disks, a socket device and a source of random numbers, and no other device.
+    text: The virtual machine has four disks, a socket device and a source of random numbers, and no other device.
     evidence: []
 ---
 
@@ -34,7 +34,7 @@ x-afakt-requirements:
 
 ## How it works
 
-The virtual machine has three disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
+The virtual machine has four disks, a socket device, and a source of random numbers. It has no network interface, shared folder, console, or display.
 
 Each device is code on the Mac that reads what the guest sends. A short list leaves less to attack.
 
@@ -42,12 +42,12 @@ Each device is code on the Mac that reads what the guest sends. A short list lea
 
 | What must be true | Tests |
 | --- | --- |
-| The virtual machine has three disks, a socket device and a source of random numbers, and no other device. | None |
+| The virtual machine has four disks, a socket device and a source of random numbers, and no other device. | None |
 
 ## Limits
 
-- CI doesn't check the device list. `TestTrial` checks it with a real guest, and CI doesn't run that test.
+- CI doesn't check the device list. `TestTrial` reads it from a real guest, but expects three disks. CI doesn't run that test.
 
 ## Source files
 
-`configuration`, `attachDevices` and `storage` in [`configuration.go`](../../../../../../../../internal/adapter/outbound/vz/configuration.go) describe the devices. `storage` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go) lists the three disks.
+`configuration`, `attachDevices` and `storage` in [`configuration.go`](../../../../../../../../internal/adapter/outbound/vz/configuration.go) describe the devices. `storage` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go) lists the four disks.

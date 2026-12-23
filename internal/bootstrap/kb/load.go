@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot"
@@ -19,15 +21,24 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
-var errMissingPage = errors.New("no knowledge base page in either view")
+var (
+	errMissingPage       = errors.New("no knowledge base page in either view")
+	errOutsideRepository = errors.New("page outside the repository")
+)
 
 // Load checks the current repository view against the merge base, if supplied.
+// Selected paths may be absolute or relative to dir.
 func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 	kblint.Report, *kb.Corpus, *kb.Corpus, error,
 ) {
 	root, err := gitsnapshot.Root(ctx, dir)
 	if err != nil {
 		return kblint.Report{}, nil, nil, fmt.Errorf("load repository: %w", err)
+	}
+
+	pages, err = relativePages(root, dir, pages)
+	if err != nil {
+		return kblint.Report{}, nil, nil, err
 	}
 
 	open := gitsnapshot.OpenWorktree
@@ -73,7 +84,53 @@ func Load(ctx context.Context, dir, base string, staged bool, pages []string) (
 		Schema: func() (kbcheck.Schema, error) { return emptySchema{}, nil },
 	})
 
-	return report, now, before, errors.Join(err)
+	// Evaluating the rules takes no context, so report a cancellation during it here.
+	return report, now, before, errors.Join(err, ctx.Err())
+}
+
+func relativePages(root, dir string, pages []string) ([]string, error) {
+	names := make([]string, 0, len(pages))
+	for _, name := range pages {
+		absolute := name
+		if !filepath.IsAbs(name) {
+			absolute = filepath.Join(dir, name)
+		}
+
+		absolute, err := filepath.Abs(absolute)
+		if err != nil {
+			return nil, fmt.Errorf("resolve page %q: %w", name, err)
+		}
+
+		absolute, err = resolvePage(absolute)
+		if err != nil {
+			return nil, fmt.Errorf("resolve page %q: %w", name, err)
+		}
+
+		relative, err := filepath.Rel(root, absolute)
+		if err != nil || relative == ".." ||
+			strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("%w: %q", errOutsideRepository, name)
+		}
+
+		names = append(names, filepath.ToSlash(relative))
+	}
+
+	return names, nil
+}
+
+// Resolve existing ancestors even when a page was deleted since the base.
+func resolvePage(name string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(name)
+	if !errors.Is(err, os.ErrNotExist) || filepath.Dir(name) == name {
+		return resolved, errors.Join(err)
+	}
+
+	parent, err := resolvePage(filepath.Dir(name))
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(parent, filepath.Base(name)), nil
 }
 
 func validateSelection(now, before *kb.Corpus, names []string) error {
@@ -134,6 +191,10 @@ func corpus(ctx context.Context, snapshot *gitsnapshot.Snapshot) (*kb.Corpus, er
 	var candidates []string
 
 	for _, name := range names {
+		if strings.HasPrefix(name, "docs/src/pages/") && path.Ext(name) == ".astro" {
+			result.SitePages = append(result.SitePages, strings.TrimPrefix(name, "docs/src/pages/"))
+		}
+
 		if candidate(name) {
 			candidates = append(candidates, name)
 		}

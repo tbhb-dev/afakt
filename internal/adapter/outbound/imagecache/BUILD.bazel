@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "imagecache",
+    srcs = ["cache.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/imagecache",
+    visibility = ["//:__subpackages__"],
+    deps = ["//internal/support/files"],
+)
+
+go_test(
+    name = "imagecache_test",
+    srcs = ["cache_test.go"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":imagecache",
+        "//internal/support/files",
+    ],
+)
