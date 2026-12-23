@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Keeps Bazel's downloads (the repository cache) in GitHub's Actions cache, for
+# the jobs where downloading takes longer than restoring. Use it after
+# setup-bazel, which writes ~/.bazelrc anew. Only a push to main saves an entry.
+# Every other run restores. Bazel checks each file against the checksum that its
+# rule pins before using it. Never use it in a job that downloads the coding
+# agents, whose licenses don't allow publishing them.
+name: Keep Bazel's downloads
+description: Restore Bazel's repository cache, and save it on a push to main.
+
+inputs:
+  set:
+    description: >-
+      Names what the job downloads. Jobs with the same set, system and lock
+      files share one entry.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Use the repository cache
+      id: setup
+      shell: bash
+      env:
+        KEY: >-
+          bazel-downloads-${{ inputs.set }}-${{ runner.os }}-${{ runner.arch }}-${{
+          hashFiles('**/MODULE.bazel*', '**/*.MODULE.bazel', '.bazelversion', 'go.mod') }}
+      run: |
+        echo "key=$KEY" >>"$GITHUB_OUTPUT"
+        dir=$HOME/.cache/bazel-downloads
+        [[ $RUNNER_OS != Windows ]] || dir=$(cygpath -m "$dir")
+        # The cache of unpacked repositories would sit inside, and Bazel checks
+        # no checksum on those, so turn it off.
+        printf '\ncommon --repository_cache=%s\ncommon --repo_contents_cache=\n' "$dir" >>"$HOME/.bazelrc"
+    - name: Restore the downloads, and save them after the job
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cache/bazel-downloads
+        key: ${{ steps.setup.outputs.key }}
+    - name: Restore the downloads
+      if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cache/bazel-downloads
+        key: ${{ steps.setup.outputs.key }}

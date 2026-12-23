@@ -71,6 +71,10 @@ jobs:
           bazelrc: |
             build:macos --xcode_version=26.6
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+      - uses: ./.github/actions/download-cache
+        if: runner.os == 'macOS'
+        with:
+          set: afakt
       - uses: ./.github/actions/remote-cache
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
