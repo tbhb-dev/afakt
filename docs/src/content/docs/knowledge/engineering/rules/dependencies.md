@@ -6,15 +6,14 @@ title: Dependencies standard
 description: Lock files, digest pins, the Renovate cooldown, reasons for new dependencies, budgets, and scans for every language.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-23"
 generated:
   - role: generated
-    harness: codex:0.177.4
+    harness: codex:0.171.0
     model: openai:gpt-6.3-astra
-    effort: low
     surface: exec
-    session: sha-256-64:1d3ff632d7f571b2
-    at: "2026-12-17T16:16:03Z"
+    session: sha-256-64:2b07a329f38533b4
+    at: "2026-12-23T23:07:57Z"
 ---
 
 # Dependencies standard
@@ -37,14 +36,14 @@ This standard applies to every package manager, toolchain pin, GitHub Actions re
 | `dependencies-004` | `must` | Open a security update at once, without the cooldown, in its own pull request. | A known vulnerability gets its fix without a wait. | `renovate_grouping_test` (`test_security_updates_skip_cooldown`) |
 | `dependencies-005` | `must` | Explain in the pull request why the change adds a dependency and why the standard library or an existing dependency doesn't serve. | A reviewer weighs each new dependency's cost against its benefit. | Pull request review |
 | `dependencies-006` | `must` | When adding a dependency, leave the ceilings in the package's `BUILD.bazel` file for test reach, size, and complexity unchanged and trim imports instead. | A dependency can't widen what a package pulls in without review. | Pull request review |
-| `dependencies-007` | `must` | Scan each ecosystem's locked closure for known vulnerabilities in a Bazel test. | A vulnerable version fails a check before it merges. | `govulncheck_test`, `go_mod_scan_test`, and `pip_audit_test` |
+| `dependencies-007` | `must` | Scan each ecosystem's locked closure for known vulnerabilities in a Bazel test. | A new advisory can affect an unchanged lock file. | Pull request review of coverage and scan results |
 | `dependencies-008` | `must` | Give each held update a comment that states the planned migration and when to lift the hold. | A reader can tell when a hold has no reason left. | Pull request review |
 
 **Retired IDs (never reused):** none.
 
 ## How it's checked
 
-Reviewers check each dependency change against this page. Bazel tests catch two failures: `go_mod_tidy_test` fails when the Go lock file is stale, and `go_mod_scan_test`, `govulncheck_test`, and `pip_audit_test` fail on a known vulnerability. The Renovate preset tests fail when the cooldown or the security bypass changes. Review alone covers the other rules. Record the evidence in the pull request. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
+Reviewers check each dependency change against this page. `go_mod_tidy_test` checks the Go lock file. The [Go](go/security.md) and [Python](python/security.md) standards describe the available scans. Follow the [known vulnerabilities standard](vulnerabilities.md) for scan coverage, timing, findings and release checks. The Renovate preset tests fail when the cooldown or the security bypass changes. Review alone covers the other rules. Record the evidence in the pull request. `renovate_holds_test` adds a partial check for `dependencies-008`: it fails when either current hold disappears.
 
 ## Exceptions
 
