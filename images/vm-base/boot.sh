@@ -16,6 +16,12 @@ if [[ $1 == --inputs ]]; then
 fi
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
+# The limits test checks the guest's programs against their pins.
+source=$(dirname "$4")
+runc=$(sed -n 's|.*/releases/download/v\([^/]*\)/runc\.arm64".*|\1|p' "$source/../../MODULE.bazel")
+catatonit=$(sed -n 's/.*catatonit=\([0-9.]*\)-r.*/\1/p' "$source/build.sh")
+[[ -n $runc && -n $catatonit ]]
+cp "$5" "$dir/afakt-limits"
 cp "$1" "$dir/worker"
 xcrun swiftc "$4" -o "$dir/boot"
 codesign -f -s - --entitlements "$2" "$dir/boot"
@@ -39,3 +45,20 @@ git --git-dir=mirror show-ref --verify refs/heads/capped
 rm scratch
 mkfile -n 2g scratch
 VERIFY_ROOT=1 ./boot
+# The last boot runs the limits test in the guest, beside the guest program. An
+# overlay on the initrd gives the image's own init the test and one step.
+rm scratch
+mkfile -n 2g scratch
+mkdir limits
+mv afakt-limits limits/
+gzip -dc initrd | (cd limits && cpio -idm init)
+# The test runs from the new root, which outlasts the initrd, and powers off.
+step="cp /afakt-limits /new/sbin/ && chroot /new /bin/busybox sh -c '{ AFAKT_RUNC=$runc AFAKT_CATATONIT=$catatonit /sbin/afakt-limits -test.v; echo limits exit=\$?; /bin/busybox poweroff -f; } <&2 &' >/dev/console 2>&1"
+STEP=$step awk '/^for dir in proc sys dev;/ { print ENVIRON["STEP"]; found = 1 } { print } END { exit !found }' \
+  limits/init >limits/new
+mv limits/new limits/init
+chmod 755 limits/init limits/afakt-limits
+(cd limits && printf '%s\n' init afakt-limits | cpio -o -H newc | gzip -1) >>initrd
+LIMITS=1 ./boot 2>&1 | tee limits.log
+grep -q -- '--- PASS: TestLimits ' limits.log
+grep -q 'limits exit=0' limits.log

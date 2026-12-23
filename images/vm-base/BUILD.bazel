@@ -89,12 +89,16 @@ sh_test(
         "$(location vz.plist)",
         "$(location :arm64)",
         "$(location boot.swift)",
+        "$(location //images/vm-base/limits:limits_test)",
     ],
     data = [
         "boot.swift",
+        "build.sh",
         "vz.plist",
         ":arm64",
         ":vm-base",
+        "//:MODULE.bazel",
+        "//images/vm-base/limits:limits_test",
     ],
     tags = [
         "local",

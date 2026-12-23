@@ -68,6 +68,17 @@ func attempt(verb, object string) error {
 func TestLandlock(t *testing.T) {
 	t.Parallel()
 
+	for _, rules := range []string{launch.RulesLaunch, launch.RulesWide} {
+		t.Run(rules, func(t *testing.T) {
+			t.Parallel()
+			testRules(t, rules)
+		})
+	}
+}
+
+func testRules(t *testing.T, rules string) {
+	t.Helper()
+
 	self, err := os.Executable()
 	if err == nil {
 		self, err = filepath.EvalSymlinks(self)
@@ -87,7 +98,10 @@ func TestLandlock(t *testing.T) {
 		"write /tmp/afakt-" + filepath.Base(home) + ": allowed",
 		"write /dev/null: allowed",
 		"read /usr: allowed",
-		"read /var/log: refused",
+		map[string]string{
+			launch.RulesLaunch: "read /var/log: refused",
+			launch.RulesWide:   "read /var/log: allowed",
+		}[rules],
 		"signal parent: refused",
 		"connect 443: allowed",
 		"connect 1234: refused",
@@ -106,7 +120,7 @@ func TestLandlock(t *testing.T) {
 	var limits launch.Landlock
 
 	// A link only takes away the rule of a folder that is read.
-	limits.Rules, limits.Home = launch.RulesLaunch, home
+	limits.Rules, limits.Home = rules, home
 	limits.ReadPaths = []string{filepath.Dir(self), linked, "/none"}
 
 	data, err := json.Marshal(launch.Request{Dir: "/", Command: command, Landlock: &limits})
