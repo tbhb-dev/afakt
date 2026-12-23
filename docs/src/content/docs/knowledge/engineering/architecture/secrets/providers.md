@@ -26,7 +26,7 @@ A secret provider is a Go binary that creates, checks, and refreshes secrets of 
 
 ## Location
 
-**`afakt server` starts every provider, on its own machine (proposed).** `afakt secret` and the web UI only show questions and send back the answers.
+**`afakt server` starts every provider, on its own machine (proposed).** `afakt secret` only shows questions and sends back the answers.
 
 ![After a create command, the server checks the name and starts the provider with an empty folder. In that folder, the provider runs codex. The link and code go back to the person, who approves in a browser. Then the provider returns the value and ends. The server writes the item for version 1 and the record. It deletes the folder and answers without the value.](./sign-in.d2)
 

@@ -93,7 +93,7 @@ afakt secret view codex-primary
 afakt secret rotate codex-primary
 ```
 
-Use a secret in the server's configuration, here to pull private images:
+Use a secret in the server's configuration, here to pull private images (proposed):
 
 ```toml
 [registries."ghcr.io"]

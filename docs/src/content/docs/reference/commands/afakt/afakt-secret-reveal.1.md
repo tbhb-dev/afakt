@@ -40,7 +40,7 @@ Each time, you type the name of the secret, and then prove that you're there. On
 
 In a terminal, the value appears on a separate screen until you press a key, and the terminal's history doesn't keep it. A program that records the terminal still does. The server's audit log has an entry for each call, also for a refused one.
 
-The command refuses to run for an agent. It never shows a `github-app-key`. Generate another key at GitHub instead.
+The command refuses to run for an agent. It never shows a `github-app-key` (proposed), because GitHub can make another one.
 
 **Be careful with `codex-login` and `agy-login`.** If you use the copy elsewhere, afakt's own sign-in can stop working.
 

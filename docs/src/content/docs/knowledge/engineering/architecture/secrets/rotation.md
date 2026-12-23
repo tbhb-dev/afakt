@@ -43,7 +43,9 @@ People can't return to an older version. For a key, `rotate` with the old key do
 
 ## Sign-ins that change in use
 
-**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. Codex replaces it with each refresh, and a second use of the old one ends the whole sign-in. OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy of `auth.json` for each serialized stream of work. Any number of workloads can use one secret at once, because none of them has a copy.
+**afakt keeps one copy of a sign-in, and refreshes it only in the server.** `codex-login` and `agy-login` contain a refresh token. With each refresh, Codex replaces it. A second use of the old one ends the whole sign-in. OpenAI [advises](https://learn.chatgpt.com/docs/auth/ci-cd-auth) one copy of `auth.json` for each serialized stream of work.
+
+Workloads have no copy, so any number of them can use one secret at once.
 
 ![Workload 1 sends a model request, and version 7 ends soon. The secrets service locks the secret and reserves version 8. A request from workload 2 waits for the same refresh. The provider turns version 7 into a new value. The service writes the item for version 8 and changes the record, which ends the lock. After that, the gateway answers both workloads. The item for version 7 goes later.](./refresh.d2)
 
@@ -63,7 +65,7 @@ A 401 from the vendor doesn't prove that the secret is bad. A workload writes th
 
 ## One writer at a time
 
-A **lock** is a row in the database (proposed). It has the reserved version. Right before the vendor's tool starts, the server notes that there too. While a refresh runs, other callers wait for its result, and so do `afakt secret rotate` and `delete`, for 2 minutes at most.
+A **lock** is a row in the database (proposed). It has the reserved version. While a refresh runs, other callers wait for its result, and so do `afakt secret rotate` and `delete`, for 2 minutes at most.
 
 **The lock has no end time, because the first version runs one server.** A second server on the same database refuses to start (proposed). In PostgreSQL, the server holds a [session-level advisory lock](https://www.postgresql.org/docs/current/explicit-locking.html) on a connection of its own. When that connection breaks, it stops writing versions until it has the lock again.
 
@@ -75,9 +77,9 @@ At its start, the server looks at each lock that's left. A lock without a record
 
 1. **An item with the reserved version in the store.** The server changes the record to that version.
 2. **The folder of the interrupted refresh.** If the sign-in there differs from the current version, the server stores it as the next one.
-3. **Neither.** If the vendor's tool hadn't started, the old version still works. If it had, the refresh token counts as spent. The server never tries it again, and sets the state to `needs-rotation`.
+3. **Neither.** The current version stays, and the server [checks](providers.md#checks) it.
 
-afakt can't prevent one case. If the power fails between the vendor's answer and the write to the store, a folder in memory disappears too. Then a person has to sign in again.
+afakt can't prevent one case. If the power fails between the vendor's answer and the write to the store, a folder in memory disappears too. Then the current version has a spent refresh token. The vendor refuses it at the check or at the next refresh, and a person has to sign in again.
 
 ## Rotation by a person
 
@@ -85,11 +87,11 @@ afakt can't prevent one case. If the power fails between the vendor's answer and
 
 - **The account has to match.** Otherwise the command fails with `account-mismatch`.
 - **afakt can't revoke the old value at the vendor.** The command prints where to do that. [After a leak](exposure.md#after-a-suspected-leak), revoke first and rotate second.
-- **A GitHub App can have more than one key.** Create the new one at GitHub, rotate, and delete the old one there.
+- **A GitHub App can have more than one key (proposed).** Create the new one at GitHub, rotate, and delete the old one there.
 
 ## Expiry
 
-Once an hour, the server compares `expires_at` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list` and the web UI, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate. A renewal always needs a person.
+Once an hour, the server compares `expires_at` with the clock. It warns 30 days, 7 days, and 1 day ahead, in `afakt secret list`, and notifications can use it as an event. After the date it goes on using the value until the vendor refuses it, because the date can be an estimate. A renewal always needs a person.
 
 ## Deletion
 

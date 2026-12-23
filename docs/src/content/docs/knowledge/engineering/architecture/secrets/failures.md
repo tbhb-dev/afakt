@@ -22,7 +22,7 @@ sidebar: {label: Failures, order: 8}
 
 # When secrets fail
 
-This page is for people and agents who build the commands, the web UI, or the gateway. The [manual pages](../../../../reference/commands/afakt/afakt-secret.1.md#failures) have the codes that a command shows (proposed), and what to do about each.
+This page is for people and agents who build the commands or the gateway. The [manual pages](../../../../reference/commands/afakt/afakt-secret.1.md#failures) have the codes that a command shows (proposed), and what to do about each.
 
 ## Rules
 

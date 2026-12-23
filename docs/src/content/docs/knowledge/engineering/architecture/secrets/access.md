@@ -66,7 +66,9 @@ A **grant** allows one part of the server to use one secret for one purpose:
 
 Images with agents in them are private packages in GitHub's container registry. **With `--local`, the `afakt` command pulls them with a short-lived token from the server (proposed).** Building it waits for the test in the [open question](#open-questions).
 
-One GitHub App can only read packages. Its key is a secret of the type `github-app-key` and never leaves the server. A setting says which secret belongs to a registry:
+One GitHub App can only read packages. Its key is a secret of the type `github-app-key`.
+
+**The key never leaves the server.** A setting says which secret belongs to a registry:
 
 ```toml
 [registries."ghcr.io"]
@@ -104,15 +106,14 @@ A **profile** pairs one of the gateway's LLM providers with one secret of the ty
 
 The routes start with `/api/v1` (proposed).
 
-| Command | Request |
+| Request | For |
 | --- | --- |
-| `create`, `rotate` | `POST /secret-provider-runs`. For `rotate`, with the secret's ID |
-| | `GET /secret-provider-runs/{id}/events` streams messages as server-sent events, without the value. A client that lost the connection continues from the last event |
-| | `POST /secret-provider-runs/{id}/response` and `POST /secret-provider-runs/{id}/cancel` |
-| `list`, `view` | `GET /secrets` and `GET /secrets/{id}` |
-| `update`, `delete` | `PATCH /secrets/{id}` and `DELETE /secrets/{id}`, with `If-Match` |
-| `reveal` | `POST /secrets/{id}/reveal` |
-| `afakt workload create --local`, for a private image | `POST /image-tokens`, with the image's name |
+| `POST /secret-provider-runs` | `create`, and `rotate` with the secret's ID |
+| `GET /secret-provider-runs/{id}/events` | Messages of the run as server-sent events, without the value. A client that lost the connection continues from the last event |
+| `POST /secret-provider-runs/{id}/response`, `POST /secret-provider-runs/{id}/cancel` | One answer, or the end of the run |
+| `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
+| `POST /secrets/{id}/reveal` | `reveal` |
+| `POST /image-tokens` | A private image, by its name |
 
 With `?dry_run=true`, a request only checks the caller, the options, the provider, and the store.
 
@@ -126,9 +127,11 @@ With `?dry_run=true`, a request only checks the caller, the options, the provide
 2. The system's window shows the secret's name and the program that asked. It closes after 60 seconds.
 3. The server writes the audit entry, or stops. Then the value goes to the command, in a response that no cache can store.
 
-No option skips the proof, and there's no JSON output, because scripts and logs keep JSON. Both are exceptions to the standards for commands, `ux-cli-human-023` and `ux-cli-agent-008`. The change that builds the command records them there.
+No option skips the proof. There's no JSON output either, because scripts and logs keep JSON.
 
-For `codex-login` and `agy-login`, the command warns that using the copy ends afakt's own sign-in, because each refresh token works once. For `github-app-key`, it always refuses. GitHub makes a new key at any time.
+Both are exceptions to the standards for commands, `ux-cli-human-023` and `ux-cli-agent-008`. The change that builds the command records them there.
+
+For `codex-login` and `agy-login`, the command warns that using the copy ends afakt's own sign-in, because each refresh token works once. For `github-app-key` (proposed), it always refuses. GitHub makes a new key at any time.
 
 An agent that runs as the same user can start the command. But it can't give a fingerprint, and it doesn't know the password. A rule in the agent's settings can forbid `afakt secret` too. The command also refuses when it finds `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` in its environment. That only stops accidents, because an agent can remove a variable.
 

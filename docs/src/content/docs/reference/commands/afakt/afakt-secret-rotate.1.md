@@ -37,7 +37,7 @@ afakt secret rotate NAME [--expires DATE] [--stdin] [--no-browser]
 
 Asks for a new value, with the same links and questions as [`afakt secret create`](afakt-secret-create.1.md), and makes the next version. Name, ID, and description remain, and so do the profiles that use the secret. Running agents switch to the new value at their next request. If any step fails, the server goes on with the old value.
 
-A sign-in has to be for the same account as before, and a key for the same GitHub App. For another one, create a second secret.
+A sign-in has to be for the same account as before, and a key for the same GitHub App (proposed). For another one, create a second secret.
 
 afakt can't revoke the old value at the service. The command prints where you can do that. After a theft, revoke the value there before you run this command.
 

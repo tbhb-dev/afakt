@@ -17,7 +17,7 @@ These pages describe how the first version of afakt creates, keeps, uses, and re
 
 ## The whole in five minutes
 
-![A person uses afakt secret or the web UI, which calls the secrets service in afakt server. The service starts a secret provider, which runs the vendor's tool and returns a new or checked value. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds the credential to a workload's model request. As a proposal, afakt with the option for local workloads gets an image token.](./overview.d2)
+![A person uses afakt secret, which calls the secrets service in afakt server. The service starts a secret provider, which runs the vendor's tool and returns a new or checked value. Values go into the secret store, and records into the database. The service lends one version to the LLM gateway, which adds the credential to a workload's model request. As a proposal, afakt with the option for local workloads gets an image token.](./overview.d2)
 
 - **A secret has a [type](types.md) and a name,** such as `codex-login` and `codex-primary`.
 - **A [secret provider](providers.md) creates it.** The server starts this small program for `afakt secret create codex-login codex-primary`. It runs the vendor's own sign-in, or asks for a key and checks it.
@@ -61,8 +61,8 @@ The first version is complete without these.
 
 - **1Password Connect** as a store, for more than one server. Locks then need an end time.
 - **Image tokens for a worker,** over its link to the server. The first agent run has no worker.
-- **Two Apps for the forge.** GitHub doesn't let an account approve its own pull request, so authors and reviewers need one each.
+- **Apps for the forge.** GitHub doesn't let an account approve its own pull request, so authors and reviewers need one each.
 - **Other types,** such as webhook secrets, telemetry headers, signing keys, and keys for usage reports.
 - **Large values on Windows,** split into parts, so that a Codex sign-in fits there.
-- **`reveal` with a passkey,** for remote servers, and with Windows Hello.
-- **Sign-in to the API,** after which `afakt secret` works from another machine without SSH.
+- **`reveal` on remote servers and on Windows.** That needs a passkey or Windows Hello.
+- **Sign-in to the API.** After that, `afakt secret` works from another machine without SSH, and the web UI can manage secrets.

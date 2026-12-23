@@ -26,27 +26,19 @@ A secret is a credential that afakt keeps for one project and uses for its own c
 
 ## Record and value
 
-afakt keeps the value in the [secret store](stores.md). The database has a record with everything else (proposed):
+afakt keeps the value in the [secret store](stores.md). The database has a record with everything else. The API and `--json` use one form of it, and [afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md#json-output) lists the fields (proposed). There's no field for the value, not even an empty one. Some fields need more words:
 
 | Field | Meaning |
 | --- | --- |
 | `id` | A permanent ID with the prefix `secret_` |
-| `name` | The name that people and settings use, such as `codex-primary` |
-| `type` | One of the [types](#types). It never changes |
-| `description` | Free text |
-| `state` | See [States](#states) |
 | `version` | The number of the current value. It grows with each new value, sometimes by more than 1 |
-| `revision` | Grows with every change to the record, for `ETag` and `If-Match` |
+| `revision` | Grows with every change to the record, for `ETag` and `If-Match`. A use doesn't change it |
 | `account` | Who the secret belongs to, where the type can tell. A sign-in has an email address, a plan, and the last four characters of the account ID. A GitHub App has a client ID and a name |
 | `expires_at`, `expiry` | When a person has to act, and how sure afakt is: `exact`, `estimated`, `unknown`, or `none` |
-| `created_at`, `rotated_at` | When the first and the current value arrived |
-| `last_used_at`, `last_revealed_at` | The last use by the server, and the last time that a person saw the value. A use doesn't change the `revision` |
 
 **The owner is the project.** The [audit entries](access.md#audit-entries) say which local account acted.
 
 **afakt never records any characters of the value, its length, or a hash,** because those help someone who tries to guess it. A vendor's error message could contain the value, so afakt doesn't record that either.
-
-The API and `--json` use one form, which [afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md#json-output) lists. It has no field for the value, not even an empty one.
 
 ## Names and references
 
@@ -66,13 +58,7 @@ A new secret with the name of a deleted one doesn't get its profiles and grants,
 
 ## States
 
-| State | Meaning | What ends it |
-| --- | --- | --- |
-| `unchecked` | A person skipped the check with `--no-check` | The first successful use or check |
-| `ready` | The last check or use succeeded, or the vendor issued the value a moment ago | |
-| `needs-rotation` | The vendor refused the value, or a refresh lost it | `afakt secret rotate` |
-| `missing` | The record exists, but the store has no value for it | `afakt secret rotate` |
-| `deleted` | Someone deleted the secret. The record stays for the audit log | |
+[afakt-secret-view(1)](../../../../reference/commands/afakt/afakt-secret-view.1.md) explains the states (proposed). `unchecked` ends with the first successful use or check. `needs-rotation` and `missing` end with `afakt secret rotate`. No command shows a secret in the state `deleted`, but its record stays for the audit log.
 
 Expiry isn't a state, and [warnings](rotation.md#expiry) cover it. An exhausted plan, a rate limit, or a spending cap isn't one either. The gateway keeps those for each secret ID.
 
