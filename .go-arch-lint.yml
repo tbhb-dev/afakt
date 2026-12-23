@@ -86,6 +86,7 @@ components:
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
   out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
+  out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
@@ -199,6 +200,7 @@ deps:
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
+  out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
