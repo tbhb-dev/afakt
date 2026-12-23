@@ -6,7 +6,7 @@
 # Chooses which of the named CI checks the change from BASE_SHA to HEAD needs,
 # and writes CHECK=true or CHECK=false to GITHUB_OUTPUT. A push to main needs
 # every check. So does a change to the workflow or to this script, and a change
-# that the script can't read.
+# that the script can't read. The check `mac` is narrow on a pull request alone.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
@@ -37,13 +37,17 @@ global() {
     '*.bazeliskrc' '*.bazelignore'
 }
 
+# paths QUERY: writes the files that the query names to $work/paths.
+paths() {
+  bazel query --config=ci --output=label "$1" >"$work/sources" &&
+    sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$work/sources" >"$work/paths"
+}
+
 # feeds TARGETS: the change reaches a file that the targets build from. A
 # failed query can't rule that out.
 feeds() {
   local path dir
-  bazel query --config=ci --output=label \
-    "let d = deps($1) in kind('source file', \$d) + buildfiles(\$d)" >"$work/sources" || return 0
-  sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$work/sources" >"$work/paths"
+  paths "let d = deps($1) in kind('source file', \$d) + buildfiles(\$d)" || return 0
   ! grep -Fxqf "$work/paths" "$work/changed" || return 0
   # The query can't name a deleted file, so its package counts.
   while IFS= read -r path; do
@@ -55,8 +59,54 @@ feeds() {
   return 1
 }
 
+# mac_package DIR: before or after the change, DIR holds a Go file that macOS
+# builds and Linux doesn't, by its name or its build constraint.
+mac_package() {
+  local rev status
+  for rev in "$BASE_SHA" HEAD; do
+    ! git ls-tree --name-only "$rev" "$1/" |
+      grep -E '_darwin(_[a-z0-9]+)?(_test)?\.[a-z]+$' >/dev/null || return 0
+    status=0
+    git grep -qE '^//go:build .*(darwin|cgo|!linux|!\()|^(import|[[:space:]]+)[[:space:]]*"C"' \
+      "$rev" -- ":(glob)$1/*.go" || status=$?
+    ((status == 1)) || return 0
+  done
+  return 1
+}
+
+# A changed file lies in such a package, or in a folder of one.
+mac_code() {
+  local path dir
+  while IFS= read -r path; do
+    dir=$(dirname "$path")
+    while [[ $dir != . && ! -f $dir/BUILD.bazel ]]; do
+      ! mac_package "$dir" || return 0
+      dir=$(dirname "$dir")
+    done
+    ! mac_package "$dir" || return 0
+  done <"$work/changed"
+  return 1
+}
+
+# The change reaches what signs or packages a Mac program. A failed query can't
+# rule that out.
+mac_signing() {
+  local signed='//:signature_test + //cmd/afakt-workload:signed + //cmd/afakt-workload:sign.sh'
+  paths "kind('source file', labels(srcs, $signed)) + buildfiles($signed + //cmd/afakt:afakt)" ||
+    return 0
+  grep -Fxqf "$work/paths" "$work/changed"
+}
+
 needs() {
   case $1 in
+  # The macOS entry of the binary job. A pull request takes a macOS runner only
+  # for a change that can behave differently there. A merge group always does.
+  mac)
+    [[ $GITHUB_EVENT_NAME != pull_request ]] || global ||
+      touches '.github/workflows/*' '.github/actions/*' .github/macos-cgo-test.sh \
+        .github/hang-watchdog.ps1 'rules/*' '*.bzl' go.mod go.sum ||
+      mac_code || mac_signing
+    ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
     global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum 'rules/*' ||

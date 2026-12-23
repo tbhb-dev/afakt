@@ -43,7 +43,8 @@ def test_binary_watchdog(
 ) -> None:
     """Each guarded Windows step retries within its existing time budget."""
     job = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"]["binary"]
-    assert {"macos-latest", "windows-latest"} <= set(job["strategy"]["matrix"]["os"])
+    runners = job["strategy"]["matrix"]["os"]
+    assert all(name in runners for name in ("macos-latest", "windows-latest"))
     steps = {step["if"]: step for step in job["steps"] if step["name"] == name}
     step = steps[guarded]
     assert step["shell"] == "pwsh"
