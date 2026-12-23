@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+shape: sequence_diagram
+
+cli: afakt
+supervisor: afakt-workload
+guest: afakt-guest-init
+containerd: containerd
+
+cli -> supervisor: key and R
+supervisor -> guest: open a stream
+cli -> guest: v1/Exec
+guest -> containerd: ctr tasks exec
+containerd -> guest: output
+guest -> guest: store
+guest -> cli: output frames
+guest -> cli: exit frame
