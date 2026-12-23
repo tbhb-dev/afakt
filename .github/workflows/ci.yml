@@ -461,22 +461,15 @@ jobs:
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
+          ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
         if: runner.os != 'Windows'
-        env:
-          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: >-
           bazel test --config=ci --nozip_undeclared_test_outputs
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          --test_env=APPLE_CERTIFICATE --test_env=APPLE_CERTIFICATE_PASSWORD
-          --test_env=APPLE_ID --test_env=APPLE_PASSWORD --test_env=APPLE_TEAM_ID
           //:signature_test
       # Fit both attempts and diagnostics within the existing ten-minute limit.
       - name: Build, sign and verify afakt
