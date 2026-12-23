@@ -1,0 +1,8 @@
+---
+type: Need
+title: See what's going on
+x-afakt-id: 01mafxg402ep4tt5a6rys4267n
+x-afakt-need-status: draft
+x-afakt-need:
+  who: operator
+  needs-to: see what's going on at any time, without asking an agent

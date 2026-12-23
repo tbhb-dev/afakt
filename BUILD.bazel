@@ -621,6 +621,22 @@ sh_test(
     ],
 )
 
+# It makes keychains of its own, which the sandbox refuses, and asks Apple for
+# the time of each signature.
+sh_test(
+    name = "macos_sign_test",
+    srcs = [".github/release/macos-sign_test.sh"],
+    data = [
+        ".github/release/macos-sign.sh",
+        "//images/vm-base:vz.plist",
+    ],
+    tags = [
+        "local",
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
 HOOK_TOOLS = select({
     "@platforms//os:macos": [
         "@prek_mac//:prek",

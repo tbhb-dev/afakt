@@ -36,6 +36,7 @@ components:
   af_e2e: {in: test/e2e/af}
   afakt_e2e: {in: test/e2e/afakt}
   bundle_e2e: {in: test/e2e/bundle}
+  systems_test: {in: test/systems}
   cmdutil: {in: internal/cmdutil}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
@@ -106,6 +107,7 @@ components:
   out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
+  out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
@@ -216,6 +218,7 @@ deps:
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  systems_test: {mayDependOn: [systems_test]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
   app: {mayDependOn: [domain, app, s_httphead, out_secretstoretest]}
@@ -235,7 +238,7 @@ deps:
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
   out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
   out_sqlite:
-    mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
+    mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files]
     canUse: [sqlite, migrate]
   out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx, migrate]}
   out_records: {mayDependOn: [domain], canUse: [migrate]}
@@ -248,6 +251,7 @@ deps:
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
   out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
+  out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}

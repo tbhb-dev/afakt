@@ -100,6 +100,17 @@ def test_every_pushed_bundle_is_signed_and_verified(tmp_path: Path) -> None:
     assert publish(tmp_path / "bad", TAMPER="afakt-linux_amd64.tar.gz")[0] != 0
 
 
+def test_publish_takes_the_macos_programs_only_from_the_signing_job() -> None:
+    workflow = yaml.safe_load(Path(".github/workflows/release.yml").read_text())
+    assert "sign" in workflow["jobs"]["publish"]["needs"]
+    downloads = [
+        step["with"]["name"]
+        for step in steps()
+        if "download-artifact" in step.get("uses", "")
+    ]
+    assert downloads == ["binaries-Linux", "signed-macOS"]
+
+
 def test_the_tag_waits_for_the_bundles() -> None:
     names = [step.get("name") for step in steps()]
     tag = names.index("Push the signed tag after all uploads")
