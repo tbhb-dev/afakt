@@ -1,0 +1,148 @@
+SPDX-License-Identifier: Apache-2.0
+Copyright Tony Burns
+
+Add the //go/config:cover_packages build setting, which instruments the main
+repository's packages under those directories for Go coverage in an ordinary
+build. Bazel's coverage mode moves the standard library to another output path,
+so it compiles every Go package again. Each test writes go.cover into its
+undeclared outputs.
+
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 360e100..41ea609 100755
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -88,6 +88,7 @@
+         "//conditions:default": None,
+     }),
+     cover_format = "//go/config:cover_format",
++    cover_packages = "//go/config:cover_packages",
+     # Always include debug symbols with -c dbg.
+     debug = select({
+         "//go/private:is_compilation_mode_dbg": "//go/private:always_true",
+diff --git a/go/config/BUILD.bazel b/go/config/BUILD.bazel
+index 72c73ee..9179de9 100755
+--- a/go/config/BUILD.bazel
++++ b/go/config/BUILD.bazel
+@@ -77,3 +77,11 @@
++# Instruments the main repository's packages under these directories in an
++# ordinary build, without Bazel's coverage mode.
++string_list_flag(
++    name = "cover_packages",
++    build_setting_default = [],
++    visibility = ["//visibility:public"],
++)
++
+ filegroup(
+     name = "all_files",
+     testonly = True,
+diff --git a/go/private/actions/link.bzl b/go/private/actions/link.bzl
+index 77b38c7..f173ec7 100755
+--- a/go/private/actions/link.bzl
++++ b/go/private/actions/link.bzl
+@@ -129,4 +129,4 @@
+     arcs = depset(
+-        test_archives + ([go.coverdata.data] if go.coverage_enabled and go.coverdata else []),
++        test_archives + ([go.coverdata.data] if (go.coverage_enabled or go.cover_packages) and go.coverdata else []),
+         transitive = [d.transitive for d in archive.direct],
+     )
+@@ -212,7 +212,7 @@
+     inputs_direct = stamp_inputs + [go.sdk.package_list]
+     if buildinfo_module_metadata:
+         inputs_direct.append(buildinfo_module_metadata)
+-    if go.coverage_enabled and go.coverdata:
++    if (go.coverage_enabled or go.cover_packages) and go.coverdata:
+         inputs_direct.append(go.coverdata.data.file)
+     inputs_transitive = [
+         archive.libs,
+diff --git a/go/private/context.bzl b/go/private/context.bzl
+index 3fb201b..8cd1f02 100755
+--- a/go/private/context.bzl
++++ b/go/private/context.bzl
+@@ -414,7 +414,7 @@
+         "mode": go.mode,
+         "srcs": srcs,
+         "embedsrcs": embedsrcs,
+-        "cover": depset(attr_srcs) if coverage_instrumented else depset(),
++        "cover": depset([f for f in attr_srcs if not f.basename.endswith("_test.go")]) if coverage_instrumented else depset(),
+         "x_defs": {},
+         "deps": deps,
+         "gc_goopts": _expand_opts(go, "gc_goopts", getattr(attr, "gc_goopts", [])),
+@@ -554,3 +554,8 @@
++def _in_cover_packages(label, mode):
++    if label.workspace_name:
++        return False
++    return any([(label.package + "/").startswith(d + "/") for d in mode.cover_packages])
++
+ default_go_config_info = GoConfigInfo(
+     static = False,
+     race = False,
+@@ -568,4 +573,5 @@
+     arm = None,
+     pgoprofile = None,
+     export_stdlib = False,
++    cover_packages = [],
+ )
+@@ -778,7 +784,8 @@
+         nogo = ctx.attr._nogo[DefaultInfo].files_to_run if hasattr(ctx.attr, "_nogo") else None,
+         coverdata = go_context_info.coverdata if go_context_info else None,
+         coverage_enabled = ctx.configuration.coverage_enabled,
+-        coverage_instrumented = ctx.coverage_instrumented(),
++        coverage_instrumented = ctx.coverage_instrumented() or _in_cover_packages(ctx.label, mode),
++        cover_packages = mode.cover_packages,
+         export_stdlib = go_config_info.export_stdlib,
+         env = env,
+         # Path mapping can't map the values of environment variables, so we pass GOROOT to the action
+@@ -1107,6 +1114,7 @@
+         tags = tags,
+         stamp = ctx.attr.stamp,
+         cover_format = ctx.attr.cover_format[BuildSettingInfo].value,
++        cover_packages = ctx.attr.cover_packages[BuildSettingInfo].value,
+         gc_goopts = ctx.attr.gc_goopts[BuildSettingInfo].value,
+         amd64 = ctx.attr.amd64,
+         arm = ctx.attr.arm,
+@@ -1158,6 +1166,10 @@
+             mandatory = True,
+             providers = [BuildSettingInfo],
+         ),
++        "cover_packages": attr.label(
++            mandatory = True,
++            providers = [BuildSettingInfo],
++        ),
+         "gc_goopts": attr.label(
+             mandatory = True,
+             providers = [BuildSettingInfo],
+diff --git a/go/private/rules/test.bzl b/go/private/rules/test.bzl
+index d607c81..d4a4840 100755
+--- a/go/private/rules/test.bzl
++++ b/go/private/rules/test.bzl
+@@ -122,7 +122,7 @@
+     main_go = go.declare_file(go, path = "testmain.go")
+     arguments = go.builder_args(go, "gentestmain")
+     arguments.add("-output", main_go)
+-    if go.coverage_enabled:
++    if go.coverage_enabled or go.cover_packages:
+         # Always use atomic mode as the "runtime/coverage" APIs require it
+         # and test behavior should follow non-test behavior.
+         arguments.add("-cover_mode", "atomic")
+@@ -171,6 +171,6 @@
+     # Now compile the test binary itself
+     test_deps = external_archive.direct + [external_archive] + ctx.attr._testmain_additional_deps
+-    if go.coverage_enabled:
++    if go.coverage_enabled or go.cover_packages:
+         test_deps.append(go.coverdata)
+     test_go_info = new_go_info(
+         go,
+diff --git a/go/tools/builders/generate_test_main.go b/go/tools/builders/generate_test_main.go
+index 0326b3b..5fe5fa2 100755
+--- a/go/tools/builders/generate_test_main.go
++++ b/go/tools/builders/generate_test_main.go
+@@ -224,5 +224,9 @@
+ 		{{else}}
+ 		flag.Lookup("test.coverprofile").Value.Set(coverageDat)
+ 		{{end}}
++	} else if outputs, ok := os.LookupEnv("TEST_UNDECLARED_OUTPUTS_DIR"); ok {
++		// cover_packages: an ordinary test run writes Go's own profile.
++		testdeps.CoverProcessTestDirFunc = cfile.ProcessCoverTestDir
++		flag.Lookup("test.coverprofile").Value.Set(outputs+"/go.cover")
+ 	}
+ 	{{end}}
