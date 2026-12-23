@@ -32,6 +32,8 @@ go_binary(
     goarch = "arm64",
     goos = "linux",
     pure = "on",
+    # Lint the program as built, so macOS checks its Linux sources too.
+    tags = ["go-lint"],
     visibility = ["//visibility:public"],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
