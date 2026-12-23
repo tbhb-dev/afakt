@@ -123,6 +123,18 @@ chosen mac gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change cmd/afakt/BUILD.bazel binary mac gazelle gazelle_js
+# In the root BUILD.bazel, only the rule that signs counts.
+printf 'sh_test(\n    name = "signature_test",\n)\n\nsh_test(\n    name = "other",\n)\n' >BUILD.bazel
+git add .
+git commit -qm rules
+BASE_SHA=$(git rev-parse HEAD)
+echo '# other' >>BUILD.bazel
+git commit -qam other
+chosen binary gazelle gazelle_js
+BASE_SHA=$(git rev-parse HEAD)
+perl -pi -e 's/"signature_test",/"signature_test", size = "large",/' BUILD.bazel
+git commit -qam signature
+chosen binary mac gazelle gazelle_js
 change rules/go/defs.bzl binary mac agents gazelle gazelle_js
 change .github/workflows/previews-deploy.yml binary mac previews_test
 # A merge group takes the macOS runner as before, even for one page.

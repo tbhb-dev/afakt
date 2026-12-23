@@ -88,12 +88,22 @@ mac_code() {
   return 1
 }
 
-# The change reaches what signs or packages a Mac program. A failed query can't
-# rule that out.
+# signature_rule REV: how the root BUILD.bazel signs afakt. Most changes to that
+# file leave this alone, so the whole file doesn't count.
+signature_rule() {
+  git show "$1:BUILD.bazel" 2>/dev/null | awk -v RS= '/name = "signature_test"/'
+}
+
+# The change reaches what signs or packages a Mac program: the files that sign,
+# their rules and the programs' BUILD files. A failed query can't rule that out.
 mac_signing() {
-  local signed='//:signature_test + //cmd/afakt-workload:signed + //cmd/afakt-workload:sign.sh'
-  paths "kind('source file', labels(srcs, $signed)) + buildfiles($signed + //cmd/afakt:afakt)" ||
-    return 0
+  local signed='//cmd/afakt-workload:signed + //cmd/afakt-workload:sign.sh' before after
+  # A revision without the file has no rule.
+  before=$(signature_rule "$BASE_SHA") || true
+  after=$(signature_rule HEAD) || true
+  [[ $before == "$after" ]] || return 0
+  paths "kind('source file', labels(srcs, //:signature_test + $signed)) +
+    buildfiles(//cmd/afakt:afakt + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
 }
 
