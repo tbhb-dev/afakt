@@ -13,6 +13,8 @@ import (
 	"strings"
 )
 
+const allowRelativeAssets = true
+
 // LocalFolders loads workload settings without applying server flags or addresses.
 func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Folders, error) {
 	var cfg Config
