@@ -25,8 +25,7 @@ func NewCmdCreate(deps factory.Factory, run func(Options) error) *cobra.Command 
 	opts := Options{Root: "", Stdout: deps.Stdout, Terminal: deps.Terminal}
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "create", "Make both keys and the first root file"
-	cmd.Long = "Make both keys and the first root file. Pipe the private keys, as JSON on " +
-		"standard output, into where they are kept."
+	cmd.Long = "Make both keys and the first root file. Pipe the keys, as JSON, into their store."
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(*cobra.Command, []string) error { return run(opts) }
 

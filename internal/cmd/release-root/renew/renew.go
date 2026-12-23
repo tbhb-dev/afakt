@@ -23,8 +23,7 @@ func NewCmdRenew(deps factory.Factory, run func(Options) error) *cobra.Command {
 	opts := Options{Root: "", Getenv: deps.Getenv}
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "renew", "Write the next version of the root file"
-	cmd.Long = "Write the next version of the root file beside the current one, " +
-		"with the Ed25519 key in RELEASE_ROOT_KEY."
+	cmd.Long = "Write the next root file beside this one, with the key in RELEASE_ROOT_KEY."
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(*cobra.Command, []string) error { return run(opts) }
 
