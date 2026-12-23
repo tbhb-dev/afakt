@@ -8,9 +8,7 @@ repo_files()
 
 go_library(
     name = "imagedisk",
-    srcs = [
-        "disk.go",
-    ],
+    srcs = ["disk.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk",
     visibility = ["//:__subpackages__"],
     deps = ["//vendor/github.com/erofs/go-erofs"],

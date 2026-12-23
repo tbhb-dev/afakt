@@ -143,7 +143,7 @@ deps:
   in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
-  out_imagedisk: {canUse: [erofs]}
+  out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs]}
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
     canUse: [sqlite, migrate]

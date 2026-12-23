@@ -21,7 +21,12 @@ const (
 	whiteoutPrefix = ".wh."
 	opaque         = ".wh..wh..opq" // hides everything that a folder held before
 	maxLinks       = 255
+
+	// Linux's file type bits, the same on every host.
+	charDevice, blockDevice, fifo = 0o020000, 0o060000, 0o010000
 )
+
+var errRefused = errors.New("the image can't be applied")
 
 // Layer opens one uncompressed layer. Write reads each layer twice, and Close reports a bad one.
 type Layer func() (io.ReadCloser, error)
@@ -100,7 +105,7 @@ func (t tree) locate(name string) (string, error) {
 
 			target, err := t.w.ReadLink(next)
 			if err != nil || links > maxLinks {
-				return "", errors.Join(fmt.Errorf("can't follow %q", next), err)
+				return "", errors.Join(fmt.Errorf("%w: can't follow %q", errRefused, next), err)
 			}
 
 			if path.IsAbs(target) {
@@ -109,7 +114,7 @@ func (t tree) locate(name string) (string, error) {
 
 			rest = append(strings.Split(target, "/"), rest...)
 		case !info.IsDir():
-			return "", fmt.Errorf("%q is not a folder", next)
+			return "", fmt.Errorf("%w: %q is not a folder", errRefused, next)
 		default:
 			done = next
 		}
@@ -119,6 +124,8 @@ func (t tree) locate(name string) (string, error) {
 }
 
 // whiteout removes what a whiteout entry hides. Other entries are left to add.
+//
+//nolint:cyclop // Both kinds of marker end in the same removal.
 func (t tree) whiteout(header *tar.Header, _ io.Reader) error {
 	if !strings.HasPrefix(path.Base(header.Name), whiteoutPrefix) {
 		return nil
@@ -146,7 +153,7 @@ func (t tree) whiteout(header *tar.Header, _ io.Reader) error {
 
 	for _, child := range hidden {
 		if child == "" || child == "." || child == ".." {
-			return errors.New("whiteout names no file")
+			return fmt.Errorf("%w: the whiteout names no file", errRefused)
 		}
 
 		err = t.w.RemoveAll(path.Join(folder, child))
@@ -159,8 +166,11 @@ func (t tree) whiteout(header *tar.Header, _ io.Reader) error {
 }
 
 // add puts one entry into the tree, over whatever an earlier one left there.
+//
+//nolint:cyclop // Each kind of entry has a rule.
 func (t tree) add(header *tar.Header, content io.Reader) error {
-	if header.Typeflag == tar.TypeXGlobalHeader || strings.HasPrefix(path.Base(header.Name), whiteoutPrefix) {
+	global := header.Typeflag == tar.TypeXGlobalHeader
+	if global || strings.HasPrefix(path.Base(header.Name), whiteoutPrefix) {
 		return nil
 	}
 
@@ -202,6 +212,7 @@ func (t tree) add(header *tar.Header, content io.Reader) error {
 	return err
 }
 
+//nolint:wrapcheck // add wraps what this returns.
 func (t tree) create(name string, header *tar.Header, content io.Reader) error {
 	err := t.w.RemoveAll(name) // It refuses the root, which stays a folder.
 	if err != nil {
@@ -209,7 +220,9 @@ func (t tree) create(name string, header *tar.Header, content io.Reader) error {
 	}
 
 	// Linux's file type bits and device number layout, the same on every host.
-	major, minor := uint32(header.Devmajor), uint32(header.Devminor) //nolint:gosec // Linux numbers are 32 bits.
+	//nolint:gosec // Linux's numbers are 32 bits.
+	major, minor := uint32(header.Devmajor), uint32(header.Devminor)
+	//nolint:mnd // The layout of a device number.
 	device := minor&0xff | major<<8 | (minor&^0xff)<<12
 
 	switch header.Typeflag {
@@ -218,11 +231,11 @@ func (t tree) create(name string, header *tar.Header, content io.Reader) error {
 	case tar.TypeSymlink:
 		return t.w.Symlink(header.Linkname, name)
 	case tar.TypeChar:
-		return t.w.Mknod(name, 0o020000, device)
+		return t.w.Mknod(name, charDevice, device)
 	case tar.TypeBlock:
-		return t.w.Mknod(name, 0o060000, device)
+		return t.w.Mknod(name, blockDevice, device)
 	case tar.TypeFifo:
-		return t.w.Mknod(name, 0o010000, 0)
+		return t.w.Mknod(name, fifo, 0)
 	case tar.TypeReg, tar.TypeGNUSparse:
 		file, err := t.w.Create(name)
 		if err != nil {
@@ -233,6 +246,6 @@ func (t tree) create(name string, header *tar.Header, content io.Reader) error {
 
 		return errors.Join(err, file.Close())
 	default:
-		return fmt.Errorf("entry type %q is not supported", header.Typeflag)
+		return fmt.Errorf("%w: entry type %q is not supported", errRefused, header.Typeflag)
 	}
 }
