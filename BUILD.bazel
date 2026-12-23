@@ -156,6 +156,7 @@ GO_TARGETS = [
     "//internal/prsize:prsize_test",
     "//internal/support/errs",
     "//internal/support/files:files_test",
+    "//internal/support/guestconn:guestconn_test",
     "//internal/support/muxconn",
     "//internal/support/process:process_test",
     "//internal/support/testkit",
