@@ -55,7 +55,7 @@ x-afakt-requirements:
 
 ## How it works
 
-- **The system disk and the image disk are read-only.** Workloads share the cached files behind them, so no guest can change one for another. The guest's own startup script stops the boot if the system disk is writable. It doesn't check the image disk.
+- **The system disk and the image disk are read-only.** Each workload has its own copy of the system disk. Workloads with the same image share one image disk, and no guest can change it for another. The guest's own startup script stops the boot if the system disk is writable. It doesn't check the image disk.
 - **Changes to the image's files go to the scratch disk.** The guest puts a writable layer there, over the image disk.
 - **The scratch and workspace disks are copies.** The supervisor makes them for this workload, and they go away with it.
 - **The host never mounts them.** File system code on the Mac doesn't read what a guest wrote.
