@@ -46,6 +46,8 @@ var (
 	errNoList   = errors.New("no list to renew: publish a release first")
 	errStopped  = errors.New("no timestamp.json: restore the directory from its history, " +
 		"and discard it only if nothing was ever published")
+	errForged = errors.New("the list's version is far ahead of the clock: restore " +
+		"the directory from its history to before the key leaked")
 )
 
 var (
@@ -169,7 +171,13 @@ func Publish(
 // and reports whether it signed every role. Otherwise it signs only a new
 // timestamp.json for the same snapshot. It never starts a list, and it has the
 // same limit as Publish on where dir comes from.
-func Renew(dir string, rootData []byte, key ed25519.PrivateKey, now time.Time) (bool, error) {
+//
+// previousData is nil, except once after the online key was replaced. It then
+// is the root version right before rootData, which has to have signed the files
+// of the list, and Renew signs every role with the new key.
+func Renew(
+	dir string, rootData, previousData []byte, key ed25519.PrivateKey, now time.Time,
+) (bool, error) {
 	now = now.UTC().Truncate(time.Second)
 
 	root, ids, err := trust(rootData, now)
@@ -177,20 +185,12 @@ func Renew(dir string, rootData []byte, key ed25519.PrivateKey, now time.Time) (
 		return false, err
 	}
 
-	old, err := listed(dir, root, now)
+	old, signedBy, err := renewable(dir, root, rootData, previousData, now)
 	if err != nil {
 		return false, err
 	}
 
-	if len(old.entries) == 0 {
-		return false, errNoList
-	}
-
-	if clockBehind(old.entries, now) {
-		return false, errClock
-	}
-
-	targets, err := topTargets(dir, root, old.snapshot)
+	targets, err := topTargets(dir, signedBy, old.snapshot)
 	if err == nil {
 		err = intact(dir, old.dev.Signed.Targets)
 	}
@@ -199,9 +199,7 @@ func Renew(dir string, rootData []byte, key ed25519.PrivateKey, now time.Time) (
 		return false, err
 	}
 
-	due := func(expires time.Time, life time.Duration) bool { return expires.Sub(now) < life/2 }
-	if due(old.snapshot.Signed.Expires, snapshotLife) ||
-		due(old.dev.Signed.Expires, devLife) || due(targets.Signed.Expires, devLife) {
+	if previousData != nil || due(old, targets, now) {
 		err = signAll(dir, root, ids, key, old.entries, old.version, now)
 
 		return err == nil, err
@@ -210,6 +208,65 @@ func Renew(dir string, rootData []byte, key ed25519.PrivateKey, now time.Time) (
 	stamp := timestampRole(max(old.version+1, now.Unix()), old.snapshot.Signed.Version, now)
 
 	return false, commit(dir, root, key, []role{stamp})
+}
+
+// renewable reads the list that Renew signs again, and returns the root whose
+// keys signed it.
+func renewable(
+	dir string, root *metadata.Metadata[metadata.RootType], rootData, previousData []byte,
+	now time.Time,
+) (published, *metadata.Metadata[metadata.RootType], error) {
+	var err error
+
+	signedBy := root
+	if previousData != nil {
+		signedBy, err = preceding(previousData, rootData)
+		if err != nil {
+			return published{}, nil, err
+		}
+	}
+
+	old, err := listed(dir, signedBy, now)
+
+	switch {
+	case err != nil:
+	// Whoever has a replaced key can sign any version, so none far ahead is
+	// carried on.
+	case previousData != nil && old.version > now.Add(day).Unix():
+		err = errForged
+	case len(old.entries) == 0:
+		err = errNoList
+	case clockBehind(old.entries, now):
+		err = errClock
+	}
+
+	return old, signedBy, err
+}
+
+// due reports whether any role that lasts past a timestamp is at half its life.
+func due(old published, targets *metadata.Metadata[metadata.TargetsType], now time.Time) bool {
+	half := func(expires time.Time, life time.Duration) bool { return expires.Sub(now) < life/2 }
+
+	return half(old.snapshot.Signed.Expires, snapshotLife) ||
+		half(old.dev.Signed.Expires, devLife) || half(targets.Signed.Expires, devLife)
+}
+
+// preceding returns the root in previousData, which may have expired, when
+// rootData is its next version and its root key signed both.
+func preceding(previousData, rootData []byte) (*metadata.Metadata[metadata.RootType], error) {
+	trusted, err := trustedmetadata.New(previousData)
+	if err != nil {
+		return nil, fmt.Errorf("verify previous root: %w", err)
+	}
+
+	previous := trusted.Root
+
+	_, err = trusted.UpdateRoot(rootData)
+	if err != nil {
+		return nil, fmt.Errorf("the root doesn't follow the previous one: %w", err)
+	}
+
+	return previous, nil
 }
 
 func clockBehind(entries []entry, now time.Time) bool {
