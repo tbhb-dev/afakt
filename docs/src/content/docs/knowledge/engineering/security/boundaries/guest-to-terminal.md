@@ -1,0 +1,31 @@
+---
+type: Trust Boundary
+title: "Guest to afakt and the terminal (TB3)"
+sidebar:
+  order: 3
+description: "The output, the errors, and the exit status of each command."
+tags: [afakt, security, threat-model]
+status: draft
+updated: "2026-12-22"
+x-afakt-id: 01mafc4gsqfkxb6b3m9e7g8pkq
+x-afakt-label: TB3
+x-afakt-relations:
+  from:
+    - ../zones/guest.md
+  to:
+    - ../zones/user-account.md
+  protected_by:
+    - ../controls/guest-message-limits.md
+---
+
+# Guest to afakt and the terminal (TB3)
+
+From [Z1](../zones/guest.md) to [Z3](../zones/user-account.md).
+
+## What crosses
+
+The output, the errors, and the exit status of each command.
+
+## What protects it
+
+A frame size limit ([C6](../controls/guest-message-limits.md)). `afakt` doesn't filter the text. It has all the user's rights and no sandbox.

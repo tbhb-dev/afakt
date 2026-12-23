@@ -16,7 +16,7 @@ A fault is a known failure condition, such as a full disk or a database that's d
 
 The disposition is [what afakt does today](../../processes/fault-management/fault-pages.md#dispositions). The scores on each page run from 1 to 5, where 5 is the worst, and [they decide the priority](../../processes/fault-management/fault-pages.md#scores). Each list groups the faults by the worst outcome that they lead to.
 
-These pages describe afakt at commit `14efda81`. They cover the server and the workloads on a Mac, including those that a worker creates. Nobody has analyzed agent launches yet. For attacks, see the [threat model](../../../development/security/threat-model/index.md).
+These pages describe afakt at commit `14efda81`. They cover the server and the workloads on a Mac, including those that a worker creates. Nobody has analyzed agent launches yet. For attacks, see the [threat model](../security/threat-model/index.md).
 
 Nobody has used most of afakt for real work yet, which makes most of the occurrence scores a guess.
 
