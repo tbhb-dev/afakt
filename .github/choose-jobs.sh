@@ -174,11 +174,6 @@ needs() {
     touches '*.[cm][jt]s' '*.[jt]s' '*.[jt]sx' '*package.json' '*pnpm-lock.yaml' '*tsconfig*.json' \
       '*BUILD' '*BUILD.bazel' '*.bzl' '*MODULE.bazel*'
     ;;
-  jobs_test) touches '.github/choose-jobs*' '.github/merge-queue*' ;;
-  select_test) touches '.github/actions/affected-targets/*' ;;
-  images_test) touches '.github/release/*' internal/adapter/outbound/vmprovider/images.sh ;;
-  prune_test) touches '.github/release/*prune*' ;;
-  previews_test) touches '.github/previews/*' '.github/workflows/previews-*' ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
     exit 2

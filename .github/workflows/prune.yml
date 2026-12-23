@@ -23,6 +23,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - run: python3 .github/release/prune.py
+      - name: Delete old development releases
+        run: python3 .github/release/prune.py
         env:
           GH_TOKEN: ${{ github.token }}
