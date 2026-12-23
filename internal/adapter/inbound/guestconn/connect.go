@@ -47,9 +47,9 @@ func target(authority string) (string, uint16, bool) {
 
 	port, err := strconv.ParseUint(digits, 10, 16)
 	address, notIP := netip.ParseAddr(name)
-	formed := hostName.MatchString(name) || (notIP == nil && address.Zone() == "")
-
-	return name, uint16(port), err == nil && port > 0 && formed
+	// A name, or an IP address without a zone.
+	return name, uint16(port), err == nil && port > 0 &&
+		(hostName.MatchString(name) || (notIP == nil && address.Zone() == ""))
 }
 
 // connect serves one CONNECT stream. It returns only once nothing uses the

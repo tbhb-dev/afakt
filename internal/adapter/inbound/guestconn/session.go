@@ -141,7 +141,7 @@ func (s *session) end(why error) {
 func (s *session) reason() error {
 	s.end(ErrLost) // unless there's a reason already
 
-	return cmp.Or(s.Err(), *s.why.Load())
+	return cmp.Or(s.Err(), *s.why.Load()) //nolint:wrapcheck // the reason as it is
 }
 
 // hello accepts the first hello of a connection. After a bad one, the
