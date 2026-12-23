@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+provisioning -> created: create
+provisioning -> busy: launch
+created -> idle: start
+idle -> busy: launch
+busy -> idle: launch ends
+idle -> exited: stop or exit
+busy -> exited: stop
+exited -> idle: start
+created -> releasing: release
+idle -> releasing: park or release
+busy -> releasing: release
+exited -> releasing: release
+releasing -> released
