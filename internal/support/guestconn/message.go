@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package guestconn frames what passes over the guest connection, between a
-// workload's VM and its host.
 package guestconn
 
 import (
