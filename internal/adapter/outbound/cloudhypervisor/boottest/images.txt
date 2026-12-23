@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+#
+# The published images that the boot test boots, by digest: the amd64 VM
+# archive, then the amd64 manifest of base-alpine. Pruning keeps these
+# versions. A change to the guest's side of the protocol needs a newer pair.
+ghcr.io/tbhb-dev/afakt-vm-base-amd64@sha256:1176d3e548c8146f69c5f68391940ea450f46dd466ef189d8d6233df60611719
+ghcr.io/tbhb-dev/afakt-base-alpine@sha256:ef491324eb383731a15e6272032b8c6b679153f802d382c8aec0363112211922

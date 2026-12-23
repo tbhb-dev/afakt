@@ -71,6 +71,8 @@ needs() {
         //internal/adapter/outbound/cloudhypervisor:all'
     ;;
   hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
+  # The Linux driver's boot test: the driver, the launcher and the pinned guest.
+  boot) global || feeds //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test ;;
   vendor)
     touches go.mod go.sum 'vendor/*' third_party/vendor.sh third_party/analyzers.go rules/go/go.mod
     ;;

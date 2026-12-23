@@ -6,10 +6,10 @@ load("@rules_go//go:def.bzl", "go_test")
 
 repo_files()
 
-# Run by hand: it needs bubblewrap, /dev/kvm, Landlock ABI 8, mkfs.ext4, a
-# static Cloud Hypervisor and the published amd64 guest, and fails without
-# them. Pass each input with --test_env: AFAKT_CLOUD_HYPERVISOR, AFAKT_VM_BASE
-# (the unpacked VM archive) and AFAKT_OCI (an image layout of base-alpine).
+# It needs bubblewrap, /dev/kvm, Landlock ABI 8, mkfs.ext4 and the network,
+# for the guest that images.txt pins, and fails without them. CI runs it when a
+# diff reaches it. To run it by hand:
+# bazelisk test --test_output=all //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
 go_test(
     name = "boottest_test",
     size = "medium",
@@ -17,25 +17,47 @@ go_test(
         "boot_linux_test.go",
         "guest_linux_test.go",
     ],
-    data = ["//cmd/afakt-workload"],
-    env = {"AFAKT_LAUNCHER": "$(rootpath //cmd/afakt-workload)"},
+    data = [
+        "//cmd/afakt-workload",
+        "@cloud_hypervisor//file",
+    ],
+    embedsrcs = select({
+        "@rules_go//go/platform:android": [
+            "images.txt",
+        ],
+        "@rules_go//go/platform:linux": [
+            "images.txt",
+        ],
+        "//conditions:default": [],
+    }),
+    env = {
+        "AFAKT_CLOUD_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
+        "AFAKT_LAUNCHER": "$(rootpath //cmd/afakt-workload)",
+    },
     rundir = ".",
     tags = [
         "local",
         "manual",
+        "requires-network",
     ],
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/cloudhypervisor",
+            "//internal/adapter/outbound/vmimage",
+            "//internal/domain/port",
             "//internal/domain/workload",
             "//internal/guest/rpc",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "@rules_go//go/platform:linux": [
             "//internal/adapter/outbound/cloudhypervisor",
+            "//internal/adapter/outbound/vmimage",
+            "//internal/domain/port",
             "//internal/domain/workload",
             "//internal/guest/rpc",
+            "//vendor/golang.org/x/sys/unix",
         ],
         "//conditions:default": [],
     }),

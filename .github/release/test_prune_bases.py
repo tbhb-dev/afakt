@@ -4,6 +4,7 @@
 """Exercise workload image retention without registry access."""
 
 import json
+import re
 import sys
 
 import prune_bases
@@ -14,13 +15,14 @@ def test_only_old_unshared_indexes_expire() -> None:
     versions = [
         {
             "id": count,
+            "name": f"sha256:{count}",
             "metadata": {"container": {"tags": [f"v0.1.0-dev.{count}_abcdef0"]}},
         }
         for count in range(8, 21)
     ]
     versions[0]["metadata"]["container"]["tags"].append("stable")
     versions[1]["metadata"]["container"]["tags"].append("latest")
-    versions.append({"id": 21, "metadata": {"container": {"tags": []}}})
+    versions.append({"id": 21, "name": "", "metadata": {"container": {"tags": []}}})
     assert expired(versions[::-1]) == [10]
     assert not expired(versions[3:])
 
@@ -31,9 +33,25 @@ def test_signatures_outlive_their_image() -> None:
     tags = [[f"v0.1.0-dev.{count}_abcdef0"] for count in range(1, 12)]
     tags += [["sha256-" + "0" * 64], []]
     versions = [
-        {"id": i, "metadata": {"container": {"tags": t}}} for i, t in enumerate(tags)
+        {"id": i, "name": "", "metadata": {"container": {"tags": t}}}
+        for i, t in enumerate(tags)
     ]
     assert expired(versions) == [0]
+
+
+def test_pinned_images_never_expire() -> None:
+    pin = re.search(r"sha256:[0-9a-f]{64}", prune_bases.PINS.read_text())
+    assert pin
+    versions = [
+        {
+            "id": count,
+            "name": f"sha256:{count}",
+            "metadata": {"container": {"tags": [f"v0.1.0-dev.{count}_abcdef0"]}},
+        }
+        for count in range(1, 13)
+    ]
+    versions[0]["name"] = pin[0]
+    assert expired(versions) == [2]
 
 
 def test_main_lists_pages_and_deletes_expired() -> None:
@@ -41,6 +59,7 @@ def test_main_lists_pages_and_deletes_expired() -> None:
     versions = [
         {
             "id": count,
+            "name": f"sha256:{count}",
             "metadata": {"container": {"tags": [f"v0.1.0-dev.{count}_abcdef0"]}},
         }
         for count in range(1, 14)
@@ -66,4 +85,5 @@ def test_main_lists_pages_and_deletes_expired() -> None:
 if __name__ == "__main__":
     test_only_old_unshared_indexes_expire()
     test_signatures_outlive_their_image()
+    test_pinned_images_never_expire()
     test_main_lists_pages_and_deletes_expired()
