@@ -17,7 +17,7 @@ Start with the [value and its context](#values-and-context). If the operator nee
 
 Draw a chart when position, direction, duration, or a dependency changes the decision. A queue age of 42 minutes against a 60-minute limit tells how much time remains. A rising trace tells the operator to check whether work still leaves the queue.
 
-Give each chart a text or table alternative. Meet [Web Content Accessibility Guidelines (WCAG) 2.2 AA](/development/design/design-language/accessibility/). Keep the answer available without hover, color, or a pointing device.
+Give each chart a text or table alternative. Meet [Web Content Accessibility Guidelines (WCAG) 2.2 AA](/knowledge/design/foundations/accessibility/). Keep the answer available without hover, color, or a pointing device.
 
 Choose a trend for product health or cost, a timeline for a cycle and a dependency view for linked decisions. Show the comparison in text when a chart appears in a message, article, or settings form.
 
@@ -25,22 +25,22 @@ Choose a trend for product health or cost, a timeline for a cycle and a dependen
 
 | Question | Guide |
 |---|---|
-| What must the operator see? | [Chart anatomy](/development/design/data-visualization/chart-anatomy/) |
-| Can an operator compare the scales? | [Axes and labels](/development/design/data-visualization/axes-and-labels/) |
-| Which marks deserve color? | [Color palettes](/development/design/data-visualization/color-palettes/) |
-| Which series is which? | [Legends](/development/design/data-visualization/legends/) |
-| How close is the limit? | [Ranges and targets](/development/design/data-visualization/ranges-and-targets/) |
-| Which way is the value moving? | [Trends](/development/design/data-visualization/trends/) |
-| What happened at that time? | [Alarm and event markers](/development/design/data-visualization/alarm-and-event-markers/) |
-| How can someone inspect the evidence? | [Interactivity](/development/design/data-visualization/interactivity/) |
+| What must the operator see? | [Chart anatomy](/knowledge/design/data/visualization/chart-anatomy/) |
+| Can an operator compare the scales? | [Axes and labels](/knowledge/design/data/visualization/axes-and-labels/) |
+| Which marks deserve color? | [Color palettes](/knowledge/design/data/visualization/color-palettes/) |
+| Which series is which? | [Legends](/knowledge/design/data/visualization/legends/) |
+| How close is the limit? | [Ranges and targets](/knowledge/design/data/visualization/ranges-and-targets/) |
+| Which way is the value moving? | [Trends](/knowledge/design/data/visualization/trends/) |
+| What happened at that time? | [Alarm and event markers](/knowledge/design/data/visualization/alarm-and-event-markers/) |
+| How can someone inspect the evidence? | [Interactivity](/knowledge/design/data/visualization/interactivity/) |
 
 ## Chart types
 
 Use [Charts](/development/design/components/measures/charts/) to pair the finding with a plot and a table.
 
-- [Simple charts](/development/design/data-visualization/simple-charts/) compare values, trends, and distributions.
-- [Timeline charts](/development/design/data-visualization/timeline-charts/) show when work ran and where it waited.
-- [Flow charts](/development/design/data-visualization/flow-charts/) show which handoff or dependency blocks progress. See [Line overview](/development/design/components/time-and-workflows/line-overview/) for workflow routes.
+- [Simple charts](/knowledge/design/data/visualization/simple-charts/) compare values, trends, and distributions.
+- [Timeline charts](/knowledge/design/data/visualization/timeline-charts/) show when work ran and where it waited.
+- [Flow charts](/knowledge/design/data/visualization/flow-charts/) show which handoff or dependency blocks progress. See [Line overview](/development/design/components/time-and-workflows/line-overview/) for workflow routes.
 
 ## Values and context
 
@@ -54,15 +54,15 @@ For product health, compare the same release across environments. On an Insights
 
 ### Targets and ranges
 
-Pair each number with its unit and normal range, target, or limit. Say when the target is unset. Preserve the exact comparison on phones. See [ranges and targets](/development/design/data-visualization/ranges-and-targets/).
+Pair each number with its unit and normal range, target, or limit. Say when the target is unset. Preserve the exact comparison on phones. See [ranges and targets](/knowledge/design/data/visualization/ranges-and-targets/).
 
 ### Recent trend
 
-Show direction beside a changing value. Open the full trend from its miniature plot with the same time window and reference lines. Specify the window and distinguish missing history from a flat trend. See [trends](/development/design/data-visualization/trends/).
+Show direction beside a changing value. Open the full trend from its miniature plot with the same time window and reference lines. Specify the window and distinguish missing history from a flat trend. See [trends](/knowledge/design/data/visualization/trends/).
 
 ### Plot contrast
 
-State the comparison in words without the graphic. Check each mark against its immediate background under [plot strokes and crossings](/development/design/data-visualization/color-palettes/#plot-contrast).
+State the comparison in words without the graphic. Check each mark against its immediate background under [plot strokes and crossings](/knowledge/design/data/visualization/color-palettes/#plot-contrast).
 
 ### Measure placement and coverage
 
@@ -72,6 +72,6 @@ See [measure placements and coverage](/development/design/patterns/dashboards/#m
 
 ### Application
 
-- **Tokens** Use [neutral text and surface roles](/development/design/design-language/tokens/) for routine readings.
+- **Tokens** Use [neutral text and surface roles](/knowledge/design/foundations/tokens/) for routine readings.
 - **Accessibility · both modes · accessibility contract** Give each chart a text or table alternative with the same comparison.
-- See [chart guidance](/development/design/data-visualization/#chart-design) for context, position in range, recent trend, overview, and persistent numbers.
+- See [chart guidance](/knowledge/design/data/visualization/#chart-design) for context, position in range, recent trend, overview, and persistent numbers.

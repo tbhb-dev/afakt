@@ -26,7 +26,7 @@ Use headings that describe each section, links that identify their destination i
 
 ### Text size and spacing
 
-On the web, keep operational labels and data at least 14 CSS pixels. Use the [type scale](/development/design/design-language/typography/) for larger roles. Native apps keep their platform text sizes and scaling rules.
+On the web, keep operational labels and data at least 14 CSS pixels. Use the [type scale](/knowledge/design/foundations/typography/) for larger roles. Native apps keep their platform text sizes and scaling rules.
 
 Keep all content and actions available as text grows. Run these web checks with long names, prose, editable text, and dense controls.
 
@@ -38,7 +38,7 @@ Keep all content and actions available as text grows. Run these web checks with 
 
 ## Contrast checks
 
-Use the foreground and background pairs in [Color](/development/design/design-language/color/). Measure the rendered colors after blending in each state, including hover, focus, and selection.
+Use the foreground and background pairs in [Color](/knowledge/design/foundations/color/). Measure the rendered colors after blending in each state, including hover, focus, and selection.
 
 | What to measure | Required ratio |
 | --- | --- |
@@ -55,12 +55,12 @@ Pair each state with words or a distinct symbol and expose its meaning to assist
 Give every control a name, role, and current state that assistive technology can read. Include the visible label in its accessible name.
 
 - **Keyboard.** Reach, operate, and leave every control in a logical order without timing keystrokes. Move an item in a hierarchy or between board groups with keys, and again with taps. Provide an alternative to dragging. Verify the new parent, group, and position by ear.
-- **Focus.** In both modes, check [focus and selection](/development/design/design-language/shapes/#states) by tabbing to a selected control. Look for a solid two-pixel accent outline two pixels outside the control. Check that the selection label remains visible. Tab away and check that the selection outline is inside the edge. In forced colors, keep a system outline. Tab forward and backward at high zoom. Check that fixed regions and overlapping content leave the focused control and indicator in view.
+- **Focus.** In both modes, check [focus and selection](/knowledge/design/foundations/shapes/#states) by tabbing to a selected control. Look for a solid two-pixel accent outline two pixels outside the control. Check that the selection label remains visible. Tab away and check that the selection outline is inside the edge. In forced colors, keep a system outline. Tab forward and backward at high zoom. Check that fixed regions and overlapping content leave the focused control and indicator in view.
 - **Pointer.** Give standalone web targets at least 24 by 24 CSS pixels of active area. For smaller targets that rely on spacing, center a circle 24 CSS pixels in diameter on each target's bounding box. Check that it intersects neither another target nor another small target's circle. Check inline links in flowing text for accurate activation at normal and enlarged sizes.
 
 ### Covering layers
 
-Follow the [stacking order](/development/design/design-language/z-index/). When a modal dialog opens, move focus to its heading or a safe first control. Keep focus inside and make the background unavailable to assistive technology until the dialog closes. A side panel that leaves the main content active must allow movement back to the main content.
+Follow the [stacking order](/knowledge/design/foundations/z-index/). When a modal dialog opens, move focus to its heading or a safe first control. Keep focus inside and make the background unavailable to assistive technology until the dialog closes. A side panel that leaves the main content active must allow movement back to the main content.
 
 Open nested layers with the keyboard. Check that Tab and Shift+Tab stay in the active modal. Press Escape to dismiss only the top dismissible layer. After each close, verify that focus returns to its trigger or the next logical control if the trigger disappeared.
 
@@ -72,7 +72,7 @@ Stream a reply and append log entries while reading older text and while typing.
 
 ## Motion and time
 
-Respect the [reduced motion preference](/development/design/design-language/motion/). Replace nonessential movement with an immediate change and a persistent label. Provide a way to pause, stop, or hide automatic movement alongside other content that lasts more than five seconds. Avoid flashing.
+Respect the [reduced motion preference](/knowledge/design/foundations/motion/). Replace nonessential movement with an immediate change and a persistent label. Provide a way to pause, stop, or hide automatic movement alongside other content that lasts more than five seconds. Avoid flashing.
 
 Repeat navigation, reordering, and live updates with reduced motion on and off. Check that the outcome remains clear without animation and that stopping movement leaves controls usable.
 

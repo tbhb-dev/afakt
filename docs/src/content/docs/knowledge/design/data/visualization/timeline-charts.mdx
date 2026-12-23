@@ -19,7 +19,7 @@ Use a Gantt chart when the question is “What else was happening while this bui
 
 ## Lay out the rows
 
-Put time across the top. Group runs under their build and attempts under their run when the records establish that relationship. Give concurrent attempts separate rows. Align an incident row with the same clock and show [event markers](/development/design/data-visualization/alarm-and-event-markers/) on a separate row at their exact times.
+Put time across the top. Group runs under their build and attempts under their run when the records establish that relationship. Give concurrent attempts separate rows. Align an incident row with the same clock and show [event markers](/knowledge/design/data/visualization/alarm-and-event-markers/) on a separate row at their exact times.
 
 Draw each interval from its recorded start to its end. Use solid spans for work and a labeled outline for waits. Keep retry gaps visible. Count overlapping child waits once in the parent total. A parent span measures elapsed time, so never add its children to it.
 

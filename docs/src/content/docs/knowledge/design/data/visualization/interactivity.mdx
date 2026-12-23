@@ -7,7 +7,7 @@ status: draft
 updated: "2026-12-20"
 ---
 
-Provide named controls and a [table view](/development/design/data-visualization/chart-anatomy/) for each operation. Test with keyboard alone, a touchscreen alone, and a screen reader. Follow the [focus and target sizes](/development/design/design-language/accessibility/#interaction-checks).
+Provide named controls and a [table view](/knowledge/design/data/visualization/chart-anatomy/) for each operation. Test with keyboard alone, a touchscreen alone, and a screen reader. Follow the [focus and target sizes](/knowledge/design/foundations/accessibility/#interaction-checks).
 
 ## Inspect a value
 
@@ -23,12 +23,12 @@ Let swipes scroll the page until the operator chooses Select range. Restore scro
 
 ## Follow evidence
 
-Use the same named link from a selected mark and its row. Open the underlying record for one observation or the contributing rows for a group. On return restore focus, scroll position, window, and selection. Use [legend checkboxes](/development/design/data-visualization/legends/) to toggle series by keyboard or tap.
+Use the same named link from a selected mark and its row. Open the underlying record for one observation or the contributing rows for a group. On return restore focus, scroll position, window, and selection. Use [legend checkboxes](/knowledge/design/data/visualization/legends/) to toggle series by keyboard or tap.
 
 ## Pause and resume
 
 While someone inspects a point or reads a row, hold the window, scale, and row order. Buffer new samples and show a count without moving focus. Never scroll to the latest point as it arrives.
 
-Offer Pause live updates and Resume live updates in both views. On pause freeze the plot and table together and display the snapshot time. Continue [freshness checks](/development/design/patterns/data-quality-and-freshness/) and live [alarm reporting](/development/design/design-language/color/#who-needs-to-act) for conditions that require operator action.
+Offer Pause live updates and Resume live updates in both views. On pause freeze the plot and table together and display the snapshot time. Continue [freshness checks](/development/design/patterns/data-quality-and-freshness/) and live [alarm reporting](/knowledge/design/foundations/color/#who-needs-to-act) for conditions that require operator action.
 
 On resume apply buffered samples together. Preserve the selected time and focus. Offer Jump to latest to follow the moving window again. Announce the new mode once. Avoid animation and repeated sample announcements.
