@@ -10,7 +10,7 @@
 set -euo pipefail
 
 repo=repos/tbhb-dev/afakt
-[[ $1 != log ]] || exec gh api "$repo/actions/jobs/$2/logs"
+[[ $1 != log ]] || exec gh api --allow-escape-sequences "$repo/actions/jobs/$2/logs"
 run=${3:-$(gh api "$repo/actions/workflows/$1/runs?event=$2&status=success&per_page=1" \
   --jq '.workflow_runs[0].id')}
 echo "run $run of $1 ($2)"
