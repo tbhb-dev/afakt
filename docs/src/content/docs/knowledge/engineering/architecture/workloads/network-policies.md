@@ -1,0 +1,335 @@
+---
+type: Architecture
+title: Network policies
+description: The rules that allow or refuse a connection of a workload. Covers the rule table, its Cedar form, what a rule about a process may do, where each decision happens, how new rules get to a running workload, and what goes into the audit log.
+x-afakt-id: 01mag7aztgf29vtpfavnya6qht
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T06:34:53Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      effort: medium
+      at: "2026-12-23T06:34:53Z"
+tags: [afakt, workloads, architecture]
+sidebar: {order: 20}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Network policies
+
+A network policy is a set of rules. They say which connections a workload may make, and who may connect to its ports. By default, a workload can connect to the whole public internet, and nobody can connect to the workload. Rules change that. An agent that only needs one forge can get access to that and nothing else.
+
+**The decision always happens outside the guest.** An agent, or root in its virtual machine, can't change a rule or skip the check.
+
+[Workload model](model.md) defines the terms. [Network egress](network-egress.md) and [Network ingress](network-ingress.md) describe the path of a connection. This page has the rules for both.
+
+## Layers
+
+A connection to the outside passes these checks in order. The first refusal ends it.
+
+| Order | Layer | Who sets it | Where |
+| --- | --- | --- | --- |
+| 1 | Ports that a task may use. See [Container hardening](container-hardening.md) | Agent profile or launch | Guest |
+| 2 | The [built-in deny list](network-egress.md#built-in-deny-list) | Nobody. It's in the code | Supervisor |
+| 3 | The rules on this page | Operator, agent profile | Supervisor |
+
+- **Layer 1 only helps against mistakes.** A hostile guest can remove it. The layers on the host then still apply.
+- **Layer 2 always wins.** A rule that allows `10.0.0.5` has no effect.
+- **The security preset of a container** doesn't change any of these layers.
+
+## Rule table
+
+An operator writes rules as a table, like those of a firewall:
+
+| Column | Values |
+| --- | --- |
+| Action | `permit` or `forbid` |
+| Protocol | `tcp`, or `udp` for the User Datagram Protocol (UDP) |
+| Destination | A name, a CIDR range, or both |
+| Ports | Single ports or ranges |
+| Process | Optional. Only in a `forbid` row. See [Rules about a process](#rules-about-a-process) |
+
+- **A name is exact, or starts with `*.`** The wildcard stands for one or more whole labels. `*.github.com` matches `api.github.com`, but neither `github.com` nor `my-github.com`. Regular expressions aren't possible, because mistakes in them are hard to see.
+- **A name says where a connection goes,** and not what's in it. With UDP, a program can send any data to an allowed name. See [UDP streams](network-egress.md#udp-streams).
+- **`forbid` wins over `permit`,** whatever the order of the rows.
+- **Without a matching `permit`, the answer is no.** The default set has one row that permits everything that isn't on the built-in deny list. Removing that row turns the table into an allowlist.
+
+### Where rows come from
+
+| Source | What it can do |
+| --- | --- |
+| The deployment's policy | Any row |
+| The agent profile, in `sandbox.egress` | Any row, for agents with this profile |
+| A launch | Add `forbid` rows (proposed) |
+
+**An agent never gets more rights after its creation.** At that moment, the server stores the rows with the agent. A connection has to pass these as well as the current ones. For that reason, a later change to a policy can only take rights away. Approving a request during a launch doesn't widen them either.
+
+## Cedar
+
+afakt compiles each row into a rule in [Cedar](https://docs.cedarpolicy.com/), a language for policies with a small, fast evaluator. Cedar is the only engine for rules. With two engines, afakt would have to define an order between them, and an audit record would have to say which one decided.
+
+- **Each row gets a stable policy ID.** An audit record contains the ID, and it leads back to the row.
+- **A row with a process becomes a `forbid`,** and never a `permit`.
+- **An operator can write Cedar directly** for rules that don't fit the table. The same checks apply.
+- **A decision takes 1.5 to 9.3 microseconds** in a test. Opening a connection takes 239 microseconds to 1.8 milliseconds, so a check for each connection doesn't matter. There's never a check for each packet.
+- **Ranges use Cedar's type for IP addresses,** with `isInRange`. Names use `like`, where `*` is the only wildcard.
+
+**Each place that decides has a namespace of its own,** which keeps their types apart. This page has `Net`. The server's API, the LLM gateway, and the gateway for the Model Context Protocol follow with `Api`, `Llm`, and `Mcp` (proposed). They share the principals.
+
+The types below are a proposal. Nobody has run them through Cedar's validator yet.
+
+### Principals
+
+| Type | Attributes | Parents |
+| --- | --- | --- |
+| `Workload` | `id`, `profile`, `transparent` (may open IP streams), `owner` (a `User`) | `Group` |
+| `Launch` | `id`, `agent`, `harness` (`claude`, `codex`, or `agy`), `state` | `Workload`, `Agent` |
+| `Agent` | `id`, `profile` | `Group` |
+| `User` | `id`, `email` | `Group` |
+| `Group` | `name` | `Group` |
+
+While a launch runs, it's the principal for all traffic of the workload. Otherwise, the workload is. [Workload identity](identity.md) explains why the guest can't influence this.
+
+### Actions and resources
+
+| Action | Question | Resource | Decided by |
+| --- | --- | --- | --- |
+| `resolve` | May it look up this name? The answer comes before any query leaves the host | `Net::Name` | Supervisor |
+| `connect` | May it open this TCP connection? | `Net::Endpoint` | Supervisor |
+| `associate` | May it send UDP to this destination? | `Net::Endpoint` | Supervisor |
+| `route` | May it open an IP stream? Each connection in it then needs `connect` or `associate` | `Net::IpStream` | Supervisor |
+| `inspect` | Does afakt decrypt this traffic? | `Net::Endpoint` | Supervisor |
+| `inject` | May afakt add a credential here? | `Net::Endpoint` | Server (proposed) |
+| `publish`, `unpublish` | May somebody open this port to the outside, or close it? | `Net::Listener`, `Net::PublishedPort` | Server |
+| `open` | May this person use the published port? | `Net::PublishedPort` | Server |
+| `share` | May somebody else get access? | `Net::PublishedPort` | Server |
+
+| Resource | Attributes |
+| --- | --- |
+| `Net::Name` | `name`, `record_type`, `internal` |
+| `Net::Endpoint` | `protocol`, `name` (optional), `ip` (the address for the connection), `port`, `internal` |
+| `Net::IpStream` | `workload` |
+| `Net::Listener` | `workload`, `protocol`, `port`, `loopback_only`, `declared` (whether the spec has this port) |
+| `Net::PublishedPort` | `workload`, `port`, `protocol`, `kind`, `created_by_user` or `created_by_launch`, `viewers`, `viewer_groups`, `state` |
+
+`kind` is `preview`, `forward`, or `editor`. Later, there are also `service`, for another workload, and `mcp`, for a server that the gateway for the Model Context Protocol uses. Of the two attributes for the creator, exactly one is set, because Cedar has no attribute with a choice of two types. `viewers` and `viewer_groups` have the owner and everybody with a valid share. The server calculates them again when a share begins or ends.
+
+`internal` marks names under `afakt.internal`. A name and an endpoint are different types, so that a rule about a lookup can't ask for an address that nobody knows yet. The supervisor makes both for each request and doesn't store them.
+
+### Context
+
+| Key | Present for | Meaning |
+| --- | --- | --- |
+| `now` | All | The time |
+| `policy_version`, `entities_revision` | Supervisor's decisions | Which rules and which data decided |
+| `breaker` | `connect`, `associate` | The state of the circuit breaker: `closed`, `open`, or `half-open`. See [Containment](containment.md#circuit-breakers) |
+| `process` | Supervisor's decisions, if known | `path`, `sha256`, `ancestors`, `container`, `verified`. See [Process identity](process-identity.md) |
+| `via` | `open` | `preview`, `forward`, or `editor`. Later also `service` and `mcp` |
+| `audience`, `expires` | `share` | `signed-in`, `external`, or `public`, and until when |
+| `listener` | `publish` | The `path` and `container` of the program behind the port, as the guest reports it |
+
+**An error refuses.** That includes an attribute that's missing and data that doesn't fit the types. Cedar itself [skips a rule that fails](https://docs.cedarpolicy.com/auth/authorization.html). A broken `forbid` could then end in a permission. For that reason, afakt looks at the errors that Cedar reports with its answer, and refuses the connection if it finds one.
+
+## Rules about a process
+
+The guest's kernel reports which program opened a connection, but a guest under an attacker's control can lie. Such a report can take a right away. It never gives one:
+
+1. **A connection needs a `permit` that doesn't ask about the process.** Without one, it fails.
+2. **A condition about the process is only valid in a `forbid`,** including its `unless` part.
+3. **afakt refuses a `permit` that reads `context.process` or `context.listener`,** when it loads the rules. This applies to rows and to Cedar alike, and to `inject` as well. The name of a program can never pick a secret.
+
+A lie can then switch off a `forbid`, and the program gets what the workload may do anyway.
+
+```text
+// Any program may use GitHub.
+permit (principal, action == Net::Action::"connect", resource)
+when { resource has name && resource.name like "*.github.com" && resource.port == 443 };
+
+// Only one known build of gh may use its API.
+forbid (principal, action == Net::Action::"connect", resource)
+when { resource has name && resource.name == "api.github.com" }
+unless { context has process && context.process.verified
+         && context.process.sha256 == "<hash of gh>" };
+
+// UDP only to a name, and only on port 443.
+forbid (principal, action == Net::Action::"associate", resource)
+unless { resource has name && resource.port == 443 };
+```
+
+The first two rules belong together: without a report about the process, the second one refuses the API.
+
+## Default rules for ports
+
+[Network ingress](network-ingress.md#published-ports) explains published ports and shares. These rules come with afakt (proposed):
+
+```text
+// Owners control and use the ports of their own workloads.
+permit (principal is User,
+        action in [Net::Action::"publish", Net::Action::"unpublish", Net::Action::"open"],
+        resource)
+when { resource.workload.owner == principal };
+
+// A launch may publish ports of its own workload.
+permit (principal is Launch,
+        action in [Net::Action::"publish", Net::Action::"unpublish"],
+        resource)
+when { principal in resource.workload };
+
+// People with a valid share may look.
+permit (principal is User, action == Net::Action::"open", resource)
+when { (principal in resource.viewers || principal in resource.viewer_groups)
+       && ["preview", "forward"].contains(context.via) };
+
+// Owners share with signed-in people, for 7 days at most.
+permit (principal is User, action == Net::Action::"share", resource)
+when { resource.workload.owner == principal && context.audience == "signed-in"
+       && context.expires < context.now.offset(duration("7d")) };
+
+// A launch can't share.
+forbid (principal is Launch, action == Net::Action::"share", resource);
+
+// The program behind a port can only take a right away: never publish a database.
+forbid (principal, action == Net::Action::"publish", resource)
+when { context has listener && context.listener.container like "*postgres*" };
+```
+
+For the [editor](network-ingress.md#editor), there are three more `forbid` rules (proposed). Nobody can `share` an editor, and a launch can't `unpublish` it. `open` with `via` set to `editor` needs the permission `workloads.editor.start`. They come with the editor, and not before.
+
+`external` and `public` shares have no rule here. A deployment that wants them adds a `permit`.
+
+Some checks for ports are in the code, like the built-in deny list, and no rule can change them. [Network ingress](network-ingress.md#decisions-and-records) lists them.
+
+## Where decisions happen
+
+| Where | Decides | For whom | When |
+| --- | --- | --- | --- |
+| Supervisor | May this workload look up this name, or reach this name, address, and port? For an internal name, may it reach that service at all? | The running launch, or the workload | When a connection or stream starts |
+| Server, at its API | May they do this with this object? That includes the workload's ports | People, launches, workloads, supervisors, and others | At each request |
+| Gateways in the server (proposed) | Which profile a launch may use for models. Which tools it may call over the Model Context Protocol, later | The launch | At each request |
+
+**For connections to the outside, it's the supervisor.** It has its own copy of the rules, and of the data about its workload. Asking the server for each connection would add a round trip, and stop all traffic whenever the server is away. The proxy never decides, because it reads the guest's data and could be under the guest's control.
+
+**For ports, and for all other requests, it's the server.** It evaluates rules in its own process. The LLM gateway uses the same evaluator (proposed).
+
+**The worker doesn't decide anything here.** It has neither the rules nor an evaluator.
+
+**A rule can forbid `llm.afakt.internal` too** (proposed). That ends the model access of a launch, and it's the operator's choice.
+
+**The server doesn't run `open` for each HTTP request.** It does so when it makes the code for a preview, when a preview session starts, and for each new connection. A session can use an answer for up to 30 seconds. [Network ingress](network-ingress.md#decisions-and-records) has the points for each rule.
+
+**When the server opens a connection to a port,** the supervisor doesn't run a rule again. It applies the fixed limits that [Network ingress](network-ingress.md) describes.
+
+## Rules for a running workload
+
+![The server checks and signs the rules, and sends the signed revision to afakt-workload-proxy, which passes it to afakt-workload. That process checks the signature and then swaps the rules. Later, the proxy sends it a name, port, and protocol. The supervisor checks the built-in deny list first and the rules second. If both allow it, the supervisor connects to the internet. In either case, the proxy gets the result.](./network-policies.d2)
+
+The server watches its store for changes, a [key-value bucket in NATS JetStream](https://docs.nats.io/nats-concepts/jetstream/key-value-store). It sends each supervisor the parts for its workload over the supervisor connection (proposed).
+
+- **A revision is complete.** It contains the rules together with their data, which means the workload with its groups and published ports, and the running launch. The supervisor never mixes rules of one revision with data of another.
+- **A supervisor only gets the parts for its own workload.** The server picks them by the certificate of the supervisor connection, and not by anything in a request. The supervisor has no account at the store.
+- **Both ends check it.** Before sending, the server checks the rules against the types, and against the ban on `permit` rules about processes. The supervisor repeats that before it uses them. If its check fails, it keeps the old revision and reports the error. A refused revision doesn't extend the [age limit](#age-limit-of-the-rules).
+- **The server signs each revision** (proposed). The supervisor connection ends in the proxy, which could be under the guest's control. With a signature, the proxy can hold back a revision but can't forge one. The signature covers the workload's ID, the number of the revision, and the time. The supervisor refuses a lower number than the one it has.
+- **The guest doesn't get the rules,** and has no connection to the store. It learns the answers to its requests. The answer to a name lookup includes the programs that may use the name, as [Process identity](process-identity.md) describes.
+
+### Effect on open connections
+
+When the supervisor starts to use a new revision:
+
+1. New connections and lookups follow it from now on. Saved answers from earlier lookups go through the check again.
+2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. The supervisor closes those that a rule now refuses, and writes an audit record with both revisions.
+3. Then it reports its revision to the server, where an operator can see which supervisors are behind the others.
+
+The end of a launch is such a change. The launch disappears from the data. From that moment, no new connection counts as the launch's, and its open ones close.
+
+**For ports, the server does the same with `open`.** It first closes the connections that a change no longer allows on its own side. The proxy closes the guest's side when the revision arrives.
+
+### Age limit of the rules
+
+When an operator takes a right away, the news might not arrive, because the supervisor connection is down or the proxy doesn't pass it on. A connection that works but doesn't deliver revisions is as dangerous as a broken one. The workload must not keep the right forever.
+
+For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed), and the supervisor has a timer for it. Each signed revision restarts the timer, as does a signed heartbeat from the server every minute (proposed).
+
+| Timer | External connections | Internal names |
+| --- | --- | --- |
+| Running | By the current rules | Work |
+| Expired | New ones fail. Open ones close | Work, if the supervisor connection does |
+
+The same limit applies to saved answers from name lookups, and to connections into the workload.
+
+**The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
+
+**With `--local`, there's no timer.** A local workload doesn't get rules from a server. Only the built-in deny list applies, and it can't go out of date. If a local workload uses the LLM gateway, the rules for that are in the server.
+
+## Traffic that afakt decrypts
+
+Encryption hides the contents of a connection from the rules. That leaves a gap: after connecting to an allowed address, a program can request another site from the same server. With UDP, the gap is wider, because afakt can't tell HTTP/3 from other data.
+
+**For a destination with `inspect`,** the proxy decrypts the traffic. To do that, it gets a certificate for the name from the supervisor, and [Network credentials](network-credentials.md) describes why the guest trusts it. Now the circuit breaker can see HTTP errors, and the proxy checks that each request is for the name that the rule allows.
+
+- **It's off by default,** and each destination needs its own rule.
+- **A running workload can't get a new name** (proposed). The guest only trusts afakt's certificates for the names from its boot. If a revision adds `inspect` for another name, the supervisor refuses connections to it. It works from the next boot on, after a `start` or in a new workload.
+- **Some programs fail with it.** They accept only the real certificate of their site.
+- **HTTP/3 to such a destination fails,** so that programs go back to TCP.
+
+**A profile that has to keep data in** needs more than a list of names (proposed). [Containment](containment.md#a-profile-that-keeps-data-in) has the list.
+
+## Audit
+
+| Record | When | If writing it fails |
+| --- | --- | --- |
+| A permitted connection | Before connecting. The host's disk has it by then | The connection fails |
+| A refused connection | After the decision | It's refused anyway |
+| A connection that closes | At its end, with the number of bytes | It closes anyway |
+| A new revision | When the supervisor starts to use it | The change happens anyway |
+
+**A missing record can stop a grant, and never a refusal.** Otherwise, a full disk would keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and both version numbers. If the guest has sent [process information](process-identity.md#process-information), that's in it too, with a note that it comes from the guest. Nobody can change a record later.
+
+There's one record for each connection. Requests inside a connection only show up in telemetry. Telemetry gets a copy of the audit records as well, for dashboards.
+
+## When something fails
+
+| Failure | Result |
+| --- | --- |
+| A rule has a mistake | The server refuses it when an operator saves it |
+| The supervisor refuses a revision | It keeps the last one until that reaches the age limit. The server shows the error |
+| The supervisor connection breaks | The last rules apply for up to 5 minutes. After that, only internal names could work, and they need that connection too |
+| The proxy holds back or changes a revision | The same |
+| Evaluating a rule fails | The connection fails |
+
+## Tests that have to pass
+
+- A rule about a process, without a process in the request. If the rule needs one, the connection has to fail.
+- A `forbid` that fails while Cedar evaluates it, next to a matching `permit`. The connection has to fail.
+- A wrong hash with the right path.
+- `my-github.com` against `*.github.com`.
+- Overlapping rows, with `permit` and `forbid` for the same destination.
+- A request for another name on an open connection to a destination with `inspect`. The tests use another `Host`, a redirect to another site, and another name for the same server. Each has to fail.
+- An HTTP/3 connection and a plain address to a destination with `inspect`. Both have to fail.
+- A `permit` that reads `context.process`. Loading it has to fail.
+- A `permit` for an address on the built-in deny list. The connection has to fail.
+- A revision with a wrong signature, one for another workload, and an older one.
+- A launch that ends while it has open connections. They have to close.
+- A request for the rules or the data of another workload. The server has to refuse it.
+- An open supervisor connection without any revision or heartbeat for 5 minutes. The external connections have to close.
+
+## In the first iteration
+
+- **A workload has no network,** so there's nothing to decide. [No network](../../security/guarantees/no-network.md) has the guarantee.
+- **When networking comes, the built-in deny list is its only rule.** All other addresses are open.
+- **Rows, Cedar, revisions, and audit records follow later.**
+- **For `--local`, the built-in deny list alone is the final design.**
+
+## Open questions
+
+- **How do new rules get to the supervisor?** Recommendation: the server watches the store and sends them over the supervisor connection, as this page describes. If each supervisor watched the store itself, it would need an account there. A watch also needs rights for requests and answers, and not only for reading. Tests would have to show that it can't read the data of another workload.
+- **How does the supervisor know that a revision is real?** Recommendation: a signature by the server. As the alternative, revisions could come through the worker and the control socket, but then no rule could change while the worker is down.
+- **What's the age limit of the rules?** Recommendation: 5 minutes. A shorter one stops workloads during each update of the server.
+- **What does a profile without `sandbox.egress` mean?** With the default set, such a profile gives open access, apart from the built-in deny list. Recommendation: keep it that way, and show it when somebody creates an agent.
+- **Does Cedar also decide which tools an agent may use over the Model Context Protocol?** Recommendation: yes, with `Mcp::Tool` and `Mcp::Server` as its types, when that gateway comes.
+- **Do the types and the default rules pass Cedar's validator?** Recommendation: run them through the [Go version of Cedar](https://github.com/cedar-policy/cedar-go) before building on them. The calculation with `offset` needs a test of its own.
+- **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. Measure first how much time that adds to a connection.

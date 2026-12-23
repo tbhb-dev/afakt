@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+env RELEASE_LIST_KEY=$KEY
+
+# A release that is refused creates no list.
+edit release.json bad.json '"commit":"abcdef0"' '"commit":""'
+! release-list publish --dir list --root root.json --release bad.json
+! exists list
+
+# A go-tuf client finds what was published.
+release-list publish --dir list --root root.json --release release.json
+stdout '\Aadded "v0.1.0-dev.1\+abcdef0" to the list\n\z'
+client got.json
+grep '"sequence":1' got.json
+tree before
+
+# The same release again changes nothing.
+release-list publish --dir list --root root.json --release release.json
+stdout '\Athe list already had "v0.1.0-dev.1\+abcdef0"\n\z'
+tree after
+cmp before after
+
+# Every case below changes one thing in a release that would be accepted.
+edit release.json next.json '"sequence":1' '"sequence":2'
+
+edit next.json bad.json '"version":"v0.1.0-dev.1+abcdef0"' '"version":""'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: version$'
+
+edit next.json bad.json '"commit":"abcdef0"' '"commit":""'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: commit$'
+
+edit next.json bad.json '"sequence":2' '"sequence":0'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: sequence$'
+
+edit next.json bad.json '"sequence":2' '"sequence":-1'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: sequence$'
+
+edit next.json bad.json '"identity":"https://example.test/release.yml@refs/heads/main"' '"identity":""'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: identity$'
+
+edit next.json bad.json '"windows_amd64"' '"windows_arm64"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: windows_amd64 digest$'
+
+edit next.json bad.json '"platforms":{' '"platforms":{"freebsd_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","size":10},'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: platforms$'
+
+! release-list publish --dir list --root root.json --release three.json
+stderr 'invalid: platforms$'
+
+edit next.json bad.json 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 digest$'
+
+edit next.json bad.json 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 digest$'
+
+edit next.json bad.json 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'sha512:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 digest$'
+
+edit next.json bad.json 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 digest$'
+
+edit next.json bad.json 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 digest$'
+
+edit next.json bad.json '"size":10' '"size":0'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 size$'
+
+edit next.json bad.json '"size":10' '"size":-1'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 size$'
+
+edit next.json bad.json '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' '"address":"ghcr.io/tbhb-dev/afakt-bundle"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 address$'
+
+edit next.json bad.json '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' '"address":"ghcr.io/tbhb-dev/afakt-bundle:v1"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 address$'
+
+edit next.json bad.json '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' '"address":"ghcr.io/tbhb-dev/afakt-bundle:v1@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 address$'
+
+edit next.json bad.json '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 address$'
+
+# The bundle's own digest isn't the digest of the artifact that holds it.
+edit next.json bad.json '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 address$'
+
+edit next.json bad.json '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' '"address":"https://ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 address$'
+
+edit next.json bad.json '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' '"address":"afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 address$'
+
+edit next.json bad.json '"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"' '"address":""'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'invalid: linux_amd64 address$'
+
+edit next.json bad.json '"commit"' '"extra":1,"commit"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'unknown field "extra"'
+
+edit next.json bad.json '"size":10' '"size":10,"extra":1'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'unknown field "extra"'
+
+edit next.json bad.json '"size":13}}}' '"size":13}}}{}'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'after top-level value'
+
+edit next.json bad.json '"sequence":2' '"sequence":"2"'
+! release-list publish --dir list --root root.json --release bad.json
+! stdout .
+stderr 'read release: json'
+
+# A broken key is refused with a fixed line, which holds nothing of it.
+env RELEASE_LIST_KEY=$CUT_KEY
+! release-list publish --dir list --root root.json --release next.json
+! stdout .
+stderr '\Aerror: failure: RELEASE_LIST_KEY is not one Ed25519 private key in a PKCS #8 PEM block\n\z'
+
+env RELEASE_LIST_KEY=$BARE_KEY
+! release-list publish --dir list --root root.json --release next.json
+! stdout .
+stderr '\Aerror: failure: RELEASE_LIST_KEY is not one Ed25519 private key in a PKCS #8 PEM block\n\z'
+
+env RELEASE_LIST_KEY=$KEY$KEY
+! release-list publish --dir list --root root.json --release next.json
+! stdout .
+stderr '\Aerror: failure: RELEASE_LIST_KEY is not one Ed25519 private key in a PKCS #8 PEM block\n\z'
+
+env RELEASE_LIST_KEY=$CURVE_KEY
+! release-list publish --dir list --root root.json --release next.json
+! stdout .
+stderr '\Aerror: failure: RELEASE_LIST_KEY is not one Ed25519 private key in a PKCS #8 PEM block\n\z'
+
+env RELEASE_LIST_KEY=
+! release-list publish --dir list --root root.json --release next.json
+! stdout .
+stderr '\Aerror: failure: RELEASE_LIST_KEY is not one Ed25519 private key in a PKCS #8 PEM block\n\z'
+
+# No flag takes the key.
+env RELEASE_LIST_KEY=$KEY
+! release-list publish --dir list --root root.json --release next.json --key x
+stderr 'unknown flag: --key'
+
+tree after
+cmp before after
+
+# A key that the root doesn't name signs no metadata.
+env RELEASE_LIST_KEY=$OTHER_KEY
+! release-list publish --dir list --root root.json --release next.json
+stderr 'publish: sign '
+client got.json
+grep '"sequence":1' got.json
+
+env RELEASE_LIST_KEY=$KEY
+release-list publish --dir list --root root.json --release next.json
+stdout '^added '
+client got.json
+grep '"sequence":2' got.json
+
+-- release.json --
+{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":1,
+"identity":"https://example.test/release.yml@refs/heads/main",
+"platforms":{
+"linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
+"linux_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","size":11},
+"darwin_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":12},
+"windows_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","size":13}}}
+-- three.json --
+{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":2,
+"identity":"https://example.test/release.yml@refs/heads/main",
+"platforms":{
+"linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
+"linux_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","size":11},
+"darwin_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":12}}}

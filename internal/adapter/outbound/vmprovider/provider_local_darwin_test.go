@@ -4,13 +4,16 @@
 package vmprovider //nolint:testpackage // Exercise private supervisor state.
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"go.tbhb.dev/afakt/internal/adapter/control"
 )
 
 func TestSupervisorLog(t *testing.T) {
@@ -19,6 +22,7 @@ func TestSupervisorLog(t *testing.T) {
 	var handle guest
 
 	handle.dir = t.TempDir()
+	handle.logPath = filepath.Join(handle.dir, "supervisor.log")
 
 	for _, message := range []string{"first\n", "second\n"} {
 		log, err := handle.openSupervisorLog()
@@ -53,6 +57,7 @@ func TestSupervisorLogRefusesSymlink(t *testing.T) {
 	var handle guest
 
 	handle.dir = t.TempDir()
+	handle.logPath = filepath.Join(handle.dir, "supervisor.log")
 	target := filepath.Join(t.TempDir(), "target")
 
 	err := os.WriteFile(target, nil, privateFile)
@@ -75,67 +80,54 @@ func TestSupervisorLogRefusesSymlink(t *testing.T) {
 	}
 }
 
-func TestRunningUnmanaged(t *testing.T) {
-	t.Parallel()
+func TestRestoreControlSocket(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp") // Keep the test path short under Bazel.
 
-	var provider Provider
+	var plan boot
 
-	provider.State = t.TempDir()
-	liveRecord(t, provider.State, "local", false)
-	liveRecord(t, provider.State, "worker", true)
+	plan.Socket, plan.Key = t.TempDir()+"/afakt/id/control", make([]byte, control.KeySize)
 
-	all, _, err := provider.Running()
-	if err != nil || len(all) != 2 {
-		t.Fatalf("running workloads: %v, %v", all, err)
+	stop, err := plan.listen(func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+
+	err = os.RemoveAll(filepath.Dir(plan.Socket))
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	local, err := provider.RunningUnmanaged()
-	if err != nil || len(local) != 1 || local[0].Labels["afakt.workload"] != "local" {
-		t.Fatalf("unmanaged workloads: %v, %v", local, err)
+	var handle guest
+
+	handle.socket, handle.key = plan.Socket, plan.Key
+
+	ctx, cancel := context.WithTimeout(t.Context(), stopLimit)
+	defer cancel()
+
+	conn, err := handle.askStop(ctx, 'K')
+	if err != nil || conn == nil {
+		t.Fatal(err)
+
+		return
 	}
+
+	_ = conn.Close()
 }
 
-func liveRecord(t *testing.T, state, workloadID string, managed bool) {
-	t.Helper()
+func TestSocketDirectory(t *testing.T) {
+	t.Parallel()
 
-	dir := filepath.Join(state, workloadID)
+	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
 
-	err := os.Mkdir(dir, privateDir)
-	if err != nil {
-		t.Fatal(err)
+	err := errors.Join(socketDirectory(dir), os.Symlink(dir, link))
+	if err != nil || socketDirectory(link) == nil {
+		t.Fatal("expected refusal of a symbolic link", err)
 	}
 
-	//nolint:gosec // The owner lock is inside the test temporary directory.
-	lock, err := os.OpenFile(filepath.Join(dir, "owner"), os.O_CREATE|os.O_RDWR, privateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Cleanup(func() { _ = lock.Close() })
-
-	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var record boot
-
-	record.Managed = managed
-	record.Spec.Labels = map[string]string{"afakt.workload": workloadID}
-
-	if managed {
-		record.Spec.Owner.WorkloadID = workloadID
-		record.Spec.Owner.Generation = 1
-	}
-
-	//nolint:musttag // Use the same private launch schema as the supervisor.
-	data, err := json.Marshal(record)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
-	if err != nil {
-		t.Fatal(err)
+	//nolint:gosec // Check that a directory open to others fails.
+	err = os.Chmod(dir, 0o755)
+	if err != nil || !errors.Is(socketDirectory(dir), os.ErrPermission) {
+		t.Fatal("expected refusal of a shared directory", err)
 	}
 }

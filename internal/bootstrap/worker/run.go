@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
@@ -22,6 +23,9 @@ import (
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
+// databaseWait bounds how long a worker waits for the server to migrate.
+const databaseWait = time.Minute
+
 // Run starts the worker with its resolved configuration.
 func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	if address := os.Getenv("AFAKT_LINK_ADDRESS"); address != "" {
@@ -33,11 +37,15 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	}
 
 	if cfg.PostgresURL != "" {
-		store, err := postgres.Connect(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile)
+		err := postgres.Await(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile, databaseWait)
+		// A stop while waiting is a clean one.
+		if ctx.Err() != nil {
+			return nil
+		}
+
 		if err != nil {
 			return fmt.Errorf("worker: %w", err)
 		}
-		defer func() { _ = store.Close() }()
 	}
 
 	if cfg.NATSURL != "" {

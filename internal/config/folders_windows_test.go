@@ -38,10 +38,9 @@ func TestWindowsFolders(t *testing.T) {
 	}
 
 	t.Setenv("APPDATA", "")
+	t.Setenv("AFAKT_VM_ASSETS", "")
 
-	var cfg Config
-
-	got, err := cfg.Folders(nil)
+	got, err := ResolveFolders(os.LookupEnv, "")
 	want := Folders{
 		SystemConfig: filepath.Join(system, "config.toml"),
 		UserConfig:   filepath.Join(user, "config.toml"),
@@ -75,29 +74,32 @@ func TestWindowsAssetsOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := cfg.Folders(nil)
-	if err != nil || got.Assets != assets {
-		t.Errorf("assets: got %q, %v, want %q", got.Assets, err, assets)
+	if cfg.Folders.Assets != assets {
+		t.Errorf("assets: got %q, want %q", cfg.Folders.Assets, assets)
 	}
 }
 
 func TestKnownFolderFailure(t *testing.T) {
-	var cfg Config
-
-	t.Chdir(t.TempDir())
-	if err := os.Mkdir("afakt", 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.WriteFile("afakt/config.toml", []byte("port=42"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	err := cfg.readHost(cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
-		return "", os.ErrPermission
-	}))
-	if err == nil || !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "ProgramData") || cfg.Port != 0 {
-		t.Fatalf("failed lookup: port %d, error %v", cfg.Port, err)
+	for _, failure := range []struct {
+		id   *windows.KNOWNFOLDERID
+		name string
+	}{
+		{windows.FOLDERID_ProgramData, "ProgramData"},
+		{windows.FOLDERID_RoamingAppData, "RoamingAppData"},
+		{windows.FOLDERID_LocalAppData, "LocalAppData"},
+	} {
+		t.Run(failure.name, func(t *testing.T) {
+			var paths Folders
+			err := paths.windowsFolders(func(id *windows.KNOWNFOLDERID, _ uint32) (string, error) {
+				if id == failure.id {
+					return "", os.ErrPermission
+				}
+				return t.TempDir(), nil
+			})
+			if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), failure.name) || paths.SystemConfig != "" {
+				t.Fatalf("failed lookup: folders %+v, error %v", paths, err)
+			}
+		})
 	}
 }
 
@@ -126,7 +128,7 @@ func TestLockedServiceDirectory(t *testing.T) {
 	var cfg Config
 
 	paths := Folders{SystemConfig: file, UserConfig: filepath.Join(t.TempDir(), "config.toml")}
-	if err := cfg.readHost(paths, nil); err != nil || cfg.Port != 41 {
+	if err := cfg.readHost(paths); err != nil || cfg.Port != 41 {
 		t.Fatalf("system file: port %d, error %v", cfg.Port, err)
 	}
 
@@ -134,69 +136,7 @@ func TestLockedServiceDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := cfg.readHost(paths, nil); err != nil || cfg.Port != 42 {
+	if err := cfg.readHost(paths); err != nil || cfg.Port != 42 {
 		t.Fatalf("user override: port %d, error %v", cfg.Port, err)
-	}
-}
-
-func TestProfilePermissions(t *testing.T) {
-	var cfg Config
-
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if user == nil || user.User.Sid == nil {
-		t.Fatal("missing profile owner")
-		return
-	}
-
-	// Windows can render a numeric SID as an alias such as LA.
-	expected, err := windows.SecurityDescriptorFromString(
-		"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + user.User.Sid.String() + ")")
-	if err != nil || expected == nil {
-		t.Fatalf("expected profile permissions: %v", err)
-	}
-
-	want := expected.String()
-
-	paths, err := cfg.windowsFolders(func(*windows.KNOWNFOLDERID, uint32) (string, error) {
-		return t.TempDir(), nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := paths.CreateUserDirs(); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, path := range []string{filepath.Dir(paths.UserConfig), paths.Assets, paths.State, paths.Logs, paths.Cache} {
-		sd, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if sd == nil {
-			t.Fatal("missing security descriptor")
-		}
-
-		if got := sd.String(); got != want {
-			t.Errorf("permissions on %s: got %s, want %s", path, got, want)
-		}
-	}
-}
-
-func TestProfilePath(t *testing.T) {
-	suffix := strings.Repeat(`\profile`, 40)
-	for path, want := range map[string]string{
-		`C:\Users`:       `\\?\C:\Users`,
-		`\\server\share`: `\\?\UNC\server\share`,
-		`\\?\C:\Users`:   `\\?\C:\Users`,
-	} {
-		if got := profilePath(path + suffix); got != want+suffix {
-			t.Errorf("profilePath(%q) = %q, want %q", path+suffix, got, want+suffix)
-		}
 	}
 }

@@ -44,11 +44,12 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Test af in both arm64 workload bases
+      - name: Test the arm64 workload bases
         run: >-
           timeout -k 30s 10m bazel test --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
           //images/base-alpine:af_arm64_v8_test
           //images/base-ubuntu:af_arm64_v8_test
+          //images/base-alpine:user_arm64_v8_test
       - name: Build vm-base, the workspace disk and the workload image
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
@@ -114,6 +115,15 @@ jobs:
           { read -r supervisor && read -r tests && read -r local_tests; } <<<"$outputs"
           bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
             "$local_tests"
+      - name: Boot vm-base through the Mac VM driver alone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
+        run: |
+          binary=$(bash images/vm-base/built.sh --jobs=2 \
+            //internal/adapter/outbound/vz/boottest:boottest_test)
+          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary"
       - name: Record the boot time
         if: always()
         run: |

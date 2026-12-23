@@ -118,32 +118,17 @@ def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize(
-    ("job", "step_name", "bases"),
-    [
-        ("checks", "Check hooks and commit messages", [PR_BASE, QUEUE_BASE, PUSH_BASE]),
-        (
-            "checks",
-            "Run store contracts on Postgres 18",
-            [PR_BASE, QUEUE_BASE, PUSH_BASE],
-        ),
-        (
-            "affected-targets",
-            "Decide whether the change reaches the binaries",
-            [PR_BASE, QUEUE_BASE],
-        ),
-    ],
-)
-def test_ci_base(job: str, step_name: str, bases: list[str]) -> None:
-    steps = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())["jobs"][job][
-        "steps"
-    ]
+@pytest.mark.parametrize("job", ["checks", "files", "choose"])
+def test_ci_base(job: str) -> None:
+    workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    bases = f"{PR_BASE} || {QUEUE_BASE} || {PUSH_BASE}"
+    assert workflow["env"]["BASE_SHA"] == "${{ " + bases + " }}"
+    steps = workflow["jobs"][job]["steps"]
     checkout = next(
         step for step in steps if step["name"] == "Check out the repository"
     )
     assert checkout["with"]["fetch-depth"] == 0
-    step = next(step for step in steps if step["name"] == step_name)
-    assert step["env"]["BASE_SHA"] == "${{ " + " || ".join(bases) + " }}"
+    assert not [step for step in steps if "BASE_SHA" in step.get("env", {})]
 
 
 def test_affected_targets_base() -> None:
@@ -170,7 +155,9 @@ def test_preview_base() -> None:
     )
     assert checkout["with"]["fetch-depth"] == 0
     step = next(step for step in steps if step.get("id") == "affected")
-    assert step["env"]["BASE_SHA"] == "${{ format('{0}^1', github.sha) }}"
+    # A push has no trial merge, so the base is where the branch left main.
+    assert "BASE_SHA=$(git merge-base origin/main HEAD)\n" in step["run"]
+    assert "BASE_SHA" not in step["env"]
 
 
 def test_vz_inputs_are_signed_for_their_kernel() -> None:

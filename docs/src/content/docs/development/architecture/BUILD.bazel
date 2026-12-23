@@ -24,11 +24,26 @@ structurizr_workspace(
 )
 
 copy_to_bin(
+    name = "model",
+    srcs = ["workspace.dsl"],
+    visibility = ["//docs:__pkg__"],
+)
+
+copy_to_bin(
     name = "pages",
     srcs = glob([
         "*.d2",
         "*.md",
         "diagrams/*.svg",
     ]),
+    visibility = ["//docs:__pkg__"],
+)
+
+copy_to_bin(
+    name = "sidebar_configs",
+    srcs = glob(
+        ["**/_sidebar.yaml"],
+        allow_empty = True,
+    ),
     visibility = ["//docs:__pkg__"],
 )

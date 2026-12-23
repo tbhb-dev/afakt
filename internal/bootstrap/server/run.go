@@ -41,10 +41,15 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 	if cfg.PostgresURL != "" {
 		store, err = postgres.Connect(ctx, cfg.PostgresURL, cfg.PostgresPasswordFile)
 	} else {
-		store, err = openStore(ctx)
+		store, err = openStore(ctx, cfg.Folders.Store)
 	}
 
 	if err != nil {
+		// A stop while waiting for the database is a clean one.
+		if ctx.Err() != nil {
+			return nil
+		}
+
 		return fmt.Errorf("server: %w", err)
 	}
 
@@ -54,7 +59,7 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 }
 
 func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
-	provider, err := configureWorkloads(ctx)
+	provider, err := configureWorkloads(ctx, cfg.Folders.Cache)
 	if err != nil {
 		return err
 	}

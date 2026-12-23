@@ -3,29 +3,47 @@
 
 package config
 
-// Folders lists configuration files and directories for the current platform.
-// Empty fields have no applicable default.
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// Folders separates workload data from history, logs and disposable files.
+// An empty path means that no absolute base was available.
 type Folders struct {
 	SystemConfig, UserConfig            string
-	Assets, State, Logs, Cache, Runtime string
 	ServiceState, ServiceLogs           string
+	Assets, State, Logs, Cache, Runtime string
+	Store                               string // Empty keeps the embedded database in memory.
+	RuntimeFallback                     bool
 }
 
-func (c *Config) readHost(paths Folders, lookupErr error) error {
-	if lookupErr != nil {
-		return lookupErr
+// ResolveFolders applies environment overrides to the configured assets path.
+func ResolveFolders(lookup func(string) (string, bool), assets string) (Folders, error) {
+	var folders Folders
+
+	if override, _ := lookup("AFAKT_VM_ASSETS"); override != "" {
+		assets = override
 	}
 
-	for _, path := range []string{paths.SystemConfig, paths.UserConfig} {
-		if path == "" {
-			continue
-		}
-
-		err := c.read(path, "host", false)
-		if err != nil {
-			return err
-		}
+	if assets != "" {
+		folders.Assets, folders.Store = assets, filepath.Join(assets, "run")
 	}
 
-	return nil
+	err := folders.platform(lookup)
+
+	return folders, err
+}
+
+const privateMode = 0o700
+
+// PrepareDirectory creates a private directory and checks existing Linux directories.
+func PrepareDirectory(path string) error {
+	err := os.MkdirAll(path, privateMode)
+	if err != nil {
+		return fmt.Errorf("create directory: %w", err)
+	}
+
+	return checkDirectory(path)
 }

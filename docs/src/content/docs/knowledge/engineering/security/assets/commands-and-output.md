@@ -1,0 +1,40 @@
+---
+type: Asset
+title: "Commands and output (AF4)"
+sidebar:
+  order: 4
+description: "What the user types or pipes into a workload, and what its commands print."
+tags: [afakt, security, threat-model]
+status: draft
+updated: "2026-12-22"
+x-afakt-id: 01mafc4gsxfxjb83b6gvs8cr86
+x-afakt-label: AF4
+x-afakt-asset-class: internal
+x-afakt-relations:
+  boundaries:
+    - ../boundaries/guest-to-supervisor.md
+    - ../boundaries/guest-to-terminal.md
+  protected_by:
+    - ../controls/guest-message-limits.md
+    - ../controls/control-key.md
+---
+
+# Commands and output (AF4)
+
+What the user types or pipes into a workload, and what its commands print.
+
+| Class | Crosses |
+| --- | --- |
+| Internal | [TB2](../boundaries/guest-to-supervisor.md), [TB3](../boundaries/guest-to-terminal.md) |
+
+## Location
+
+Guest memory and the scratch disk. The command given to `create` is also in the workload's folder on the Mac, and it can contain a secret that the user typed. The supervisor saves the exit status of the main process there too.
+
+## When it's destroyed
+
+With the workload. After a crash, the disk and the folder stay until the user runs `delete`.
+
+## Controls
+
+Each frame has a size limit ([C6](../controls/guest-message-limits.md)). The workload's folder is private to the user ([C7](../controls/control-key.md)).

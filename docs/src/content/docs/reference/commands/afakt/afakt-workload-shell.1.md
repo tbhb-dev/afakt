@@ -33,7 +33,9 @@ afakt workload shell --local ID
 
 ## Description
 
-Opens a login shell in the workload's container and connects it to your terminal. The workload keeps running after you leave the shell.
+Opens a login shell in the workload's container and connects it to your terminal. The workload keeps running after you leave the shell. A workload whose main process has ended can't open one.
+
+`shell` needs a running workload. A lost workload can't run one, and the error names the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
 
@@ -51,7 +53,7 @@ The shell keeps the size that your terminal had when it opened, so resizing the 
 
 ## Exit status
 
-`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist or standard input isn't a terminal.
+`shell` returns the exit status of the shell. It also returns 1 when it can't open one, such as when the workload doesn't exist, its main process has ended, or standard input isn't a terminal.
 
 ## Examples
 

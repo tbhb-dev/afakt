@@ -33,6 +33,10 @@ const (
 	sandboxSockets  = "/sockets"
 	kvmDevice       = "/dev/kvm"
 
+	// The host's bubblewrap. It's never found through PATH, and it's the one path
+	// that Ubuntu's AppArmor profile covers.
+	bubblewrap = "/usr/bin/bwrap"
+
 	roBind = "--ro-bind"
 )
 
@@ -42,6 +46,7 @@ var _ error = unix.Errno(0)
 var (
 	errSandboxPath   = errors.New("sandbox source must be an absolute, non-root path")
 	errSandboxSource = errors.New("sandbox source has the wrong file type")
+	errUntrusted     = errors.New("not a regular file that only root can write")
 )
 
 // HypervisorPaths identifies trusted, provisioned host paths for one hypervisor process.
@@ -68,7 +73,7 @@ func LaunchHypervisor(ctx context.Context, paths HypervisorPaths, args []string)
 
 	paths.launcher = self
 
-	err = checkHypervisorLauncher(ctx)
+	err = CheckHost(ctx)
 	if err != nil {
 		return err
 	}
@@ -83,48 +88,89 @@ func LaunchHypervisor(ctx context.Context, paths HypervisorPaths, args []string)
 		return err
 	}
 
-	bwrap, err := exec.LookPath("bwrap")
-	if err != nil {
-		return fmt.Errorf("bubblewrap: %w", err)
-	}
-
-	argv := append([]string{bwrap}, setup...)
+	argv := append([]string{bubblewrap}, setup...)
 	argv = append(argv, "--", sandboxLauncher, confineMode)
 	argv = append(argv, args...)
 
-	err = unix.Exec(bwrap, argv, []string{})
+	err = unix.Exec(bubblewrap, argv, []string{})
 
 	return fmt.Errorf("bubblewrap: execute: %w", err)
 }
 
-// checkHypervisorLauncher checks that bubblewrap can create a user namespace
-// and that the kernel's Landlock is new enough. A successful check does not
-// imply that the confinement layers are applied.
-func checkHypervisorLauncher(ctx context.Context) error {
-	bwrap, err := exec.LookPath("bwrap")
+// CheckHost checks that bubblewrap is trustworthy and can create a user
+// namespace, and that the kernel's Landlock is new enough. The error says what
+// to do, and the check changes nothing. A successful check does not imply that
+// the confinement layers are applied.
+func CheckHost(ctx context.Context) error {
+	err := checkBubblewrap(bubblewrap)
 	if err != nil {
-		return fmt.Errorf("bubblewrap: %w", err)
+		return err
 	}
 
-	//nolint:gosec // Every argument is fixed.
-	probe := exec.CommandContext(ctx, bwrap,
-		"--unshare-user", "--disable-userns", roBind, "/", "/", "--", "/bin/true")
-
-	output, err := probe.CombinedOutput()
+	err = checkUserNamespace(ctx, bubblewrap)
 	if err != nil {
-		return fmt.Errorf("bubblewrap: create a user namespace: %s: %w",
-			strings.TrimSpace(string(output)), err)
+		return err
 	}
 
 	return checkLandlock()
 }
+
+// checkUserNamespace has the bubblewrap at path try to create one, because no
+// single kernel setting says whether it can.
+func checkUserNamespace(ctx context.Context, path string) error {
+	const allow = "allow unprivileged user namespaces: set the user.max_user_namespaces " +
+		"sysctl above 0, and kernel.unprivileged_userns_clone to 1 if it exists; on " +
+		"Ubuntu, load an AppArmor profile that lets /usr/bin/bwrap create them"
+
+	probe := exec.CommandContext(ctx, path,
+		"--unshare-user", "--disable-userns", roBind, "/", "/", "--", "/bin/true")
+
+	output, err := probe.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("bubblewrap: create a user namespace: %s: %w; %s",
+			strings.TrimSpace(string(output)), err, allow)
+	}
+
+	return nil
+}
+
+// checkBubblewrap checks that only root can have written the program at path.
+func checkBubblewrap(path string) error {
+	const install = "install it with: sudo apt-get install --reinstall bubblewrap"
+
+	var info unix.Stat_t
+
+	err := unix.Stat(path, &info)
+	if err == nil {
+		err = checkRootProgram(info.Mode, info.Uid)
+	}
+
+	if err != nil {
+		return fmt.Errorf("bubblewrap: %s: %w; %s", path, err, install)
+	}
+
+	return nil
+}
+
+func checkRootProgram(mode, owner uint32) error {
+	const othersWrite = 0o022
+
+	if mode&unix.S_IFMT != unix.S_IFREG || mode&othersWrite != 0 || owner != 0 {
+		return fmt.Errorf("owner %d, mode %#o: %w", owner, mode&^unix.S_IFMT, errUntrusted)
+	}
+
+	return nil
+}
+
+// What to do about a kernel without a new enough Landlock.
+const enableLandlock = "run Linux 7.0 or later, with landlock in the lsm= boot option"
 
 func checkLandlock() error {
 	abi, _, errno := unix.Syscall(
 		unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION,
 	)
 	if errno != 0 {
-		return fmt.Errorf("landlock: query the ABI: %w", errno)
+		return fmt.Errorf("landlock: query the ABI: %w; %s", errno, enableLandlock)
 	}
 
 	return checkLandlockABI(abi)
@@ -133,10 +179,11 @@ func checkLandlock() error {
 func checkLandlockABI(abi uintptr) error {
 	if abi < MinimumLandlockABI {
 		return fmt.Errorf(
-			"landlock: unsupported ABI %d: need at least %d: %w",
+			"landlock: unsupported ABI %d: need at least %d: %w; %s",
 			abi,
 			MinimumLandlockABI,
 			unix.ENOTSUP,
+			enableLandlock,
 		)
 	}
 

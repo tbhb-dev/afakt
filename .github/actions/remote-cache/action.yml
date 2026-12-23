@@ -111,6 +111,9 @@ runs:
           echo
           echo "common --remote_cache=https://bazel-cache.tbhb.dev"
           echo "common --credential_helper=bazel-cache.tbhb.dev=${helper}"
+          # This token may write, so undo the repository's .bazelrc, which
+          # turns uploads off for --config=ci.
+          echo "common:ci --remote_upload_local_results"
           if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
             echo "common --remote_header=Bazel-Cache-Pull-Request=${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}"
           fi

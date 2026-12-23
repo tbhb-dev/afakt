@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "renderer",
+    srcs = ["renderer.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/yuin/goldmark/v2/renderer",
+    importpath = "github.com/yuin/goldmark/v2/renderer",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/yuin/goldmark/v2/ast",
+        "//vendor/github.com/yuin/goldmark/v2/util",
+    ],
+)

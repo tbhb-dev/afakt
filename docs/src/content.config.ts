@@ -43,6 +43,12 @@ const security = z.looseObject({
   updated: z.string(),
 })
 
+// These have the shared fields of docs/cue/common.cue, and a status key of their own.
+const process = z.looseObject({
+  type: z.enum(["Process", "Procedure", "Rules", "RFC", "RFC Page", "Architecture", "Fault"]),
+  generated: z.looseObject({ at: z.string() }),
+})
+
 export const collections = {
-  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, term, alias, extend]) }) }),
+  docs: defineCollection({ loader: withDiagrams(docsLoader({ generateId })), schema: docsSchema({ extend: z.discriminatedUnion("type", [security, term, alias, process, extend]) }) }),
 }

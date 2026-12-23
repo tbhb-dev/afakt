@@ -196,6 +196,15 @@ importers:
 
   design/packages/starlight-links: {}
 
+  design/packages/starlight-sidebar:
+    dependencies:
+      '@afakt/starlight-links':
+        specifier: workspace:*
+        version: link:../starlight-links
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+
   design/packages/starlight-theme:
     dependencies:
       '@afakt/tokens':
@@ -285,6 +294,9 @@ importers:
       '@afakt/starlight-links':
         specifier: workspace:*
         version: link:../design/packages/starlight-links
+      '@afakt/starlight-sidebar':
+        specifier: workspace:*
+        version: link:../design/packages/starlight-sidebar
       '@afakt/starlight-theme':
         specifier: workspace:*
         version: link:../design/packages/starlight-theme
@@ -321,6 +333,9 @@ importers:
       astro-expressive-code:
         specifier: 0.44.4
         version: 0.44.4(astro@7.5.1(@astrojs/markdown-remark@7.4.0)(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
+      pagefind:
+        specifier: 1.5.2
+        version: 1.5.2
       parse5:
         specifier: 8.1.1
         version: 8.1.1

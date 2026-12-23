@@ -16,17 +16,13 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 workflow = Path(".github/workflows/ci.yml").read_text()
 if workflow.count("--action_env=GOPROXY=") != 1:
-    sys.exit("define the Go action environment once in the Linux job")
+    sys.exit("define the Go action environment once for the workflow")
 
 # A warm repository cache can hide a missing tool fetch on CI.
 steps = [
     "GO_ACTION_ENV: --action_env=GOPROXY=off",
-    "bash third_party/vendor.sh",
-    "git diff --cached --exit-code --stat -- vendor",
     'bazel fetch --config=ci "$GO_ACTION_ENV" //...',
     'bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off //...',
-    'bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go',
-    'bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check',
     "bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}",
     'bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short',
 ]
@@ -34,7 +30,17 @@ if workflow.count(steps[-1]) != 2:
     sys.exit("use the shared Go action environment for affected and full tests")
 positions = [workflow.index(step) for step in steps]
 if positions != sorted(positions):
-    sys.exit("check Renovate regeneration and fetch Go tools before the offline build")
+    sys.exit("fetch Go tools before the offline build")
+
+# Renovate regenerates vendor/, and CI checks what it wrote.
+for step in (
+    "bash third_party/vendor.sh",
+    "git diff --cached --exit-code --stat -- vendor",
+    'bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go',
+    'bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check',
+):
+    if step not in workflow:
+        sys.exit(f"CI must run {step}")
 
 prefix = "build:macos --repo_env=GOPROXY="
 [policy] = [line.strip()[len(prefix):] for line in workflow.splitlines()

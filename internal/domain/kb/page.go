@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+// Package kb represents knowledge base pages.
+package kb
+
+import "strings"
+
+// Span identifies a half-open byte interval in the original document.
+type Span struct{ Start, End int }
+
+// Heading records the visible title and location of a Markdown heading.
+type Heading struct {
+	Level int
+	Title string
+	At    Span
+}
+
+// Link records a destination and its location in the document.
+// For reference links, At locates the reference at its use.
+// For an empty inline destination, At is an empty span at the start of the link or image.
+type Link struct {
+	Target string // Raw destination spelling, including Markdown escapes.
+	At     Span
+}
+
+// Page stores parsed metadata and Markdown elements.
+type Page struct {
+	Path       string
+	Source     []byte
+	Data       map[string]any
+	Fields     map[string]Span
+	Headings   []Heading
+	Links      []Link
+	Unreadable string
+}
+
+// Place returns the nearest recorded value containing the requested key.
+func (p *Page) Place(key string) Span {
+	if span, ok := p.Fields[key]; ok {
+		return span
+	}
+
+	if i := strings.LastIndexAny(key, ".["); i >= 0 {
+		return p.Place(key[:i])
+	}
+
+	return Span{Start: 0, End: 0}
+}
+
+// WIP marks pages whose content is unfinished.
+const WIP = "wip"
+
+// Corpus holds the pages in one view of the knowledge base.
+type Corpus struct {
+	Pages []*Page
+}
+
+// ID reads the declared page identifier.
+func (p *Page) ID() string { return p.field("id") }
+
+// Type reads the declared page classification.
+func (p *Page) Type() string { return p.field("type") }
+
+// Status reads the declared review status.
+func (p *Page) Status() string { return p.field("status") }
+
+func (p *Page) field(key string) string {
+	value, _ := p.Data[key].(string)
+
+	return value
+}
+
+// At finds a page by repository-relative path.
+func (c *Corpus) At(path string) *Page {
+	for _, p := range c.Pages {
+		if p.Path == path {
+			return p
+		}
+	}
+
+	return nil
+}
+
+// WithID returns all pages declaring an ID, including duplicates.
+func (c *Corpus) WithID(id string) []*Page {
+	var pages []*Page
+
+	for _, p := range c.Pages {
+		if p.ID() == id {
+			pages = append(pages, p)
+		}
+	}
+
+	return pages
+}
+
+// Files answers existence queries against the same repository view as the corpus.
+type Files interface {
+	Has(path string) bool
+}

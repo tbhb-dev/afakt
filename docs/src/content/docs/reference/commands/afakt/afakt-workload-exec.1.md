@@ -33,7 +33,9 @@ afakt workload exec --local [-i] ID -- COMMAND [ARG...]
 
 ## Description
 
-Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`.
+Runs `COMMAND` in the workload's container and waits for it to finish. Its standard output and standard error go to those of `exec`. A workload whose main process has ended takes no more commands.
+
+`exec` needs a running workload. A lost workload can't run one, and the error names the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`.
 
@@ -61,7 +63,7 @@ An interrupt (`Ctrl+C`) or a `SIGTERM` to `exec` goes to `COMMAND`. If the comma
 
 `exec` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
-`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist. After an interrupt or `SIGTERM`, it returns 2.
+`exec` also returns 1 when it can't run the command, such as when the workload or the program doesn't exist, or the workload's main process has ended. After an interrupt or `SIGTERM`, it returns 2.
 
 ## Examples
 

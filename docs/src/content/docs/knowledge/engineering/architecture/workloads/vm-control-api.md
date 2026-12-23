@@ -1,0 +1,1134 @@
+---
+type: Architecture
+title: VM control API
+description: The connection between the host and the guest, its calls, streams, and limits, and what happens when it breaks.
+x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T06:34:53Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      effort: medium
+      at: "2026-12-23T06:34:53Z"
+tags: [afakt, workloads, architecture]
+sidebar: {order: 11}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# VM control API
+
+The host and a guest have one connection between them. The host uses it to say what the guest should do: mount a disk, create a container, run a command, shut down. The guest sends back answers, output, and news, such as the end of a container. All network traffic of the workload goes over the same connection.
+
+This page is the contract for both sides. On the host, the [workload proxy](supervision.md) speaks it, and in the guest, the guest agent does. A second kind of guest or host has to follow it exactly.
+
+Three ideas shape it:
+
+- **The guest can be hostile.** Whatever it sends, the host may at worst close the connection. For that reason, everything from the guest has a size limit, a time limit, and a schema.
+- **The guest dials, and never listens.** The host opens nothing in the guest, so nothing in the guest waits for an attacker.
+- **The connection can break at any time,** and work in the guest goes on. Each side can find out what happened and continue.
+
+[Workload model](model.md) defines the terms. The *guest connection* is what this page describes, a *call* is one request with its answer, and a *tunnel* is a stream of its own for bytes.
+
+![The guest agent opens one HTTP/2 connection to the workload proxy, the guest connection. It has one hello, one control stream with calls, answers, and notifications, one stream for each connection to a task, one for each port connection, one for each archive or file, and one for each connection to the network.](./vm-control-api.d2)
+
+## Connection
+
+| Layer | Choice | Reason |
+| --- | --- | --- |
+| Socket | [vsock](https://man7.org/linux/man-pages/man7/vsock.7.html), to context ID 2 and port 29173. On Windows, a [Hyper-V socket](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/make-integration-service) | It works without a network device |
+| Encryption | Transport Layer Security (TLS) 1.3 with the [protocol name](https://www.rfc-editor.org/rfc/rfc7301) `h2`, without session tickets | The guest's authentication depends on it, and it hides the traffic from other processes on the host |
+| Streams | [HTTP/2](https://www.rfc-editor.org/rfc/rfc9113). The guest is the client | Many streams with flow control on one connection, from Go's standard library |
+| Calls | [JSON-RPC 2.0](https://www.jsonrpc.org/specification) on one long `POST` | Requests in both directions, with a small and well-known format |
+| Bytes | One long `POST` for each tunnel | A slow reader only stops its own stream |
+
+**Every long stream is a plain `POST`** whose request and response bodies are open at the same time. Go's `net/http` can do that on both ends. It refuses the `:protocol` header that WebSocket over HTTP/2 needs, so afakt uses neither WebSocket nor another library here. The supervisor's connection to the server works the same way.
+
+### Setup
+
+| Step | What happens | Time limit |
+| --- | --- | --- |
+| 1 | The guest agent dials every 100 ms until the host answers | 30 s from the boot, see [Supervision](supervision.md) |
+| 2 | TLS, and then the guest authenticates with an [HMAC](https://www.rfc-editor.org/rfc/rfc2104), a hash that only the holder of a key can make. It sends `HMAC-SHA256(token, exporter)`, with an exporter of 32 bytes. The host compares in constant time, and answers with the byte `0x01` or closes. [Workload identity](identity.md) has the details | 4 s together |
+| 3 | HTTP/2 starts. The guest sends `POST /v1/hello` | 2 s from the host's byte, and 2 s for the body |
+| 4 | The host answers `200`. The guest opens `POST /v1/control`, the control stream. Once the host has accepted it, the guest stops its [watchdog](supervision.md#unresponsive-guest), a timer of 30 s | |
+| 5 | The host sends `syncClock` as its first call, then all others | 1 s |
+
+- **The key exchange stays at Go's default,** which includes the hybrid [X25519MLKEM768](https://pkg.go.dev/crypto/tls#X25519MLKEM768). It also holds against a later attack with a quantum computer. A test checks that each guest connection has it, and that the host refuses a guest without it.
+- **Each new socket gets a goroutine of its own** on the host, through step 2. A guest that connects and then says nothing doesn't delay the next connection.
+- **The guest trusts one certificate,** the one of its workload, for the fixed name `guestconn.afakt.internal` (proposed). It has no certificate of its own. The host knows the virtual machine from its socket, and the guest agent from the HMAC.
+- **Without the right HMAC, nothing gets to the HTTP/2 parser.** A wrong or slow one closes this socket and has no effect on others.
+- **`Authorization` headers have no effect** on the guest connection.
+- **A guest has one session.** When a new connection has completed its hello, the host closes every other one from the same guest with `GOAWAY`, before the new one does anything.
+- **No stream may come before the hello.**
+- **The control stream is one `POST`.** A second one, or another HTTP method on that path, ends the session.
+
+### Hello
+
+`POST /v1/hello` has a JSON body in both directions.
+
+From the guest:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `guest_build` | String, up to 128 | The build of the guest agent. It has to be the host's own build (proposed). See [Versions](#versions) |
+| `boot_id` | 22 characters, base64url | The kernel's `/proc/sys/kernel/random/boot_id` as 16 bytes. It stays the same until the next boot, even when the guest agent restarts |
+| `agent_starts` | Integer from 1 | How often the guest agent has started in this boot (proposed). When it goes up, the memory of earlier calls is gone |
+| `session_seq` | Integer from 1 | The number of the session in this boot. It goes up with each new connection. The guest agent keeps it in a file, so that it goes on after a restart of the guest agent (proposed) |
+
+From the host:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `max_calls` | 1 to 16 | How many calls the host sends at the same time |
+| `workload_id` | String, up to 128 | For the guest's logs only. No right depends on it |
+
+| Status | Meaning |
+| --- | --- |
+| `200` | The session is open |
+| `400` | The body doesn't fit the schema |
+| `409` | This connection had its hello already |
+| `426` | The builds don't match. The body has the host's build. The guest writes both to its console and powers off |
+
+The host checks the whole hello before it uses any part of it. An unknown path gets `404`.
+
+## Control stream
+
+Each message on the control stream is a length of 4 bytes, big-endian, followed by one JSON object in UTF-8. The limit is 64 KiB, and a length of 0 is an error. The object is a request, an answer, or a notification of JSON-RPC 2.0:
+
+```json
+{"jsonrpc": "2.0", "id": "c_01JFQ3K6Y8T2M4N6P8R0S2V4W6", "method": "exec",
+ "params": {"_meta": {"timeout_ms": 10000}, "id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6",
+            "command": {"args": ["make", "test"]},
+            "tunnel": {"id": "t_01JFQ3K7A1B2C3D4E5F6G7H8J9", "offset": 0, "role": "writer"}}}
+{"jsonrpc": "2.0", "id": "c_01JFQ3K6Y8T2M4N6P8R0S2V4W6",
+ "result": {"exec_id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6", "started": true}}
+{"jsonrpc": "2.0", "method": "taskExited",
+ "params": {"task_id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6", "code": 0}}
+```
+
+- **IDs are strings:** `c_` and a [ULID](https://github.com/ulid/spec), unique in the workload. `g_` is reserved for requests from the guest, and there aren't any. A number, `null`, or any other form fails with `-32600`.
+- **`jsonrpc` is always `"2.0"`.** A method's name has up to 64 characters. It has letters only, with at most one dot, and may start with `$/`. Each part starts with a lowercase letter.
+- **`params` is always there and always an object,** even an empty one. There are no batches.
+- **An answer has either `result` or `error`.**
+- **Answers come in any order.** Notifications about one task come in the order of the events.
+- **Names in the JSON** use `snake_case`. Only `Width` and `Height` of a terminal don't, because containerd's type has them like that.
+- **Each connection has one control stream.** When it ends, for whatever reason, the session is over. The guest closes the connection and dials again. A second way to recover would only be more code.
+
+`_meta` can be in the `params` of each request:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `timeout_ms` | 0 to 3,600,000 | The time for this call, from its arrival. 0 or a missing value means the default of the method |
+| `traceparent`, `tracestate` | Up to 55 and 512 characters | The trace that the call belongs to, as in [W3C Trace Context](https://www.w3.org/TR/trace-context/) |
+
+### Cancel and time limits
+
+- **`$/cancelRequest {"id": "c_…"}`** cancels a call. The guest stops the work and answers with `-32800`, or with the result if it was already done. **It never ends a task.** Only `signal` does.
+- **It doesn't detach anyone either.** Open tunnels go on.
+- **The guest never cancels anything,** because the host runs no calls for it. A `$/cancelRequest` from the guest counts as a dropped message.
+- **The guest ends a call after `timeout_ms`,** and answers `-32005`. A Git process gets `TERM` then, and `KILL` after 5 seconds.
+- **The host waits 1 second longer** and then sends `$/cancelRequest`. A guest that never answers can't keep a caller waiting.
+- **A value above the ceiling** of the method fails with `-32602`.
+
+### Errors
+
+```json
+{"jsonrpc": "2.0", "id": "c_01JFQ3K6Y8T2M4N6P8R0S2V4W6",
+ "error": {"code": -32003, "message": "The workspace isn't ready.", "data": {"reason": "workspace_not_ready"}}}
+```
+
+The host acts on `code` and `data.reason`, and never on `message`, which has up to 2,048 characters for people. `reason` is always there, in `snake_case`, with up to 64 characters. The server and `afakt` show the same names with hyphens, such as `container-paused` for `container_paused`.
+
+| Code | Meaning | Code | Meaning |
+| --- | --- | --- | --- |
+| `-32700` | Not valid JSON | `-32001` | Not found |
+| `-32600` | Not a valid request | `-32002` | Exists already |
+| `-32601` | Unknown method | `-32003` | The state doesn't allow it |
+| `-32602` | Wrong parameters | `-32004` | A limit is reached |
+| `-32603` | Internal error | `-32005` | Out of time |
+| `-32800` | Canceled | `-32006` | Not available right now |
+
+`-32800` comes from the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/). The tables of the methods only list the reasons that belong to them.
+
+**One reason fits any method:** `too_many_calls` (`-32004`), when the host has more than `max_calls` open. The guest doesn't run that call.
+
+**The host makes some errors itself,** when it has no usable answer from the guest:
+
+| Reason | Code | When |
+| --- | --- | --- |
+| `bad_response` | `-32603` | The answer doesn't fit the schema |
+| `transfer_mismatch` | `-32603` | The size or the digest of a transfer is wrong |
+| `guest_rebooted` | `-32006` | The guest came back with another boot ID |
+| `quarantined` | `-32006` | The workload is in quarantine |
+| `unavailable` | `-32006` | The session broke, and the call can't go out again |
+
+## Methods
+
+The host calls, and the guest answers. *Repeat* says whether the host may send the same call again after a break. *By ID* means that it's only safe while the guest agent remembers the first one. The last column has the default time limit and the highest one.
+
+| Method | What it does | Repeat | Time |
+| --- | --- | --- | --- |
+| `health` | Asks whether the guest agent works | Yes | 1 s, 5 s |
+| `syncClock` | Sets the clock | Yes | 1 s, 5 s |
+| `workspace.populate` | Mounts the disks and fills the workspace | Yes | 10 min, 1 h |
+| `workspaceStatus` | Asks whether files changed since the start | Yes | 10 min, 1 h |
+| `workspaceDiff` | Sends the changes as a patch | Yes | 10 min, 1 h |
+| `workspace.export` | Sends a new workspace image. Builders only | Yes | 10 min, 1 h |
+| `writeRunFiles` | Replaces `/input` and `/context` | Yes | 30 s, 5 min |
+| `extractChanges` | Sends `/output` as an archive | Yes | 10 min, 1 h |
+| `container.create` | Creates a container, and starts nothing | Yes | 10 min, 1 h |
+| `container.start` | Starts its first process | Yes | 10 s, 60 s |
+| `container.stop` | Ends its processes | Yes | Grace period and 10 s, 2 min |
+| `container.remove` | Deletes it | Yes | 60 s, 10 min |
+| `container.status` | Lists the containers and their states | Yes | 1 s, 5 s |
+| `container.update` | Changes its limits | Yes | 1 s, 5 s |
+| `container.pause`, `container.unpause` | Freezes and thaws it | Yes | 1 s, 5 s |
+| `exec` | Starts a command | Yes | 10 s, 60 s |
+| `debug` | Starts a debug container | Yes | 10 s, 60 s |
+| `attach` | Opens another tunnel to a task | Yes | 1 s, 5 s |
+| `confirmOutput` | Says how much output the host has stored | Yes | 1 s, 5 s |
+| `signal` | Sends a signal to a task | Yes, it arrives again | 1 s, 5 s |
+| `top` | Lists the processes of a container | Yes | 1 s, 5 s |
+| `openPort` | Connects to a port in the guest | No | 1 s, 5 s |
+| `watchPorts`, `unwatchPorts` | Reports open ports | Yes | 1 s, 5 s |
+| `fs.stat`, `fs.list`, `fs.glob`, `fs.grep`, `fs.read` | Read files | Yes | See [Files](#files-and-git) |
+| `fs.write`, `fs.replace`, `fs.move`, `fs.delete`, `fs.mkdir`, `fs.link` | Change files | By ID | See [Files](#files-and-git) |
+| `fs.watch`, `fs.unwatch` | Report changed files | Yes | See [Files](#files-and-git) |
+| `git.run` | Runs one Git operation | Reading: yes. Else by ID | 10 min, 1 h |
+| `rotateGuestConnectionToken` | Gives the guest a new token | Yes | 1 s, 5 s |
+| `shutdown` | Ends everything and saves the disks | Yes | Grace period and 10 s |
+
+The `container.*`, `fs.*`, and `git.*` groups, `top`, and `confirmOutput` are proposed.
+
+The guest sends **notifications,** which have no answer:
+
+| Notification | Contents | When |
+| --- | --- | --- |
+| `workspace.populated` | The result of filling the workspace | Once for each `workspace.populate` |
+| `container.exited` | How a container's first process ended | Once for each `container.start` |
+| `taskExited` | How a task ended | Once for each command and debug container |
+| `portChanged` | A port opened or closed | While a watch runs, up to 64 a second |
+| `fs.changed` | A file changed | While a watch runs, up to 64 a second |
+
+**The host has no method for the guest to call.** It answers each request from the guest with `-32601`. Where the guest needs something, it uses the network like any other program, and the [network rules](network-egress.md) apply. If such a method ever exists, the limit for requests from the guest covers it too, and at most 16 of them run at a time. Only an editor in a container of its own would need one, and [Network ingress](network-ingress.md#open-questions) has that question.
+
+**Nothing that the guest says allows an action on the host.** The guest can answer calls, leave them open, or make up its output. It can't start a command, open a port for somebody, or get a file from the host.
+
+The names in the parameter tables below are complete, and an unknown one is an error. A request without one of these fails with `-32602`:
+
+| Method | Required |
+| --- | --- |
+| `syncClock` | `now` |
+| `workspace.populate` | `mode`, `devices`, `generation` |
+| `writeRunFiles` | `tunnel` |
+| `extractChanges`, `workspace.export` | `tunnel`, `limit` |
+| `workspaceDiff` | `tunnel`, `from` |
+| `exec` | `id`, `command` |
+| `debug` | `id`, `image`, `digest` |
+| `attach` | `task_id`, `tunnel` |
+| `confirmOutput` | `task_id`, `offset` |
+| `signal` | `signal` |
+| `openPort` | `tunnel`, `port` |
+| `unwatchPorts` | `watch_id` |
+| `fs.stat` | `paths` |
+| `fs.list`, `fs.glob`, `fs.grep` | `tunnel`, `limit`, and `path`, `patterns`, or `pattern` |
+| `fs.read` | `paths`, `tunnel` |
+| `fs.write` | `path`, `tunnel` |
+| `fs.replace` | `path`, `old`, `new` |
+| `fs.move` | `from`, `to` |
+| `fs.delete` | `paths` |
+| `fs.mkdir` | `path` |
+| `fs.link` | `path`, `target` |
+| `fs.watch` | `watch_id`, `path` |
+| `fs.unwatch` | `watch_id` |
+
+[Containers](#containers) and [Files and Git](#files-and-git) have the rules for `container.*` and `git.run`.
+
+**In answers,** `health` always has `uptime_ms`, `workspaceStatus` always has `changed`, and `taskExited` always has `task_id` and `code`. Their other fields can be left out.
+
+### Order
+
+Some calls need another one first:
+
+| Once this has happened | These calls work |
+| --- | --- |
+| The control stream has opened | `syncClock` as the first call. Then `health`, `workspace.populate`, `watchPorts`, `openPort`, and `shutdown` |
+| `workspace.populate` has answered | `extractChanges`, because the disk with `/output` is mounted |
+| `workspace.populated` has arrived | `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
+| `container.start` has answered | `exec`, `debug`, and `top` for this container, until its first process ends |
+| `shutdown` has answered | Nothing. The host ends the virtual machine |
+
+A call that comes too early fails with `workspace_not_ready` or `container_not_running`.
+
+### Who may call
+
+The proxy checks where a request comes from before it passes it on. The guest can't tell callers apart.
+
+| Methods | Caller |
+| --- | --- |
+| `syncClock`, `workspace.populate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts`, `rotateGuestConnectionToken` | The proxy itself |
+| `health` | The proxy, and the worker |
+| `writeRunFiles` | The worker, before a launch. It also gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does both |
+| `workspace.export` | The worker, in a builder only |
+| `workspaceStatus` | The worker |
+| `workspaceDiff`, `extractChanges` | The supervisor, at the end of a workload (proposed). The worker, for the workload's `diff` |
+| `exec`, `attach`, `signal` | The worker for its own steps. Others need `workloads.exec`, `workloads.execs.attach`, or `workloads.execs.signal` |
+| `debug` | Whoever has `workloads.debug`, after the audit record |
+| `openPort` | The server, for a port forward or a preview that it has allowed. For a local workload, the `afakt` command. The worker isn't involved, so it can restart meanwhile |
+| `top` | Whoever may see the workload |
+| `fs.*` that read | Whoever has `workspaces.files.read`. The worker too, to get files from `/output` |
+| `fs.*` that write | Whoever has `workspaces.files.write`. During a launch, also `workspaces.write-busy` |
+| `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch` and to update the branch after a push |
+| `shutdown` | The supervisor, at the end of a workload |
+
+The dotted names that start with `workloads` and `workspaces` are permissions on the server. For a local workload, whoever can use its control socket may do all of this. [Command execution](command-execution.md) has the routes.
+
+**An `exec` can't ask for root, and it can't turn Landlock off** (proposed). No field exists for either. afakt's own steps need neither, because the guest agent takes them from outside the containers.
+
+### Clock and health
+
+- **`health`** takes `{}`, and returns `uptime_ms`, `containerd_ready`, and `addons_ready`, a list with the names of the add-ons whose check passes. It tests the guest agent from end to end, and has no errors of its own: no answer in time means that the guest isn't healthy. Whether the connection lives is a question for the HTTP/2 `PING`. The proxy calls it in each new session, and then on a timer (proposed). Nobody has set an interval yet.
+- **`syncClock`** takes `now`, a time in the format of [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) with nanoseconds, and returns `{}`. The host takes the time when it writes the request. The call comes first in every session, because the guest's clock can stand still while the machine is paused, depending on the hypervisor. Certificates and logs need the right time. A failure is `settimeofday_failed` (`-32603`).
+
+### Workspace
+
+**`workspace.populate`** runs once in each boot, before the first container. [Workload lifecycle](lifecycle.md) says what filling a workspace means.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `mode` | `fresh`, `empty`, `restart`, `resume`, `build` | See below |
+| `devices` | 1 to 4 | The disks: `role`, `identity`, and `bytes` |
+| `generation` | Integer from 0 | The [disk generation](lifecycle.md) |
+| `image` | `digest` and `commit` | The workspace image. For `fresh`, `restart`, and `resume` |
+| `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` and `build` |
+| `start_ref` | String, up to 1,024 | The ref to fetch it from |
+| `fetch_refs` | Up to 64 strings of 1,024 | More refs that the launch needs |
+| `setup_timeout_ms` | Integer from 1 | The time for the repository's setup script |
+
+A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `identity`, up to 128 characters, is the serial number, the number on the controller, or the place on the USB controller. `bytes` is the exact size. [VM disks](vm-disks.md) has the checks.
+
+| Mode | Disks | Steps |
+| --- | --- | --- |
+| `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script |
+| `empty` | `workspace`, `home`, `scratch` | Mount. Nothing else |
+| `restart` (proposed) | `workspace`, `home`, `scratch`, and `image` if the workspace has one. All from the last boot | Mount, and compare the generation with the one on the disk. Nothing gets formatted. No fetch, and no setup script |
+| `resume` | The same roles, with a new `scratch` | The same, and prepare the scratch disk |
+| `build` | `build`, `scratch` | Clone the start commit into `/work/build/tree`, and run the setup script with `AFAKT_SETUP_PHASE=build` |
+
+1. The guest checks the devices, mounts them, fetches, and checks out.
+2. **Then it answers,** with `mounted` (the roles) and `generation`.
+3. After the answer, it runs the setup script and checks that no file under Git's control changed.
+4. It writes `populated.json`, with the commits and the generation, and sends `workspace.populated`.
+
+**The answer comes before the setup script for a reason.** While the call is open, the host lets the guest read the one repository with afakt's credential, if this mode fetches something. The setup script is code from the repository. When it starts, that path is already closed. [Network credentials](network-credentials.md#git) has the rules.
+
+- **Git runs as the run user,** with hooks and `core.fsmonitor` off.
+- **A repeat on the same disks** returns the stored answer and sends the stored report again, from `populated.json`.
+- **The host has a time limit for the report too:** `setup_timeout_ms` and 5 minutes. Without a report by then, the call has failed.
+
+**`workspace.populated`** has:
+
+| Field | Meaning |
+| --- | --- |
+| `request_id` | The ID of the `workspace.populate` call |
+| `head`, `image_commit` | The commits. Missing for an empty workspace |
+| `fetched` | Whether it fetched |
+| `setup` | `status` (`none`, `ok`, `failed`, `timed-out`), `exit_code`, `duration_ms`, and `output_tail` with the last 4 KiB |
+| `tracked_clean` | Whether the files under Git's control are unchanged |
+| `timings_ms` | Up to 16 steps with their time, such as `devices`, `mount`, `fetch`, `checkout`, `setup`, and `check` |
+| `error` | `reason` (`disk_full`, `setup_start_failed`, `internal`) and `message`, up to 2,048 characters |
+
+- **Only `request_id` is always there.** After a success, all fields but `error` are. With an `error`, the others say how far the guest got.
+- **After a `restart` or a `resume`,** `fetched` is `false`, and the status of `setup` is `none`.
+- **A setup script that fails isn't an error here.** The launch goes on, and the report says so.
+- **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh`, `empty`, and `build`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which is `exited` again. After a failed `resume`, only the copy of the disks goes, and the workspace is `suspended` again. [Workload lifecycle](lifecycle.md#states) has the rule.
+- **The host accepts one report for each call,** and drops any other.
+
+| Error of `workspace.populate` | Code |
+| --- | --- |
+| `device_mismatch`, `generation_mismatch`, `fetch_failed` (also when the session breaks during the fetch), `unsupported_repository` (submodules, or Git's Large File Storage) | `-32003` |
+| `bad_devices`: the roles don't fit the mode | `-32602` |
+| `mount_failed` | `-32603` |
+
+**The other calls of this group:**
+
+| Method | Parameters | Result | Errors |
+| --- | --- | --- | --- |
+| `workspaceStatus` | `{}` | `changed`, `ignored_new_files`, `nested_repositories` (up to 256) | `workspace_not_ready` (`-32003`) |
+| `workspaceDiff` | `tunnel`, `from` (up to 1,024 characters), `stat`, `name_only` | `bytes`, `sha256`, and the last two above | `bad_from` (`-32602`), `workspace_not_ready` (`-32003`) |
+| `writeRunFiles` | `tunnel`, `record_tree` | `bytes`, `sha256`, `tree` | `bad_archive` (`-32602`), `disk_full` (`-32004`), `write_failed` (`-32603`) |
+| `extractChanges` | `tunnel`, `limit` up to 64 MiB | `bytes`, `sha256` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
+| `workspace.export` | `tunnel`, `limit` | `bytes`, `sha256` | `no_export_image` (`-32003`), `image_too_large` (`-32004`) |
+
+**`workspaceStatus` and `workspaceDiff` never use the agent's Git folder:**
+
+1. As root, the guest makes a temporary Git folder on scratch. It borrows the objects of the workspace, and has an index of its own.
+2. It runs `git read-tree` with the start commit, and then `git add -A`. The workspace's ignore rules apply.
+3. `git diff --cached` compares the two: with `--quiet` for `workspaceStatus`, and with `--binary` for `workspaceDiff`.
+4. It deletes the temporary folder.
+
+- **The agent's Git settings have no effect,** and the diff has both committed and uncommitted changes.
+- **Git repositories inside the workspace** aren't in the diff. `nested_repositories` lists them.
+- **`from`** has to be a commit that the guest recorded when it filled the workspace, or a tree from `writeRunFiles`. For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. For an empty workspace, it's Git's empty tree.
+- **The host sets the limit for a diff.** It counts while it reads. Above the limit, it closes the tunnel and cancels the call.
+
+**`writeRunFiles`** comes before each launch, once the workspace is ready and before the main container starts:
+
+- **The archive** is a tar file with only `input/` and `context/`. The guest refuses absolute paths, `..`, links, and devices. The host has a limit for the size, and refuses the launch before the call if it's larger.
+- **The guest unpacks into new folders and swaps them,** so nobody sees half a launch. The files belong to root, and containers can only read them. The log of the setup script, `/context/setup.log`, stays.
+- **With `record_tree`,** the guest also records the state of the workspace and returns it as `tree`, for a later comparison of single launches (proposed). The worker sets it for every launch but the first. It keeps the first `tree` of a launch, so a repeated call can't change it.
+- **Declared scratch volumes stay as they are.**
+
+**`extractChanges`** only has `/output`, as a compressed tar file. Changes in `/workspace` leave through `workspaceDiff`. The method has no parameter for a Git ref, and the guest refuses one.
+
+**At the end of a workload,** the supervisor calls `workspaceDiff` and `extractChanges` after the last container has ended, and `shutdown` after that (proposed). It stores both results without reading them. No call packs a disk for a [suspend](lifecycle.md#suspend), because the worker does that once the virtual machine is gone.
+
+**`workspace.export`** turns the clone of a builder into a workspace image:
+
+1. Clean the Git folder: remove the remote, reset `.git/config`, empty `.git/hooks`, and write the ref `refs/heads/afakt/image`.
+2. Check that no file under Git's control has changed.
+3. Make an ext4 file system from the tree with [`mke2fs -d`](https://man7.org/linux/man-pages/man8/mke2fs.8.html). Its root belongs to the run user.
+4. Compress it with Zstandard, and send it.
+
+The host hashes what it receives. That's the digest that counts, and not the guest's. `limit` is the largest image that the repository may have. A guest that isn't a builder answers with `no_export_image`.
+
+### Containers
+
+The host works out everything that depends on policy or on the image's configuration, and sends the result. The guest makes no such choice. [Container processes](container-init.md) says how it applies them.
+
+**`container.create`:**
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | DNS label, up to 63 | Unique in the workload |
+| `image` | 1 to 255 characters | For logs and status |
+| `digest` | `sha256:` and 64 hex digits | The image. Its disk has to be there already |
+| `hold` | Boolean | No command. `catatonit` is process 1 and holds the container open |
+| `args` | 1 to 4,096 strings of 65,536 | The whole command, already merged with the image's `Entrypoint` and `Cmd`. In an `agent` workload, the one of the launch |
+| `working_dir` | Absolute path | For the main process |
+| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image, and those of the spec and the launch. `env` wins |
+| `user` | Up to 128, `USER` or `USER:GROUP` | Names or numbers, and only digits mean a number. The guest looks names up in the image |
+| `tty`, `stdin` | Boolean | A terminal, and open input, for the main process. Without `stdin`, it reads from `/dev/null` |
+| `shm_bytes` | From 1 MiB | The size of `/dev/shm`. The limit for all numbers of bytes is 2^53 - 1 |
+| `mounts` | Up to 64 | See below |
+| `resources` | `cpu_millis` from 10 to 1,024,000, `memory_bytes` from 4 MiB | Limits. A missing one means the size of the virtual machine |
+| `security` | Object | See below |
+| `addons` | Up to 16 names | The [add-ons](add-ons.md) that this container may use |
+
+All fields are required except `args`, `working_dir`, `image_env`, `env`, `resources`, and `addons`. The host keeps the restart policy, probes, the order of containers, and the spec's `ports` to itself, because the guest decides nothing about them.
+
+**The first call after a boot may change a container from the last boot** (proposed). It keeps its writable layer and gets the new settings. That's how each launch gets its own command.
+
+**The whole message has to fit into 64 KiB.** The server refuses a spec whose message wouldn't, when somebody creates the workload.
+
+A **mount** has a `type`, a `path`, and `read_only`. All of them are `nosuid` and `nodev`:
+
+| Type | More fields | Rule |
+| --- | --- | --- |
+| `workspace`, `output` | | At most once |
+| `input`, `context` | | At most once, and `read_only` is true |
+| `home` | `seed`: fill a new home disk from this image first | At most once. The host creates the default container first, with `seed` |
+| `scratch` | `name` | |
+| `image` | `name`, `digest` | With `read_only` false, changes go to scratch |
+
+`path` is absolute, `~`, or `~/PATH`. The guest replaces `~` with the run user's home in the image. The fixed mounts aren't in the list: `/tmp`, `/var/tmp`, `/run`, `/dev`, `/proc`, `/sys`, `/.afakt`, and files in `/etc`. In the [editor's container](network-ingress.md#container-of-the-editor), the guest agent adds the editor's two sockets to `/.afakt` itself, because it knows the container by its reserved name (proposed).
+
+**`security`** has the settings, and never the name of a preset. The three columns are what the [presets](security-presets.md) turn into. *The 14* are the default capabilities of containerd:
+
+| Field | `strict` | `standard` | `privileged` |
+| --- | --- | --- | --- |
+| `read_only_root` | `true` | `false` | `false` |
+| `seccomp` | `default` | `default` | `unconfined` |
+| `unmask` | `false` | `false` | `true` |
+| `devices` | `default` | `default` | `vm` |
+| `write_paths`, up to 64 | From the spec | From the spec | From the spec |
+| `main.capabilities` | None | The 14 | All 41 |
+| `main.landlock` | `launch` | `none` | `none` |
+| `main.no_new_privileges` | `true` | `false` | `false` |
+| `exec.capabilities` | None | None | None |
+| `exec.landlock` | `launch` | `wide` | `wide-system` |
+| `exec.no_new_privileges` | `true` | `true` | `true` |
+
+`main` is for the main process, and `exec` for commands.
+
+- **For a launch, `main` is the same in every preset:** no capabilities, the `landlock` value `launch`, and `no_new_privileges`. Only then, `main.ports` has the port list from the agent's profile (proposed).
+- **The capabilities are also the bounding set** of the process, so its children can never get more.
+- **`catatonit` has no field,** because it always runs as the run user, without capabilities and with `no_new_privileges` (proposed).
+- **`write_paths` and `main.ports` are optional.** Without `write_paths`, there are no more folders to write to. With `hold`, `main` is missing. All other fields are required.
+- **Hooks of development containers have no fields yet** (proposed). They need the settings of `main` with another user, and a way for `exec` to say so. Both wait until afakt reads `devcontainer.json`.
+
+The values mean:
+
+| Value | Meaning |
+| --- | --- |
+| `landlock`: `none` | No rules |
+| `landlock`: `launch` | The narrow list of paths |
+| `landlock`: `wide` | Every folder at the top level but `/.afakt`, `/dev`, `/proc`, and `/sys` |
+| `landlock`: `wide-system` | The same, with `/proc` and `/sys` |
+| `seccomp`: `default`, `unconfined` | containerd's filter, or none |
+| `unmask`: `false`, `true` | containerd's masked and read-only paths in `/proc` and `/sys` stay, or everything is visible |
+| `devices`: `default`, `vm` | containerd's basic devices, or every device of the virtual machine with its disks |
+| Capabilities | Names without `CAP_`, such as `NET_RAW`, each at most once. A process only has them if it starts as root |
+
+[Security presets](security-presets.md) has the reasons.
+
+**Rules that a schema can't state.** Both sides check them in Go:
+
+1. With `hold`, there's no `args`, `working_dir`, or `security.main`, and `tty` and `stdin` are false. Without it, all three are there.
+2. No two mounts have the same path. No path has `.`, `..`, a double slash, a slash at its end, or a NUL.
+3. No mount is at or under `/.afakt`, `/dev`, `/proc`, or `/sys`. No entry of `write_paths` is `/`, or at or under `/.afakt`, `/proc`, or `/sys`.
+4. With a `landlock` other than `none`, `no_new_privileges` is true. `main.ports` needs the `landlock` value `launch`.
+5. A mount has a `name` for `scratch` and `image`, a `digest` for `image`, and a `seed` for `home`. No other type has these fields.
+6. No argument and no variable has a NUL.
+
+**The result** has `applied`, the `security` that the guest recorded. The host compares it with what it sent. That finds mistakes in afakt, and proves nothing about a hostile guest.
+
+| Error of `container.create` | Code | When |
+| --- | --- | --- |
+| `invalid_params` | `-32602` | A field breaks a rule |
+| `unknown_user` | `-32602` | The image has no such user or group |
+| `container_exists` | `-32002` | The name belongs to a different request from this boot. The same request gets its first answer again |
+| `image_not_attached` | `-32003` | No disk has the digest of the image, or of an `image` mount |
+| `workspace_not_ready` | `-32003` | The workspace isn't ready |
+| `addon_unknown` | `-32003` | The VM image doesn't have it |
+| `home_seed_too_large` | `-32003` | The image's home folder needs more than half the home disk |
+| `scratch_full` | `-32004` | No space for a writable layer or a volume |
+| `containerd_not_ready` | `-32006` | No containerd after 15 s |
+| `addon_not_ready`, `create_failed` | `-32603` | The add-on's check failed, or anything else |
+
+**The other calls** take the container's `name`. Their error codes are proposed:
+
+| Method | More parameters | Result | Errors |
+| --- | --- | --- | --- |
+| `container.start` | `task_id`, `tty_size`, `tunnel`. None of them with `hold` | `started` | `no_such_container` (`-32001`), `landlock_unavailable`, `start_failed` (`-32603`) |
+| `container.stop` | `grace_ms` up to 60,000 | `{}`, after all processes have ended | `no_such_container` (`-32001`) |
+| `container.remove` | | `{}` | `container_running` (`-32003`) |
+| `container.status` | `name` is optional | `containers`: name, state (`created`, `running`, `paused`, `exited`), `request_id` of the last start, and its end | `no_such_container` (`-32001`) |
+| `container.update` | `resources` | `{}` | `no_such_container` (`-32001`), `update_failed` (`-32603`) |
+| `container.pause`, `container.unpause` | | `{}` | `no_such_container` (`-32001`), `container_not_running` (`-32003`) |
+
+In the [status](model.md#status), the host shows `created` as `waiting` and `exited` as `terminated`. A paused container stays `running`.
+
+On the [editor's container](network-ingress.md#container-of-the-editor), `container.stop` also ends the terminals that it opened in the workload's container (proposed).
+
+A missing program isn't an error of `container.start`. The launcher has started by then, and the container ends with 127. [Container processes](container-init.md#the-launcher) has these codes.
+
+Kata Containers has [similar calls](https://github.com/kata-containers/kata-containers/blob/81a26f712e4bb09a2a9107a5fd6611a5d400a004/src/libs/protocols/protos/agent.proto) between its host and its guest agent, with one large difference: there, the host dials.
+
+**`container.exited`** says how a container's first process ended:
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `request_id` | The container, and the `container.start` that this ends. A restart has another ID |
+| `reason` | `exited`, `oom_killed`, or `lost` |
+| `code` | 0 to 255. After a signal, 128 plus its number. Missing for `lost` |
+| `started_at_ms`, `finished_at_ms` | Unix time in milliseconds, by the guest's clock. The first is missing if the guest doesn't know it |
+
+- **`name`, `request_id`, `reason`, and `finished_at_ms` are always there.**
+- **A container with `hold` sends it too** when it ends, although it has no command.
+- **`finished_at_ms` is when the container ended,** or when the guest noticed.
+- **The host only accepts it for a start that hasn't ended yet.**
+- **There's no field for a signal,** because containerd only reports the code. A program that returns 137 itself looks as if `KILL` had ended it.
+- **No rule and no bill depends on it,** because all of this comes from the guest.
+- **After a break, the host asks for `container.status`,** in case a notification got lost.
+
+### Tasks
+
+A *task* is a process with a log: a main process, a command, or a debug container. A launch is the main process of its container, so `container.start` starts it. [Command execution](command-execution.md) describes what people see of it. Task IDs come from the host and match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`.
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `exec` | `container`, `id`, `command`, `ports`, `tty`, `tty_size`, `tunnel` | `exec_id`, `started` |
+| `debug` | `container`, `id`, `image`, `digest`, `command`, `tty`, `tty_size`, `tunnel` | `exec_id`, `started` |
+| `attach` | `task_id`, `tunnel` | `next_offset`, `exited` |
+| `confirmOutput` | `task_id`, `offset` | `{}` |
+| `signal` | `task_id`, `signal` (`INT`, `TERM`, `KILL`, `HUP`, `WINCH`) | `{}` |
+| `top` | `container` | `processes` (up to 1,024): `pid`, `ppid`, `user`, `started_at_ms`, `cpu_ms`, `rss_bytes`, `command` cut at 256 characters |
+
+| Shared field | Contents |
+| --- | --- |
+| `container` | The name. Without it, the default container |
+| `command` | `args` (1 to 4,096), `env` (up to 256, `NAME=value`), and `dir` (up to 4,096 characters). `debug` can leave it out, and starts the image's shell |
+| `tty_size` | `{"Width": 120, "Height": 40}`, each 1 to 65,535 |
+| `ports` | The [Landlock](container-hardening.md) rules for ports: `{"preset": "common"}`, `{"preset": "all-but-listeners"}`, or lists with up to 256 entries such as `"8080"` or `"8000-8100"`, in `connect` and `bind`, or in `add_connect` and `add_bind` (proposed). Without it, `common`. The host sends the rules as somebody wrote them, and the guest agent expands them |
+| `tunnel` | `id`, `offset` (0 by default), and `role` (`writer` by default, or `reader`). An `exec` without it is detached |
+
+- **The guest agent starts and signals each task through containerd,** and writes its log itself. [Container processes](container-init.md#commands-from-exec) has the steps in the container.
+- **A `debug` container is always root.** Everything else is as with `exec`.
+- **A command from `exec` works with or without a launch.** Its variables come from the image, the spec, and `command.env`, and never from another process.
+- **The answer comes when the launcher has started.** The task itself has no time limit here.
+- **The same ID never starts twice.** The guest keeps a SHA-256 of the request, without `_meta` and `tunnel`. The same request again gets `started: false` and a tunnel to the existing task. A different one with the same ID gets `task_exists`.
+- **Without a tunnel, the output goes to the log.** `attach` can read it at any time.
+- **`next_offset` is the number of the next entry in the log.** With it, a client knows how much is coming before the live output.
+- **`signal` without a `task_id`** goes to the main process of the default container. It's a call and not a channel, because a task without a tunnel has to get it too.
+- **A signal reaches the first process of the task,** and not its children. When that's the main process, `KILL` ends everything in the container.
+- **`no_such_task` for a `signal`** counts as success for a caller that wanted the task to end.
+- **`confirmOutput`** lets the guest delete the entries before `offset` from the log of a long task.
+
+| Error | Code | When |
+| --- | --- | --- |
+| `bad_exec_id`, `bad_signal`, `offset_beyond_log` | `-32602` | The value is wrong |
+| `no_such_task` | `-32001` | The ID is unknown, or its log is deleted |
+| `task_exists` | `-32002` | See above |
+| `container_not_running`, `container_paused` | `-32003` | The container's first process has ended or never started, or somebody paused it |
+| `image_not_attached` | `-32003` | For `debug` |
+| `too_many_tasks` | `-32004` | 16 tasks are running, not counting main processes |
+| `too_many_readers` | `-32004` | The task has 3 readers |
+| `landlock_unavailable` | `-32603` | The kernel has a Landlock version below 6, and the settings of the task need it |
+| `start_failed` | `-32603` | containerd couldn't start the launcher. A missing program isn't an error, and gives the exit code 127 |
+
+**`taskExited`** has `task_id`, `code`, and `lost`. The guest sends it when the exit code is in the log, even without an open tunnel. The fields have the same meaning as in the [status](#frames) of a tunnel.
+
+#### Program of an agent's session
+
+The program that controls an agent's session speaks the [Agent Client Protocol](https://agentclientprotocol.com/) on its input and output, and is the command of a [launch](lifecycle.md#launches). These rules also apply to any `exec` whose input stays open (proposed):
+
+- **The host passes the bytes on and never reads the protocol.** The server owns the session, and the worker passes channels 0 and 1 between the two.
+- **Only `[255, 0]` closes its input.** To end a session, the server sends that, and the program exits. A tunnel that breaks closes nothing.
+- **The last entry is always an `exit`,** whatever ended the program. If a turn was running, the server marks it as interrupted.
+- **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there.
+- **The number of a log entry isn't a position in the session.** It counts writes of one task in one boot, and a new program starts at 0 again. The server's transcript counts for itself, and goes on across programs, workers, and workloads. An entry can have half a message, or more than one.
+- **Its output has no limit in total.** [Command execution](command-execution.md#main-processes) has the rule that replaces the 16 MiB.
+
+### Ports
+
+| Method | Parameters | Result | Errors |
+| --- | --- | --- | --- |
+| `openPort` | `tunnel`, `port`, `family` (`ipv4` or `ipv6`), `protocol` (`tcp`), `listener_id`, `generation` | `{}` | `connection_refused`, `timeout`, `stale_listener` (all `-32003`) |
+| `watchPorts` | `{}` | `watch_id`, `listeners` (up to 4,096) | `proc_read_failed` (`-32603`) |
+| `unwatchPorts` | `watch_id` | `{}` | |
+
+- **`openPort` needs only `tunnel` and `port`.** `protocol` is `tcp` at first, and `udp` later. The guest connects first, within 1 second, and answers then. `listener_id` and `generation` come from `watchPorts`, and pick the program and its network. `stale_listener` means that another program has the port now.
+- **A listener** has `port`, `protocol` (`tcp` or `udp`), `family`, `bind_address`, `listener_id` (up to 128 characters), `generation`, `netns`, and an optional `owner` (proposed). [Network ingress](network-ingress.md#record-of-a-port) explains them. The owner is a hint from the guest, and can only make a rule stricter. `watch_id` has up to 64 characters.
+- **After the answer, each `portChanged`** has the same fields, `watch_id`, and `listening`. If the guest had to drop some, it looks at all ports again and reports what's different (proposed).
+- **A new watch ends the one before.** The end of the session does too.
+
+**A report about a port never opens access to it.** The host decides that. [Network ingress](network-ingress.md) has the rules.
+
+### Files and Git
+
+These calls serve the commands for the files of a workspace (proposed). The guest agent runs them as the run user, never as root.
+
+| Method | Parameters | Result | Time |
+| --- | --- | --- | --- |
+| `fs.stat` | `paths` (1 to 64) | `entries`: `type` (`file`, `dir`, `symlink`, `other`), `size`, `mode`, `mtime`, `target` of a link, or `error` | 10 s, 60 s |
+| `fs.list` | `path`, `recursive`, `all`, `limit`, `tunnel` | `entries`, `truncated`, `bytes`, `sha256` | 10 min, 1 h |
+| `fs.glob` | `patterns` (1 to 64), `base`, `all`, `limit`, `tunnel` | The same | 10 min, 1 h |
+| `fs.grep` | `pattern`, `paths` (up to 256), `glob`, `ignore_case`, `files_only`, `all`, `limit`, `tunnel` | The same | 10 min, 1 h |
+| `fs.read` | `paths` (1 to 256), `offset`, `length`, `archive`, `limit`, `tunnel` | `files`, `bytes`, `sha256` | 10 min, 1 h |
+| `fs.write` | `path`, `mode`, `create_parents`, `if_absent`, `archive`, `tunnel` | `files`, `bytes`, `sha256` | 10 min, 1 h |
+| `fs.replace` | `path`, `old`, `new`, `all` | `replacements` | 10 s, 60 s |
+| `fs.move` | `from`, `to`, `overwrite` | `{}` | 60 s, 10 min |
+| `fs.delete` | `paths` (1 to 256), `recursive` | `deleted` | 60 s, 10 min |
+| `fs.mkdir`, `fs.link` | `path`, and `parents` or `target` | `{}` | 10 s, 60 s |
+| `fs.watch` | `watch_id`, `path`, `recursive` | `{}` | 1 s, 5 s |
+| `fs.unwatch` | `watch_id` | `{}` | 10 s, 60 s |
+
+Which files a path can name depends on `container`:
+
+| | Without `container` | With it |
+| --- | --- | --- |
+| Paths start at | `/workspace`, `/output`, `/input`, and `/context`. Nothing else exists | The root of this container, with its mounts. It also works for a stopped one |
+| A relative path starts at | `/workspace` | The container's working folder |
+| Writing | Not in `/input` and `/context`, nor in `/workspace/.git`. A `..` can't lead out | Where the run user may write |
+| The guest opens paths with [`openat2`](https://man7.org/linux/man-pages/man2/openat2.2.html) and | `RESOLVE_BENEATH`, `RESOLVE_NO_MAGICLINKS` | `RESOLVE_IN_ROOT` |
+
+**The results come from the guest.** File names, matched lines, and the output of Git can have control characters. `afakt` replaces them before it writes such a result to a terminal (proposed). The server shows the results and never acts on them. The one exception is a commit ID, which it first compares with its own copy of the repository.
+
+These checks guard against accidents. The boundary is the virtual machine. In the guest, the four folders are `/work/workspace`, `/work/output`, `/work/input`, and `/work/context`. A call always has the path that the container sees.
+
+- **Sizes:** a path has up to 4,096 characters, a pattern 1,024 for `fs.glob` and 4,096 for `fs.grep`. `limit` goes up to 100,000 entries. `old` and `new` have 24 KiB together, in UTF-8. The server refuses a request that wouldn't fit into a message, and `afakt` splits long lists of paths.
+- **Lists come through a tunnel** as one JSON object for each line. For `fs.grep`, a line is `{"path": …, "line": …, "text": …}`, with `text` cut at 4 KiB. The pattern has [RE2 syntax](https://github.com/google/re2/wiki/Syntax), which can't become slow. `truncated` says that `limit` cut the list.
+- **`fs.glob` and `fs.grep` follow the `.gitignore` files** of the workspace. `all` includes ignored and hidden files, as it does for `fs.list`.
+- **`fs.read` sends the bytes of one file,** from `offset` and for `length`. With more than one path, or with `archive`, it sends a tar file.
+- **`fs.write` and `fs.replace`** write a temporary file in the same folder, sync it, and rename it. A reader never sees half a file. `old` has to occur exactly once, unless `all` is set.
+- **`fs.write` with `archive`** unpacks a tar file under `path`. The guest refuses absolute paths, `..`, devices, hard links, and symbolic links that lead out.
+- **`fs.move` between `/workspace` and `/output`** copies and then deletes, because a rename can't do that. `fs.link` makes a symbolic link, and stores `target` as it is.
+- **`fs.changed`** has `watch_id`, `path`, `op` (`create`, `write`, `remove`, `rename`), and `generation`. If the guest had to drop some, it sends `{"watch_id": …, "rescan": true}`, and the client lists the files again. A watch ends with the session, and with the virtual machine. The server's stream to the client then says `ended`, and the client starts a new watch after a resume.
+- **The host counts the bytes** of each transfer and stops it at its own limit.
+
+| Error | Code | Methods |
+| --- | --- | --- |
+| `workspace_not_ready` | `-32003` | All, and `git.run` |
+| `not_found` | `-32001` | All that need an existing file |
+| `exists` | `-32002` | `fs.write` with `if_absent`, `fs.move` without `overwrite`, `fs.mkdir`, `fs.link` |
+| `no_match`, `ambiguous_match` | `-32003` | `fs.replace`: `old` doesn't occur, or more than once |
+| `not_text` | `-32602` | `fs.replace` |
+| `is_directory` | `-32602` | `fs.read` without `archive` |
+| `archive_too_large` | `-32004` | `fs.read` |
+| `read_only_path` | `-32602` | All that write |
+| `bad_archive` | `-32602` | `fs.write` |
+| `disk_full` | `-32004` | All that write |
+
+**`git.run`** takes an `op` with its own typed fields. It never takes a list of arguments:
+
+- **The operations are** `status`, `log`, `show`, `diff`, `add`, `commit`, `checkout`, `restore`, `reset`, `branch-list`, `branch-create`, `branch-delete`, `branch-rename`, `merge`, `rebase`, `cherry-pick`, `revert`, `stash`, `fetch`, `format-patch`, `update-ref`, and `init`.
+
+- **The guest builds the command line.** It puts `--end-of-options` before revisions and `--` before paths, and refuses a revision that starts with `-`. A commit message has up to 32 KiB. A longer one goes into a file in `/output` first, and `message_path` names it.
+
+- **It runs as the run user** in the workspace, with these settings:
+
+  ```text
+  -c core.hooksPath=/dev/null -c core.fsmonitor=false
+  -c protocol.allow=never -c protocol.https.allow=always
+  GIT_TERMINAL_PROMPT=0  GIT_EDITOR=true  GIT_PAGER=cat
+  ```
+
+- **Other settings of the agent's `.git/config` still apply,** such as filters and `insteadOf`, and can run programs as the run user. The host trusts nothing in the output.
+
+- **`status`, `log`, `show`, `diff`, `branch-list`, the list of `stash`, and `format-patch`** send their output through a tunnel. The others only have the result.
+
+- **The result** has `exit_code`, `head_before`, `head_after`, `conflicts`, `bytes`, and `sha256`. When a merge, rebase, cherry-pick, or revert stops at conflicts, `exit_code` is 1, and `conflicts` has the paths. The operation stays open until the caller continues or aborts it.
+
+- **When the time runs out,** Git gets `TERM`, and `KILL` after 5 seconds.
+
+`fetch`, `format-patch`, and the operations after a push have rules of their own:
+
+| Operation | Fields | Rules |
+| --- | --- | --- |
+| `fetch` | `refspecs`: each is `refs/heads/B:refs/remotes/origin/B`, or a full commit ID | The address comes from the host, on the command line. The guest neither reads nor writes a remote in the Git configuration. While the call is open, the host lets the guest read this one repository. For every other operation, that path is closed |
+| `format-patch` | `base` (a commit that the server recorded), `head`, `squash` | It sends one patch for each commit between the two, and a merge commit fails with `merge_in_range`. With `squash`, it's one patch with the last commit's message. Only commits count, and never the files or the index |
+| `update-ref`, `reset` | | After the server has pushed a branch, the worker sets `refs/remotes/origin/B` to the pushed commit, and then does a `reset --soft` to it |
+
+| Error of `git.run` | Code |
+| --- | --- |
+| `bad_op`, `bad_revision` | `-32602` |
+| `not_a_repository` (an empty workspace before `init`), `operation_in_progress`, `merge_in_range`, `fetch_failed` | `-32003` |
+
+### Shutdown
+
+**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `generation`, the [disk generation](lifecycle.md#suspend) that it wrote (proposed).
+
+- **The answer means that the files are safe.** All processes have ended, and the disks are synced and unmounted. The guest then powers off, and the host ends the machine after 5 seconds at the latest (proposed).
+- **An error means that the save isn't confirmed,** because a disk couldn't be unmounted or a write failed. The code is `-32603`, with the reason `save_failed` (proposed). The host ends the machine anyway.
+- **[VM init](vm-init.md) has the order** of the steps in the guest.
+- **The supervisor starts its own timer first,** of the grace period plus 10 seconds. A guest that never answers can't delay the end.
+- **Quarantine never uses it.** See [Containment](containment.md).
+
+## Tunnels
+
+Bytes don't fit into messages of 64 KiB, and a slow command shouldn't hold up a `shutdown`. So each task, port connection, and file gets a stream of its own.
+
+1. The host picks an ID, `t_` and a ULID, and sends it as `tunnel.id` in the call.
+2. The guest opens a `POST` with this ID in the header `afakt-tunnel`.
+3. The host accepts it if the ID is waiting, for this kind and this path.
+
+| Kind | Path | Name of the format | Calls | When the guest opens it |
+| --- | --- | --- | --- | --- |
+| Task | `/v1/execs/{task_id}` | `afakt.tunnel.exec.v1` | `exec`, `debug`, `attach`, `container.start` | Within 1 s after its answer |
+| Port | `/v1/ports/{tunnel_id}` | `afakt.tunnel.bytes.v1` | `openPort` | Within 1 s after its answer |
+| Transfer | `/v1/transfers/{tunnel_id}` | `afakt.tunnel.transfer.v1` | All others with a `tunnel` | As soon as the call arrives, before there are any bytes. The answer comes after the tunnel |
+
+The time of 1 second starts when the guest's answer arrives. A transfer's tunnel can come as long as its call is open.
+
+| Status | Meaning | Counts as a violation |
+| --- | --- | --- |
+| `200` | The tunnel is open | |
+| `400` | The path or the kind doesn't fit the ID | No |
+| `404` | The ID came too late | No |
+| `404`, and the session ends | The host never issued this ID in this session | Yes |
+| `409` | The ID was used before | No |
+| Reset with `REFUSED_STREAM` | Too many streams of this kind | No |
+
+- **The host keeps a list for this:** every ID that it issued in the session, and for each open one the kind, the path, and the end of its time.
+- **A slow guest can be late without bad intentions,** so the host only refuses that and logs it.
+- **A tunnel that never arrives ends nothing else.** For a task, the host sends `attach`.
+- **Tunnels have no `PING` of their own.** The one of the session is enough.
+
+### Frames
+
+HTTP/2 can split and join the bytes of a stream anywhere. So each message in a tunnel has a header of 3 bytes: the channel, and the length in 2 bytes, big-endian. After it come 1 to 32,768 bytes. The reader checks the header before it allocates memory.
+
+| Channel | Task | Port | Transfer |
+| --- | --- | --- | --- |
+| 0 | Input, to the guest | Bytes to the guest | Bytes to the guest |
+| 1 | Standard output | Bytes from the guest | Bytes from the guest |
+| 2 | Standard error | | |
+| 3 | Status | | Status |
+| 4 | Terminal size, to the guest | | |
+| 255 | `[255, 0]` from the host closes the input | `[255, 0]` from the host and `[255, 1]` from the guest: nothing more comes from this side | `[255, 0]` from the host ends an upload |
+
+**The host refuses every other combination.** The guest may only send channels 1, 2, and 3 for a task, 1 and 255 for a port, and 1 and 3 for a transfer. Another channel, a length of 0, or one above 32,768 ends the session. So does a status that isn't valid UTF-8 or doesn't fit its schema (proposed).
+
+**With a terminal,** all output is on channel 1, and `[255, 0]` has no effect. Programs end their input with Ctrl-D there. Channel 4 has one JSON object in each message, and a line break after it is fine.
+
+**The numbers are those of [Kubernetes](https://github.com/kubernetes/kubernetes/blob/bc998a1c03da86cbfa27d4904077a94ac827033f/staging/src/k8s.io/apimachinery/pkg/util/remotecommand/constants.go),** version 5 of its protocol for remote commands. afakt differs in these points:
+
+| Subject | Kubernetes | afakt | Reason |
+| --- | --- | --- | --- |
+| Status on channel 3 | A `Status` object of its API | An object of its own | No Kubernetes types in the guest. It also has `truncated` and `lost` |
+| Start | An empty message | The status `200` | Each message from the guest has to be an entry of the log |
+| Channel 255 for a task | For any channel | Only for the input | The output ends with `exit` |
+| Text form with base64 | Yes | No | Every client can send bytes |
+
+A **task's status** is one of these JSON objects, and `exit` is always last:
+
+```json
+{"type": "truncated", "dropped_after": 16777216}
+{"type": "exit", "code": 137, "lost": false}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `dropped_after` | The number of bytes that the log kept. The task goes on, and its later output is gone |
+| `code` | The exit code. After a signal, 128 plus its number |
+| `lost` | containerd has no record of how the task ended, so nobody knows the real exit code |
+
+A **transfer's status** is `{"type": "end", "bytes": 1024, "sha256": "…"}`. The answer to the call repeats both values. If they don't match what the other side counted, the host treats the call as failed, with `transfer_mismatch`. The host also counts the bytes itself. Above its limit, it closes the tunnel and cancels the call. It never relies on the guest's limit.
+
+### Tunnels of tasks
+
+- **One message is one entry of the log,** in the same order. The first message has the number `offset`, the next one the number after that. So both sides know the position without sending it.
+- **The guest sends what's in the log first,** and then follows it live, with a look every 10 ms. A tunnel that opens late, or after the end of the task, misses nothing.
+- **One tunnel is the writer.** Only it can send channels 0, 4, and 255. A new writer replaces the old one, whose tunnel the guest closes.
+- **Up to 3 readers can be there too.** They get the same output. A reader that sends something gets closed. The server only opens one for a client that wants older output than the writer's.
+- **Closing a tunnel means detaching.** The task goes on, and its input stays open, because containerd's shim holds it. Only `[255, 0]` closes the input. When a task has to end because a person's connection broke, as with a foreground `run`, the host sends a `signal`. [Workload lifecycle](lifecycle.md#disconnects) has that rule.
+- **After `exit`, the host closes the tunnel in the normal way.** That confirms the exit code, and the guest deletes the log 10 minutes later. After any other end, the next `attach` gets the exit code again. A log that nobody confirms stays until the end of the workload, or until [its space runs out](command-execution.md#logs-of-commands).
+- **The host waits 1 second for the end of the stream** after an `exit`, then resets it. A reset confirms nothing.
+- **The host never sends input twice.** After a break, nobody knows whether it arrived.
+
+### Tunnels of ports
+
+- **Each side ends its own direction** with channel 255. The host's message closes the writing side of the socket in the guest, and the guest's says that the program sends nothing more. The other direction goes on.
+- **When both directions have ended, the guest closes the tunnel.** After a broken connection or an idle time that ran out, whoever notices it resets the stream.
+- **A tunnel is one connection.** After a break, nothing continues, and the client connects again.
+- **For UDP, later,** each message is one packet.
+
+### Data in both directions
+
+**Much data in both directions at once needs two streams.** Go's HTTP/2 server sends the permission to send more behind its own data on the same stream. If the guest writes and doesn't read, the stream stops after 64 KiB ([golang/go#82615](https://github.com/golang/go/issues/82615)). Only this one stream hangs, and the write limit of 2 seconds ends it. In a test with 30 such streams, 99% of the calls still had an answer within 3 ms. With a second stream for the other direction, 177 to 1,916 MiB came through in 3 seconds while the first one hung.
+
+The end of a port's direction can't be the end of the HTTP/2 stream either. When a Go server ends its response, it also closes the request that it's still reading. That's why channel 255 exists.
+
+### From the guest to the server
+
+For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor connection works like the guest connection there. The supervisor opens the connection and encrypts it, because it has the certificate. Inside it, **the proxy is the HTTP/2 client and opens every stream,** through its pipe to the supervisor:
+
+| Subject | Guest connection | Supervisor connection |
+| --- | --- | --- |
+| Who connects | The guest agent | The supervisor |
+| HTTP/2 client | The guest agent | The proxy |
+| Control stream | `POST /v1/control`, opened by the guest agent | `POST /v1/control`, opened by the proxy |
+| Who calls | The proxy | The server, for example with `exec`, `attach`, `signal`, and `openPort` |
+| Tunnels | One `POST` each, opened by the guest agent | One `POST` each, opened by the proxy |
+| Hello and schemas | As on this page | The same format, with a hello of its own (proposed) |
+
+- **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets checked messages. The positions stay the same on both connections, because the order does.
+- **The server has one writer tunnel for each task** and sends the output to all clients. To a client, the same messages go over a WebSocket without the 2 bytes for the length, because a WebSocket message already has an end.
+- **Requests for models, telemetry, and audit records** are ordinary HTTP requests on the supervisor connection, and not calls.
+
+[Command execution](command-execution.md#the-stream) has the part between the server and the person.
+
+## Limits
+
+### Streams
+
+| Kind | Streams at the same time |
+| --- | --- |
+| Hello and control | 4. Two of them have no use yet |
+| Tasks | 32: a writer for each of 16 tasks, and 16 readers |
+| Ports | 32, of which 8 are for the workload's owner |
+| Transfers | 8, of which 2 are in use at a time |
+| [Network](network-egress.md) | 64 |
+| Reserve | 4 |
+| **Together** | **144**, as `SETTINGS_MAX_CONCURRENT_STREAMS` |
+
+**Each stream has a window of 64 KiB, and the connection one of at least 9 MiB.** That's enough for all 144 windows. With less, a few stalled uploads could fill the connection, and no control message would get through. The kinds are separate for the same reason: the path decides which one a stream belongs to, and a full kind refuses the next stream even if others have space. The price is up to 9 MiB of memory for a workload. The guest sets the same values for its direction.
+
+### Sizes and rates
+
+| What | Limit | Afterwards |
+| --- | --- | --- |
+| Control message | 64 KiB, 32 levels deep | Session ends |
+| Calls at the same time | `max_calls`, up to 16 | The next one gets `too_many_calls` |
+| Message in a tunnel | 32 KiB | Session ends |
+| HTTP/2 frame | 16 KiB. The host announces that as `SETTINGS_MAX_FRAME_SIZE`, or else honest traffic goes over it | Session ends |
+| Headers of a stream | 8 frames (`HEADERS` and `CONTINUATION`) and 32 KiB | Session ends |
+| New connections | 10 a second, and 4 at a time that haven't authenticated (proposed) | More have to wait. On macOS, the host closes them |
+| Frames without data | 4,096 a second | Session ends |
+| New streams | 512 a second | Session ends |
+| `RST_STREAM`, `SETTINGS`, `PING` | 64, 16, and 32 a second | Session ends |
+| Requests from the guest | 10 a second, with bursts of 10 | Session ends |
+| Dropped messages | 100 a second, with bursts of 200 | Session ends |
+| `portChanged`, and `fs.changed` | 64 a second each | The guest drops the rest and catches up |
+| Messages waiting for a writer | 256 | Session ends after 10 s |
+
+**Frames without data** are all types but `DATA`, and also `DATA` frames that are empty. A frame with data doesn't count, because the windows already limit it. At 509 MiB/s, an honest guest sends about 32,000 of those a second. Small ones can't count either: a program may send each header of 3 bytes in a frame of its own, and a counter that included those stopped honest traffic after 279 ms.
+
+### Time
+
+| What | Limit | Afterwards |
+| --- | --- | --- |
+| A control message, from its first byte to its last | 2 s | Session ends |
+| A frame in a tunnel, from its first byte to its last | 2 s | Tunnel closes |
+| Writing a control message | 10 s | Session ends |
+| Writing a frame to a tunnel | 2 s | Tunnel closes |
+| Between two messages | None | |
+| Answer to a `PING`, sent every 5 s | Two missed ones | Session ends |
+| End of a task's tunnel after `exit` | 1 s | Tunnel gets reset |
+| Opening a tunnel after the answer | 1 s | `404` |
+
+A tunnel that closes hurts nobody else. A program that doesn't read its input is slow, and not an attack.
+
+The limits on rates and times are proposed. They stopped every flood in a test with hostile guests. A slow but honest guest hasn't been tested against them.
+
+## Checks on the host
+
+The proxy treats each message in this order. A step only runs if the one before it passed:
+
+1. **Size.** Read the length, and refuse more than 64 KiB before allocating.
+2. **Scan.** Read the tokens once, with [`jsontext`](https://pkg.go.dev/encoding/json/jsontext). Refuse invalid UTF-8, broken JSON, a repeated name, more than 32 levels, and anything after the object.
+3. **Envelope.** Check that it's an answer or a notification, and leave the contents alone.
+4. **Match.** Find the open call with this ID, or the notification with this name.
+5. **Schema.** Check the contents against the schema of the method.
+6. **Decode** into the Go type, and refuse unknown fields.
+7. **Rules in Go,** and only then act on it.
+
+| What's wrong | Result |
+| --- | --- |
+| Too large, invalid UTF-8, broken JSON, or too deep | The session ends |
+| A repeated name, in any message | Dropped, and counted. If it was an answer, the call waits until its time runs out |
+| An unknown name, or a wrong value, in a notification | Dropped, and counted |
+| The same in an answer | The call fails with `bad_response` |
+| An answer that no call waits for | Dropped, and counted |
+| News about a task, start, or watch that the host doesn't know | Dropped, and counted |
+| A request from the guest | The error `-32601`, within its limit |
+
+- **Go's older `encoding/json` isn't enough.** It ignores upper and lower case in names, and takes the last of two equal ones. A guest could then show a checker one value and the program another.
+- **`encoding/json/v2` isn't enough either.** It refuses repeated and unknown names, but knows nothing about lengths, patterns, and missing fields. Alone, it accepted 13 of 19 bad messages in a test. Its own limit for levels is 10,000.
+- **Step 6 finds what step 5 can't,** such as the number `1e-999999999`, which the schema check takes for 0.
+- **The worst message takes 3 ms and 4 MiB.** With 100 dropped messages a second, a guest can use about a third of a CPU.
+- **Logs have at most 256 bytes of an error from the schema check.** Its text can be long, and it repeats what the guest sent.
+- **Nothing that the guest sends may cause a panic.** A fuzz test covers steps 1 to 7.
+
+The guest checks what comes from the host as well, without step 5. It trusts the host, so that's only for finding mistakes.
+
+**What a valid message says is still a claim.** A hostile guest can invent exit codes, times, and lists of changes. The host shows them, and never bases a permission on them.
+
+### Rules for the implementation
+
+These came from running hostile guests against a prototype:
+
+- **The frame counter sits between TLS and HTTP/2.** It's a `net.Conn` that reads the 9-byte header of each frame. Go's own limits let 100,000 `SETTINGS` frames through. Because the wrapper isn't a TLS connection for Go, the server has to run with [`SetUnencryptedHTTP2(true)`](https://pkg.go.dev/net/http#Protocols.SetUnencryptedHTTP2). It only gets connections that have authenticated. HTTP/1 is off on that server.
+- **Put a lock around each deadline.** If a handler has returned, a call of [`ResponseController.SetWriteDeadline`](https://pkg.go.dev/net/http#ResponseController.SetWriteDeadline) crashes the process with Go 1.27.3. `SetReadDeadline` does the same. Every such call from another goroutine has to take a lock that it shares with the writes. A handler ends in this order: set the write deadline to now, mark the stream as closed under the lock, and return. A later call then gets an error.
+- **Each message sets its own read deadline** when its first byte arrives, and removes it after the last one. Each write sets its own too. A time limit on the queue alone doesn't help, because the writer at its head waits inside `net/http`.
+- **When a session ends, set all write deadlines to now.** Otherwise a blocked writer keeps the close waiting. Every open call has to fail over to the journal within 100 ms.
+- **Data from the guest never gets to a `panic`,** or to a check that can cause one. A wrong hello or HMAC closes one connection.
+- **Build with Go 1.27.5 or newer.** Older releases of 1.27 have a [memory error in the JSON decoder](https://pkg.go.dev/vuln/GO-2026-7038).
+
+## Schemas
+
+The source of all messages is [JSON Schema](https://json-schema.org/draft/2020-12), version 2020-12. The host needs lengths, patterns, and lists of allowed values for its checks anyway, and a schema states them in the contract itself.
+
+| Path | Contents |
+| --- | --- |
+| `api/guest/v1/METHOD.json` | `params` and `result` of a method, such as `ContainerCreateParams` and `ContainerCreateResult` |
+| `api/guest/v1/conventions.json` | Types that several methods share |
+| `api/guest/v1/envelope.json` | Request, notification, answer, and error |
+| `api/guest/v1/schema.go` | Puts the schemas into the binary |
+| `api/guest/v1/types.gen.go` | The Go types, generated by `internal/apigen` with `oapi-codegen`. They aren't in Git |
+| `internal/support/guestconn/` | The handshake and the frames of the guest connection, for both sides |
+| `internal/adapter/inbound/guestconn/` | The host's end of the guest connection |
+| `internal/guest/hostconn/` | The guest's end of the guest connection |
+| `internal/support/wire/` | Scan and strict decoding, for both sides |
+| `internal/support/wire/guestrules/` | The rules in Go, for both sides |
+| `internal/support/wirecheck/` | The schema check with [`google/jsonschema-go`](https://github.com/google/jsonschema-go), for the host only |
+| `internal/support/wirecheck/testdata/golden/` | Good and bad messages for each method |
+
+The paths are proposed, and so is the base of each `$id`, `https://schemas.afakt.dev/guest/v1/`.
+
+- **The guest only links the standard library** for its messages. An architecture test keeps `wirecheck` out of it.
+- **The library for the check links nothing else,** which matters in a process that reads hostile data. It was also the fastest of three in a test, with 2.5 ms for the worst message against 10 and 269 ms.
+- **Names of types are unique in the folder.** A type that only one method uses is in the method's file. One that two use is in `conventions.json`.
+- **Each value has a limit.** The generator refuses a string without `maxLength` or `enum`, an integer without both bounds, an array without `maxItems`, an object that allows unknown fields, and a field without a description. Its rules are in `api/lint.json`.
+- **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object does.
+- **The schemas are in the binary.** A `$ref` can't reach a file or the network.
+- **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
+- **Not tried yet:** the same schemas on the supervisor connection.
+
+**The generator only knows these keywords:**
+
+- For structure: `$schema`, `$id`, `$comment`, `$defs`, `$ref`, `title`, `description`, `type`, `properties`, `required`, `additionalProperties`, `items`, `default`, `examples`
+- For limits: `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`
+- For the Go types only: `x-go-type`, `x-go-type-import`, `x-go-name`, `x-enum-varnames`
+
+`oneOf`, `if`, and `format` aren't on the list. What needs them becomes a rule in Go, with a test for each.
+
+### Shared types
+
+| Type | Form |
+| --- | --- |
+| `RequestId` | `c_` or `g_`, and a ULID |
+| `Meta` | The object `_meta` |
+| `ContainerName`, `Name` | A DNS label, up to 63 characters. `Name` is for volumes and add-ons |
+| `Digest` | `sha256:` and 64 hex digits |
+| `Path` | Absolute, up to 4,096 characters |
+| `EnvVar` | `NAME=value`, up to 32,768 characters |
+| `TunnelId` | `t_` and a ULID |
+| `ExecTunnel` | `id`, `offset`, and `role`. For tasks |
+| `PortTunnel`, `TransferTunnel` | `id` only |
+| `Command` | `args`, `env`, and `dir` |
+| `TtySize` | `Width` and `Height`, each 1 to 65,535 |
+| `PortRanges`, `GuestPorts` | Up to 256 ports or ranges, and the object `ports` around them |
+
+## Versions
+
+**The guest agent, the supervisor, and the proxy always come from the same release.** The guest agent isn't part of the VM image. The supervisor puts its own copy into the [files that the guest boots from](vm-images.md#what-the-host-adds). When somebody updates afakt, a running workload keeps all three until it ends.
+
+For that reason, afakt has no code for two ends that don't match:
+
+- **The host compares the builds in the hello** (proposed). If they differ, it answers `426`, and the guest powers off. The workload doesn't start. The person deletes it and starts again.
+- **The two sides don't negotiate.** The hello has no list of versions or optional features, and each message has one form.
+- **Both sides refuse unknown fields.** A guest that ignored a new security setting would run a container with fewer limits than the host asked for.
+- **A change replaces the old form everywhere at once:** the schema, both sides, and the test messages, in one pull request.
+- **`/v1/` is part of each path,** and the host serves nothing else.
+
+The VM image does have a release of its own. [VM images](vm-images.md#contract-with-the-guest-agent) has the check for that.
+
+## When something fails
+
+![The guest agent dials, does TLS, sends its HMAC, and gets one byte. It sends its hello with its build and the boot ID, gets 200 with max_calls, and opens the control stream. The proxy sends syncClock. For a command, the proxy sends exec with a task ID and a tunnel ID. The guest agent answers, opens the tunnel, and sends output entries 0 to 41. Then the connection breaks. The guest agent connects again with the same boot ID. The proxy sends syncClock and attach from entry 42 with a new tunnel ID. The guest agent sends the output from entry 42 and the exit code, and the proxy closes the tunnel to confirm it.](./vm-control-api-session.d2)
+
+**Either everything of a session is there, or nothing.** The session ends when the connection breaks, the control stream ends, two `PING` answers are missing, or the guest goes over a limit from the tables above. [Supervision](supervision.md#unresponsive-guest) describes what the host and the guest do then, and when the workload counts as `lost`.
+
+| Who | What happens when a session ends |
+| --- | --- |
+| Guest agent | Starts its watchdog of 30 s and dials again every 100 ms. Tasks run on with open inputs, and their output goes to the logs. It keeps answers that it couldn't send |
+| Proxy | Stops waiting on the dead connection within 100 ms. It keeps each open call by its ID, and the last position of each task. The virtual machine runs on |
+| Worker, server, and people | See the call as open, and not as failed, while the guest agent dials |
+| Work that a call has started | Goes on to its end, such as a setup script. The guest keeps the answer |
+
+- **The watchdog only stops when the host has accepted a control stream.** Connections that don't get that far have no effect on it.
+- **After another boot ID,** nothing continues. Every open call fails with `guest_rebooted`, and the workload is `lost` (proposed).
+
+After the new hello with the same boot ID, the proxy goes in this order:
+
+1. Send `syncClock`.
+2. Wait 1 second for answers that the guest still has from the last session. The guest sends them on the new control stream.
+3. Deal with each open call:
+
+| Open call | What the proxy does |
+| --- | --- |
+| A task that has started | `attach`, from the last entry plus one. No entry is missing, and none comes twice |
+| A start of a task or container without an answer | The same call with the same ID |
+| `workspace.populate` | The same call with the same ID. The guest answers from memory or from `populated.json`, or once the work is done. A fetch that was running fails with the session, and the call with it. If the notification went out on the dead connection, it sends it again |
+| `workspaceDiff`, `extractChanges`, `writeRunFiles`, `workspace.export`, and the reading `fs.*` calls | A new call with a new tunnel. A transfer always starts from the beginning |
+| `workspaceStatus`, `signal`, `shutdown`, and other calls that are safe to repeat | A new call |
+| `watchPorts`, `fs.watch` | A new watch. Its result replaces the list on the host. For files, the client lists them again |
+| `openPort` | Nothing. The connection is gone, and the client connects again |
+| A changing `fs.*` or `git.run` | The same call with the same ID. If the guest agent has restarted since, it fails with `unavailable` (proposed) |
+
+**The guest remembers the last 64 calls** with their answers. If an ID comes again, it sends the stored answer, or waits for the work that's under way. It never starts the work twice. This memory is gone after a restart of the guest agent, and `agent_starts` shows that.
+
+### Mistakes and attacks
+
+An honest guest can be slow, but it doesn't break the format. The host tells these cases apart:
+
+| Kind | Examples | Counts as a violation |
+| --- | --- | --- |
+| Time ran out | A slow message, a full write queue, no hello after the HMAC | No |
+| Late or repeated | A tunnel after its time, or with an ID that was used | No, and the session stays |
+| Wrong format | A message above 64 KiB, invalid UTF-8, an unknown channel, a length of 0 | Yes |
+| Wrong order | A stream before the hello, a second control stream, `GET` on the control path, an ID that the host never issued | Yes |
+| Too much | Frames, requests, or dropped messages above their rate | Yes |
+
+Each violation ends the session, and gets an audit record with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
+
+**In an [egress block](containment.md#egress-block), the session stays:**
+
+- The host answers new streams to the network with `403`: `CONNECT`, UDP, and `/dns-query`. It resets the open ones with `CANCEL`.
+- The control stream, tasks, transfers, and port tunnels go on. A port tunnel is a connection into the workload, and not out of it.
+
+**In a [quarantine](containment.md#quarantine), the session ends:**
+
+- The host pauses the machine first, and then closes the connection without `GOAWAY`, which would only warn the guest.
+- Every open call fails with `quarantined`.
+- No call from this page takes part, because each of them would depend on the guest.
+
+## Tests that have to pass
+
+Most of them need a hostile guest: a program that authenticates correctly and then breaks one rule. It runs on each hypervisor. The third column says what a prototype has shown, over a local connection and without a virtual machine.
+
+| Test | What has to happen | Prototype |
+| --- | --- | --- |
+| **Setup** | | |
+| One connection stops before TLS, and one sends a wrong HMAC | An honest guest still authenticates at once | 0 ms, and 3.9 s without the rule |
+| A guest that doesn't offer the hybrid key exchange | The host refuses it | Not tested |
+| 8 more connections with 100 unfinished hellos each | All get refused, and the number of goroutines goes back to normal | Passed |
+| A second hello | `409` | Passed |
+| A slow first hello, a stream before the hello, and a new hello that closes older connections | The rules from [Setup](#setup) | Not tested |
+| A hello with another build | `426`, and the guest powers off | Not tested |
+| **Control stream** | | |
+| A length, and then one byte at a time | The session ends at the limit, plus 500 ms at most | 2,052 ms, with a limit of 2 s |
+| A guest that never reads, or keeps its window at 0 | The same, and other tunnels don't stall | 2,301 and 2,064 ms, with a limit of 2 s |
+| A second control stream, or `GET` and `PUT` on its path | The session ends with one violation | Passed |
+| Repeated names, and names in capitals | Dropped, and nothing acts on them | Passed |
+| Floods of bad notifications, unknown answers, and cancels | The session ends | 52 to 197 ms |
+| Two repeated answers, or an ID of `null` | The session stays | Passed |
+| 44 requests from the guest, 9 each second | 44 times `-32601`, and the session stays | Passed |
+| 11 requests at once | The session ends | 50 to 55 ms |
+| The table of methods that a guest may call | It's empty | |
+| **Frames** | | |
+| Floods of resets, empty `DATA`, `SETTINGS`, and `PING`, too many header frames, and a frame that's too large | The session ends within 100 ms | 51 to 78 ms |
+| Floods of resets, header fragments, and `SETTINGS`, with a stalled transfer and a flooded task tunnel at the same time | The guest has a new session before its watchdog ends | Not tested |
+| Honest output at full speed | Nothing ends | 509 MiB/s |
+| An honest, large upload to the guest | Nothing ends. The guest sends many `WINDOW_UPDATE` frames then, which count | Not tested |
+| A flood of network traffic from a real guest, on each hypervisor | The control stream answers within twice its normal time plus 1 ms, until the flood ends the session | Not tested with network traffic. In 63 other cases with a hostile guest on real hypervisors, the first version failed 18. The corrected one passed 60, but only without a virtual machine |
+| 142 open streams, and 300 at once | Nothing ends. The host refuses 158 of the 300 | Passed |
+| **Tunnels** | | |
+| An ID that the host never issued | The session ends with one violation | Passed |
+| A repeated ID, and one that comes 3 s late | `409` and `404` | Passed for tasks. Not tested for transfers |
+| A wrong channel, a length of 0 or above the limit, and an `exit` that isn't UTF-8 | The session ends with one violation | Passed for tasks, but it didn't count a wrong length as a violation. Not tested for ports and transfers |
+| A message in a tunnel, one byte at a time | Only this tunnel closes | Passed |
+| A program that doesn't read its input | Only this tunnel closes, after 2 s. The program runs on | Passed |
+| A guest that doesn't end the stream after `exit` | The host resets it within 1.1 s | 1.0 s |
+| Uploads whose answers nobody reads | Only those tunnels hang, and their writers return in time | Passed |
+| Each direction of a port ends first | The other one goes on | Not tested |
+| **After a break** | | |
+| The tunnel breaks in the middle of a command, and then the whole session | `attach` continues, with no entry missing or repeated, and the input is still open | Not tested |
+| A call is open when the session ends | Its wait ends within 100 ms | One case waited for 2 s, and nobody knows why yet |
+| Something sets a deadline after the handler has returned | An error, and no crash | Passed |
+| **Transfers** | | |
+| More bytes than the host allows, also for `workspace.export` | The host cancels the call | Not tested |
+| `workspace.populate` fails, or its time runs out | The host destroys the virtual machine | Not tested |
+
+- **While all of this happens,** 99% of the calls need at most twice their normal time plus 1 ms, until the session ends. See [Open questions](#open-questions).
+- **The parts that read messages and frames have fuzz tests.** Before the first release, each runs for an hour without a finding. So far, only one has run, for five minutes.
+- **Every rule in Go has a test,** and so has every good and bad message in `golden/`.
+- **No test may end the proxy's process.**
+
+## In the first iteration
+
+The code in `internal/guest/rpc` and `internal/guest/pid1` has another protocol. [The path of a command](command-path.md) follows a command through it.
+
+| Topic | Now |
+| --- | --- |
+| Encryption and authentication | None. The host accepts the first connection from the guest, and no other |
+| Streams | [yamux](https://github.com/hashicorp/yamux) instead of HTTP/2, with one stream for each call |
+| Messages | Protocol Buffers with three fields, up to 65,536 bytes. No hello |
+| Calls | `Health`, `SyncClock`, `PrepareWorkspace`, `EnsureImage`, `RunContainer`, `Exec`, `Signal`, `DialPort`, `WatchPorts`, `ExtractChanges`, and `Shutdown` |
+| After a break | The guest dials again, but the host has closed its port. A guest that's silent for 5 seconds loses its connection, and the host then ends the virtual machine (tbhb-dev/afakt#627) |
+| Calls at the same time | 16, and a running command counts (tbhb-dev/afakt#632). The next one fails without a reason |
+| Who reads the guest's messages | The supervisor itself. There's no proxy yet |
+
+Two parts of the new protocol are on the main branch, and nothing uses them yet: [the frames of messages and tunnels](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/support/guestconn), and [the limits on the guest's HTTP/2 frames](https://github.com/tbhb-dev/afakt/tree/67d4019bdef26dfb4114684838ceeb6189ee1e88/internal/adapter/inbound/guestconn).
+
+The new protocol replaces the old one in one step, before networking, because networking needs it. They don't run side by side. At first, the guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-guest-agent` together with [s6](vm-init.md). Until then, this program is PID 1, and a crash in it ends the virtual machine. The calls for files, Git, and workspaces come after networking.
+
+## Open questions
+
+- **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. A launch is a main process too. A workload with many containers could then use up the streams for tasks, and `exec` would fail. Recommendation: a row of 32 for main processes, one for each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
+- **How does a guest agent keep its token when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#when-the-guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
+- **Can the host replace the token of a running guest?** Recommendation: yes, with `rotateGuestConnectionToken`, and never after a quarantine. The old token works until the guest dials the next time. The parameters are open until then.
+- **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends many `WINDOW_UPDATE` frames, which count. A flood of dropped messages also slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed. A burst below 200 would end it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a few milliseconds.
+- **Do all methods get a group in their names?** `workspace.populate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
+- **Which tunnels need two streams for data in both directions?** Recommendation: none at first. The pair for a port would count as one of its 32. Decide when somebody measures a port or a task that stops because of it.
+- **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.
+- **How do events from an agent's harness get to the host?** They could be another status on channel 3 of the launch, or a notification. Recommendation: channel 3, because the log then keeps them in order with the output, and `attach` repeats them. The schema has to be there before the server reads them.
+- **How does the server learn which input reached an agent's program before a break?** This page doesn't answer that, and sending input twice could repeat a request. Recommendation: answer it together with the events, before the first agent session.
+- **Which schemas and hello does the supervisor connection use?** Its control stream and its tunnels work like the ones here, and that's settled. Recommendation: the same schemas for the calls that go through to the guest, and a hello of its own. Nobody has tried it.

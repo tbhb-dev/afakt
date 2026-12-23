@@ -1,0 +1,75 @@
+---
+type: Security Control
+title: "Separate disks for each guest (C3)"
+sidebar:
+  order: 3
+description: "Disks that a guest writes stay with that guest, because the host doesn't mount or share them."
+tags: [afakt, security, controls]
+status: draft
+updated: "2026-12-22"
+x-afakt-id: 01mafc4gsjex5scmvjdhhgqmnr
+x-afakt-label: C3
+x-afakt-tested: partial
+x-afakt-relations:
+  satisfies:
+    - ../guarantees/guest-disks-not-mounted.md
+    - ../guarantees/no-changes-to-other-workloads.md
+  mitigates:
+    - ../threats/virtual-machine-process-takeover.md
+x-afakt-code:
+  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    names: [storage, clone]
+  - file: internal/adapter/outbound/vz/configuration.go
+    names: [storage]
+x-afakt-requirements:
+  - id: read-only-system-disk
+    text: A guest can't write to the system disk.
+    evidence:
+      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLocalControlKey
+        shows: real-guest
+  - id: own-copies
+    text: Each workload gets its own scratch disk and workspace disk.
+    evidence: []
+  - id: removed-on-delete
+    text: Deleting a workload removes its disks.
+    evidence:
+      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLocalControlKey
+        shows: real-guest
+      - test: internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload
+        shows: stand-in
+      - test: internal/adapter/outbound/vmprovider/lost_darwin_test.go#TestDiscard
+        shows: stand-in
+  - id: not-mounted
+    text: The host doesn't mount a disk that a guest can write.
+    evidence: []
+---
+
+# Separate disks for each guest (C3)
+
+| Satisfies | Mitigates | Tested |
+| --- | --- | --- |
+| [G3](../guarantees/guest-disks-not-mounted.md), [G4](../guarantees/no-changes-to-other-workloads.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
+
+## How it works
+
+- **The system disk is read-only.** Workloads share its cached image, so no guest can change it for another. The guest's own startup script stops the boot if the disk is writable.
+- **The scratch and workspace disks are copies.** The supervisor makes them for this workload, and they go away with it.
+- **The host never mounts them.** File system code on the Mac doesn't read what a guest wrote.
+
+## Requirements
+
+| What must be true | Tests |
+| --- | --- |
+| A guest can't write to the system disk. | `TestLocalControlKey` |
+| Each workload gets its own scratch disk and workspace disk. | None |
+| Deleting a workload removes its disks. | `TestLocalControlKey`, `TestLostWorkload`, `TestDiscard` |
+| The host doesn't mount a disk that a guest can write. | None |
+
+## Limits
+
+- afakt doesn't encrypt the disks.
+- After a crash, the disks stay until the user runs `delete`. `exec` and `shell` refuse to use that workload.
+
+## Source files
+
+`storage` and `clone` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `storage` in [`configuration.go`](../../../../../../../../internal/adapter/outbound/vz/configuration.go), which attaches each disk. `TestLocalControlKey` in [`local_darwin_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_darwin_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_darwin_test.go) does so for one that has a disk.

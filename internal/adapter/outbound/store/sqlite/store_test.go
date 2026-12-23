@@ -23,6 +23,7 @@ func TestStore(t *testing.T) {
 
 	storetest.Workloads(t, store, openStore(t, path), database, false)
 	storetest.Outbox(t, store, openStore(t, path), database, false)
+	storetest.Secrets(t, store, openStore(t, path), database)
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {

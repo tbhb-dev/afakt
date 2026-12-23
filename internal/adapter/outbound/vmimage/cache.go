@@ -3,8 +3,8 @@
 
 //go:build darwin || linux
 
-// Package vmimage keeps the content of VM and workload images in a cache that
-// names every entry by its digest.
+// Package vmimage fetches VM and workload images from public registries into a
+// cache that names every entry by its digest.
 package vmimage
 
 import (
@@ -19,6 +19,8 @@ import (
 	"regexp"
 	"syscall"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 )
 
 const (
@@ -75,7 +77,7 @@ func (c Cache) Place(ctx context.Context, blob Blob, dest string, source Source)
 	}
 
 	name := blob.Digest[len("sha256:"):]
-	entry := filepath.Join(c.Dir, "blobs", name)
+	entry := c.entry(blob.Digest)
 
 	if give(ctx, entry, dest, blob) == nil {
 		return nil
@@ -98,6 +100,11 @@ func (c Cache) Place(ctx context.Context, blob Blob, dest string, source Source)
 	}
 
 	return nil
+}
+
+// entry is the file of a checked digest.
+func (c Cache) entry(digest string) string {
+	return filepath.Join(c.Dir, "blobs", digest[len("sha256:"):])
 }
 
 // give replaces dest with the caller's own copy of an entry, once the copy is
@@ -127,10 +134,7 @@ func give(ctx context.Context, entry, dest string, blob Blob) error {
 	defer func() { _ = os.RemoveAll(folder) }()
 
 	staged := filepath.Join(folder, "blob")
-	if clone(source, staged) != nil {
-		// Another file system, or one that can't share blocks.
-		err = duplicate(ctx, source, staged)
-	}
+	err = cow.CloneFile(ctx, source, staged)
 
 	// A clone takes the entry's mode.
 	if err == nil {
@@ -146,18 +150,6 @@ func give(ctx context.Context, entry, dest string, blob Blob) error {
 	}
 
 	return errors.Join(err)
-}
-
-func duplicate(ctx context.Context, source io.Reader, path string) error {
-	//nolint:gosec // In a new folder beside the caller's own path.
-	target, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, privateFile)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	_, err = io.Copy(target, untilDone(ctx, source))
-
-	return errors.Join(err, target.Close())
 }
 
 type readFunc func([]byte) (int, error)

@@ -23,12 +23,16 @@ generated:
 
 ## Name
 
-afakt.toml - configuration files for the afakt server and worker
+afakt.toml - configuration files for afakt
 
 ## Synopsis
 
 ```text
+/Library/Application Support/dev.afakt/config.toml
+~/Library/Application Support/dev.afakt/config.toml
 /etc/xdg/afakt/config.toml
+%ProgramData%\afakt\config.toml
+%APPDATA%\afakt\config.toml
 ~/.config/afakt/config.toml
 .afakt/config.toml
 .git/afakt/config.toml
@@ -45,13 +49,19 @@ An unknown key is an error, and so is a value of the wrong type.
 
 ## Files
 
-On Windows, the first two files below are `%ProgramData%\afakt\config.toml` and `%APPDATA%\afakt\config.toml`, in that order. The second file follows your roaming profile. `afakt` asks Windows for both locations, so changing or clearing those environment variables has no effect. Windows also ignores `XDG_CONFIG_DIRS` and `XDG_CONFIG_HOME`. The Windows worker installer makes the system file readable by all local users. Keep credentials out of it.
+On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and `%APPDATA%\afakt\config.toml`, in that order. The second file follows your roaming profile. `afakt` asks Windows for both locations, so changing or clearing those environment variables has no effect. Windows also ignores `XDG_CONFIG_DIRS` and `XDG_CONFIG_HOME`. The Windows worker installer makes the system file readable by all local users. Keep credentials out of it.
+
+`/Library/Application Support/dev.afakt/config.toml`
+: The system file on macOS.
+
+`~/Library/Application Support/dev.afakt/config.toml`
+: The user file on macOS. Reading this layer requires an absolute `HOME`. On a Mac, afakt ignores all `XDG_*` variables.
 
 `/etc/xdg/afakt/config.toml`
-: The system file. The first absolute path in `XDG_CONFIG_DIRS` replaces `/etc/xdg`.
+: The default system file on Linux. On Linux, `afakt` looks for `afakt/config.toml` in every absolute directory in `XDG_CONFIG_DIRS`. The first directory that supplies a key wins. With no absolute entries, it uses `/etc/xdg`.
 
 `~/.config/afakt/config.toml`
-: The user file. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
+: The user file on Linux. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
 
 `.afakt/config.toml`
 : The file at the root of the current Git repository, for settings to commit. It can set only `port`. The server and worker refuse to start if this file or its folder is a symbolic link.
@@ -78,10 +88,10 @@ On Windows, the first two files below are `%ProgramData%\afakt\config.toml` and 
 `nats_url`
 : Which NATS server to use. This URL can also contain credentials, but `AFAKT_NATS_CREDS_FILE` keeps them out of this file.
 
-## The storage table on Windows
+## The storage table
 
 `assets`
-: The loader accepts a folder for workload data. No Windows command uses this setting yet.
+: The workload data folder. On Linux, set an absolute path. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`. Local workloads on a Mac require an absolute `HOME` even when you set this folder. Set this key only in a private file. On Linux, the server stores its built-in database in `run/server.db` under the folder you set. `AFAKT_VM_ASSETS` takes precedence. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows workload commands do not use it yet.
 
 ## The server table
 
@@ -91,7 +101,7 @@ The `[server]` table sets where the server listens.
 : An IP address for the API, `127.0.0.1` by default.
 
 `socket`
-: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket.
+: An absolute path to a Unix socket that serves the same API. Without this key, there's no socket. On Linux the path can take at most 107 bytes.
 
 `gateway_address`, `preview_address`
 : More addresses to listen on, such as `127.0.0.1:9091`. Requests to them get status 404.

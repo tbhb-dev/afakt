@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "sign",
+    srcs = ["sign.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/sign",
+    importpath = "github.com/cloudflare/circl/sign",
+    visibility = ["//visibility:public"],
+)

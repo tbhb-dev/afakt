@@ -20,7 +20,7 @@ import (
 // A nil provider means that this server runs no guests.
 //
 //nolint:ireturn // The worker takes the provider port.
-func configureWorkloads(ctx context.Context) (port.VMProvider, error) {
+func configureWorkloads(ctx context.Context, cache string) (port.VMProvider, error) {
 	assets := os.Getenv("AFAKT_VM_ASSETS")
 	if assets == "" {
 		return nil, nil //nolint:nilnil // No provider is a valid setup.
@@ -32,9 +32,12 @@ func configureWorkloads(ctx context.Context) (port.VMProvider, error) {
 	}
 
 	provider := vmprovider.Provider{
+		Cache: cache, Logs: "", Sockets: "",
 		Binary: filepath.Join(filepath.Dir(exe), "afakt-workload"),
 		Assets: assets,
 		State:  filepath.Join(assets, "run"),
+		// Nobody waits at the worker's terminal for one fetch.
+		Progress: nil,
 	}
 
 	// A create adopts its own live supervisor, so only report the others.

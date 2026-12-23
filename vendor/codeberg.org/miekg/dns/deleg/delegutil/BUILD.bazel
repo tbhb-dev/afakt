@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "delegutil",
+    srcs = ["delegutil.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/codeberg.org/miekg/dns/deleg/delegutil",
+    importpath = "codeberg.org/miekg/dns/deleg/delegutil",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/codeberg.org/miekg/dns/deleg"],
+)

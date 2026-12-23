@@ -18,7 +18,7 @@ import (
 	status!:       "draft" | "stable" | "deprecated"
 	tags!:         [#Slug, ...#Slug] & list.UniqueItems()
 	updated!:      #Date
-	sidebar!:      {order!: int}
+	sidebar!:      #PageSidebar & {order!: int}
 	"x-afakt-id"!: #Id
 	// The label changes when an earlier item is removed, so only these pages should use it.
 	"x-afakt-label"!: =~"^[A-Z]+[1-9][0-9]*$"
@@ -31,8 +31,8 @@ import (
 	type!:             "Security Control"
 	"x-afakt-tested"!: "none" | "partial" | "automated" | "real-guest"
 	"x-afakt-relations"!: {
-		satisfies?: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./threat-model/guarantees/\(#PageFile)"]
-		mitigates!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./threat-model/threats/\(#PageFile)"]
+		satisfies?: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./guarantees/\(#PageFile)"]
+		mitigates!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./threats/\(#PageFile)"]
 	}
 	// The code that carries out the control. Paths start at the repository root.
 	"x-afakt-code"!: [_, ...] & [...{
@@ -85,7 +85,7 @@ import (
 	"x-afakt-relations"!: {
 		from!: [_] & [...=~"^\\.\\./zones/\(#PageFile)"]
 		to!: [_] & [...=~"^\\.\\./zones/\(#PageFile)"]
-		protected_by!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./\\.\\./controls/\(#PageFile)"]
+		protected_by!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
 	}
 }
 
@@ -107,7 +107,7 @@ import (
 	"x-afakt-asset-class"!: "internal" | "confidential" | "restricted"
 	"x-afakt-relations"!: {
 		boundaries?:    [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]
-		protected_by!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./\\.\\./controls/\(#PageFile)"]
+		protected_by!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
 	}
 }
 

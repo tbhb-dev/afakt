@@ -33,8 +33,8 @@ This standard covers macOS, Linux, and Windows. The configuration loader alone r
 | --- | --- | --- | --- | --- |
 | `configuration-001` | `must` | For a client, apply defaults, system file, user file, committed repository file, repository-local file, worktree file, environment, and changed flags in order. For a server or worker, apply only defaults, system file, user file, environment, and changed flags. Later layers win. | Starting a service in a checkout must never let that checkout control the service. | Pull request review and golden file `precedence` for each process |
 | `configuration-002` | `must` | Take layer 1 values from the schema embedded in the binary. | A default doesn't depend on the host. | Pull request review and golden file `defaults` |
-| `configuration-003` | `must` | Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. On Windows, use `%ProgramData%\afakt\config.toml` instead. Keep service state in `%ProgramData%\afakt\state` and service logs in `%ProgramData%\afakt\logs`. | Hosts with and without an override find the same file. | Pull request review and golden file `system` |
-| `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Windows, read `%APPDATA%\afakt\config.toml` instead and save contexts beside it. Use `%LOCALAPPDATA%\afakt` for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections. | Both operating systems resolve the user file the same way. | Pull request review and golden file `user` |
+| `configuration-003` | `must` | Read layer 2 from `SYS/afakt/config.toml`, where `SYS` is the first absolute entry in colon-separated `XDG_CONFIG_DIRS`, or `/etc/xdg` when none is absolute. On Linux, read all absolute entries from last to first so the first entry wins for each key. On macOS, read layer 2 from `/Library/Application Support/dev.afakt/config.toml`. On Windows, use `%ProgramData%\afakt\config.toml` instead. Keep service state in `%ProgramData%\afakt\state` and service logs in `%ProgramData%\afakt\logs`. | Hosts with and without an override find the same file. | Pull request review and golden file `system` |
+| `configuration-004` | `must` | Read layer 3 from `$XDG_CONFIG_HOME/afakt/config.toml`, or `$HOME/.config/afakt/config.toml` when `XDG_CONFIG_HOME` is unset, empty, or relative. On Linux, follow the [Linux directories](#linux-directories) table. On macOS, read layer 3 from `~/Library/Application Support/dev.afakt/config.toml`. Default `storage.assets` to `~/Library/Application Support/dev.afakt/`. Keep state in its `state/` subfolder, logs in `~/Library/Logs/dev.afakt/`, and the image cache in `~/Library/Caches/dev.afakt/`. Ignore `XDG_*` on macOS. Use `afakt/ID/control` under the temporary directory that macOS assigns to the user so local workload sockets fit the 103-byte path limit. On Windows, read `%APPDATA%\afakt\config.toml` instead and save contexts beside it. Use `%LOCALAPPDATA%\afakt` for workload disks and other data, with `state`, `cache`, and `logs` beneath it. Use named pipes for local connections. | The user file has a predictable location on each system. | Pull request review and golden file `user` |
 | `configuration-005` | `must` | Read layer 4 from `ROOT/.afakt/config.toml` and accept only keys explicitly marked safe for repository configuration. | A committed file can't change a setting that nobody reviewed as repository-safe. | Pull request review and golden file `committed` |
 | `configuration-006` | `must` | Read layer 5 from `COMMON/afakt/config.toml` so that every worktree of one repository sees it. | One file sets a value for all linked checkouts. | Pull request review and golden file `repository-local` |
 | `configuration-007` | `must` | Read layer 6 from `GITDIR/afakt/config.worktree.toml` so that it applies to one worktree. | Each worktree has its own values. | Pull request review and golden file `worktree` |
@@ -58,13 +58,27 @@ This standard covers macOS, Linux, and Windows. The configuration loader alone r
 | `configuration-025` | `must` | Load the configuration once per work command, and never for help or version. | A command works from one immutable snapshot. | Pull request review and golden file `load-once` |
 | `configuration-026` | `must` | Embed one registry in each binary. Give every environment name afakt reads or supplies to a run one entry with a kind and an owner. | A reader can trace each name to the code responsible for it. | Pull request review and registry lint test |
 | `configuration-027` | `must` | Route every environment read through the configuration loader. | A direct read can bypass validation and precedence. | Pull request review and registry lint test |
-| `configuration-028` | `must` | Accept a secret setting only as a path to a secret file or a store reference (`secret:NAME`). Never accept the secret itself in a configuration file. | Copying a configuration file mustn't copy the secret. | Pull request review and golden file `file-binding` |
+| `configuration-028` | `must` | Accept a secret setting only as a path to a secret file or a store reference (`secret:NAME`). Never accept the secret itself in a configuration file. Linux servers often lack a system keychain, so they usually specify a secret file by path. | Copying a configuration file mustn't copy the secret. | Pull request review and golden file `file-binding` |
 | `configuration-029` | `must` | Allow a raw secret in the environment only when the registry marks the name as raw and records why. The first exception is `AFAKT_TOKEN` for CI jobs that can't share a file. | Child processes can inherit credentials from the environment. | Pull request review and golden file `environment` |
 | `configuration-030` | `must` | Reject credentials in URL settings in every layer before merging. | A URL can expose credentials wherever the tool displays the setting. | Pull request review and golden file `rejection` |
 
 For rules `configuration-003` and `configuration-004`, Windows paths denote known folders. Call `SHGetKnownFolderPath` with `FOLDERID_ProgramData`, `FOLDERID_RoamingAppData`, and `FOLDERID_LocalAppData` respectively. Ignore the corresponding environment variables and all `XDG_*` variables. A roaming profile can point to a network share. Keep the defaults for disks under local application data. Explicit paths in `AFAKT_CONFIG` and `storage.assets` take precedence.
 
 **Retired IDs (never reused):** none.
+
+### Linux directories
+
+Ignore relative XDG paths. Create missing directories with mode `0700`. An explicit `storage.assets` selects the workload directory. Rule `configuration-013` still applies.
+
+| Contents | Directory | Default |
+| --- | --- | --- |
+| User configuration and contexts | `$XDG_CONFIG_HOME/afakt` | `~/.config/afakt` |
+| Data, including workload disks | `$XDG_DATA_HOME/afakt` | `~/.local/share/afakt` |
+| History and logs | `$XDG_STATE_HOME/afakt` | `~/.local/state/afakt` |
+| Cached images | `$XDG_CACHE_HOME/afakt` | `~/.cache/afakt` |
+| Sockets | `$XDG_RUNTIME_DIR/afakt` | The `run` subdirectory of the state directory |
+
+For a systemd service, use the directories the unit supplies in `STATE_DIRECTORY`, `LOGS_DIRECTORY` and `RUNTIME_DIRECTORY` for state, logs and sockets respectively. Without a log directory, logs follow the state directory. When neither runtime variable supplies an absolute path, warn once on first socket use. Limit Linux socket paths to 107 bytes. The unit can select `/var/lib/afakt` and `/var/log/afakt` for state and logs.
 
 ## How it's checked
 
@@ -121,12 +135,15 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | `AFAKT_GITHUB_WEBHOOK_SECRET` | `AFAKT_WEBHOOKS_GITHUB_SECRET_FILE` | Key binding | Server | `webhooks.github.secret` | No |
 | `AFAKT_CONFIG` | `AFAKT_CONFIG` | Loader control | Loader | Replacement file | No |
 | `AFAKT_NO_USER_CONFIG` | `AFAKT_NO_USER_CONFIG` | Loader control | Loader | Skip system and user files | No |
-| `HOME` | `HOME` | Loader control | Loader | Home directory. On macOS, the loader resolves data under `~/Library/Application Support/dev.afakt`, state in its `state` subdirectory, logs under `~/Library/Logs/dev.afakt`, and cache under `~/Library/Caches/dev.afakt`. | No |
+| `HOME` | `HOME` | Loader control | Loader | Home directory. On macOS, an absolute path is required for local workloads. The default data folder is `$HOME/Library/Application Support/dev.afakt/`. | No |
 | `XDG_CONFIG_DIRS` | `XDG_CONFIG_DIRS` | Loader control | Loader | System configuration search path | No |
 | `XDG_CONFIG_HOME` | `XDG_CONFIG_HOME` | Loader control | Loader | User configuration directory | No |
-| `XDG_DATA_HOME` | `XDG_DATA_HOME` | Loader control | Loader | Linux data directory | No |
-| `XDG_CACHE_HOME` | `XDG_CACHE_HOME` | Loader control | Loader | Linux cache directory | No |
-| `XDG_RUNTIME_DIR` | `XDG_RUNTIME_DIR` | Loader control | Loader | Linux runtime directory | No |
+| `XDG_DATA_HOME` | `XDG_DATA_HOME` | Loader control | Loader | User data directory | No |
+| `XDG_CACHE_HOME` | `XDG_CACHE_HOME` | Loader control | Loader | User cache directory | No |
+| `XDG_RUNTIME_DIR` | `XDG_RUNTIME_DIR` | Loader control | Loader | User runtime directory | No |
+| `STATE_DIRECTORY` | `STATE_DIRECTORY` | Loader control | Loader | Service state directory | No |
+| `LOGS_DIRECTORY` | `LOGS_DIRECTORY` | Loader control | Loader | Service log directory | No |
+| `RUNTIME_DIRECTORY` | `RUNTIME_DIRECTORY` | Loader control | Loader | Service runtime directory | No |
 | `XDG_STATE_HOME` | `XDG_STATE_HOME` | Loader control | Loader | Local state directory | No |
 | `TMPDIR` | `TMPDIR` | Loader control | Loader | Temporary directory for the virtual machine | No |
 | – | `AFAKT_SERVER` | Command override | Client | Target server URL | No |
@@ -134,6 +151,7 @@ For the client, a changed flag wins over `AFAKT_SERVER` for the URL or `AFAKT_TO
 | – | `AFAKT_ALLOW_ELEVATED` | Command override | Client | Permission to run with elevated privileges | No |
 | `AI_AGENT` | `AI_AGENT` | Command override | `af` client | Agent output mode | No |
 | `CLAUDECODE` | `CLAUDECODE` | Command override | `af` client | Agent output mode | No |
+| `CODEX_THREAD_ID` | `CODEX_THREAD_ID` | Command override | `af` client | Agent output mode | No |
 | `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
 | – | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
 | – | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |

@@ -7,7 +7,7 @@ sidebar:
 description: Create a workload and print its ID.
 tags: [afakt, cli, workloads]
 status: stable
-updated: "2026-12-22"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -28,14 +28,27 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local
+afakt workload create --local [-- COMMAND [ARG...]]
 ```
 
 ## Description
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-The command gets its images from `ghcr.io`, so it needs network access each time. It keeps the virtual machine image for later workloads. It also needs the `oras` and `jq` programs on your `PATH`.
+The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use, so a later workload downloads only what changed. It doesn't remove old entries. When standard error is a terminal, it shows the progress of each download there.
+
+A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped.
+
+Each time, `create` sets the mode of the workloads folder, its state folder, and the cache folder to `0700`, so other accounts can't open them. It does the same to the log folder, unless `AFAKT_VM_ASSETS` or `storage.assets` names the workloads folder. A folder that you name is included, and the command fails if it can't change a mode.
+
+A `COMMAND` becomes the workload's main process. `create` prints the workload's ID after the command starts, and doesn't wait for it to finish. A command that fails, or that isn't found, still leaves a workload, which `delete` removes. When the command ends, the workload is `exited`, and `exec` reports the exit status. That status is 127 for a command that isn't found and 126 for one that can't be executed.
+
+The command gets no input, and no command shows its output yet.
+
+## Arguments
+
+`COMMAND`, `ARG`
+: The main process and its arguments, run without a shell. Put `--` before them. `COMMAND` can't start with `-`. Together they must be UTF-8 and at most 32 KiB. `afakt` keeps them in the workload's private state, but they're visible in the Mac's process list while `create` runs.
 
 ## Options
 
@@ -45,7 +58,7 @@ The command gets its images from `ghcr.io`, so it needs network access each time
 ## Exit status
 
 `0`
-: The workload is running.
+: The workload was created. Its command might already have ended.
 
 `1`
 : The workload didn't start.
@@ -58,6 +71,12 @@ Create a workload and keep its ID in a variable:
 id=$(afakt workload create --local)
 ```
 
+Run one command as the workload's main process:
+
+```sh
+id=$(afakt workload create --local -- sh -c 'echo done > /workspace/result; sleep 600')
+```
+
 ## See also
 
-[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-exec(1)](afakt-workload-exec.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-run(1)](afakt-workload-run.1.md), [afakt-workload-exec(1)](afakt-workload-exec.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)

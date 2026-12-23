@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# vale_rule_tests.sh expects a finding on every line that has the word below, except the lines marked "not prose".
+---
+type: Requirement
+x-afakt-id: terminate  # not prose
+x-afakt-ears:
+  where: terminate one
+  while:
+    - terminate two
+    - terminate three
+  when: terminate four
+  if: terminate five
+  system: terminate  # not prose
+  shall: terminate six
+x-afakt-reason: We terminate seven.
+x-afakt-verification:
+  terminate:  # not prose
+    method: test
+    shows: We terminate eight.
+  other:
+    method: test
+    shows: We terminate nine.

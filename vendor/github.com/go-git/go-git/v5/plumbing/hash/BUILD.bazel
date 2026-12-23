@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "hash",
+    srcs = [
+        "hash.go",
+        "hash_sha1.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/go-git/go-git/v5/plumbing/hash",
+    importpath = "github.com/go-git/go-git/v5/plumbing/hash",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/pjbgf/sha1cd"],
+)

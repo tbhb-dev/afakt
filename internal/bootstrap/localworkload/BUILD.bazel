@@ -23,11 +23,15 @@ go_library(
     ] + select({
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
+            "//internal/config",
+            "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
+            "//internal/config",
+            "//internal/support/files",
             "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
@@ -53,11 +57,13 @@ go_test(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
             "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
             "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
             "//vendor/golang.org/x/term",
         ],
         "//conditions:default": [],

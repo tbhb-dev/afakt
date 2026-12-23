@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -20,7 +22,8 @@ import (
 // Config holds the server settings, port and its origin. Zero requests a free port.
 type Config struct {
 	Addresses
-	PlatformSettings
+
+	Folders Folders
 
 	Port   uint16
 	Source string
@@ -34,9 +37,11 @@ var _ error = (*fs.PathError)(nil)
 var errCommittedServer = errors.New("committed config cannot set listeners or service addresses")
 
 func defaults(defaultPort uint16) Config {
+	var folders Folders
+
 	return Config{
-		PlatformSettings: PlatformSettings{},
-		TemporalAddress:  "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
+		Folders:         folders,
+		TemporalAddress: "", TemporalNamespace: "", PostgresURL: "", NATSURL: "",
 		PostgresPasswordFile: "",
 		NATSCredsFile:        "",
 
@@ -84,6 +89,11 @@ func (c *Config) load(
 	}
 
 	err = c.files(lookup, skip)
+	if err != nil {
+		return Config{}, err
+	}
+
+	c.Folders, err = ResolveFolders(lookup, c.Folders.Assets)
 	if err != nil {
 		return Config{}, err
 	}
@@ -196,7 +206,7 @@ func (c *Config) files(lookup func(string) (string, bool), skip bool) error {
 	}
 
 	if !skip {
-		err := c.readHost(c.Folders(lookup))
+		err := c.host(lookup)
 		if err != nil {
 			return err
 		}
@@ -220,32 +230,27 @@ func (c *Config) read(path, source string, committed bool) error {
 		return configReadError(source, err)
 	}
 
-	return c.decode(data, path, source, committed)
-}
-
-func (c *Config) decode(data []byte, path, source string, committed bool) error {
 	var file struct {
 		*Addresses
-		*PlatformSettings
 
-		Server *Server `toml:"server"`
-		Port   *uint16 `toml:"port"`
+		Server  *Server  `toml:"server"`
+		Storage *storage `toml:"storage"`
+		Port    *uint16  `toml:"port"`
 	}
 
 	if !committed {
 		file.Addresses = &c.Addresses
 		file.Server = &c.Server
-		file.PlatformSettings = &c.PlatformSettings
 	}
 
-	err := toml.NewDecoder(bytes.NewReader(data)).
+	err = toml.NewDecoder(bytes.NewReader(data)).
 		DisallowUnknownFields().
 		Decode(&file)
 	if err != nil {
 		return fmt.Errorf("config file (%s): expected port = 0..65535: %w", source, err)
 	}
 
-	if committed && (file.Server != nil || file.Addresses != nil || file.PlatformSettings != nil) {
+	if committed && (file.Server != nil || file.Addresses != nil) {
 		return fmt.Errorf("config file (%s): %w", source, errCommittedServer)
 	}
 
@@ -253,7 +258,7 @@ func (c *Config) decode(data []byte, path, source string, committed bool) error 
 		c.Port, c.Source = *file.Port, path
 	}
 
-	return nil
+	return c.setAssets(file.Storage, source, committed)
 }
 
 func configReadError(source string, err error) error {
@@ -297,6 +302,42 @@ func checkPostgresURL(raw string) error {
 		case "password", "passfile", "sslpassword", "sslkey", "service", "servicefile":
 			return errPostgres
 		}
+	}
+
+	return nil
+}
+
+type storage struct {
+	Assets *string `toml:"assets"`
+}
+
+func (c *Config) setAssets(section *storage, source string, committed bool) error {
+	if section == nil {
+		return nil
+	}
+
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		if committed {
+			return fmt.Errorf("%s: storage needs private config: %w", source, os.ErrInvalid)
+		}
+
+		if section.Assets != nil {
+			c.Folders.Assets = *section.Assets
+		}
+
+		return nil
+	}
+
+	if committed || !linuxFolders {
+		return fmt.Errorf("%s: storage needs private Linux config: %w", source, os.ErrInvalid)
+	}
+
+	if assets := section.Assets; assets != nil {
+		if !filepath.IsAbs(*assets) {
+			return fmt.Errorf("%s: storage.assets must be absolute: %w", source, os.ErrInvalid)
+		}
+
+		c.Folders.Assets = *assets
 	}
 
 	return nil

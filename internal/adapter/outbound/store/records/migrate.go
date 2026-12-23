@@ -4,8 +4,6 @@
 package records
 
 import (
-	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,21 +16,25 @@ import (
 // ErrMigration means a migration failed, now or at an earlier open.
 var ErrMigration = errors.New("migrate database")
 
-// CheckRecorded returns ErrOutdated when query reports the old series' tables
-// without a migration record. Call it before a driver creates the record.
-func CheckRecorded(ctx context.Context, db *sql.DB, query string) error {
-	var outdated bool
+// The errors of a database whose recorded version isn't this program's.
+var (
+	ErrTooOld = errors.New(
+		"the database is older than this afakt: start the server of this version, which migrates it",
+	)
+	ErrTooNew = errors.New("the database is newer than this afakt: run the newer version of afakt")
+)
 
-	err := db.QueryRowContext(ctx, query).Scan(&outdated)
-	if err != nil {
-		return fmt.Errorf("check migration record: %w", err)
+// Dirty reports a failed migration and how to clear its record.
+func Dirty(version int) error {
+	repair := "delete the row in schema_migrations"
+	if version > 1 {
+		repair = fmt.Sprintf("set schema_migrations to version %d and dirty false", version-1)
 	}
 
-	if outdated {
-		return ErrOutdated
-	}
+	const advice = "%w: Dirty database version %d: fix the cause, " +
+		"check that it left nothing behind, then %s"
 
-	return nil
+	return fmt.Errorf(advice, ErrMigration, version, repair)
 }
 
 // Migrate applies the files that the database hasn't recorded. A failed one

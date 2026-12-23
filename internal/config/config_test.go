@@ -18,6 +18,9 @@ import (
 )
 
 const (
+	homeEnv      = "HOME"
+	configHome   = "XDG_CONFIG_HOME"
+	configDirs   = "XDG_CONFIG_DIRS"
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	portKey      = "port"
@@ -81,7 +84,7 @@ func TestConfigReadErrorOmitsPath(t *testing.T) {
 
 	lookup := func(key string) (string, bool) {
 		if key == configEnv {
-			return filepath.Join("missing", "SECRET"), true
+			return "postgres://u:SECRET@db", true
 		}
 
 		return "", false
@@ -172,7 +175,6 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows ignores XDG configuration paths")
 	}
-
 	const (
 		enabled  = "true"
 		disabled = "false"
@@ -181,19 +183,25 @@ func TestLoadFlagsUserConfig(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 
-	err := os.Mkdir("afakt", 0o700)
+	dir := "afakt"
+	if runtime.GOOS == "darwin" {
+		dir = macUserDir
+	}
+
+	err := os.MkdirAll(dir, 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = os.WriteFile("afakt/config.toml", []byte("port=42"), 0o600)
+	err = os.WriteFile(filepath.Join(dir, "config.toml"), []byte("port=42"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	env := map[string]string{
-		"XDG_CONFIG_HOME": root,
-		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
+		configHome: root,
+		configDirs: filepath.Join(root, "system"),
+		homeEnv:    root,
 	}
 	lookup := func(key string) (string, bool) {
 		value, ok := env[key]
@@ -260,29 +268,29 @@ func TestLoadFlagsAddresses(t *testing.T) {
 	}
 }
 
-func layerPaths(env map[string]string) []string {
-	paths := []string{
-		"system/afakt/config.toml",
-		"user/afakt/config.toml",
-		".afakt/config.toml",
-		"common/afakt/config.toml",
-		"common/worktrees/one/afakt/config.worktree.toml",
+const macUserDir = "Library/Application Support/dev.afakt"
+
+func hostFiles(t *testing.T, write func(string, string)) []string {
+	t.Helper()
+
+	files := []string{"system/afakt/config.toml", "user/afakt/config.toml"}
+
+	if runtime.GOOS == "darwin" {
+		write(files[0], "invalid")
+		write(files[1], "invalid")
+		files = []string{macUserDir + "/config.toml"}
 	}
 
-	if runtime.GOOS == "windows" {
-		env["AFAKT_NO_USER_CONFIG"] = "true"
-		paths = paths[2:]
-	}
-
-	return paths
+	return files
 }
 
 func TestFileLayers(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 	env := map[string]string{
-		"XDG_CONFIG_DIRS": filepath.Join(root, "system"),
-		"XDG_CONFIG_HOME": filepath.Join(root, "user"),
+		configDirs: filepath.Join(root, "system"),
+		configHome: filepath.Join(root, "user"),
+		homeEnv:    root,
 	}
 	lookup := func(name string) (string, bool) {
 		value, found := env[name]
@@ -307,7 +315,17 @@ func TestFileLayers(t *testing.T) {
 	write(".git", "gitdir: common/worktrees/one")
 	write("common/worktrees/one/commondir", "../..")
 
-	for index, name := range layerPaths(env) {
+	files := hostFiles(t, write)
+	if runtime.GOOS == "windows" {
+		env["AFAKT_NO_USER_CONFIG"] = "true"
+		files = nil
+	}
+
+	for index, name := range append(files,
+		".afakt/config.toml",
+		"common/afakt/config.toml",
+		"common/worktrees/one/afakt/config.worktree.toml",
+	) {
 		want := index + 1
 		write(name, fmt.Sprintf("port=%d", want))
 
@@ -351,8 +369,7 @@ func TestServerBinds(t *testing.T) {
 
 		return cfg.Server
 	}
-	socket := filepath.Join(t.TempDir(), "api.sock")
-	defaults := load("[server]\nsocket='" + socket + "'")
+	defaults := load("[server]\nsocket='/tmp/api.sock'")
 
 	checkListeners(t, defaults)
 
@@ -368,7 +385,7 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 		t.Fatal(err)
 	}
 
-	custom.Socket = socket
+	custom.Socket = "/tmp/api.sock"
 	if !errors.Is(custom.Validate(), config.ErrBind) {
 		t.Error("accepted unlisted socket")
 	}

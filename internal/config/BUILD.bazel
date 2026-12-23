@@ -15,7 +15,7 @@ go_library(
         "folders.go",
         "folders_darwin.go",
         "folders_linux.go",
-        "folders_unix.go",
+        "folders_other.go",
         "folders_windows.go",
         "repository.go",
     ],
@@ -35,6 +35,7 @@ go_test(
     name = "config_test",
     srcs = [
         "config_test.go",
+        "folders_linux_test.go",
         "folders_windows_test.go",
     ],
     embed = [":config"],
