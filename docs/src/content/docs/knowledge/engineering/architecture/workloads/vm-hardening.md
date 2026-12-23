@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azshf418dkgn7vxe7f0d
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:36:05Z"
+  at: "2026-12-23T05:38:22Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:36:05Z"
+      at: "2026-12-23T05:38:22Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -160,7 +160,7 @@ These orders only come through the control socket, never through the connection 
 
 - **It reads a small, fixed format** from the supervisor, with a limit on each message, and a fuzz test covers the code. It never sees the guest connection.
 - **It replaces control characters** in the output of `exec` and `logs` when that goes to a terminal, and always in names and error messages (proposed). A terminal runs commands in the text that it shows, such as those that change its title or its clipboard. `shell` and `attach` pass everything through, because programs with a full screen need it.
-- **On Windows, it refuses to run from an administrator's shell.** Only `create` and `start` can be told otherwise, with `AFAKT_ALLOW_ELEVATED=1`, for throwaway machines (proposed for `start`). `run`, `exec`, `shell`, and `logs` always refuse.
+- **On Windows, it refuses to run from an administrator's shell.** Only `create` and `start` can be told otherwise, with `AFAKT_ALLOW_ELEVATED=1`, for throwaway machines (proposed for `start`). `run`, `exec`, `shell`, `logs`, and `start -a` always refuse.
 
 ## The three systems
 
