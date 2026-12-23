@@ -106,6 +106,7 @@ var exceptions = map[string]string{
 	"internal/adapter/outbound/hcs/console.go":                hcs,
 	"internal/adapter/outbound/hcs/document.go":               hcs,
 	"internal/adapter/outbound/hcs/driver.go":                 hcs,
+	"internal/adapter/outbound/osservice/systemd_linux.go":    "launchd and Windows service files come next (#575)",
 	"internal/adapter/outbound/vmprovider/discover_darwin.go": mac,
 	"internal/adapter/outbound/vmprovider/disks_darwin.go":    mac,
 	"internal/adapter/outbound/vmprovider/guest_darwin.go":    mac,
