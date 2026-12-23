@@ -88,6 +88,7 @@ components:
   out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
+  out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
@@ -120,6 +121,7 @@ components:
 
 
 vendors:
+  cgo: {in: C}
   cobra: {in: github.com/spf13/cobra}
   dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
@@ -192,7 +194,7 @@ deps:
   app: {mayDependOn: [domain, app, s_httphead]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain, config], canUse: [toml]}
+  config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
@@ -217,6 +219,7 @@ deps:
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
   out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
+  out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
   out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
