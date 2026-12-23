@@ -16,3 +16,9 @@ test:macos --@rules_go//go/config:pure
 build:macos --xcode_version=27.2
 build:macos --action_env=DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 build --workspace_status_command=cmd/afakt/status.sh
+# Test runs that also write Go coverage for `af pr coverage`. CI uses it where
+# Go changes, and on main. Only afakt's own packages are instrumented, so the
+# dependencies come from the cache as usual. Each test writes go.cover.
+common:cover --@rules_go//go/config:cover_packages=internal
+common:cover --nozip_undeclared_test_outputs
+common:cover --remote_download_regex=.*/test\.outputs/go\.cover$

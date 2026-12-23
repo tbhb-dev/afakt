@@ -131,11 +131,15 @@ http_archive(
 ]
 
 # Backport the rules_go #4791 nogo fix for golang.org/x/tools v0.53.0.
-# Remove the patch when the rules_go release includes the fix.
+# Remove that patch when the rules_go release includes the fix. The other one
+# lets an ordinary test run collect Go coverage.
 single_version_override(
     module_name = "rules_go",
     patch_strip = 1,
-    patches = ["//:third_party/rules_go_nogo.patch"],
+    patches = [
+        "//:third_party/rules_go_cover.patch",
+        "//:third_party/rules_go_nogo.patch",
+    ],
 )
 
 bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")

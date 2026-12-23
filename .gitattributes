@@ -36,5 +36,15 @@ third_party/** -pr-size
 *.golden.* -pr-size
 *.snap -pr-size
 
+# `af pr coverage` skips paths with -pr-coverage: test helpers, and build tools
+# and rule modules that the tests here don't measure.
+internal/adapter/outbound/store/storetest/** -pr-coverage
+internal/adapter/outbound/vmimage/vmimagetest/** -pr-coverage
+internal/adapter/outbound/vmprovider/vmprovidertest/** -pr-coverage
+internal/cmdutil/cmdutiltest/** -pr-coverage
+internal/support/testkit/** -pr-coverage
+rules/** -pr-coverage
+third_party/** -pr-coverage
+
 # Append-only list: keep both sides when two branches add words.
 .cspell-words.txt merge=union

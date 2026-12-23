@@ -6,7 +6,7 @@ title: Go testing standard
 description: Specify what Go tests must show about safety and progress.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-23"
 ---
 
 # Go testing standard
@@ -49,6 +49,7 @@ Apply these rules to new and changed tests for the afakt command-line tool and i
 | `go-testing-022` | `must` | Exercise real sockets and child processes outside the virtual time bubble. | External I/O can keep the bubble from advancing its clock. | [Real boundary check](#real-boundary-check) |
 | `go-testing-023` | `must` | Inject a small clock backed by `clockwork` when time and external I/O must interact outside the bubble, and document why. | The test can advance time while preserving the external boundary. | Pull request review (`prose-only`) |
 | `go-testing-024` | `must` | Keep test calls to `time.Sleep` inside a `synctest` bubble. | A wall-clock sleep makes the test slower and leaves scheduling to the host. | `@afakt_rules_go//tests/self:go_test_sleep_test` for the Go rules module and pull request review elsewhere |
+| `go-testing-025` | `must` | Run at least 80% of the changed lines that can run in a test, where a change has ten or more. Mark a package that runs only in a VM once, with `//coverage:vm-only` and the reason. | Coverage of the change finds untested code before it merges. | [`af pr coverage` in CI](#changed-line-coverage) |
 
 ### Retired IDs (never reused)
 
@@ -77,6 +78,10 @@ Check eventual progress under explicit fairness and failure assumptions. Record 
 ### Go test checks
 
 Run generated cases and native fuzz seeds in Bazel tests. Keep reduced failures as regression cases.
+
+### Changed line coverage
+
+CI runs the affected tests with `--config=cover` and then `af pr coverage`, which lists each block that no test ran. Run both locally to see the same list.
 
 ### Linked binary check
 

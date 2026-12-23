@@ -60,6 +60,14 @@ jobs:
         with:
           bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}
           build: 'true'
+      # Where Go changes, the one test run also writes coverage. A push to main
+      # does it for all the code, which fills the cache for both.
+      - name: Choose whether to collect coverage
+        run: |
+          if [[ $GITHUB_EVENT_NAME == push ]] || ! git diff --quiet "$BASE_SHA" HEAD -- '*.go' ':!vendor'; then
+            echo COVER=--config=cover >>"$GITHUB_ENV"
+          fi
+
       # Bazel builds the targets that aren't tests too. Status 4 says that the
       # build passed and the selection holds no test.
       - name: Build and test affected targets
@@ -69,6 +77,7 @@ jobs:
         run: |
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
+            ${COVER:+"$COVER"} \
             --build_event_json_file="$RUNNER_TEMP/tests.json" \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
           ((status == 4)) || exit "$status"
@@ -76,7 +85,7 @@ jobs:
         if: github.event_name == 'push'
         run: >-
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
-          --build_event_json_file="$RUNNER_TEMP/tests.json" //...
+          --config=cover --build_event_json_file="$RUNNER_TEMP/tests.json" //...
 
       - name: Run store contracts on Postgres 18
         env:
@@ -122,8 +131,9 @@ jobs:
 
           export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=afakt_test sslmode=disable"
           export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=6543 sslmode=disable"
-          bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
-            --test_env=AFAKT_TEST_PGBOUNCER --nocache_test_results --test_arg=-test.v --test_output=all "$target"
+          bazel test --config=ci "$GO_ACTION_ENV" ${COVER:+"$COVER"} --sandbox_default_allow_network \
+            --test_env=AFAKT_TEST_POSTGRES --test_env=AFAKT_TEST_PGBOUNCER --nocache_test_results \
+            --test_arg=-test.v --test_output=all "$target"
 
       - name: Choose whether to test the launcher
         id: choose
@@ -144,8 +154,28 @@ jobs:
           # The inner bash expands $(id -u).
           # shellcheck disable=SC2016
           timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
-          bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all \
+          bazel test --config=ci "$GO_ACTION_ENV" ${COVER:+"$COVER"} --nocache_test_results --test_output=all \
             --test_arg=-test.v //internal/adapter/outbound/vmsandbox/hostile:hostile_test
+
+      # The tests above wrote go.cover files into their outputs.
+      - name: Check coverage of the changed lines
+        if: github.event_name != 'push' && env.COVER != ''
+        run: |
+          # Building af repoints the bazel-testlogs link, so ask for the path.
+          logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
+          mkdir -p "$logs" # No affected test leaves no directory to read.
+          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
+          .bazel-bin/cmd/af/af_/af pr coverage "$BASE_SHA" HEAD "$logs"
+      - name: Report coverage
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        continue-on-error: true
+        run: |
+          logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
+          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
+          {
+            echo '### Coverage, with the weakest packages'
+            .bazel-bin/cmd/af/af_/af pr coverage --all HEAD "$logs" | sed 's/^/    /'
+          } >>"$GITHUB_STEP_SUMMARY"
 
       - name: Report the 20 slowest tests
         if: success() && steps.affected.outputs.count != '0'
