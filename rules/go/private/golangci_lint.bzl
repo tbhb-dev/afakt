@@ -355,6 +355,10 @@ def golangci_lint_aspect_factory(
         attrs = attrs,
     )
 
+def selected(f, packages):
+    """Whether a test with the `packages` attribute checks the report `f`."""
+    return "*" in packages or f.owner.package in packages
+
 def _report_short_path(f):
     return f.short_path if f.extension == "txt" else None
 
@@ -379,8 +383,15 @@ def _golangci_lint_test_impl(ctx):
     for t in ctx.attr.srcs:
         if not t[GolangciLintInfo].reports:
             fail("{} reaches no Go target of the main repository to lint".format(t.label))
-    reports = depset(transitive = [t[GolangciLintInfo].reports for t in ctx.attr.srcs])
-    manifest = write_report_manifest(ctx, reports)
+    reports = depset(transitive = [t[GolangciLintInfo].reports for t in ctx.attr.srcs]).to_list()
+
+    # Every .covers file says what was linted, but only the reports of the
+    # selected packages are read, so only their lint actions run.
+    covers = [f for f in reports if f.extension == "covers"]
+    reports = [f for f in reports if f.extension == "txt" and selected(f, ctx.attr.packages)]
+    manifest = write_report_manifest(ctx, depset(reports))
+    all_covers = ctx.actions.declare_file(ctx.label.name + ".all-covers")
+    ctx.actions.write(all_covers, "".join([f.short_path + "\n" for f in covers]))
 
     unbuilt = {f: True for f in ctx.files.expect_linted_exclude_files}
     expected = ctx.actions.declare_file(ctx.label.name + ".expected")
@@ -395,6 +406,7 @@ def _golangci_lint_test_impl(ctx):
         template = ctx.file._runner,
         output = script,
         substitutions = {
+            "@@COVERS@@": all_covers.short_path,
             "@@EXCLUDES@@": " ".join([shell.quote(p) for p in ctx.attr.expect_linted_exclude]),
             "@@EXPECTED@@": expected.short_path,
             "@@MANIFEST@@": manifest.short_path,
@@ -405,7 +417,7 @@ def _golangci_lint_test_impl(ctx):
     executable, runfiles = shell_executable(
         ctx,
         script,
-        ctx.runfiles(files = [manifest, expected, ctx.executable._merge], transitive_files = reports),
+        ctx.runfiles(files = [manifest, all_covers, expected, ctx.executable._merge] + covers + reports),
     )
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
@@ -453,6 +465,10 @@ def golangci_lint_test_factory(aspect):
             ),
             "expect_linted_exclude": attr.string_list(
                 doc = "Bash glob patterns of `.go` files in `expect_linted` that need not be linted (fixtures, testdata). `*` also matches `/`.",
+            ),
+            "packages": attr.string_list(
+                default = ["*"],
+                doc = "Bazel packages whose findings the test checks, or `*` for every one. Every file in `expect_linted` must be linted either way.",
             ),
             "srcs": attr.label_list(
                 aspects = [aspect],

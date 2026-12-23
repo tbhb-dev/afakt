@@ -98,6 +98,11 @@ rule_sources = use_repo_rule("//:files.bzl", "rule_sources")
 
 rule_sources(name = "rule_sources")
 
+# The Go packages whose lint and go fix findings the tests check.
+lint_selection = use_repo_rule("//:files.bzl", "lint_selection")
+
+lint_selection(name = "lint_selection")
+
 # Pinned copies of the SchemaStore schemas that pyproject.toml's embedded
 # tombi schema refers to by URL, so //:tombi_test validates offline. One
 # archive of a SchemaStore commit, which Renovate can move, because
