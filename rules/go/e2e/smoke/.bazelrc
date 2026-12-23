@@ -4,6 +4,7 @@
 # The parent module's generated preset; it follows the same .bazelversion.
 # It comes first so the flags below can override it.
 import %workspace%/../../../preset.bazelrc
+common --downloader_config=../../../../third_party/zig-downloader.cfg
 
 # aspect_tools_telemetry, which aspect_rules_js brings in, reports the Bazel
 # and module versions in use unless told not to.

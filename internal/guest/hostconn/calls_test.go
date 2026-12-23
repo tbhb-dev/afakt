@@ -79,34 +79,38 @@ func hang(ctx context.Context, _ guestv1.ExecParams) (guestv1.ExecResult, error)
 	return guestv1.ExecResult{}, ctx.Err() //nolint:wrapcheck // as it is
 }
 
-func serve(t *testing.T) (peer, <-chan error, func()) {
+func serveCalls(t *testing.T, calls hostconn.Calls) (peer, <-chan error, func()) {
 	t.Helper()
 
-	host := peer{make(chan string), make(chan string, 16)}
+	host := peer{make(chan string), make(chan string, 32)}
 	session, far := dial(t, host.ServeHTTP)
 	served := make(chan error, 1)
 
-	go func() {
-		//nolint:exhaustruct_v5 // the others are unknown
-		served <- session.Serve(t.Context(), hostconn.Calls{
-			Health: func(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
-				return guestv1.HealthResult{UptimeMs: 7}, nil //nolint:exhaustruct_v5 // no containerd
-			},
-			Signal: func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error) {
-				return guestv1.SignalResult{}, &hostconn.CallError{
-					Code: guestv1.ErrorCodeNotFound, Reason: "no_such_task", Err: os.ErrNotExist,
-				}
-			},
-			Exec: hang,
-			Shutdown: func(ctx context.Context, _ guestv1.ShutdownParams) (guestv1.ShutdownResult, error) {
-				time.Sleep(time.Second) // a save
-
-				return guestv1.ShutdownResult{Saved: nil}, ctx.Err()
-			},
-		})
-	}()
+	go func() { served <- session.Serve(t.Context(), calls) }()
 
 	return host, served, func() { _ = far.Close() }
+}
+
+func serve(t *testing.T) (peer, <-chan error, func()) {
+	t.Helper()
+
+	//nolint:exhaustruct_v5 // the others are unknown
+	return serveCalls(t, hostconn.Calls{
+		Health: func(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
+			return guestv1.HealthResult{UptimeMs: 7}, nil //nolint:exhaustruct_v5 // no containerd
+		},
+		Signal: func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error) {
+			return guestv1.SignalResult{}, &hostconn.CallError{
+				Code: guestv1.ErrorCodeNotFound, Reason: "no_such_task", Err: os.ErrNotExist,
+			}
+		},
+		Exec: hang,
+		Shutdown: func(ctx context.Context, _ guestv1.ShutdownParams) (guestv1.ShutdownResult, error) {
+			time.Sleep(time.Second) // a save
+
+			return guestv1.ShutdownResult{Saved: nil}, ctx.Err()
+		},
+	})
 }
 
 const command = `{"id":"one","command":{"args":["true"]}}`
@@ -132,6 +136,10 @@ func TestCalls(t *testing.T) {
 		host.expect(t, 7, `"reason":"no_such_task"`)
 		host.call(8, "health", `{"_meta":{"timeout_ms":5001}}`)
 		host.expect(t, 8, `"reason":"timeout_too_long"`)
+		host.call(9, "shutdown", `{"grace_ms":60001}`)
+		host.expect(t, 9, `"reason":"invalid_params"`)
+		host.call(13, "shutdown", `{"grace_ms":-1}`)
+		host.expect(t, 13, `"reason":"invalid_params"`)
 
 		host.expect(t, 1, `"code":-32005`) // it hung all along
 
@@ -164,6 +172,28 @@ func TestLostSession(t *testing.T) {
 	})
 }
 
+// A host that sends garbage loses the session, but still reads the answers.
+func TestCancelledByLoss(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		host, served, _ := serve(t)
+
+		host.call(1, "exec", command)
+		host.call(2, "shutdown", `{}`) // its save keeps the session open
+
+		host.calls <- "x"
+
+		host.expect(t, 1, `"code":-32006,"data":{"reason":"session_lost"},"message":"session lost"`)
+		host.expect(t, 2, `"result"`)
+
+		err := <-served
+		if err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 // A host that stops reading, but keeps the connection, loses the session.
 func TestSlowHost(t *testing.T) {
 	t.Parallel()
@@ -176,4 +206,94 @@ func TestSlowHost(t *testing.T) {
 			synctest.Wait()
 		}
 	})
+}
+
+func TestBadFunctions(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		//nolint:exhaustruct_v5 // the others are unknown
+		host, _, _ := serveCalls(t, hostconn.Calls{
+			Health: func(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
+				panic("boom")
+			},
+			Signal: func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error) {
+				return guestv1.SignalResult{}, fmt.Errorf("open /secret: %w", os.ErrNotExist)
+			},
+			Exec: func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error) {
+				id := strings.Repeat("a", shared.MaxMessage) // too large
+
+				return guestv1.ExecResult{ExecId: id}, nil //nolint:exhaustruct_v5 // not started
+			},
+		})
+
+		const internal = `"code":-32603,"data":{"reason":"internal"},"message":"internal"`
+
+		host.call(1, "health", `{}`)
+		host.expect(t, 1, internal)
+		host.call(2, "exec", command)
+		host.expect(t, 2, `"message":"result too large"`)
+		host.call(3, "signal", `{"signal":"TERM","task_id":"one"}`)
+
+		got := <-host.answers
+		if strings.Contains(got, "secret") || !strings.Contains(got, internal) {
+			t.Errorf("answer %s", got)
+		}
+	})
+}
+
+func TestTooManyCalls(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		host, _, _ := serve(t)
+
+		for id := range 16 {
+			host.call(id+10, "exec", command)
+		}
+
+		host.call(10, "exec", command)
+		host.expect(t, 10, `"reason":"duplicate_id"`)
+		host.call(30, "health", `{}`)
+		host.expect(t, 30, `"reason":"too_many_calls"`)
+		host.call(31, "shutdown", `{}`) // never one too many
+		host.expect(t, 31, `"result":`)
+	})
+}
+
+// Only a shutdown that worked and was answered lets the caller power off.
+func TestFailedShutdown(t *testing.T) {
+	t.Parallel()
+
+	for name, lost := range map[string]bool{"failed": false, "unsent": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				//nolint:exhaustruct_v5 // the others are unknown
+				host, served, lose := serveCalls(t, hostconn.Calls{
+					Shutdown: func(context.Context, guestv1.ShutdownParams) (guestv1.ShutdownResult, error) {
+						time.Sleep(time.Second)
+
+						if lost {
+							return guestv1.ShutdownResult{Saved: nil}, nil
+						}
+
+						return guestv1.ShutdownResult{Saved: nil}, os.ErrPermission
+					},
+				})
+
+				host.call(1, "shutdown", `{}`)
+				synctest.Wait()
+
+				if lost {
+					lose()
+				}
+
+				if <-served == nil {
+					t.Error("served without an error")
+				}
+			})
+		})
+	}
 }

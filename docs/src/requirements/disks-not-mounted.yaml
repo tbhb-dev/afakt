@@ -1,0 +1,30 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zvesyr0kc9tas667m5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: afakt
+  shall: keep the computer from mounting a disk that a workload has written to
+x-afakt-reason: A hostile file system can attack the computer's kernel as soon as it's mounted.
+x-afakt-relations:
+  derived-from:
+    - "../content/docs/knowledge/engineering/security/guarantees/guest-disks-not-mounted.md"
+x-afakt-verification:
+  while-running:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: From the start of a workload to its end, the computer never reports a mount of its disks.
+  after-the-end:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+      - Windows
+    shows: After the workload ends, the list still has none of them.
