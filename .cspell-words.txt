@@ -104,6 +104,7 @@ cmark
 cmdlines
 cmerged
 cocogitto
+codeberg
 colorjs
 commondir
 compgen
@@ -171,6 +172,7 @@ dunder
 dupl
 edns
 egid
+elkjs
 elts
 endfor
 ENOENT
@@ -420,6 +422,7 @@ netplan
 networkd
 newlen
 nftables
+nilaway
 nilfunc
 nistp
 nkeys
