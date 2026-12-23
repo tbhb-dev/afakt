@@ -5,15 +5,16 @@ package hosttest_test
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
@@ -45,9 +46,10 @@ func (m *memory) Close() error {
 
 func (*memory) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix"} }
 
-// The guest dials until the host takes it, and then answers a call.
+// The guest dials until the host takes it, and then answers each of the host's
+// methods. It does nothing with a cancel, and the session goes on.
 //
-//nolint:cyclop,funlen,gocognit // one conversation, from the first dial to the answer
+//nolint:funlen // one conversation, from the first dial to the shutdown
 func TestFirstDial(t *testing.T) {
 	t.Parallel()
 
@@ -62,13 +64,11 @@ func TestFirstDial(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		served := make(chan error)
 
-		answered := make(chan error, 1)
-		// No tunnel is opened here, so there's no Dial.
-		hostConfig := guestconn.Config{ //nolint:exhaustruct_v5 // no Dial
+		ready := make(chan *guestconn.Control, 1)
+		// No tunnel is opened here, so there's no Dial, and no container exits.
+		hostConfig := guestconn.Config{ //nolint:exhaustruct_v5 // neither is used
 			Ended: func(error) {},
-			Ready: func(control *guestconn.Control) {
-				answered <- control.Call(ctx, "health", guestv1.HealthParams{UnderscoreMeta: nil}, nil)
-			},
+			Ready: func(control *guestconn.Control) { ready <- control },
 		}
 
 		go func() { served <- guestconn.Serve(ctx, listener, host, hostConfig) }()
@@ -96,19 +96,15 @@ func TestFirstDial(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		var request guestv1.Request
+		answering := make(chan error)
 
-		message, err := session.Receive()
-		if err != nil || json.Unmarshal(message, &request) != nil {
-			t.Fatalf("request %s: %v", message, err)
-		}
+		go func() { answering <- session.Serve(ctx, calls()) }()
 
-		err = session.Send([]byte(`{"jsonrpc":"2.0","result":{"uptime_ms":2},"id":"` +
-			request.Id + `"}`))
+		callEach(t, <-ready)
 
-		err = errors.Join(err, <-answered, session.Close())
+		err = <-answering // nil once the shutdown was answered
 		if err != nil {
-			t.Errorf("health: %v", err)
+			t.Error(err)
 		}
 
 		data, err := os.ReadFile(config.SequenceFile)
@@ -123,4 +119,83 @@ func TestFirstDial(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+func answer[P, R any](result R) func(context.Context, P) (R, error) {
+	return func(context.Context, P) (R, error) { return result, nil }
+}
+
+// calls answers each method, and exec only after 3 seconds.
+func calls() hostconn.Calls {
+	applied := guestv1.Security{Exec: guestv1.TaskSecurity{Landlock: "none"}, Main: nil}
+
+	return hostconn.Calls{
+		Health: answer[guestv1.HealthParams](
+			guestv1.HealthResult{UptimeMs: 1, ContainerdReady: nil},
+		),
+		SyncClock: answer[guestv1.SyncClockParams](guestv1.SyncClockResult{}),
+		ContainerCreate: answer[guestv1.ContainerCreateParams](
+			guestv1.ContainerCreateResult{Applied: applied},
+		),
+		ContainerStart: answer[guestv1.ContainerStartParams](
+			guestv1.ContainerStartResult{Started: true},
+		),
+		Exec: func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error) {
+			time.Sleep(3 * time.Second)
+
+			return guestv1.ExecResult{ExecId: "a", Started: true}, nil
+		},
+		Attach: answer[guestv1.AttachParams](guestv1.AttachResult{NextOffset: 0, Exited: false}),
+		Signal: answer[guestv1.SignalParams](guestv1.SignalResult{}),
+		Shutdown: answer[guestv1.ShutdownParams](
+			guestv1.ShutdownResult{Saved: []guestv1.SavedDisk{"workspace"}},
+		),
+	}
+}
+
+func callEach(t *testing.T, control *guestconn.Control) {
+	t.Helper()
+
+	tunnel := guestv1.ExecTunnel{
+		Id: "t_00000000000000000000000000", InputId: "t_00000000000000000000000001", Offset: nil,
+	}
+	call := func(method string, params any) {
+		err := control.Call(t.Context(), method, params, nil)
+		if err != nil {
+			t.Errorf("%s: %v", method, err)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	command := guestv1.Command{Args: []string{"true"}, Dir: nil, Env: nil}
+	exec := guestv1.ExecParams{Id: "a", Command: command} //nolint:exhaustruct_v5 // required
+
+	err := control.Call(ctx, "exec", exec, nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("canceled exec: %v", err)
+	}
+
+	time.Sleep(3 * time.Second) // the late answer arrives
+
+	call("health", guestv1.HealthParams{UnderscoreMeta: nil})
+	call("syncClock", guestv1.SyncClockParams{ //nolint:exhaustruct_v5 // no _meta
+		Now: "2026-01-01T00:00:00Z",
+	})
+	//nolint:exhaustruct_v5 // the required ones
+	create := guestv1.ContainerCreateParams{
+		Name: "a", Disk: "a", Digest: "sha256:" + strings.Repeat("0", 64), User: "1000", Hold: true,
+		Security: guestv1.Security{Exec: guestv1.TaskSecurity{Landlock: "none"}, Main: nil},
+	}
+	call("container.create", create)
+
+	held := guestv1.ContainerStartParams{Name: "a"} //nolint:exhaustruct_v5 // a held container
+	call("container.start", held)
+	call("attach", guestv1.AttachParams{UnderscoreMeta: nil, TaskId: "a", Tunnel: tunnel})
+
+	id := "a"
+	term := guestv1.SignalParams{TaskId: &id, Signal: "TERM"} //nolint:exhaustruct_v5 // a task
+	call("signal", term)
+	call("shutdown", guestv1.ShutdownParams{UnderscoreMeta: nil, GraceMs: nil})
 }
