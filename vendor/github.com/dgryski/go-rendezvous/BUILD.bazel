@@ -1,9 +1,0 @@
-load("//:vendor.bzl", "vendored_library")
-
-vendored_library(
-    name = "go-rendezvous",
-    srcs = ["rdv.go"],
-    importmap = "go.tbhb.dev/afakt/vendor/github.com/dgryski/go-rendezvous",
-    importpath = "github.com/dgryski/go-rendezvous",
-    visibility = ["//visibility:public"],
-)

@@ -460,7 +460,7 @@ func bootID(t *testing.T, guest port.Guest) string {
 }
 
 //nolint:paralleltest // Uses the shared signed VZ fixture.
-func TestReleaseFence(t *testing.T) {
+func TestTerminateFence(t *testing.T) {
 	provider, spec := vzFixture(t)
 	ctx := t.Context()
 	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}

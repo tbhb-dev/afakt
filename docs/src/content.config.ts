@@ -51,7 +51,7 @@ const process = z.looseObject({
 })
 
 // The pages made from requirement records. docs/cue checks the records themselves.
-const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List"]) })
+const requirement = z.looseObject({ type: z.enum(["Requirement", "Requirement List", "Need List"]) })
 
 export const collections = {
   ...records,

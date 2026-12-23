@@ -18,7 +18,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/provider_darwin.go
-    names: [release]
+    names: [removeFiles]
   - file: internal/adapter/outbound/vmprovider/lost_darwin.go
     names: [watch]
 ---

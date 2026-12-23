@@ -137,7 +137,7 @@ func finding(name kblint.Name, page string, start int) kblint.Finding {
 }
 
 func fingerprint(page *kb.Page, peers ...*kb.Page) string {
-	corpus := &kb.Corpus{Pages: append([]*kb.Page{page}, peers...)}
+	corpus := &kb.Corpus{Pages: append([]*kb.Page{page}, peers...), SitePages: nil}
 	findings := []kblint.Finding{finding(ruleA, page.Path, len(page.Source))}
 	kblint.Stamp(findings, corpus)
 
@@ -187,7 +187,7 @@ func TestStamp(t *testing.T) {
 	}
 	findings := slices.Clone(want)
 	slices.Reverse(findings)
-	kblint.Stamp(findings, &kb.Corpus{Pages: nil})
+	kblint.Stamp(findings, &kb.Corpus{Pages: nil, SitePages: nil})
 
 	if !slices.EqualFunc(findings, want, func(a, b kblint.Finding) bool {
 		return a.Page == b.Page && a.At == b.At && a.Rule == b.Rule && a.Message == b.Message
@@ -207,7 +207,7 @@ func TestEvidenceFingerprint(t *testing.T) {
 	original.Key, original.Got = "title", "empty"
 	otherKey, otherGot := original, original
 	otherKey.Key, otherGot.Got = "id", "wrong"
-	corpus := &kb.Corpus{Pages: nil}
+	corpus := &kb.Corpus{Pages: nil, SitePages: nil}
 	first := []kblint.Finding{original}
 	kblint.Stamp(first, corpus)
 

@@ -52,44 +52,80 @@ func runCreate(opts create.Options) error {
 		return errNotPipe
 	}
 
-	keys, encoded := map[string]ed25519.PrivateKey{}, map[string]string{}
+	rootKey, rootText, rootErr := newKey()
+	online, onlineText, onlineErr := newKey()
 
-	for _, name := range []string{"root", "online"} {
-		_, key, keyErr := ed25519.GenerateKey(nil)
-		der, derErr := x509.MarshalPKCS8PrivateKey(key)
-
-		err := errors.Join(keyErr, derErr)
-		if err != nil {
-			return fmt.Errorf("make key: %w", err)
-		}
-
-		block := &pem.Block{Type: "PRIVATE KEY", Headers: nil, Bytes: der}
-		keys[name], encoded[name] = key, string(pem.EncodeToMemory(block))
+	err := errors.Join(rootErr, onlineErr)
+	if err != nil {
+		return err
 	}
 
-	err := releaselist.CreateRoot(opts.Root, keys["root"], keys["online"], time.Now())
+	err = releaselist.CreateRoot(opts.Root, rootKey, online, time.Now())
 	if err != nil {
 		return fmt.Errorf("create: %w", err)
 	}
 
-	// A root whose keys are lost is of no use.
-	err = json.NewEncoder(opts.Stdout).Encode(encoded)
+	keys := map[string]string{"root": rootText, "online": onlineText}
+
+	return handOver(opts.Stdout, opts.Root, keys)
+}
+
+// newKey makes a key, and its PEM block for standard output.
+func newKey() (ed25519.PrivateKey, string, error) {
+	_, key, keyErr := ed25519.GenerateKey(nil)
+	der, derErr := x509.MarshalPKCS8PrivateKey(key)
+
+	err := errors.Join(keyErr, derErr)
 	if err != nil {
-		return fmt.Errorf("write keys: %w", errors.Join(err, os.Remove(opts.Root)))
+		return nil, "", fmt.Errorf("make key: %w", err)
+	}
+
+	block := &pem.Block{Type: "PRIVATE KEY", Headers: nil, Bytes: der}
+
+	return key, string(pem.EncodeToMemory(block)), nil
+}
+
+// handOver writes the new private keys of the root file at path. A root whose
+// keys are lost is of no use, so it is removed when they can't be written.
+func handOver(stdout io.Writer, path string, keys map[string]string) error {
+	err := json.NewEncoder(stdout).Encode(keys)
+	if err != nil {
+		return fmt.Errorf("write keys: %w", errors.Join(err, os.Remove(path)))
 	}
 
 	return nil
 }
 
 func runRenew(opts renew.Options) error {
+	var (
+		online ed25519.PrivateKey
+		text   string
+		err    error
+	)
+
+	if opts.ReplaceOnlineKey {
+		if !opts.Pipe {
+			return errNotPipe
+		}
+
+		online, text, err = newKey()
+		if err != nil {
+			return err
+		}
+	}
+
 	rootKey, ok := releaselist.ParseKey(opts.Getenv("RELEASE_ROOT_KEY"))
 	if !ok {
 		return errKey
 	}
 
-	err := releaselist.RenewRoot(opts.Root, rootKey, time.Now())
+	path, err := releaselist.RenewRoot(opts.Root, rootKey, online, time.Now())
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
+	}
+
+	if opts.ReplaceOnlineKey {
+		return handOver(opts.Stdout, path, map[string]string{"online": text})
 	}
 
 	return nil

@@ -6,7 +6,7 @@ sidebar:
 description: "The workspace disk and scratch disk of a workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsxen9rhpkqghszdwjk
 x-afakt-label: AF3
 x-afakt-asset-class: internal
@@ -31,7 +31,7 @@ The workload's folder under `~/Library/Application Support/dev.afakt/state/` by 
 
 ## When it's destroyed
 
-With the workload. After a crash, they stay until the user runs `delete`.
+With the workload. After a crash, they stay until the user runs `delete`, or until a waiting `run --rm` deletes them.
 
 ## Controls
 

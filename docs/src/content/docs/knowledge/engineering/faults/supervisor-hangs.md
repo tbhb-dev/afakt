@@ -5,8 +5,8 @@ description: The supervisor process is still there but doesn't respond, so comma
 x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
-  by: codex/gpt-6.2-sol
-  at: "2026-12-23T17:03:36Z"
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-23T18:18:04Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
@@ -35,7 +35,7 @@ x-afakt-code:
 
 ## Effect
 
-`exec` and `shell` don't work for that workload. For a worker's workload whose create failed, the virtual machine also keeps its memory, and its record stays `releasing`. Severity is 2 because work stops and needs a person.
+`exec` and `shell` don't work for that workload. For a worker's workload whose create failed, the virtual machine also keeps its memory, and its record stays `terminating`. Severity is 2 because work stops and needs a person.
 
 ## Cause
 
@@ -57,7 +57,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What to do
 
-Press Ctrl-C (twice for `run` if it's still waiting) and run `delete`. For a worker's workload, end its `afakt-workload` process by hand.
+Press Ctrl-C to leave the command, or twice to leave `run`, and then run `delete`. `delete` removes the workload's files, so copy its folder first if you need them. Leaving `run --rm` can delete them too, so copy the folder before you press Ctrl-C. For a worker's workload, end its `afakt-workload` process by hand.
 
 ### Not built yet
 

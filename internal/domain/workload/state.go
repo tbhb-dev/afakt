@@ -19,21 +19,21 @@ const (
 	Idle                 State = "idle"
 	Busy                 State = "busy"
 	Exited               State = "exited" // Main containers have finished and the lease remains held.
-	Releasing            State = "releasing"
-	Released             State = "released"
+	WorkloadTerminating  State = "terminating"
+	WorkloadTerminated   State = "terminated"
 	Lost                 State = "lost"
 )
 
-// transitions lists every permitted change of workload state. Released and
-// Lost are terminal. Created and Exited retain their lease until release.
+// transitions lists every permitted change of workload state. WorkloadTerminated and
+// Lost are terminal. Created and Exited retain their lease until termination.
 var transitions = map[State][]State{ //nolint:gochecknoglobals // Allowed workload transitions.
-	WorkloadProvisioning: {Created, Idle, Busy, Releasing, Lost},
-	Created:              {Idle, Releasing, Lost},
-	Idle:                 {Busy, Exited, Releasing, Lost},
-	Busy:                 {Idle, Exited, Releasing, Lost},
-	Exited:               {Idle, Releasing, Lost},
-	Releasing:            {Released, Lost},
-	Released:             {},
+	WorkloadProvisioning: {Created, Idle, Busy, WorkloadTerminating, Lost},
+	Created:              {Idle, WorkloadTerminating, Lost},
+	Idle:                 {Busy, Exited, WorkloadTerminating, Lost},
+	Busy:                 {Idle, Exited, WorkloadTerminating, Lost},
+	Exited:               {Idle, WorkloadTerminating, Lost},
+	WorkloadTerminating:  {WorkloadTerminated, Lost},
+	WorkloadTerminated:   {},
 	Lost:                 {},
 }
 
