@@ -26,9 +26,8 @@ const (
 var errArchive = errors.New("not an afakt bundle")
 
 type member struct {
-	file    string
-	mode    os.FileMode
-	program bool
+	file string
+	mode os.FileMode
 }
 
 // members is what a bundle holds, all at its top level.
@@ -39,9 +38,9 @@ func members() []member {
 	}
 
 	return []member{
-		{file: "afakt" + suffix, mode: programMode, program: true},
-		{file: "afakt-workload" + suffix, mode: programMode, program: true},
-		{file: "LICENSE", mode: textMode, program: false},
+		{file: "afakt" + suffix, mode: programMode},
+		{file: "afakt-workload" + suffix, mode: programMode},
+		{file: "LICENSE", mode: textMode},
 	}
 }
 
@@ -72,7 +71,7 @@ func unpack(archive io.Reader, folder string) error {
 
 // extract writes each member of the bundle once.
 func extract(reader *tar.Reader, folder string) error {
-	wanted, size := members(), int64(0)
+	wanted := members()
 
 	for {
 		header, err := reader.Next()
@@ -85,14 +84,10 @@ func extract(reader *tar.Reader, folder string) error {
 		}
 
 		index := slices.IndexFunc(wanted, func(m member) bool { return m.file == header.Name })
-		if index < 0 || header.Typeflag != tar.TypeReg {
+		// Only the packer's format, which has no sparse files: they unpack to more
+		// than their part of the stream.
+		if index < 0 || header.Typeflag != tar.TypeReg || header.Format != tar.FormatUSTAR {
 			return fmt.Errorf("%w: unexpected entry %q", errArchive, header.Name)
-		}
-
-		// A sparse file is larger than its part of the stream.
-		size += header.Size
-		if header.Size > maxUnpacked || size > maxUnpacked {
-			return fmt.Errorf("%w: it unpacks to too much", errArchive)
 		}
 
 		err = write(filepath.Join(folder, wanted[index].file), wanted[index].mode, reader)
@@ -156,4 +151,23 @@ func same(fresh, installed string) bool {
 	found, gotErr := os.ReadFile(installed) //nolint:gosec // Its own folder.
 
 	return wantErr == nil && gotErr == nil && bytes.Equal(wanted, found)
+}
+
+// syncFolder puts a folder's entries on the disk. Windows can't flush a folder
+// through this handle, and NTFS journals its entries.
+func syncFolder(folder string) error {
+	if runtime.GOOS == windowsOS {
+		return nil
+	}
+
+	file, err := os.Open(folder) //nolint:gosec // The installation's own folder.
+	if err == nil {
+		err = errors.Join(file.Sync(), file.Close())
+	}
+
+	if err != nil {
+		return fmt.Errorf("sync %s: %w", folder, err)
+	}
+
+	return nil
 }

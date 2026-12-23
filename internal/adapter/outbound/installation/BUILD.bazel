@@ -11,29 +11,17 @@ go_library(
     srcs = [
         "archive.go",
         "installation.go",
-        "link_unix.go",
-        "link_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/installation",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/support/files",
-    ] + select({
-        "@rules_go//go/platform:windows": [
-            "//vendor/github.com/Microsoft/go-winio",
-            "//vendor/golang.org/x/sys/windows",
-        ],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 go_test(
     name = "installation_test",
-    srcs = [
-        "installation_test.go",
-        "locate_test.go",
-    ],
-    embed = [":installation"],
+    srcs = ["installation_test.go"],
     visibility = ["//:__pkg__"],
-    deps = ["//internal/support/files"],
+    deps = [":installation"],
 )

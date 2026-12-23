@@ -41,11 +41,9 @@ go_library(
     ] + select({
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/support/files",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
-            "//internal/support/files",
         ],
         "//conditions:default": [],
     }),

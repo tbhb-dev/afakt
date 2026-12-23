@@ -13,7 +13,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/support/files"
 )
 
 // The embedded Temporal worker launches a sibling executable. Assets are
@@ -27,14 +26,14 @@ func configureWorkloads(ctx context.Context, cache string) (port.VMProvider, err
 		return nil, nil //nolint:nilnil // No provider is a valid setup.
 	}
 
-	binary, err := files.Beside("afakt-workload")
+	exe, err := os.Executable()
 	if err != nil {
 		return nil, errors.Join(err)
 	}
 
 	provider := vmprovider.Provider{
 		Cache: cache, Logs: "", Sockets: "",
-		Binary: binary,
+		Binary: filepath.Join(filepath.Dir(exe), "afakt-workload"),
 		Assets: assets,
 		State:  filepath.Join(assets, "run"),
 		// Nobody waits at the worker's terminal for one fetch.

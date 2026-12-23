@@ -9,9 +9,6 @@ repo_files()
 go_library(
     name = "files",
     srcs = [
-        "beside.go",
-        "beside_unix.go",
-        "beside_windows.go",
         "files.go",
         "files_unix.go",
         "files_windows.go",
