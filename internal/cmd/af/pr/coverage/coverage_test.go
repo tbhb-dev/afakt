@@ -55,7 +55,7 @@ func run(t *testing.T, format string, args ...string) (string, error) {
 
 func TestCoverage(t *testing.T) {
 	t.Chdir(t.TempDir())
-	commit(t, map[string]string{"go.mod": "module go.tbhb.dev/afakt\n", ".gitattributes": "help/** -pr-coverage\n"})
+	commit(t, map[string]string{".gitattributes": "help/** -pr-coverage\n"})
 
 	// Each copy has three lines that can run: the if and both returns.
 	source := "package p\n\n// F does.\nfunc F(a bool) int {\n" +
