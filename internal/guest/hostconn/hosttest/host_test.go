@@ -47,7 +47,7 @@ func (*memory) Addr() net.Addr { return &net.UnixAddr{Name: "memory", Net: "unix
 
 // The guest dials until the host takes it, and then answers a call.
 //
-//nolint:cyclop,gocognit // one conversation, from the first dial to the answer
+//nolint:cyclop,funlen,gocognit // one conversation, from the first dial to the answer
 func TestFirstDial(t *testing.T) {
 	t.Parallel()
 

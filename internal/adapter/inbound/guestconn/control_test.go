@@ -35,13 +35,9 @@ func commanded(t *testing.T) *guest {
 	machine := start(t)
 	body, sender := io.Pipe()
 
-	request, err := http.NewRequestWithContext(
+	request, _ := http.NewRequestWithContext(
 		t.Context(), http.MethodPost, "http://host/v1/control", body,
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	response, err := machine.session(t, "1").RoundTrip(request)
 	if err != nil || response == nil || response.StatusCode != http.StatusOK {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
@@ -141,16 +137,14 @@ func TestAnswers(t *testing.T) {
 
 		machine.send(t, late, healthy)
 
-		reason := machine.reason()
-		if reason != nil {
-			t.Errorf("a late answer: %v", reason)
+		if machine.reason() != nil {
+			t.Error("a late answer ended the session")
 		}
 
 		machine.send(t, late, healthy)
 
-		reason = machine.reason()
-		if !errors.Is(reason, guestconn.ErrViolation) {
-			t.Errorf("a second answer: %v", reason)
+		if !errors.Is(machine.reason(), guestconn.ErrViolation) {
+			t.Error("a second answer didn't end the session")
 		}
 	})
 }
