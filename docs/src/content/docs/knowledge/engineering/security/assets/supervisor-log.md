@@ -6,12 +6,12 @@ sidebar:
 description: "What a supervisor writes about its workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 x-afakt-id: 01mafc4gsxe3qa73c295y63ztm
 x-afakt-label: AF6
 x-afakt-asset-class: internal
 x-afakt-relations:
-  protected_by:
+  protected-by:
     - ../controls/control-key.md
 ---
 
@@ -29,7 +29,7 @@ What a supervisor writes about its workload.
 
 ## When it's destroyed
 
-With the workload. After a crash, it stays until the user runs `delete`.
+With the workload. After a crash, it stays until the user runs `delete`, or until a waiting `run --rm` deletes it.
 
 ## Controls
 

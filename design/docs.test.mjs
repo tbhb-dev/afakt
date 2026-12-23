@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 import test from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
-const site = '../docs/src/content/docs/development/design/components'
+const site = '../docs/src/content/docs/knowledge/design/components'
 const pages = section => readdirSync(`docs/${section}`)
   .filter(file => file.endsWith('.mdx') && file !== 'README.mdx')
   .map(file => `docs/${section}/${file}`)
@@ -142,16 +142,14 @@ test('docs-site pattern pages follow the pattern layout', () => {
   }
 })
 
-test('standard components have source, stories and a page in their section', () => {
+test('standard components have source, stories and a docs-site page', () => {
   const sections = {
     'Actions': ['Link'],
     'Code and logs': ['CodeBlock', 'InlineCode', 'Kbd'],
     'Inputs': ['TextField', 'TextArea', 'NumberInput', 'Combobox', 'Multiselect', 'DateAndTimeRange'],
   }
-  const index = read('docs/components/README.mdx')
   const exported = new Set(components('packages/ui/index.ts'))
   for (const [section, names] of Object.entries(sections)) {
-    const entries = index.split(`## ${section}\n`)[1].split('\n## ')[0]
     for (const name of names) {
       const title = name[0] + name.slice(1).replace(/[A-Z]/g, ' $&').toLowerCase()
       const slug = title.toLowerCase().replaceAll(' ', '-')
@@ -161,11 +159,9 @@ test('standard components have source, stories and a page in their section', () 
       const stories = read(base + '.stories.tsx')
       assert.ok(stories.includes(`title: 'Components/${title}'`), name)
       assert.ok(stories.includes(`component: ${name}`), name)
-      const page = read(`docs/components/${slug}.mdx`)
-      assert.ok(page.includes(`from '../../${base}.stories.tsx'`), name)
-      assert.ok(page.includes(`<ArgTypes of={UI.${name}} />`), name)
-      const linkText = name === 'Link' ? 'Link component' : title
-      assert.ok(entries.includes(`[${linkText}](./?path=/docs/components-${slug}--docs)`), name)
+      const folder = readdirSync(site, { recursive: true }).find(file => file.endsWith(`/${slug}/code.mdx`))
+      assert.ok(folder, `${name} needs a docs-site page in ${section}`)
+      assert.match(read(`${site}/${folder}`), new RegExp(`^<PropsTable source=\\{\\w+\\} of="${name}" />`, 'm'), name)
     }
   }
 })

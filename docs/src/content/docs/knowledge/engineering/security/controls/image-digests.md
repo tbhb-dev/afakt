@@ -20,7 +20,7 @@ x-afakt-code:
     names: [unpack]
 x-afakt-requirements:
   - id: cached-copy
-    text: A cached part that doesn't match its digest is fetched again and never used.
+    text: The command replaces a cached part that doesn't match its digest with a new download.
     evidence:
       - test: internal/adapter/outbound/vmimage/cache_test.go#TestDamaged
         shows: stand-in
@@ -55,7 +55,7 @@ It checks each cached part again on every use, and fetches a damaged one again. 
 
 | What must be true | Tests |
 | --- | --- |
-| A cached part that doesn't match its digest is fetched again and never used. | `TestDamaged` |
+| The command replaces a cached part that doesn't match its digest with a new download. | `TestDamaged` |
 | A downloaded VM archive that doesn't match its digest stops the launch. | `TestWrongDigestStopsLaunch` |
 | A VM manifest that doesn't match its digest stops the launch. | None |
 | A container image that doesn't match its digest stops the launch. | `TestImageWrongDigest` |

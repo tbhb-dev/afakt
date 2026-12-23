@@ -1,0 +1,71 @@
+---
+type: Overview
+title: "Storage in a local workload"
+sidebar:
+  label: Storage
+  order: 3
+description: Where a workload's files are, how much room they have, and what's left on your Mac after you delete it.
+tags: [afakt, workloads, storage]
+status: stable
+updated: "2026-12-23"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Storage in a local workload
+
+A workload has its own disks. They start empty, and deleting the workload deletes them. Your own files stay outside.
+
+## Where commands can write
+
+| Folder | Room | Use it for |
+| --- | --- | --- |
+| `/workspace` | 2 GB of its own | Your work |
+| `/tmp` and `/var/tmp` | 2 GB, shared with the guest's own system | Small temporary files |
+| `/dev/shm` | 64 MB, in memory | Small files that need to be fast |
+
+Files stay there between commands. What one `exec` writes, the next can read.
+
+Commands run as user 1000. Only root can change the rest of the container, and `exec` and `shell` never run as root. That rules out installing packages with `apk`.
+
+## Disks
+
+| Disk | What's on it | Access |
+| --- | --- | --- |
+| Base | The guest's own Linux system | Read-only |
+| Image | The files of the container image | Read-only |
+| Scratch | Changes to that system and to the image, `/tmp` and `/var/tmp` | Read and write |
+| Work | `/workspace` | Read and write |
+
+**A full `/workspace` is easy to fix.** The command that filled it gets an error, and the next one can delete files to make room.
+
+**A full `/tmp` breaks the workload.** The guest and containerd need room on the same disk to run any command. Without it, `exec` fails or hangs, even for the command that would delete the files. All you can do then is delete the workload. Put large files in `/workspace` instead.
+
+When a workload starts, the guest checks that its scratch disk is empty. If it finds any data there, it stops.
+
+## Disk space
+
+The scratch and work disks can each hold 2 GB, but your Mac stores only the parts that have data. A new workload takes about 110 MB, most of it for images. That number goes up as commands write files. It doesn't go down when they delete files, only when you delete the workload.
+
+Scratch and work begin as copies of two empty disks in the same folder. macOS makes such a copy without duplicating any data, so it's quick and takes no room. This needs a volume in the Apple File System format, the default on a Mac.
+
+## After you delete a workload
+
+`afakt workload delete` removes the workload's folder and the disks in it. You can't get the files back. To keep one, copy it out first:
+
+```sh
+afakt workload exec --local "$id" -- cat /workspace/report.txt >report.txt
+```
+
+Some files stay for the next workload:
+
+- **Empty disks,** in `~/Library/Application Support/dev.afakt/`. They take almost no room.
+- **Downloaded images,** in `~/Library/Caches/dev.afakt/`, about 100 MB at first. `afakt` downloads only what a new version changes.
+- **Image disks,** in the `images` folder there, one for each container image that you have used. Workloads share them. You can delete the folder yourself while no workload is starting. `afakt` downloads what it needs again.
+
+`afakt` keeps the downloads and image disks under 50 GB together. When `create` or `run` finds more, it deletes what it used longest ago. It keeps what your workloads use, except for lost ones.
+
+If [`AFAKT_STORAGE_ASSETS`](../../reference/commands/afakt/afakt-workload.1.md#environment) or `storage.assets` names a folder, the empty disks are there. The downloaded images stay in the cache.
+
+Earlier versions kept each virtual machine image as a `.tar` file, in the cache folder or in the folder for the empty disks. `afakt` doesn't read these files anymore, so you can delete them.

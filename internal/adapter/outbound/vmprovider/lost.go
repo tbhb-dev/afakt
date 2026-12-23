@@ -128,7 +128,7 @@ func (handle *guest) watch(dir string) {
 	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if err == nil {
 		if handle.stops.Load() > 0 {
-			handle.release(dir)
+			handle.removeFiles(dir)
 		}
 
 		// The lock goes first: whoever sees the guest done can read the folder's

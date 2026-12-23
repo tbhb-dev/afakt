@@ -35,7 +35,7 @@ function exportPage(file: string, source: string) {
 }
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "process", "rfc", "architecture", "fault"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["shared", "definitions", "page", "standard", "index", "security", "term", "common", "relations", "process", "rfc", "architecture", "fault"].map(name => `docs/cue/${name}.cue`)
 
 function vet(file: string, source: string) {
   const result = spawnSync(cue, ["vet", "-c", ...schemas, "json:", "-"], {
@@ -145,7 +145,7 @@ x-afakt-threat-risk: high
 x-afakt-layers: [L4]
 x-afakt-asi: [T11]
 x-afakt-relations:
-  actors: [../actors/example.md]
+  carried-out-by: [../actors/example.md]
 ---
 # Example (R1)
 
@@ -167,7 +167,7 @@ for (const [from, to, message] of [
   ['(R1)"', '(R2)"', /frontmatter\.title/],
   ["# Example", "# Other", /headings\.0\.title/],
   ["## Controls\n", "", /outline\.sections/],
-  ["../actors/example.md", "../assets/example.md", /relations"\.actors/],
+  ["../actors/example.md", "../assets/example.md", /relations"\."?carried-out-by/],
 ] as const) {
   assert.ok(threat.includes(from))
   assert.throws(() => vet("bad-threat.md", threat.replace(from, to)), message)
@@ -210,17 +210,50 @@ A summary.
 ## Source files
 `
 vet("control.md", control)
+const cve = "https://www.cve.org/CVERecord?id=CVE-2024-1234"
+vet("control.md", control.replace("example.md]", `example.md, ${cve}]`))
 for (const [from, to, message] of [
   ["x-afakt-tested: automated", "x-afakt-tested: yes", /x-afakt-tested/],
   ["internal/example.go", "../example.go", /x-afakt-code/],
   ["example_test.go#TestCloses", "example_test.go", /x-afakt-requirements/],
   ["shows: stand-in", "shows: nothing", /x-afakt-requirements/],
-  ["../threats/example.md", "../guarantees/example.md", /relations"\.mitigates/],
+  ["../threats/example.md", "../guarantees/example.md", /mitigates/],
+  ["../threats/example.md", cve, /mitigates/],
+  ["../threats/example.md", `../threats/example.md, ${cve.replace("https", "http")}`, /mitigates/],
+  ["../threats/example.md", "../threats/example.md, ../threats/example.md", /mitigates/],
   ["## Requirements\n", "", /outline\.sections/],
 ] as const) {
   assert.ok(control.includes(from))
   assert.throws(() => vet("bad-control.md", control.replace(from, to)), message)
 }
+
+const assumption = (status: string, relations = "") => `---
+type: Security Assumption
+title: "Example (A1)"
+description: A sample assumption.
+tags: [security]
+status: ${status}
+updated: "2026-12-23"
+sidebar:
+  order: 1
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwkc
+x-afakt-label: A1
+${relations}---
+# Example (A1)
+
+A summary.
+
+## If it's wrong
+`
+const reliedOn = "x-afakt-relations: {relied-on-by: [../boundaries/example.md]}\n"
+const replacedAssumption = "x-afakt-relations: {superseded-by: [replacement.md]}\n"
+for (const status of ["draft", "stable", "deprecated"]) {
+  vet("assumption.md", assumption(status, reliedOn))
+  vet("assumption.md", assumption(status))
+  assert.throws(() => vet("assumption.md", assumption(status, "x-afakt-relations: {relied-on-by: []}\n")), /relied-on-by/)
+  assert.throws(() => vet("assumption.md", assumption(status, reliedOn.replace("boundaries", "zones"))), /relied-on-by/)
+}
+vet("assumption.md", assumption("deprecated", replacedAssumption))
 
 const term = (more = "", description = "One thing.", state = "approved") => `---
 type: Term
@@ -239,15 +272,19 @@ x-afakt-id: 01kd3wqvh8e7j9m2n4p6r8t0vb
 description: O is short for one.
 updated: "2026-12-22"
 x-afakt-alias-kind: ${kind}
-x-afakt-alias-of: one.md
+x-afakt-relations: {alias-of: [one.md]}
 ${more}---
 O is short for [one](one.md).
 `
 vet("term.md", term())
 vet("term.md", term("sidebar: {order: 1, label: Example, hidden: true}\n"))
-vet("term.md", term("superseded_by: two.md\n", "One thing.", "retired"))
+const related = (links: string) => `x-afakt-relations: {${links}}\n`
+vet("term.md", term(related("superseded-by: [two.md]"), "One thing.", "retired"))
+vet("term.md", term(related(`distinct-from: [two.md, three.md], derived-from: [../rfcs/0001-example/index.md, ${cve}]`)))
 vet("alias.md", alias("initialism", "x-afakt-term-alias-status: approved\n"))
-vet("alias.md", alias("former-name", "x-afakt-term-alias-status: retired\nsuperseded_by: one.md\n"))
+vet("alias.md", alias("former-name", "x-afakt-term-alias-status: retired\n"))
+const replacedAlias = alias("initialism", "x-afakt-term-alias-status: retired\n").replace("[one.md]}", "[one.md], superseded-by: [two.md]}")
+vet("alias.md", replacedAlias)
 vet("alias.md", alias("initialism", "x-afakt-term-alias-status: retired\n"))
 vet("term.md", term("", "The stream AFAKT_EVENTS and its dry_run flag."))
 for (const [source, want] of [
@@ -265,15 +302,24 @@ for (const [source, want] of [
   [term("generated: {by: Claude, at: \"2026-12-22T00:00:00Z\"}\n"), /generated/],
   [term("x-afakt-synonyms: [{label: uno, status: admitted, note: \"A **note**.\"}]\n"), /note/],
   [term("x-afakt-synonym: one\n"), /x-afakt-synonym/],
-  [term("superseded_by: two.md\n"), /only to a retired term/],
+  [term(related("superseded-by: [two.md]")), /superseded-by/],
+  [term("superseded_by: two.md\n", "One thing.", "retired"), /superseded_by.*not allowed/],
+  [term(related("distinct-from: []")), /distinct-from/],
+  [term(related("distinct-from: [two.md, two.md]")), /distinct-from/],
+  [term(related("distinct-from: [../two.md]")), /distinct-from/],
+  [term(related("alias-of: [two.md]")), /alias-of.*not allowed/],
   [term("sources: [{resource: \"http://example.org\", title: A}]\n"), /resource/],
   [term("sources: [{resource: \"https://\", title: A}]\n"), /resource/],
   [term() + "# One\n", /headings/],
-  [alias("initialism", "x-afakt-term-alias-status: approved\nsuperseded_by: one.md\n"), /only a former-name alias/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace("[one.md]", "[one.md, two.md]"), /alias-of/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-relations.*\n/, ""), /x-afakt-relations.*required/],
   [term("status: draft\n"), /status/],
   [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-id.*\n/, ""), /x-afakt-id/],
-  [alias("former-name", "x-afakt-term-alias-status: retired\nsuperseded_by: two.md\n"), /superseded_by/],
-  [alias("former-name", "x-afakt-term-alias-status: retired\n"), /superseded_by/],
+  [alias("former-name", "x-afakt-term-alias-status: approved\n"), /x-afakt-term-alias-status/],
+  [alias("former-name", ""), /x-afakt-term-alias-status.*required/],
+  [replacedAlias.replace("status: retired", "status: approved"), /superseded-by/],
+  [term("x-afakt-distinct-from: [two.md]\n"), /x-afakt-distinct-from.*not allowed/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\nx-afakt-alias-of: one.md\n"), /x-afakt-alias-of.*not allowed/],
   [alias("initialism", "x-afakt-term-alias-status: approved\n") + "\nMore.\n", /preamble/],
 ] as const) assert.throws(() => vet("term.md", source), want)
 
@@ -295,13 +341,23 @@ ${more}---
 `
 for (const type of ["Process", "Procedure", "Rules"]) {
   for (const state of ["wip", "draft", "retired"]) vet("doc.md", doc(type, state))
-  vet("doc.md", doc(type, "approved", partOf + validation))
+  vet("doc.md", doc(type, "approved", (type === "Process" ? "" : partOf) + validation))
 }
 vet("doc.md", doc("Rules", "approved"))
+for (const target of [".", "../.."]) vet("doc.md", doc("Procedure", "draft", partOf.replace("index.md", target)))
+const replacement = "x-afakt-relations: {superseded-by: [replacement.md]}\n"
+vet("doc.md", doc("Procedure", "retired", replacement))
+const asset = readFileSync(join(root, "knowledge/engineering/security/assets/control-key.md"), "utf8")
+assert.throws(() => vet("asset.md", asset.replace("protected-by", "protected_by")), /protected.by/)
 vet("doc.md", doc("Procedure", "draft", "x-other-key: 1\n"))
 const agent = doc("Process", "approved", validation).replace("claude-code/claude-opus-5-6", "agent:agent_1")
 vet("doc.md", agent)
 for (const [source, want] of [
+  [doc("Process", "draft", partOf), /part-of/],
+  [doc("Procedure", "draft", partOf.replace("part-of", "invented")), /invented/],
+  [doc("Procedure", "draft", partOf.replace("index.md", cve)), /part-of/],
+  [doc("Procedure", "draft", partOf.replace("index.md", "index.md, ../index.md")), /part-of/],
+  [doc("Procedure", "draft", replacement), /superseded-by/],
   [doc("Procedure", "approved", partOf), /x-afakt-validation.*required/],
   [doc("Process", "approved"), /x-afakt-validation.*required/],
   [doc("Rules", "approved", partOf), /x-afakt-validation.*required/],
@@ -388,7 +444,7 @@ for (const [source, want] of [
   [fault.replace("response: fail", "response: hope"), /x-afakt-fault-response/],
   [fault.replace(/x-afakt-fault-response.*\n/, ""), /x-afakt-fault-response.*required/],
   [fault.replace("a_test.go#TestA", "a.go#TestA"), /x-afakt-tests/],
-  [fault.replace("can-cause", "causes"), /can-cause.*required/],
+  [fault.replace("can-cause", "causes"), /causes.*not allowed/],
   [fault.replace("## Prevention\n\n", ""), /outline\.sections/],
   [fault.replace("### What to do\n\n", ""), /outline\.handling/],
   [fault.replace("# Example\n", "# Another title\n"), /outline\.headings/],
@@ -424,6 +480,7 @@ verified:
     at: "2026-12-30T15:00:00Z"
 sidebar:
   label: Example
+  order: 1.5
 x-afakt-generated-from:
   source: Example
   digest: sha256:${"0".repeat(64)}

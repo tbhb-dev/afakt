@@ -328,7 +328,7 @@ Before the system disk and larger sizes come out:
 
 ## In the first iteration
 
-A local workload has three disks: base, scratch, and work. [Storage in a local workload](../../../../explanation/workloads/storage.md) describes them.
+A local workload has four disks: base, scratch, work, and the image. [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes them.
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
 - **Both writable disks have 2 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.

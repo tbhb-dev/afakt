@@ -12,6 +12,7 @@ load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
+load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
@@ -30,6 +31,13 @@ python_tool(
 stage_rules(
     name = "rule_files",
     srcs = RULE_FILES,
+)
+
+filegroup(
+    name = "workspace_configs",
+    srcs = [":rule_files"],
+    output_group = "workspace_configs",
+    visibility = ["@afakt_rules//repo/tests:__pkg__"],
 )
 
 repo_files(
@@ -107,6 +115,8 @@ filegroup(
     output_group = "unlinted",
 )
 
+# Both tests check every package. CI passes pull requests' changed packages in
+# AFAKT_LINT_PACKAGES; see .github/lint-packages.sh.
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
@@ -119,11 +129,11 @@ go_fix_test(
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
-        "//vendor/golang.org/x/net/publicsuffix:embed_files",
         "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
     ],
     go_mod = "go.mod",
     go_sum = "go.sum",
+    packages = LINT_PACKAGES,
 )
 
 pytest_test(
@@ -149,6 +159,27 @@ sh_test(
         "no-sandbox",
     ],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "cancel_dropped_test",
+    srcs = [
+        ".github/workflows/ci.yml",
+        "test_cancel_dropped.py",
+    ],
+    args = ["test_cancel_dropped.py"],
+    coverage = ["test_cancel_dropped"],
+)
+
+pytest_test(
+    name = "crypto_imports_test",
+    srcs = [
+        ".golangci.yml",
+        "test_crypto_imports.py",
+        ":repo_files",
+    ],
+    args = ["test_crypto_imports.py"],
+    coverage = ["test_crypto_imports"],
 )
 
 pytest_test(
@@ -208,6 +239,22 @@ pytest_test(
 )
 
 pytest_test(
+    name = "outside_bazel_test",
+    srcs = [
+        ".github/outside-bazel.yml",
+        "test_outside_bazel.py",
+    ] + glob(
+        [
+            ".github/workflows/*.yml",
+            ".github/workflows/*.yaml",
+        ],
+        allow_empty = True,
+    ),
+    args = ["test_outside_bazel.py"],
+    coverage = ["test_outside_bazel"],
+)
+
+pytest_test(
     name = "release_bundle_test",
     srcs = [
         ".github/release/bundle.py",
@@ -217,6 +264,82 @@ pytest_test(
     ],
     args = ["test_release_bundles.py"],
     coverage = ["test_release_bundles"],
+)
+
+sh_test(
+    name = "choose_jobs_test",
+    size = "small",
+    srcs = [".github/choose-jobs_test.sh"],
+    data = [".github/choose-jobs.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "merge_queue_test",
+    size = "small",
+    srcs = [".github/merge-queue_test.sh"],
+    data = [".github/merge-queue.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "affected_targets_test",
+    size = "small",
+    srcs = [".github/actions/affected-targets/select_test.sh"],
+    data = [".github/actions/affected-targets/select.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_images_test",
+    size = "small",
+    srcs = [".github/release/images_test.sh"],
+    data = [
+        ".github/release/module_signatures.py",
+        ".github/release/prepare-vm-base.sh",
+        ".github/release/push-built.sh",
+        ".github/release/select-image.sh",
+        ".github/release/sign-image.sh",
+        ".github/release/verify_vm.py",
+        ".github/release/version.sh",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_version_test",
+    size = "small",
+    srcs = [".github/release/version_test.sh"],
+    data = [".github/release/version.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "prune_bases_test",
+    srcs = [
+        ".github/release/prune.py",
+        ".github/release/prune_bases.py",
+        ".github/release/test_prune_bases.py",
+        "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
+    ],
+    args = [".github/release/test_prune_bases.py"],
+    coverage = ["prune_bases"],
+)
+
+pytest_test(
+    name = "previews_test",
+    srcs = [
+        ".github/previews/docs/wrangler.latest.json",
+        ".github/previews/resolve.py",
+        ".github/previews/test_previews.py",
+        ".github/workflows/docs-latest.yml",
+    ] + glob([
+        ".github/previews/*/wrangler.json",
+        ".github/workflows/previews-*.yml",
+    ]),
+    args = [".github/previews/test_previews.py"],
+    # No floor yet: the tests reach 84% of resolve.py, and pytest_test wants 100%.
+    coverage = None,
 )
 
 pytest_test(
@@ -350,6 +473,7 @@ format_test(
 exports_files([
     ".bazelrc",
     ".gitignore",
+    "third_party/zig-downloader.cfg",
 ])
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
@@ -357,7 +481,10 @@ exports_files([".github/actions/ci-conclusion/action.yml"])
 # The VM image build reads the version of runc from its pin.
 exports_files(
     ["MODULE.bazel"],
-    visibility = ["//images/vm-base:__pkg__"],
+    visibility = [
+        "//images/vm-base:__pkg__",
+        "@afakt_rules//repo/tests:__pkg__",
+    ],
 )
 
 # For the gobco_test targets.
@@ -491,6 +618,7 @@ golangci_lint_test(
         "@platforms//os:windows": [],
         "//conditions:default": [":windows_only_go_srcs"],
     }),
+    packages = LINT_PACKAGES,
 )
 
 VALE_PACKAGES = {
@@ -562,6 +690,18 @@ gazelle(
 )
 
 sh_test(
+    name = "lint_packages_test",
+    size = "small",
+    srcs = [".github/lint-packages_test.sh"],
+    args = ["$(rootpath .github/lint-packages.sh)"],
+    data = [".github/lint-packages.sh"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+sh_test(
     name = "go_fetch_test",
     size = "small",
     srcs = [".github/go_fetch_test.sh"],
@@ -592,6 +732,22 @@ sh_test(
         "no-cache",
         "requires-network",
     ],
+)
+
+# It makes keychains of its own, which the sandbox refuses, and asks Apple for
+# the time of each signature.
+sh_test(
+    name = "macos_sign_test",
+    srcs = [".github/release/macos-sign_test.sh"],
+    data = [
+        ".github/release/macos-sign.sh",
+        "//images/vm-base:vz.plist",
+    ],
+    tags = [
+        "local",
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 HOOK_TOOLS = select({

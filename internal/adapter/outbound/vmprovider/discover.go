@@ -58,7 +58,7 @@ func (p Provider) Exited(workloadID string) (int, bool, error) {
 	return status, err == nil, errors.Join(err)
 }
 
-// inspect reads one workload folder. It returns neither value for a released one.
+// inspect reads one workload folder. It returns neither value for a terminated one.
 func inspect(dir string) (*boot, *Stranded) {
 	// A launch locks owner just after making its folder: let a new one do that.
 	info, statErr := os.Stat(dir)

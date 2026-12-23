@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 )
 
@@ -36,19 +38,41 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 		}
 	}
 
-	err = prepareAssets(ctx, dir, plan, from)
+	err = plan.fillCache(ctx, dir, from)
+	if err != nil {
+		return err
+	}
+
+	// The new workload has its disks, so a failure here is only worth a warning.
+	if plan.Cache != "" {
+		err = imagecache.Clean(plan.Cache, imagecache.Limit)
+		if err != nil {
+			slog.WarnContext(ctx, "image cache not cleaned", "folder", plan.Cache, "reason", err)
+		}
+	}
+
+	return keepRefs(dir)
+}
+
+// fillCache fetches the images and makes the image's disk. No cleanup runs until
+// the workload's folder says what it uses.
+func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
+	if plan.Cache != "" {
+		held, err := imagecache.Use(plan.Cache)
+		if err != nil {
+			return fmt.Errorf("image cache: %w", err)
+		}
+		defer func() { _ = held.Unlock() }()
+	}
+
+	err := prepareAssets(ctx, dir, plan, from)
 	if err != nil {
 		return err
 	}
 
 	// Report an incomplete folder or an unfit image here: a local supervisor's
 	// log doesn't last.
-	err = plan.makeImage(ctx, dir)
-	if err != nil {
-		return err
-	}
-
-	return keepRefs(dir)
+	return plan.makeImage(ctx, dir)
 }
 
 // makeImage makes the disk of the workload's image, unless the cache has it, and
@@ -80,11 +104,30 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 	}
 
 	data, err := json.Marshal(image)
+	if err == nil && plan.Cache != "" {
+		err = plan.recordUses(dir, ready.Assets, image.Disk)
+	}
+
 	if err != nil {
 		return errors.Join(err)
 	}
 
 	return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
+}
+
+// recordUses says what the workload in dir uses of the cache: the VM image that
+// fetching named in the folder assets, and the image's disk.
+func (plan boot) recordUses(dir, assets, disk string) error {
+	// An offline fixture fetched no VM image.
+	//nolint:gosec // A record in the private workload directory.
+	data, err := os.ReadFile(filepath.Join(assets, imagecache.UsesFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return errors.Join(err)
+	}
+
+	uses := append(strings.Fields(string(data)), "images/"+filepath.Base(disk))
+
+	return errors.Join(imagecache.Record(plan.Cache, dir, uses))
 }
 
 // keepRefs links the records of the fetched images into the workload folder,

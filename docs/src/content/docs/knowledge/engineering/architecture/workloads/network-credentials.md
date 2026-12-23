@@ -227,6 +227,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 502 `upstream-unreachable`, `credential-echo`, `response-unscannable`, `discovery-refused` | No connection to the provider, or its answer isn't safe to pass on |
 | 503 `launch-busy`, `gateway-busy` | Over a limit. `Retry-After: 1` says when to try again |
 | 503 `record-unavailable` | The gateway can't write its record |
+| 503 `server-unavailable` | The model endpoint can't connect to the server. The message has the command that starts it, `afakt server start` |
 | 503 `secret-store-unavailable`, `native-cli-unavailable` | A renewal needs the store or the provider's program, and it's missing |
 | 504 `upstream-timeout` | The provider's answer didn't start in time |
 
@@ -328,7 +329,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 | Failure | Result |
 | --- | --- |
 | The supervisor connection breaks during an answer | The harness sees a broken connection and tries again by itself. afakt never repeats a model request |
-| The server is down | Model requests fail. The workload runs on |
+| The server is down | Model requests get `503` with `server-unavailable`. The workload runs on |
 | The launch ends | Open requests end, and new ones get `403` |
 | The keychain doesn't open | A renewal or a first use fails. Secrets in the gateway's memory go on working |
 | The provider is down | Its error goes to the harness |
@@ -355,7 +356,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **A workload has no network and no secrets.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid.
-- **The LLM gateway doesn't exist yet.** The server's port for it answers every request with `404`.
+- **The LLM gateway doesn't exist yet.** The server has no port for it.
 
 The first agent in a workload is going to need these parts (planned):
 

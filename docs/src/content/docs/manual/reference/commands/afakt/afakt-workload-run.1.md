@@ -1,0 +1,105 @@
+---
+type: CLI Reference
+title: afakt-workload-run(1)
+sidebar:
+  label: afakt workload run
+  order: 6.15
+description: Run a command in a new workload and return its exit status.
+tags: [afakt, cli, workloads]
+status: stable
+updated: "2026-12-23"
+generated:
+  - role: generated
+    harness: codex
+    model: openai:gpt-6.2-sol
+    at: "2026-12-23T17:04:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt-workload-run(1)
+
+## Name
+
+afakt-workload-run - run a command in a new workload
+
+## Synopsis
+
+```text
+afakt workload run --local [--rm] -- COMMAND [ARG...]
+```
+
+## Description
+
+Creates a workload with `COMMAND` as its main process, as `create` does, and waits for the command to end. What the command prints on standard output and standard error goes to those of `run`, separately and from the start.
+
+`run` gets the images and [cleans the cache](afakt-workload-create.1.md) as `create` does, and when standard error is a terminal, it shows the progress of each download there, before the command starts. Without `--rm`, the workload's ID goes to standard error first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them.
+
+With `--rm`, `run` deletes the workload after the command ends, however it ended.
+
+The command reads an empty input, and it has no terminal. `run` has no `-i` or `-t` yet.
+
+### Interrupts and disconnects
+
+A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run` keeps waiting. After a `SIGTERM`, `run` also kills a command that hasn't ended 10 seconds later. A second signal stops the wait, and the command is stopped as after a disconnect. With `--rm`, the second signal deletes the workload at once.
+
+The command is the first process in its container, so it ignores a signal that it doesn't handle. A `sleep` doesn't end on `Ctrl+C`, while a shell script that traps `INT` does.
+
+A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the virtual machine boots stops `run`, which then deletes the workload, with or without `--rm`. A `run` under `nohup` ignores `SIGHUP`.
+
+If `run` is gone before the command ends, the command is stopped. That happens when you close the terminal, when `afakt` is killed, or when the connection to it is lost. If the command hasn't started yet, the workload is deleted, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later. With `--rm`, the workload is then deleted. Without it, the workload stays with its files, and [`list`](afakt-workload-list.1.md) shows it. This differs from `docker run`, which leaves the container running.
+
+## Arguments
+
+`COMMAND`, `ARG`
+: The main process and its arguments, run without a shell. Put `--` before them. The limits are those of [`create`](afakt-workload-create.1.md).
+
+## Options
+
+`--local`
+: Run the workload on this Mac, without a server. Required.
+
+`--rm`
+: Delete the workload and its files after the command ends.
+
+## Exit status
+
+`run` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
+
+`2`
+: A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started.
+
+`125`
+: `afakt` failed. For example, the workload didn't start, someone deleted it, or the command line is wrong.
+
+`126`
+: The command can't be executed.
+
+`127`
+: The command isn't found.
+
+A command can itself exit with 125, 126, or 127, and `run` passes that status on. The status alone doesn't tell it apart from the same one from `run`. When `afakt` fails, it also prints an `error:` line on standard error.
+
+## Known limits
+
+- The guest keeps everything that the command prints in an event file on its system disk. Command output can fill the disk, after which the caller may hang waiting for an exit status. afakt doesn't limit the log or provide a command to read it yet.
+- If you kill `afakt` with `kill -9` while the images download, the workload's folder stays in `~/Library/Application Support/dev.afakt/state/`, or in the [workload folder that you selected](afakt-workload.1.md#files), even with `--rm`. [`list`](afakt-workload-list.1.md) shows it as `lost`, and [`delete`](afakt-workload-delete.1.md) removes it.
+
+## Examples
+
+Run a command and keep nothing:
+
+```sh
+afakt workload run --local --rm -- sh -c 'echo hi; exit 7'
+```
+
+Keep the workload, and its ID, to look at what the command left:
+
+```sh
+afakt workload run --local -- sh -c 'echo done > /workspace/result'
+```
+
+## See also
+
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md), [afakt-workload-list(1)](afakt-workload-list.1.md), [afakt-workload-delete(1)](afakt-workload-delete.1.md)

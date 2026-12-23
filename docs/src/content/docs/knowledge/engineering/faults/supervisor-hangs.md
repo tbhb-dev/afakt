@@ -6,7 +6,7 @@ x-afakt-id: 01mag18ve9fr484hqfdxk24c57
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  at: "2026-12-23T18:18:04Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: attach
 x-afakt-fault-leads-to: work-blocked
@@ -31,15 +31,15 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | None | 2 | 2 | 4 | Read in code | Stand in |
 
-`exec`, `shell`, and `delete` connect to a workload through its supervisor. If that process hangs, the workload may still run, but nobody can get to it.
+`exec`, `shell`, `run`, and `delete` connect to a workload through its supervisor. If that process hangs, the workload may still run, but nobody can get to it.
 
 ## Effect
 
-`exec` and `shell` don't work for that workload. For a worker's workload whose create failed, the virtual machine also keeps its memory, and its record stays `releasing`. Severity is 2 because work stops and needs a person.
+`exec` and `shell` don't work for that workload. For a worker's workload whose create failed, the virtual machine also keeps its memory, and its record stays `terminating`. Severity is 2 because work stops and needs a person.
 
 ## Cause
 
-A bug in the supervisor or the hypervisor library, or someone pausing the process. Nobody has seen it, so probability is a guess. That `exec` has no time limit here comes from reading the code. Tests with stand-ins reproduced the failed cleanup and the forced stop.
+A bug in the supervisor or the hypervisor library, or someone pausing the process. Nobody has seen it, so probability is a guess. That `exec` has no time limit here comes from reading the code. The `run` follower also connects without a caller cancellation deadline. A second interrupt stops the wait. Tests with stand-ins reproduced the failed cleanup and the forced stop.
 
 ## Prevention
 
@@ -57,7 +57,7 @@ None. The command doesn't end, and doesn't print anything. `list` still shows th
 
 ### What to do
 
-Press Ctrl-C and run `delete`. For a worker's workload, end its `afakt-workload` process by hand.
+Press Ctrl-C to leave the command, or twice to leave `run`, and then run `delete`. `delete` removes the workload's files, so copy its folder first if you need them. Leaving `run --rm` can delete them too, so copy the folder before you press Ctrl-C. For a worker's workload, end its `afakt-workload` process by hand.
 
 ### Not built yet
 

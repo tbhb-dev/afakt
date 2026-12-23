@@ -22,7 +22,7 @@ sidebar: {label: Path of a command, order: 26}
 
 # The path of a command
 
-This page follows `afakt workload exec --local ID -- COMMAND` from the command line to the process in the container, and back. It's for people and agents who change that code. [How local workloads work](../../../../explanation/workloads/index.md) introduces the parts.
+This page follows `afakt workload exec --local ID -- COMMAND` from the command line to the process in the container, and back. It's for people and agents who change that code. [How local workloads work](../../../../manual/explanation/workloads/index.md) introduces the parts.
 
 `shell` takes the same path with a terminal. `delete` finds the workload in the same way, and then asks the supervisor to stop it.
 
@@ -41,7 +41,7 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 ## Find the workload
 
-Each workload has a folder in the [state directory](../../../../reference/commands/afakt/afakt-workload.1.md#files). The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:
+Each workload has a folder in the [state directory](../../../../manual/reference/commands/afakt/afakt-workload.1.md#files). The folder's name is the first 24 hexadecimal digits of the SHA-256 hash of the workload's ID. It has these files, among others:
 
 | File | Contents |
 | --- | --- |
@@ -51,7 +51,7 @@ Each workload has a folder in the [state directory](../../../../reference/comman
 
 On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use either folder (`afakt` or `ID`) if it's a symbolic link, belongs to another user, or has a mode other than `0700`.
 
-The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. With `AFAKT_STORAGE_ASSETS`, it's `supervisor.log` in the workload's folder.
+The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE_ASSETS` or `storage.assets` selects another folder for workloads, it's `supervisor.log` in the workload's folder.
 
 `enter` refuses the command in four cases:
 
@@ -122,7 +122,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 | --- | --- | --- |
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the first frame | 1 second | `serveStream` in `rpc` |
-| Accepting a new stream in the guest | 5 seconds, or the supervisor stops the virtual machine | `StreamOpenTimeout` in `rpc` |
+| Accepting a new stream in the guest | 5 seconds, or the supervisor stops the virtual machine | `StreamOpenTimeout` of `yamux`, set by `New` in `rpc` |
 | One `Exec` call | 1 hour | `operationTimeout` in `rpc` |
 | Calls at a time in the guest | 16 | `slotsPerPeer` in `rpc` |
 | One frame | 65,536 bytes | `maxFrame` in `rpc` |
@@ -153,7 +153,7 @@ Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's
 
 ## Differences in the planned design
 
-- **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../../../../development/architecture/03-context-and-scope.md).
+- **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../03-context-and-scope.md).
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
 - **The guest agent uses containerd's Go client for commands too,** and not `ctr`. A small launcher applies Landlock in the container and then becomes the command. [Container processes](container-init.md) describes both.

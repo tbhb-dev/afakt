@@ -1,0 +1,8 @@
+---
+type: Need
+title: Keeps running
+x-afakt-id: 01mafxg407fxgrp4wmrte51ewm
+x-afakt-need-status: draft
+x-afakt-need:
+  who: operator
+  needs-to: have the factory keep running, and recover when a part fails, without them stepping in

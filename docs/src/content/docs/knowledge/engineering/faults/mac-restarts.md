@@ -5,8 +5,8 @@ description: A restart ends every local workload. Their files stay, but afakt ca
 x-afakt-id: 01mafwgamte8y97dvcsy9r4qfx
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:02Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
@@ -41,7 +41,7 @@ Everything running in the workloads ends, and so does anything not yet written t
 
 ## Cause
 
-A system update, a power loss, or someone restarting the Mac. Every restart does this to every running workload. Probability is 3, a guess at how often a Mac in daily use restarts. Nobody has tried a real restart. A test with a stand-in folder shows that a lost workload refuses commands and keeps its files.
+A system update, a power loss, or someone restarting the Mac. Every restart does this to every running workload. Probability is 3, a guess at how often a Mac in daily use restarts. Nobody has tried a real restart. If the restart interrupts `run --rm`, the cleanup may not finish. This comes from reading the code. A test with a stand-in folder shows that a lost workload refuses commands and keeps its files.
 
 ## Prevention
 

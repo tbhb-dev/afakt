@@ -6,14 +6,14 @@ x-afakt-id: 01maff46vbexhrhfshxan2pd9j
 x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  at: "2026-12-23T18:18:04Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: not-cleaned-up
 x-afakt-fault-response: none
 x-afakt-fault-severity: 1
-x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 2
+x-afakt-fault-probability: 4
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-relations:
@@ -27,7 +27,7 @@ x-afakt-code:
 
 | Area | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | None | 1 | 2 | 2 | Read in code | No |
+| Workloads | None | 1 | 4 | 4 | Read in code | No |
 
 A workload runs until someone deletes it, and nobody may remember to.
 
@@ -37,11 +37,11 @@ It uses memory until the Mac restarts, and disk space until someone deletes it. 
 
 ## Cause
 
-A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. The probability is a guess, because nobody has counted.
+A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. Each `run` without `--rm` also leaves its workload running after the command ends, which makes the probability 4. This comes from reading the code.
 
 ## Prevention
 
-None. The manual page says to keep the ID.
+The manual page says to keep the ID. `run` prints the ID before launch unless the caller requests `--rm`, which asks for automatic deletion.
 
 ## Detection
 

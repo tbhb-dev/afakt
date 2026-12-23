@@ -45,10 +45,10 @@ The server refuses to start while the mark is there, even after someone fixes th
 
 ## Cause
 
-Reproduced with the real server:
+Reproduced with the real store or server:
 
 - The disk filled up while the server was making a new `server.db`.
-- A second server started at the same moment on the same new `server.db`. In a loop of 30, this left the database unusable 6 times.
+- A second server started at the same moment on the same new `server.db`. At `16c05a521`, 30 rounds of two concurrent opens with the store code left 6 databases unusable. In 14 rounds a start failed. With the real server, 1 of 6 rounds left the database unusable.
 - PostgreSQL refused a step, because a table with that name was already there.
 
 On SQLite, killing the server during a step should do the same, but nobody has tried it. How often any of these happen is a guess.
@@ -57,9 +57,11 @@ On SQLite, killing the server during a step should do the same, but nobody has t
 
 If a step fails, the database undoes the whole step. The tables are then as they were. On PostgreSQL, servers that start together take turns, and a server that stops partway leaves nothing behind. On SQLite, neither is true.
 
+Both stores have tests for a failed migration. The test for concurrent opens covers PostgreSQL alone. SQLite's migration lock belongs to the driver instance in one process.
+
 ## Detection
 
-The start fails at once. On SQLite, it says `Dirty database version 5. Fix and force version.` On PostgreSQL, the error also says how to correct the mark.
+The start fails at once. On SQLite, the error says `Dirty database version` followed by the version number and `Fix and force version.` On PostgreSQL, the error also says how to correct the mark.
 
 ## Handling
 

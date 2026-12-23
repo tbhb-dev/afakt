@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -54,6 +55,8 @@ type workload struct {
 	guest    shared.Guest
 	upstream chan *upstream // what each tunnel was connected to
 	ended    chan error
+	control  chan *guestconn.Control
+	exited   chan guestv1.ContainerExitedParams
 	stop     func() error // ends Serve, and returns its error
 }
 
@@ -68,10 +71,16 @@ func start(t *testing.T) *workload {
 	machine := &workload{ //nolint:exhaustruct_v5 // stop needs Serve to run
 		listener: newMemory(), guest: guest,
 		upstream: make(chan *upstream, 1024), ended: make(chan error, 1024),
+		control: make(chan *guestconn.Control, 1),
+		exited:  make(chan guestv1.ContainerExitedParams, 8),
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error)
-	config := guestconn.Config{Dial: machine.connectTo, Ended: func(e error) { machine.ended <- e }}
+	config := guestconn.Config{
+		Dial: machine.connectTo, Ended: func(e error) { machine.ended <- e },
+		Ready:  func(control *guestconn.Control) { machine.control <- control },
+		Exited: func(params guestv1.ContainerExitedParams) { machine.exited <- params },
+	}
 
 	go func() { done <- guestconn.Serve(ctx, machine.listener, host, config) }()
 
@@ -176,7 +185,7 @@ func TestStreamsThatEndASession(t *testing.T) {
 		"CONNECT before hello": {false, http.MethodConnect, "http://model.test:443"},
 		"control before hello": {false, http.MethodPost, "http://host/v1/control"},
 		"GET of hello":         {false, http.MethodGet, "http://host/v1/hello"},
-		"a path to come":       {true, http.MethodPost, "http://host/v1/control"},
+		"GET of control":       {true, http.MethodGet, "http://host/v1/control"},
 		"an unknown path":      {true, http.MethodPost, "http://host/nothing"},
 	} {
 		t.Run(name, func(t *testing.T) {

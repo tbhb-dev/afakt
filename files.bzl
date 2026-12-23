@@ -36,13 +36,29 @@ def _files(ctx):
 
 rule_sources = repository_rule(implementation = _files, local = True)
 
+def _lint_selection(ctx):
+    value = ctx.getenv("AFAKT_LINT_PACKAGES", "")
+
+    # Anything but a list that .github/lint-packages.sh wrote checks everything.
+    packages = value.removeprefix("only:").split(",") if value.startswith("only:") else ["*"]
+    ctx.file("BUILD.bazel", "")
+    ctx.file("packages.bzl", "LINT_PACKAGES = " + repr(packages))
+
+lint_selection = repository_rule(implementation = _lint_selection)
+
 def _stage(ctx):
     outputs = []
+    workspace_configs = []
     for target, path in ctx.attr.srcs.items():
         out = ctx.actions.declare_file(path)
         ctx.actions.symlink(output = out, target_file = target.files.to_list()[0])
         outputs.append(out)
-    return DefaultInfo(files = depset(outputs))
+        if path.endswith(("/MODULE.bazel", "/.bazelrc")):
+            workspace_configs.append(out)
+    return [
+        DefaultInfo(files = depset(outputs)),
+        OutputGroupInfo(workspace_configs = depset(workspace_configs)),
+    ]
 
 stage_rules = rule(
     implementation = _stage,

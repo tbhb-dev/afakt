@@ -507,15 +507,14 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 ## In the first iteration
 
-[Local workloads](../../../../explanation/workloads/index.md) have a shorter life:
+[Local workloads](../../../../manual/explanation/workloads/index.md) have a shorter life:
 
 - **The commands are** `create`, `exec`, `shell`, `list`, and `delete`. `run` and `view` are next. `start`, `stop`, and `logs` wait for the new guest connection.
 - **`create` also starts the container.** A command after `--` becomes its main process, and when that ends, the workload is `exited`. The virtual machine runs on, until a `delete`.
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A workload runs until a `delete` or a restart of the computer.
 - **Pausing, suspending, and launches** come later.
-- **The code still uses the old words.** The states `terminating` and `terminated` are `releasing` and `released` there. `terminated` also exists in the code, but only as a state of the lease, in `internal/domain/workload/lease.go`.
-- **The transition table in `internal/domain/workload/state.go`** has the states of this page under those names. It still lets a launch claim an `idle` workload and return it to `idle`, and has no way from `exited` to `provisioning`. `quarantined` is missing.
+- **The transition table in `internal/domain/workload/state.go`** has the states of this page, except `quarantined`. It still lets a launch claim an `idle` workload and return it to `idle`, and has no way from `exited` to `provisioning`.
 
 ## Open questions
 

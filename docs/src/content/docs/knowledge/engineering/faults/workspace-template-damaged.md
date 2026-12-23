@@ -5,8 +5,8 @@ description: The file that every new workspace is copied from holds something th
 x-afakt-id: 01maff46vaem9vg0mewrh69dvn
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: prepare
 x-afakt-fault-leads-to: cannot-start
@@ -29,7 +29,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | Workloads | Fail | 2 | 1 | 2 | Assumed | Stand in |
 
-Every workload's `/workspace` starts as a copy of one disk file. Something can write to that file and damage it.
+Every workload's `/workspace` starts as a copy of one disk file, whether `create` or `run` starts it. This comes from reading the code. Something can write to that file and damage it.
 
 ## Effect
 

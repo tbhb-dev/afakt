@@ -15,7 +15,7 @@ x-afakt-threat-risk: high
 x-afakt-layers: [L4]
 x-afakt-asi: [T11, T3]
 x-afakt-relations:
-  actors:
+  carried-out-by:
     - ../actors/hostile-guest-code.md
     - ../actors/image-publisher.md
 ---
@@ -37,7 +37,7 @@ The supervisor reads these:
 - the requests that it refuses
 - the output and exit status of the workload's main process, until that process ends
 
-`afakt` reads the output frames of each command that `exec` or `shell` runs.
+`afakt` reads the output frames of each command that `run`, `exec`, or `shell` starts.
 
 ## Controls
 

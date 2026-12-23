@@ -473,8 +473,8 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	return errors.Join(err)
 }
 
-// release removes the boot assets, and the whole directory for generation zero.
-func (handle *guest) release(dir string) {
+// removeFiles removes the boot assets, and the whole directory for generation zero.
+func (handle *guest) removeFiles(dir string) {
 	if handle.owner.Generation == 0 {
 		_ = removeLocal(dir, handle.logPath, handle.socket)
 
@@ -489,7 +489,7 @@ func (handle *guest) release(dir string) {
 func (handle *guest) monitor(dir string) {
 	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if err == nil {
-		handle.release(dir)
+		handle.removeFiles(dir)
 
 		_ = lock.Close()
 	}
@@ -502,7 +502,7 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock) {
 	_ = cmd.Wait()
 
 	if !handle.keep.Load() || handle.stops.Load() > 0 {
-		handle.release(dir)
+		handle.removeFiles(dir)
 	}
 
 	_ = lock.Close()
@@ -646,7 +646,7 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, image
 
 	err = provision(ctx, dir, plan, images)
 	if err != nil {
-		handle.release(dir)
+		handle.removeFiles(dir)
 	}
 
 	return err

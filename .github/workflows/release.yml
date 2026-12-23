@@ -26,13 +26,29 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: version
-        run: |
-          .github/release/version_test.sh
-          .github/release/version.sh >> "$GITHUB_OUTPUT"
+      - name: Choose the release version
+        id: version
+        run: .github/release/version.sh >> "$GITHUB_OUTPUT"
+
+  # A release can wait for a macOS runner, and a queued pull request can't.
+  queue:
+    name: Let the merge queue go first
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for the merge queue's macOS jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/merge-queue.sh wait
 
   build:
-    needs: version
+    needs: [version, queue]
     strategy:
       matrix:
         os: [ubuntu-26.04, macos-latest]
@@ -70,8 +86,43 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  # The build runs code from other projects, so the certificate stays out of its
+  # reach. This job takes the two Mac programs that it built, and runs neither.
+  sign:
+    name: Sign and notarize the macOS programs
+    needs: build
+    runs-on: macos-latest
+    environment: macos-signing
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: binaries-macOS
+          path: out
+      - name: Sign, notarize and check
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ vars.APPLE_NOTARY_ISSUER_ID }}
+        run: .github/release/macos-sign.sh release out
+      # Name the two files, so nothing else from the build reaches publish.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: signed-macOS
+          path: |
+            out/afakt/afakt-darwin_arm64
+            out/afakt-workload/afakt-workload-darwin_arm64
+          if-no-files-found: error
+
   publish:
-    needs: [version, build]
+    needs: [version, sign]
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -90,7 +141,7 @@ jobs:
           path: out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: binaries-macOS
+          name: signed-macOS
           path: out
       - name: Sign and verify locally before publishing
         env:
