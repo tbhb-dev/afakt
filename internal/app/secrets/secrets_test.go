@@ -59,6 +59,13 @@ func panicInGoroutine(ctx context.Context) error {
 	return nil
 }
 
+// wait is a call that ends only when its context does.
+func wait(ctx context.Context) error {
+	<-ctx.Done()
+
+	return ctx.Err()
+}
+
 type testCase struct {
 	run    provider
 	cancel time.Duration
@@ -77,8 +84,7 @@ func create(t *testing.T, test testCase) {
 	}
 
 	start := time.Now()
-	options := port.SecretOptions{ClientID: "", Browser: false}
-	result, err := secrets.Create(ctx, test.run, 0, "", nil, options)
+	result, err := secrets.Create(ctx, test.run, 0, "", nil, port.SecretOptions{})
 	took := time.Since(start)
 
 	// A cancelled or late call still has to end inside the bubble.
@@ -110,11 +116,6 @@ func TestCreate(t *testing.T) {
 		time.Sleep(time.Hour)
 
 		return nil
-	}
-	wait := func(ctx context.Context) error {
-		<-ctx.Done()
-
-		return ctx.Err()
 	}
 	known, internal := errKnown.Code, port.SecretInternal
 	late, gone := port.SecretTimeout, port.SecretCancelled
@@ -157,11 +158,7 @@ func TestCheckTimeLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()
 
-		_, err := secrets.Check(t.Context(), provider(func(ctx context.Context) error {
-			<-ctx.Done()
-
-			return ctx.Err()
-		}), "", port.NewSecretValue(nil))
+		_, err := secrets.Check(t.Context(), provider(wait), "", port.NewSecretValue(nil))
 
 		if err == nil || err.Error() != "timeout" || time.Since(start) != 2*time.Minute {
 			t.Errorf("Check() error = %v after %s", err, time.Since(start))
