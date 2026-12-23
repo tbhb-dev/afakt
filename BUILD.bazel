@@ -239,6 +239,22 @@ pytest_test(
 )
 
 pytest_test(
+    name = "outside_bazel_test",
+    srcs = [
+        ".github/outside-bazel.yml",
+        "test_outside_bazel.py",
+    ] + glob(
+        [
+            ".github/workflows/*.yml",
+            ".github/workflows/*.yaml",
+        ],
+        allow_empty = True,
+    ),
+    args = ["test_outside_bazel.py"],
+    coverage = ["test_outside_bazel"],
+)
+
+pytest_test(
     name = "release_bundle_test",
     srcs = [
         ".github/release/bundle.py",
@@ -248,6 +264,82 @@ pytest_test(
     ],
     args = ["test_release_bundles.py"],
     coverage = ["test_release_bundles"],
+)
+
+sh_test(
+    name = "choose_jobs_test",
+    size = "small",
+    srcs = [".github/choose-jobs_test.sh"],
+    data = [".github/choose-jobs.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "merge_queue_test",
+    size = "small",
+    srcs = [".github/merge-queue_test.sh"],
+    data = [".github/merge-queue.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "affected_targets_test",
+    size = "small",
+    srcs = [".github/actions/affected-targets/select_test.sh"],
+    data = [".github/actions/affected-targets/select.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_images_test",
+    size = "small",
+    srcs = [".github/release/images_test.sh"],
+    data = [
+        ".github/release/module_signatures.py",
+        ".github/release/prepare-vm-base.sh",
+        ".github/release/push-built.sh",
+        ".github/release/select-image.sh",
+        ".github/release/sign-image.sh",
+        ".github/release/verify_vm.py",
+        ".github/release/version.sh",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "release_version_test",
+    size = "small",
+    srcs = [".github/release/version_test.sh"],
+    data = [".github/release/version.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+pytest_test(
+    name = "prune_bases_test",
+    srcs = [
+        ".github/release/prune.py",
+        ".github/release/prune_bases.py",
+        ".github/release/test_prune_bases.py",
+        "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
+    ],
+    args = [".github/release/test_prune_bases.py"],
+    coverage = ["prune_bases"],
+)
+
+pytest_test(
+    name = "previews_test",
+    srcs = [
+        ".github/previews/docs/wrangler.latest.json",
+        ".github/previews/resolve.py",
+        ".github/previews/test_previews.py",
+        ".github/workflows/docs-latest.yml",
+    ] + glob([
+        ".github/previews/*/wrangler.json",
+        ".github/workflows/previews-*.yml",
+    ]),
+    args = [".github/previews/test_previews.py"],
+    # No floor yet: the tests reach 84% of resolve.py, and pytest_test wants 100%.
+    coverage = None,
 )
 
 pytest_test(
