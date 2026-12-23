@@ -87,6 +87,13 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
           HEAD_SHA: ${{ github.sha }}
         run: |
+          # GitHub doesn't order waiting runs, and a rerun of an older push starts late.
+          # Deploy only main's newest commit: a newer push runs this workflow itself.
+          main=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ $main != "$HEAD_SHA" ]]; then
+            echo "::notice::main is at $main now, so $HEAD_SHA isn't deployed"
+            exit 0
+          fi
           ../node_modules/.bin/wrangler deploy --config wrangler.latest.json
           url=https://afakt-latest-storybook.tbhb.workers.dev/_sha
           # A new version takes a few seconds to serve.

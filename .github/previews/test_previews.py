@@ -68,7 +68,12 @@ def test_only_main_reaches_the_latest_workers() -> None:
         assert "CLOUDFLARE" not in build, site
         calls = re.findall(r"bin/wrangler\s+([^\n]+)", deploy)
         assert calls == ["deploy --config wrangler.latest.json"], site
-        assert f"secrets.CLOUDFLARE_API_TOKEN_{site.upper()}_LATEST" in deploy, site
+        secrets = sorted(set(re.findall(r"secrets\.(\w+)", deploy)))
+        assert secrets == [
+            "CLOUDFLARE_ACCOUNT_ID",
+            f"CLOUDFLARE_API_TOKEN_{site.upper()}_LATEST",
+        ], site
+        assert "git ls-remote origin refs/heads/main" in deploy, site
     for path in WORKFLOWS:
         assert "latest" not in path.read_text().replace(":latest", ""), path
 

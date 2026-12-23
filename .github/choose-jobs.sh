@@ -93,7 +93,7 @@ needs() {
   select_test) touches '.github/actions/affected-targets/*' ;;
   images_test) touches '.github/release/*' internal/adapter/outbound/vmprovider/images.sh ;;
   prune_test) touches '.github/release/*prune*' ;;
-  previews_test) touches '.github/previews/*' '.github/workflows/previews-*' ;;
+  previews_test) touches '.github/previews/*' '.github/workflows/previews-*' '.github/workflows/*-latest.yml' ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
     exit 2
