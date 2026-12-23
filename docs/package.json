@@ -28,6 +28,7 @@
     "@astrojs/starlight": "0.43.3",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
+    "pagefind": "1.5.2",
     "astro": "7.5.1",
     "@afakt/ui": "workspace:*",
     "@astrojs/react": "7.1.10",
