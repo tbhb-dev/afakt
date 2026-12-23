@@ -32,7 +32,7 @@ x-afakt-requirements:
 
 ## How it works
 
-The guest gets its container image as a read-only disk, which the Mac makes before the boot. The guest asks the supervisor for nothing, so the supervisor refuses every request that the guest opens.
+The supervisor refuses every request from the guest. It doesn't need to serve any, because the guest gets its container image as a read-only disk that the Mac makes before the boot.
 
 It doesn't open connections for the guest.
 
