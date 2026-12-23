@@ -34,10 +34,12 @@ x-afakt-relations:
 ```
 
 Resolve file targets relative to the referring file. The shorthand `.` selects its directory's `index.md`, `..` selects the parent's, and `../..` selects the grandparent's. Name the file explicitly for other directories.
+
 Use an external HTTPS URL only when the relation permits URL targets. Refer to repository pages by file path.
 
 Choose the direction from the source type in the table. A procedure names its process, and a control names the threat it mitigates. Describe details of individual links in the body. A retired document may name its replacement. For security pages, the terminal status is `deprecated`.
-When a requirement is part of another requirement, meeting all its parts meets the whole. Its origins explain why it exists.
+
+When a requirement is part of another requirement, meeting all its parts meets the whole. Use `derived-from` to identify why a document exists. Use `sources` for material the author consulted, `x-afakt-code` and `x-afakt-tests` for code and evidence, and ordinary Markdown links for references in prose.
 
 ## How it's checked
 
