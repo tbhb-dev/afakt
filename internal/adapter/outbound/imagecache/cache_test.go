@@ -146,8 +146,18 @@ func TestUseAndWritersHoldOff(t *testing.T) {
 
 	defer func() { _ = writer.Unlock() }()
 
+	// A folder that doesn't belong there doesn't stop the cleanup.
+	err = os.Mkdir(filepath.Join(dir, "partial/stray"), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	// A partial file goes even under the limit.
 	clean(t, dir, imagecache.Limit)
 	check(t, dir, false, "partial/broken")
 	check(t, dir, true, "partial/written", "images/disk")
+
+	// Nor does it stop the cleanup by size.
+	clean(t, dir, 0)
+	check(t, dir, false, "images/disk")
 }
