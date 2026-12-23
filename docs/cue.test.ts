@@ -92,6 +92,7 @@ status: active
 ## Related
 `
 vet("standard.md", standard)
+vet("standard.md", standard.replace("status: active", "status: active\nsidebar: {order: 1, hidden: true}"))
 assert.throws(
   () => vet("missing.md", standard.replace("## Scope", "")),
   /missing\.md: outline\.sections/,
@@ -157,6 +158,7 @@ A summary.
 ## Residual
 `
 vet("threat.md", threat)
+vet("threat.md", threat.replace("order: 1", "order: 1\n  label: Example\n  hidden: true"))
 for (const [from, to, message] of [
   ["x-afakt-threat-risk: high", "x-afakt-threat-risk: low", /x-afakt-threat-risk/],
   ["x-afakt-threat-risk: high\n", "", /x-afakt-threat-risk.*required/],
@@ -242,6 +244,7 @@ ${more}---
 O is short for [one](one.md).
 `
 vet("term.md", term())
+vet("term.md", term("sidebar: {order: 1, label: Example, hidden: true}\n"))
 vet("term.md", term("superseded_by: two.md\n", "One thing.", "retired"))
 vet("alias.md", alias("initialism", "x-afakt-term-alias-status: approved\n"))
 vet("alias.md", alias("former-name", "x-afakt-term-alias-status: retired\nsuperseded_by: one.md\n"))

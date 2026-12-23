@@ -196,6 +196,15 @@ importers:
 
   design/packages/starlight-links: {}
 
+  design/packages/starlight-sidebar:
+    dependencies:
+      '@afakt/starlight-links':
+        specifier: workspace:*
+        version: link:../starlight-links
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+
   design/packages/starlight-theme:
     dependencies:
       '@afakt/tokens':
@@ -285,6 +294,9 @@ importers:
       '@afakt/starlight-links':
         specifier: workspace:*
         version: link:../design/packages/starlight-links
+      '@afakt/starlight-sidebar':
+        specifier: workspace:*
+        version: link:../design/packages/starlight-sidebar
       '@afakt/starlight-theme':
         specifier: workspace:*
         version: link:../design/packages/starlight-theme

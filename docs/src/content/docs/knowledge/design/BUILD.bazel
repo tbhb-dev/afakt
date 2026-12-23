@@ -14,3 +14,12 @@ copy_to_bin(
         "//docs:__pkg__",
     ],
 )
+
+copy_to_bin(
+    name = "sidebar_configs",
+    srcs = glob(
+        ["**/_sidebar.yaml"],
+        allow_empty = True,
+    ),
+    visibility = ["//docs:__pkg__"],
+)
