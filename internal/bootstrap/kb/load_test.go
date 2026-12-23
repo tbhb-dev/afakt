@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -25,6 +26,7 @@ const (
 	large      = docs + "large.md"
 	bad        = docs + "bad.mdx"
 	unreadable = "page.unreadable"
+	brokenLink = "link.broken"
 )
 
 var _ error = syscall.Errno(0)
@@ -153,7 +155,7 @@ func TestLoad(t *testing.T) {
 		t.Fatalf("record: %+v", parsed)
 	}
 
-	want := map[string]kblint.Name{bad: unreadable, large: unreadable, source: "link.broken"}
+	want := map[string]kblint.Name{bad: unreadable, large: unreadable, source: brokenLink}
 	checkFindings(t, report, want)
 
 	if !strings.Contains(report.Findings[1].Message, "1 MiB") ||
@@ -219,7 +221,7 @@ func checkReadFailure(t *testing.T, root string) {
 			t.Fatal(err)
 		}
 
-		checkFindings(t, report, map[string]kblint.Name{bad: unreadable, source: "link.broken"})
+		checkFindings(t, report, map[string]kblint.Name{bad: unreadable, source: brokenLink})
 
 		if !strings.Contains(report.Findings[0].Message, "permission denied") {
 			t.Fatalf("unexpected read error: %+v", report.Findings)
@@ -247,6 +249,8 @@ func symlink(t *testing.T, target, link string) {
 func TestNamedPages(t *testing.T) {
 	root := fixture(t)
 	checkNamedPages(t, root)
+	checkOutsidePage(t, root)
+	checkDeletedPage(t, root)
 }
 
 //nolint:paralleltest // Git configuration is isolated through the environment.
@@ -255,6 +259,8 @@ func TestNamedPagesThroughSymlink(t *testing.T) {
 	linked := filepath.Join(t.TempDir(), "checkout")
 	symlink(t, root, linked)
 	checkNamedPages(t, linked)
+	checkOutsidePage(t, linked)
+	checkDeletedPage(t, linked)
 }
 
 func checkNamedPages(t *testing.T, root string) {
@@ -263,6 +269,7 @@ func checkNamedPages(t *testing.T, root string) {
 	for _, folder := range []string{".", "docs"} {
 		dir := filepath.Join(root, folder)
 		absolute := filepath.Join(root, source)
+
 		relative, err := filepath.Rel(dir, absolute)
 		if err != nil {
 			t.Fatal(err)
@@ -274,24 +281,36 @@ func checkNamedPages(t *testing.T, root string) {
 				t.Fatalf("%s, %s: %v", dir, page, err)
 			}
 
-			checkFindings(t, report, map[string]kblint.Name{source: "link.broken"})
+			checkFindings(t, report, map[string]kblint.Name{source: brokenLink})
 		}
 	}
+}
+
+func checkOutsidePage(t *testing.T, root string) {
+	t.Helper()
 
 	outside := filepath.Join(t.TempDir(), "outside.md")
-	_, _, _, err := kb.Load(t.Context(), root, "upstream", false, []string{outside})
-	if err == nil || !strings.Contains(err.Error(), "outside the repository") ||
-		!strings.Contains(err.Error(), "outside.md") {
+
+	_, now, _, err := kb.Load(t.Context(), root, "upstream", false, []string{outside})
+	if err == nil || now != nil || !strings.Contains(err.Error(), "outside the repository") ||
+		!strings.Contains(err.Error(), strconv.Quote(outside)) {
 		t.Fatalf("outside page: %v", err)
 	}
+}
 
-	err = os.RemoveAll(filepath.Join(root, "docs", "src", "content"))
+func checkDeletedPage(t *testing.T, root string) {
+	t.Helper()
+
+	err := os.RemoveAll(filepath.Join(root, "docs", "src", "content"))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, now, before, err := kb.Load(t.Context(), root, "upstream", false, []string{filepath.Join(root, source)})
-	if err != nil || now == nil || before == nil || now.At(source) != nil || before.At(source) == nil {
+	_, now, before, err := kb.Load(
+		t.Context(), root, "upstream", false, []string{filepath.Join(root, source)},
+	)
+	if err != nil || now == nil || before == nil || now.At(source) != nil ||
+		before.At(source) == nil {
 		t.Fatalf("deleted page: %v", err)
 	}
 }

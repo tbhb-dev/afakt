@@ -23,10 +23,17 @@ const (
 func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) []kblint.Problem {
 	t.Helper()
 
-	return corpusProblems(t, name, page, &kb.Corpus{Pages: append(peers, page), SitePages: nil})
+	return corpusProblems(
+		t, name, page, &kb.Corpus{Pages: append(peers, page), SitePages: nil},
+	)
 }
 
-func corpusProblems(t *testing.T, name kblint.Name, page *kb.Page, corpus *kb.Corpus) []kblint.Problem {
+func corpusProblems(
+	t *testing.T,
+	name kblint.Name,
+	page *kb.Page,
+	corpus *kb.Corpus,
+) []kblint.Problem {
 	t.Helper()
 
 	set, err := kblint.NewSet(rules.All()...)
@@ -107,15 +114,21 @@ func TestDuplicateID(t *testing.T) {
 func TestBrokenLink(t *testing.T) {
 	t.Parallel()
 
-	peers := []*kb.Page{
-		{Path: root + "index.md"},
-		{Path: root + "guide/index.mdx"},
-		{Path: root + "guide/read(me).md"},
-		{Path: root + "guide/what?#.md"},
-		{Path: root + "guide/file.yaml"},
-		{Path: root + "guide/redirect.mdx", Data: map[string]any{"slug": "custom"}},
-		{Path: "README.md"},
+	page := &kb.Page{Path: root + "guide/source.md"}
+	corpus := &kb.Corpus{
+		Pages: []*kb.Page{
+			page,
+			{Path: root + "index.md"},
+			{Path: root + "guide/index.mdx"},
+			{Path: root + "guide/read(me).md"},
+			{Path: root + "guide/what?#.md"},
+			{Path: root + "guide/file.yaml"},
+			{Path: root + "guide/redirect.mdx", Data: map[string]any{"slug": "custom"}},
+			{Path: "README.md"},
+		},
+		SitePages: []string{"status.astro", "records/[id].astro"},
 	}
+
 	for _, row := range []struct {
 		target string
 		broken bool
@@ -150,14 +163,9 @@ func TestBrokenLink(t *testing.T) {
 		{"mailto:missing.md", false},
 		{"bad%zz.md", false},
 	} {
-		page := &kb.Page{
-			Path:  root + "guide/source.md",
-			Links: []kb.Link{{Target: row.target, At: kb.Span{Start: 2, End: 3}}},
-		}
+		page.Links = []kb.Link{{Target: row.target, At: kb.Span{Start: 2, End: 3}}}
 
-		got := corpusProblems(t, "link.broken", page, &kb.Corpus{
-			Pages: append(peers, page), SitePages: []string{"status.astro", "records/[id].astro"},
-		})
+		got := corpusProblems(t, "link.broken", page, corpus)
 		if (len(got) != 0) != row.broken {
 			t.Errorf("%s: %+v", row.target, got)
 		} else if len(got) == 1 && (got[0].At != page.Links[0].At || got[0].Got != row.target) {

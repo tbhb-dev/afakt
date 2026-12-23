@@ -21,8 +21,10 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
 )
 
-var errMissingPage = errors.New("no knowledge base page in either view")
-var errOutsideRepository = errors.New("page outside the repository")
+var (
+	errMissingPage       = errors.New("no knowledge base page in either view")
+	errOutsideRepository = errors.New("page outside the repository")
+)
 
 // Load checks the current repository view against the merge base, if supplied.
 // Selected paths may be absolute or relative to dir.
@@ -104,7 +106,8 @@ func relativePages(root, dir string, pages []string) ([]string, error) {
 		}
 
 		relative, err := filepath.Rel(root, absolute)
-		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		if err != nil || relative == ".." ||
+			strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 			return nil, fmt.Errorf("%w: %q", errOutsideRepository, name)
 		}
 
