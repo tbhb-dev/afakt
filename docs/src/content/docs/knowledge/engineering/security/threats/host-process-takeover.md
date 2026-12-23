@@ -28,7 +28,16 @@ x-afakt-relations:
 
 ## Attack
 
-Code in the guest becomes root and replaces the guest's side of the connection. It then sends crafted bytes to find a bug in a process on the Mac. The supervisor reads the stream protocol, the answers during the boot, and the requests for image parts. `afakt` reads the output frames of each command.
+Code in the guest becomes root and replaces the guest's side of the connection. It then sends crafted bytes to find a bug in a process on the Mac.
+
+The supervisor reads these:
+
+- the stream protocol
+- the answers during the boot
+- the requests for image parts
+- the output and exit status of the workload's main command, until that command ends
+
+`afakt` reads the output frames of each command that `exec` or `shell` runs.
 
 ## Controls
 
