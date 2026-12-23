@@ -42,7 +42,8 @@ var _ error = syscall.Errno(0)
 type Provider struct {
 	Binary, Assets, State string
 
-	client *Client `exhaustruct:"optional"` // Set for a command that waits.
+	//exhaustruct:optional
+	client *Client // Set for a command that waits for the main process.
 }
 type guest struct {
 	owner    workload.Owner
