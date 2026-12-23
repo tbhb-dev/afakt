@@ -223,9 +223,9 @@ Each worker has a cache in a folder. It's not a registry: only the worker writes
 | `workspace-disks/` | [Saved disks](vm-disks.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
 | `guest/`, `templates/` | [VM images](vm-images.md#cache) and empty disks | The digest, or the size | Virtual machines |
 
-- **The worker has a limit in bytes,** 50 GB by default (proposed). When it's full, the parts that nobody used for the longest time go first.
-- **A disk that's attached to a virtual machine always stays.** A file in the workload's folder says which ones it uses, and goes away with that folder.
-- **Cleanup and downloads take the same lock,** so one can't delete what the other is about to use. A downloaded part goes when no finished disk and no VM image needs it.
+- **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
+- **What a workload uses always stays,** running or stopped: its image disk and its VM image. The file `cache-uses` in the workload's folder names them, and a link in `workloads/` in the cache points to that folder. An unmanaged workload whose supervisor is gone is lost, and holds nothing.
+- **Cleanup and downloads take the same lock,** so one can't delete what the other is about to use. Fetches share it, and the cleanup doesn't run while anyone holds it. Downloaded parts go by age, as finished disks do. A partial download that nobody is writing goes at each cleanup.
 - **A toolchain snapshot only goes to containers with the same C library,** because compiled packages for `glibc` don't work with `musl`.
 - **Workers fetch in advance** (proposed), when the server switches to another VM image, somebody publishes an image, or a project's lock file changes. That happens in the background and never holds up another launch. The record of a launch says whether everything was there.
 

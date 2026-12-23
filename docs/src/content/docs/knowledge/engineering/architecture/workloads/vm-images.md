@@ -447,6 +447,7 @@ The signature has to come from exactly this identity. afakt has both values buil
 | `templates/` | Unpacked templates, one for each size |
 | `vhd/HASH.vhd` | Only on Windows: the read-only disks with the 512 bytes that Hyper-V needs, by the digest of the original |
 
+- **The cache has a size limit.** Its [cleanup](container-images.md#cache) keeps the VM image of each workload, and deletes unfinished downloads that nobody is writing.
 - **The folder has mode `0700`, and the files have `0400`.** Files get replaced, and never changed.
 - **On Windows, each workload gets a copy** of the kernel and the initrd, and of the disks (proposed). The [grant for a file](windows-vmm.md) always includes writing there, so a guest that broke out could change the kernel for others.
 - **Elsewhere, all workloads share the files.** The hypervisor process can only read them.

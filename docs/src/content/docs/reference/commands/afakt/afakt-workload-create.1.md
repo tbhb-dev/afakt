@@ -35,9 +35,11 @@ afakt workload create --local [-- COMMAND [ARG...]]
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use, so a later workload downloads only what changed. It doesn't remove old entries. When standard error is a terminal, it shows the progress of each download there.
+The command gets its images from public packages on `ghcr.io`, without a sign-in, so it needs network access each time. It keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use, so a later workload downloads only what changed. When standard error is a terminal, it shows the progress of each download there.
 
-A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped.
+A download fails after 30 seconds without a byte, however long the whole download takes. The next run continues where a cut download stopped, unless a `create` or `run` that succeeded in between has cleaned the cache.
+
+That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes what `afakt` used longest ago, until the rest fits. It keeps the disks and VM images that your other workloads use, running or stopped, but not those of a `lost` workload. It skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
 
 Each time, `create` sets the mode of the workloads folder, its state folder, and the cache folder to `0700`, so other accounts can't open them. It does the same to the log folder, unless `AFAKT_VM_ASSETS` or `storage.assets` names the workloads folder. A folder that you name is included, and the command fails if it can't change a mode.
 
