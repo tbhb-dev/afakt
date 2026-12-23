@@ -1,19 +1,19 @@
 {
-	"signatures": [
-		{
-			"keyid": "05dc5738b0c9674808624f6c0d2fcc5f658df89c8e2ebdaa3bfab70585f7efd6",
-			"sig": "9977a0503760df89608533985c134db238849391ecbea8691f2dd4753778a942ab56c3d9b64cecf699f3fbfb902a714644a35a387a029882ce38c424d3b73006"
-		}
-	],
-	"signed": {
-		"_type": "snapshot",
-		"expires": "2098-01-01T00:00:00Z",
-		"meta": {
-			"targets.json": {
-				"version": 1
-			}
-		},
-		"spec_version": "1.0.37",
-		"version": 1
-	}
+  "signatures": [
+    {
+      "keyid": "05dc5738b0c9674808624f6c0d2fcc5f658df89c8e2ebdaa3bfab70585f7efd6",
+      "sig": "9977a0503760df89608533985c134db238849391ecbea8691f2dd4753778a942ab56c3d9b64cecf699f3fbfb902a714644a35a387a029882ce38c424d3b73006"
+    }
+  ],
+  "signed": {
+    "_type": "snapshot",
+    "expires": "2098-01-01T00:00:00Z",
+    "meta": {
+      "targets.json": {
+        "version": 1
+      }
+    },
+    "spec_version": "1.0.37",
+    "version": 1
+  }
 }

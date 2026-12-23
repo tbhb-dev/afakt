@@ -1,19 +1,19 @@
 {
-	"signatures": [
-		{
-			"keyid": "05dc5738b0c9674808624f6c0d2fcc5f658df89c8e2ebdaa3bfab70585f7efd6",
-			"sig": "ca033c3c3735f640b6ba190c65be3f180d6f5d0e8363753ae54f3d7499914dba6517b57ab10ee9e1f1fc53d231798a91e4f213be5bcd6d0e9ecf5e0fcc1c180f"
-		}
-	],
-	"signed": {
-		"_type": "timestamp",
-		"expires": "2098-01-01T00:00:00Z",
-		"meta": {
-			"snapshot.json": {
-				"version": 1
-			}
-		},
-		"spec_version": "1.0.37",
-		"version": 1
-	}
+  "signatures": [
+    {
+      "keyid": "05dc5738b0c9674808624f6c0d2fcc5f658df89c8e2ebdaa3bfab70585f7efd6",
+      "sig": "ca033c3c3735f640b6ba190c65be3f180d6f5d0e8363753ae54f3d7499914dba6517b57ab10ee9e1f1fc53d231798a91e4f213be5bcd6d0e9ecf5e0fcc1c180f"
+    }
+  ],
+  "signed": {
+    "_type": "timestamp",
+    "expires": "2098-01-01T00:00:00Z",
+    "meta": {
+      "snapshot.json": {
+        "version": 1
+      }
+    },
+    "spec_version": "1.0.37",
+    "version": 1
+  }
 }
