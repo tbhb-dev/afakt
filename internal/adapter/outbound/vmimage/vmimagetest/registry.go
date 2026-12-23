@@ -142,7 +142,7 @@ func (r *Registry) ServeHTTP(writer http.ResponseWriter, req *http.Request) {
 	writer.Header().Set("Content-Type", mediaType)
 	writer.Header().Set("Docker-Content-Digest", reference)
 
-	if req.Method == http.MethodGet && r.Intercept != nil && r.Intercept(writer, req, content) {
+	if r.Intercept != nil && r.Intercept(writer, req, content) {
 		return
 	}
 

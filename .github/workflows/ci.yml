@@ -47,7 +47,8 @@ jobs:
       - name: Check the pull request's size
         if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
         run: |
-          bazel build --config=ci "$GO_ACTION_ENV" //cmd/af
+          # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the program.
+          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
           .bazel-bin/cmd/af/af_/af pr size "$GITHUB_SHA^1" "$GITHUB_SHA"
       - name: Check vendored Go sources and BUILD files
         run: |
@@ -164,6 +165,8 @@ jobs:
           fi
           sudo chmod a+rw /dev/kvm
           sudo loginctl enable-linger "$USER"
+          # The inner bash expands $(id -u).
+          # shellcheck disable=SC2016
           timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
           bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all \
             --test_arg=-test.v //internal/adapter/outbound/vmsandbox/hostile:hostile_test
