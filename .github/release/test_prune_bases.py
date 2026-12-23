@@ -55,7 +55,12 @@ def test_pinned_images_never_expire() -> None:
 
 
 def test_main_lists_pages_and_deletes_expired() -> None:
-    path = "/orgs/tbhb-dev/packages/container/afakt-base-alpine/versions"
+    for image in ("base-alpine", "vm-base-hyperv-amd64"):
+        check_main(image)
+
+
+def check_main(image: str) -> None:
+    path = f"/orgs/tbhb-dev/packages/container/afakt-{image}/versions"
     versions = [
         {
             "id": count,
@@ -71,7 +76,7 @@ def test_main_lists_pages_and_deletes_expired() -> None:
         return json.dumps([versions[:6], versions[6:]])
 
     real_output, real_argv = prune_bases.output, sys.argv
-    prune_bases.output, sys.argv = registry, ["prune_bases.py", "base-alpine"]
+    prune_bases.output, sys.argv = registry, ["prune_bases.py", image]
     try:
         prune_bases.main()
     finally:
