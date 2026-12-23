@@ -7,14 +7,14 @@ sidebar:
 description: What afakt's threat model covers, the method behind it, and how far each phase has got.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-23"
 ---
 
 # afakt threat model
 
 ## Scope
 
-The model covers the `create`, `list`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from.
+The model covers the `create`, `run`, `list`, `view`, `exec`, `shell`, and `delete` commands of `afakt workload --local` on a Mac. That includes the `afakt` command, the `afakt-workload` supervisor, the virtual machine, the guest, and the images it boots from.
 
 The afakt server, its workers, and the Linux launcher are out of scope, and so are the parts of macOS that afakt doesn't rely on.
 

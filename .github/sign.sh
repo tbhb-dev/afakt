@@ -22,38 +22,16 @@ if [[ $os == Darwin ]]; then
   entitlements="$TEST_TMPDIR/entitlements.plist"
   plutil -create xml1 "$entitlements"
   plutil -insert com\\.apple\\.security\\.virtualization -bool YES "$entitlements"
-  identity=-
-  if [[ -n ${APPLE_CERTIFICATE:-} && -n ${APPLE_CERTIFICATE_PASSWORD:-} &&
-    -n ${APPLE_ID:-} && -n ${APPLE_PASSWORD:-} && -n ${APPLE_TEAM_ID:-} ]]; then
-    keychain="$TEST_TMPDIR/build.keychain-db"
-    password=$(openssl rand -hex 32)
-    security create-keychain -p "$password" "$keychain"
-    trap 'security delete-keychain "$keychain"' EXIT
-    security unlock-keychain -p "$password" "$keychain"
-    printf %s "$APPLE_CERTIFICATE" | base64 -D >"$TEST_TMPDIR/cert.p12"
-    security import "$TEST_TMPDIR/cert.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-    security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
-    identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application:/ {print $2}')
-    codesign --keychain "$keychain" --timestamp --force --options runtime --entitlements "$entitlements" --sign "${identity:?missing Developer ID}" "$binary"
-  else
-    echo "Unsigned macOS build (ad hoc)"
-    codesign --force --options runtime --entitlements "$entitlements" --sign - "$binary"
-    mv "$binary" afakt-unsigned
-    binary=afakt-unsigned
-  fi
+  # A release has the Developer ID signature, from release/macos-sign.sh.
+  echo "Unsigned macOS build (ad hoc)"
+  codesign --force --options runtime --entitlements "$entitlements" --sign - "$binary"
+  mv "$binary" afakt-unsigned
+  binary=afakt-unsigned
   codesign --verify --strict --verbose "$binary"
   enabled=$(codesign -d --entitlements - --xml "$binary" | plutil -extract com\\.apple\\.security\\.virtualization raw -)
   [[ $enabled == true ]]
   codesign -dvv "$binary" 2>"$TEST_TMPDIR/details"
   grep -E 'flags=.*[,(]runtime[,)]' "$TEST_TMPDIR/details"
-  if [[ $identity != - ]]; then
-    ditto -c -k --keepParent "$binary" "$TEST_TMPDIR/afakt.zip"
-    xcrun notarytool submit "$TEST_TMPDIR/afakt.zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
-      --team-id "$APPLE_TEAM_ID" --wait --output-format json >"$TEST_TMPDIR/result.json"
-    status=$(plutil -extract status raw "$TEST_TMPDIR/result.json")
-    [[ $status == Accepted ]]
-    spctl --assess --type execute --verbose "$binary"
-  fi
   shasum -a 256 "$binary" >SHA256SUMS
 else
   sha256sum "$binary" >SHA256SUMS

@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zmeahsje6svr1cenec
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: workload
+  shall: run each command as a user other than root
+x-afakt-reason: A mistake or a hostile program then can't change the workload's own system.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  user-id:
+    method: test
+    level: whole
+    shows: In a new workload, `id -u` prints a number other than 0.

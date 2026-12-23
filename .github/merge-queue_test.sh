@@ -5,7 +5,7 @@
 # Checks merge-queue.sh against a stand-in for GitHub.
 set -euo pipefail
 script=$PWD/.github/merge-queue.sh
-scratch=$(mktemp -d)
+scratch=$(mktemp -d "${TEST_TMPDIR:?}/queue.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export PATH="$scratch:$PATH" GITHUB_OUTPUT=$scratch/output GITHUB_REPOSITORY=o/r GITHUB_SHA=abc
 export WAIT_SECONDS=0 POLL_SECONDS=0

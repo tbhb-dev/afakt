@@ -10,12 +10,12 @@ go_library(
     name = "port",
     srcs = [
         "doc.go",
-        "eventbus.go",
         "modellink.go",
         "modelprovider.go",
         "outbox.go",
         "secretaudit.go",
         "secretauditreader.go",
+        "secretprovider.go",
         "secrets.go",
         "secretstore.go",
         "serverlock.go",
@@ -33,7 +33,10 @@ go_library(
 
 go_test(
     name = "port_test",
-    srcs = ["secretstore_test.go"],
+    srcs = [
+        "secretprovider_test.go",
+        "secretstore_test.go",
+    ],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",

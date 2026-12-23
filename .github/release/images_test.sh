@@ -4,7 +4,7 @@
 set -euo pipefail
 
 root=$PWD
-dir=$(mktemp -d)
+dir=$(mktemp -d "${TEST_TMPDIR:?}/images.XXXXXX")
 case_name="repository setup"
 cleanup() {
   local status=$?

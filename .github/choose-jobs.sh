@@ -129,7 +129,7 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' .github/macos-cgo-test.sh \
-        .github/hang-watchdog.ps1 '*.bzl' go.mod go.sum ||
+        '.github/release/macos-sign*' .github/hang-watchdog.ps1 '*.bzl' go.mod go.sum ||
       rules_build || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -175,11 +175,6 @@ needs() {
     touches '*.[cm][jt]s' '*.[jt]s' '*.[jt]sx' '*package.json' '*pnpm-lock.yaml' '*tsconfig*.json' \
       '*BUILD' '*BUILD.bazel' '*.bzl' '*MODULE.bazel*'
     ;;
-  jobs_test) touches '.github/choose-jobs*' '.github/merge-queue*' ;;
-  select_test) touches '.github/actions/affected-targets/*' ;;
-  images_test) touches '.github/release/*' internal/adapter/outbound/vmprovider/images.sh ;;
-  prune_test) touches '.github/release/*prune*' ;;
-  previews_test) touches '.github/previews/*' '.github/workflows/previews-*' ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
     exit 2

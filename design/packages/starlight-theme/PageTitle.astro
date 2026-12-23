@@ -16,6 +16,8 @@ const route = Astro.locals.starlightRoute as typeof Astro.locals.starlightRoute 
 const crumbs = Astro.props.inBand && route.breadcrumbs
 const tabs = Astro.props.inBand && route.tabs
 const { state, updated } = Astro.props.inBand ? attributes(route.entry.data) : {}
+// A page made from data can set `header` in its frontmatter: a short note beside the date and status, and a lead below them.
+const { note, lead }: { note?: string; lead?: string } = (Astro.props.inBand && route.entry.data.header) || {}
 const day = updated && new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(updated + "T00:00:00Z"))
 const schema = crumbs && {
   "@context": "https://schema.org",
@@ -43,7 +45,7 @@ const schema = crumbs && {
   </nav>
 )}
 {Astro.props.inBand && <Title />}
-{(state || updated) && (
+{(state || updated || note) && (
   <dl class="page-attributes">
     {updated && (
       <div>
@@ -65,8 +67,15 @@ const schema = crumbs && {
         </dd>
       </div>
     )}
+    {note && (
+      <div>
+        <dt class="sr-only">Contents</dt>
+        <dd>{note}</dd>
+      </div>
+    )}
   </dl>
 )}
+{lead && <p class="page-lead">{lead}</p>}
 {tabs && (
   <nav class="page-sections" aria-label="Page sections">
     <ul>

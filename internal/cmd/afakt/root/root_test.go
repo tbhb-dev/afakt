@@ -40,7 +40,7 @@ func TestDiagnostics(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "config.toml")
 
-	err := os.WriteFile(path, []byte("[server]\npreview_address='[::]:0'"), 0o600)
+	err := os.WriteFile(path, []byte("[server]\napi_address='::'"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,7 +6,7 @@ title: Bazel standard
 description: Generated build files, separate Go and Python packages, bounded tests, and hard run and CI time limits.
 status: active
 owner: tools
-updated: "2026-12-21"
+updated: "2026-12-23"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -40,11 +40,11 @@ This standard applies to every `BUILD.bazel` and `.bzl` file, test target, CI wo
 | `bazel-007` | `must` | Keep function complexity at or below 15 in every language, the ceiling that the Go standard and the Python checks set. | Shallow functions are quick to test and to review. | Pull request review |
 | `bazel-008` | `must` | Don't raise a ceiling or budget in a `BUILD.bazel` file (test-reach, complexity, size) to make a check pass. Cut the dependent tests or the size instead, or record a design reason in the same pull request. | A ceiling that moves down alone stops quality from eroding. | Pull request review |
 | `bazel-009` | `must` | Set a timeout of at most 90 minutes on each CI job. | A stuck job releases the runner. | Pull request review |
-| `bazel-010` | `must` | Run CI checks through `bazel test` under a hard timeout shorter than the job limit. | Bazel caches test results and reports failures before the job ends. | Pull request review |
+| `bazel-010` | `must` | Run CI checks through `bazel test` under a hard timeout shorter than the job limit, and keep every other `run:` step of a workflow, except one `bazel build` or `bazel fetch` command, on the list in `.github/outside-bazel.yml`. | Bazel caches test results and reports failures before the job ends. | `//:outside_bazel_test` for the list, and pull request review for the timeout |
 
 ## How it's checked
 
-Bazel's `--test_timeout` setting in `.bazelrc` stops a test that exceeds its class limit. Reviewers check the rules that cite pull request review against the changed files.
+Bazel's `--test_timeout` setting in `.bazelrc` stops a test that exceeds its class limit. `//:outside_bazel_test` reads every workflow. It fails on a `run:` step outside the minimum that `bazel-010` allows, and on an entry of the list without such a step, so the list can only shrink. Reviewers check the rules that cite pull request review against the changed files.
 
 ## Exceptions
 
