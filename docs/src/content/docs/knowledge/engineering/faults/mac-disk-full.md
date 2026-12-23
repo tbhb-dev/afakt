@@ -5,8 +5,8 @@ description: Workload disks grow as they fill, and the Mac runs out of space whi
 x-afakt-id: 01maff46v6f80v7nf6fh6dtjx7
 x-afakt-fault-status: draft
 generated:
-  by: claude-code/claude-opus-5-6
-  at: "2026-12-22T23:27:03Z"
+  by: codex/gpt-6.2-sol
+  at: "2026-12-23T17:03:36Z"
 x-afakt-fault-area: workloads
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
@@ -33,11 +33,11 @@ Each workload has two disks that can grow to 2 GiB each. They take space on the 
 
 ## Effect
 
-Writes inside the guest fail, and that may damage its file system. Severity is 4 because people can lose work. Nobody has tested what the guest does.
+Writes inside the guest fail, and that may damage its file system. Severity is 4 because people can lose work. Nobody has tested what the guest does. The run-specific cause comes from reading the code.
 
 ## Cause
 
-Disks of old and running workloads, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it. The probability is a guess, because nobody has counted.
+Disks of old and running workloads, or anything else that fills the Mac. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. A full disk can also prevent the supervisor from [recording the exit status](exit-record-unwritable.md). The probability is a guess, because nobody has counted.
 
 ## Prevention
 
