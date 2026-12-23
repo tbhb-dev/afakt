@@ -93,7 +93,7 @@ One object with `schema_version`, which is `v1`, and `workloads`, a list in the 
 afakt workload list --local
 ```
 
-Delete every workload that the list shows, which also deletes their files:
+Delete the workloads that the list shows, which also deletes their files. The list holds 30 at most, so run the loop again while any remain:
 
 ```sh
 for id in $(afakt workload list --local -q); do

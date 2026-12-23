@@ -64,6 +64,10 @@ stderr '^error: usage:'
 ! stdout .
 stderr '^error: usage: --local is required'
 
+[!darwin] ! afakt workload list --local
+[!darwin] ! stdout .
+[!darwin] stderr 'local workloads require macOS'
+
 [darwin] afakt workload list --local
 [darwin] ! stdout .
 [darwin] stderr '^No local workloads.$'
