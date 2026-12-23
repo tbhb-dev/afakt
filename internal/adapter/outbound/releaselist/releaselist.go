@@ -15,6 +15,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,11 +42,19 @@ var (
 	errList     = errors.New("published list is incomplete")
 	errRoot     = errors.New("root is expired or unsuitable")
 	errClock    = errors.New("clock is behind the newest release")
+	errRelease  = errors.New("release is invalid")
 	errStopped  = errors.New("no timestamp.json: restore the directory from its history, " +
 		"and discard it only if nothing was ever published")
 )
 
-// Platform locates one platform's bundle.
+var (
+	digestForm = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	// A registry host and a repository, without a tag, digest or scheme.
+	repositoryForm = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
+)
+
+// Platform locates one platform's bundle. Its Address is the bundle's own blob,
+// as registry/repository@Digest, not the artifact that holds every bundle.
 type Platform struct {
 	Address string `json:"address"`
 	Digest  string `json:"digest"`
@@ -67,39 +76,72 @@ type entry struct {
 	Published time.Time `json:"published"`
 }
 
+// check refuses a release that hosts must not trust.
+func (r Release) check() error {
+	wrong := func(field string) error { return fmt.Errorf("%w: %s", errRelease, field) }
+	// The platforms that .github/release/bundle.py packs.
+	names := []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"}
+
+	for field, missing := range map[string]bool{
+		"version": r.Version == "", "commit": r.Commit == "", "sequence": r.Sequence <= 0,
+		"identity": r.Identity == "", "platforms": len(r.Platforms) != len(names),
+	} {
+		if missing {
+			return wrong(field)
+		}
+	}
+
+	for _, name := range names {
+		platform := r.Platforms[name] // A missing one has no digest.
+		repository, pinned := strings.CutSuffix(platform.Address, "@"+platform.Digest)
+
+		switch {
+		case !digestForm.MatchString(platform.Digest):
+			return wrong(name + " digest")
+		case platform.Size <= 0:
+			return wrong(name + " size")
+		case !pinned || !repositoryForm.MatchString(repository):
+			return wrong(name + " address")
+		}
+	}
+
+	return nil
+}
+
 // Publish adds a release to the list in dir as the newest one of the channel
-// dev. It does nothing when the list holds it with the same digests.
+// dev, and reports whether it did. It does nothing when the list holds it with
+// the same digests. It refuses an invalid release before it signs anything.
 //
 // It can't tell that all of dir, or only its signed timestamp.json, was put back
 // to an older state, which rewinds the list. So dir must come from the protected
 // repository's history, never from a download of the website.
 func Publish(
 	dir string, rootData []byte, key ed25519.PrivateKey, release Release, now time.Time,
-) error {
+) (bool, error) {
 	now = now.UTC().Truncate(time.Second)
 
-	root, ids, err := trust(rootData, now)
+	root, ids, err := trust(rootData, release, now)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	entries, version, err := listed(dir, root, now)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	slices.SortFunc(entries, newestFirst)
 
 	if slices.ContainsFunc(entries, func(old entry) bool { return release.same(old.Release) }) {
-		return nil
+		return false, nil
 	}
 
 	if len(entries) > 0 && release.Sequence <= entries[0].sequence() {
-		return errSequence
+		return false, errSequence
 	}
 
 	if slices.ContainsFunc(entries, func(old entry) bool { return now.Before(old.Published) }) {
-		return errClock
+		return false, errClock
 	}
 
 	entries = slices.Insert(entries, 0, entry{Release: release, Published: now})
@@ -111,7 +153,7 @@ func Publish(
 
 	files[latest], err = target(dir, latest, entries[0])
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	for _, old := range entries[:recent+len(older)] {
@@ -119,20 +161,30 @@ func Publish(
 
 		files[name], err = target(dir, name, old)
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
 
 	// All roles of one publish share a version, above that of every file.
-	return commit(dir, root, ids, key, files, max(version+1, now.Unix()), now)
+	err = commit(dir, root, ids, key, files, max(version+1, now.Unix()), now)
+
+	return err == nil, err
 }
 
 func (e entry) sequence() int64 { return e.Release.Sequence }
 
 func newestFirst(a, b entry) int { return cmp.Compare(b.sequence(), a.sequence()) }
 
-// trust returns a root that can sign a list, and the online key's identifiers.
-func trust(data []byte, now time.Time) (*metadata.Metadata[metadata.RootType], []string, error) {
+// trust checks the release, and returns a root that can sign a list and the
+// online key's identifiers.
+func trust(
+	data []byte, release Release, now time.Time,
+) (*metadata.Metadata[metadata.RootType], []string, error) {
+	err := release.check()
+	if err != nil {
+		return nil, nil, err
+	}
+
 	trusted, err := trustedmetadata.New(data)
 	if err != nil {
 		return nil, nil, fmt.Errorf("verify root: %w", err)

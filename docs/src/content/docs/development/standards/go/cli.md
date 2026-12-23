@@ -50,6 +50,7 @@ Reviewers check the changed commands and their tests against each rule. The per-
 ## Exceptions
 
 - `go-cli-007`: Each binary provides a root-level `version` command. Agents and release scripts read build metadata from `af version` and `afakt version`.
+- `go-cli-007`: `release-list publish` names its noun in the program's name.
 - `go-cli-007`: `afakt server` and `afakt worker` with no verb run `server start` and `worker start`. Installed service units and the release images call these forms, so they stay as aliases.
 
 ## Related
