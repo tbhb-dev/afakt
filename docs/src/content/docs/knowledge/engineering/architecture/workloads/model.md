@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrped3v7j98jabr98qy
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -188,7 +188,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 - **A path starts with `/` or `~/`,** and has no `..` part. `~/` stands for the home folder of the container's user.
 - **A mount refers to an entry in `volumes`.** Paths are unique among the mounts of a container, and names are unique among the volumes.
 - **An init container can't be the default container.**
-- **Only the main container of an `empty` workload has `hold`.** There it's always true. The spec can leave it out, but can't set it to false.
+- **Only the main container of an `empty` workload has `hold`.** There it's always true. The spec can leave it out, but can't set it to false. [`start --hold`](lifecycle.md#start) holds any workload open for one boot, and doesn't change the spec.
 - **The main container of an `agent` workload has no `command`** (proposed). It comes from the launch, together with the user and more variables.
 - **afakt resolves a tag to a digest once,** when it creates the workload. A restart never picks up a newer image. An `image` volume always needs a digest.
 - **Containers are final at creation.** An image arrives as a disk that the host attaches, because the guest can't pull one. The exceptions are `editor` and `debug-ID`, which afakt adds on request. A spec can't use those names.

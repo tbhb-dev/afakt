@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:36:05Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:36:05Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -54,6 +54,8 @@ This is what happens when a program in a container opens `https://example.com`:
 The guest has a loopback interface and a second one with the name `afakt0`, of the kernel's `dummy` type. No hardware is behind it. Default routes for IPv4 and IPv6 point to `afakt0`. Without a route, `connect()` would fail at once, before anyone could catch it.
 
 **Rules in `nftables` send all traffic for `afakt0` to the guest agent,** both for TCP and for the User Datagram Protocol (UDP). They use [TPROXY](https://docs.kernel.org/networking/tproxy.html), which delivers a packet to a local socket and doesn't change its destination. The guest agent has one TCP and one UDP socket for that, both on port 15001 and with the option `IP_TRANSPARENT`. From the socket, it reads the original destination.
+
+**TPROXY only works in the `prerouting` hook,** and packets that programs in the guest send don't pass that hook. So a rule in the `output` hook marks them first. A routing rule sends marked packets to a table whose only route is `local`, on `lo`. They then arrive on `lo` like packets from outside, and pass `prerouting`. The mark leaves out the guest agent's own connections. Packets from a Docker network pass `prerouting` anyway.
 
 **They aren't a security boundary.** If root in the guest deletes them, that guest is without a network, because they're only the wiring to the one way out.
 
@@ -223,7 +225,7 @@ Until there's an MCP gateway, afakt starts Claude Code with `--strict-mcp-config
 
 ### Supervisor connection
 
-Requests for the server share the supervisor connection, which the supervisor opens to the server. It's HTTP/2 over TLS, and both ends show a certificate. [Workload identity](identity.md) describes these certificates. A local workload has none, and uses the server's Unix socket on the same computer (proposed). See [Network credentials](network-credentials.md#in-the-first-iteration).
+Requests for the server share the supervisor connection, which the supervisor opens to the server. It's HTTP/2 over TLS, and both ends show a certificate. The supervisor does the encryption, and the proxy opens the streams. [Workload identity](identity.md) describes these certificates. A local workload has none, and uses the server's Unix socket on the same computer (proposed). See [Network credentials](network-credentials.md#in-the-first-iteration).
 
 - **Model requests come first.** Later, new rules, name lookups for the server's resolver, telemetry, and audit records follow. Each of these is an ordinary HTTP request. Commands and ports use the same connection, with the [streams that VM control API describes](vm-control-api.md#from-the-guest-to-the-server).
 - **It doesn't pass through the worker.** An answer from a model goes on while the worker restarts.
@@ -276,7 +278,7 @@ Requests for the server share the supervisor connection, which the supervisor op
 | The site doesn't answer | A reset, after the supervisor's attempt has timed out | Nothing more |
 | The host's resolver is down | Names that worked before still resolve for up to 5 minutes. Others get `SERVFAIL` | Tries again with the next query |
 | The guest connection breaks | All open connections reset. New ones fail until the guest agent is back | Waits up to 30 seconds. See [Supervision](supervision.md) |
-| The guest agent crashes | The same | s6 starts it again after about a second. It can only come back if it still has its token, which is an [open question](identity.md#open-questions). Without the token, the workload ends |
+| The guest agent crashes | The same | s6 starts it again after about a second. In the first version, it has no token then, and the workload ends. Whether it can keep the token is an [open question](identity.md#open-questions) |
 | The supervisor connection breaks | Internal names fail. Other connections go on | Connects again. With rules from the server, [Network policies](network-policies.md) sets a time limit |
 | Someone blocks the workload's egress | New connections fail with a reset, and open ones reset | See [Containment](containment.md#egress-block) |
 | The proxy or the supervisor crashes | The workload ends | See [Supervision](supervision.md) |

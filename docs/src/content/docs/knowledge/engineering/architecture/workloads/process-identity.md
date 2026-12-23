@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztqe7estr81dtm9sk6j
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T03:58:34Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T03:58:34Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -157,7 +157,7 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 | Failure | Result |
 | --- | --- |
 | The hooks don't load at the boot | The guest powers off. See [VM init](vm-init.md) |
-| The guest agent is down | New connections fail with `ECONNREFUSED` until it's back. [VM init](vm-init.md#when-the-guest-agent-crashes) says when it can come back |
+| The guest agent is down | New connections fail with `ECONNREFUSED`. In the first version, the workload [ends after a crash of the guest agent](vm-init.md#when-the-guest-agent-crashes) |
 | The guest agent finds the hooks missing | It refuses all connections, and doesn't load the hooks itself |
 | No entry for a connection | The request goes out without a process. Rules that need one refuse it |
 | The process ended before the check | `verified` is false |

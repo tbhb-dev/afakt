@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztgf29vtpfavnya6qht
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:36:05Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:36:05Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -328,7 +328,7 @@ There's one record for each connection. Requests inside a connection only show u
 - **How do new rules get to the supervisor?** Recommendation: the server watches the store and sends them over the supervisor connection, as this page describes. If each supervisor watched the store itself, it would need an account there. A watch also needs rights for requests and answers, and not only for reading. Tests would have to show that it can't read the data of another workload.
 - **How does the supervisor know that a revision is real?** Recommendation: a signature by the server. As the alternative, revisions could come through the worker and the control socket, but then no rule could change while the worker is down.
 - **What's the age limit of the rules?** Recommendation: 5 minutes. A shorter one stops workloads during each update of the server.
-- **What does a profile without `sandbox.egress` mean?** Today's answer is open access, apart from the built-in deny list. Recommendation: keep that, and show it when somebody creates an agent.
+- **What does a profile without `sandbox.egress` mean?** With the default set, such a profile gives open access, apart from the built-in deny list. Recommendation: keep it that way, and show it when somebody creates an agent.
 - **Does Cedar also decide which tools an agent may use over the Model Context Protocol?** Recommendation: yes, with `Mcp::Tool` and `Mcp::Server` as its types, when that gateway comes.
 - **Do the types and the default rules pass Cedar's validator?** Recommendation: run them through the [Go version of Cedar](https://github.com/cedar-policy/cedar-go) before building on them. The calculation with `offset` needs a test of its own.
 - **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. Measure first how much time that adds to a connection.

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:36:05Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:36:05Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -156,7 +156,7 @@ The path isn't always enough. A lot of development servers run as `node`, so afa
 | 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the guest connection, within 1 second | Guest agent |
 | 7 | Open the same on the supervisor connection, and copy the messages between the two without a change | Proxy |
 
-**The guest opens the tunnel, although the host wants the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest connection. The proxy is the client on the supervisor connection. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
+**The guest opens the tunnel, although the host wants the connection.** In HTTP/2, only the client can open a stream, and the guest is the client on the guest connection. The proxy is the client on the supervisor connection, which the supervisor opens and encrypts. [VM control API](vm-control-api.md#from-the-guest-to-the-server) has the details. Both work the same way: the other side asks on the control stream, and the client opens the tunnel.
 
 **The worker isn't on this path.** It can restart while a person uses a preview.
 

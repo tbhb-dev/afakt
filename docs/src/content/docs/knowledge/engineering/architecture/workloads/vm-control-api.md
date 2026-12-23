@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsmemf9na0m4q3jzm1v
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:36:05Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:36:05Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -345,7 +345,7 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 - **Only `request_id` is always there.** After a success, all fields but `error` are. With an `error`, the others say how far the guest got.
 - **After a `restart` or a `resume`,** `fetched` is `false`, and the status of `setup` is `none`.
 - **A setup script that fails isn't an error here.** The launch goes on, and the report says so.
-- **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh`, `empty`, and `build`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which is `exited` again.
+- **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh`, `empty`, and `build`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which is `exited` again. After a failed `resume`, only the copy of the disks goes, and the workspace is `suspended` again. [Workload lifecycle](lifecycle.md#states) has the rule.
 - **The host accepts one report for each call,** and drops any other.
 
 | Error of `workspace.populate` | Code |
@@ -806,14 +806,15 @@ The end of a port's direction can't be the end of the HTTP/2 stream either. When
 
 ### From the guest to the server
 
-For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor connection works like the guest connection there:
+For a workload on a server, a command or a port also has to get from the host to the server, and on to a person. The supervisor connection works like the guest connection there. The supervisor opens the connection and encrypts it, because it has the certificate. Inside it, **the proxy is the HTTP/2 client and opens every stream,** through its pipe to the supervisor:
 
 | Subject | Guest connection | Supervisor connection |
 | --- | --- | --- |
 | Who connects | The guest agent | The supervisor |
-| Control stream | `POST /v1/control`, opened by the guest agent | `POST /v1/control`, opened by the supervisor |
+| HTTP/2 client | The guest agent | The proxy |
+| Control stream | `POST /v1/control`, opened by the guest agent | `POST /v1/control`, opened by the proxy |
 | Who calls | The proxy | The server, for example with `exec`, `attach`, `signal`, and `openPort` |
-| Tunnels | One `POST` each, opened by the guest agent | One `POST` each, opened by the supervisor |
+| Tunnels | One `POST` each, opened by the guest agent | One `POST` each, opened by the proxy |
 | Hello and schemas | As on this page | The same format, with a hello of its own (proposed) |
 
 - **The proxy copies message by message.** It reads each one from the guest's tunnel, checks the channel, the size, and the UTF-8 of a status, and writes it to the other tunnel unchanged. The server's parser only gets checked messages. The positions stay the same on both connections, because the order does.
@@ -1121,7 +1122,7 @@ The new protocol replaces the old one in one step, before networking, because ne
 ## Open questions
 
 - **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. A launch is a main process too. A workload with many containers could then use up the streams for tasks, and `exec` would fail. Recommendation: a row of 32 for main processes, one for each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
-- **How does a guest agent keep its token when it restarts?** Until that's decided, a crash of the guest agent ends the workload. [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
+- **How does a guest agent keep its token when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#when-the-guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
 - **Can the host replace the token of a running guest?** Recommendation: yes, with `rotateGuestConnectionToken`, and never after a quarantine. The old token works until the guest dials the next time. The parameters are open until then.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends many `WINDOW_UPDATE` frames, which count. A flood of dropped messages also slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed. A burst below 200 would end it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a few milliseconds.
 - **Do all methods get a group in their names?** `workspace.populate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.

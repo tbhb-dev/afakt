@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -48,7 +48,7 @@ On macOS and Windows, the hypervisor process is part of the system. On Linux, it
 | The model endpoint | Proxy |
 | The reconcile loop: start order, restarts, probes, completion | Proxy |
 | The certificate's key and the token of the guest connection | Proxy. They're new for each boot, and useless for any other workload |
-| The certificate for the server, and the encrypted connection to it | Supervisor. The proxy exchanges HTTP/2 with it through a pipe |
+| The certificate for the server, and the encrypted connection to it | Supervisor. The proxy is the HTTP/2 client on it, and opens the streams through a pipe |
 | Resolving names, checking the network rules, and connecting | Supervisor |
 | Starting, pausing, and destroying the virtual machine | Supervisor |
 | The lease and the quarantine flag | Supervisor. A proxy under the guest's control can't extend its own life |
@@ -109,7 +109,7 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 - **A failed step ends the supervisor,** and what it had started. The worker reports the step.
 - **After the boot, the guest has 30 seconds** to introduce itself.
 - **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and a set of container images, but no spec, and its supervisor waits. When the worker claims it for a workload, it sends the ID and the spec through the control socket. The supervisor does step 8 then, and the worker prepares the disks for it to attach.
-- **An `exited` workload starts the same way,** with a new supervisor on the same folder (proposed). Steps 1 and 2 are shorter then: the folder and the writable disks are there, and only the boot configuration is new. The supervisor deletes the [record of the last end](#end) right before step 10. If anything fails earlier, the record is still there, and the workload is still `exited`.
+- **An `exited` workload starts the same way,** with a new supervisor on the same folder (proposed). Steps 1 and 2 are shorter then: the folder and the writable disks are there, and only the boot configuration is new. The supervisor deletes the [record of the last end](#end) right before step 10. If anything fails earlier, the record is still there, and the workload is still `exited`. If the start fails after that, the supervisor writes a new record with the reason, and the workload is `exited` too.
 
 **Step 3 depends on the system,** because each has its own way to end the children of a stopped service:
 
@@ -242,11 +242,11 @@ The guest has a timer of 30 seconds too, the **watchdog**. If it can't reach the
 | Special case | Result |
 | --- | --- |
 | The boot ID is new | The guest rebooted. The workload is `lost` (proposed) |
-| The guest agent crashed | s6 starts it again after about a second. For the host, that's a broken session. Tasks and their output go on. It can only come back if it still has the token for the guest connection. [Workload identity](identity.md) has that question |
-| The guest agent started three times in 10 minutes | The workload is `lost` (proposed) |
+| The guest agent crashed | s6 starts it again after about a second. In the first version, it has no token for the guest connection then, so it can't come back, and the workload is `lost` after 30 seconds. [VM init](vm-init.md#when-the-guest-agent-crashes) has the details |
+| The guest agent started three times in 10 minutes | The workload is `lost` (proposed). In the first version, the first crash already ends it |
 | The guest broke the protocol, or sent too much | The proxy closes the session. After three times in 10 minutes, the workload goes into quarantine |
 
-**A guest agent that starts again has forgotten the IDs of earlier calls.** Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
+**A guest agent that starts again has forgotten the IDs of earlier calls.** This only matters once it can keep its [token](identity.md#open-questions). Its first message says how often it has started since the boot (proposed). When that number has gone up, the proxy looks at each unanswered call:
 
 - **Calls that are safe to repeat** go out again as new ones. Reading is one of them. Starting a container is another, because the guest agent finds the one that already runs.
 - **A command** goes out again with its task ID. If the task exists, the guest agent connects to it and doesn't start a second one.
@@ -371,7 +371,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 - **Does the supervisor keep a journal of calls?** Recommendation: yes. Commands can then continue after a restart of the worker, and a quarantine keeps the journal as forensic data.
 - **What does a worker compare when it adopts a supervisor?** After each update of afakt, the two come from different releases. Recommendation: the version number of the calls on the control socket. With the release itself, every update would cut the worker off from all running workloads.
 - **How does `afakt-workload` get onto a host?** Recommendation: install it and its proxy beside `afakt`, from the same release. A copy inside `afakt` would need its own signature check.
-- **When does afakt give up on a guest agent that crashes?** Recommendation: after the third start in 10 minutes. The host counts them from the guest agent's first message. Nobody has measured that number.
+- **When does afakt give up on a guest agent that crashes?** Recommendation: after the third start in 10 minutes. The host counts them from the guest agent's first message. In the first version, the first crash ends the workload. Nobody has measured that number.
 - **What happens after a reboot of the guest?** Recommendation: the workload is `lost`, and the host stops the virtual machine. afakt never reboots a guest itself.
 - **How long do logs stay after a termination?** Recommendation: 7 days, which the worker's configuration can change. With `--local`, they go with the folder.
 - **Does a session of its own protect the supervisor on macOS from `launchd`?** If the test fails, each supervisor becomes a `launchd` job.

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrzezwszpskp0rny3sc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -116,12 +116,12 @@ The HMAC has to arrive within 4 seconds of the connection, and the first message
 A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the supervisor connection, which already identifies the workload. More rules apply to the launch in it:
 
 1. **If a launch runs, the request is from that launch.** Otherwise, it's from the workload.
-2. **The server looks that up in its records,** each time the supervisor opens a stream. The guest can't influence it. When the launch ends, the server cancels its streams.
+2. **The server looks that up in its records,** each time the proxy opens a stream. The guest can't influence it. When the launch ends, the server cancels its streams.
 3. **Credentials from the guest don't count.** For internal names, the proxy removes `Authorization`, cookies, and API keys from the request. A token that a person pasted into a workload can't act there.
 4. **A workload can never do more than its launch.** On its own, it may read its record and report its ports and telemetry. After the end of a launch, what still runs in its last moments gains nothing.
 5. **The server checks every request by itself,** also on a connection that's already open. The identity says who asks, and not what they may do.
 6. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
-7. **The supervisor's own requests use a separate interface** on the supervisor connection, with types of its own. No request from the guest can get there.
+7. **The supervisor's own requests use a separate interface** on the supervisor connection, with types of its own. The proxy never passes a request from the guest there. It does open the streams, so a proxy under the guest's control could send something too. That's why the server gives this interface no rights beyond this one workload (proposed).
 
 - **All programs in the guest count as one party.** While a launch runs, a command from `exec` acts as that launch too. The guest's kernel could tell them apart, but afakt doesn't trust the guest. [Process identity](process-identity.md) describes what the guest reports for display.
 - **A virtual machine serves one launch at most,** because it stops with the launch's program. For a warm virtual machine, the workload's claim decides which agent that is (proposed), because nothing of a workload has run in it before.
@@ -189,6 +189,6 @@ These run on all three systems before a release that uses certificates:
 ## Open questions
 
 - **How does the supervisor of a local workload authenticate to the server?** It needs the server for the model requests of an agent, and there's no worker to vouch for it. Recommendation: start with a Unix socket that only the same user can open. The server then treats the supervisor as that user's, and certificates come with the worker.
-- **Where does the guest connection token stay after the boot?** When the guest agent crashes and starts again, it needs the token. If the guest agent deletes the file after the first read, the token is only in its memory, and a crash loses it. Recommendation: in `/run/afakt/guestconn/`, a folder in memory that only root can open. No container gets that folder. A keyring in the kernel wouldn't protect it better, because root can read that too. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't authenticate, so any program in the guest could connect in its place, but nobody can steal the token either.
+- **Where does the guest connection token stay after the boot?** When the guest agent crashes and starts again, it needs the token. If the guest agent deletes the file after the first read, the token is only in its memory, and a crash loses it. That's how the first version works, so a crash of the guest agent ends the workload there. Recommendation: in `/run/afakt/guestconn/`, a folder in memory that only root can open. No container gets that folder. A keyring in the kernel wouldn't protect it better, because root can read that too. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't authenticate, so any program in the guest could connect in its place, but nobody can steal the token either.
 - **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. The old token works until the guest connects the next time. In a test, a stream that was open during the change ran to its end. After a quarantine, there's no safe way to deliver one. If an operator lifts the quarantine, the guest keeps the token of its boot. See [Containment](containment.md#lift-a-quarantine).
 - **Which process adds the token of a forge to a Git request?** [Network credentials](network-credentials.md) covers this. Recommendation: the server, so that no process on the host has the token.

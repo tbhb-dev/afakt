@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azs8e41s7wcbgckwse6a
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -25,7 +25,7 @@ Inside each virtual machine, a few programs have to run before the first contain
 
 afakt uses [s6](https://skarnet.org/software/s6/) for it. s6 is a small set of programs that supervise other programs. Two reasons led to the choice:
 
-- **When PID 1 crashes, the kernel stops the whole virtual machine.** So PID 1 has to be small and well tested. The guest agent changes often, and a fault in it must not end the containers.
+- **When PID 1 crashes, the kernel stops the whole virtual machine.** So PID 1 has to be small and well tested. The guest agent changes often, and a fault in it must not end the containers. In the first version, [it still does](#when-the-guest-agent-crashes).
 - **afakt needs what s6 already has:** an order between services, a signal for "ready", restarts, and an orderly stop. Add-ons bring more services, and each is only another small folder.
 
 [Workload model](model.md) defines the terms on this page.
@@ -78,7 +78,7 @@ A shell script. It sets up what lives in the kernel and has no process behind it
 
 - the file systems `devpts`, `cgroup2`, and `bpffs`,
 - the loopback device `lo`, and the dummy device `afakt0` with the default routes for IPv4 and IPv6,
-- the `nftables` rules that send outgoing connections to the guest agent. [Network egress](network-egress.md) explains them,
+- the `nftables` rules that send outgoing connections to the guest agent, with the routing rule and the local route that they need. [Network egress](network-egress.md) explains them,
 - `net.ipv4.ip_local_port_range=60000 61023`, because Landlock allows ports by number. Each port that a program gets when it doesn't ask for a certain one has to be in this range.
 
 Nothing has to turn off Multipath TCP, which could go around the network rules of [Landlock](https://docs.kernel.org/userspace-api/landlock.html). The [guest's kernel](vm-images.md) doesn't have it.
@@ -158,7 +158,11 @@ These settings differ from the defaults, which are for servers:
 
 ### When the guest agent crashes
 
-For the host, it's a broken session and not a lost guest, because the boot ID stays the same. Containers, containerd, and the pinned BPF programs survive. Output waits in the pipes, and a program with a full one waits too. The guest agent's memory doesn't:
+**In the first version, a crash of the guest agent ends the workload.** The token for the guest connection was only in the memory of the old guest agent. s6 starts a new one, but it can't authenticate to the host. After 30 seconds, the workload is `lost`. The new guest agent saves the disks and powers off then, as after any 30 seconds without the host.
+
+**The rest of this section applies once a restarted guest agent has its token.** Whether and how it keeps the token is an [open question](#open-questions).
+
+For the host, such a crash is a broken session and not a lost guest, because the boot ID stays the same. Containers, containerd, and the pinned BPF programs survive. Output waits in the pipes, and a program with a full one waits too. The guest agent's memory doesn't:
 
 | Lost | What happens then |
 | --- | --- |
@@ -168,7 +172,7 @@ For the host, it's a broken session and not a lost guest, because the boot ID st
 | Connections to the standard input of commands | The proxy opens them again |
 | The listeners from the table before | Connections fail for about a second |
 | Watches on ports | The proxy asks for them again |
-| The token for the guest connection | The guest agent reads it again, if it's still there. See [Open questions](#open-questions) |
+| The token for the guest connection | The guest agent reads it again. See [Open questions](#open-questions) |
 
 The new guest agent takes these steps (proposed):
 
@@ -202,8 +206,8 @@ This order matters more than the choice of the init. In tests, the host cut the 
 | Step | What the guest agent does |
 | --- | --- |
 | 1 | Refuse new calls. Only `shutdown` itself can come again, and gets the same answer |
-| 2 | Send `TERM` to the main processes and commands, through containerd. Main containers go first, and then the sidecars in reverse order. `catatonit` gets none, because it would end at once and take the commands with it. When a workload ends by itself, nothing is left to do here |
-| 3 | Wait up to the grace period from the request |
+| 2 | Send `TERM` to the main processes and commands, through containerd. Main containers go first, and then the sidecars in reverse order. In a held container, only the commands get it at first. `catatonit` gets its `TERM` when the last of them has ended, or at once if none runs, because it ends right away and takes everything else with it. When a workload ends by itself, nothing is left to do here |
+| 3 | Wait until all of them have ended, and no longer than the grace period from the request |
 | 4 | End everything that's left in the containers' cgroups with [`cgroup.kill`](https://docs.kernel.org/admin-guide/cgroup-v2.html), and wait until the cgroups are empty |
 | 5 | Stop the services of add-ons with `s6-rc`, and all containers that they started |
 | 6 | Delete the tasks in containerd, so that nothing holds a mount |
@@ -265,10 +269,11 @@ A person gets there with `afakt workload debug`. See [Command execution](command
 Mistakes in this area are in settings and in the order, where unit tests don't find them. That's why CI boots each new image with the current guest agent, and each new guest agent on the newest image. It checks:
 
 - each service starts, and the guest agent answers,
-- a killed guest agent and a killed containerd come back, and the container is still the same one. Its tasks and their streams go on,
-- after a crash of the guest agent, the proxy has a session again, with the same boot ID. After the third start in 10 minutes, the host ends the workload,
+- a killed containerd comes back, and the container is still the same one. Its tasks and their streams go on,
+- after a crash of the guest agent, the workload is `lost` after 30 seconds, and its disks are clean. Once the guest agent can keep its token, the proxy has a session again instead, with the same boot ID, and the host ends the workload after the third start in 10 minutes,
 - a container writes without a pause while the host asks for a `shutdown` and cuts the power at the answer. The disk is clean and has every line,
 - the same with a container that ignores `TERM`,
+- a held container without commands stops at once, and not after the grace period,
 - a failed `early` or `bpf` powers the guest off,
 - `INT` powers off and doesn't reboot,
 - no connection gets out while the guest agent is down.
@@ -285,7 +290,7 @@ Mistakes in this area are in settings and in the order, where unit tests don't f
 
 ## Open questions
 
-- **Where does the token for the guest connection stay, so that a restarted guest agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guestconn/`, a folder in memory that only root can open and that no container gets. Without an answer, a restart of the guest agent can't save the workload.
+- **Where does the token for the guest connection stay, so that a restarted guest agent can use it?** [Workload identity](identity.md) has the options. Recommendation: `/run/afakt/guestconn/`, a folder in memory that only root can open and that no container gets. Until there's an answer, a crash of the guest agent ends the workload.
 - **What happens to captured connections while the guest agent is down, with `nftables` alone?** The rules stay and the port has no listener, so they should fail, but nobody has tested it. Recommendation: test it in CI before the guest agent becomes a service.
 - **Does a session continue after a crash of the guest agent?** The tests used stand-ins for the proxy and the guest agent, without a token, and without calls to repeat. Recommendation: run the crash test with the real programs before s6 becomes PID 1.
 - **Does all of this work on every hypervisor?** The current versions of s6 have only run on macOS, with an arm64 guest. Recommendation: the boot test covers Cloud Hypervisor and Hyper-V before an image for them comes out.

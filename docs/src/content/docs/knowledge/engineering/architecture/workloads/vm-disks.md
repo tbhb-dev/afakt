@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsefmmazgdbw3vxtktv
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:36:05Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:36:05Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -307,7 +307,7 @@ A chunk from another disk or workspace, a missing chunk, a changed order, or a s
 | Failure | Result |
 | --- | --- |
 | The host can't make a disk | `create` fails and names the disk |
-| A disk doesn't have the right identity, size, or header | The start fails. The host destroys the virtual machine, and doesn't use its disks again |
+| A disk doesn't have the right identity, size, or header | The start fails, and the host destroys the virtual machine. New disks are never used again. Disks from an earlier boot stay with the workload, which is `exited` again, and the next `start` checks them again. After a failed resume, only the copy goes. [Workload lifecycle](lifecycle.md#states) has the rule |
 | Attaching fails | The same |
 | An unmount fails when the workload ends | The save isn't confirmed. The workload is `exited`, and afakt doesn't suspend it by itself. The next `start` repairs the disk from its journal |
 | The worker dies while it packs | The plain files are still there, and the next worker continues |

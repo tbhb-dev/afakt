@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsbf1rar0amw9aae3c3
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:36:05Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:36:05Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -80,7 +80,7 @@ A **target** is a kind of host. There's one kernel for each:
 
 afakt builds its own kernel from [kernel.org](https://www.kernel.org/), version 7.3.x, for two reasons:
 
-- **Landlock needs version 10 or later of its interface, the ABI.** Older versions can't control UDP or sockets with a path, such as Docker's. Linux 7.3.9 has ABI 11 in tests. Debian's 6.12 has ABI 6, and 6.18 has ABI 7, so the ready-made kernels that were an option don't fit.
+- **afakt's own kernel needs version 10 or later of Landlock's interface, the ABI.** Tasks start from [version 6 on](container-hardening.md#kernel-versions), but with gaps. Older versions can't control UDP or sockets with a path, such as Docker's. Linux 7.3.9 has ABI 11 in tests. Debian's 6.12 has ABI 6, and 6.18 has ABI 7, so the ready-made kernels that were an option don't fit.
 - **The networking and the process identity need options** that ready-made small kernels leave out, such as BTF, the BPF security module, and the `dummy` interface.
 
 The price is that afakt has to follow the security fixes of the stable series itself. See [Schedule](#schedule).

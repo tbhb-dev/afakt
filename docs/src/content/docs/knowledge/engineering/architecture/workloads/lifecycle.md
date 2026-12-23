@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azrse4ra5pqpesrtrr8e
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -49,7 +49,8 @@ Most of the design follows from these rules:
 - **A launch can only claim a workload that belongs to its agent.** A workload serves one agent, or no agent at all, from its creation to its end. For a machine from the [warm pool](#warm-pool), that's fixed when the workload claims it (proposed). Another agent needs a new workload, which can take over the workspace. So `create` has to name the agent if a launch comes later (proposed). See [Workload identity](identity.md#from-the-workload-to-the-server).
 - **Any state except `terminated` can turn into `lost`,** and each one with a virtual machine into `quarantined`. The diagram leaves both states out.
 - **`quarantined` ends in one of two ways.** When afakt destroys the virtual machine, the workload is `lost`, with the reason `quarantined`. When an operator accepts the risk and lifts the quarantine, it returns to its earlier state. A `busy` one then stops and is `exited`, because its launch has ended.
-- **A failed `start` leads back to `exited`** (proposed), with the reason, and the disks stay. A workload that fails before it was ever `created` gets terminated.
+- **A failed `start` leads back to `exited`** (proposed), with the reason. A workload that fails before it was ever `created` gets terminated.
+- **After a failed start, the disks stay if they have files from an earlier boot** (proposed). afakt changes nothing on them, and the next `start` checks them again. New disks have nothing to lose, so afakt never uses them again. After a failed [resume](#resume), only the copy goes, and the stored disks stay.
 
 `exited` also has an outcome:
 
@@ -170,7 +171,7 @@ The guest mounts the workspace and home disks. It fetches the commit, checks it 
 | Until the answer | 10 minutes, or up to 1 hour if the caller asks |
 | Until the report | The limit of the setup script, and 5 minutes |
 
-- **When this step fails or runs out of time, afakt destroys the virtual machine.** Nobody knows what's on its disks, so afakt never uses them again. Another try gets a new machine and empty disks.
+- **When this step fails or runs out of time, afakt destroys the virtual machine.** Nobody knows what's on its new disks, so afakt never uses them again. Another try gets a new machine and empty disks.
 - **A failed setup script alone doesn't count as a failure.** The report says so, and the workload goes on. A person or an agent can often repair the setup.
 
 ## Start
@@ -181,7 +182,7 @@ The proxy then runs the reconcile loop, with the order from [Workload model](mod
 
 - **Init containers run after each boot** (proposed), so at each `start` of an `exited` workload, and as after a resume. An init container has to work when its own results are already there.
 - **Containers keep their files.** The main process runs again on the same root filesystem.
-- **`start --hold` runs `catatonit` in place of the main process** (proposed), for somebody who only wants to look at the files. An `agent` workload has no command of its own, so without a launch it only starts that way.
+- **`start --hold` runs `catatonit` in place of the main process** (proposed), for somebody who only wants to look at the files. An `agent` workload has no command of its own, so without a launch it only starts that way. It's `idle` then, and a launch can't claim it: it gets `workload-busy` until a `stop`, or until afakt [stops the workload](#suspend-and-resume) after 5 minutes without use (proposed).
 - **`start -c NAME`** starts one stopped container in a workload that runs.
 - **`start -a`** connects to the output of the default container, and `-i` also to its input.
 - **Each boot of a workload uses the same [set of VM images](vm-images.md#which-set-a-workload-gets)** (proposed), because the system disk only fits that one.

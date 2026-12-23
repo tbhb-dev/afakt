@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt0f75r6q9fhvsjawvc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -120,7 +120,7 @@ Landlock's version is the number of its Application Binary Interface (ABI), and 
 | 9 | Connecting to Unix sockets by path | A task can connect to each socket that it can see |
 | 10 | User Datagram Protocol (UDP) | A task can send UDP to any port |
 
-afakt's own [guest kernel](vm-images.md) is newer than ABI 10. On Windows, a workload with a GPU uses Microsoft's kernel, which has ABI 7. The last two rows apply there.
+afakt's own [guest kernel](vm-images.md) has to have ABI 10 or later, so nothing is missing there. On Windows, a workload with a GPU uses Microsoft's kernel, which has ABI 7. The last two rows apply there.
 
 ### Files
 

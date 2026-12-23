@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -84,7 +84,7 @@ The launcher is small, and stays so. Every main process and every command starts
 4. **Change to the working folder.** This happens with the user and the limits of the command. For `runc`, the guest agent always names `/`, so a path from a request never gets there.
 5. **Become the program,** with `execve`. No process of afakt is left, so signals and the exit code belong to the command.
 
-The launcher gets its request as an argument (proposed): the Landlock rules, the working folder, and the command. The guest agent checks the version of Landlock itself, before it starts anything. On a kernel that's too old, the start fails with `landlock_unavailable`. No task starts with fewer limits than its settings say.
+The launcher gets its request as an argument (proposed): the Landlock rules, the working folder, and the command. The guest agent checks the version of Landlock itself, before it starts anything. Below version 6, the start fails with `landlock_unavailable`. afakt's own kernel has version 10 or later, which covers all limits. Only the kernel for GPUs on Windows is between the two, and [Container hardening](container-hardening.md#kernel-versions) lists what's missing there.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -138,7 +138,7 @@ The settings start from the [defaults of containerd](https://github.com/containe
 
 1. `TERM` goes to the commands from `exec`, and to the main process.
 2. When the main process ends, the kernel ends everything else in the container.
-3. In a held container, `catatonit` gets no `TERM`, because it would end at once and take the commands with it. The guest agent waits for the commands first.
+3. In a held container, only the commands get `TERM` at first, because `catatonit` ends at once and takes them with it. When the first process of the last command has ended, `catatonit` gets its `TERM`. Without a running command, that's immediately, so the container stops at once.
 4. After the grace period, process 1 gets `KILL`. Nothing in the container outlives that.
 
 ## Commands from exec
@@ -181,7 +181,7 @@ The shim holds the ends of a task's pipes, or its terminal. It copies the output
 
 - **The log belongs to one task.** The guest agent creates it with `O_EXCL`, and next to it stores a hash of the request. The same request a second time finds the existing task, while a different request with the same ID fails.
 - **No container can see the logs.** They're in the guest's own `/var/lib/afakt/tasks` (proposed), and no container mounts that folder.
-- **When the guest agent is down, nothing gets lost in the pipes.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing.
+- **When the guest agent is down, nothing gets lost in the pipes.** They fill up, and the task waits at its next write. The new guest agent asks containerd for the tasks and reads on. Only what the old one had read and not yet written is missing. In the first version, the workload [ends after such a crash](vm-init.md#when-the-guest-agent-crashes) all the same.
 - **The input stays open meanwhile,** because the shim holds it. The end of the input is a call to containerd, and never a side effect of a crash.
 
 **The exit code comes last.** For a main process, all other processes in the container have ended by then, so the log is complete. A command from `exec` can leave children behind that still hold its output. After its first process has ended, the guest agent reads what's left for up to 1 second, and then writes the exit code (proposed). Nobody reads what such children print later.
@@ -197,7 +197,7 @@ The shim holds the ends of a task's pipes, or its terminal. It copies the output
 | `INT`, `TERM`, `HUP`, and others from the host | The first process of the task, through containerd |
 | `KILL` for a main process | The whole container, commands from `exec` included, because the kernel [ends all processes](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html) with process 1 |
 | `KILL` for a command from `exec` | Its first process only |
-| `TERM`, when the container stops or the workload ends | The main process, and the first process of each command. After the grace period, everything in the container gets `KILL`. [VM init](vm-init.md#shutdown) has the whole order for the end of a workload |
+| `TERM`, when the container stops or the workload ends | The main process, and the first process of each command. `catatonit` gets it after the commands have ended. After the grace period, everything in the container gets `KILL`. [VM init](vm-init.md#shutdown) has the whole order for the end of a workload |
 
 No other process stands between afakt and the program. A harness gets the `TERM` itself and can save its work. That's one reason why afakt limits tasks with [Landlock](container-hardening.md#landlock) and not with a wrapper such as Bubblewrap. In a test with that wrapper, the harness got `KILL` and couldn't react.
 
@@ -247,7 +247,7 @@ A program of afakt's own as process 1 could do more. These points are the price 
 | **The program doesn't exist, or can't run** | The task ends with 127 or 126. Everything else in the container goes on. If it's the main process, the container ends |
 | **`catatonit` ends** | The kernel ends all processes of the container. The proxy starts a container with `hold` again (proposed) |
 | **containerd ends** | Running tasks go on, because each container has a shim of its own that holds it. s6 starts containerd again. The guest agent connects to it and looks up its containers and tasks. A new command waits for that |
-| **The guest agent ends** | The containers and tasks run on, and wait when their pipes are full. s6 starts the guest agent again after about a second. The host sees a new session with the same boot ID, so the workload isn't `lost` |
+| **The guest agent ends** | The containers and tasks run on, and wait when their pipes are full. s6 starts the guest agent again after about a second. In the first version, it can't authenticate to the host anymore, and the workload is `lost` after 30 seconds. See [VM init](vm-init.md#when-the-guest-agent-crashes) |
 | **containerd has no record of a task** | The guest agent adds an exit with the mark `lost` to its log. `afakt workload exec` exits with 125 |
 | **A container runs out of memory** | The kernel ends a process in it. If that's the main process, the report says `oom_killed` |
 
@@ -270,10 +270,10 @@ An escape would reach the guest, and the virtual machine is still the boundary.
 - **Any image.** A command, an `exec`, and a held container work with Ubuntu, with Alpine, and with an image with one static program and no shell.
 - **The end of the command ends the workload.** The container and the virtual machine are gone, the host has all output and the exit code, and after a `start` the files are there.
 - **Leftovers.** A command starts children with `setsid` and with a double fork, and ends. Its exit code arrives within 2 seconds, although the children hold its output. They're gone once the container has ended.
-- **A held container that stops.** A command with a handler for `TERM` has the whole grace period.
+- **A held container that stops.** A command with a handler for `TERM` has the whole grace period. When it ends earlier, or when no command runs, the container stops at once.
 - **Commands that start while the container stops.** Each one fails to start or ends with 137, in 120 of 120 stops, and no process stays behind.
 - **1,000 commands in a row.** The number of open files in the guest agent and in the shim doesn't grow.
-- **Crashes.** containerd dies while a task writes output, and then the guest agent does. The task goes on, and its input is still open. The client gets each entry once.
+- **Crashes.** containerd dies while a task writes output. The task goes on, and its input is still open. The client gets each entry once. The same has to work for the guest agent once it can keep its [token](identity.md#open-questions).
 - **Attacks from inside.** Root in the container tries to move `/.afakt`, to write there, to put a link in the place of a writable folder, to leave its cgroup, and to trace another command. Each try fails.
 - **Capabilities.** The bounding set of a launch, of a command, and of `catatonit` is empty.
 - **Repeats.** The same request twice starts one task. A changed request with the same ID fails.

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T05:15:47Z"
+  at: "2026-12-23T06:34:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T05:15:47Z"
+      at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -328,7 +328,7 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | **The client loses its connection** | The command goes on. `afakt` tries to connect again for up to 30 seconds (proposed). After that, it prints the `attach` command and exits with 125. A foreground `run` stops then, as [Detach from a command](#detach-from-a-command) says |
 | **The server restarts** | The same |
 | **The worker restarts** | Nothing. The supervisor has its own connection to the server |
-| **The guest agent restarts** | The command goes on. The host connects to the log again at its position |
+| **The guest agent crashes** | In the first version, the workload is `lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#when-the-guest-agent-crashes) |
 | **The connection to the guest breaks** | The client waits. After 30 seconds, the workload is `lost`, and `exec` exits with 125 |
 | **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137 |
 | **containerd has no record of the command** | The guest agent adds an `exit` with `lost`, and `exec` exits with 125 |
