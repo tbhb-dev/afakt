@@ -8,7 +8,7 @@ x-afakt-alias-kind: initialism
 x-afakt-relations:
   alias-of: [agent-client-protocol.md]
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T22:03:54Z"
 updated: "2026-12-23"
 ---

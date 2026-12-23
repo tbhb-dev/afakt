@@ -15,6 +15,8 @@
   font: var(--afakt-docs-text-body);
 }
 .term-filter fieldset { display: flex; flex-wrap: wrap; gap: var(--afakt-docs-content-title-gap); margin: 0; padding: 0; border: 0; font: var(--afakt-docs-text-body-small); }
+.term-filter fieldset label { display: inline-flex; align-items: center; gap: var(--afakt-docs-popover-gap); min-block-size: var(--afakt-docs-content-gap-y); }
+.term-filter input[type="checkbox"] { accent-color: var(--afakt-docs-text-accent); }
 .term-filter legend { margin-block-end: var(--afakt-docs-popover-gap); font: var(--afakt-docs-text-h5); }
 .term-filter :is(input, button):focus-visible, .term-list a:focus-visible { outline: var(--afakt-docs-stroke-focus) solid var(--afakt-docs-text-accent); outline-offset: var(--afakt-docs-stroke-focus-offset); }
 .term-result { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-title-gap); min-block-size: var(--afakt-docs-nav-search-height); }

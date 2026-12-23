@@ -11,7 +11,7 @@ x-afakt-synonyms:
 x-afakt-relations:
   distinct-from: [container-image.md]
 generated:
-  by: codex/gpt-6
+  by: codex/gpt-6.2-sol
   at: "2026-12-23T22:03:54Z"
 updated: "2026-12-23"
 ---

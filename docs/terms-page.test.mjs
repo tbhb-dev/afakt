@@ -81,7 +81,7 @@ try {
   assert.ok(!search.includes("/knowledge/terms/") && !search.includes("/knowledge/terms/svid/"))
   await page.keyboard.press("Control+k")
   await page.locator(".pagefind-ui__search-input").fill("SVID")
-  const result = page.locator(".pagefind-ui__result-title a").first()
+  const result = page.locator(".pagefind-ui__result").first().locator(".pagefind-ui__result-title a").first()
   await result.waitFor()
   assert.equal(await result.getAttribute("href"), search[0])
   await result.click()
