@@ -94,13 +94,21 @@ func (f *fixture) sign(root *metadata.Metadata[metadata.RootType]) {
 }
 
 func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
-	return errors.Join(releaselist.Publish(f.dir, f.root, f.key, releaselist.Release{
+	release := releaselist.Release{
 		Version: "v0.1.0-dev", Commit: "abc1234", Sequence: sequence,
-		Identity: "https://example.test/release",
-		Platforms: map[string]releaselist.Platform{"linux_amd64": {
-			Address: "r.test/bundle", Digest: "sha256:" + strings.Repeat(digest, 64), Size: 1,
-		}},
-	}, now))
+		Identity: "https://example.test/release", Platforms: map[string]releaselist.Platform{},
+	}
+	// One artifact holds every platform's bundle.
+	address := "r.test/bundle@sha256:" + strings.Repeat("f", 64)
+
+	for index, name := range []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"} {
+		sum := fmt.Sprintf("sha256:%s%d", strings.Repeat(digest, 63), index)
+		release.Platforms[name] = releaselist.Platform{Address: address, Digest: sum, Size: 1}
+	}
+
+	_, err := releaselist.Publish(f.dir, f.root, f.key, release, now)
+
+	return err //nolint:wrapcheck // Tests read the refusal as it is.
 }
 
 // want downloads a descriptor the way a host does, starting from the root
