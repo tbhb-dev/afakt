@@ -27,7 +27,10 @@ func (f *Folders) platform(lookup func(string) (string, bool), includeLocal bool
 	return f.windowsFolders(windows.KnownFolderPath, true)
 }
 
-func (f *Folders) windowsFolders(known func(*windows.KNOWNFOLDERID, uint32) (string, error), includeLocal bool) error {
+func (f *Folders) windowsFolders(
+	known func(*windows.KNOWNFOLDERID, uint32) (string, error),
+	includeLocal bool,
+) error {
 	system, err := known(windows.FOLDERID_ProgramData, 0)
 	if err != nil {
 		return fmt.Errorf("resolve ProgramData: %w", err)
