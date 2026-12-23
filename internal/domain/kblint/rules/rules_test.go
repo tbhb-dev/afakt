@@ -174,6 +174,34 @@ func TestBrokenLink(t *testing.T) {
 	}
 }
 
+//nolint:exhaustruct_v5 // The fixtures contain paths and links only.
+func TestAstroSiteRoutes(t *testing.T) {
+	t.Parallel()
+
+	page := &kb.Page{Path: root + "guide/source.md"}
+
+	for _, row := range []struct {
+		sites  []string
+		target string
+		broken bool
+	}{
+		{[]string{"index.astro"}, "/", false},
+		{[]string{"index.astro"}, "/absent/", true},
+		{[]string{"about/index.astro"}, "/about/", false},
+		{[]string{"about/index.astro"}, "/about/more/", true},
+		{[]string{"[id].astro"}, "/", true},
+		{[]string{"[id].astro"}, "/example/", false},
+	} {
+		page.Links = []kb.Link{{Target: row.target, At: kb.Span{Start: 2, End: 3}}}
+		siteCorpus := &kb.Corpus{Pages: []*kb.Page{page}, SitePages: row.sites}
+
+		got := corpusProblems(t, "link.broken", page, siteCorpus)
+		if (len(got) != 0) != row.broken {
+			t.Errorf("%v %s: %+v", row.sites, row.target, got)
+		}
+	}
+}
+
 //nolint:exhaustruct_v5 // The fixtures contain relation metadata only.
 func TestBrokenRelation(t *testing.T) {
 	t.Parallel()

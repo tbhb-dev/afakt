@@ -171,7 +171,7 @@ func astroMatches(entry, route string) bool {
 	switch {
 	case path.Base(stem) == "index":
 		return strings.Trim(strings.TrimSuffix("/"+stem, "/index"), "/") == route
-	case strings.Contains(path.Base(stem), "[") && strings.Contains(path.Base(stem), "]"):
+	case strings.Contains(path.Base(stem), "["):
 		dir := path.Dir(stem)
 
 		return route != "" && (dir == "." || strings.HasPrefix(route, dir+"/"))
