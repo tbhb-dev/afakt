@@ -114,9 +114,9 @@ On macOS, afakt uses the folders below and ignores `XDG_*` variables. If you sel
 `afakt-workload`
 : The program that runs each virtual machine. It must be in the same folder as `afakt`.
 
-## Moving existing workloads
+## Before you upgrade on macOS
 
-`afakt` supports no workload from an older version. Delete it and create a new one.
+Save any files you need from your local workloads, then delete those workloads with `afakt workload delete`. After the upgrade, afakt doesn't read the old folders, so you can remove `~/.local/state/afakt/workloads` or `$XDG_STATE_HOME/afakt/workloads` by hand.
 
 ## See also
 
