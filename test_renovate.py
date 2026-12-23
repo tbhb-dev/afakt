@@ -203,6 +203,22 @@ def test_security_updates_skip_cooldown() -> None:
     alerts = CONFIG["vulnerabilityAlerts"]
     assert alerts["minimumReleaseAge"] is None
     assert alerts["rebaseWhen"] == "conflicted"
+    assert alerts["groupName"] == (
+        "{{#if (or (equals datasource 'go') (equals datasource 'npm'))}}"
+        "{{{datasource}}} security updates{{else}}{{{depName}}}{{/if}}"
+    )
+    assert alerts["groupSlug"] == (
+        "{{#if (or (equals datasource 'go') (equals datasource 'npm'))}}"
+        "{{{datasource}}}-security-updates{{else}}"
+        "{{{datasource}}}-{{{depNameSanitized}}}-vulnerability{{/if}}"
+    )
+    for key in (
+        "separateMajorMinor",
+        "separateMultipleMajor",
+        "separateMultipleMinor",
+        "separateMinorPatch",
+    ):
+        assert alerts[key] is False
 
 
 def test_holds() -> None:

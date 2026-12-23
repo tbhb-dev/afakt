@@ -28,6 +28,13 @@
   vulnerabilityAlerts: {
     enabled: true,
     minimumReleaseAge: null,
+    // Alert rules apply this configuration after ordinary package rules.
+    groupName: "{{#if (or (equals datasource 'go') (equals datasource 'npm'))}}{{{datasource}}} security updates{{else}}{{{depName}}}{{/if}}",
+    groupSlug: "{{#if (or (equals datasource 'go') (equals datasource 'npm'))}}{{{datasource}}}-security-updates{{else}}{{{datasource}}}-{{{depNameSanitized}}}-vulnerability{{/if}}",
+    separateMajorMinor: false,
+    separateMultipleMajor: false,
+    separateMultipleMinor: false,
+    separateMinorPatch: false,
     rebaseWhen: "conflicted",
     prBodyTemplate: "{{{header}}}{{{table}}}{{{warnings}}}{{{configDescription}}}{{{controls}}}{{{footer}}}",
   },
