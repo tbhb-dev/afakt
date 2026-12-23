@@ -83,7 +83,7 @@ The guest agent makes these folders the first time it mounts a disk. The root of
 3. It syncs, renames the folder to `home/`, and writes `seed.json`.
 4. With `seed.json` there, it never copies again, even if the image is newer. After a crash halfway, there's only `home.partial/`, and the next attempt deletes that.
 
-The home folder of an image for development containers had 15 MB in one test. An image that keeps a whole language in there costs that much at the first start, and again when afakt first suspends the workspace.
+The home folder of an image for development containers had 15 MB in one test. An image that keeps a whole language in there costs that much at the first start, and again when afakt first suspends the workspace. Nobody has measured how long the first copy takes.
 
 A scratch volume starts in the same way, with the files that the image has at its path.
 

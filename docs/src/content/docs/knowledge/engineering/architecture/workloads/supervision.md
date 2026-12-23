@@ -138,6 +138,7 @@ Each workload has a folder that only its user can open:
 
 - **A boot configuration means that the preparation is complete.** The worker writes it under another name and renames it.
 - **The hypervisor process can write to its disks only.** The other files and the control socket are in a part of the folder that it can't open.
+- **The worker trusts no file that the hypervisor process can write.**
 
 ## Control socket
 
@@ -317,7 +318,9 @@ The folder is in the user's own data:
 
 **Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones. They share the memory and CPUs of the host, and nothing divides those between them.
 
-**Only `delete` removes the folder of a dead workload,** and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe.
+**Only `delete` removes the folder of a dead workload,** and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
+
+**A later command takes the ID or the name.** `afakt` finds a `--name` by reading the specs in the folders of the local workloads (proposed).
 
 ## Tests that have to pass
 
@@ -342,6 +345,7 @@ The first iteration is `--local`. It starts on macOS, and Linux and Windows foll
 
 ## Open questions
 
+- **What happens to the folder of a local workload whose supervisor crashed?** Recommendation: it stays until a `delete`, so that people can read the logs and the disks. The alternative is that the next `--local` command deletes it, which frees the space without asking.
 - **Does the supervisor keep a journal of calls?** Recommendation: yes. Commands can then continue after a restart of the worker, and a quarantine keeps the journal as forensic data.
 - **What does a worker compare when it adopts a supervisor?** After each update of afakt, the two come from different releases. Recommendation: the version number of the calls on the control socket. With the release itself, every update would cut the worker off from all running workloads.
 - **How does `afakt-workload` get onto a host?** Recommendation: install it and its proxy beside `afakt`, from the same release. A copy inside `afakt` would need its own signature check.

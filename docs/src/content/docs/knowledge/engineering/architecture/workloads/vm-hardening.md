@@ -222,7 +222,7 @@ These are accepted, and the test in CI has them on a list:
 6. Start a shell, itself, and a program that it wrote.
 7. Use twice its memory limit, 1,000 threads, and 1,000 processes.
 8. Send the supervisor messages that are broken, too large, repeated, out of order, or too many, and ask for forbidden addresses.
-9. On macOS, look up keychain items and system services. On Windows, call the compute service, the Credential Manager, and the afakt service.
+9. On macOS, look up keychain items and system services. On Windows, call the compute service, the Credential Manager, and the afakt service, and try to take the guest's connection with a wildcard bind.
 
 **The rules for this test** all come from a mistake that nearly passed as a success:
 
@@ -231,6 +231,7 @@ These are accepted, and the test in CI has them on a list:
 - **Neighbors have to stay healthy** while the test uses up its limits.
 - **The result names the versions** of the kernel and the system. An unknown version fails the test. It never skips.
 - **The known gaps are a list in the test.** A new one fails, and so does one that has closed.
+- **The test passes** if actions 1 to 6 fail and action 7 stops at a limit or a known gap. Action 8 must not get a forbidden connection or crash anything, and action 9 fails.
 
 **When it runs** (proposed): in CI on each system, for each change to the supervisor, the proxy, the service, a profile, or a filter. A new version of macOS also needs a run before a worker accepts it, and Apple's test versions should get one early. **No agent that nobody watches runs on a system whose test hasn't passed.**
 

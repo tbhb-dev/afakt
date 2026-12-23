@@ -186,13 +186,12 @@ Ports that a container declares in the spec join this list for all launches and 
 
 ### Reserved ports
 
-The guest agent listens on three ports of the guest. No task may connect to them, whatever its list says:
+The guest agent listens on two ports of the guest for the network. No task may connect to them, whatever its list says:
 
 | Port | Use |
 | --- | --- |
 | 14443 | Target for redirected connections. See [Process identity](process-identity.md) |
 | 15001 | Entry to the network for all containers. See [Network egress](network-egress.md) |
-| 29174 | Mirror for Git |
 
 The server refuses a list with one of them as an entry, with the error `sandbox-ports-invalid`. A range may include one, and `afakt-container-init` cuts it out. Because rules have no addresses, a task can't connect to these ports on the internet either.
 

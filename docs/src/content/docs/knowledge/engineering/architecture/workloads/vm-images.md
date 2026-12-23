@@ -454,7 +454,7 @@ The signature has to come from exactly this identity. afakt has both values buil
 3. It writes the initrd for this workload.
 4. It starts the hypervisor with the command line from the configuration and the list of disks.
 
-**If something doesn't match, nothing boots.** The worker deletes the file and downloads it once more. If that fails too, the start fails. It never boots an image that hasn't passed.
+**If something doesn't match, nothing boots.** The worker deletes the file and downloads it once more. If that fails too, the start fails. It never boots an image that hasn't passed. Nobody has measured how long the two hashes take on each hypervisor.
 
 ## Which set a workload gets
 

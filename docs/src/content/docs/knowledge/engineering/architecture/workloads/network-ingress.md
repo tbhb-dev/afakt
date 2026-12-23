@@ -333,7 +333,7 @@ When there's nothing to show from the program, the server answers with a page of
 
 ### Container of the editor
 
-The editor runs in a container of its own, with the name `editor`. afakt adds it on request, with the calls `startEditor` and `stopEditor` to the guest agent.
+The editor runs in a container of its own, with the name `editor`. afakt adds it on request, with the calls `startEditor` (`id`, `image`, and `digest`) and `stopEditor` to the guest agent (proposed).
 
 | | Own container | In a container of the workload |
 | --- | --- | --- |
@@ -351,7 +351,7 @@ The editor runs in a container of its own, with the name `editor`. afakt adds it
 
 **`--auth none` is safe here.** Nothing else in the workload can reach the socket, and each request from a browser has passed afakt's checks. A password would be in a file in the guest, where every program of the workload could read it.
 
-**License.** code-server has the MIT license. Microsoft doesn't allow its marketplace and some of its extensions with it, so the editor uses [Open VSX](https://open-vsx.org/).
+**License.** code-server has the MIT license. Microsoft doesn't allow its marketplace and some of its extensions with it, so the editor uses [Open VSX](https://open-vsx.org/). The image's list of software has its license notices.
 
 ### Terminals
 
@@ -366,12 +366,13 @@ A terminal in the editor should open in the workload's container, where the tool
 If the server refuses, `afakt-term` prints the reason, such as `workload-busy`, and exits with 125.
 
 - **`openTerminal` would be the only request from the guest that starts something on the host.** The guest picks the moment. The right comes from the permission to start the editor, and only the socket of a running editor can ask. The record can't prove that a person typed the command, which is why it says `via: editor`.
-- **It isn't a boundary.** In tests, menus, shortcuts, shell tasks, and debugging used `afakt-term`. Tasks of the type `process`, extensions that name their own shell, Git hooks, and language servers ran in the editor's container instead.
+- **It isn't a boundary.** In tests, New Terminal, shortcuts, shell tasks, and debugging used `afakt-term`. A person can still pick another terminal profile, such as `bash`, and get a shell in the editor's container. Tasks of the type `process`, extensions that name their own shell, Git hooks, and language servers run there too.
 - **VS Code blocks each terminal until the person trusts the folder.**
 
 ### Address of the editor
 
 - **Its host name comes from the workload:** `workload` and the ID, such as `workload01kd2y8m3zf5s9q7v4x6n0t1ab`. Only this workload's editor ever uses it, because IDs of workloads aren't used again. A restarted editor keeps its address.
+- **The command opens a page of the dashboard,** `/previews/enter?to=HOST/`, and not the editor's address. The dashboard makes the code and sends it on, so no address has a credential in it.
 - **Its domain has a setting of its own,** `editor_domain`, such as `editor.localhost` or `editor.example.com`. A cookie that a preview sets for `preview.example.com` never reaches it that way. Only a domain that isn't under the same parent as the others separates it fully.
 - **The checks are those of a preview:** the code, the cookie, and the rule for each request. The only difference is that a preview of the same workload can't send requests to the editor. An agent could otherwise control it with a page.
 - **Fixed rules:** nobody can share an editor, a launch can't unpublish it, and opening it needs `workloads.editor.start`.
@@ -571,7 +572,7 @@ The parts come in this order:
 - **What happens when another program takes a published port?** Recommendation: disable the published port, as this page describes. The other option is a new address after each restart.
 - **May an agent publish a port without asking?** Recommendation: yes, for the owner only.
 - **Does the editor get a container of its own?** Recommendation: yes. The alternative is to run it as a task in the workload's container. Terminals, tasks, and language servers would then have the workload's tools, and `openTerminal` wouldn't be necessary. Starting the editor would count as permission for everything that it runs, without a record for each command. It would also need access to `/dev/pts`, which other tasks don't have.
-- **May the editor ask the host for a terminal?** Recommendation: yes, if it has its own container, as the only exception to the rule that a guest can't start anything on the host. The server decides and writes the record before the terminal starts. The call and the kind `editor` stay out of the schemas until this is settled.
+- **May the editor ask the host for a terminal?** Recommendation: yes, if it has its own container, as the only exception to the rule that a guest can't start anything on the host. The server decides and writes the record before the terminal starts. The other choice is no: the editor runs in the workload's container, and no request from a guest starts anything. A check of terminals doesn't limit what the editor's tasks and extensions run, so the exception gains little. Starting the editor would then need the same permission as `exec`, and `workloads.exec-busy` during a launch. The call and the kind `editor` stay out of the schemas until this is settled.
 - **How do language servers in the editor get the workload's tools?** Recommendation: not at first. Tasks and debugging go through `afakt-term`. Nobody has tested debugging between two containers yet.
 - **Can previews of different people share a domain?** They could set cookies for each other. Recommendation: accept that while afakt runs for one person. Before more people use a server, give previews a domain on the Public Suffix List. Renaming the programs' cookies in the proxy would break pages that read them.
 - **Do all browsers open `*.preview.localhost`?** On a Mac, Chromium, Firefox, and Safari did in a test, and sent a `Secure` cookie without HTTPS. Recommendation: use it, and test the `__Host-` cookie, Linux, and Windows before relying on it.

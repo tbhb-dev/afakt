@@ -317,7 +317,7 @@ With `--local`, `afakt` runs these checks in its own scope. Checks 1 and 5 are t
 | The hypervisor process goes over its memory limit | The kernel kills it. The supervisor reads `oom_kill` in `memory.events` before it removes the cgroup. Exit status 137 alone says only that something sent `SIGKILL` |
 | The proxy makes a call outside its list | The kernel kills it, and the supervisor destroys the virtual machine |
 | The supervisor crashes, with a worker | The hypervisor process gets its signal. The worker stops the unit, which removes the rest |
-| The supervisor crashes, with `--local` | The hypervisor process gets its signal. The proxy ends when its pipe closes, and gets a signal as well (proposed). systemd removes the empty scope, and the next `afakt` command deletes the folder |
+| The supervisor crashes, with `--local` | The hypervisor process gets its signal. The proxy ends when its pipe closes, and gets a signal as well (proposed). systemd removes the empty scope, and the folder stays until a `delete` |
 | The user has no systemd manager | With `--local`, the workload runs, and `afakt` prints `no memory or task limit` at each start. To destroy the virtual machine, the supervisor kills `bubblewrap`, and the kernel ends everything in its process namespace. A pause goes through the hypervisor's API. If that fails, the supervisor destroys the virtual machine (proposed) |
 
 ## What it doesn't stop

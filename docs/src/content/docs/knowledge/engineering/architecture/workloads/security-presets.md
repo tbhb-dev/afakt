@@ -184,6 +184,7 @@ A template can set the same fields. The command line and the request come after 
 - **The first releases have no policies in the API.** Until then, whoever can create a workload can create a `privileged` one. The virtual machine and the network rules apply all the same.
 - **Nothing can raise the level of a running workload.** `afakt workload update` has no `security` field.
 - **The `max` of an agent belongs to the agent.** Later changes can only lower it.
+- **A launch may ask for a level,** up to the `max` of its agent's profile. Without a request, it gets the `default`.
 - **A launch as root,** with `run_as: root`, needs a `max` of `standard` or higher.
 
 ### Other rules for a workload

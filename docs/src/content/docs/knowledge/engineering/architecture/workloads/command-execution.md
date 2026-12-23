@@ -191,6 +191,7 @@ Each write of a command to its output becomes one entry in the log, and each ent
 
 - **One client is the writer.** It can send input, sizes, and signals. If more than one person typed into a shell, their keys would mix.
 - **All others are readers.** If a reader sends input, the server closes its connection with the WebSocket code `1008`.
+- **When the last client leaves,** the server closes its stream to the guest. The command goes on, and its output goes to the log.
 - **`attach --take`** makes you the writer. The one before you becomes a reader and gets a message.
 - **The server keeps one stream to the guest** for each command, and copies the output to all clients. Only a client that wants older output gets a stream of its own, as long as it's catching up.
 - **The guest allows three such extra streams** for a command. The next one fails with `too_many_readers`.

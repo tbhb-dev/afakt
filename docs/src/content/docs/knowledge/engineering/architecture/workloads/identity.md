@@ -39,7 +39,7 @@ A workload's ID looks like `workload_01kd2y8m3zf5s9q7v4x6n0t1ab`. It's a [TypeID
 
 **The hostname** in all containers of a workload is the ID in lowercase, without `workload_`. A log line with a hostname leads to the workload that way. The name doesn't resolve anywhere outside.
 
-A `--name` is a label for people. afakt uses the ID everywhere else.
+A `--name` is a label for people. Inside afakt, only the ID counts. A command also takes the name to find the ID.
 
 ## Identities
 
@@ -98,7 +98,7 @@ Connections always start in the guest, which dials the host. It has no listener 
 
 **An HMAC identifies the guest agent of this boot:**
 
-1. The supervisor puts the token and the certificate into the files that the guest boots from. Another workload never sees them.
+1. The supervisor puts the token and the certificate into the files that the guest boots from. Another workload never sees them. They're never on the kernel's command line, which every program in the guest can read.
 2. The guest agent connects with Transport Layer Security (TLS) 1.3. It accepts this one certificate and no other.
 3. Next, the guest authenticates with an HMAC, `HMAC-SHA256(token, exporter)`. The exporter is a value that both ends derive from this TLS session, with the label `EXPORTER-afakt-guest-link-v1` (proposed). A recorded HMAC is useless in another session.
 4. The proxy compares the HMAC with its own result, in constant time, and answers with one byte. If they differ, it closes the connection.
@@ -187,6 +187,6 @@ These run on all three systems before a release that uses certificates:
 ## Open questions
 
 - **How does the supervisor of a local workload authenticate to the server?** It needs the server for the model requests of an agent, and there's no worker to vouch for it. Recommendation: start with a Unix socket that only the same user can open. The server then treats the supervisor as that user's, and certificates come with the worker.
-- **Where does the guest link token stay after the boot?** When the guest agent crashes and starts again, it needs the token. Recommendation: in `/run/afakt/guest-link/`, a folder in memory that only root can open. No container gets that folder. A keyring in the kernel wouldn't protect it better, because root can read that too. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't authenticate, so any program in the guest could connect in its place, but nobody can steal the token either.
-- **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. The old token works until the guest connects the next time. After a quarantine, there's no safe way to deliver one. If an operator lifts the quarantine, the guest keeps the token of its boot. See [Containment](containment.md#lift-a-quarantine).
+- **Where does the guest link token stay after the boot?** When the guest agent crashes and starts again, it needs the token. If the guest agent deletes the file after the first read, the token is only in its memory, and a crash loses it. Recommendation: in `/run/afakt/guest-link/`, a folder in memory that only root can open. No container gets that folder. A keyring in the kernel wouldn't protect it better, because root can read that too. The alternative is a design in which the guest only checks a signature from the host and doesn't need a secret. The guest agent then can't authenticate, so any program in the guest could connect in its place, but nobody can steal the token either.
+- **Can a running guest get a new token?** Recommendation: yes, through a call from the host, for a guest that afakt still trusts. The old token works until the guest connects the next time. In a test, a stream that was open during the change ran to its end. After a quarantine, there's no safe way to deliver one. If an operator lifts the quarantine, the guest keeps the token of its boot. See [Containment](containment.md#lift-a-quarantine).
 - **Which process adds the token of a forge to a Git request?** [Network credentials](network-credentials.md) covers this. Recommendation: the server, so that no process on the host has the token.

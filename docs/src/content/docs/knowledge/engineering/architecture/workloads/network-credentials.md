@@ -283,7 +283,7 @@ A workload reads its repository from a forge. For a private one, that needs a to
 - **At other times,** the forge's host is an ordinary site (proposed). Public repositories work, and private ones don't.
 - **The token reads one repository** and can't write. The repository comes from the workload's record, and not from the request.
 - **It only works over HTTPS.** Git over SSH would need a proxy of its own.
-- **The server pushes.** After a run, it signs the commits from the workspace and pushes them with its own token. No code of the agent runs in these steps.
+- **The server pushes.** After a run, it checks the patch from the workspace against its own copy of the repository. It then signs the commits and pushes them with its own token. A hostile guest can fake the diff and the answer of `workspaceStatus`, so neither one gives a right. No code of the agent runs in these steps.
 - **For a repository on the host's disk,** the host answers these requests itself, without a token.
 - **The [rules for the network](network-policies.md) and the audit log** apply to these requests too.
 
@@ -305,6 +305,7 @@ To read a request, the proxy has to be the other end of the encrypted session. T
 
 - **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. After the boot, the list can't change. [Network policies](network-policies.md) says what happens to a name that comes later.
 - **The supervisor has the same list,** and doesn't sign anything else.
+- **The signatures are classical for now** (proposed). A later quantum computer could forge them.
 - **For all other sites,** afakt doesn't decrypt anything. See [Network egress](network-egress.md).
 
 ## Audit
@@ -371,3 +372,4 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 - **Does an operator's limit for spending follow the calendar month?** Recommendation: yes, in UTC.
 - **How does a launch name its profile?** Recommendation: it uses the profile's name, such as `claude-code:primary`. An agent profile can set a default. The commands for secrets are part of tbhb-dev/afakt#716.
 - **May other people use afakt with a sign-in?** afakt runs for one person at the moment, with that person's own sign-ins. Recommendation: ask each provider before more people use it, or give them API keys.
+- **How does afakt know how much of an account's usage limit is left?** The gateway can read the limit headers in the provider's answers. Recommendation: also read the usage report of each account on a schedule, and skip that while the headers are fresh.

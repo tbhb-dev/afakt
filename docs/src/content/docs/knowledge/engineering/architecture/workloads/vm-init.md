@@ -79,7 +79,7 @@ A shell script. It sets up what lives in the kernel and has no process behind it
 - the file systems `devpts`, `cgroup2`, and `bpffs`,
 - the loopback device `lo`, and the dummy device `afakt0` with the default routes for IPv4 and IPv6,
 - the `nftables` rules that send outgoing connections to the guest agent. [Network egress](network-egress.md) explains them,
-- `net.ipv4.ip_local_port_range=60000 61023`, because those rules name the ports that a program gets when it doesn't ask for a certain one.
+- `net.ipv4.ip_local_port_range=60000 61023`, because Landlock allows ports by number. Each port that a program gets when it doesn't ask for a certain one has to be in this range.
 
 Nothing has to turn off Multipath TCP, which could go around the network rules of [Landlock](https://docs.kernel.org/userspace-api/landlock.html). The [guest's kernel](vm-images.md) doesn't have it.
 
@@ -111,10 +111,9 @@ These parts of the agent need a process, so they stay in the agent, and stop wor
 
 | Listener | Address |
 | --- | --- |
-| Name server for containers | `127.0.0.53`, port 53 |
+| Name server for containers | `127.0.0.53` and `afakt0`'s own address, port 53. [Network egress](network-egress.md#name-lookups) says why there are two |
 | Captured connections, from `nftables` | Port 15001, TCP and UDP |
 | Captured connections, from BPF | Port 14443 |
-| Git | `/run/git.sock` |
 
 The agent also mounts the disks that arrive after the boot, fills the workspace, and creates the containers, because the host asks for each of these in a call. See [Virtual machine disks](vm-disks.md) and [VM control API](vm-control-api.md).
 
@@ -176,7 +175,7 @@ The new agent takes these steps (proposed):
 1. Start the timer of 30 seconds, as after a broken session.
 2. Raise the number of its starts, in a file under `/run/afakt/agent/`. The number of the session is in the same folder.
 3. Open the pinned BPF programs and their maps. It never loads them itself. If they're missing, the captured connections fail.
-4. Remove old sockets such as `/run/git.sock`, and listen again.
+4. Remove old sockets, and listen again.
 5. Load the containers and tasks from containerd, and connect to each `afakt-container-init` again.
 6. Read the token for the guest link again, dial the host, and authenticate.
 7. Send the first message, with the boot ID from `/proc/sys/kernel/random/boot_id`, the number of starts, and the number of the session. The proxy accepts it. If the old session is still open, the proxy closes that one.

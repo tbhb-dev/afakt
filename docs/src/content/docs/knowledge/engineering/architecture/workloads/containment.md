@@ -122,6 +122,7 @@ Quarantine assumes the worst: an attacker controls the guest, root included. The
 
 - **The server disables all published ports of the workload** as soon as it has the quarantine in its record. It closes their connections and ends the preview sessions, without waiting for the host. See [Network ingress](network-ingress.md#quarantine).
 - **It never waits for a record.** Each step writes an audit record by itself. If the disk is full, the step still happens.
+- **A full disk never delays the pause,** even when the supervisor can't write the flag.
 - **It never uses `shutdown`,** because that asks the guest.
 - **It works without the server.** The supervisor can start it, and tells the server afterwards.
 - **An operator or a policy can choose to keep the machine paused.** Without that choice, step 7 destroys it (proposed).
