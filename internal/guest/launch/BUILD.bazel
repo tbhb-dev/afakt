@@ -42,5 +42,13 @@ go_test(
     rundir = ".",
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//:__pkg__"],
-    deps = [":launch"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            ":launch",
+        ],
+        "@rules_go//go/platform:linux": [
+            ":launch",
+        ],
+        "//conditions:default": [],
+    }),
 )
