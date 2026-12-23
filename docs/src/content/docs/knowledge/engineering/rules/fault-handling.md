@@ -87,6 +87,25 @@ Each rule also gets an automatic check (proposed), together with the code that i
 
 When a check exists, its rule has it in `enforced_by`.
 
+### Code that goes around the shared code
+
+The checks also have to find code that should use the shared code and doesn't. There are only a few ways in which code can wait, leave its process, or destroy something. So the checks refuse those ways everywhere else (proposed):
+
+| Refused | Use instead | Found by |
+| --- | --- | --- |
+| A loop that sleeps, or waits for a timer | `Retry`, `WaitFor`, or a detector | `ast-grep` |
+| A network client, a program that's started, or a vendor's library | `Call` or `Retry` | `ast-grep`, and `depguard` for imports |
+| `workflow.ExecuteActivity` | `Activity` | `ast-grep` |
+| `os.RemoveAll` | The code that deletes workloads | `ast-grep` |
+| An error that's only logged, or dropped | `Wrap`, and return it | `ast-grep` |
+| A call to a function that does one of these further down | The same | A Go analyzer that follows calls, as Temporal's `workflowcheck` does |
+| A fault in the catalog that no code uses | The fault, in the code that meets it | A test that compares both |
+
+- **An exception needs a reason,** in a comment on its line. The check for sleeping in tests works like that already.
+- **Old code goes on a list that can only get shorter.** New code has to follow the rules from the first day.
+- **A check comes together with the shared code that it asks for.** Without that, people can only write exceptions.
+- **Code in the guest is exempt,** because it never reports. Its limits still need a review.
+
 ## Exceptions
 
 This standard has no exceptions.
