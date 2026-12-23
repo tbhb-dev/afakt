@@ -32,7 +32,7 @@ const sections = parts.map(({ value }) => ({ path: value.split("/"), rows: rows.
         <fieldset>
           <legend>{label}</legend>
           {options.map(option => (
-            <label data-depth={option.depth}><input type="checkbox" {name} value={option.value} /> {option.label} <span>{option.count}</span></label>
+            <label style={`--depth: ${option.depth}`}><input type="checkbox" {name} value={option.value} /> {option.label} <span>{option.count}</span></label>
           ))}
         </fieldset>
       ))}
@@ -49,7 +49,7 @@ const sections = parts.map(({ value }) => ({ path: value.split("/"), rows: rows.
               <li data-from={JSON.stringify(kinds(row))} data-part={row.part.join("/")} data-status={row.state}>
                 <a href={row.href}><Prose text={row.sentence} /></a>
                 <p class="muted">
-                  {row.origins.map(({ kind, label }) => `${kind}: ${label}`).join(" · ")}
+                  {row.origins.map(({ kind, label }) => <span>{kind}: {label}</span>)}
                   <span class="page-status-badge" data-variant={row.badge.variant}>{row.badge.label}</span>
                 </p>
               </li>
@@ -116,8 +116,9 @@ const sections = parts.map(({ value }) => ({ path: value.split("/"), rows: rows.
   search label span { margin-inline-start: auto; }
   search .text { flex-direction: column; }
   search [type="search"] { inline-size: 100%; padding: var(--afakt-docs-nav-control-pad-y) var(--afakt-docs-nav-control-pad-y); border: var(--afakt-docs-stroke-rule) solid var(--afakt-docs-hairline-strong); background: var(--afakt-docs-page-bg); color: var(--afakt-docs-text-default); font: var(--afakt-docs-text-body); }
-  search [data-depth="1"] { padding-inline-start: var(--afakt-docs-sidebar-item-pad-x); }
-  search [data-depth="2"] { padding-inline-start: calc(2 * var(--afakt-docs-sidebar-item-pad-x)); }
+  fieldset label { padding-inline-start: calc(var(--depth) * var(--afakt-docs-sidebar-item-pad-x)); }
+  li a { color: var(--afakt-docs-text-accent); }
+  li .muted { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-heading-gap); }
   fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
   legend { font: var(--afakt-docs-text-h5); }
   h2 { font: var(--afakt-docs-text-h4); }

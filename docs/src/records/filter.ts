@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+/** Where the list of requirements is. Each requirement's page is one level below it. */
+export const REQUIREMENTS = "/knowledge/engineering/requirements/"
+
 /** What the filter chooses. An empty list chooses everything. */
 export interface Filter {
   q: string

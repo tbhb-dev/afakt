@@ -3,10 +3,8 @@
 
 import { getCollection, getEntry, type CollectionEntry } from "astro:content"
 import { status } from "@afakt/starlight-theme/status.mjs"
+import { REQUIREMENTS } from "./filter"
 import { sentence } from "./sentence"
-
-/** Where the list of requirements is. Each requirement's page is one level below it. */
-export const REQUIREMENTS = "/knowledge/engineering/requirements/"
 
 type Origin = { kind: string; label: string; text: string; href?: string }
 type Requirement = CollectionEntry<"requirements">

@@ -52,6 +52,16 @@ const componentGroups = readdirSync(new URL(`./src/content/docs/${components}/`,
     items: [{ autogenerate: { directory: `${components}/${name}`, collapsed: true } }],
   }))
 
+// After the breadcrumbs plugin, because a requirement's page isn't in the sidebar.
+const requirements = {
+  name: "requirements",
+  hooks: {
+    "config:setup"({ addRouteMiddleware }) {
+      addRouteMiddleware({ entrypoint: "./src/records/breadcrumbs.ts", order: "post" })
+    },
+  },
+}
+
 export default {
   // Keep Starlight’s shared stylesheet linked on every built page.
   vite: {
@@ -119,7 +129,7 @@ export default {
     ],
     routeMiddleware: "./src/design-tabs.ts",
     plugins: [
-      frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs,
+      frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs, requirements,
       asMarkdown({ origin: "https://docs.afakt.dev", registry }),
     ],
   })],

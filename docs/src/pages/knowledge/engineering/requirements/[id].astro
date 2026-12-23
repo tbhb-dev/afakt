@@ -5,7 +5,8 @@
 import { getCollection } from "astro:content"
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import Prose from "../../../../components/Prose.astro"
-import { REQUIREMENTS, requirement } from "../../../../records/model"
+import { REQUIREMENTS } from "../../../../records/filter"
+import { requirement } from "../../../../records/model"
 
 export async function getStaticPaths() {
   return (await getCollection("requirements")).map(entry => ({ params: { id: entry.id }, props: { entry } }))
@@ -36,7 +37,7 @@ const headings = [
     {verifications.map(({ method, level, platforms, shows }) => (
       <li>
         <Prose text={shows} /><br />
-        <small>By {method}, on {level === "whole" ? "all of afakt" : "this part alone"}{platforms && `, on ${new Intl.ListFormat("en").format(platforms)}`}</small>
+        <small>{method[0]!.toUpperCase() + method.slice(1)} of {level === "whole" ? "afakt as a whole" : "this part alone"}{platforms && `, on ${new Intl.ListFormat("en").format(platforms)}`}</small>
       </li>
     ))}
   </ul>
