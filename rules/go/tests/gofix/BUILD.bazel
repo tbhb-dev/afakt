@@ -3,21 +3,27 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
-load("//:defs.bzl", "go_fix_test")
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load(":linters.bzl", "facts_fix_test", "modern_fix_test", "outdated_fix_test")
 
 repo_files()
 
-go_fix_test(
+bzl_library(
+    name = "linters_bzl",
+    srcs = ["linters.bzl"],
+    visibility = ["//tests:__subpackages__"],
+    deps = ["//:defs"],
+)
+
+modern_fix_test(
     name = "modern_test",
     srcs = ["//tests/gofix/modern"],
-    go_mod = "//tests/gofix/modern:go.mod",
 )
 
 # Proof. The wrapped test is manual and must fail when go fix -diff finds changes.
-go_fix_test(
+outdated_fix_test(
     name = "proof_outdated",
     srcs = ["//tests/gofix/outdated"],
-    go_mod = "//tests/gofix/outdated:go.mod",
     tags = ["manual"],
 )
 
@@ -26,6 +32,33 @@ expect_failure_test(
     pattern = "\\+func Echo\\(v any\\) any",
     test = ":proof_outdated",
 )
+
+# The same findings in a package that the test doesn't select.
+outdated_fix_test(
+    name = "unselected_test",
+    srcs = ["//tests/gofix/outdated"],
+    packages = ["tests/gofix/modern"],
+)
+
+# Facts reach go fix from a dependency and from the standard library.
+[
+    [
+        facts_fix_test(
+            name = "proof_%s_facts" % name,
+            srcs = ["//tests/gofix/facts"],
+            tags = ["manual"],
+        ),
+        expect_failure_test(
+            name = "proof_%s_facts_fails" % name,
+            pattern = pattern,
+            test = ":proof_%s_facts" % name,
+        ),
+    ]
+    for name, pattern in [
+        ("dependency", "\\+\treturn data, dep.New\\(\\), err"),
+        ("stdlib", "\\+\tdata, err := os.ReadFile\\(name\\)"),
+    ]
+]
 
 test_suite(
     name = "package_tests",

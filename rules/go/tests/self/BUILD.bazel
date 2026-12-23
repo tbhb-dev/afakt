@@ -9,14 +9,15 @@ load("@afakt_rules//lint:defs.bzl", "ast_grep_lint")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//:defs.bzl", "go_deadcode_test", "go_fix_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
-load(":linters.bzl", "self_lint_test")
+load("//:defs.bzl", "go_deadcode_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
+load(":linters.bzl", "self_fix_test", "self_lint_test")
 
 repo_files()
 
 GO_TARGETS = [
     "//private/driver",
     "//private/driver:driver_test",
+    "//private/gofix",
     "//private/gobco",
     "//private/gobco:gobco_test",
     "//private/gomutants",
@@ -37,6 +38,7 @@ GO_SRCS = [
     "//private/driver:main.go",
     "//private/driver:main_test.go",
     "//private/gobco:main.go",
+    "//private/gofix:main.go",
     "//private/gobco:main_test.go",
     "//private/gomutants:main.go",
     "//private/gomutants:main_test.go",
@@ -87,12 +89,9 @@ go_mod_tidy_test(
     proxy = "@self_go_mod_proxy//:proxy",
 )
 
-go_fix_test(
+self_fix_test(
     name = "go_fix_test",
     srcs = GO_TARGETS,
-    go_mod = "//:go.mod",
-    go_sum = "//:go.sum",
-    proxy = "@self_go_mod_proxy//:proxy",
 )
 
 bzl_library(

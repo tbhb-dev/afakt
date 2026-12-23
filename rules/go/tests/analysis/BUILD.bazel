@@ -15,6 +15,7 @@ bzl_library(
     deps = [
         "//:defs",
         "//private:gomutants",
+        "//tests/gofix:linters_bzl",
         "//tests/golangci:linters_bzl",
         "//tests/siblings:linters_bzl",
         "@afakt_rules//quality:defs",
