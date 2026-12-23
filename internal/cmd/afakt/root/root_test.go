@@ -26,6 +26,15 @@ const (
 	noUserConfigEnv = "AFAKT_NO_USER_CONFIG"
 )
 
+func TestPages(t *testing.T) {
+	t.Parallel()
+
+	var deps factory.Factory
+
+	cmdutiltest.CheckPages(t, root.NewCmdRoot(deps),
+		"../../../../docs/src/content/docs/manual/reference/commands/afakt")
+}
+
 func TestDiagnostics(t *testing.T) {
 	t.Parallel()
 

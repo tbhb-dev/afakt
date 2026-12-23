@@ -74,7 +74,7 @@ KNOWN_BUILDERS = {
         "macos-cgo-test.sh",
         "xcodebuild",
     },
-    "release.yml:publish": {"docker buildx", "go install"},
+    "release.yml:publish": {"go install"},
     # Compiles a pinned OpenSSL to check the module signatures.
     "base-images.yml:vm-base-publish": {
         'openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")',

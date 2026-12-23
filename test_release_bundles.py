@@ -108,7 +108,7 @@ def test_publish_takes_the_macos_programs_only_from_the_signing_job() -> None:
         for step in steps()
         if "download-artifact" in step.get("uses", "")
     ]
-    assert downloads == ["binaries-Linux", "signed-macOS"]
+    assert downloads == ["binaries-Linux", "signed-macOS", "server-image"]
 
 
 def test_the_tag_waits_for_the_bundles() -> None:
