@@ -29,7 +29,7 @@ const kinds = {
     {groups.length > 0 && (
       <dl>
         {groups.map(({ title, names }) => (
-          <div><dt>{title}</dt>{names.map(({ label, note }) => <dd>{label}{note && <span class="term-note">: {note}</span>}</dd>)}</div>
+          <div><dt>{title}</dt>{names.map(({ label, note }) => <dd><span data-pagefind-weight="10">{label}</span>{note && <span class="term-note">: {note}</span>}</dd>)}</div>
         ))}
       </dl>
     )}
