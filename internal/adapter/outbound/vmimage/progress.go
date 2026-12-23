@@ -19,7 +19,8 @@ const (
 )
 
 // meter tells a person how much of one image has arrived. It writes nothing
-// when every part is cached.
+// when every part is cached. It has no lock, so one goroutine at a time uses it.
+// It redraws one line, so out is a terminal, or else nil.
 type meter struct {
 	out         io.Writer
 	label       string

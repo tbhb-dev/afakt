@@ -55,6 +55,7 @@ exceptions:
   - MAL
   - NATS
   - NET
+  - RFC
   - RPC
   - WCAG
   # Four-digit filename placeholder, not an abbreviation.

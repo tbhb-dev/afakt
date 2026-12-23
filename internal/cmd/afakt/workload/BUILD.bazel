@@ -16,6 +16,7 @@ go_library(
         "//internal/cmd/afakt/workload/create",
         "//internal/cmd/afakt/workload/delete",
         "//internal/cmd/afakt/workload/exec",
+        "//internal/cmd/afakt/workload/list",
         "//internal/cmd/afakt/workload/shell",
         "//internal/cmdutil",
         "//vendor/github.com/spf13/cobra",

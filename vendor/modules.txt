@@ -2192,10 +2192,19 @@ modernc.org/sqlite/vtab
 ## explicit; go 1.26.0
 oras.land/oras-go/v2/content
 oras.land/oras-go/v2/errdef
+oras.land/oras-go/v2/internal/cas
 oras.land/oras-go/v2/internal/descriptor
 oras.land/oras-go/v2/internal/docker
+oras.land/oras-go/v2/internal/httputil
+oras.land/oras-go/v2/internal/ioutil
 oras.land/oras-go/v2/internal/spec
+oras.land/oras-go/v2/internal/syncutil
+oras.land/oras-go/v2/registry
+oras.land/oras-go/v2/registry/remote
+oras.land/oras-go/v2/registry/remote/auth
 oras.land/oras-go/v2/registry/remote/errcode
+oras.land/oras-go/v2/registry/remote/internal/errutil
+oras.land/oras-go/v2/registry/remote/retry
 # sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730
 ## explicit; go 1.23
 sigs.k8s.io/json

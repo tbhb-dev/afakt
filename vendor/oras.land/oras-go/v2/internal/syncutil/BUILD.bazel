@@ -1,0 +1,19 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "syncutil",
+    srcs = [
+        "limit.go",
+        "limitgroup.go",
+        "merge.go",
+        "once.go",
+        "pool.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/oras.land/oras-go/v2/internal/syncutil",
+    importpath = "oras.land/oras-go/v2/internal/syncutil",
+    visibility = ["//vendor/oras.land/oras-go/v2:__subpackages__"],
+    deps = [
+        "//vendor/golang.org/x/sync/errgroup",
+        "//vendor/golang.org/x/sync/semaphore",
+    ],
+)
