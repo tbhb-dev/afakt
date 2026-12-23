@@ -46,7 +46,7 @@ const security = z.looseObject({
 
 // These have the shared fields of docs/cue/common.cue, and a status key of their own.
 const process = z.looseObject({
-  type: z.enum(["Process", "Procedure", "Rules", "RFC", "RFC Page"]),
+  type: z.enum(["Process", "Procedure", "Rules", "RFC", "RFC Page", "Architecture"]),
   generated: z.looseObject({ at: z.string() }),
 })
 
