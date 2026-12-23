@@ -72,4 +72,4 @@ This standard has no exceptions.
 - [Python observability standard](observability.md)
 - [Python security standard](security.md)
 - [Python performance standard](performance.md)
-- [Repository instructions](../../../../../../../AGENTS.md)
+- [Repository instructions](../../../../../../../../AGENTS.md)

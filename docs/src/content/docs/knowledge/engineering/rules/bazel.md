@@ -55,4 +55,4 @@ This standard has no exceptions.
 - [Standard for writing standards](standards.md)
 - [Go standard](go/index.md)
 - [Go boundaries standard](go/boundaries.md)
-- [Repository instructions](../../../../../../AGENTS.md)
+- [Repository instructions](../../../../../../../AGENTS.md)

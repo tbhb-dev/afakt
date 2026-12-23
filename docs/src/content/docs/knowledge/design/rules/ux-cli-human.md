@@ -61,4 +61,4 @@ This standard has no exceptions.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../engineering/rules/standards.md)

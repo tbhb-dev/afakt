@@ -61,4 +61,4 @@ Reviewers use these cases to check the changed command against the rules.
 
 ## Related
 
-- [Standard for writing standards](standards.md)
+- [Standard for writing standards](../../engineering/rules/standards.md)
