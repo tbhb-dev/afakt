@@ -108,8 +108,8 @@ func (w *workload) connect(t *testing.T) *http.ClientConn {
 	//nolint:exhaustruct_v5 // the fields that matter
 	transport := &http.Transport{
 		Protocols: h2c(),
-		// The guest agent's windows.
-		HTTP2:       &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10, MaxReceiveBufferPerConnection: 9 << 20},
+		// The guest agent's stream window.
+		HTTP2:       &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10},
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return secured, nil },
 	}
 

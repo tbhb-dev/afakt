@@ -4,6 +4,7 @@
 package guestconn
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"log/slog"
@@ -138,14 +139,9 @@ func (s *session) end(why error) {
 // reason is why the connection closed. A limit comes first, then what the host
 // ended it for.
 func (s *session) reason() error {
-	err := s.Err()
-	if err != nil {
-		return err
-	}
-
 	s.end(ErrLost) // unless there's a reason already
 
-	return *s.why.Load()
+	return cmp.Or(s.Err(), *s.why.Load())
 }
 
 // hello accepts the first hello of a connection. After a bad one, the

@@ -154,9 +154,7 @@ func TestStalledTunnels(t *testing.T) {
 		go func() { _, _ = third.out.Write([]byte("on")) }()
 
 		_, err := io.ReadFull(fine.down, make([]byte, 2))
-		answer := hello(t, conn, `{"session_seq":1}`)
-
-		if err != nil || answer != http.StatusConflict || time.Since(began) != 0 {
+		if err != nil || hello(t, conn, `{}`) != http.StatusConflict || time.Since(began) != 0 {
 			t.Errorf("another stream was held up: %v after %v", err, time.Since(began))
 		}
 
@@ -249,9 +247,8 @@ func TestEndReasons(t *testing.T) {
 		expect := func(want error) {
 			t.Helper()
 
-			got := <-machine.ended
-			if !errors.Is(got, want) {
-				t.Errorf("ended with %v, want %v", got, want)
+			if !errors.Is(<-machine.ended, want) {
+				t.Errorf("didn't end with %v", want)
 			}
 		}
 
@@ -298,9 +295,8 @@ func TestEndReasons(t *testing.T) {
 		_, other := machine.tunnel(t, last)
 		_ = machine.listener.Close()
 
-		err := machine.stop()
-		if err != nil || !closed(other) {
-			t.Errorf("Serve returned %v, and left the tunnel's other side open", err)
+		if machine.stop() != nil || !closed(other) {
+			t.Error("Serve failed, or left the tunnel's other side open")
 		}
 
 		expect(guestconn.ErrStopped)
