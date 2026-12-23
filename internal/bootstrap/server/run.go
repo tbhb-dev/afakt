@@ -30,6 +30,15 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		return fmt.Errorf("%w", err)
 	}
 
+	var secret []byte
+
+	if cfg.WebhookSecretFile != "" {
+		secret, err = os.ReadFile(cfg.WebhookSecretFile) // #nosec G304 -- Operator-provided secret path.
+		if err != nil {
+			return fmt.Errorf("AFAKT_WEBHOOKS_GITHUB_SECRET_FILE: %w", err)
+		}
+	}
+
 	stopLink, err := startLink(ctx, log)
 	if err != nil {
 		return fmt.Errorf("start link: %w", err)
@@ -55,10 +64,10 @@ func Run(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 
 	defer func() { _ = store.Close() }()
 
-	return runServer(ctx, log, cfg, store)
+	return runServer(ctx, log, cfg, store, secret)
 }
 
-func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store) error {
+func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql postgres.Store, secret []byte) error {
 	provider, err := configureWorkloads(ctx, cfg.Folders.Cache)
 	if err != nil {
 		return err
@@ -107,7 +116,7 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql pos
 
 	checks := serviceChecks(cfg.Addresses, srv, sql, bus)
 
-	err = errors.Join(serve(ctx, log, cfg, checks), closeRegistry())
+	err = errors.Join(serve(ctx, log, cfg, checks, secret), closeRegistry())
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -115,14 +124,13 @@ func runServer(ctx context.Context, log *slog.Logger, cfg config.Config, sql pos
 	return nil
 }
 
-func serve(ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks) error {
+func serve(ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks, secret []byte) error {
 	mux := http.NewServeMux()
 
 	const maxTraceBytes = 1 << 20
 
 	mux.Handle("POST /v1/traces", http.MaxBytesHandler(otlp.Traces(log), maxTraceBytes))
 
-	secret := []byte(os.Getenv("AFAKT_GITHUB_WEBHOOK_SECRET"))
 	mux.HandleFunc("POST /webhooks/github", webhook.GitHub(secret, func(repo, commit string) {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	}))
