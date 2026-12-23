@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/cloudhypervisor"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
@@ -107,17 +108,40 @@ func fetch(t *testing.T) published {
 
 	_, err = fetcher.Archive(ctx, refs[0], "amd64", got.dir)
 	if err != nil {
-		t.Fatal(err)
+		fetchFailed(t, refs[0], err)
 	}
 
 	digest, err := fetcher.Image(ctx, refs[1], "amd64", got.layout())
 	if err != nil {
-		t.Fatal(err)
+		fetchFailed(t, refs[1], err)
 	}
 
 	got.image = "alpine@" + digest
 
 	return got
+}
+
+// fetchFailed ends the test. For a pin that the registry no longer has, it says
+// how to pin a newer image.
+func fetchFailed(t *testing.T, reference string, err error) {
+	t.Helper()
+
+	if !errors.Is(err, errdef.ErrNotFound) {
+		t.Fatal(err)
+	}
+
+	repository, _, _ := strings.Cut(reference, "@")
+	platform := ""
+
+	// base-alpine is pinned by its amd64 manifest, and latest names the index.
+	if strings.HasSuffix(repository, "/afakt-base-alpine") {
+		platform = "--platform linux/amd64 "
+	}
+
+	t.Fatalf("the registry no longer has the pinned image %s: %v\n"+
+		"Run `oras resolve %s%s:latest` and put the digest that it prints in "+
+		"internal/adapter/outbound/cloudhypervisor/boottest/images.txt.",
+		reference, err, platform, repository)
 }
 
 func sparse(t *testing.T, path string, size int64) {
