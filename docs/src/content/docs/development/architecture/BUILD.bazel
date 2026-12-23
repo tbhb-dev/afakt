@@ -24,6 +24,12 @@ structurizr_workspace(
 )
 
 copy_to_bin(
+    name = "model",
+    srcs = ["workspace.dsl"],
+    visibility = ["//docs:__pkg__"],
+)
+
+copy_to_bin(
     name = "pages",
     srcs = glob([
         "*.d2",
