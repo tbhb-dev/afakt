@@ -43,23 +43,7 @@ func TestGolden(t *testing.T) {
 		"duplicate": wire.ErrDuplicate,
 		"malformed": wire.ErrMalformed,
 	}
-	decoders := map[string]func(*wirecheck.Checker, []byte) error{
-		"HelloParams":         decoder[guestv1.HelloParams]("HelloParams"),
-		"HelloResult":         decoder[guestv1.HelloResult]("HelloResult"),
-		"HealthParams":        decoder[guestv1.HealthParams]("HealthParams"),
-		"HealthResult":        decoder[guestv1.HealthResult]("HealthResult"),
-		"SyncClockParams":     decoder[guestv1.SyncClockParams]("SyncClockParams"),
-		"SyncClockResult":     decoder[guestv1.SyncClockResult]("SyncClockResult"),
-		"ShutdownParams":      decoder[guestv1.ShutdownParams]("ShutdownParams"),
-		"ShutdownResult":      decoder[guestv1.ShutdownResult]("ShutdownResult"),
-		"SignalParams":        decoder[guestv1.SignalParams]("SignalParams"),
-		"SignalResult":        decoder[guestv1.SignalResult]("SignalResult"),
-		"CancelRequestParams": decoder[guestv1.CancelRequestParams]("CancelRequestParams"),
-		"Request":             decoder[guestv1.Request]("Request"),
-		"Notification":        decoder[guestv1.Notification]("Notification"),
-		"ResultResponse":      decoder[guestv1.ResultResponse]("ResultResponse"),
-		"ErrorResponse":       decoder[guestv1.ErrorResponse]("ErrorResponse"),
-	}
+	decoders := golden()
 	loaded := checker(t)
 
 	files, err := filepath.Glob("testdata/golden/*/*.json")
@@ -86,6 +70,38 @@ func TestGolden(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", file, err, want)
 		}
+	}
+}
+
+// golden has a decoder for each definition with golden messages.
+func golden() map[string]func(*wirecheck.Checker, []byte) error {
+	return map[string]func(*wirecheck.Checker, []byte) error{
+		"HelloParams":           decoder[guestv1.HelloParams]("HelloParams"),
+		"HelloResult":           decoder[guestv1.HelloResult]("HelloResult"),
+		"HealthParams":          decoder[guestv1.HealthParams]("HealthParams"),
+		"HealthResult":          decoder[guestv1.HealthResult]("HealthResult"),
+		"SyncClockParams":       decoder[guestv1.SyncClockParams]("SyncClockParams"),
+		"SyncClockResult":       decoder[guestv1.SyncClockResult]("SyncClockResult"),
+		"ShutdownParams":        decoder[guestv1.ShutdownParams]("ShutdownParams"),
+		"ShutdownResult":        decoder[guestv1.ShutdownResult]("ShutdownResult"),
+		"SignalParams":          decoder[guestv1.SignalParams]("SignalParams"),
+		"SignalResult":          decoder[guestv1.SignalResult]("SignalResult"),
+		"CancelRequestParams":   decoder[guestv1.CancelRequestParams]("CancelRequestParams"),
+		"ContainerCreateParams": decoder[guestv1.ContainerCreateParams]("ContainerCreateParams"),
+		"ContainerCreateResult": decoder[guestv1.ContainerCreateResult]("ContainerCreateResult"),
+		"ContainerStartParams":  decoder[guestv1.ContainerStartParams]("ContainerStartParams"),
+		"ContainerStartResult":  decoder[guestv1.ContainerStartResult]("ContainerStartResult"),
+		"ContainerExitedParams": decoder[guestv1.ContainerExitedParams]("ContainerExitedParams"),
+		"ExecParams":            decoder[guestv1.ExecParams]("ExecParams"),
+		"ExecResult":            decoder[guestv1.ExecResult]("ExecResult"),
+		"AttachParams":          decoder[guestv1.AttachParams]("AttachParams"),
+		"AttachResult":          decoder[guestv1.AttachResult]("AttachResult"),
+		"ExecStatus":            decoder[guestv1.ExecStatus]("ExecStatus"),
+		"TtySize":               decoder[guestv1.TtySize]("TtySize"),
+		"Request":               decoder[guestv1.Request]("Request"),
+		"Notification":          decoder[guestv1.Notification]("Notification"),
+		"ResultResponse":        decoder[guestv1.ResultResponse]("ResultResponse"),
+		"ErrorResponse":         decoder[guestv1.ErrorResponse]("ErrorResponse"),
 	}
 }
 
