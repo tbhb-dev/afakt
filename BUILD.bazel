@@ -83,6 +83,7 @@ GO_TARGETS = [
     "//cmd/af",
     "//cmd/afakt:afakt_test",
     "//cmd/afakt-guest-init",
+    "//cmd/afakt-launch:afakt-launch_lib",
     # Use the library to match the pure Go analysis configuration.
     "//cmd/afakt-workload:afakt-workload_lib",
     "//internal/adapter/control:control_test",
@@ -143,6 +144,7 @@ GO_TARGETS = [
     "//internal/domain/port",
     "//internal/domain/typeid",
     "//internal/domain/workload:workload_test",
+    "//internal/guest/launch",
     "//internal/guest/pid1",
     "//internal/guest/pid1:pid1_test",
     "//internal/guest/proxy",
@@ -175,6 +177,7 @@ LINUX_GO_TARGETS = select({
         "//internal/adapter/outbound/vmsandbox:vmsandbox_test",
         "//internal/adapter/outbound/vmsandbox/hostile:hostile_test",
         "//internal/adapter/outbound/vmsandbox/testdata/guestprobe:guestprobe_lib",
+        "//internal/guest/launch:launch_test",
     ],
     "//conditions:default": [],
 })
@@ -565,6 +568,7 @@ golangci_lint_test(
             "internal/adapter/outbound/vmsandbox/launcher_test.go",
             "internal/adapter/outbound/vmsandbox/seccomp.go",
             "internal/adapter/outbound/vmsandbox/testdata/guestprobe/main.go",
+            "internal/guest/launch/launch_linux_test.go",
         ],
     }),
 )
