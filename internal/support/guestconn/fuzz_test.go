@@ -63,7 +63,7 @@ func fuzzFrames(f *testing.F, read func(io.Reader) (guestconn.Frame, error)) {
 			return fmt.Errorf("read: %w", err)
 		}
 
-		return guestconn.WriteFrame(writer, frame) //nolint:wrapcheck // Only its being nil matters.
+		return guestconn.WriteFrame(writer, frame)
 	}
 
 	f.Fuzz(func(t *testing.T, data []byte) {
