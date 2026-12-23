@@ -131,10 +131,10 @@ func (k *Keychain) add(ctx context.Context, key string, data []byte) error {
 		name := C.CString(key)
 		defer C.free(unsafe.Pointer(name))
 
-		bytes := C.CBytes(data)
-		defer C.free(bytes)
+		item := C.CBytes(data)
+		defer C.free(item)
 
-		return struct{}{}, status(int32(C.add(keychain, name, bytes, C.CFIndex(len(data)))))
+		return struct{}{}, status(int32(C.add(keychain, name, item, C.CFIndex(len(data)))))
 	})
 
 	return err
