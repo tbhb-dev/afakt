@@ -23,7 +23,11 @@ go_binary(
     name = "vm-base",
     embed = [":vm-base_lib"],
     pure = "on",
-    tags = ["manual"],
+    # go-lint: lint the program as built, without cgo.
+    tags = [
+        "go-lint",
+        "manual",
+    ],
     visibility = ["//visibility:public"],
 )
 
