@@ -70,7 +70,7 @@ The report on standard output counts errors, advice, and pages checked. Text out
 : A link points to a missing page. Point it to an existing page. The rule checks local page links and site routes without a file extension. It ignores headings after `#`, links to other sites, and links to files that aren't pages.
 
 `relation.broken`
-: A relation in `x-afakt-relations` references a missing document. Update the relation to an existing document.
+: A relation in `x-afakt-relations` references a missing document. Update the relation to point to an existing document.
 
 `page.unreadable`
 : The page can't be read, its frontmatter is invalid, or the page is over 1 MiB. Make the page readable, correct the frontmatter, or split the page into smaller pages.
@@ -88,10 +88,7 @@ One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `f
 : The report contains errors, or the check failed. Read the findings or the diagnostic to see what to fix.
 
 `2`
-: Reserved for interruption.
-
-`130`
-: The shell reports this status when the command terminates on `SIGINT`.
+: The check was interrupted.
 
 ## Examples
 

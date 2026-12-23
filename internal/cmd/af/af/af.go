@@ -5,6 +5,7 @@
 package af
 
 import (
+	"context"
 	"io"
 	"os"
 
@@ -14,7 +15,7 @@ import (
 )
 
 // Main runs af and returns its process status.
-func Main(args []string, stdout, stderr io.Writer, version string) int {
+func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version string) int {
 	if version == "" {
 		version = "dev"
 	}
@@ -27,7 +28,7 @@ func Main(args []string, stdout, stderr io.Writer, version string) int {
 	})
 	cmd.SetArgs(args)
 
-	err := cmd.Execute()
+	err := cmd.ExecuteContext(ctx)
 	output, _ := mode()
 
 	return cmdutil.Exit(err, stderr, output)
