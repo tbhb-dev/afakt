@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "builder",
+    srcs = ["entry.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/erofs/go-erofs/internal/builder",
+    importpath = "github.com/erofs/go-erofs/internal/builder",
+    visibility = ["//vendor/github.com/erofs/go-erofs:__subpackages__"],
+)
