@@ -294,3 +294,89 @@ func TestPublishPassesWhatAStoppedRunLeft(t *testing.T) {
 		t.Fatal("the publish wrote into the old timestamp instead of replacing it")
 	}
 }
+
+// version is the version of the signed timestamp.
+func (f *fixture) version() int64 {
+	f.t.Helper()
+
+	stamp, err := metadata.Timestamp().FromFile(filepath.Join(f.dir, "metadata/timestamp.json"))
+	if err != nil || stamp == nil {
+		f.t.Fatal("no timestamp:", err)
+
+		return 0
+	}
+
+	return stamp.Signed.Version
+}
+
+// leave writes what a stopped run could have left among the metadata.
+func (f *fixture) leave(version int64, role string) {
+	f.t.Helper()
+
+	name := fmt.Sprintf("%s/metadata/%d.%s.json", f.dir, version, role)
+	check(f.t, os.WriteFile(name, []byte("half"), 0o600))
+}
+
+func TestPublishAcceptsItsOwnFilesMoreThanADayAhead(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now()
+	check(t, list.publish(now, 1, "a"))
+	list.leave(now.Add(day).Unix(), "dev")
+	// This signs a version one second more than a day ahead.
+	check(t, list.publish(now, 2, "a"))
+	check(t, list.publish(now, 3, "a"))
+	list.want("dev/latest.json", `"sequence":3`)
+}
+
+func TestPublishPassesLeftoverTargetsAndSnapshotFiles(t *testing.T) {
+	t.Parallel()
+
+	for _, role := range []string{"targets", "snapshot"} {
+		list, now := newFixture(t), time.Now()
+		check(t, list.publish(now, 1, "a"))
+
+		left := now.Unix() + 60
+		list.leave(left, role)
+		check(t, list.publish(now, 2, "a"))
+
+		if got := list.version(); got != left+1 {
+			t.Fatalf("%s: got version %d, want %d", role, got, left+1)
+		}
+	}
+}
+
+func TestVersionRisesWhenTheClockIsSetBack(t *testing.T) {
+	t.Parallel()
+
+	list, second := newFixture(t), time.Now().Truncate(time.Second)
+	// The last publish is a second behind the version, but not behind a release.
+	for index, later := range []time.Duration{900 * time.Millisecond, 100 * time.Millisecond, 0} {
+		check(t, list.publish(second.Add(later), int64(index)+1, "a"))
+
+		if got, want := list.version(), second.Unix()+int64(index); got != want {
+			t.Fatalf("publish %d: got version %d, want %d", index+1, got, want)
+		}
+	}
+}
+
+func TestPublishPutsTheTimestampInPlaceByARename(t *testing.T) {
+	t.Parallel()
+
+	list, now := newFixture(t), time.Now()
+	check(t, list.publish(now, 1, "a"))
+
+	// A second name for the temporary file shows where its content ends up.
+	stamp := filepath.Join(list.dir, "metadata/timestamp.json")
+	check(t, os.WriteFile(stamp+".tmp", []byte("half"), 0o600))
+	check(t, os.Link(stamp+".tmp", stamp+".seen"))
+	check(t, list.publish(now, 2, "a"))
+
+	written, writtenErr := os.Stat(stamp + ".seen")
+	placed, placedErr := os.Stat(stamp)
+	check(t, errors.Join(writtenErr, placedErr))
+
+	if !os.SameFile(written, placed) {
+		t.Fatal("timestamp.json isn't the file that was written beside it")
+	}
+}
