@@ -119,7 +119,9 @@ Both targets accept a trailing straight or curly apostrophe and `s` only when th
 
 For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a local rules checkout using [cspell's configuration imports](https://cspell.org/docs/Configuration/imports). The automatic Vale vocabulary applies to `vale_test`. `vale_sync` continues to sync style packages for editors. Vale's [vocabulary format](https://docs.vale.sh/keys/vocabularies) describes how to add local terms.
 
-`vale_test` fails on every alert at the config's `MinAlertLevel` or above, a warning too. To turn it on for pages that have alerts already, set `baseline` to a list of `COUNT PATH` lines. A listed page fails when its number of alerts changes, so the list only shrinks.
+`vale_test` fails on every alert at the config's `MinAlertLevel` or above, a warning too.
+
+Pages that already have alerts can go into a list of `COUNT PATH` lines, which `baseline` names. Such a page fails when its number of alerts changes. After fixing some of them, lower its number.
 
 ### Design content
 

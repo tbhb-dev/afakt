@@ -37,7 +37,8 @@ const failures = stale(changes, today, moved)
 // New settings can find more in old pages, so a change to them may raise a number.
 const list = ".vale/alerts.txt"
 if (git("ls-tree", "--name-only", base, "--", list) && !git("diff", "--name-only", base, head, "--", ".vale.ini")) {
-  failures.push(...raised(show(base, list), show(head, list), moved))
+  const renames = git("diff", "--name-status", "-M", "--diff-filter=R", base, head).trim().split("\n")
+  failures.push(...raised(show(base, list), show(head, list), new Map(renames.map(line => line.split("\t").slice(1)))))
 }
 if (failures.length > 0) {
   console.error(failures.join("\n"))
