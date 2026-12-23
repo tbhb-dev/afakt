@@ -377,7 +377,7 @@ The verbs come from Docker, and `-c` comes from `kubectl`. These commands do som
 
 Only `exec` and `shell` exist, and only for local workloads. [The path of a command](command-path.md) describes each step in the code.
 
-- **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. A command starts through `ctr tasks exec`, as user 1000.
+- **The path** goes from `afakt` through the supervisor to the guest. The proxy and the server aren't part of it. The guest init starts each command with containerd's Go client and the launcher, as user 1000.
 - **`attach` is missing,** and [issue 628](https://github.com/tbhb-dev/afakt/issues/628) tracks it. After a disconnect, the command goes on, and its output stays in the guest.
 - **Logs have no size limit,** and nothing deletes them. [Issue 629](https://github.com/tbhb-dev/afakt/issues/629) tracks this.
 - **The call for a command ends after an hour,** and the process goes on. [Issue 630](https://github.com/tbhb-dev/afakt/issues/630) tracks this.

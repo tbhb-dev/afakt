@@ -80,6 +80,8 @@ func (c Cache) Place(ctx context.Context, blob Blob, dest string, source Source)
 	entry := c.entry(blob.Digest)
 
 	if give(ctx, entry, dest, blob) == nil {
+		used(entry)
+
 		return nil
 	}
 
@@ -99,8 +101,14 @@ func (c Cache) Place(ctx context.Context, blob Blob, dest string, source Source)
 		return fmt.Errorf("%s: %w", blob.Digest, err)
 	}
 
+	used(entry)
+
 	return nil
 }
+
+// used marks the entry as used now, for the cleanup, which takes the oldest
+// first. A failure only makes the entry go sooner.
+func used(entry string) { _ = os.Chtimes(entry, time.Time{}, time.Now()) }
 
 // entry is the file of a checked digest.
 func (c Cache) entry(digest string) string {

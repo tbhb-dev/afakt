@@ -4,6 +4,7 @@ addopts
 adjtimex
 adrs
 afakt
+afaktup
 afenc
 afixture
 ahosts
@@ -102,6 +103,8 @@ CLOEXEC
 closefd
 cmark
 cmdlines
+cmdutil
+cmdutiltest
 cmerged
 cocogitto
 colorjs
@@ -577,6 +580,7 @@ redirections
 refmap
 refspec
 refspecs
+releasefeed
 remerge
 regclass
 regedit
@@ -623,6 +627,7 @@ sctp
 Sddl
 sdists
 seccomp
+secretprovider
 Segoe
 selectattr
 SERVFAIL
