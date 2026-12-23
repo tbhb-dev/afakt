@@ -10,6 +10,7 @@ go_library(
     name = "coverage",
     srcs = [
         "coverage.go",
+        "marker.go",
         "measure.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/cmd/af/pr/coverage",

@@ -11,7 +11,7 @@ x-afakt-id: 01mafc4gsxfh9tj5m137106bys
 x-afakt-label: AF1
 x-afakt-asset-class: restricted
 x-afakt-relations:
-  protected_by:
+  protected-by:
     - ../controls/minimal-supervisor-environment.md
 ---
 
