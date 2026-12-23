@@ -408,6 +408,12 @@ jobs:
             # Automatic platform configs expand before its build options.
             ${{ runner.os == 'Windows' && 'build --workspace_status_command=' || '' }}
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+      # The pinned Zig and the rest take minutes to download on these.
+      - name: Keep Bazel's downloads
+        if: runner.os != 'Linux'
+        uses: ./.github/actions/download-cache
+        with:
+          set: afakt
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:

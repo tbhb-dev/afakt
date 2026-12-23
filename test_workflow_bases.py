@@ -67,6 +67,7 @@ BUILD_COMMAND = re.compile(
 KNOWN_BUILDERS = {
     # Signs the binaries that it builds, in the test that verifies them.
     "ci.yml:binary": {
+        "./.github/actions/download-cache",
         "./.github/actions/remote-cache",
         "bazel",
         "bazel-contrib/setup-bazel",
