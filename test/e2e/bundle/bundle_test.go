@@ -135,7 +135,7 @@ func checkSignature(ctx context.Context, path string) error {
 
 	// The dots are part of the key, not a path into the list.
 	key := `com\.apple\.security\.virtualization`
-	extract := exec.CommandContext(ctx, "plutil", "-extract", key, "raw", "-")
+	extract := exec.CommandContext(ctx, "plutil", "-extract", key, "raw", "-expect", "bool", "-")
 	extract.Stdin = bytes.NewReader(plist)
 
 	value, err := extract.CombinedOutput()

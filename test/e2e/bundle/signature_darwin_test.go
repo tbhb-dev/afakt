@@ -23,6 +23,9 @@ func TestSignatureCheck(t *testing.T) {
 	denied := filepath.Join(t.TempDir(), "denied.plist")
 	write(t, denied, `<plist version="1.0"><dict>`+
 		`<key>com.apple.security.virtualization</key><false/></dict></plist>`)
+	wrongType := filepath.Join(t.TempDir(), "wrong-type.plist")
+	write(t, wrongType, `<plist version="1.0"><dict>`+
+		`<key>com.apple.security.virtualization</key><string>true</string></dict></plist>`)
 
 	// Each command runs with the program's path in place of the empty argument.
 	cases := map[string]struct {
@@ -37,6 +40,10 @@ func TestSignatureCheck(t *testing.T) {
 		},
 		"entitlement is false": {
 			[]string{codesign, "--force", "--sign", "-", "--entitlements", denied, ""},
+			errEntitlement.Error(),
+		},
+		"entitlement is a string": {
+			[]string{codesign, "--force", "--sign", "-", "--entitlements", wrongType, ""},
 			errEntitlement.Error(),
 		},
 		"signed as a release": {[]string{"sh", os.Getenv("BUNDLE_SIGNER"), "", "--sign-only"}, ""},
