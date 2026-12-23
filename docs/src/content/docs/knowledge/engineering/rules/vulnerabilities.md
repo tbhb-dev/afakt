@@ -62,11 +62,9 @@ Take the first row that fits:
 
 ## How it's checked
 
-By review, because no job does it yet:
+Reviewers check each rule. A pull request that adds a check for one names it in the table.
 
-- **Scans:** no job scans afakt's own lock files (tbhb-dev/afakt#948), and none scans the guest images and their kernel (tbhb-dev/afakt#963). Until then, look versions up in [OSV](https://osv.dev/). For an Alpine package, look up the upstream project too, because Alpine's data lists only the flaws that Alpine has fixed.
-- **Due dates:** the catalog, `vulnrichment`, and OSV are public data. A job can work out everything from them except whether hostile input reaches the code.
-- **Quieting a scan:** use `osv-scanner.toml`. Each `[[IgnoredVulns]]` entry has an `id`, a `reason`, and an `effectiveUntil` date.
+Look versions up in [OSV](https://osv.dev/). For an Alpine package, look up the upstream project too, because Alpine's data lists only the flaws that Alpine has fixed.
 
 Security updates skip the wait for new releases (`dependencies-004`).
 
