@@ -79,7 +79,7 @@ js_test(
 
 filegroup(
     name = "command_pages",
-    srcs = glob(["src/content/docs/reference/commands/afakt/*.md"]),
+    srcs = glob(["src/content/docs/manual/reference/commands/afakt/*.md"]),
     visibility = ["//internal/cmd/afakt/root:__pkg__"],
 )
 
