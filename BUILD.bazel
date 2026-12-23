@@ -264,6 +264,7 @@ pytest_test(
         ".github/release/prune.py",
         ".github/release/prune_bases.py",
         ".github/release/push-built.sh",
+        ".github/release/require-private.sh",
         ".github/release/sign-image.sh",
         ".github/release/version.sh",
         "test_workflow_bases.py",

@@ -52,6 +52,7 @@ genrule(
             ":layer_" + arch,
             "//cmd/af:layer_" + arch,
         ],
+        visibility = ["//images/workload-alpine:__pkg__"],
     )
     for arch in [
         "amd64",

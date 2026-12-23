@@ -4,8 +4,9 @@
 set -euo pipefail
 
 case "$IMAGE" in
-base-*)
-  set -- "images/$IMAGE" cmd/af internal/cmd/af internal/cmdutil internal/support/errs \
+base-* | workload-*)
+  # workload-alpine starts from base-alpine.
+  set -- "images/$IMAGE" "images/${IMAGE/#workload-/base-}" cmd/af internal/cmd/af internal/cmdutil internal/support/errs \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md'
   ;;

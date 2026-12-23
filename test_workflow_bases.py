@@ -49,12 +49,19 @@ SIGNING_LINES = {
         '.github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" '
         '"$digest" "$VERSION"'
     ),
+    ".github/release/require-private.sh afakt-workload-alpine",
+    (
+        ".github/release/sign-image.sh ghcr.io/tbhb-dev/afakt-workload-alpine "
+        '"$DIGEST" "$VERSION"'
+    ),
+    "python3 .github/release/prune_bases.py workload-alpine",
 }
 SIGNING_SCRIPTS = {
     "bundle.py",
     "prune.py",  # prune_bases.py imports it.
     "prune_bases.py",
     "push-built.sh",
+    "require-private.sh",
     "sign-image.sh",
     "version.sh",
 }
@@ -187,7 +194,7 @@ def test_only_main_image_publishers_can_sign() -> None:
     signers = {
         name: job for name, job in workflow["jobs"].items() if can_sign(workflow, job)
     }
-    assert set(signers) == {"publish", "vm-base-publish"}
+    assert set(signers) == {"publish", "vm-base-publish", "workload-sign"}
     for job in signers.values():
         assert "github.ref == 'refs/heads/main'" in job["if"]
         assert job["environment"] == "image-signing"
@@ -195,6 +202,40 @@ def test_only_main_image_publishers_can_sign() -> None:
         # Only sign-image.sh moves latest, after it verifies.
         assert ".github/release/sign-image.sh" in runs
         assert "latest" not in runs
+
+
+def test_images_with_agents_leave_a_job_only_by_the_push() -> None:
+    # No step that uploads an artifact or a cache is among these.
+    allowed = {
+        "actions/checkout",
+        "bazel-contrib/setup-bazel",
+        "oras-project/setup-oras",
+        "sigstore/cosign-installer",
+    }
+    named = set()
+    for path in Path(".github/workflows").glob("*.y*ml"):
+        for name, job in yaml.safe_load(path.read_text())["jobs"].items():
+            steps = job.get("steps", [])
+            if not any("workload-alpine" in step.get("run", "") for step in steps):
+                continue
+            named.add(f"{path.name}:{name}")
+            for step in steps:
+                if action := step.get("uses", "").split("@")[0]:
+                    assert action in allowed, f"{name} uses {action}"
+                if action == "bazel-contrib/setup-bazel":
+                    assert "with" not in step, f"{name} may cache what it builds"
+    # A new job that handles these images has to be added here.
+    assert named == {
+        f"base-images.yml:workload-{job}" for job in ("test", "push", "sign")
+    }
+
+
+def test_images_with_agents_are_pushed_only_to_a_private_package() -> None:
+    jobs = yaml.safe_load(Path(".github/workflows/base-images.yml").read_text())["jobs"]
+    for name in ("workload-push", "workload-sign"):
+        run = "".join(step.get("run", "") for step in jobs[name]["steps"])
+        push = "push-built.sh" if name == "workload-push" else "sign-image.sh"
+        assert run.index("require-private.sh") < run.index(push)
 
 
 def test_no_job_that_can_sign_runs_a_build() -> None:
