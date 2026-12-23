@@ -15,4 +15,4 @@ x-afakt-verification:
   same-options:
     method: test
     level: part
-    shows: The options on each page and in the program are the same.
+    shows: Each workload command in the program has a page, and the options on the page and in the program are the same.
