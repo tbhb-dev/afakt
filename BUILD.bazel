@@ -481,6 +481,12 @@ exports_files([
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
 
+# The VM image build reads the version of runc from its pin.
+exports_files(
+    ["MODULE.bazel"],
+    visibility = ["//images/vm-base:__pkg__"],
+)
+
 # For the gobco_test targets.
 exports_files(
     ["go.mod"],
