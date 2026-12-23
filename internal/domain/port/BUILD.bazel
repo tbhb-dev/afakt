@@ -12,6 +12,7 @@ go_library(
         "doc.go",
         "eventbus.go",
         "outbox.go",
+        "secretprovider.go",
         "vmdriver.go",
         "vmprovider.go",
         "workloadstore.go",
