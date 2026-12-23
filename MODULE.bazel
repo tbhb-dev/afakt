@@ -275,6 +275,15 @@ typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
 typescript.deps(version_from = "//design:package.json")
 use_repo(typescript, "npm_typescript")
 
+# The static Cloud Hypervisor that the Linux driver's boot test runs.
+http_file(
+    name = "cloud_hypervisor",
+    downloaded_file_path = "cloud-hypervisor",
+    executable = True,
+    sha256 = "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
+)
+
 # Match mise.lock for the hook checks.
 http_archive(
     name = "prek_linux",

@@ -7,9 +7,7 @@ package releaselist
 import (
 	"bytes"
 	"crypto/ed25519"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -41,9 +39,9 @@ func Main(args []string, stdout, stderr io.Writer, getenv func(string) string) i
 
 // signing reads the online key and the root file.
 func signing(getenv func(string) string, root string) (ed25519.PrivateKey, []byte, error) {
-	key, err := parseKey(getenv("RELEASE_LIST_KEY"))
-	if err != nil {
-		return nil, nil, err
+	key, ok := releaselist.ParseKey(getenv("RELEASE_LIST_KEY"))
+	if !ok {
+		return nil, nil, errKey
 	}
 
 	rootData, err := os.ReadFile(filepath.Clean(root))
@@ -98,22 +96,6 @@ func runPublish(opts publish.Options) error {
 	line := map[bool]string{true: "added %q to the list\n", false: "the list already had %q\n"}[added]
 
 	return report(opts.Stdout, fmt.Sprintf(line, release.Version))
-}
-
-func parseKey(text string) (ed25519.PrivateKey, error) {
-	block, rest := pem.Decode([]byte(text))
-	if block == nil || block.Type != "PRIVATE KEY" || len(bytes.TrimSpace(rest)) != 0 {
-		return nil, errKey
-	}
-
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-
-	key, ok := parsed.(ed25519.PrivateKey)
-	if err != nil || !ok {
-		return nil, errKey
-	}
-
-	return key, nil
 }
 
 func readRelease(path string) (releaselist.Release, error) {

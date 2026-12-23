@@ -137,13 +137,17 @@ jobs:
           bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
             --test_env=AFAKT_TEST_PGBOUNCER --nocache_test_results --test_arg=-test.v --test_output=all "$target"
 
-      - name: Choose whether to test the launcher
+      - name: Choose whether to test the launcher and boot a guest
         id: choose
-        run: bash .github/choose-jobs.sh hostile
-      # The hostile program needs what the launcher needs on a real host. Its
-      # test fails when anything is missing, so it never passes by skipping.
-      - name: Test the launcher against a hostile hypervisor
-        if: steps.choose.outputs.hostile == 'true'
+        run: bash .github/choose-jobs.sh hostile boot
+      # The hostile program and the guest's boot need what the launcher needs on
+      # a real host. Their tests fail when anything is missing, so they never
+      # pass by skipping.
+      - name: Test the launcher against a hostile hypervisor, and boot a guest
+        if: steps.choose.outputs.hostile == 'true' || steps.choose.outputs.boot == 'true'
+        env:
+          HOSTILE: ${{ steps.choose.outputs.hostile }}
+          BOOT: ${{ steps.choose.outputs.boot }}
         run: |
           uname -r
           sysctl kernel.apparmor_restrict_unprivileged_userns || true
@@ -156,8 +160,17 @@ jobs:
           # The inner bash expands $(id -u).
           # shellcheck disable=SC2016
           timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
-          bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all \
-            --test_arg=-test.v //internal/adapter/outbound/vmsandbox/hostile:hostile_test
+          test=(bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all
+            --test_arg=-test.v)
+          if [[ $HOSTILE == true ]]; then
+            "${test[@]}" //internal/adapter/outbound/vmsandbox/hostile:hostile_test
+          fi
+          # The test's own limits print the guest's console well before this one.
+          if [[ $BOOT == true ]]; then
+            boot=//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
+            bazel build --config=ci "$GO_ACTION_ENV" "$boot"
+            timeout -k 10s 5m "${test[@]}" "$boot"
+          fi
 
       - name: Report the 20 slowest tests
         if: success() && steps.affected.outputs.count != '0'

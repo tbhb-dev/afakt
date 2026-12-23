@@ -17,6 +17,12 @@ components:
   release_list_publish: {in: internal/cmd/release-list/publish}
   release_list_renew: {in: internal/cmd/release-list/renew}
   release_list_e2e: {in: test/e2e/release-list}
+  cmd_release_root: {in: cmd/release-root}
+  release_root: {in: internal/cmd/release-root/release-root}
+  release_root_root: {in: internal/cmd/release-root/root}
+  release_root_factory: {in: internal/cmd/release-root/factory}
+  release_root_create: {in: internal/cmd/release-root/create}
+  release_root_renew: {in: internal/cmd/release-root/renew}
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
@@ -91,6 +97,7 @@ components:
   out_secretstore: {in: internal/adapter/outbound/secretstore}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
   out_llmupstream: {in: internal/adapter/outbound/llmupstream}
+  out_llmlink: {in: internal/adapter/outbound/llmlink}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
   out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
   out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
@@ -178,6 +185,21 @@ deps:
   release_list_publish: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
   release_list_renew: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
   release_list_e2e: {mayDependOn: [s_testkit], canUse: [testscript, tuf]}
+  cmd_release_root: {mayDependOn: [release_root]}
+  release_root:
+    mayDependOn:
+      - release_root_factory
+      - release_root_root
+      - release_root_create
+      - release_root_renew
+      - cmdutil
+      - out_releaselist
+  release_root_root:
+    mayDependOn: [release_root_factory, release_root_create, release_root_renew, cmdutil]
+    canUse: [cobra]
+  release_root_factory: {mayDependOn: [release_root_factory]}
+  release_root_create: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
+  release_root_renew: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
   af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
@@ -191,7 +213,7 @@ deps:
   afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
-  app: {mayDependOn: [domain, app, s_httphead]}
+  app: {mayDependOn: [domain, app, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
@@ -224,6 +246,7 @@ deps:
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
+  out_llmlink: {mayDependOn: [out_llmlink, domain]}
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
   out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
@@ -235,7 +258,9 @@ deps:
   out_cloudhypervisor:
     mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
     canUse: [xsys]
-  out_cloudhypervisor_boot: {mayDependOn: [out_cloudhypervisor, domain, guest]}
+  out_cloudhypervisor_boot:
+    mayDependOn: [out_cloudhypervisor, out_vmimage, domain, guest]
+    canUse: [oci_registry, xsys]
   out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
   out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
   out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
