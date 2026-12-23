@@ -26,76 +26,92 @@ type auditLog interface {
 func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	t.Helper()
 
-	ctx := t.Context()
-
 	var created secret.AuditEntry
 
 	created.Event, created.SecretID = secret.Created, secret.NewID(time.Now())
 	created.Version, created.Actor = 1, "first"
 
 	granted := created
-	granted.Event, granted.Actor, granted.GrantID = secret.Granted, "", secret.NewGrantID(time.Now())
+	granted.Event, granted.Actor = secret.Granted, ""
+	granted.GrantID = secret.NewGrantID(time.Now())
 	granted.Part, granted.Purpose = secret.LLMGateway, secret.ModelRequests
 	granted.LaunchID = typeid.New("agent_launch", time.Now())
 
 	other := created
 	other.SecretID, other.Actor = secret.NewID(time.Now()), "second"
 
+	var everything secret.AuditQuery
+
 	refuseValues(t, log, created, granted)
-	checkEntries(t, log, secret.AuditQuery{})
+	checkEntries(t, log, everything)
 	checkCreation(t, log, created.SecretID, false)
 
 	for _, entry := range []secret.AuditEntry{created, other, granted} {
-		must(t, log.AppendSecretAudit(ctx, entry))
+		must(t, log.AppendSecretAudit(t.Context(), entry))
 	}
 
 	checkCreation(t, log, created.SecretID, true)
 
 	// An entry with the same time as the first one, written last.
-	execute(t, database, `INSERT INTO secret_audit_events (created_at, event, secret_id, version, actor)
+	execute(t, database, `INSERT INTO secret_audit_events
+		(created_at, event, secret_id, version, actor)
 		SELECT created_at, event, secret_id, version, 'last' FROM secret_audit_events
 		WHERE actor='first'`)
 
 	last := created
 	last.Actor = "last"
 
-	var start time.Time
+	records := checkEntries(t, log, everything, created, other, granted, last)
+	checkQueries(t, log, created.SecretID, sharedTime(t, records), created, granted, last)
+	checkNoColumnHolds(t, database, madeUp)
+	refuseChanges(t, database)
+	checkEntries(t, log, everything, created, other, granted, last)
+}
 
-	for _, record := range checkEntries(t, log, secret.AuditQuery{}, created, other, granted, last) {
+// sharedTime returns the time of the first and the last entry, which is one.
+func sharedTime(t *testing.T, records []secret.AuditRecord) time.Time {
+	t.Helper()
+
+	var shared time.Time
+
+	for _, record := range records {
 		if record.Actor != "first" && record.Actor != "last" {
 			continue
 		}
 
-		if record.At.IsZero() || (!start.IsZero() && !record.At.Equal(start)) {
-			t.Fatalf("time of %s: %v, first at %v", record.Actor, record.At, start)
+		if record.At.IsZero() || (!shared.IsZero() && !record.At.Equal(shared)) {
+			t.Fatalf("time of %s: %v, first at %v", record.Actor, record.At, shared)
 		}
 
-		start = record.At
+		shared = record.At
 	}
 
-	end := start.Add(time.Minute)
-
-	var query secret.AuditQuery
-
-	query.SecretID = created.SecretID
-	checkEntries(t, log, query, created, granted, last)
-
-	query.From, query.Until = start, end
-	checkEntries(t, log, query, created, granted, last)
-
-	query.From = end
-	query.Until = time.Time{}
-	checkEntries(t, log, query)
-
-	query.SecretID, query.From, query.Until = "", time.Time{}, start
-	checkEntries(t, log, query)
-
-	checkNoColumnHolds(t, database, madeUpSecret)
-	refuseChanges(t, database)
-	checkEntries(t, log, secret.AuditQuery{}, created, other, granted, last)
+	return shared
 }
 
-const madeUpSecret = "sk-made-up-value-7f3a9c51d2e84b60a1c5"
+// checkQueries expects one secret's entries, which start at start.
+func checkQueries(
+	t *testing.T, log port.SecretAuditReader, secretID string, start time.Time,
+	want ...secret.AuditEntry,
+) {
+	t.Helper()
+
+	var query, before secret.AuditQuery
+
+	before.Until = start
+	checkEntries(t, log, before)
+
+	query.SecretID = secretID
+	checkEntries(t, log, query, want...)
+
+	query.From, query.Until = start, start.Add(time.Minute)
+	checkEntries(t, log, query, want...)
+
+	query.From, query.Until = query.Until, before.From
+	checkEntries(t, log, query)
+}
+
+const madeUp = "sk-made-up-value-7f3a9c51d2e84b60a1c5"
 
 // refuseValues puts a made-up value into each string of an entry. The log takes
 // none of them.
@@ -111,7 +127,7 @@ func refuseValues(t *testing.T, log port.SecretAuditLog, entries ...secret.Audit
 			}
 
 			kept := field.String()
-			field.SetString(madeUpSecret)
+			field.SetString(madeUp)
 
 			if log.AppendSecretAudit(t.Context(), entry) == nil {
 				t.Fatalf("%s took a value", fields.Type().Field(index).Name)
@@ -125,6 +141,7 @@ func refuseValues(t *testing.T, log port.SecretAuditLog, entries ...secret.Audit
 func checkNoColumnHolds(t *testing.T, database *sql.DB, value string) {
 	t.Helper()
 
+	//nolint:unqueryvet // Every column, also one that a later migration adds.
 	rows, err := database.QueryContext(t.Context(), "SELECT * FROM secret_audit_events")
 	must(t, err)
 
@@ -133,18 +150,17 @@ func checkNoColumnHolds(t *testing.T, database *sql.DB, value string) {
 	columns, err := rows.Columns()
 	must(t, err)
 
-	cells := make([]any, len(columns))
+	cells, pointers := make([]any, len(columns)), make([]any, len(columns))
 	for index := range cells {
-		cells[index] = new(any)
+		pointers[index] = &cells[index]
 	}
 
 	count := 0
 
 	for ; rows.Next(); count++ {
-		must(t, rows.Scan(cells...))
+		must(t, rows.Scan(pointers...))
 
-		for _, cell := range cells {
-			content := *cell.(*any) //nolint:forcetypeassert // The cells made above.
+		for _, content := range cells {
 			if raw, ok := content.([]byte); ok {
 				content = string(raw)
 			}
@@ -173,14 +189,14 @@ func refuseChanges(t *testing.T, database *sql.DB) {
 	}
 }
 
-func checkCreation(t *testing.T, log port.SecretAuditLog, id string, want bool) {
+func checkCreation(t *testing.T, log port.SecretAuditLog, secretID string, want bool) {
 	t.Helper()
 
-	got, err := log.HasSecretCreation(t.Context(), id)
+	got, err := log.HasSecretCreation(t.Context(), secretID)
 	must(t, err)
 
 	if got != want {
-		t.Fatalf("creation of %s: got %t", id, got)
+		t.Fatalf("creation of %s: got %t", secretID, got)
 	}
 }
 
@@ -192,7 +208,8 @@ func checkEntries(
 	records, err := log.ReadSecretAudit(t.Context(), query)
 	must(t, err)
 
-	var got []secret.AuditEntry
+	var got []secret.AuditEntry //nolint:prealloc // Nil without records, as want is.
+
 	for _, record := range records {
 		got = append(got, record.AuditEntry)
 	}

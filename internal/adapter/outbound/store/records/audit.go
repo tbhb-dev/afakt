@@ -106,8 +106,10 @@ func (s Store) ReadSecretAudit(
 	return s.scanAudit(rows)
 }
 
-func (s Store) scanAudit(rows *sql.Rows) (records []secret.AuditRecord, err error) {
-	defer func() { err = errors.Join(err, rows.Close()) }()
+func (s Store) scanAudit(rows *sql.Rows) ([]secret.AuditRecord, error) {
+	defer func() { _ = rows.Close() }() // rows.Err has what matters.
+
+	var records []secret.AuditRecord
 
 	for rows.Next() {
 		var (
@@ -117,7 +119,7 @@ func (s Store) scanAudit(rows *sql.Rows) (records []secret.AuditRecord, err erro
 			created                             storedTime
 		)
 
-		err = rows.Scan(&record.Event, &key, &record.Version, &actor, &grant, &part, &purpose,
+		err := rows.Scan(&record.Event, &key, &record.Version, &actor, &grant, &part, &purpose,
 			&launch, &created)
 		if err != nil {
 			return nil, fmt.Errorf("read audit entry: %w", err)
@@ -144,7 +146,7 @@ func (s Store) scanAudit(rows *sql.Rows) (records []secret.AuditRecord, err erro
 		records = append(records, record)
 	}
 
-	err = rows.Err()
+	err := rows.Err()
 	if err != nil {
 		return nil, fmt.Errorf("read audit log: %w", err)
 	}
@@ -160,7 +162,7 @@ func optional(value string) sql.NullString {
 // optionalID is databaseID for an ID that an entry can leave empty.
 func (s Store) optionalID(prefix, identifier string) (sql.NullString, error) {
 	if identifier == "" {
-		return sql.NullString{}, nil
+		return optional(""), nil
 	}
 
 	key, err := s.databaseID(prefix, identifier)
