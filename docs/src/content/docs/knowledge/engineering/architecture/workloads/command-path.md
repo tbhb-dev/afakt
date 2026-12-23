@@ -153,7 +153,7 @@ Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's
 
 ## Differences in the planned design
 
-- **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../../../../development/architecture/03-context-and-scope.md).
+- **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../03-context-and-scope.md).
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
 - **The guest agent uses containerd's Go client for commands too,** and not `ctr`. A small launcher applies Landlock in the container and then becomes the command. [Container processes](container-init.md) describes both.
