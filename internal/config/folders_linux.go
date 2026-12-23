@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -14,7 +15,7 @@ import (
 
 const linuxFolders = true
 
-func (f *Folders) platform(lookup func(string) (string, bool)) {
+func (f *Folders) platform(lookup func(string) (string, bool), _ bool) error {
 	if f.Assets == "" {
 		f.Assets = xdg(lookup, "XDG_DATA_HOME", ".local/share", "workloads")
 	}
@@ -49,6 +50,8 @@ func (f *Folders) platform(lookup func(string) (string, bool)) {
 		f.RuntimeFallback = true
 		f.Runtime = filepath.Join(f.State, "run")
 	}
+
+	return nil
 }
 
 func checkDirectory(path string) error {
@@ -137,4 +140,48 @@ func xdg(lookup func(string) (string, bool), name, fallback, child string) strin
 	}
 
 	return ""
+}
+
+func (c *Config) host(lookup func(string) (string, bool)) error {
+	dirs, _ := lookup("XDG_CONFIG_DIRS")
+	for _, system := range systemDirs(dirs) {
+		err := c.read(filepath.Join(system, "afakt", "config.toml"), "host", false)
+		if err != nil {
+			return err
+		}
+	}
+
+	user, _ := lookup("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(user) {
+		home, _ := lookup("HOME")
+		user = filepath.Join(home, ".config")
+	}
+
+	if filepath.IsAbs(user) {
+		err := c.read(filepath.Join(user, "afakt", "config.toml"), "host", false)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// systemDirs returns the least important file first so later reads win.
+func systemDirs(raw string) []string {
+	var dirs []string
+
+	for dir := range strings.SplitSeq(raw, ":") {
+		if filepath.IsAbs(dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+
+	if len(dirs) == 0 {
+		return []string{"/etc/xdg"}
+	}
+
+	slices.Reverse(dirs)
+
+	return dirs
 }
