@@ -8,19 +8,15 @@ set -euo pipefail
 repo=tbhb-dev/afakt
 policy=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 rule() { jq -L "$policy" "$@"; }
-api() {
-  local endpoint=$1; shift
-  timeout 120 gh api "repos/$repo/$endpoint" "$@"
-}
+api() { timeout 120 gh api "repos/$repo/$1" "${@:2}"; }
 graphql() { timeout 120 gh api graphql "$@"; }
 git_run() { timeout 120 git "$@"; }
 
 # Only the review request receives the App token.
 hold() {
-  local body comments existing id
-  body="<!-- renovate-approval --> Automatic Renovate approval held for human review: $2."
-  comments=$(api "issues/$1/comments?per_page=100" --paginate --slurp)
-  existing=$(jq -c 'flatten | map(select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- renovate-approval -->")))) | first // empty' <<<"$comments")
+  local body="<!-- renovate-approval --> Automatic Renovate approval held for human review: $2." existing id
+  existing=$(api "issues/$1/comments?per_page=100" --paginate --slurp |
+    jq -c 'flatten | map(select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- renovate-approval -->")))) | first // empty')
   if [[ -z $existing ]]; then
     api "issues/$1/comments" -f "body=$body" >/dev/null
   elif jq -e --arg body "$body" '.body != $body' <<<"$existing" >/dev/null; then
@@ -30,36 +26,38 @@ hold() {
 }
 
 diff_allowed() {
-  local directory=$1 base=$2 head=$3 metadata path old new status workflow
-  local -a git=(git_run -C "$directory" --literal-pathspecs)
+  local dir=$1 base=$2 head=$3 meta path old new status wf out rc=0
+  local -a git=(git_run -C "$dir" --literal-pathspecs)
   local -a diff=("${git[@]}" diff --no-renames --no-ext-diff --no-textconv --no-color "$base...$head")
   "${git[@]}" fetch --quiet --no-tags --filter=blob:none origin "$base" "$head" || return 1
-  "${diff[@]}" --raw -z -- >"$directory/paths" || return 1
-  [[ -s $directory/paths ]] || return 1
-  while IFS= read -r -d '' metadata && IFS= read -r -d '' path; do
-    read -r old new _ _ status <<<"${metadata:1}"
+  "${diff[@]}" --raw -z -- >"$dir/paths" || return 1
+  [[ -s $dir/paths ]] || return 1
+  while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+    read -r old new _ _ status <<<"${meta:1}"
     [[ $old == 000000 || $old == 100644 ]] && [[ $new == 000000 || $new == 100644 ]] || return 1
     [[ $path == vendor/* ]] && continue
     [[ $status == M && $path != .github/workflows/renovate-approval.yml ]] || return 1
-    workflow=false
+    wf=false
+    : >"$dir/base"
     case $path in
     go.mod | */go.mod | go.sum | */go.sum | package.json | */package.json | pnpm-lock.yaml | */pnpm-lock.yaml | uv.lock | */uv.lock | pyproject.toml | */pyproject.toml | MODULE.bazel.lock | */MODULE.bazel.lock | mise.lock | */mise.lock) continue ;;
-    .github/workflows/*.yml | .github/workflows/*.yaml) workflow=true ;;
-    .bazelversion | */.bazelversion | .python-version | .vale.ini | mise.toml | MODULE.bazel | */MODULE.bazel | rules/pins/extensions.bzl) ;;
+    .github/workflows/*.yml | .github/workflows/*.yaml) wf=true ;;
+    MODULE.bazel | */MODULE.bazel | rules/pins/extensions.bzl) "${git[@]}" show "$base:$path" >"$dir/base" || return 1 ;;
+    .bazelversion | */.bazelversion | .python-version | .vale.ini | mise.toml) ;;
     *) return 1 ;;
     esac
-    "${diff[@]}" --unified=0 -- "$path" |
-      rule -Rse --argjson workflow "$workflow" 'include "renovate-approval"; pins($workflow)' >/dev/null || return 1
-  done <"$directory/paths"
+    out=$("${diff[@]}" --unified=0 -- "$path" |
+      rule -Rsr --argjson wf "$wf" --rawfile src "$dir/base" 'include "renovate-approval"; diff_verdict($wf; $src)') || return 1
+    case $out in ok) ;; digest) rc=2 ;; *) return 1 ;; esac
+  done <"$dir/paths"
+  return "$rc"
 }
 
 main() {
-  local app_token=${APP_TOKEN:?} queue remaining queued numbers number pr head base activity suite latest reviews node
+  local app_token=${APP_TOKEN:?} queue remaining queued numbers number pr head base act suite latest reviews node rc
   unset APP_TOKEN
   api rules/branches/main | rule -e 'include "renovate-approval"; protected' >/dev/null ||
-    {
-      echo 'Main must dismiss stale approvals, require CI and use a merge queue.' >&2; return 1
-    }
+    (echo 'Main must dismiss stale approvals, require CI and use a merge queue.' >&2 && return 1)
   queue=$(graphql -f 'query={repository(owner:"tbhb-dev",name:"afakt"){mergeQueue(branch:"main"){entries(first:5){totalCount nodes{pullRequest{number}}}}}}')
   remaining=$(jq -er '.data.repository.mergeQueue.entries.totalCount | [2, 5 - .] | min' <<<"$queue")
   ((remaining > 0)) || return 0
@@ -78,14 +76,17 @@ main() {
       continue
     fi
     base=$(jq -er '.base.sha' <<<"$pr")
-    activity=$(jq -r '.head.ref | "refs/heads/" + . | @uri' <<<"$pr")
-    api "activity?ref=$activity&direction=desc&per_page=100" --paginate --slurp | jq 'flatten' >"$scratch/activity"
+    act=$(jq -r '.head.ref | "refs/heads/" + . | @uri' <<<"$pr")
+    api "activity?ref=$act&direction=desc&per_page=100" --paginate --slurp | jq 'flatten' >"$scratch/activity"
     if ! api "compare/$base...$head?per_page=100" |
       rule -e --arg head "$head" --slurpfile activity "$scratch/activity" 'include "renovate-approval"; authors($head; $activity[0])' >/dev/null; then
       hold "$number" "commit authorship or push provenance is unverified"
       continue
     fi
-    if ! diff_allowed "$scratch/repo" "$base" "$head"; then
+    rc=0
+    diff_allowed "$scratch/repo" "$base" "$head" || rc=$?
+    ((rc == 2)) && continue
+    if ((rc != 0)); then
       hold "$number" "diff contains changes outside dependency files and version pins"
       continue
     fi
@@ -97,9 +98,7 @@ main() {
       continue
     fi
     latest=$(api "pulls/$number")
-    if ! rule -e --arg head "$head" --arg base "$base" 'include "renovate-approval"; current($head) and .base.sha == $base' <<<"$latest" >/dev/null; then
-      continue
-    fi
+    rule -e --arg head "$head" --arg base "$base" 'include "renovate-approval"; current($head) and .base.sha == $base' <<<"$latest" >/dev/null || continue
     reviews=$(api "pulls/$number/reviews?per_page=100" --paginate --slurp)
     if ! jq -e --arg head "$head" 'flatten | any(.[]; .user.login == "tbhb-dev-auto-reviews[bot]" and .state == "APPROVED" and .commit_id == $head)' <<<"$reviews" >/dev/null; then
       GH_TOKEN=$app_token api "pulls/$number/reviews" -f event=APPROVE -f "commit_id=$head" >/dev/null
@@ -111,6 +110,4 @@ main() {
   done <<<"$numbers"
 }
 
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-  main
-fi
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main; fi
