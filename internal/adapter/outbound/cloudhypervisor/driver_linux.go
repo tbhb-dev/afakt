@@ -246,13 +246,11 @@ func (v *vm) hold() error {
 	}
 
 	// The list was the launcher's only if the launcher still has its number.
-	if v.command.Process.Signal(syscall.Signal(0)) != nil {
+	if v.command.Process.Signal(syscall.Signal(0)) == nil {
+		v.init.Store(os.NewFile(uintptr(pidfd), "pidfd"))
+	} else {
 		_ = unix.Close(pidfd)
-
-		return nil
 	}
-
-	v.init.Store(os.NewFile(uintptr(pidfd), "pidfd"))
 
 	return nil
 }

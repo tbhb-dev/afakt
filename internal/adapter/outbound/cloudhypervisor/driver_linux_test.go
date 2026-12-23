@@ -279,6 +279,27 @@ func TestSocketPathLimit(t *testing.T) {
 	}
 }
 
+// The console file has size bytes, if size isn't 0. A child that it names has
+// ended, and a quiet launcher names one.
+func checkConsole(t *testing.T, dir, mode string, size int) {
+	t.Helper()
+
+	//nolint:gosec // The test's own folder.
+	data, err := os.ReadFile(filepath.Join(dir, "console"))
+	if err != nil || size > 0 && len(data) != size {
+		t.Errorf("%s: console has %d bytes, %v; want %d", mode, len(data), err, size)
+	}
+
+	_, child, found := strings.Cut(string(data), "child ")
+	if pid, _ := strconv.Atoi(strings.TrimSpace(child)); found && alive(pid) {
+		t.Errorf("%s: the launcher's child %d is alive", mode, pid)
+	}
+
+	if !found && strings.HasPrefix(mode, "quiet") {
+		t.Errorf("%s: no child started", mode)
+	}
+}
+
 // A failed start says why in a short, quoted error, and leaves nothing. The
 // console file stops at 1 MiB.
 func TestStartFailures(t *testing.T) {
@@ -309,20 +330,7 @@ func TestStartFailures(t *testing.T) {
 			t.Errorf("%s: Start = %v, %.200q; want %q", mode, running, fmt.Sprint(err), want)
 		}
 
-		data, err := os.ReadFile(filepath.Join(dir, "console"))
-		if err != nil || size > 0 && len(data) != size {
-			t.Errorf("%s: console has %d bytes, %v; want %d", mode, len(data), err, size)
-		}
-
-		_, child, found := strings.Cut(string(data), "child ")
-		if pid, _ := strconv.Atoi(strings.TrimSpace(child)); found && alive(pid) {
-			t.Errorf("%s: the launcher's child %d is alive", mode, pid)
-		}
-
-		if !found && strings.HasPrefix(mode, "quiet") {
-			t.Errorf("%s: no child started", mode)
-		}
-
+		checkConsole(t, dir, mode, size)
 		checkRemoved(t, dir)
 	}
 }
