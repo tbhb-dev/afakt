@@ -522,10 +522,11 @@ starlight-tabs .tab > [role="tab"] {
   max-width: var(--afakt-docs-content-prose);
 }
 
-/* Starlight's padding centers the icon only in a button of its own size. */
+/* Starlight's padding centers the icon only in a button of its own size.
+   Don't set display here, because Starlight hides the button on wide screens. */
 .sl-menu-button {
-  display: grid;
-  place-content: center;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Starlight fills the open light-mode menu button with gray-5, now the

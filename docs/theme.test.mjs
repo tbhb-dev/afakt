@@ -193,6 +193,9 @@ try {
     // The open menu button's icon keeps 3:1 against its fill (WCAG 1.4.11).
     await page.setViewportSize({ width: 390, height: 720 })
     const toggle = page.locator("button.sl-menu-button")
+    await page.setViewportSize({ width: 1280, height: 720 })
+    assert.equal(await toggle.isVisible(), false, "Menu button is visible on a wide screen")
+    await page.setViewportSize({ width: 390, height: 720 })
     const offCenter = () => toggle.evaluate(button => {
       const center = box => [box.x + box.width / 2, box.y + box.height / 2]
       const [x, y] = center(button.getBoundingClientRect())
