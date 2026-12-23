@@ -42,9 +42,10 @@ for (const type of ["Term", "Term Alias"]) {
   for (const value of ["draft", "approved", "retired"]) status(type, value)
   assert.match(status(type, "draft").meaning, /word/, type)
 }
-for (const type of ["Process", "Procedure", "Rules"]) {
+for (const type of ["Process", "Procedure", "Rules", "RFC"]) {
   for (const value of ["wip", "draft", "approved", "retired"]) status(type, value)
 }
+assert.match(status("RFC", "draft").meaning, /decision/)
 const generated = { at: "2026-12-22T19:00:00Z" }
 assert.deepEqual(attributes({ type: "Term Alias", "x-afakt-term-alias-status": "retired", updated: "2026-12-21" }),
   { state: status("Term Alias", "retired"), updated: "2026-12-21" })
