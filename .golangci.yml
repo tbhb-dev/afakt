@@ -84,9 +84,98 @@ linters:
           deny:
             - pkg: log$
               desc: "Use log/slog instead"
+        "crypto building blocks":
+          files:
+            - "!$test"
+          deny:
+            - pkg: crypto/aes$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/cipher$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/des$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/rc4$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/md5$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/sha1$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/hmac$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/hkdf$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/pbkdf2$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/rsa$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/dsa$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/ecdsa$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/ecdh$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/elliptic$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/ed25519$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: crypto/mlkem$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: golang.org/x/crypto
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: encoding/asn1$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: C$
+              desc: "use a maintained library, or add this package to the list with a reason"
+            - pkg: unsafe$
+              desc: "use a maintained library, or add this package to the list with a reason"
   exclusions:
     paths: ['^vendor/']
     rules:
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
         text: 'Pass the clock into domain code'
+      # Exceptions to "crypto building blocks", one entry per package.
+      # Reason: under audit
+      - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: under audit
+      - path: '(^|/)internal/support/guestconn/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic|crypto/hmac)' is not allowed from list 'crypto building blocks'"
+      # Reason: verifies GitHub X-Hub-Signature-256 webhook signatures
+      - path: '(^|/)internal/adapter/inbound/webhook/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/hmac)' is not allowed from list 'crypto building blocks'"
+      # Reason: signs and parses Ed25519 keys for TUF release metadata
+      - path: '(^|/)internal/adapter/outbound/releaselist/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: passes the Ed25519 signing key to releaselist for TUF metadata
+      - path: '(^|/)internal/cmd/release-list/release-list/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: generates and passes Ed25519 keys to releaselist for TUF root metadata
+      - path: '(^|/)internal/cmd/release-root/release-root/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ed25519)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls macOS Security.framework keychain APIs via cgo
+      - path: '(^|/)internal/adapter/outbound/secretstore/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
+      - path: '(^|/)internal/adapter/outbound/hcs/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
+      - path: '(^|/)internal/adapter/outbound/vmsandbox/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Linux Landlock syscalls with struct pointers
+      - path: '(^|/)internal/guest/launch/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
+      # Reason: calls Windows DeviceIoControl for sparse file ranges with struct pointers
+      - path: '(^|/)internal/support/files/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"

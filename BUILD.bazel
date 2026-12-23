@@ -33,6 +33,13 @@ stage_rules(
     srcs = RULE_FILES,
 )
 
+filegroup(
+    name = "workspace_configs",
+    srcs = [":rule_files"],
+    output_group = "workspace_configs",
+    visibility = ["@afakt_rules//repo/tests:__pkg__"],
+)
+
 repo_files(
     exclude = [
         ".vale/Google/**",
@@ -122,7 +129,6 @@ go_fix_test(
         "//vendor/github.com/santhosh-tekuri/jsonschema/v6:embed_files",
         "//vendor/go.temporal.io/server/common/config:embed_files",
         "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
-        "//vendor/golang.org/x/net/publicsuffix:embed_files",
         "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
     ],
     go_mod = "go.mod",
@@ -163,6 +169,17 @@ pytest_test(
     ],
     args = ["test_cancel_dropped.py"],
     coverage = ["test_cancel_dropped"],
+)
+
+pytest_test(
+    name = "crypto_imports_test",
+    srcs = [
+        ".golangci.yml",
+        "test_crypto_imports.py",
+        ":repo_files",
+    ],
+    args = ["test_crypto_imports.py"],
+    coverage = ["test_crypto_imports"],
 )
 
 pytest_test(
@@ -364,6 +381,7 @@ format_test(
 exports_files([
     ".bazelrc",
     ".gitignore",
+    "third_party/zig-downloader.cfg",
 ])
 
 exports_files([".github/actions/ci-conclusion/action.yml"])
@@ -371,7 +389,10 @@ exports_files([".github/actions/ci-conclusion/action.yml"])
 # The VM image build reads the version of runc from its pin.
 exports_files(
     ["MODULE.bazel"],
-    visibility = ["//images/vm-base:__pkg__"],
+    visibility = [
+        "//images/vm-base:__pkg__",
+        "@afakt_rules//repo/tests:__pkg__",
+    ],
 )
 
 # For the gobco_test targets.

@@ -10,7 +10,6 @@ go_library(
     name = "workflow",
     srcs = [
         "doc.go",
-        "echo.go",
         "workload.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/workflow",

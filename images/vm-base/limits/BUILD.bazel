@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# Runs in the booted guest, not on a host: see boot.sh.
+go_test(
+    name = "limits_test",
+    srcs = ["limits_linux_test.go"],
+    goarch = "arm64",
+    goos = "linux",
+    pure = "on",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//images/vm-base:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/guest/launch",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/guest/launch",
+        ],
+        "//conditions:default": [],
+    }),
+)
