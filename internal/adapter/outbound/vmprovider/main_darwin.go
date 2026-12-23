@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -43,19 +44,32 @@ func mainProcess(command []string) []string {
 type attachment struct {
 	gone   <-chan struct{} // Closes when that command is gone, however it went.
 	remove func()          // Deletes the workload, if the command asked for that.
+	// claimed goes to what happens first: the main process starts, or the
+	// command that waits for it is gone.
+	claimed *atomic.Bool
 }
 
-// attach watches life, a pipe that ends when the command does.
-func attach(life io.Reader, remove func()) attachment {
-	gone := make(chan struct{})
+// attach watches life, a pipe that ends when the command does. discard runs if
+// that happens before the main process has started.
+func attach(life io.Reader, discard, remove func()) attachment {
+	gone, claimed := make(chan struct{}), new(atomic.Bool)
 
 	go func() {
 		_, _ = io.Copy(io.Discard, life)
 
+		if claimed.CompareAndSwap(false, true) {
+			discard()
+		}
+
 		close(gone)
 	}()
 
-	return attachment{gone: gone, remove: remove}
+	return attachment{gone: gone, remove: remove, claimed: claimed}
+}
+
+// start reports whether the main process may start.
+func (a attachment) start() bool {
+	return a.claimed == nil || a.claimed.CompareAndSwap(false, true)
 }
 
 // abandon waits for the command to go. A main process that still runs then gets
@@ -84,10 +98,8 @@ func (a attachment) abandon(session rpc.Session, ended <-chan struct{}, grace ti
 
 // release ends the command's input, and opens the gate unless the command that
 // waits is gone. A gate that only sees the end never starts its command.
-func release(job net.Conn, gone <-chan struct{}) error {
-	select {
-	case <-gone:
-	default:
+func release(job net.Conn, attached attachment) error {
+	if attached.start() {
 		err := rpc.Send(job, rpc.Frame{Offset: 0, Kind: "stdin", Data: []byte("\n")})
 		if err != nil {
 			return errors.Join(err)

@@ -44,6 +44,8 @@ type Provider struct {
 
 	//exhaustruct:optional
 	client *Client // Set for a command that waits for the main process.
+	//exhaustruct:optional
+	life *os.File // That command's pipe, which the supervisor reads.
 }
 type guest struct {
 	owner    workload.Owner
@@ -555,7 +557,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan 
 	cmd.ExtraFiles = []*os.File{lock}
 
 	if p.client != nil {
-		cmd.ExtraFiles = append(cmd.ExtraFiles, p.client.life)
+		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
 	}
 
 	if handle.owner.Generation == 0 {

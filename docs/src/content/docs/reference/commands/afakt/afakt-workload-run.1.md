@@ -35,7 +35,7 @@ afakt workload run --local [--rm] -- COMMAND [ARG...]
 
 Creates a workload with `COMMAND` as its main process, as `create` does, and waits for the command to end. What the command prints on standard output and standard error goes to those of `run`, separately and from the start.
 
-Progress from getting the images goes to standard error too, before the command starts. Without `--rm`, the workload's ID goes there after it, before the command's output. The workload and its files stay after the command ends, until you delete them.
+Progress from getting the images goes to standard error too, before the command starts. Without `--rm`, the workload's ID goes there first, as soon as it exists. Once the command has started, the workload and its files stay until you delete them.
 
 With `--rm`, `run` deletes the workload after the command ends, however it ended.
 
@@ -47,7 +47,9 @@ A first interrupt (`Ctrl+C`) or `SIGTERM` to `run` goes to the command, and `run
 
 The command is the first process in its container, so it ignores a signal that it doesn't handle. A `sleep` doesn't end on `Ctrl+C`, while a shell script that traps `INT` does.
 
-If `run` is gone before the command ends, the command is stopped. That happens when you close the terminal, when `afakt` is killed, or when the connection to it is lost. The command gets `TERM`, and `KILL` 10 seconds later. With `--rm`, the workload is then deleted. Without it, the workload stays with its files. This differs from `docker run`, which leaves the container running.
+A `SIGHUP`, `SIGINT`, or `SIGTERM` that arrives while the images download or the virtual machine boots stops `run`, which then deletes the workload, with or without `--rm`. A `run` under `nohup` ignores `SIGHUP`.
+
+If `run` is gone before the command ends, the command is stopped. That happens when you close the terminal, when `afakt` is killed, or when the connection to it is lost. If the command hasn't started yet, the workload is deleted, with or without `--rm`. Otherwise the command gets `TERM`, and `KILL` 10 seconds later. With `--rm`, the workload is then deleted. Without it, the workload stays with its files. This differs from `docker run`, which leaves the container running.
 
 ## Arguments
 
@@ -67,7 +69,7 @@ If `run` is gone before the command ends, the command is stopped. That happens w
 `run` returns the exit status of `COMMAND`. A command killed by a signal returns 128 plus the signal number.
 
 `2`
-: A second interrupt stopped the wait, or an interrupt arrived before the command started.
+: A second interrupt stopped the wait, or a `SIGHUP`, `SIGINT`, or `SIGTERM` arrived before the command started.
 
 `125`
 : `afakt` failed. For example, the workload didn't start, someone deleted it, or the command line is wrong.
@@ -78,10 +80,12 @@ If `run` is gone before the command ends, the command is stopped. That happens w
 `127`
 : The command isn't found.
 
+A command can itself exit with 125, 126, or 127, and `run` passes that status on. The status alone doesn't tell it apart from the same one from `run`. When `afakt` fails, it also prints an `error:` line on standard error.
+
 ## Known limits
 
 - The workload keeps everything that the command prints in its memory. A command that prints without end fills it, and the workload fails. No command limits or reads this log yet.
-- If you kill `afakt` before the virtual machine's program starts, for example while the images download, the workload's folder stays, even with `--rm`.
+- If you kill `afakt` with `kill -9` while the images download, the workload's folder stays, even with `--rm`.
 
 ## Examples
 

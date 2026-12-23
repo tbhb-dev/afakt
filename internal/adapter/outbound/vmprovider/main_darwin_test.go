@@ -84,7 +84,7 @@ func TestRelease(t *testing.T) {
 	defer func() { _ = host.Close(); _ = peer.Close() }()
 
 	released := make(chan error, 1)
-	go func() { released <- release(host, nil) }()
+	go func() { released <- release(host, attachment{}) }()
 
 	line, lineErr := rpc.Read(peer)
 	end, endErr := rpc.Read(peer)
@@ -108,7 +108,11 @@ func TestDisconnect(t *testing.T) {
 		return nil
 	})
 
-	attached := attach(life, func() { close(removed) })
+	attached := attach(life, func() { t.Error("discarded") }, func() { close(removed) })
+	if !attached.start() {
+		t.Fatal("not started")
+	}
+
 	go attached.abandon(host, nil, time.Millisecond)
 
 	_ = lifeEnd.Close()
@@ -116,6 +120,22 @@ func TestDisconnect(t *testing.T) {
 
 	if first, second := <-signals, <-signals; first != workload.Terminate || second != workload.Kill {
 		t.Fatal(first, second)
+	}
+}
+
+// A command that goes before its main process starts leaves nothing to start.
+func TestDisconnectBeforeStart(t *testing.T) {
+	t.Parallel()
+
+	life, lifeEnd := io.Pipe()
+	discarded := make(chan struct{})
+	attached := attach(life, func() { close(discarded) }, nil)
+
+	_ = lifeEnd.Close()
+	<-discarded
+
+	if attached.start() {
+		t.Fatal("started")
 	}
 }
 

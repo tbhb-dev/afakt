@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -122,14 +123,25 @@ func Serve() error {
 	var attached attachment
 
 	if plan.Client != nil {
-		// The command may be gone, so the folder of a --rm workload goes with
-		// its supervisor.
-		if dir, err := os.Getwd(); plan.Client.Remove && err == nil {
-			defer func() { _ = os.RemoveAll(dir) }()
+		// The command may be gone, so the supervisor deletes the folder of a
+		// --rm workload, and of one whose main process never started.
+		var discard atomic.Bool
+
+		discard.Store(plan.Client.Remove)
+
+		if dir, err := os.Getwd(); err == nil {
+			defer func() {
+				if discard.Load() {
+					_ = os.RemoveAll(dir)
+				}
+			}()
 		}
 
 		// The first file after the owner lock.
 		attached = attach(os.NewFile(4, "life"), func() {
+			discard.Store(true)
+			stopping.request(true, nil)
+		}, func() {
 			if plan.Client.Remove {
 				stopping.request(true, nil)
 			}

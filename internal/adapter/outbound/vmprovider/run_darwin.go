@@ -35,7 +35,7 @@ func (p Provider) Run(
 	// Only the supervisor may hold this end.
 	defer func() { _ = life.Close() }()
 
-	client.life, p.client = life, &client
+	p.client, p.life = &client, life
 
 	launched, err := p.Launch(ctx, spec)
 	handle, ok := launched.(*guest)

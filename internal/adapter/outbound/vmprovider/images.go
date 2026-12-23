@@ -46,7 +46,6 @@ type boot struct {
 // the main process.
 type Client struct {
 	Remove bool // The workload goes when the command does.
-	life   *os.File
 }
 
 //go:embed images.sh

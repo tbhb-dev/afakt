@@ -106,16 +106,32 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 
 	var attached *vmprovider.Attached
 
-	// The same signals cancel ctx, and a canceled launch leaves no workload.
-	workloadID, err := create(command,
+	// The same signals cancel ctx, and so does a closed terminal until the
+	// command has started. A canceled launch leaves no workload.
+	launching, stop := hangup(ctx)
+	defer stop()
+
+	_, err := create(command,
 		func(local vmprovider.Provider, spec workload.WorkloadSpec) error {
-			launched, err := local.Run(ctx, spec, vmprovider.Client{Remove: remove})
+			// The ID must be out before anything can take the terminal away.
+			if !remove {
+				_, err := fmt.Fprintln(stderr, spec.Labels[workloadLabel])
+				if err != nil {
+					return errors.Join(err)
+				}
+			}
+
+			launched, err := local.Run(launching, spec, vmprovider.Client{Remove: remove})
 			attached = launched
 
 			return errors.Join(err)
 		})
 
-	if ctx.Err() != nil {
+	interrupted := launching.Err() != nil
+	// From here on a hangup ends afakt, and the supervisor sees it go.
+	stop()
+
+	if interrupted {
 		if attached != nil {
 			err = errors.Join(attached.Remove(context.WithoutCancel(ctx)))
 		}
@@ -127,13 +143,6 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 		return 0, err
 	}
 
-	if !remove {
-		_, err = fmt.Fprintln(stderr, workloadID)
-		if err != nil {
-			return 0, errors.Join(err)
-		}
-	}
-
 	attached.Follow(context.WithoutCancel(ctx), stdout, stderr)
 
 	code, err := wait(attached, signals)
@@ -142,6 +151,16 @@ func (Workloads) Run(ctx context.Context, command []string, remove bool,
 	}
 
 	return code, err
+}
+
+// hangup returns ctx, also canceled by SIGHUP unless the caller ignores that,
+// as under nohup.
+func hangup(ctx context.Context) (context.Context, context.CancelFunc) {
+	if signal.Ignored(syscall.SIGHUP) {
+		return context.WithCancel(ctx)
+	}
+
+	return signal.NotifyContext(ctx, syscall.SIGHUP)
 }
 
 // finished says whether the wait left nothing running that needs a TERM. After
