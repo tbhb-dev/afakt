@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:55Z"
+  at: "2026-12-23T02:27:19Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:15:55Z"
+      at: "2026-12-23T02:27:19Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -101,7 +101,7 @@ A **publication** makes one port of one workload available, and says for whom. T
 | 6 | Open the tunnel, `POST /v1/ports/TUNNEL`, on the hop, within 1 second | Guest agent |
 | 7 | Open the same on the supervisor link, and copy the messages between the two | Proxy |
 
-**The server decides, and step 3 only guards against mistakes.** The supervisor gets its copy with the signed revisions that [Network policies](network-policies.md) describes. If it hasn't had news for 5 minutes, it refuses new connections.
+**The server decides, and step 3 only guards against mistakes.** The supervisor gets its copy with the signed revisions that [Network policies](network-policies.md) describes. If it hasn't had news for 5 minutes, it refuses new connections and closes open ones.
 
 **The worker isn't on this path.** It can restart while a person uses a preview.
 

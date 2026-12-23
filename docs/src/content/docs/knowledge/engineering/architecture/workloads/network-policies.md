@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztgf29vtpfavnya6qht
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:21:43Z"
+  at: "2026-12-23T02:27:19Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:21:43Z"
+      at: "2026-12-23T02:27:19Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -125,7 +125,7 @@ While a launch runs, it's the principal for all traffic of the workload. Otherwi
 | `audience`, `expires` | `share` | For whom, and until when |
 | `listener` | `publish` | The `path` and `container` of the program behind the port, as the guest reports it |
 
-**An error refuses.** That includes an attribute that's missing and data that doesn't fit the types.
+**An error refuses.** That includes an attribute that's missing and data that doesn't fit the types. Cedar itself [skips a rule that fails](https://docs.cedarpolicy.com/auth/authorization.html). A broken `forbid` could then end in a permission. For that reason, afakt looks at the errors that Cedar reports with its answer, and refuses the connection if it finds one.
 
 ## Rules about a process
 
@@ -210,7 +210,7 @@ The server watches its store for changes, a [key-value bucket in NATS JetStream]
 - **A revision is complete.** It contains the rules together with their data, which means the workload with its groups and publications, and the running launch. The supervisor never mixes rules of one revision with data of another.
 - **Both ends check it.** Before sending, the server checks the rules against the types, and against the ban on `permit` rules about processes. The supervisor repeats that before it uses them. If its check fails, it keeps the old revision and reports the error.
 - **The server signs each revision** (proposed). The link ends in the proxy, which could be under the guest's control. With a signature, the proxy can hold back a revision but can't forge one. The signature covers the workload's ID, the number of the revision, and the time. The supervisor refuses a lower number than the one it has.
-- **The guest never sees any of this.** It has no connection to the store.
+- **The guest doesn't see the rules,** and has no connection to the store. It only learns results. One of them is the list of programs that may use a name, which [Process identity](process-identity.md) describes.
 
 ### Effect on open connections
 
@@ -242,6 +242,7 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 **For a destination with `inspect`,** the proxy decrypts the traffic. To do that, it gets a certificate for the name from the supervisor, and [Network credentials](network-credentials.md) describes why the guest trusts it. Now the breaker can see HTTP errors, and the proxy checks that each request is for the name that the rule allows.
 
 - **It's off by default,** and each destination needs its own rule.
+- **A running workload can't get a new name** (proposed). The guest only trusts afakt's certificates for the names from its boot. If a revision adds `inspect` for another name, the supervisor refuses connections to it. A new workload can use it.
 - **Some programs fail with it.** They accept only the real certificate of their site.
 - **HTTP/3 to such a destination fails,** so that programs go back to TCP.
 
@@ -273,6 +274,7 @@ There's one record for each connection. Requests inside a connection only show u
 ## Tests that have to pass
 
 - A rule about a process, without a process in the request.
+- A `forbid` that fails while Cedar evaluates it, next to a matching `permit`. The connection has to fail.
 - A wrong hash with the right path.
 - `my-github.com` against `*.github.com`.
 - Overlapping rows, with `permit` and `forbid` for the same destination.

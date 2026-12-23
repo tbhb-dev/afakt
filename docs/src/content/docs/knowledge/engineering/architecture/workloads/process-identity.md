@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztqe7estr81dtm9sk6j
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:55Z"
+  at: "2026-12-23T02:27:19Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:15:55Z"
+      at: "2026-12-23T02:27:19Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -83,7 +83,7 @@ Landlock checks a connection before the hook changes it. It sees the port that t
 
 **A process ID isn't enough.** Between the hook and the guest agent's look at `/proc`, the process could end, or start another program. To notice that, afakt compares the device and the `inode` of `/proc/PID/exe` with those in the note, and sets `verified` to false if they differ. In that case, the other fields are empty. An `inode` alone wouldn't do, because it's only unique within its file system.
 
-**The guest agent sends this in the header `Afakt-Process`** of the `CONNECT` request, as JSON. The limit is 4 KiB. If necessary, the guest agent leaves out the oldest ancestors. The proxy checks the size and the format, and passes it to the supervisor.
+**The guest agent sends this in the header `Afakt-Process`,** as JSON. It's in each request for a TCP connection, a UDP stream, or a name lookup. The limit is 4 KiB. If necessary, the guest agent leaves out the oldest ancestors. The proxy checks the size and the format, and passes it to the supervisor.
 
 ### Name lookups
 
@@ -165,6 +165,7 @@ A lie can only switch off a rule that refuses something. The attacker then has w
 
 ## Open questions
 
+- **How does the list of programs for a name get to the guest agent?** Recommendation: in a header of the answer to the lookup, which has the hashes of the programs. The limit is 4 KiB. The proxy leaves out a longer list, and then the first refusal is a reset. The list only makes errors clearer, because the supervisor decides each connection anyway.
 - **How does the guest agent learn about a new container network in time?** Recommendation: it prepares the listener when containerd or Docker reports the container, before the first program starts. For Docker, test whether its events come before that.
 - **Which addresses does the capture use for IPv6?** Recommendation: 250 addresses from a private `/64` on the loopback interface. Test it with the number of connections from the IPv4 test.
 - **Can the hooks find the program for all UDP traffic?** Recommendation: repeat the test with HTTP/3 and with programs that never call `connect`. Until that works, UDP stays with `nftables`.

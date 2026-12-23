@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:21:43Z"
+  at: "2026-12-23T02:27:19Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:21:43Z"
+      at: "2026-12-23T02:27:19Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -56,7 +56,7 @@ The guest has a loopback interface and a second one with the name `afakt0`, of t
 
 **They aren't a security boundary.** If root in the guest deletes them, that guest is without a network, because they're only the wiring to the one way out.
 
-Setting this up is a job of the boot. The `early` step of s6 creates the interface, the routes, and the rules before any container starts (proposed), so that they don't depend on the guest agent. Until s6 comes, the guest agent creates them itself, also before the first container. [VM init](vm-init.md) describes the boot.
+Setting this up is a job of the boot. The `early` step of s6 creates the interface, the routes, and the rules before any container starts (proposed), so that they don't depend on the guest agent. Until s6 comes, the guest agent creates them itself, also before the first container (proposed). [VM init](vm-init.md) describes the boot.
 
 | Traffic | What happens to it |
 | --- | --- |
@@ -89,6 +89,7 @@ The guest has only 1,024 local ports for outgoing connections, 60000 to 61023, b
 | Question | Answer |
 | --- | --- |
 | Where do synthetic addresses come from? | From blocks that nobody routes: `100.127.0.0/16`, and a `/64` of private IPv6 addresses (proposed). Each name gets its own, for the life of the workload |
+| Can a guest use them up? | A workload can look up 16,384 different names (proposed). After that, new names get `SERVFAIL`, and known ones go on working. Without a limit, a hostile guest could fill the supervisor's memory |
 | What does a refused name return? | `NXDOMAIN`, as if the name didn't exist |
 | What if a program connects to a synthetic address without a name? | It fails, because the block is on the floor |
 | What if a program uses a real address? | The guest agent sends that address in place of a name. The rules then decide by address |
@@ -170,7 +171,7 @@ The floor is a list of addresses that afakt refuses to every workload. Because i
 | Shared addresses of providers, which VPNs use as well | `100.64.0.0/10` | |
 | Link-local, with the metadata services of clouds | `169.254.0.0/16` | `fe80::/10` |
 
-Exact ranges come from the [registries](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) of special addresses (proposed), which contain a few more, such as multicast. IPv6 addresses that contain an IPv4 address, such as those for [NAT64](https://www.rfc-editor.org/rfc/rfc6052), follow the rule for the inner one. The host's own public addresses belong on the list too (proposed), because a service on the host may listen on them.
+Exact ranges come from the [registries](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml) of special addresses (proposed), which contain a few more, such as multicast. IPv6 addresses that contain an IPv4 address, such as those for [NAT64](https://www.rfc-editor.org/rfc/rfc6052), follow the rule for the inner one. Public addresses of the host itself belong on the list too (proposed), because a service on the host may listen on them. A workload uses the afakt server only through internal names, so its addresses are also there (proposed). When these addresses change, the supervisor updates its list.
 
 Everything else is open by default.
 

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7aztkfs3sneqz0t0kskec
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:21:43Z"
+  at: "2026-12-23T02:27:19Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:21:43Z"
+      at: "2026-12-23T02:27:19Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -238,7 +238,7 @@ To read a request, the proxy has to be the other end of the encrypted session. T
 2. Its certificate goes into the boot files. [Container images](container-images.md) describes how it gets into the containers.
 3. When the proxy needs a certificate for a name, it asks the supervisor, which signs one for this name and a short time.
 
-- **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. After the boot, the list can't change.
+- **The authority only works for a list of names** (proposed). It has the internal names and the workload's forge, as well as names with `inspect` or a placeholder. The [limit is part of its certificate](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.10), so programs in the guest refuse others. After the boot, the list can't change. [Network policies](network-policies.md) says what happens to a name that comes later.
 - **The supervisor has the same list,** and doesn't sign anything else.
 - **For all other sites,** afakt doesn't decrypt anything. See [Network egress](network-egress.md).
 
