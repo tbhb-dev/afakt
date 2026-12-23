@@ -7,7 +7,8 @@
 # reads, and the other systems' jobs and the kernel boot run when the diff
 # reaches them. .github/choose-jobs.sh decides. A push to main checks
 # everything, to catch what a narrow choice missed and what only other systems
-# show. A merge needs `conclusion` alone.
+# show, except the macOS job when the merge queue passed it on the same commit.
+# A merge needs `conclusion` alone.
 #
 # A new push to a pull request cancels the run before it. On main, a run that's
 # going finishes and only the newest of the pushes behind it waits, so some
@@ -83,9 +84,11 @@ jobs:
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
+          # golangci-lint and go fix check the packages that the diff changes.
+          lint=$(bash .github/lint-packages.sh "$BASE_SHA")
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
-            --build_event_json_file="$RUNNER_TEMP/tests.json" \
+            --build_event_json_file="$RUNNER_TEMP/tests.json" --repo_env=AFAKT_LINT_PACKAGES="$lint" \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
           ((status == 4)) || exit "$status"
       - name: Run all tests
@@ -260,7 +263,9 @@ jobs:
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
       - name: Test the choice of jobs
         if: steps.choose.outputs.jobs_test == 'true'
-        run: bash .github/choose-jobs_test.sh
+        run: |
+          bash .github/choose-jobs_test.sh
+          bash .github/merge-queue_test.sh
       - name: Test affected target selection
         if: steps.choose.outputs.select_test == 'true'
         run: bash .github/actions/affected-targets/select_test.sh
@@ -306,14 +311,17 @@ jobs:
           vet windows amd64 ./...
 
   # Pull requests and merge groups check whether their changes reach the other
-  # systems' jobs and the kernel boot.
+  # systems' jobs and the kernel boot. A push asks what the merge queue passed.
   choose:
     name: Choose jobs
-    if: github.event_name != 'push'
     runs-on: ubuntu-26.04
     environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
     timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
     outputs:
+      os: ${{ steps.matrix.outputs.os }}
       agents: ${{ steps.choose.outputs.agents }}
       binary: ${{ steps.choose.outputs.binary }}
       kernel: ${{ steps.choose.outputs.kernel }}
@@ -323,9 +331,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # A push needs every job, which the script says without Bazel.
       - name: Set up Bazel
+        if: github.event_name != 'push'
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
+        if: github.event_name != 'push'
         uses: ./.github/actions/remote-cache
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
@@ -333,11 +344,18 @@ jobs:
       - name: Choose the jobs
         id: choose
         run: bash .github/choose-jobs.sh agents binary kernel
+      # GitHub lends five macOS runners at a time, and the queue needs them.
+      - name: Choose the binary jobs' runners
+        id: matrix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/merge-queue.sh matrix
 
   binary:
     name: afakt (${{ matrix.os }})
     needs: choose
-    # Pushes to main always build every binary, and so does a failed choice.
+    # A push builds every binary that the queue didn't pass, and a failed
+    # choice builds them all.
     if: >-
       ${{ !cancelled() && (github.event_name == 'push' ||
       needs.choose.outputs.binary != 'false') }}
@@ -347,7 +365,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, macos-latest, windows-latest]
+        os: >-
+          ${{ fromJSON(needs.choose.outputs.os ||
+          '["ubuntu-26.04","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     # Choosing can take 15 minutes. Leave five minutes for the conclusion
     # before the merge queue's 60-minute check timeout.
@@ -612,10 +632,10 @@ jobs:
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
-          # Pushes skip the choice. Other runs skip the vet, and the jobs that
-          # a successful choice ruled out.
+          # Pushes run the vet. A successful choice rules out other jobs, and
+          # it rules none out on a push.
           skippable: >-
-            ${{ github.event_name == 'push' && 'choose' ||
-            format('vet {0} {1} {2}', needs.choose.outputs.binary == 'false' && 'binary' || '',
+            ${{ format('{0} {1} {2} {3}', github.event_name != 'push' && 'vet' || '',
+            needs.choose.outputs.binary == 'false' && 'binary' || '',
             needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
             needs.choose.outputs.agents == 'false' && 'agent-image' || '') }}
