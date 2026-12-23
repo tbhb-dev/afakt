@@ -272,15 +272,17 @@ x-afakt-id: 01kd3wqvh8e7j9m2n4p6r8t0vb
 description: O is short for one.
 updated: "2026-12-22"
 x-afakt-alias-kind: ${kind}
-x-afakt-alias-of: one.md
+x-afakt-relations: {alias-of: [one.md]}
 ${more}---
 O is short for [one](one.md).
 `
 vet("term.md", term())
 vet("term.md", term("sidebar: {order: 1, label: Example, hidden: true}\n"))
-vet("term.md", term("superseded_by: two.md\n", "One thing.", "retired"))
+const related = (links: string) => `x-afakt-relations: {${links}}\n`
+vet("term.md", term(related("superseded-by: [two.md]"), "One thing.", "retired"))
+vet("term.md", term(related(`distinct-from: [two.md, three.md], derived-from: [../rfcs/0001-example/index.md, ${cve}]`)))
 vet("alias.md", alias("initialism", "x-afakt-term-alias-status: approved\n"))
-vet("alias.md", alias("former-name", "x-afakt-term-alias-status: retired\nsuperseded_by: one.md\n"))
+vet("alias.md", alias("former-name", "x-afakt-term-alias-status: retired\n"))
 vet("alias.md", alias("initialism", "x-afakt-term-alias-status: retired\n"))
 vet("term.md", term("", "The stream AFAKT_EVENTS and its dry_run flag."))
 for (const [source, want] of [
@@ -298,15 +300,20 @@ for (const [source, want] of [
   [term("generated: {by: Claude, at: \"2026-12-22T00:00:00Z\"}\n"), /generated/],
   [term("x-afakt-synonyms: [{label: uno, status: admitted, note: \"A **note**.\"}]\n"), /note/],
   [term("x-afakt-synonym: one\n"), /x-afakt-synonym/],
-  [term("superseded_by: two.md\n"), /only to a retired term/],
+  [term(related("superseded-by: [two.md]")), /superseded-by/],
+  [term("superseded_by: two.md\n", "One thing.", "retired"), /superseded_by.*not allowed/],
+  [term(related("distinct-from: []")), /distinct-from/],
+  [term(related("distinct-from: [two.md, two.md]")), /distinct-from/],
+  [term(related("distinct-from: [../two.md]")), /distinct-from/],
+  [term(related("alias-of: [two.md]")), /alias-of.*not allowed/],
   [term("sources: [{resource: \"http://example.org\", title: A}]\n"), /resource/],
   [term("sources: [{resource: \"https://\", title: A}]\n"), /resource/],
   [term() + "# One\n", /headings/],
-  [alias("initialism", "x-afakt-term-alias-status: approved\nsuperseded_by: one.md\n"), /only a former-name alias/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace("[one.md]", "[one.md, two.md]"), /alias-of/],
+  [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-relations.*\n/, ""), /x-afakt-relations.*required/],
   [term("status: draft\n"), /status/],
   [alias("initialism", "x-afakt-term-alias-status: approved\n").replace(/x-afakt-id.*\n/, ""), /x-afakt-id/],
-  [alias("former-name", "x-afakt-term-alias-status: retired\nsuperseded_by: two.md\n"), /superseded_by/],
-  [alias("former-name", "x-afakt-term-alias-status: retired\n"), /superseded_by/],
+  [alias("former-name", "x-afakt-term-alias-status: approved\n"), /x-afakt-term-alias-status/],
   [alias("initialism", "x-afakt-term-alias-status: approved\n") + "\nMore.\n", /preamble/],
 ] as const) assert.throws(() => vet("term.md", source), want)
 

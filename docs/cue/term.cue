@@ -29,20 +29,22 @@ import (
 #TermWriter: =~"^((human|process):[a-z0-9][a-z0-9._-]*|[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*)$"
 
 #TermFrontmatter: {
-	sidebar?:       #PageSidebar
-	type!:          "Term"
-	title!:         #TermName
-	description!:   #TermSentence
-	superseded_by?: #TermPath
-	tags!:          [#TermArea, ...#TermArea] & list.UniqueItems()
-	updated!:       #Date
-	generated?:     {by!: #TermWriter, at!: #TermInstant}
-	sources?:       [#TermSource, ...#TermSource]
+	sidebar?:     #PageSidebar
+	type!:        "Term"
+	title!:       #TermName
+	description!: #TermSentence
+	tags!:        [#TermArea, ...#TermArea] & list.UniqueItems()
+	updated!:     #Date
+	generated?:   {by!: #TermWriter, at!: #TermInstant}
+	sources?:     [#TermSource, ...#TermSource]
 
-	"x-afakt-id"!:            #Id
-	"x-afakt-term-status"!:   #TermState
-	"x-afakt-synonyms"?:      [#TermSynonym, ...#TermSynonym]
-	"x-afakt-distinct-from"?: [#TermPath, ...#TermPath] & list.UniqueItems()
+	"x-afakt-id"!:              #Id
+	"x-afakt-term-status"~(S)!: #TermState
+	"x-afakt-synonyms"?:        [#TermSynonym, ...#TermSynonym]
+	"x-afakt-relations"?: #Relations & {#type: "Term", #retired: S == "retired"} & {
+		"distinct-from"?: [...#TermPath]
+		"superseded-by"?: [...#TermPath]
+	}
 }
 
 #TermSource: {
@@ -57,39 +59,30 @@ import (
 }
 
 #TermAliasFrontmatter: {
-	sidebar?:                    #PageSidebar
-	type!:                        "Term Alias"
-	title!:                       #TermName
-	description!:                 #TermSentence
-	superseded_by?:               #TermPath
-	updated!:                     #Date
-	generated?:                   {by!: #TermWriter, at!: #TermInstant}
-	"x-afakt-id"!:                #Id
-	"x-afakt-term-alias-status"!: #TermState
-	"x-afakt-alias-kind"!:        "initialism" | "acronym" | "former-name"
-	"x-afakt-alias-of"!:          #TermPath
+	sidebar?:                         #PageSidebar
+	type!:                            "Term Alias"
+	title!:                           #TermName
+	description!:                     #TermSentence
+	updated!:                         #Date
+	generated?:                       {by!: #TermWriter, at!: #TermInstant}
+	"x-afakt-id"!:                    #Id
+	"x-afakt-term-alias-status"~(S)!: #TermState
+	"x-afakt-alias-kind"!:            "initialism" | "acronym" | "former-name"
+	"x-afakt-relations"!: #Relations & {#type: "Term Alias", #retired: S == "retired"} & {
+		"alias-of"!:      [#TermPath]
+		"superseded-by"?: [...#TermPath]
+	}
 }
 
 if frontmatter.type == "Term" {
 	frontmatter: #TermFrontmatter
-	if frontmatter."x-afakt-term-status" != "retired" {
-		frontmatter: superseded_by?: error("superseded_by applies only to a retired term")
-	}
 	outline: headings: [...{level: >=2}]
 }
 
 if frontmatter.type == "Term Alias" {
 	frontmatter: #TermAliasFrontmatter
 	if frontmatter."x-afakt-alias-kind" == "former-name" {
-		frontmatter: {
-			"x-afakt-term-alias-status": "retired"
-			superseded_by!:              frontmatter."x-afakt-alias-of"
-		}
-	}
-	if frontmatter."x-afakt-alias-kind" != "former-name" {
-		frontmatter: {
-			superseded_by?: error("only a former-name alias has superseded_by")
-		}
+		frontmatter: "x-afakt-term-alias-status": "retired"
 	}
 	outline: {
 		preamble: ["paragraph"]
