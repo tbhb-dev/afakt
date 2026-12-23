@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # PACKAGE: fail unless GitHub says that the container package is private. A
-# package that doesn't exist fails too, so no push from CI ever creates one.
+# package that doesn't exist fails too, so no push of an agent creates one.
 package=${1:?supply the package}
 if ! visibility=$(gh api "/orgs/tbhb-dev/packages/container/$package" --jq .visibility) ||
   [[ $visibility != private ]]; then

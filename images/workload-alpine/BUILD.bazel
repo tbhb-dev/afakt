@@ -56,7 +56,7 @@ ARCHES = [
 [
     oci_image(
         name = arch,
-        base = "//images/base-alpine:" + arch,
+        base = "//images/base-alpine:unlinked_" + arch,
         env = {"DISABLE_AUTOUPDATER": "1"},
         tags = PRIVATE,
         tars = [

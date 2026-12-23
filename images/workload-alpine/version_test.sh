@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
-# Ask each agent for its version as the run user: version_test.sh JQ IMAGE ARCH.
+# Ask each agent for its version as the run user, and check that the image names
+# no source repository: version_test.sh JQ IMAGE ARCH.
 set -euo pipefail
 jq=$1 image=$2 arch=${3%_v8}
 
 blobs=$image/blobs/sha256
 digest=$("$jq" -er '.manifests[0].digest' "$image/index.json")
+config=$("$jq" -er '.config.digest' "$blobs/${digest#sha256:}")
+"$jq" -e '.config.Labels["org.opencontainers.image.source"] == null' "$blobs/${config#sha256:}" >/dev/null
 tag=version-test:$BASHPID
 # shellcheck disable=SC2016 # jq expands $tag.
 "$jq" --arg tag "$tag" '
