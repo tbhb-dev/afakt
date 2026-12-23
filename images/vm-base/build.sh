@@ -3,6 +3,7 @@
 # Copyright Tony Burns
 set -eu
 arch=$1
+runc_version=${2:-}
 case "$arch" in
 amd64 | arm64) ;;
 *) exit 1 ;;
@@ -50,14 +51,26 @@ mkdir -p root/etc/apk
 cp -R /etc/apk/keys /etc/apk/repositories root/etc/apk/
 # Alpine's runc is too old, so the project's own release takes its place. The
 # empty package stops apk from installing Alpine's as containerd's dependency.
-apk --root /root --no-cache --initdb --force-non-repository add --virtual runc
+# Without a version, apk gives it the time of the build.
+apk --root /root --no-cache --initdb --force-non-repository add --virtual "runc=$runc_version"
 apk --root /root --no-cache --no-scripts add "$@"
 cp /input/runc root/usr/bin/runc
 chmod 755 root/usr/bin/runc
-chroot root /usr/bin/runc --version
+chroot root /usr/bin/runc --version >/runc-version
+cat /runc-version
+if ! grep -qxF "runc version $runc_version" /runc-version; then
+  echo "runc isn't version $runc_version, which its pin names" >&2
+  exit 1
+fi
 # The package database is the image's record of versions and licenses. The
-# release links libseccomp statically.
-sed -i '/^P:runc$/,/^$/{s/^V:.*/V:1.6.1/;s/^T:.*/T:runc, from its project release/;s/^L:.*/L:Apache-2.0 AND LGPL-2.1-or-later/;}' \
+# release links libseccomp and libpathrs statically.
+# apk gives the empty package a random checksum, so the release's takes its place.
+sha1sum root/usr/bin/runc >/runc-sha1
+cut -c1-40 /runc-sha1 >/runc-hex
+xxd -r -p /runc-hex >/runc-csum
+csum=Q1$(base64 /runc-csum)
+sed -i "/^C:/{N;s|^C:.*\nP:runc\$|C:$csum\nP:runc|;}" root/lib/apk/db/installed
+sed -i '/^P:runc$/,/^$/{s/^T:.*/T:runc, from its project release/;s/^L:.*/L:Apache-2.0 AND LGPL-2.1-or-later AND (MPL-2.0 OR LGPL-3.0-or-later)/;}' \
   root/lib/apk/db/installed
 mkdir -p root/dev root/sys root/proc root/run root/tmp root/work root/var/lib root/root
 ln -sf busybox root/bin/sh

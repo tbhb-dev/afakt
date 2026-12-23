@@ -40,10 +40,12 @@ go_binary(
             "init",
             "build.sh",
             "package.sh",
+            "//:MODULE.bazel",
         ],
         outs = [image + ".tar"],
         cmd = "sh $(location package.sh) " + arch + " $(location " + guest + ") $(location init) $(location build.sh) $@ " +
               "$(location " + launcher + ") $(location " + runc + ") " +
+              "$(location //:MODULE.bazel) " +
               "$(location load-modules.sh) $(location services.sh) $(locations " + kernel + ")",
         tags = [
             "local",
