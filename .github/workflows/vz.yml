@@ -115,6 +115,15 @@ jobs:
           { read -r supervisor && read -r tests && read -r local_tests; } <<<"$outputs"
           bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
             "$local_tests"
+      - name: Boot vm-base through the Mac VM driver alone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
+        run: |
+          test=$(bash images/vm-base/built.sh --jobs=2 \
+            //internal/adapter/outbound/vz/boottest:boottest_test)
+          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$test"
       - name: Record the boot time
         if: always()
         run: |
