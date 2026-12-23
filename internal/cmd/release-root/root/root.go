@@ -18,8 +18,7 @@ func NewCmdRoot(
 	deps factory.Factory, runCreate func(create.Options) error, runRenew func(renew.Options) error,
 ) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "release-root"
-	cmd.Short = "Make and renew the root file of the signed release list"
+	cmd.Use, cmd.Short = "release-root", "Make and renew the root file of the signed release list"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
