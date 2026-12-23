@@ -151,6 +151,7 @@ GO_TARGETS = [
     "//internal/cmd/release-list/factory",
     "//internal/cmd/release-list/publish",
     "//internal/cmd/release-list/release-list",
+    "//internal/cmd/release-list/renew",
     "//internal/cmd/release-list/root",
     "//internal/cmdutil:cmdutil_test",
     "//internal/cmdutil/cmdutiltest:cmdutiltest_test",
