@@ -39,10 +39,10 @@ const sections = [...Map.groupBy(rows, ({ part }) => part.join("/"))]
 </StarlightPage>
 <style>
   li a { color: var(--afakt-docs-text-accent); }
-  li .muted { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-heading-gap); }
+  li .muted { display: flex; flex-wrap: wrap; align-items: center; gap: var(--afakt-docs-content-title-gap); }
   h2 { font: var(--afakt-docs-text-h4); }
   section { margin-block-start: var(--afakt-docs-content-gap-y); }
   ul { margin: 0; padding: 0; list-style: none; }
-  li { padding-block: var(--afakt-docs-content-heading-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
+  li { padding-block: var(--afakt-docs-content-title-gap); border-block-start: var(--afakt-docs-stroke-rule) solid var(--sl-color-hairline); }
   .muted { color: var(--afakt-docs-text-muted); font: var(--afakt-docs-text-body-small); }
 </style>
