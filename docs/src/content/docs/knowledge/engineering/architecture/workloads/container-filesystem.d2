@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+container: Container {
+  label.near: top-center
+
+  root: "/"
+  tmp: "/tmp, /var/tmp"
+  volumes: "Scratch volumes"
+  workspace: "/workspace, /output"
+  home: "Home folder"
+  input: "/input, /context\nread-only"
+  run: "/run, /dev/shm"
+}
+
+disks: Disks and memory {
+  label.near: top-center
+
+  image: "Image disk\nread-only" {shape: cylinder}
+  scratch: "Scratch disk\nempty after a suspend" {shape: cylinder}
+  work: "Workspace disk\nkept by a suspend" {shape: cylinder}
+  homedisk: "Home disk\nkept by a suspend" {shape: cylinder}
+  system: "System disk\nonly the guest writes" {shape: cylinder}
+  memory: "Memory"
+}
+
+container.root -> disks.image: files
+container.root -> disks.scratch: changes
+container.tmp -> disks.scratch
+container.volumes -> disks.scratch
+container.workspace -> disks.work
+container.home -> disks.homedisk
+container.input -> disks.system
+container.run -> disks.memory

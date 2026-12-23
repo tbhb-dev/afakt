@@ -6,13 +6,13 @@ x-afakt-id: 01mafsfqeje8yr3jdpwcvhhxc0
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:00:56Z"
+  at: "2026-12-23T06:35:53Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: medium
-      at: "2026-12-23T02:00:56Z"
+      at: "2026-12-23T06:35:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {label: Path of a command, order: 1}
 ---
@@ -50,6 +50,8 @@ Each workload has a folder in the [state directory](../../../../reference/comman
 | `exited` | The exit status of the main process, once it has ended |
 
 On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the temporary directory that `getconf DARWIN_USER_TEMP_DIR` prints. Here `ID` is the workload's folder name. The supervisor refuses to use either folder (`afakt` or `ID`) if it's a symbolic link, belongs to another user, or has a mode other than `0700`.
+
+The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. With `AFAKT_VM_ASSETS`, it's `supervisor.log` in the workload's folder.
 
 `enter` refuses the command in four cases:
 
@@ -151,7 +153,9 @@ Arguments travel as JSON, so bytes that aren't UTF-8 arrive changed, and there's
 
 ## Differences in the planned design
 
-- **The connection from the guest,** called the hop, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../../../../development/architecture/03-context-and-scope.md).
+- **The connection from the guest,** called the guest connection, uses Transport Layer Security (TLS) 1.3 and HTTP/2, with JSON-RPC for control. That replaces `yamux` and these frames. See [Context and scope](../../../../development/architecture/03-context-and-scope.md).
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
-- **`afakt-container-init`** starts each command in the container, under Landlock, and writes its output. See [Building block view](../../../../development/architecture/05-building-block-view.md).
+- **The guest agent uses containerd's Go client,** and not `ctr`. A small launcher applies Landlock in the container and then becomes the command. [Container processes](container-init.md) describes both.
+- **The virtual machine stops when the main process has ended.** Today, it runs on until a `delete`, although `exec` refuses to work. A `start` then boots the workload again.
+- **`catatonit` holds a container without a command open.** Today, that's `sleep infinity` from the image. A main process from the spec waits behind a small shell script at first, until the supervisor has connected to its output.

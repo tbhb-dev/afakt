@@ -47,7 +47,7 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 		return paths, fmt.Errorf("no absolute user temporary directory: %w", os.ErrInvalid)
 	}
 
-	if paths.Cache == "" {
+	if paths.State == "" {
 		paths.Assets, err = filepath.Abs(paths.Assets)
 		paths.State = filepath.Join(paths.Assets, "local")
 
@@ -59,6 +59,13 @@ func LocalFolders(ctx context.Context, lookup func(string) (string, bool)) (Fold
 
 func (f *Folders) platform(lookup func(string) (string, bool)) {
 	home, _ := lookup("HOME")
+	library := filepath.Join(home, "Library")
+
+	// Downloads go to the cache, also with an assets folder of the operator's own.
+	if filepath.IsAbs(home) {
+		f.Cache = library + "/Caches/dev.afakt"
+	}
+
 	if f.Assets != "" {
 		// Only the environment override enables the server's disk store on macOS.
 		if assets, _ := lookup("AFAKT_VM_ASSETS"); assets == "" {
@@ -72,8 +79,7 @@ func (f *Folders) platform(lookup func(string) (string, bool)) {
 		return
 	}
 
-	library := filepath.Join(home, "Library")
 	f.Assets = filepath.Join(library, "Application Support", "dev.afakt")
 	f.State = filepath.Join(f.Assets, "state")
-	f.Logs, f.Cache = library+"/Logs/dev.afakt", library+"/Caches/dev.afakt"
+	f.Logs = library + "/Logs/dev.afakt"
 }

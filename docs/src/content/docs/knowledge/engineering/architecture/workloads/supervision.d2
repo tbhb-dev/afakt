@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+server: afakt server
+worker: Worker, one for each host
+cli: afakt with --local
+
+workload: Host processes {
+  label.near: bottom-right
+  supervisor: afakt-workload\n(workload supervisor)
+  proxy: afakt-workload-proxy\n(workload proxy)
+  vmm: Hypervisor process
+  supervisor -> proxy: starts, copies bytes
+  supervisor -> vmm: starts, stops
+}
+
+guest: Guest {
+  label.near: bottom-center
+  agent: afakt-guest-agent
+}
+
+server -> worker: jobs
+worker -> workload.supervisor: control socket
+cli -> workload.supervisor: control socket
+server <-> workload.supervisor: supervisor connection
+workload.vmm -> guest: runs
+workload.supervisor <- guest.agent: guest connection, as raw bytes
