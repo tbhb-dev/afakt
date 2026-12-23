@@ -66,13 +66,18 @@ def step_script(text: str, step: str) -> str:
     return textwrap.dedent(re.split(r"\n(?= {0,8}\S)", body, maxsplit=1)[0])
 
 
-def test_build_runs_on_push_without_secrets() -> None:
+def test_build_runs_at_once_without_secrets() -> None:
     text = workflow("build")
     triggers = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-    assert re.findall(r"^  (\w+):", triggers, re.MULTILINE) == ["push"]
+    assert re.findall(r"^  (\w+):", triggers, re.MULTILINE) == ["push", "pull_request"]
+    assert "types: [opened, reopened, synchronize]" in triggers
     assert '"!main"' in triggers
     assert "secrets." not in text
     assert ": write" not in text
+    # Both events build the branch's own commit, and a fork's never builds.
+    head = "${{ github.event.pull_request.head.sha || github.sha }}"
+    assert text.count(head) == 2
+    assert "pull_request.head.repo.full_name == github.repository" in text
     for name in ("build", "deploy", "closed", "cleanup"):
         assert not re.search(r"^  pull_request_target:", workflow(name), re.MULTILINE)
 
