@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "exit.go",
         "output.go",
+        "read.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/cmdutil",
     visibility = ["//:__subpackages__"],
@@ -22,7 +23,11 @@ go_library(
 
 go_test(
     name = "cmdutil_test",
-    srcs = ["cmdutil_test.go"],
+    srcs = [
+        "cmdutil_test.go",
+        "layout_test.go",
+    ],
+    data = ["//internal:repo_files"],
     visibility = ["//:__pkg__"],
     deps = [
         ":cmdutil",

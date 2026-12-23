@@ -2,13 +2,51 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "process",
-    srcs = ["doc.go"],
+    srcs = [
+        "doc.go",
+        "gone.go",
+        "identity_darwin.go",
+        "identity_linux.go",
+        "identity_windows.go",
+        "process_unix.go",
+        "process_windows.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/support/process",
     visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "process_test",
+    srcs = [
+        "process_test.go",
+        "process_unix_test.go",
+        "process_windows_test.go",
+    ],
+    visibility = ["//:__pkg__"],
+    deps = [
+        ":process",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )

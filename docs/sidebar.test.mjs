@@ -5,20 +5,21 @@
 // sidebar. A section is a directory under src/content/docs that holds pages
 // of its own; a directory that only groups other sections is exempt.
 // Design components collapse into one sidebar link for all their tabs.
+// A program's manual pages open with the program's own page, such as afakt.1.md.
 
 import { readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { parse } from "yaml"
-import { SECTION, TABS } from "./src/design-tabs.ts"
+import { SECTIONS, TABS } from "./src/design-tabs.ts"
 
 const root = "docs/src/content/docs"
 const page = /\.mdx?$/
 const failures = []
-const design = join(root, SECTION)
+const design = SECTIONS.map(section => join(root, section))
 const tabPages = new Set(TABS.map(([slug]) => `${slug || "index"}.mdx`))
 
 function isComponent(dir, pages) {
-  return dir.startsWith(design) &&
+  return design.some(section => dir.startsWith(section)) &&
     pages.some(e => e.name === "index.mdx") &&
     pages.every(e => tabPages.has(e.name))
 }
@@ -26,7 +27,8 @@ function isComponent(dir, pages) {
 function check(dir) {
   const entries = readdirSync(dir, { withFileTypes: true })
   const pages = entries.filter(e => e.isFile() && page.test(e.name))
-  if (dir !== root && pages.length > 0 && !isComponent(dir, pages)) {
+  const manual = pages.some(e => e.name === `${basename(dir)}.1.md`)
+  if (dir !== root && pages.length > 0 && !manual && !isComponent(dir, pages)) {
     const index = pages.find(e => /^index\.mdx?$/.test(e.name))
     if (!index) {
       failures.push(`${dir}: section has no index page`)

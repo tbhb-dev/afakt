@@ -6,7 +6,7 @@ title: Database schema standard
 description: Rules for naming, types, integrity, migrations, access, stored secrets, and extensions in every Postgres schema in afakt.
 status: active
 owner: tools
-updated: "2026-12-18"
+updated: "2026-12-23"
 ---
 
 <!-- cspell:words fkey varchar xact bytea smallint uuidv pgvector pgvectorscale textsearch -->
@@ -15,15 +15,11 @@ updated: "2026-12-18"
 
 ## Purpose
 
-Use this standard to design Postgres tables that read alike across services and keep their data valid. It also covers schema changes that keep the service running.
-Stable rule IDs (`database-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to design Postgres tables that read alike across services and keep their data valid. It also covers schema changes that keep the service running. Stable rule IDs (`database-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 
-Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database.
-Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job.
-It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself.
-The [time standard](time.md) covers stored times in files and payloads, and the [security standard](security.md) covers credentials in source and configuration. This page adds the database side of both.
+Follow this standard when you create and migrate a Postgres schema in afakt. The language doesn’t matter. It covers each table, column, constraint, index, and migration, and the code that connects to the database. Rules that name golang-migrate, PgBouncer, or a Go type apply to that tool and to any tool that does the same job. It doesn't cover golang-migrate's own `schema_migrations` table, or databases that a third-party server such as Temporal creates and migrates itself. The [time standard](time.md) covers stored times in files and payloads, and the [security standard](security.md) covers credentials in source and configuration. This page adds the database side of both.
 
 ## Rules
 
@@ -59,7 +55,7 @@ The [time standard](time.md) covers stored times in files and payloads, and the 
 | `database-028` | `must` | Never edit, rename, or delete a migration file after it reaches the main branch. Fix it with a new migration. | Each database records the versions it has applied. A changed file leaves databases with different schemas at the same version. | Pull request review |
 | `database-029` | `must` | Write each migration as an up file only, named `NNNN_<snake_case_description>.up.sql`, where `NNNN` is the next four-digit number. | golang-migrate orders files by number, and no deploy runs a down file. | Pull request review |
 | `database-030` | `should` | Keep each migration file to one change, such as one new table with its constraints and indexes. | A failed migration points at one change, and a reviewer judges one change at a time. | Pull request review |
-| `database-031` | `must` | Put a `CREATE INDEX CONCURRENTLY` or `DROP INDEX CONCURRENTLY` statement on an existing table alone in its own migration file. | golang-migrate runs a file's statements in one transaction, and Postgres refuses a concurrent index build inside a transaction. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) · [golang-migrate](https://github.com/golang-migrate/migrate/blob/master/database/postgres/README.md) | Pull request review |
+| `database-031` | `must` | Put a `CREATE INDEX CONCURRENTLY` or `DROP INDEX CONCURRENTLY` statement on an existing table alone in its own migration file. | golang-migrate runs a file's statements in one transaction, and Postgres refuses a concurrent index build inside a transaction. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) · [golang-migrate](https://github.com/golang-migrate/migrate/blob/3d5d577b61933c0b7a28cad41058d42dc0c87abb/database/postgres/README.md) | Pull request review |
 | `database-032` | `must` | Add an index to a table that already holds rows with `CREATE INDEX CONCURRENTLY`. | A plain index build blocks writes to the table until it ends. [`CREATE INDEX`](https://www.postgresql.org/docs/17/sql-createindex.html) | Pull request review |
 | `database-033` | `must` | Add a foreign key or `check` constraint to an existing table as `NOT VALID`, then run `VALIDATE CONSTRAINT` in a later migration. | `VALIDATE CONSTRAINT` takes a lock that lets reads and writes go on. A plain add blocks writes during its scan. [`ALTER TABLE`](https://www.postgresql.org/docs/17/sql-altertable.html) | Pull request review |
 | `database-034` | `must` | Keep the owner role's `lock_timeout` of 10 seconds or less in every migration. | A migration waiting on a lock queues every later query on that table, so it must give up fast and retry. | Pull request review |
@@ -106,8 +102,7 @@ Instants keep `_at` and `_until` (`database-005`).
 
 ## How it's checked
 
-Reviewers check each migration and each data access change against this page. A finding cites the rule ID.
-Each project with migrations needs a test in its repository's build that meets `database-038` and `database-039`.
+Reviewers check each migration and each data access change against this page. A finding cites the rule ID. Each project with migrations needs a test in its repository's build that meets `database-038` and `database-039`.
 
 Postgres truncates a name past 63 bytes without an error, so no check sees it, and `database-001` stays with review.
 
@@ -115,6 +110,7 @@ Postgres truncates a name past 63 bytes without an error, so no check sees it, a
 
 A `must` rule requires compliance unless an exception here allows a departure. A `should` rule allows a departure when the author explains the reason.
 
+- `database-020`: `secret_audit_events.secret_id` declares no foreign key, because an entry can precede its secret's record and outlives it.
 - `database-012`: a singleton `schema_info` table stores exactly one row. It may use `id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1)`, because the fixed key keeps it to one row.
 
 ## Related

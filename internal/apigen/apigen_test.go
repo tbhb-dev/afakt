@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package apigen_test
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"io/fs"
+	"maps"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"go.tbhb.dev/afakt/internal/apigen"
+)
+
+const lintID = "https://schemas.afakt.dev/lint.json"
+
+// schemas holds the files of one folder, such as core/v1, under their names.
+type schemas = map[string]jsontext.Value
+
+// load reads one JSON file of a folder into value.
+func load(t *testing.T, folder, file string, value any) {
+	t.Helper()
+
+	data, err := fs.ReadFile(os.DirFS(folder), file)
+	if err == nil {
+		err = json.Unmarshal(data, value)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// merge runs Definitions on the files as core/v1, with the real lint.json.
+func merge(t *testing.T, files schemas) (string, error) {
+	t.Helper()
+
+	var lint jsontext.Value
+
+	load(t, "../../api", "lint.json", &lint)
+
+	api := fstest.MapFS{"lint.json": {Data: lint}} //nolint:exhaustruct_v5 // Only the data matters.
+	for file, data := range files {
+		api["core/v1/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
+	}
+
+	merged, err := apigen.Definitions(api, "core/v1")
+
+	return string(merged), err
+}
+
+func TestJoins(t *testing.T) {
+	t.Parallel()
+
+	const want = `{"$defs":{"A":{"description":"d","items":{"$ref":"#/$defs/Name"},"maxItems":1,"type":"array"},` +
+		`"Name":{"description":"A name.","maxLength":9,"type":"string"}}}`
+
+	var files schemas
+
+	load(t, "testdata", "joined.json", &files)
+
+	for range 2 { // The same files give the same bytes.
+		got, err := merge(t, files)
+		if err != nil || got != want {
+			t.Errorf("want %s, got %s and %v", want, got, err)
+		}
+	}
+}
+
+// TestAllows uses each shape, and default values that look like keywords.
+func TestAllows(t *testing.T) {
+	t.Parallel()
+
+	var allowed jsontext.Value
+
+	load(t, "testdata", "allowed.json", &allowed)
+
+	got, err := merge(t, schemas{"a.json": allowed})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9007199254740991]`,
+		`"default":{"$ref":"b.json","required":["x"]}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want %s in %s", want, got)
+		}
+	}
+}
+
+// TestRefuses holds each folder under a part of its error.
+func TestRefuses(t *testing.T) {
+	t.Parallel()
+
+	var folders map[string]schemas
+
+	load(t, "testdata", "refused_folders.json", &folders)
+
+	for want, files := range folders {
+		_, err := merge(t, files)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want an error with %q, got %v", want, err)
+		}
+	}
+}
+
+// TestDocuments checks what the generators read: the published schema, and the OpenAPI document with its own
+// references and a Go type for an object with no fields.
+func TestDocuments(t *testing.T) {
+	t.Parallel()
+
+	const (
+		source = `{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+			`"$id":"https://schemas.afakt.dev/core/v1/a.json","title":"A","$defs":{` +
+			`"A":{"description":"d","type":"array","maxItems":1,"items":{"$ref":"#/$defs/B"}},` +
+			`"B":{"description":"d","type":"object","additionalProperties":false,"properties":{}}}}`
+		items = `"A":{"description":"d","items":{"$ref":"`
+		rest  = `B"},"maxItems":1,"type":"array"},"B":{"additionalProperties":false,"description":"d",` +
+			`"properties":{},"type":"object"`
+		published = `{"$defs":{` + items + `#/$defs/` + rest + `}},` +
+			`"$id":"https://schemas.afakt.dev/core/v1/schema.json",` +
+			`"$schema":"https://json-schema.org/draft/2020-12/schema"}`
+		components = `{"components":{"schemas":{` + items + `#/components/schemas/` + rest +
+			`,"x-go-type":"struct{}"}}},"info":{"title":"core/v1","version":"v1"},"openapi":"3.0.3","paths":{}}`
+	)
+
+	var lint jsontext.Value
+
+	load(t, "../../api", "lint.json", &lint)
+
+	api := fstest.MapFS{
+		"lint.json":      {Data: lint},           //nolint:exhaustruct_v5 // Only the data matters.
+		"core/v1/a.json": {Data: []byte(source)}, //nolint:exhaustruct_v5 // Only the data matters.
+	}
+
+	schema, openapi, err := apigen.Documents(api, "core/v1")
+	if err != nil || string(schema) != published || string(openapi) != components {
+		t.Errorf("want %s and %s, got %s, %s and %v", published, components, schema, openapi, err)
+	}
+}
+
+// TestEnumNames reads what the generator wrote for two enums that share a value and one that shares none. The type's
+// name is in front of each constant, also of the last, so a new enum with its value renames nothing.
+func TestEnumNames(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile("enum_names.gen")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source := strings.Join(strings.Fields(string(data)), " ")
+
+	for _, want := range []string{
+		`AlphaShared Alpha = "shared"`, `BetaShared Beta = "shared"`, `GammaAlone Gamma = "alone"`,
+	} {
+		if !strings.Contains(source, want) {
+			t.Errorf("want %s in %s", want, data)
+		}
+	}
+}
+
+// decode reads JSON and keeps each number as written.
+func decode(t *testing.T, data []byte) any {
+	t.Helper()
+
+	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+
+	return value
+}
+
+func compile(t *testing.T, lint any) *jsonschema.Schema {
+	t.Helper()
+
+	compiler := jsonschema.NewCompiler()
+
+	err := compiler.AddResource(lintID, lint)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return compiler.MustCompile(lintID)
+}
+
+// Taking out a removable keyword of lint.json has to let a case through. A kept one is a note, or groups schemas.
+const (
+	removable = "$ref anyOf then else items additionalProperties unevaluatedProperties propertyNames " +
+		"type const enum pattern minLength minItems minimum maximum"
+	kept = "$schema $id title description default allOf"
+)
+
+// removals finds each rule under one node of lint.json, and returns how to take it out under the rule's place.
+func removals(t *testing.T, node any, place string, found map[string]func()) {
+	t.Helper()
+
+	switch node := node.(type) {
+	case []any:
+		for i, child := range node {
+			removals(t, child, place+"/"+strconv.Itoa(i), found)
+		}
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(node)) {
+			keyword(t, node, key, place+"/"+key, found)
+		}
+	}
+}
+
+// keyword fails on a keyword that it doesn't know, so that no rule stays out of the test.
+func keyword(t *testing.T, schema map[string]any, key, place string, found map[string]func()) {
+	t.Helper()
+
+	switch drop := slices.Contains(strings.Fields(removable), key); {
+	case key == "if": // A condition only chooses.
+	case key == "required":
+		names(schema, place, found)
+	case key == "$defs", key == "properties":
+		named, _ := schema[key].(map[string]any)
+		for name, child := range named {
+			removals(t, child, place+"/"+name, found)
+		}
+	case !drop && !slices.Contains(strings.Fields(kept), key):
+		t.Fatalf("%s: unknown keyword", place)
+	default:
+		// Without the notes, a shape only refuses more.
+		if drop && schema[key] != "#/$defs/notes" {
+			found[place] = func() { delete(schema, key) }
+		}
+
+		removals(t, schema[key], place, found)
+	}
+}
+
+// names takes out one required name at a time.
+func names(schema map[string]any, place string, found map[string]func()) {
+	required, _ := schema["required"].([]any)
+	for i, name := range required {
+		text, _ := name.(string)
+		found[place+"/"+text] = func() { schema["required"] = slices.Delete(slices.Clone(required), i, i+1) }
+	}
+}
+
+// cases returns the schema files that each break lint.json in one way.
+func cases(t *testing.T) []jsontext.Value {
+	t.Helper()
+
+	const before = `{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+		`"$id":"https://schemas.afakt.dev/core/v1/a.json","title":"A","$defs":{"A":`
+
+	var documents, definitions []jsontext.Value
+
+	load(t, "testdata", "refused_documents.json", &documents)
+	load(t, "testdata", "refused_definitions.json", &definitions)
+
+	documents = slices.Grow(documents, len(definitions))
+	for _, a := range definitions {
+		documents = append(documents, jsontext.Value(before+string(a)+"}}"))
+	}
+
+	return documents
+}
+
+func TestEveryRuleRefuses(t *testing.T) {
+	t.Parallel()
+
+	var lint jsontext.Value
+
+	load(t, "../../api", "lint.json", &lint)
+
+	texts := cases(t)
+	documents := make([]any, 0, len(texts))
+	rules := compile(t, decode(t, lint))
+
+	for _, text := range texts {
+		document := decode(t, text)
+		if rules.Validate(document) == nil {
+			t.Errorf("lint.json accepts %s", text)
+		}
+
+		documents = append(documents, document)
+	}
+
+	all := map[string]func(){}
+	removals(t, decode(t, lint), "#", all)
+
+	for _, rule := range slices.Sorted(maps.Keys(all)) {
+		changed, found := decode(t, lint), map[string]func(){}
+		removals(t, changed, "#", found)
+		found[rule]()
+
+		relaxed := compile(t, changed)
+		accepts := func(document any) bool { return relaxed.Validate(document) == nil }
+
+		if !slices.ContainsFunc(documents, accepts) {
+			t.Errorf("no case needs the rule %s", rule)
+		}
+	}
+}

@@ -7,9 +7,9 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T17:59:04Z"
+    at: "2026-12-23T06:34:53Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Glossary
 type: Architecture Overview
@@ -24,12 +24,13 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | Term | Meaning |
 | --- | --- |
 | `afakt` | The one client, server, and worker binary. It embeds the guest and container init binaries. |
-| `afakt server` | The control plane process. It serves the API and the web UI. It ends the supervisor and worker links. It runs the LLM gateway, the Model Context Protocol (MCP) gateway, the session owners, and Cedar admission. It runs a worker in process unless started with `--no-worker`. |
+| `afakt server` | The control plane process. It serves the API and the web UI. It ends the supervisor and worker links. It runs the LLM gateway, the Model Context Protocol (MCP) gateway, the session owners, and Cedar admission. It runs a worker in process, which enrolls like any remote worker, unless started with `--no-worker`. |
 | `afakt worker` | The process on an enrolled machine that runs agent launcher activities and keeps the local Open Container Initiative (OCI) artifact cache. It also prepares workspaces and starts and adopts workload supervisors. |
-| `afakt-workload` | The workload supervisor, with one process per workload on the worker's host. It keeps running when the worker restarts. It controls the workload's VM and serves the hop. It runs the egress proxy, the mediator, and the doors, and it maintains the supervisor link. |
+| `afakt-workload` | The workload supervisor, with one process per workload on the worker's host. It keeps running when the worker restarts. It controls the workload's VM and maintains the supervisor link. It applies the egress floor and the mediator to each connection before dialing it. The hop and the doors run in its confined child, `afakt-workload-proxy`. |
+| `afakt-workload-proxy` | The confined child of `afakt-workload`. It reads everything the guest sends, including the hop, exec streams, and model calls, and has no rights of its own. |
 | s6 | The workload guest's Process Identifier (PID) 1. It starts and supervises containerd and `afakt-guest-agent`. It also loads the eBPF hooks and reaps orphans. It runs shutdown. |
-| `afakt-guest-agent` | The guest supervisor, an s6 service in the workload guest. It handles the guest's side of the hop and prepares the workspace mounts. It also drives containerd to create and delete the workload container. |
-| `afakt-container-init` | PID 1 of the workload container. It spawns the harness for each agent launch and each workload exec and applies the Landlock ruleset. It also writes task logs, reaps, delivers signals, and sweeps a launch's processes when it ends. |
+| `afakt-guest-agent` | The guest supervisor, an s6 service in the workload guest. It handles the guest's side of the hop and prepares the workspace mounts. It also drives containerd to create and delete the workload's containers. |
+| `afakt-launch` (proposed) | The launcher in each workload container. It starts the harness for each agent launch and each workload exec: it applies the Landlock ruleset and then becomes the command. It doesn't stay as a process. |
 
 ## Planes, modes, and placement
 
@@ -61,7 +62,7 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 | agent launcher | The workflow that prepares the workspace, then provisions the workload and runs the harness. Afterward it collects the result and cleans up. |
 | agent session | The agent's conversation, made up of its state, the harness's session ID, and its transcript. A session can continue after its launch ends. A launch can run more than one session, one at a time. |
 | ACP | The Agent Client Protocol, which drives an agent harness. afakt is the one ACP client of each session. People and other clients attach through afakt. |
-| ACP adapter | The harness's own ACP agent, running in the workload container. |
+| ACP adapter | The harness's own ACP agent, running in a workload container. |
 | session owner | The one `afakt server` that holds a session's ACP client. It appends the transcript and fences writer actions. |
 | attach | Connecting a client to an agent session over one WebSocket, which replays the transcript from a cursor and then follows it live. |
 | attach envelope | One transcript event, `{seq, session, epoch, kind, payload}`. `seq` is the attach cursor. |
@@ -72,25 +73,26 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 
 | Term | Meaning |
 | --- | --- |
-| workload | The resource for one execution context, its workload guest, and its supervisor. On a VM provider it lasts one VM's life: parking ends it, and resuming makes a new workload for the same workspace. Its type is `empty`, `job`, `agent`, `app` or `worker`. |
+| workload | The resource for one execution context and its supervisor. It's one microVM with one or more containers in it, which share its network and workspace and start and end with it. On a VM provider it lasts one VM's life: parking ends it, and resuming makes a new workload for the same workspace. Its type is `empty`, `job`, `agent`, `app` or `worker`. |
 | workload guest | A workload's Linux microVM. Every guest runs Linux, whatever the host OS. “Guest” where the context is clear. |
-| workload container | The one long-lived container in a workload guest. Every agent launch and every workload exec runs in it, with `afakt-container-init` as PID 1. |
+| workload container | One of a workload's containers, with its command as PID 1, or `catatonit` if it has none. A workload has one or more, and agent launches and workload execs run as tasks in them. The design proposes init containers and sidecars too. |
 | workload provider | The adapter that provisions, restores and releases a workload on one platform. |
-| VM provider | A workload provider that runs the workload in a workload guest. It uses Virtualization.framework (`vz`) on macOS and the Host Compute Service (HCS) on Windows. The Linux provider is still open, with Firecracker recommended. Agent launches require a VM provider. |
+| VM provider | A workload provider that runs the workload in a workload guest. It uses Virtualization.framework (`vz`) on macOS, `cloud-hypervisor` on Linux, and the Host Compute Service (HCS) on Windows. Agent launches require a VM provider. |
+| local workload | Direction: a workload on this machine that `afakt workload` commands drive directly with `--local`. The server, the worker, Temporal, and the database take no part. |
 | warm pool | Booted, single-use workload guests that a launch can claim, one pool per image, platform, and size. |
-| workspace | The resource for the files mounted in the workload container. Its parts are its repository and start commit, the workspace image it started from, and its two writable disks (the workspace upper and the harness home). It outlasts its workloads, and at most one live workload attaches it at a time. |
+| workspace | The resource for the files mounted in the workload's containers. Its parts are its repository and start commit, the workspace image it started from, and its two writable disks (the workspace upper and the harness home). It outlasts its workloads, and at most one live workload attaches it at a time. |
 | workspace image | A prepared filesystem for a repository at a commit, which guests can't write. A workflow builds it and publishes it as an OCI artifact. |
 | park | Saving a workspace's writable disks, encrypted, and ending its workload. |
 | park delay | How long a workspace's workload has had no running launch before afakt parks it: 5 minutes by default (proposed). |
 | resume | Attaching a parked workspace to a new workload. |
 | guest image | The image a workload guest boots from: kernel, init, and root disk. afakt builds and signs it. Not a workload image. |
-| workload image | The container image a workload selects for its workload container. Not a guest image. |
+| workload image | The container image a workload container runs. Not a guest image. |
 
 ## Links, identity, and traffic
 
 | Term | Meaning |
 | --- | --- |
-| hop | A workload guest's one authenticated connection to its workload supervisor: TLS 1.3 over the VM socket, a Hash-based Message Authentication Code (HMAC) proof, and then HTTP/2. Egress, control, and tunnels run over it. |
+| hop | A workload guest's one authenticated connection to its workload supervisor, which ends in `afakt-workload-proxy`: TLS 1.3 over the VM socket, a Hash-based Message Authentication Code (HMAC) proof, and then HTTP/2. Egress, control, and tunnels run over it. |
 | supervisor link | The mutually authenticated HTTP/2 connection from a workload supervisor to the server. Control, tunnels, and gateway requests run over it. |
 | link generation | A counter in the link registry that each link's hello raises. The server holding the older count closes its copy (proposed). |
 | worker link | The mutually authenticated gRPC connection from a worker to the server. Enrollment, the version handshake, and certificate renewal run over it. |
@@ -107,9 +109,10 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 
 | Term | Meaning |
 | --- | --- |
-| door | The handler in a workload supervisor for a reserved internal name, such as `llm.afakt.internal` or `mcp.afakt.internal`. It ends the harness's TLS and sends each request to the server on the supervisor link. |
-| door CA | Each workload's own certificate authority for its doors. `afakt-workload` keeps its key in memory and never sends it anywhere. |
+| door | The handler in `afakt-workload-proxy` for a reserved internal name, such as `llm.afakt.internal` or `mcp.afakt.internal`. It ends the harness's TLS and passes each request to `afakt-workload`, which sends it to the server on the supervisor link. |
+| door CA | Each workload's own certificate authority for its doors. `afakt-workload-proxy` keeps its key in memory and never sends it anywhere. |
 | LLM gateway | The server component that passes harness model traffic to providers. It holds the real credential, forwards requests and bodies unchanged apart from credential fields, and never starts provider traffic of its own. |
+| inference server | Direction, with its design open: an afakt component that runs models on GPU compute. Only the server calls it, over gRPC, and the server's model APIs hide whether an inference server or a remote provider answers. |
 | MCP gateway | afakt's single MCP endpoint for each launch's harness. It stores every upstream credential and decides and records each tool call. It keeps calls that need approval pending. |
 | tool table | The MCP gateway's map, for one launch, from each tool name it shows the harness to the upstream server and tool. It's fixed at the launch's first MCP request and can narrow but never widen. |
 | tool approval | Permission for one tool call on the MCP gateway that's still pending, from a profile rule or from the holder of the session's writer lease. |
@@ -123,10 +126,10 @@ These are the terms the architecture pages use. Where two terms are easy to conf
 
 | Term | Meaning |
 | --- | --- |
-| egress proxy | The proxy in each workload supervisor on the guest's one network path. It ends inspected TLS and needs a mediator decision for every connection. |
-| egress mediator | The per-workload component that rules on each connection the egress proxy sends it. It controls DNS and applies credential policy. It doesn't forward traffic. |
+| egress floor | The fixed rules in `afakt-workload` that no policy can lift. The supervisor checks each resolved name against the floor and a mediator decision, then dials the address it checked. |
+| egress mediator | The per-workload component in `afakt-workload` that rules on each connection that the guest requests. It controls DNS and applies credential policy. It doesn't forward traffic. |
 | fixed floor | The built-in egress denials that policy can't change: private, Carrier-Grade Network Address Translation (CGNAT), and link-local ranges, cloud metadata addresses, and host loopback. |
-| Cedar | The policy language that afakt evaluates at the egress proxy and at API admission. Egress rules compile to Cedar. |
+| Cedar | The policy language that afakt evaluates at the egress floor and at API admission. Egress rules compile to Cedar. |
 | quarantine | A latched response to a misbehaving workload. It pauses the VM and severs every connection. It revokes the launch's authority, snapshots the VM, and then destroys or holds it. |
 
 ## Records and events

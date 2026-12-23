@@ -6,7 +6,7 @@ title: Bazel standard
 description: Generated build files, separate Go and Python packages, bounded tests, and hard run and CI time limits.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,8 +21,7 @@ generated:
 
 ## Purpose
 
-Use this standard to generate Bazel build files, separate Go and Python targets, bound tests, and hold runs and CI jobs to hard time limits.
-Stable rule IDs (`bazel-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to generate Bazel build files, separate Go and Python targets, bound tests, and hold runs and CI jobs to hard time limits. Stable rule IDs (`bazel-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 
@@ -45,8 +44,7 @@ This standard applies to every `BUILD.bazel` and `.bzl` file, test target, CI wo
 
 ## How it's checked
 
-Bazel's `--test_timeout` setting in `.bazelrc` stops a test that exceeds its class limit.
-Reviewers check the rules that cite pull request review against the changed files.
+Bazel's `--test_timeout` setting in `.bazelrc` stops a test that exceeds its class limit. Reviewers check the rules that cite pull request review against the changed files.
 
 ## Exceptions
 

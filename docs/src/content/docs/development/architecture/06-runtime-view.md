@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Runtime view
 type: Architecture Overview
@@ -25,18 +25,18 @@ type: Architecture Overview
 2. The agent dispatcher checks the work key, the caller's name for the work, and that the account isn't blocked. A project allows one live launch per work key. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
 3. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
 4. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. The design proposes fetching forward through the forge broker when the image is older.
-5. `RunHarness` starts the harness in the workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
-6. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the container, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
+5. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
+6. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the workload's containers, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
 7. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
 
 A launch's state changes commit in one transaction with an agent launch event and an outbox row. A guarded update refuses a change from a state the launch has left.
 
 ## Model request
 
-![A harness's model request is captured in the guest, carried over the hop to the door in afakt-workload, sent on the supervisor link to the LLM gateway, which binds, records, checks and forwards it with the real credential](./model-request.d2)
+![A harness's model request is captured in the guest and carried over the hop to the door in afakt-workload-proxy. afakt-workload sends it on the supervisor link to the LLM gateway, which binds, records, checks and forwards it with the real credential](./model-request.d2)
 
 1. The harness's base URL points at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
-2. In `afakt-workload`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority of its own whose key never leaves `afakt-workload`. The door then checks that the `CONNECT` authority, the TLS server name, and `Host` agree, strips guest credentials and sends one `POST /v1/llm/requests` on the supervisor link.
+2. In `afakt-workload-proxy`, the door ends the harness's Transport Layer Security (TLS) session with a certificate from the workload's door CA, an authority of its own whose key never leaves that process. The door then checks that the `CONNECT` authority, the TLS server name, and `Host` agree, strips guest credentials and passes one `POST /v1/llm/requests` to `afakt-workload`, which sends it on the supervisor link.
 3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
 4. The gateway matches the exact target against the route table for the account's secret type, reads the body to its end and checks the account's state, the spend caps and the launch's model.
 5. It rebuilds the credential fields and forwards the request with every other byte unchanged. While the response streams back, it scans each chunk for any of the account's secret values before it flushes. A match before the response headers returns `502 credential-echo`, and a match after them resets the stream. Either way, the harness never gets the value. It bills the usage and completes the record when the response ends.
@@ -45,7 +45,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Tool call
 
-1. Harness calls go to `mcp.afakt.internal`, which reaches the Model Context Protocol (MCP) gateway through the supervisor's MCP door in the same way as a model request.
+1. Harness calls go to `mcp.afakt.internal`, which reaches the Model Context Protocol (MCP) gateway through the workload proxy's MCP door in the same way as a model request.
 2. At the launch's first MCP request, the gateway lists each allowed upstream with its credential and builds the launch's tool table, and stores its digest. From then on the table can narrow but never widen.
 3. For each `tools/call` the gateway maps the exposed name through the tool table and decides again with the agent's creation-time entitlements and the current policy. It writes the intent record before dispatch. With no record, there's no call.
 4. A call that needs approval waits for the writer lease holder or the profile's unattended rule. Meanwhile the gateway sends progress so the harness doesn't give up, and answers before the harness's own deadline.
@@ -70,7 +70,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 - **Worker or server restart.** Workload supervisors keep running. Temporal retries `RunHarness`, which adopts the guest and resumes from the recorded offset. For a headless launch it raises the session's owner epoch. The old attempt's appends fail.
 - **What doesn't survive.** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there ends the launch `lost`. On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
-- **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload container, its tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
+- **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
 
 ## Fault, response, and alarm
 

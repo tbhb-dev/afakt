@@ -68,7 +68,7 @@ js_test(
     chdir = "design",
     data = [
         ":site_files",
-        "//docs/src/content/docs/development/design:pages",
+        "//docs/src/content/docs/knowledge/design:pages",
     ],
     entry_point = "docs.test.mjs",
 )
@@ -102,6 +102,7 @@ test_suite(
     name = "docs",
     tests = [
         "//:cspell_test",
+        "//:markdown_wrap_test",
         "//:rumdl_test",
         "//:vale_test",
     ],

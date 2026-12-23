@@ -84,7 +84,11 @@ vz
 vsock
 hvsock
 launchd
-SVIDs
+SVIDs?
 Landlock
 Affero
 [Dd]atagram
+MAESTRO
+microVMs?
+VMMs?
+[Cc]ommitter

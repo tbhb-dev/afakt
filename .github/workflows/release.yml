@@ -11,7 +11,9 @@ permissions: {}
 
 concurrency:
   group: dev-release
-  cancel-in-progress: true
+  # Cancelling on each push would let a busy main go without a release. The
+  # running one finishes, and only the newest push waits behind it.
+  cancel-in-progress: false
 
 jobs:
   version:
@@ -29,8 +31,24 @@ jobs:
           .github/release/version_test.sh
           .github/release/version.sh >> "$GITHUB_OUTPUT"
 
+  # A release can wait for a macOS runner, and a queued pull request can't.
+  queue:
+    name: Let the merge queue go first
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/merge-queue.sh wait
+
   build:
-    needs: version
+    needs: [version, queue]
     strategy:
       matrix:
         os: [ubuntu-26.04, macos-latest]
@@ -124,6 +142,32 @@ jobs:
           docker buildx create --use
           docker buildx build --platform linux/amd64,linux/arm64 --push \
             -t "ghcr.io/tbhb-dev/afakt-server:$IMAGE" -f .github/release/Dockerfile out/afakt
+      # The bundles stay outside out/, which the step above publishes whole.
+      - name: Publish and verify the signed platform bundles
+        run: |
+          trap 'echo "Bundle time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          oras="$(go env GOPATH)/bin/oras"
+          ref="ghcr.io/tbhb-dev/afakt-bundle:$IMAGE"
+          dir="$RUNNER_TEMP/bundles"
+          python3 .github/release/bundle.py out LICENSE "$dir"
+          cd "$dir"
+          layers=()
+          for file in *.tar.gz; do
+            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            layers+=("$file:application/gzip" "$file.sigstore.json:application/json")
+          done
+          "$oras" push --artifact-type application/vnd.tbhb.afakt.bundle.v1 \
+            --annotation org.opencontainers.image.source=https://github.com/tbhb-dev/afakt \
+            "$ref" "${layers[@]}"
+          # Verify what the registry serves, not the files that were uploaded.
+          "$oras" pull -o pulled "$ref"
+          for platform in linux_amd64 linux_arm64 darwin_arm64 windows_amd64; do
+            file="pulled/afakt-$platform.tar.gz"
+            cosign verify-blob --bundle "$file.sigstore.json" \
+              --certificate-identity https://github.com/tbhb-dev/afakt/.github/workflows/release.yml@refs/heads/main \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$file"
+          done
       # A cancelled run may leave untagged uploads, never a tag missing its bundles.
       - name: Push the signed tag after all uploads
         env:

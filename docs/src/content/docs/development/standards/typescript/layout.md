@@ -6,7 +6,7 @@ title: TypeScript layout and build standard
 description: Give each TypeScript project a clear boundary and repeatable builds under Bazel.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # TypeScript layout and build standard
@@ -15,8 +15,7 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Give each TypeScript project a clear boundary and repeatable builds from declared inputs.
-Stable rule IDs (`typescript-layout-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
+Give each TypeScript project a clear boundary and repeatable builds from declared inputs. Stable rule IDs (`typescript-layout-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
 
 ## Scope
 
@@ -40,8 +39,7 @@ This standard applies to the layout and build inputs of any TypeScript or web pr
 
 ## How it's checked
 
-Rules 005 to 010 run as Bazel targets: `tsc_test` runs `tsc --noEmit`, the Vite target runs `vite build`, the toolchains pin Node, pnpm, and the compiler, `rules_js` translates the frozen pnpm lock, and `pnpm_audit_test` runs `pnpm audit`.
-Review the lock diff for source registry, integrity, license, lifecycle and advisory changes under the shared dependency standard. Build CI targets from declared inputs with the pinned toolchain. Run `pnpm_audit_test` explicitly in a network-enabled job. Verify ordinary lock refreshes use frozen installation for consumers and age policy during resolution. An expedited security fix that skips the wait explains the departure from `typescript-layout-011` in its pull request.
+Rules 005 to 010 run as Bazel targets: `tsc_test` runs `tsc --noEmit`, the Vite target runs `vite build`, the toolchains pin Node, pnpm, and the compiler, `rules_js` translates the frozen pnpm lock, and `pnpm_audit_test` runs `pnpm audit`. Review the lock diff for source registry, integrity, license, lifecycle and advisory changes under the shared dependency standard. Build CI targets from declared inputs with the pinned toolchain. Run `pnpm_audit_test` explicitly in a network-enabled job. Verify ordinary lock refreshes use frozen installation for consumers and age policy during resolution. An expedited security fix that skips the wait explains the departure from `typescript-layout-011` in its pull request.
 
 ## Exceptions
 

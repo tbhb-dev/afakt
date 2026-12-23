@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/envelope.json",
+  "title": "JSON-RPC 2.0 messages on the control stream",
+  "$defs": {
+    "Request": {
+      "description": "A call that gets one response.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonrpc", "id", "method", "params"],
+      "properties": {
+        "jsonrpc": {"$ref": "#/$defs/Version"},
+        "id": {"$ref": "conventions.json#/$defs/RequestId"},
+        "method": {"$ref": "#/$defs/Method"},
+        "params": {"$ref": "#/$defs/Body"}
+      }
+    },
+    "Notification": {
+      "description": "A message with no id and no response.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonrpc", "method", "params"],
+      "properties": {
+        "jsonrpc": {"$ref": "#/$defs/Version"},
+        "method": {"$ref": "#/$defs/Method"},
+        "params": {"$ref": "#/$defs/Body"}
+      }
+    },
+    "ResultResponse": {
+      "description": "The answer to a request that worked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonrpc", "id", "result"],
+      "properties": {
+        "jsonrpc": {"$ref": "#/$defs/Version"},
+        "id": {"$ref": "conventions.json#/$defs/RequestId"},
+        "result": {"$ref": "#/$defs/Body"}
+      }
+    },
+    "ErrorResponse": {
+      "description": "The answer to a request that failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonrpc", "id", "error"],
+      "properties": {
+        "jsonrpc": {"$ref": "#/$defs/Version"},
+        "id": {"$ref": "conventions.json#/$defs/RequestId"},
+        "error": {"$ref": "error.json#/$defs/Error"}
+      }
+    },
+    "Version": {
+      "description": "The JSON-RPC version.",
+      "type": "string",
+      "enum": ["2.0"]
+    },
+    "Method": {
+      "description": "A method name, such as syncClock or $/cancelRequest.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(\\$/)?[a-z][A-Za-z]*(\\.[a-z][A-Za-z]*)?$"
+    },
+    "Body": {
+      "description": "A params or result object. The method's own schema checks it.",
+      "type": "object",
+      "additionalProperties": true,
+      "maxProperties": 64
+    }
+  }
+}

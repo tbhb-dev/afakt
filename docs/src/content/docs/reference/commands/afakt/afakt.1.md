@@ -1,0 +1,92 @@
+---
+type: CLI Reference
+title: afakt(1)
+sidebar:
+  label: afakt
+  order: 1
+description: Run the afakt services and manage workloads.
+tags: [afakt, cli]
+status: stable
+updated: "2026-12-22"
+generated:
+  - role: generated
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-22T21:36:29Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt(1)
+
+## Name
+
+afakt - run the afakt services and manage workloads
+
+## Synopsis
+
+```text
+afakt [--version]
+afakt COMMAND [ARGUMENT...] [OPTION...]
+```
+
+## Description
+
+`afakt` starts the afakt server and worker, and creates, uses, lists, views, and deletes workloads. A workload is a small virtual machine with one container in it, where you can run commands apart from the rest of your computer.
+
+Without a command, `afakt` prints its help and exits with status 0.
+
+## Commands
+
+[`afakt config`](afakt-config.1.md)
+: Inspect the configuration.
+
+[`afakt server`](afakt-server.1.md)
+: Start the afakt server.
+
+[`afakt version`](afakt-version.1.md)
+: Print the version.
+
+[`afakt worker`](afakt-worker.1.md)
+: Start the afakt worker.
+
+[`afakt workload`](afakt-workload.1.md)
+: Create, use, list, view, and delete workloads.
+
+## Options
+
+`--version`
+: Print the version and exit, like `afakt version`.
+
+`-h`, `--help`
+: Print help and exit. Every command accepts it.
+
+## Exit status
+
+These statuses apply to every command, unless its own page says otherwise.
+
+`0`
+: The command succeeded.
+
+`1`
+: The command failed, or its arguments, options, or configuration were wrong.
+
+`2`
+: An interrupt stopped the command.
+
+A failed command prints one line on standard error, in the form `error: KIND: MESSAGE`. A wrong argument, option, or setting has the kind `usage`. Most other errors have the kind `failure`.
+
+## Examples
+
+Run one command in a new workload on this Mac, then delete the workload:
+
+```sh
+id=$(afakt workload create --local)
+afakt workload exec --local "$id" -- uname -a
+afakt workload delete --local "$id"
+```
+
+## See also
+
+[afakt-workload(1)](afakt-workload.1.md), [afakt-server(1)](afakt-server.1.md), [afakt-worker(1)](afakt-worker.1.md), [afakt.toml(5)](afakt.toml.5.md)

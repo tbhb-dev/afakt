@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "ssh_config",
+    srcs = [
+        "config.go",
+        "lexer.go",
+        "parser.go",
+        "position.go",
+        "token.go",
+        "validators.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/kevinburke/ssh_config",
+    importpath = "github.com/kevinburke/ssh_config",
+    visibility = ["//visibility:public"],
+)

@@ -199,6 +199,7 @@ def test_main_caps_the_workers_at_the_cpu_quota(
         "mutmut_report: not cacheable: interrupted\n"
         "mutmut_report: full: no change set\n"
         "mutmut_report: --max-children 3 (cgroup CPU quota)\n"
+        + Path("report").read_text()
     )
 
 
@@ -576,7 +577,36 @@ def test_main_fails_an_unstable_run_and_shows_the_log(
         "mutmut_report: not cacheable: errored\n"
         "mutmut_report: full: no change set\n"
         "mutmut_report: no --max-children "
-        "(no cgroup CPU quota below the host's CPUs)\n"
+        "(no cgroup CPU quota below the host's CPUs)\n" + Path("report").read_text()
+    )
+
+
+def test_main_prints_failure_counts_and_mutant_statuses_after_the_log(
+    fake_mutmut: list[list[str]],
+    results_text: dict[str, str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stats = Path("mutants/mutmut-cicd-stats.json")
+    stats.parent.mkdir()
+    stats.write_text(
+        json.dumps(
+            ALL_KILLED
+            | {"total": 3, "killed": 1, "skipped": 0, "suspicious": 1, "segfault": 1}
+        )
+    )
+    results_text["text"] = (
+        "    docs.x__mutmut_1: killed\n"
+        "    docs.x__mutmut_2: suspicious\n"
+        "    docs.x__mutmut_3: segfault\n"
+    )
+    assert mr.main(["report", "log", "2"]) == 1
+    assert len(fake_mutmut) == 3
+    assert capsys.readouterr().err.endswith(
+        Path("log").read_text()
+        + "total=3\nkilled=1\nlived=0\nnot_covered=0\ntimeout=0\nerrored=2\n"
+        "skipped=0\ninterrupted=0\nscope=full\n"
+        "mutant.suspicious=docs.x__mutmut_2\n"
+        "mutant.segfault=docs.x__mutmut_3\n"
     )
 
 

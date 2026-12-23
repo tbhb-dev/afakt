@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+af --help
+cmp stdout help.txt
+! stderr .
+
+env AI_AGENT=
+env CLAUDECODE=
+env CODEX_THREAD_ID=
+env AFAKT_OUTPUT=
+
+af version
+stdout '^.+$'
+! stderr .
+cp stdout label
+
+af --version
+cmp stdout label
+! stderr .
+
+af version --json
+stdout '^\{"schema_version":"v1","version":"[^"]+"\}$'
+! stderr .
+
+env CODEX_THREAD_ID=test
+af version
+stdout '^\{"schema_version":"v1","version":"[^"]+"\}$'
+! stderr .
+
+af version --plain
+cmp stdout label
+! stderr .
+
+af version --format=human
+cmp stdout label
+! stderr .
+
+env AFAKT_OUTPUT=plain
+af version
+cmp stdout label
+! stderr .
+
+af version --json
+stdout '^\{"schema_version":"v1","version":"[^"]+"\}$'
+! stderr .
+
+-- help.txt --
+Use afakt as an agent
+
+Usage:
+  af [flags]
+  af [command]
+
+Available Commands:
+  pr          Check pull requests
+  version     Print the af version
+
+Flags:
+      --format string   Output format (human, plain, json)
+  -h, --help            help for af
+      --json            Write JSON
+      --plain           Write plain text
+  -v, --version         version for af
+
+Use "af [command] --help" for more information about a command.

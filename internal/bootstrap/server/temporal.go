@@ -14,7 +14,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/workflow"
-	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 const helloQueue = "hello"
@@ -50,9 +49,7 @@ func startTemporal(ctx context.Context, cfg config.Addresses) (temporalService, 
 	var options worker.Options
 
 	hello := worker.New(srv.conn, helloQueue, options)
-	hello.RegisterWorkflow(workflow.HelloWorkflow)
 	hello.RegisterWorkflow(workflow.EchoWorkflow)
-	hello.RegisterActivity(activities.Hello)
 
 	err := hello.Start()
 	if err != nil {

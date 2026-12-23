@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "macos",
+    srcs = [
+        "runtime_darwin.go",
+        "version.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v4/internal/macos",
+    importpath = "github.com/Code-Hex/vz/v4/internal/macos",
+    visibility = ["//vendor/github.com/Code-Hex/vz/v4:__subpackages__"],
+    deps = ["//vendor/golang.org/x/mod/semver"],
+)

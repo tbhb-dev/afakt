@@ -98,6 +98,11 @@ rule_sources = use_repo_rule("//:files.bzl", "rule_sources")
 
 rule_sources(name = "rule_sources")
 
+# The Go packages whose lint and go fix findings the tests check.
+lint_selection = use_repo_rule("//:files.bzl", "lint_selection")
+
+lint_selection(name = "lint_selection")
+
 # Pinned copies of the SchemaStore schemas that pyproject.toml's embedded
 # tombi schema refers to by URL, so //:tombi_test validates offline. One
 # archive of a SchemaStore commit, which Renovate can move, because
@@ -115,12 +120,32 @@ http_archive(
     url = "https://github.com/SchemaStore/schemastore/archive/f0e072bb85076fcae82bebf058cf86520d4ea450.tar.gz",
 )
 
+# The oras that the publish jobs install, for //:push_built_test. Keep the
+# version equal to the one in .github/workflows/base-images.yml.
+[
+    http_archive(
+        name = "oras_linux_" + arch,
+        build_file_content = """exports_files(["oras"], visibility = ["//visibility:public"])""",
+        sha256 = sha256,
+        url = "https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_%s.tar.gz" % arch,
+    )
+    for arch, sha256 in [
+        ("amd64", "a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6"),
+        ("arm64", "26a0cc897d9237b828c997b767d096798cdb46184183e20765d623edaf3eba95"),
+    ]
+]
+
 # Backport the rules_go #4791 nogo fix for golang.org/x/tools v0.53.0.
-# Remove the patch when the rules_go release includes the fix.
+# Remove that patch when the rules_go release includes the fix. The other one
+# lets an ordinary test run collect Go coverage.
 single_version_override(
     module_name = "rules_go",
     patch_strip = 1,
-    patches = ["//:third_party/rules_go_nogo.patch"],
+    patches = [
+        "//:third_party/rules_go_cover.patch",
+        "//:third_party/rules_go_nogo.patch",
+    ],
+    version = "0.65.0",
 )
 
 bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")
@@ -163,7 +188,11 @@ bazel_dep(name = "gazelle", version = "0.54.0")
 
 # Share the analysis API already used by rules_go.
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
-use_repo(go_deps, "org_golang_x_tools")
+
+# The generator of the API types, with a go.mod of its own so that its
+# dependencies stay out of the root go.mod and vendor/.
+go_deps.from_file(go_mod = "//third_party/oapi-codegen:go.mod")
+use_repo(go_deps, "com_github_oapi_codegen_oapi_codegen_v2", "org_golang_x_tools")
 
 tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
 use_repo(tools, "afakt_rules_cog", "afakt_rules_vale")
@@ -205,6 +234,20 @@ http_file(
     url = "https://github.com/tbhb/vale-ai-tells/releases/download/v1.37.0/ai-tells-experimental.zip",
 )
 
+# The guest's runc, from its project's release. Alpine's is too old. The image
+# build reads the version from these URLs.
+http_file(
+    name = "runc_amd64",
+    sha256 = "6365b6142b042ad76e8bee7e9d2e55713f6ff67e7a764590257fc70b1a63fac8",
+    url = "https://github.com/opencontainers/runc/releases/download/v1.6.1/runc.amd64",
+)
+
+http_file(
+    name = "runc_arm64",
+    sha256 = "ee5749fa3e7478e8579c4c74db8d83f1a3636ce89f9527a83b573b468ab6eca5",
+    url = "https://github.com/opencontainers/runc/releases/download/v1.6.1/runc.arm64",
+)
+
 bazel_dep(name = "aspect_rules_js", version = "3.5.2")
 bazel_dep(name = "bazel_lib", version = "3.7.0")
 
@@ -236,6 +279,15 @@ bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
 typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
 typescript.deps(version_from = "//design:package.json")
 use_repo(typescript, "npm_typescript")
+
+# The static Cloud Hypervisor that the Linux driver's boot test runs.
+http_file(
+    name = "cloud_hypervisor",
+    downloaded_file_path = "cloud-hypervisor",
+    executable = True,
+    sha256 = "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
+)
 
 # Match mise.lock for the hook checks.
 http_archive(
@@ -273,6 +325,12 @@ http_archive(
 go_tools = use_extension("@afakt_rules_go//private:tools.bzl", "tools")
 use_repo(go_tools, "afakt_rules_go_arch_lint")
 
+# bazel_lib 3.x no longer provides the jq toolchain used by rules_oci.
+bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
+
+aspect_toolchains = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
+use_repo(aspect_toolchains, "jq_toolchains")
+
 bazel_dep(name = "rules_oci", version = "2.3.5")
 bazel_dep(name = "rules_pkg", version = "1.0.1")
 
@@ -290,3 +348,4 @@ use_repo(oci, "distroless", "distroless_linux_amd64", "distroless_linux_arm64_v8
 
 include("//images/base-alpine:base.MODULE.bazel")
 include("//images/base-ubuntu:base.MODULE.bazel")
+include("//images/workload-alpine:agents.MODULE.bazel")

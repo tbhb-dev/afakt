@@ -13,6 +13,7 @@ AKIA
 akia
 allowusers
 apfs
+apigen
 APIVFS
 argjson
 argvs
@@ -56,6 +57,7 @@ Björn
 bkmg
 bootcmd
 bootout
+boottest
 boottime
 boyter
 BRDA
@@ -79,6 +81,7 @@ cand
 capfd
 capsys
 capsysbinary
+catatonit
 ccstatusline
 CDPATH
 cdrom
@@ -109,9 +112,11 @@ confcutdir
 confdir
 conftest
 Consolas
+containerregistry
 coredns
 corefile
 covmap
+cpio
 cpus
 cpython
 cquery
@@ -156,6 +161,7 @@ driftfile
 drwx
 DRYRUN
 dseditgroup
+dsse
 DTCG
 dugite
 dumpable
@@ -219,6 +225,7 @@ ftruncate
 funlen
 gaierror
 gecos
+generativelanguage
 genpkey
 genrule
 getbasetemp
@@ -271,6 +278,7 @@ gpgsig
 gpgsign
 gshadow
 gsub
+guestconn
 gvisor
 hardbreak
 hardlinks
@@ -289,6 +297,7 @@ hostvars
 hprof
 hskey
 hujson
+hyperv
 iburst
 icmpv
 identityagent
@@ -327,6 +336,7 @@ kwonlyargs
 kworker
 labelledby
 labop
+Landlock
 launchoperator
 ldconfig
 leapsectz
@@ -381,14 +391,17 @@ meminfo
 memorystatus
 memswap
 Menlo
+miekg
 milestoned
 mkey
 mkfifo
 mktree
 monkeypatch
 mountpoint
+MPTCP
 mrap
 msgfile
+mshv
 msvc
 MSYS
 multiarch
@@ -402,6 +415,7 @@ ndots
 nenv
 netfilter
 netlink
+netns
 netplan
 networkd
 newlen
@@ -471,6 +485,7 @@ oneshot
 onexc
 opam
 opuser
+oras
 Ottosson
 overlayfs
 ovmf
@@ -525,6 +540,7 @@ prepush
 prerun
 presubmit
 pretooluse
+Privs
 procargs
 programdata
 prometheuscommunity
@@ -630,6 +646,7 @@ sigalrm
 SIGCONT
 signingkey
 signum
+sigstore
 SIGTTOU
 sitecustomize
 skuid
@@ -637,6 +654,7 @@ skylib
 sloglint
 smallstep
 socketpair
+sockops
 softbreak
 softwaresystem
 softwareupdate
@@ -674,6 +692,7 @@ subshell
 subtests
 subuid
 surrogateescape
+SVCB
 swapless
 swapusage
 swiftc
@@ -718,6 +737,7 @@ timespec
 timestamptz
 TIOCSCTTY
 TIOCSTI
+tkill
 tmpfiles
 tmpfs
 tmpl
@@ -729,6 +749,8 @@ tombi
 tonumber
 toolu
 topo
+TPROXY
+tracepoint
 traceql
 tricolon
 trimpath
@@ -758,6 +780,7 @@ unparseable
 unpushed
 unresolve
 unsandboxed
+unscannable
 unsets
 unstampable
 unstub
@@ -783,6 +806,8 @@ virtnodedevd
 virtqemud
 virtstoraged
 vitest
+vmprovider
+vmsandbox
 waitpid
 WCAG
 wfile

@@ -5,6 +5,7 @@ load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//:__pkg__"])
 
@@ -16,27 +17,29 @@ go_binary(
     name = "afakt",
     embed = [":afakt_lib"],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
-    pure = "on",
+    # The macOS keychain needs cgo.
+    pure = select({
+        "@platforms//os:macos": "off",
+        "//conditions:default": "on",
+    }),
     tags = ["no-remote-cache-upload"],
+    visibility = [
+        "//:__pkg__",
+        "//test/e2e/afakt:__pkg__",
+    ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 
 go_test(
     name = "afakt_test",
     srcs = ["main_test.go"],
-    data = [":afakt"],
+    data = [":afakt"],  # keep: linked binary for TestBinary
     embed = [":afakt_lib"],
     env = {"AFAKT_TEST_BINARY": "$(rootpath :afakt)"},
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
     pure = "on",
     rundir = ".",
     tags = ["no-remote-cache-upload"],
-    deps = [
-        "//internal/bootstrap/cli",
-        "//internal/bootstrap/server",
-        "//internal/bootstrap/worker",
-        "//internal/config",
-    ],
 )
 
 go_library(
@@ -46,11 +49,7 @@ go_library(
         "main.go",
     ],
     importpath = "go.tbhb.dev/afakt/cmd/afakt",
-    deps = [
-        "//internal/bootstrap/cli",
-        "//internal/bootstrap/server",
-        "//internal/bootstrap/worker",
-    ],
+    deps = ["//internal/cmd/afakt/afakt"],
 )
 
 pkg_tar(
@@ -93,4 +92,26 @@ oci_image_index(
         "@rules_go//go/toolchain:linux_arm64",
     ],
     tags = ["no-remote-cache-upload"],
+)
+
+# Use the jq toolchain registered by rules_oci for its image actions.
+alias(
+    name = "image_jq",
+    actual = "@jq_toolchains//:resolved_toolchain",
+)
+
+# :labels always stamps from status.sh, even when tests run with --nostamp.
+sh_test(
+    name = "image_test",
+    size = "small",
+    srcs = ["image_test.sh"],
+    args = [
+        "$(rootpath :server_index)",
+        "$(rootpath :image_jq)",
+    ],
+    data = [
+        ":image_jq",
+        ":server_index",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
 )

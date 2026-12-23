@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
@@ -12,5 +12,13 @@ go_library(
     srcs = ["tree.go"],
     importpath = "go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest",
     visibility = ["//:__subpackages__"],
+    deps = ["//vendor/github.com/spf13/cobra"],
+)
+
+go_test(
+    name = "cmdutiltest_test",
+    srcs = ["tree_internal_test.go"],
+    embed = [":cmdutiltest"],
+    visibility = ["//:__pkg__"],
     deps = ["//vendor/github.com/spf13/cobra"],
 )

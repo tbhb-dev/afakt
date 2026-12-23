@@ -1,0 +1,11 @@
+{
+  "name": "@afakt/starlight-sidebar",
+  "private": true,
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "dependencies": {
+    "@afakt/starlight-links": "workspace:*",
+    "yaml": "2.9.1"
+  }
+}

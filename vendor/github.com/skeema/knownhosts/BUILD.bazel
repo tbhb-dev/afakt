@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "knownhosts",
+    srcs = ["knownhosts.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/skeema/knownhosts",
+    importpath = "github.com/skeema/knownhosts",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/golang.org/x/crypto/ssh",
+        "//vendor/golang.org/x/crypto/ssh/knownhosts",
+    ],
+)

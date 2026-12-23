@@ -3,28 +3,22 @@
 
 package records
 
-import (
-	"crypto/rand"
-	"encoding/base32"
-	"encoding/binary"
-	"time"
-)
+import "go.tbhb.dev/afakt/internal/domain/typeid"
 
-// newID encodes UUIDv7 as 26 lowercase Crockford digits. Four leading
-// zero bytes align the low 130 bits with the base32 digit boundaries.
-func newID(prefix string) string {
-	const alphabet = "0123456789abcdefghjkmnpqrstvwxyz"
+//nolint:wrapcheck // Preserve the shared ID error.
+func (s Store) databaseID(prefix, identifier string) (string, error) {
+	if s.postgres {
+		return typeid.UUID(prefix, identifier)
+	}
 
-	const (
-		version7, variant        = 0x70, 0x80
-		versionMask, variantMask = 0x0f, 0x3f
-	)
+	return typeid.Parse(prefix, identifier)
+}
 
-	var data [20]byte
-	binary.BigEndian.PutUint64(data[2:10], uint64(time.Now().UnixMilli()))
-	rand.Read(data[10:])
-	data[10] = version7 | data[10]&versionMask
-	data[12] = variant | data[12]&variantMask
+//nolint:wrapcheck // Preserve the shared ID error.
+func (s Store) publicID(prefix, identifier string) (string, error) {
+	if s.postgres {
+		return typeid.FromUUID(prefix, identifier)
+	}
 
-	return prefix + "_" + base32.NewEncoding(alphabet).EncodeToString(data[:])[6:]
+	return typeid.Parse(prefix, identifier)
 }

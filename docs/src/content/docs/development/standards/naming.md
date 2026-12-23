@@ -6,7 +6,7 @@ title: Naming standard
 description: Language-neutral rules for package, field, run, and ref names, including bans on catch-all and coined names.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,13 +21,11 @@ generated:
 
 ## Purpose
 
-Use this standard to give packages, fields, runs, and refs names that tell a reader what each one is for.
-Stable rule IDs (`naming-NNN`) let reviews, build briefs, and checks cite the same naming obligation as wording evolves.
+Use this standard to give packages, fields, runs, and refs names that tell a reader what each one is for. Stable rule IDs (`naming-NNN`) let reviews, build briefs, and checks cite the same naming obligation as wording evolves.
 
 ## Scope
 
-This standard applies to package, module, library, and Bazel target names, to field names in JSON, TOML, YAML, and frontmatter, to agent run names, and to Git refs in this repository, whatever the language.
-Language standards add their own spelling rules on top of these.
+This standard applies to package, module, library, and Bazel target names, to field names in JSON, TOML, YAML, and frontmatter, to agent run names, and to Git refs in this repository, whatever the language. Language standards add their own spelling rules on top of these.
 
 ## Rules
 

@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/launch"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 	"go.tbhb.dev/afakt/internal/guest/runtime"
 	"go.tbhb.dev/afakt/internal/guest/tun"
@@ -34,6 +35,9 @@ const (
 	chunk          = 32768
 	scanSize       = 1 << 20
 	maxArchive     = 64 << 20
+	cgroups        = "/sys/fs/cgroup"
+	workDisk       = "/work"
+	sealLimit      = 2 * time.Second
 )
 
 var _ error = unix.Errno(0)
@@ -49,6 +53,8 @@ type guest struct {
 	docker  bool
 	session atomic.Pointer[rpc.Session]
 	relay   net.Listener
+	// landlock says why the kernel can't limit a task. Then none starts.
+	landlock error
 }
 
 func (supervisor *guest) forward(listener net.Listener, operation string) {
@@ -109,7 +115,7 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 	case "PrepareWorkspace":
 		return operationError(operation, workspace.Prepare(req.Ref))
 	case "EnsureImage":
-		return operationError(operation, runtime.Ensure(req.Image))
+		return operationError(operation, errors.Join(runtime.Ready(), mountImage()))
 	case "RunContainer":
 		err := supervisor.configure(req)
 		if err != nil {
@@ -128,8 +134,13 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 	case "ExtractChanges":
 		return extract(conn, req)
 	case "Shutdown":
-		unix.Sync()
-		time.AfterFunc(retryDelay, poweroff)
+		err := seal()
+		if err != nil {
+			return operationError(operation, err)
+		}
+
+		rpc.Answer(conn) // Powering off first can lose the confirmation.
+		poweroff()
 
 		return nil
 	default:
@@ -137,9 +148,38 @@ func (supervisor *guest) handle(conn net.Conn, operation string, req rpc.Request
 	}
 }
 
+// seal stops the containers, syncs the disks and makes the work disk read-only.
+// Nothing can write to it after that, so the host can be told that it's saved.
+// Powering off under a running writer can leave zeros at the end of its file.
+func seal() error {
+	go unix.Sync() // Gets ahead while the containers end.
+
+	runtime.StopContainers(cgroups)
+
+	for deadline := time.Now().Add(sealLimit); ; time.Sleep(retryDelay) {
+		unix.Sync()
+
+		err := unix.Mount("", workDisk, "", unix.MS_REMOUNT|unix.MS_RDONLY, "")
+		if err == nil {
+			return nil
+		}
+
+		if !errors.Is(err, unix.EBUSY) || time.Now().After(deadline) {
+			return fmt.Errorf("make %s read-only: %w", workDisk, err)
+		}
+
+		// Something outside the containers still writes. This spares PID 1.
+		_ = unix.Kill(-1, unix.SIGKILL)
+	}
+}
+
 func (supervisor *guest) configure(req rpc.Request) error {
 	supervisor.setup.Lock()
 	defer supervisor.setup.Unlock()
+
+	if supervisor.landlock != nil {
+		return supervisor.landlock
+	}
 
 	if req.Relay != "" && supervisor.relay == nil {
 		a, err := net.ResolveTCPAddr("tcp4", req.Relay)
@@ -238,7 +278,7 @@ func boot() error {
 		return fmt.Errorf("guest setup: %w", err)
 	}
 
-	err = tun.Setup(workload.EgressMode(os.Args[1]))
+	err = tun.Setup()
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
@@ -249,6 +289,7 @@ func boot() error {
 	}
 
 	supervisor := new(guest)
+	_, supervisor.landlock = launch.CheckLandlock()
 
 	git, err := new(net.ListenConfig).Listen(context.Background(), "unix", "/run/git.sock")
 	if err != nil {
@@ -256,13 +297,6 @@ func boot() error {
 	}
 
 	go supervisor.forward(git, "Git")
-
-	mirror, err := new(net.ListenConfig).Listen(context.Background(), "tcp4", "127.0.0.1:29174")
-	if err != nil {
-		return fmt.Errorf("guest setup: %w", err)
-	}
-
-	go supervisor.forward(mirror, "Mirror")
 
 	return supervisor.connect()
 }
@@ -297,18 +331,20 @@ func (supervisor *guest) connect() error {
 }
 
 // Main runs the initramfs check, PID 1 or a transport helper.
+//
+//nolint:cyclop // One case for each command.
 func Main() {
 	var err error
 
 	switch {
 	case len(os.Args) == 3 && os.Args[1] == "blank":
 		err = blank(os.Args[2])
+	case len(os.Args) == 3 && os.Args[1] == "disk":
+		err = printDisk(os.Args[2])
 	case len(os.Args) == 2 && os.Args[1] == "check-module-lock":
 		err = checkModuleLock()
 	case os.Getpid() == 1:
 		err = boot()
-	case os.Getenv("interface") != "":
-		err = tun.Lease()
 	default:
 		err = workspace.SSH()
 	}
@@ -337,7 +373,7 @@ func checkModuleLock() error {
 }
 
 func blank(path string) error {
-	disk, err := os.Open(path) //nolint:gosec // Init checked the serial and size.
+	disk, err := os.Open(path) //nolint:gosec // Init checked the disk and size.
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}

@@ -6,7 +6,7 @@ title: Go observability standard
 description: Rules for logs, traces, and metrics in Go services and commands, including the log export to Loki.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Go observability standard
@@ -15,13 +15,11 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to write Go logs, traces, and metrics that correlate and that never hold up or break the program.
-Each rule covers `log/slog`, the OpenTelemetry Go SDK, or middleware. Each service sends its logs to Loki through the collector.
+Use this standard to write Go logs, traces, and metrics that correlate and that never hold up or break the program. Each rule covers `log/slog`, the OpenTelemetry Go SDK, or middleware. Each service sends its logs to Loki through the collector.
 
 ## Scope
 
-This standard applies to Go services and command-line tools in this repository that emit logs, traces, or metrics.
-Field names, cardinality limits, and destinations belong to the language-neutral observability standard. This page doesn't repeat them.
+This standard applies to Go services and command-line tools in this repository that emit logs, traces, or metrics. Field names, cardinality limits, and destinations belong to the language-neutral observability standard. This page doesn't repeat them.
 
 ## Rules
 
@@ -41,9 +39,7 @@ Field names, cardinality limits, and destinations belong to the language-neutral
 
 ## How it's checked
 
-Reviewers check each rule against the changed files.
-For a service or command, use an in-memory recorder and a local `OTLP` receiver fixture to assert one completion log and one span. Check that their trace and span IDs match, that the span has the inherited parent, and that it has allowed attributes alone. Assert them on the wire record, not on the SDK object.
-Test a collector that's off, denied, absent, and stalled. Before release, follow one log line in Loki to its trace.
+Reviewers check each rule against the changed files. For a service or command, use an in-memory recorder and a local `OTLP` receiver fixture to assert one completion log and one span. Check that their trace and span IDs match, that the span has the inherited parent, and that it has allowed attributes alone. Assert them on the wire record, not on the SDK object. Test a collector that's off, denied, absent, and stalled. Before release, follow one log line in Loki to its trace.
 
 ## Exceptions
 

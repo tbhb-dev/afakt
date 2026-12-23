@@ -10,12 +10,32 @@ allow:
 
 components:
   cmd_af: {in: cmd/af}
+  cmd_release_list: {in: cmd/release-list}
+  release_list: {in: internal/cmd/release-list/release-list}
+  release_list_root: {in: internal/cmd/release-list/root}
+  release_list_factory: {in: internal/cmd/release-list/factory}
+  release_list_publish: {in: internal/cmd/release-list/publish}
+  release_list_renew: {in: internal/cmd/release-list/renew}
+  release_list_e2e: {in: test/e2e/release-list}
+  cmd_release_root: {in: cmd/release-root}
+  release_root: {in: internal/cmd/release-root/release-root}
+  release_root_root: {in: internal/cmd/release-root/root}
+  release_root_factory: {in: internal/cmd/release-root/factory}
+  release_root_create: {in: internal/cmd/release-root/create}
+  release_root_renew: {in: internal/cmd/release-root/renew}
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
+  af_kb: {in: internal/cmd/af/kb}
+  af_kb_check: {in: internal/cmd/af/kb/check}
+  af_pr: {in: internal/cmd/af/pr}
+  af_pr_size: {in: internal/cmd/af/pr/size}
+  af_pr_coverage: {in: internal/cmd/af/pr/coverage}
   af_version: {in: internal/cmd/af/version}
   cmdutiltest: {in: internal/cmdutil/cmdutiltest}
-  af_e2e: {in: internal/e2e/af}
+  af_e2e: {in: test/e2e/af}
+  afakt_e2e: {in: test/e2e/afakt}
+  bundle_e2e: {in: test/e2e/bundle}
   cmdutil: {in: internal/cmdutil}
   afakt: {in: internal/cmd/afakt/afakt}
   afakt_root: {in: internal/cmd/afakt/root}
@@ -23,72 +43,110 @@ components:
   afakt_server: {in: internal/cmd/afakt/server}
   afakt_start: {in: internal/cmd/afakt/server/start}
   afakt_healthcheck: {in: internal/cmd/afakt/server/healthcheck}
+  afakt_config: {in: internal/cmd/afakt/config}
+  afakt_config_check: {in: internal/cmd/afakt/config/check}
+  afakt_config_show: {in: internal/cmd/afakt/config/show}
+  afakt_workload: {in: internal/cmd/afakt/workload}
+  afakt_workload_create: {in: internal/cmd/afakt/workload/create}
+  afakt_workload_delete: {in: internal/cmd/afakt/workload/delete}
+  afakt_workload_exec: {in: internal/cmd/afakt/workload/exec}
+  afakt_workload_list: {in: internal/cmd/afakt/workload/list}
+  afakt_workload_run: {in: internal/cmd/afakt/workload/run}
+  afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
+  afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
   cmd_workload: {in: cmd/afakt-workload}
   cmd_guest: {in: cmd/afakt-guest-init}
+  cmd_launch: {in: cmd/afakt-launch}
+  apigen_command: {in: internal/cmd/apigen/apigen}
+  cmd_apigen: {in: cmd/apigen}
+  api: {in: api/**}
   domain: {in: internal/domain/**}  # one component: domain packages may import each other
   app: {in: internal/app/**}
   workflow: {in: internal/workflow}
   activities: {in: internal/workflow/activities}
   config: {in: internal/config}
+  apigen: {in: internal/apigen/**}
+  prsize: {in: internal/prsize}
+  control: {in: internal/adapter/control}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi/**}
+  in_llmproxy: {in: internal/adapter/inbound/llmproxy/**}
   in_webhook: {in: internal/adapter/inbound/webhook/**}
   in_otlp: {in: internal/adapter/inbound/otlp/**}
-  in_cli: {in: internal/adapter/inbound/cli/**}
+  in_guestconn: {in: internal/adapter/inbound/guestconn/**}
   # outbound adapters, one each
   out_temporalserver: {in: internal/adapter/outbound/temporalserver/**}
   out_records: {in: internal/adapter/outbound/store/records/**}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite/**}
   out_postgres: {in: internal/adapter/outbound/store/postgres/**}
   out_storetest: {in: internal/adapter/outbound/store/storetest/**}
-  out_secretstore: {in: internal/adapter/outbound/secretstore/**}
-  out_llmauth: {in: internal/adapter/outbound/llmauth/**}
-  out_acp: {in: internal/adapter/outbound/acp/**}
   out_nats: {in: internal/adapter/outbound/nats/**}
+  out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
   out_oci: {in: internal/adapter/outbound/oci/**}
-  out_cedar: {in: internal/adapter/outbound/cedar/**}
+  out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_egress: {in: internal/adapter/outbound/egress/**}
+  out_imagedisk: {in: internal/adapter/outbound/imagedisk/**}
+  out_vmimagetest: {in: internal/adapter/outbound/vmimage/vmimagetest}
+  out_vmimage: {in: internal/adapter/outbound/vmimage/**}
+  out_cow: {in: internal/adapter/outbound/cow}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
+  out_secretstoretest: {in: internal/adapter/outbound/secretstore/secretstoretest}
+  out_secretstore: {in: internal/adapter/outbound/secretstore}
+  out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
+  out_llmupstream: {in: internal/adapter/outbound/llmupstream}
+  out_llmlink: {in: internal/adapter/outbound/llmlink}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider/**}
-  out_cow: {in: internal/adapter/outbound/cow/**}
-  out_netstack: {in: internal/adapter/outbound/netstack/**}
-  out_git: {in: internal/adapter/outbound/git/**}
-  out_github: {in: internal/adapter/outbound/github/**}
+  out_vmsandbox: {in: internal/adapter/outbound/vmsandbox/**}
+  out_cloudhypervisor_boot: {in: internal/adapter/outbound/cloudhypervisor/boottest}
+  out_cloudhypervisor: {in: internal/adapter/outbound/cloudhypervisor/**}
+  out_vz_boot: {in: internal/adapter/outbound/vz/boottest}
+  out_vz: {in: internal/adapter/outbound/vz/**}
+  out_releaselist: {in: internal/adapter/outbound/releaselist}
+  out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
+  out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
   s_errs: {in: internal/support/errs}
   s_files: {in: internal/support/files}
-  s_process: {in: internal/support/process}
-  s_telemetry: {in: internal/support/telemetry}
-  s_output: {in: internal/support/output}
+  s_guestconn: {in: internal/support/guestconn}
+  s_httphead: {in: internal/support/httphead}
   s_testkit: {in: internal/support/testkit}
-  s_tlsutil: {in: internal/support/tlsutil}
+  s_wire: {in: internal/support/wire}
+  s_wirecheck: {in: internal/support/wirecheck}
+  s_guestrules: {in: internal/support/wire/guestrules}
   s_muxconn: {in: internal/support/muxconn}
+  s_process: {in: internal/support/process}
   # guest
   guest: {in: internal/guest/**}
+  guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # composition roots
+  boot_kb: {in: internal/bootstrap/kb}
   boot_server: {in: internal/bootstrap/server}
+  boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
-  boot_cli: {in: internal/bootstrap/cli}
+  boot_workload: {in: internal/bootstrap/workload}
+  boot_worker_dial: {in: internal/bootstrap/worker/testdata/dial}
 
 
 vendors:
+  cgo: {in: C}
   cobra: {in: github.com/spf13/cobra}
+  dns: {in: [codeberg.org/miekg/dns, codeberg.org/miekg/dns/**]}
   temporal_sdk: {in: [go.temporal.io/sdk/**, go.temporal.io/api/**]}
   temporal_server: {in: go.temporal.io/server/**}
   grpc: {in: [google.golang.org/grpc/**, google.golang.org/protobuf/**]}
   otel: {in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**]}
   pty: {in: github.com/creack/pty}
   yamux: {in: github.com/hashicorp/yamux}
-  vz: {in: github.com/Code-Hex/vz/v3}
+  vz: {in: github.com/Code-Hex/vz/v4}
   vsock: {in: github.com/mdlayher/vsock}
-  gvisor: {in: gvisor.dev/gvisor/**}
-  hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
+  winio: {in: [github.com/Microsoft/go-winio, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
-  pgx: {in: github.com/jackc/pgx/v5/**}
+  pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]}
+  migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oci_registry:
     in:
@@ -96,93 +154,191 @@ vendors:
       - oras.land/oras-go/v2/**
       - github.com/distribution/distribution/v3/**
       - github.com/opencontainers/image-spec/**
+      - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
-  cedar: {in: github.com/cedar-policy/cedar-go/**}
+  containerd: {in: [github.com/containerd/containerd/v2/**, github.com/opencontainers/runtime-spec/**]}
+  erofs: {in: github.com/erofs/go-erofs}
+  compress: {in: github.com/klauspost/compress/**}
+  tuf: {in: [github.com/theupdateframework/go-tuf/v2/**, github.com/sigstore/sigstore/pkg/signature]}
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
+  term: {in: golang.org/x/term}
+  goldmark: {in: [github.com/yuin/goldmark/v2, github.com/yuin/goldmark/v2/**]}
+  yaml: {in: go.yaml.in/yaml/v3}
   toml: {in: github.com/pelletier/go-toml/v2}
+  jsonschema: {in: github.com/santhosh-tekuri/jsonschema/**}
+  jsonschema_go: {in: github.com/google/jsonschema-go/**}
+  scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
 
 deps:
   cmd_af: {mayDependOn: [af]}
+  cmd_release_list: {mayDependOn: [release_list]}
+  release_list:
+    mayDependOn:
+      - release_list_factory
+      - release_list_root
+      - release_list_publish
+      - release_list_renew
+      - cmdutil
+      - out_releaselist
+  release_list_root:
+    mayDependOn: [release_list_factory, release_list_publish, release_list_renew, cmdutil]
+    canUse: [cobra]
+  release_list_factory: {mayDependOn: [release_list_factory]}
+  release_list_publish: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
+  release_list_renew: {mayDependOn: [release_list_factory, cmdutil], canUse: [cobra]}
+  release_list_e2e: {mayDependOn: [s_testkit], canUse: [testscript, tuf]}
+  cmd_release_root: {mayDependOn: [release_root]}
+  release_root:
+    mayDependOn:
+      - release_root_factory
+      - release_root_root
+      - release_root_create
+      - release_root_renew
+      - cmdutil
+      - out_releaselist
+  release_root_root:
+    mayDependOn: [release_root_factory, release_root_create, release_root_renew, cmdutil]
+    canUse: [cobra]
+  release_root_factory: {mayDependOn: [release_root_factory]}
+  release_root_create: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
+  release_root_renew: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
   af: {mayDependOn: [af_factory, af_root, cmdutil]}
-  af_root: {mayDependOn: [af_factory, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
+  af_root: {mayDependOn: [af_factory, af_pr, af_version, cmdutil, af_root, cmdutiltest], canUse: [cobra]}
   af_factory: {mayDependOn: [af_factory]}
+  af_kb: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
+  af_kb_check: {mayDependOn: [af_factory, af_kb_check, cmdutil, domain], canUse: [cobra]}
+  af_pr: {mayDependOn: [af_factory, af_pr_size, af_pr_coverage, cmdutil, prsize], canUse: [cobra]}
+  af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
+  af_pr_size: {mayDependOn: [af_factory, af_pr_size, cmdutil, prsize], canUse: [cobra]}
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
-  af_e2e: {canUse: [testscript]}
+  af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
+  afakt_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   domain: {mayDependOn: [domain]}
-  app: {mayDependOn: [domain, app]}
+  app: {mayDependOn: [domain, app, s_httphead, out_secretstoretest]}
   workflow: {mayDependOn: [domain, workflow], canUse: [temporal_sdk]}
-  activities: {mayDependOn: [domain, app, activities, s_telemetry], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain, config], canUse: [toml]}
+  activities: {mayDependOn: [domain, app, activities], canUse: [temporal_sdk]}
+  config: {mayDependOn: [domain, config], canUse: [toml, xsys]}
+  apigen: {mayDependOn: [apigen], canUse: [jsonschema]}
+  prsize: {mayDependOn: [prsize], canUse: [scc]}
 
-  in_httpapi: {mayDependOn: [s_errs, domain, s_tlsutil, s_telemetry]}
+  control: {mayDependOn: [control]}
+  in_httpapi: {mayDependOn: [s_errs, domain]}
+  in_llmproxy: {mayDependOn: [in_llmproxy, domain, s_httphead]}
   in_webhook: {mayDependOn: [s_errs, domain, in_webhook]}
-  in_otlp: {mayDependOn: [in_otlp, s_errs, domain, s_telemetry], canUse: [grpc, otel]}
-  in_cli: {mayDependOn: [s_errs, domain, config, s_output]}
+  in_otlp: {mayDependOn: [in_otlp, s_errs, domain], canUse: [grpc, otel]}
+  in_guestconn: {mayDependOn: [in_guestconn, domain, s_guestconn, s_wirecheck, api]}
 
-  out_temporalserver: {mayDependOn: [s_errs, domain, s_process], canUse: [temporal_server]}
-  out_sqlite: {mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest, s_files], canUse: [sqlite]}
-  out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx]}
-  out_records: {mayDependOn: [domain]}
+  out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
+  out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
+  out_sqlite:
+    mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
+    canUse: [sqlite, migrate]
+  out_postgres: {mayDependOn: [s_errs, domain, out_records, out_postgres, out_storetest], canUse: [pgx, migrate]}
+  out_records: {mayDependOn: [domain], canUse: [migrate]}
   out_storetest: {mayDependOn: [s_errs, domain, s_testkit]}
-  out_secretstore: {mayDependOn: [s_errs, domain, s_files], canUse: [xsys]}
-  out_llmauth: {mayDependOn: [s_errs, domain, s_files, s_process, s_tlsutil]}
-  out_acp: {mayDependOn: [s_errs, domain, s_muxconn]}
   out_nats: {mayDependOn: [s_errs, domain, out_nats], canUse: [nats]}
-  out_oci: {mayDependOn: [out_oci, s_errs, domain, s_files], canUse: [oci_registry]}
-  out_cedar: {mayDependOn: [s_errs, domain], canUse: [cedar]}
-  out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn, s_tlsutil, s_telemetry]}
-  out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
+  out_kbmarkdown: {mayDependOn: [domain, out_kbmarkdown], canUse: [goldmark, yaml]}
+  out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
+  out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
+  out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
+  out_secretstoretest: {mayDependOn: [domain, out_secretstoretest]}
+  out_secretstore: {mayDependOn: [domain, out_secretstore, out_secretstoretest], canUse: [cgo]}
+  out_releaselist: {mayDependOn: [out_releaselist], canUse: [tuf]}
+  out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
+  out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
+  out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
+  out_llmlink: {mayDependOn: [out_llmlink, domain]}
+  out_vmimagetest: {canUse: [oci_registry]}
+  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest, out_cow], canUse: [oci_registry]}
+  out_cow: {mayDependOn: [out_cow, s_files], canUse: [xsys]}
   out_vmprovider:
-    mayDependOn: [out_vmprovider, s_errs, domain, s_process, s_muxconn, guest]
-    canUse: [vz, hcsshim, vsock, xsys]
-  out_cow: {mayDependOn: [s_errs, domain], canUse: [xsys]}
-  out_netstack: {mayDependOn: [s_errs, domain, s_muxconn], canUse: [gvisor, yamux]}
-  out_git: {mayDependOn: [s_errs, domain, s_muxconn, s_process]}
-  out_github: {mayDependOn: [s_errs, domain]}
+    mayDependOn: [out_vmprovider, out_imagedisk, out_vz, out_vmimage, out_vmimagetest, control, s_errs, domain,
+                  s_muxconn, guest]
+    canUse: [oci_registry, winio, vsock, xsys]
+  out_vmsandbox: {canUse: [xsys]}
+  out_cloudhypervisor:
+    mayDependOn: [out_cloudhypervisor, out_vmsandbox, domain, s_files]
+    canUse: [xsys]
+  out_cloudhypervisor_boot:
+    mayDependOn: [out_cloudhypervisor, out_vmimage, domain, guest]
+    canUse: [oci_registry, xsys]
+  out_vz: {mayDependOn: [domain, out_vz], canUse: [vz]}
+  out_vz_boot: {mayDependOn: [out_vz, domain, guest], canUse: [xsys]}
+  out_hcs: {mayDependOn: [domain, out_hcs, out_vmprovidertest], canUse: [winio, xsys]}
+  out_hcs_boot: {mayDependOn: [out_hcs, out_cow, domain, guest], canUse: [xsys]}
 
   s_errs: {mayDependOn: [s_errs]}
-  s_files: {mayDependOn: [s_errs, s_files]}
-  s_process: {mayDependOn: [s_errs, s_process], canUse: [otel, xsys]}
-  s_telemetry: {mayDependOn: [s_errs, s_telemetry], canUse: [otel]}
-  s_output: {mayDependOn: [s_errs, s_output]}
+  s_files: {mayDependOn: [s_files], canUse: [xsys]}
+  s_guestconn: {mayDependOn: [s_guestconn]}
+  s_wire: {mayDependOn: [api, s_guestconn, s_wire]}
+  s_wirecheck: {mayDependOn: [api, s_wire, s_wirecheck], canUse: [jsonschema_go]}
+  s_guestrules: {mayDependOn: [api, s_wire, s_guestrules]}
+  s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
-  s_tlsutil: {mayDependOn: [s_errs, s_tlsutil, s_files]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
+  s_process: {mayDependOn: [s_process], canUse: [xsys]}
 
   guest:
-    mayDependOn: [s_errs, domain, guest, s_files, s_process, s_muxconn]
-    canUse: [grpc, netlink, xsys, yamux, vsock, pty]
+    mayDependOn: [s_errs, domain, guest, s_muxconn, api, s_guestconn, s_wire, s_guestrules]
+    canUse: [containerd, dns, grpc, netlink, xsys, yamux, vsock, pty]
 
-  cmd_workload: {mayDependOn: [out_vmprovider]}
+  guest_hosttest: {mayDependOn: [guest, in_guestconn, s_guestconn, api]}
+
+  cmd_workload: {mayDependOn: [boot_workload]}
   cmd_guest: {mayDependOn: [s_errs, guest]}
-  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, afakt]}
+  cmd_launch: {mayDependOn: [guest]}
+  apigen_command: {mayDependOn: [apigen, apigen_command]}
+  cmd_apigen: {mayDependOn: [apigen_command]}
+  api: {mayDependOn: [api]}
+  afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
   afakt_root:
-    mayDependOn: [afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_root, config, cmdutil, cmdutiltest]
+    mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
+                  afakt_root, config, cmdutil, cmdutiltest, domain]
     canUse: [cobra]
-  afakt_factory: {mayDependOn: [config, cmdutil], canUse: [cobra]}
+  afakt_factory: {mayDependOn: [config, cmdutil, domain], canUse: [cobra, term]}
+  afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
+  afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
+  afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
+  afakt_workload:
+    mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
+                  afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell,
+                  afakt_workload_view]
+    canUse: [cobra]
+  afakt_workload_create: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_workload_delete: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_workload_exec: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_workload_list:
+    mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
+    canUse: [cobra]
+  afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_run], canUse: [cobra]}
+  afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
+  afakt_workload_view:
+    mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
+    canUse: [cobra]
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
   afakt_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_healthcheck: {mayDependOn: [afakt_factory, cmdutil, config], canUse: [cobra]}
-  cmd_afakt: {mayDependOn: [s_errs, boot_server, boot_worker, boot_cli, in_cli, config]}
+  cmd_afakt: {mayDependOn: [afakt], canUse: [testscript]}
 
+  boot_kb: {mayDependOn: [domain, app, out_gitsnapshot, out_kbmarkdown, boot_kb]}
   boot_server:
     anyProjectDeps: false
-    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp,
-                  out_vmprovider, out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_secretstore,
-                  out_llmauth, out_acp, out_nats, out_oci, out_cedar, out_egress, out_github, out_git,
-                  s_telemetry, s_tlsutil]
+    mayDependOn: [s_errs, domain, app, workflow, activities, config, in_httpapi, in_webhook, in_otlp, out_vmprovider,
+                  out_vmprovidertest, out_temporalserver, out_sqlite, out_postgres, out_nats, out_oci, out_egress]
     canUse: [temporal_sdk]
+  boot_workload: {mayDependOn: [out_vmprovider, out_vmsandbox]}
+  boot_localworkload:
+    mayDependOn: [domain, config, out_vmprovider, s_files, boot_localworkload]
+    canUse: [pty, xsys, term]
+  boot_worker_dial: {mayDependOn: [], canUse: [vsock]}
   boot_worker:
-    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_cow,
-                  out_netstack, out_git, out_oci, out_postgres, out_nats,
-                  s_telemetry, s_process, s_muxconn]
+    mayDependOn: [s_errs, domain, app, activities, config, in_httpapi, out_vmprovider, out_vmprovidertest, out_oci,
+                  out_postgres, out_nats, s_muxconn]
     canUse: [temporal_sdk]
-  boot_cli:
-    mayDependOn: [s_errs, domain, app, config, in_cli, out_llmauth, out_secretstore, s_output, s_tlsutil]

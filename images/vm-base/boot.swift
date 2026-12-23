@@ -9,7 +9,7 @@ func file(_ name: String) -> URL {
 }
 
 func disk(_ name: String, _ id: String) throws -> VZVirtioBlockDeviceConfiguration {
-    let attachment = try VZDiskImageStorageDeviceAttachment(url: file(name), readOnly: id == "base")
+    let attachment = try VZDiskImageStorageDeviceAttachment(url: file(name), readOnly: id == "base" || id == "image")
     let device = VZVirtioBlockDeviceConfiguration(attachment: attachment)
     device.blockDeviceIdentifier = "afakt-" + id
     return device
@@ -54,9 +54,14 @@ loader.commandLine = try "console=hvc0 panic=1 afakt.base=\(bytes("base")) afakt
 config.bootLoader = loader
 config.cpuCount = 4
 config.memorySize = 6 << 30
+// The guest console says why a boot failed. Stderr keeps it out of the timing log.
+let console = VZVirtioConsoleDeviceSerialPortConfiguration()
+console.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil,
+                                                      fileHandleForWriting: FileHandle.standardError)
+config.serialPorts = [console]
 config.socketDevices = [VZVirtioSocketDeviceConfiguration()]
 config.entropyDevices = [VZVirtioEntropyDeviceConfiguration()]
-config.storageDevices = try [disk("workspace.ext4", "work"), disk("base", "base"), disk("scratch", "scratch")]
+config.storageDevices = try [disk("workspace.ext4", "work"), disk("base", "base"), disk("scratch", "scratch"), disk("image", "image")]
 try config.validate()
 let vm = VZVirtualMachine(configuration: config)
 let listener = VZVirtioSocketListener()

@@ -25,7 +25,7 @@ import (
 type fixture struct {
 	port.Guest
 
-	states []workload.State
+	states []workload.LeaseState
 	action workload.Action
 	failed bool
 	ref    string
@@ -50,6 +50,8 @@ func (f *fixture) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	return f, errors.Join(err)
 }
+
+func (*fixture) Discard(context.Context, workload.WorkloadSpec) error { return nil }
 
 func (f *fixture) Health(ctx context.Context) error {
 	if f.failed {
@@ -110,7 +112,7 @@ func check(t *testing.T, err error) {
 func (f *fixture) ended(t *testing.T, action workload.Action) {
 	t.Helper()
 
-	expected := []workload.State{workload.Requested, workload.Provisioning}
+	expected := []workload.LeaseState{workload.Requested, workload.Provisioning}
 	if action != workload.BootFailed {
 		expected = append(expected, workload.Running)
 	}

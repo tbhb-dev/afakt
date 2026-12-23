@@ -3,30 +3,121 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_image_index", "oci_push")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//images/af:test.bzl", "af_tests")
 
 repo_files()
 
 genrule(
-    name = "labels",
-    outs = ["labels.txt"],
-    cmd = """echo org.opencontainers.image.source=https://github.com/tbhb-dev/afakt >$@
-    awk '/^STABLE_GIT_COMMIT / {print "org.opencontainers.image.revision=" $$2}' bazel-out/stable-status.txt >>$@""",
+    name = "revision",
+    outs = ["revision.txt"],
+    cmd = """awk '/^STABLE_GIT_COMMIT / {print "org.opencontainers.image.revision=" $$2}' bazel-out/stable-status.txt >$@""",
     stamp = 1,
 )
 
+# The locked packages and the run user, on top of Alpine.
+[
+    genrule(
+        name = "layer_" + arch,
+        srcs = [
+            "@alpine_apks//:" + apk_arch,
+            "@alpine_apks//:tools",
+            "@alpine_linux_" + arch,
+        ],
+        outs = [arch + ".tar.gz"],
+        cmd = "$(location build.sh) $(JQ_BIN) $(location rootfs.sh) $@ " + apk_arch +
+              " $(location @alpine_linux_" + arch + ") $(locations @alpine_apks//:" + apk_arch + ")" +
+              " $(locations @alpine_apks//:tools)",
+        target_compatible_with = ["@platforms//os:linux"],
+        toolchains = ["@jq_toolchains//:resolved_toolchain"],
+        tools = [
+            "build.sh",
+            "rootfs.sh",
+        ],
+    )
+    for arch, apk_arch in [
+        ("amd64", "x86_64"),
+        ("arm64_v8", "aarch64"),
+    ]
+]
+
+# The private images build on these: a source label would link their package to
+# this public repository.
 [
     oci_image(
-        name = arch,
+        name = "unlinked_" + arch,
         base = "@alpine_linux_" + arch,
-        labels = ":labels",
-        tars = ["//cmd/af:layer_" + arch],
+        labels = ":revision",
+        tars = [
+            ":layer_" + arch,
+            "//cmd/af:layer_" + arch,
+        ],
+        visibility = ["//images/workload-alpine:__pkg__"],
     )
     for arch in [
         "amd64",
         "arm64_v8",
     ]
 ]
+
+[
+    oci_image(
+        name = arch,
+        base = ":unlinked_" + arch,
+        labels = {"org.opencontainers.image.source": "https://github.com/tbhb-dev/afakt"},
+    )
+    for arch in [
+        "amd64",
+        "arm64_v8",
+    ]
+]
+
+[
+    sh_test(
+        name = "user_" + arch + "_test",
+        srcs = ["user_test.sh"],
+        args = [
+            "$(rootpath @jq_toolchains//:resolved_toolchain)",
+            "$(rootpath rootfs.sh)",
+            "$(rootpath :%s)" % arch,
+            arch,
+        ],
+        data = [
+            "rootfs.sh",
+            ":" + arch,
+            "@jq_toolchains//:resolved_toolchain",
+        ],
+        tags = [
+            "local",
+            "manual",
+        ] if arch == "arm64_v8" else ["local"],
+        target_compatible_with = ["@platforms//os:linux"],
+    )
+    for arch in [
+        "amd64",
+        "arm64_v8",
+    ]
+]
+
+sh_binary(
+    name = "update_lock",
+    srcs = ["update-lock.sh"],
+    args = [
+        "$(rootpath @jq_toolchains//:resolved_toolchain)",
+        "$(rootpath rootfs.sh)",
+        "$(rootpath @alpine_linux_amd64)",
+        "$(rootpath @alpine_linux_arm64_v8)",
+    ],
+    data = [
+        "rootfs.sh",
+        "@alpine_linux_amd64",
+        "@alpine_linux_arm64_v8",
+        "@jq_toolchains//:resolved_toolchain",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
 
 oci_image_index(
     name = "index",

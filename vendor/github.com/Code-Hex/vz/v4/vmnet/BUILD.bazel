@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "vmnet",
+    srcs = [
+        "batch.go",
+        "errors.go",
+        "forwarding.go",
+        "interface.go",
+        "serialization.go",
+        "sharing.go",
+        "vmnet.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/Code-Hex/vz/v4/vmnet",
+    importpath = "github.com/Code-Hex/vz/v4/vmnet",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/Code-Hex/vz/v4/internal/macos",
+        "//vendor/github.com/Code-Hex/vz/v4/internal/objc",
+        "//vendor/github.com/Code-Hex/vz/v4/internal/objcutil",
+        "//vendor/github.com/Code-Hex/vz/v4/internal/vzbridge",
+        "//vendor/github.com/ebitengine/purego",
+    ],
+)

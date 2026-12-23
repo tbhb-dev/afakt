@@ -24,11 +24,42 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
-var errGit = errors.New("git diff failed")
+var (
+	errGit            = errors.New("git diff failed")
+	errWorkspaceOwner = errors.New("workspace owner was not set")
+)
 
 const chunkSize = 32768
 
 func randomID() string { return rand.Text() }
+
+// ownWorkspace gives a local workload's workspace to the user that runs its
+// commands. A managed workload's owner is set by the worker. Each boot does it,
+// so it also covers a disk that was formatted earlier. Only the top folder
+// changes, never what's in it.
+func (b boot) ownWorkspace(session rpc.Session) error {
+	if b.Managed {
+		return nil
+	}
+
+	var req rpc.Request
+
+	req.ID, req.Root = "own-workspace", true
+	req.Command.Args = []string{"chown", "1000:1000", "/workspace"}
+
+	conn, err := session.Call("Exec", req, time.Minute)
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	exit, err := readOutput(conn, io.Discard, io.Discard)
+	if err == nil && exit.Code != 0 {
+		err = errWorkspaceOwner
+	}
+
+	return errors.Join(err)
+}
 
 type stream struct {
 	net.Conn
@@ -71,43 +102,6 @@ func (g *guest) call(ctx context.Context, operation string, req rpc.Request) (*s
 	return channel, nil
 }
 
-//nolint:cyclop // Decode one case per guest event kind.
-func readOutput(conn io.Reader, out, stderr io.Writer) (workload.Exit, error) {
-	var exit workload.Exit
-
-	for {
-		frame, err := rpc.Read(conn)
-		if err != nil {
-			return exit, errors.Join(err)
-		}
-
-		switch frame.Kind {
-		case "exit":
-			exit.Code, err = strconv.Atoi(string(frame.Data))
-
-			return exit, errors.Join(err)
-		case doneFrame:
-			return exit, nil
-		case "error":
-			if string(frame.Data) == workload.ErrArchiveTooLarge.Error() {
-				return exit, workload.ErrArchiveTooLarge
-			}
-
-			return exit, errors.Join(workload.Error(frame.Data))
-		case "stdout", "archive":
-			_, err = out.Write(frame.Data)
-		case "stderr":
-			_, err = stderr.Write(frame.Data)
-		default:
-			return exit, workload.ErrUnsupported
-		}
-
-		if err != nil {
-			return exit, errors.Join(err)
-		}
-	}
-}
-
 func (g *guest) request(
 	ctx context.Context,
 	operation string,
@@ -146,7 +140,7 @@ func (g *guest) ExtractGit(ctx context.Context, ref string, dest io.Writer) erro
 	exit, err := g.Exec(
 		ctx,
 		workload.Command{
-			TTY: false, Env: nil, Dir: "",
+			TTY: false, Size: nil, Env: nil, Dir: "",
 			Args: []string{
 				"git",
 				"-C",
@@ -310,7 +304,7 @@ func (proc *process) Signal(sig workload.Signal) error {
 		req.ID, req.Signal = proc.execID, sig
 
 		err := proc.g.request(ctx, "Signal", req, io.Discard)
-		if err == nil || !strings.Contains(err.Error(), "process does not exist") {
+		if err == nil || !unregistered(err) {
 			return errors.Join(err)
 		}
 
@@ -322,6 +316,12 @@ func (proc *process) Signal(sig workload.Signal) error {
 		case <-time.After(retryDelay):
 		}
 	}
+}
+
+// unregistered reports whether ctr has yet to create the signaled process.
+func unregistered(err error) bool {
+	return strings.Contains(err.Error(), "process does not exist") ||
+		strings.Contains(err.Error(), "process not created")
 }
 
 //nolint:ireturn // Guest.Start returns the process port.
@@ -354,7 +354,7 @@ func (g *guest) Start(
 		defer func() { _ = conn.Close() }()
 
 		proc.exit, proc.err = readOutput(conn.Conn, out, stderr)
-		if proc.err != nil && g.stopping.Load() {
+		if proc.err != nil && g.stops.Load() > 0 {
 			proc.exit.Code = 137
 			proc.err = nil
 		}

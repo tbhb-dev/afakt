@@ -12,9 +12,9 @@
     <array>
         <string>/bin/sh</string>
         <string>-ec</string>
-        <string>cd "$HOME/Library/Logs/afakt"
+        <string>cd "$HOME/Library/Logs/dev.afakt"
 before=$(stat -f %i worker.out.log worker.err.log)
-/usr/sbin/newsyslog -rs -f "$HOME/.config/afakt/newsyslog.conf"
+/usr/sbin/newsyslog -rs -f "$HOME/Library/Application Support/dev.afakt/newsyslog.conf"
 if [ "$before" != "$(stat -f %i worker.out.log worker.err.log)" ]; then
     launchctl kill SIGTERM "gui/$(id -u)/dev.afakt.worker"
 fi</string>

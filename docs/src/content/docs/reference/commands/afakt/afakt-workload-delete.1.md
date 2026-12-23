@@ -1,0 +1,66 @@
+---
+type: CLI Reference
+title: afakt-workload-delete(1)
+sidebar:
+  label: afakt workload delete
+  order: 6.4
+description: Stop a workload and delete its files.
+tags: [afakt, cli, workloads]
+status: stable
+updated: "2026-12-22"
+generated:
+  - role: generated
+    harness: claude-code:2.1.354
+    model: anthropic:claude-opus-5-6
+    surface: cli
+    at: "2026-12-22T16:10:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt-workload-delete(1)
+
+## Name
+
+afakt-workload-delete - stop a workload and delete its files
+
+## Synopsis
+
+```text
+afakt workload delete --local ID
+```
+
+## Description
+
+Stops the workload at once, along with everything running in it, and deletes its files, including `/workspace`. It doesn't ask first, and you can't undo it. It prints nothing when it succeeds.
+
+A workload is lost when the program that runs its virtual machine is gone, such as after a crash, or after the workload powers itself off. Its files stay until you delete it. `delete` removes a lost workload's files after it checks that no process holds the workload's lock.
+
+## Arguments
+
+`ID`
+: The ID that `afakt workload create` printed.
+
+## Options
+
+`--local`
+: Run the workload on this Mac, without a server. Required.
+
+## Exit status
+
+`0`
+: The workload and its files no longer exist.
+
+`1`
+: The deletion failed, or no local workload has that ID.
+
+## Examples
+
+```sh
+afakt workload delete --local "$id"
+```
+
+## See also
+
+[afakt-workload(1)](afakt-workload.1.md), [afakt-workload-create(1)](afakt-workload-create.1.md)

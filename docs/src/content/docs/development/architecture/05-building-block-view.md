@@ -1,5 +1,5 @@
 ---
-description: The containers of afakt, the components of the server, worker, supervisor and guest, and the package layers that build them.
+description: The containers of afakt, the components of the server, worker, supervisor, proxy, and guest, and the package layers that build them.
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -7,9 +7,9 @@ generated:
     effort: medium
     surface: cli
     session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T16:14:34Z"
+    at: "2026-12-23T06:34:53Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-23"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -25,12 +25,13 @@ The view `containers` in [workspace.dsl](workspace.dsl) shows the processes and 
 
 | Container | Responsibility |
 | --- | --- |
-| Command-line tool | The `afakt` client commands. They call the API over the local socket or through the ingress gateway. |
+| Command-line tool | The `afakt` client commands. They call the API over the local socket or through the ingress gateway. As a direction, `afakt workload` commands also take `--local`, which runs a workload on this machine without the server, a worker, or Temporal. |
 | Web UI | The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
 | Server | `afakt server`, the control plane. It serves the API and the web UI and ends the worker and supervisor links. It manages sessions and runs the LLM and Model Context Protocol (MCP) gateways. It admits every operation with Cedar. It runs a worker in process unless started with `--no-worker`. |
-| Worker | `afakt worker`, on each machine that runs workloads. It runs agent launcher activities and keeps the artifact cache and warm guests. It also starts and adopts workload supervisors. |
-| Workload supervisor | `afakt-workload`, one process per workload, separate from the worker so it keeps running through worker restarts. It manages the VM and every path in and out of it. |
-| Workload guest | The workload's Linux microVM. It's untrusted. |
+| Worker | `afakt worker`, on each machine that runs workloads. The server's in-process worker enrolls the same way as a remote one. It runs agent launcher activities and keeps the artifact cache and warm guests. It also starts and adopts workload supervisors. |
+| Workload supervisor | `afakt-workload`, one process per workload, separate from the worker so it keeps running through worker restarts. It manages the VM and every path in and out of it. Its confined child, `afakt-workload-proxy`, reads what the guest sends. |
+| Workload guest | The workload's Linux microVM. One or more containers run in it, and it's untrusted. |
+| Inference server | Direction, with its design open: a component that runs models on GPU compute. Only the server calls it, over gRPC, behind the server's model APIs. |
 | Temporal | Workflow histories and task queues. |
 | NATS JetStream | The event stream, the session transcripts, a key-value store, and an object store for launch content. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
@@ -67,23 +68,34 @@ Each kind of state has one source of truth. Fenced and queryable state goes in t
 
 ![Workload supervisor components](diagrams/structurizr-supervisor.svg)
 
+The supervisor runs as two processes. `afakt-workload` holds the VM, the keys, and the worker's socket. It applies the egress floor and makes every connection, but never parses what the guest sends. `afakt-workload-proxy` reads everything the guest sends and has no rights of its own, so it can't open a file, a socket, or a program. The supervisor copies bytes between the proxy and the outside.
+
 | Component | Responsibility |
 | --- | --- |
-| VM provider | Boots, pauses, snapshots, and destroys the guest with vz, Host Compute Service (HCS), or the Linux VM provider, and hot-attaches its disks. |
-| Hop server | Ends the guest's Transport Layer Security (TLS) 1.3 session and checks its proof. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
-| Egress proxy and mediator | Apply the fixed floor and Cedar policy to every connection and resolve names. They dial the address they checked, never a fresh lookup. |
-| Doors | Handle `llm.afakt.internal` and `mcp.afakt.internal` in process. Each ends the harness's TLS, strips guest credentials and sends the request to the server. |
+| VM provider | Boots, pauses, snapshots, and destroys the guest with vz, `cloud-hypervisor`, or Host Compute Service (HCS), and hot-attaches its disks. |
+| Egress floor and mediator | Apply the fixed floor and Cedar policy to every connection and resolve names. They dial the address they checked, never a fresh lookup. |
 | Forge broker | Serves fetches, without write access, of one repository with a short-lived token the guest never sees. The builder of workspace images clones through it. Whether a workspace's guest may also fetch through the broker is open. |
+
+## Workload proxy components (level 2)
+
+![Workload proxy components](diagrams/structurizr-proxy.svg)
+
+| Component | Responsibility |
+| --- | --- |
+| Hop server | Ends the guest's Transport Layer Security (TLS) 1.3 session and checks its proof. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
+| Doors | Handle `llm.afakt.internal` and `mcp.afakt.internal` in process. Each ends the harness's TLS, strips guest credentials and passes the request to `afakt-workload`, which sends it to the server. |
 
 ## Workload guest components (level 2)
 
 ![Workload guest components](diagrams/structurizr-guest.svg)
 
+The diagram still shows `afakt-container-init`, which the design no longer has. `afakt-launch` takes its place.
+
 | Component | Responsibility |
 | --- | --- |
 | s6 | Init process, with process ID 1. Orders and supervises containerd and `afakt-guest-agent`. Loads the eBPF hooks, reaps, and shuts down. |
 | `afakt-guest-agent` | Dials the hop and mounts the workspace. Captures network traffic in full and answers DNS. Drives containerd. |
-| `afakt-container-init` | Process ID 1 of the one long-lived workload container. Spawns each harness and exec under Landlock and writes task logs. Sweeps a launch's processes. |
+| `afakt-launch` (proposed) | Starts each harness and exec in a workload container. Applies Landlock, then becomes the command, so a container's command is its process ID 1. In a container without a command, that's `catatonit`. |
 | Agent harness | Claude Code, Codex, or Antigravity. It runs headless or through its ACP adapter. Untrusted, like everything in the guest. |
 
 ## Packages (level 3)

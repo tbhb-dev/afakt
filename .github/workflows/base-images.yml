@@ -10,24 +10,30 @@ on:
 permissions: {}
 
 jobs:
-  publish:
-    runs-on: ${{ matrix.runner }}
+  # Code that runs in a build can ask for any token its job may mint, so the
+  # job that builds a base image can neither sign nor write packages. It hands
+  # the image to the publish job as an artifact and its digest as a job output.
+  base-build:
+    name: Build ${{ matrix.image }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: write
+      packages: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - image: base-alpine
-            runner: ubuntu-26.04
-          - image: base-ubuntu
-            runner: ubuntu-26.04
+        image: [base-alpine, base-ubuntu]
+    # Builds take turns, so an older push reaches the publish queue first.
     concurrency:
-      group: publish-${{ matrix.image }}
+      group: build-${{ matrix.image }}
     env:
       IMAGE: ${{ matrix.image }}
+    # A leg leaves the other image's output empty, which GitHub doesn't record.
+    outputs:
+      base-alpine: ${{ steps.build.outputs.base-alpine }}
+      base-ubuntu: ${{ steps.build.outputs.base-ubuntu }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -39,18 +45,72 @@ jobs:
         run: .github/release/select-image.sh >> "$GITHUB_OUTPUT"
       - if: steps.select.outputs.image
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - if: steps.select.outputs.image
+      - id: build
+        if: steps.select.outputs.image
         env:
           EMBED_LABEL: ${{ steps.select.outputs.version }}
-        run: bazel build --stamp --embed_label="$EMBED_LABEL" "//images/$IMAGE:push"
-      - if: steps.select.outputs.image
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EMBED_LABEL: ${{ steps.select.outputs.version }}
-          VERSION: ${{ steps.select.outputs.image }}
         run: |
+          bazel build --stamp --embed_label="$EMBED_LABEL" "//images/$IMAGE:index" "//images/$IMAGE:index.digest"
+          # Copy what Bazel's links point at into an OCI layout of plain files.
+          cp -RL --no-preserve=mode ".bazel-bin/images/$IMAGE/index" "$RUNNER_TEMP/layout"
+          echo "$IMAGE=$(<".bazel-bin/images/$IMAGE/index.json.sha256")" >> "$GITHUB_OUTPUT"
+      - if: steps.select.outputs.image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ${{ matrix.image }}
+          path: ${{ runner.temp }}/layout
+          compression-level: 0  # The layers are already compressed.
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true  # A re-run of every job uploads the name again.
+
+  publish:
+    name: Publish ${{ matrix.image }}
+    needs: base-build
+    # One image's failed build doesn't hold back the other's.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: image-signing  # Only main may deploy to it.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write  # keyless image signatures
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [base-alpine, base-ubuntu]
+    concurrency:
+      group: publish-${{ matrix.image }}
+    env:
+      IMAGE: ${{ matrix.image }}
+      DIGEST: ${{ needs.base-build.outputs[matrix.image] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # A pattern that matches nothing downloads nothing: this image had no change.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: ${{ matrix.image }}
+          path: ${{ runner.temp }}/layout
+          merge-multiple: true
+      - if: env.DIGEST
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
+      - if: env.DIGEST
+        uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
+        with:
+          version: 1.5.0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="ghcr.io/tbhb-dev/afakt-$IMAGE"
+          version=$(.github/release/version.sh | sed -n 's/^image=//p')
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          bazel run --stamp --embed_label="$EMBED_LABEL" "//images/$IMAGE:push" -- --tag "$VERSION" --tag latest
+          .github/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"
+          if [[ -z $DIGEST ]]; then exit 0; fi
+          .github/release/sign-image.sh "$repo" "$DIGEST" "$version"
           python3 .github/release/prune_bases.py "$IMAGE"
 
   # vm-base's kernel embeds images/kernel/production.pem and refuses unsigned
@@ -58,7 +118,7 @@ jobs:
   # them, and Linux checks every signature before publishing. None of these
   # jobs runs until the repository variable AFAKT_VZ_RUNNER is true.
   vm-base-build:
-    name: Build vm-base-${{ matrix.arch }} for signing
+    name: Build vm-base-${{ matrix.target }} for signing
     if: vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -69,12 +129,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - arch: amd64
+          - target: amd64
             runner: ubuntu-26.04
-          - arch: arm64
+          - target: arm64
             runner: ubuntu-26.04-arm
+          - target: hyperv-amd64
+            runner: ubuntu-26.04
     env:
-      IMAGE: vm-base-${{ matrix.arch }}
+      IMAGE: vm-base-${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -96,14 +158,14 @@ jobs:
       - if: steps.build.outputs.sign == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: modules-${{ matrix.arch }}
+          name: modules-${{ matrix.target }}
           path: ${{ runner.temp }}/vm-base/modules
           retention-days: 1
           if-no-files-found: error
       - if: steps.build.outputs.sign == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: vm-base-${{ matrix.arch }}
+          name: vm-base-${{ matrix.target }}
           path: |
             ${{ runner.temp }}/vm-base/unsigned.tar
             ${{ runner.temp }}/vm-base/version
@@ -115,7 +177,7 @@ jobs:
     needs: vm-base-build
     # The signing runner's admission hook grants the key only to pushes to
     # main, and the wrapper signs only modules under this job's workspace.
-    # One architecture's failed build doesn't hold back the other's.
+    # One target's failed build doesn't hold back the others'.
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt' }}
@@ -153,35 +215,39 @@ jobs:
           if-no-files-found: ignore
 
   vm-base-publish:
-    name: Publish vm-base-${{ matrix.arch }}
+    name: Publish vm-base-${{ matrix.target }}
     needs: [vm-base-build, vm-base-sign]
-    if: ${{ !cancelled() && needs.vm-base-sign.result == 'success' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.vm-base-sign.result == 'success' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    environment: image-signing  # Only main may deploy to it.
     permissions:
       contents: read
       packages: write
+      id-token: write  # keyless image signatures
     strategy:
       fail-fast: false
       matrix:
         include:
-          - arch: amd64
+          - target: amd64
             runner: ubuntu-26.04
-          - arch: arm64
+          - target: arm64
             runner: ubuntu-24.04-arm
+          - target: hyperv-amd64
+            runner: ubuntu-26.04
     concurrency:
-      group: publish-vm-base-${{ matrix.arch }}
+      group: publish-vm-base-${{ matrix.target }}
     env:
-      IMAGE: vm-base-${{ matrix.arch }}
+      IMAGE: vm-base-${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      # A pattern that matches nothing downloads nothing: this architecture had no change.
+      # A pattern that matches nothing downloads nothing: this target had no change.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: vm-base-${{ matrix.arch }}
+          pattern: vm-base-${{ matrix.target }}
           path: ${{ runner.temp }}/vm-base
           merge-multiple: true
       - id: staged
@@ -199,22 +265,25 @@ jobs:
         uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965  # v2.0.5
         with:
           version: 1.5.0
+      - if: steps.staged.outputs.version
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - id: verify
         if: steps.staged.outputs.version
         run: |
           openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
           PATH=$openssl:$PATH .github/release/prepare-vm-base.sh publish "$RUNNER_TEMP/vm-base" \
-            "$RUNNER_TEMP/signed/modules-${IMAGE##*-}"
+            "$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"
       - if: steps.verify.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.staged.outputs.version }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          arch=${IMAGE##*-}
-          (
+          target=${IMAGE#vm-base-}
+          digest=$(
             cd "$RUNNER_TEMP/vm-base/signed"
-            oras push "ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION,latest" \
-              "$arch.tar:application/vnd.afakt.vm.v1.tar"
+            oras push --format 'go-template={{.digest}}' "ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \
+              "$target.tar:application/vnd.afakt.vm.v1.tar"
           )
+          .github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest" "$VERSION"
           python3 .github/release/prune_bases.py "$IMAGE"

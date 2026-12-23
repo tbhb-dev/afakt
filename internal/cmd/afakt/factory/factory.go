@@ -6,18 +6,46 @@ package factory
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Runner starts a configured service.
 type Runner func(context.Context, *slog.Logger, config.Config) error
+
+// LocalWorkloads performs workload operations without a service.
+type LocalWorkloads interface {
+	// Create runs command as the main process. An empty one never ends.
+	Create(ctx context.Context, command []string) (string, error)
+	// Run is Create, then waits for the main process. remove deletes the
+	// workload afterwards.
+	Run(ctx context.Context, command []string, remove bool, stdout, stderr io.Writer) (int, error)
+	Exec(
+		ctx context.Context,
+		workloadID string,
+		args []string,
+		stdin io.Reader, // A nil reader gives the command an empty input.
+		stdout, stderr io.Writer,
+	) (int, error)
+	Shell(
+		ctx context.Context,
+		workloadID, terminalType string,
+		stdin *os.File,
+		stdout, stderr io.Writer,
+	) (int, error)
+	Delete(ctx context.Context, workloadID string) error
+	List(ctx context.Context) ([]workload.Local, error)
+	View(ctx context.Context, workloadID string) (workload.LocalView, error)
+}
 
 // Factory holds dependencies for one invocation.
 type Factory struct {
@@ -25,6 +53,7 @@ type Factory struct {
 	LookupEnv            func(string) (string, bool)
 	Version              string
 	ServerRun, WorkerRun Runner
+	LocalWorkloads       LocalWorkloads
 }
 
 // ServerPort is the default for server startup.
@@ -69,4 +98,18 @@ func (deps Factory) Start(service string, port uint16, run Runner) *cobra.Comman
 	}
 
 	return cmd
+}
+
+var errLocal = errors.New("--local is required; server workloads are not available yet")
+
+// RequireLocal registers the local flag and refuses the unavailable server path.
+func RequireLocal(cmd *cobra.Command) {
+	local := cmd.Flags().Bool("local", false, "Use the local macOS workload supervisor")
+	cmd.PreRunE = func(command *cobra.Command, _ []string) error {
+		if !*local {
+			return cmdutil.FlagErrorFunc(command, errLocal)
+		}
+
+		return nil
+	}
 }

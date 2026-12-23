@@ -5,10 +5,11 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/bootstrap/workload"
 )
 
 var version = "dev"
@@ -20,7 +21,7 @@ func main() {
 		return
 	}
 
-	err := vmprovider.Serve()
+	err := workload.Run(context.Background(), os.Args[1:])
 	if err != nil {
 		log.Fatal(err)
 	}

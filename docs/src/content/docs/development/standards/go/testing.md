@@ -6,7 +6,7 @@ title: Go testing standard
 description: Specify what Go tests must show about safety and progress.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-23"
 ---
 
 # Go testing standard
@@ -32,7 +32,7 @@ Apply these rules to new and changed tests for the afakt command-line tool and i
 | `go-testing-005` | `must` | Run affected Go tests with the race-enabled `go_test` wrapper. | Concurrent accesses that reach the same state can expose data races. | [Go test checks](#go-test-checks) |
 | `go-testing-006` | `must` | Use `rapid` to generate inputs or event sequences for properties with a range of valid states. | Generated inputs exercise combinations that a fixed fixture can miss. | [Go test checks](#go-test-checks) |
 | `go-testing-007` | `must` | Give each external parser or decoder a native Go fuzz target with valid and malformed seeds checked into `testdata/fuzz`. | Affected tests run the seed corpus, and nightly fuzzing explores new inputs. | [Go test checks](#go-test-checks) |
-| `go-testing-008` | `must` | Run branch and condition coverage for production packages whose tests can run without executable `runfiles`. | Coverage reveals untested outcomes in the package. | [Go test checks](#go-test-checks) |
+| `go-testing-008` | `must` | Keep condition coverage at 100% in `internal/domain`: tests of each package reach both outcomes of each of its conditions. Run branch and condition coverage for other production packages whose tests can run without executable `runfiles`. | Coverage reveals untested outcomes in the package. | [Domain coverage check](#domain-coverage-check) for `internal/domain`, pull request review elsewhere |
 | `go-testing-009` | `must` | Exercise the built command as a child process for each changed command-line contract. | A linked process exposes its actual argument handling, streams, and exit status. | [Linked binary check](#linked-binary-check) |
 | `go-testing-010` | `must` | Replay shared event traces through the production transition function and the model. | A shared trace can pinpoint where the code and model disagree. | [Trace replay check](#trace-replay-check) |
 | `go-testing-011` | `should` | Start with a cheap real dependency and introduce a fake for a slow, unsafe, or nondeterministic boundary or to trigger a specific failure. | A real dependency exercises behavior a fake might omit. | Pull request review (`prose-only`) |
@@ -49,6 +49,7 @@ Apply these rules to new and changed tests for the afakt command-line tool and i
 | `go-testing-022` | `must` | Exercise real sockets and child processes outside the virtual time bubble. | External I/O can keep the bubble from advancing its clock. | [Real boundary check](#real-boundary-check) |
 | `go-testing-023` | `must` | Inject a small clock backed by `clockwork` when time and external I/O must interact outside the bubble, and document why. | The test can advance time while preserving the external boundary. | Pull request review (`prose-only`) |
 | `go-testing-024` | `must` | Keep test calls to `time.Sleep` inside a `synctest` bubble. | A wall-clock sleep makes the test slower and leaves scheduling to the host. | `@afakt_rules_go//tests/self:go_test_sleep_test` for the Go rules module and pull request review elsewhere |
+| `go-testing-025` | `must` | Run at least 80% of the changed lines that can run in a test, where a change has ten or more. Mark a package that runs only in a VM once, in `.gitattributes`, with `-pr-coverage` and the reason. | Coverage of the change finds untested code before it merges. | [`af pr coverage` in CI](#changed-line-coverage) |
 
 ### Retired IDs (never reused)
 
@@ -77,6 +78,14 @@ Check eventual progress under explicit fairness and failure assumptions. Record 
 ### Go test checks
 
 Run generated cases and native fuzz seeds in Bazel tests. Keep reduced failures as regression cases.
+
+### Changed line coverage
+
+CI runs the affected tests with `--config=cover` and then, where Go changes, `af pr coverage`, which lists each block that no test ran. Run both locally to see the same list.
+
+### Domain coverage check
+
+`//internal/domain:<package>_gobco_test` runs gobco over one package and fails on any condition that wasn't both true and false. `//internal/domain:gobco_packages_test` fails when the list of packages in `internal/domain/BUILD.bazel` differs from the folders that declare a function. When no input can give a condition one of its outcomes, remove the condition. gobco counts no statement outside a condition, so it doesn't show that a function without one runs.
 
 ### Linked binary check
 

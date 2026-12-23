@@ -9,16 +9,32 @@ repo_files()
 go_library(
     name = "workload",
     srcs = [
+        "id.go",
         "lease.go",
+        "local.go",
+        "machine.go",
+        "spec_decode.go",
+        "spec_document.go",
+        "spec_resolve.go",
+        "state.go",
         "workload.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/workload",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/typeid"],
 )
 
 go_test(
     name = "workload_test",
-    srcs = ["lease_test.go"],
-    visibility = ["//:__pkg__"],
-    deps = [":workload"],
+    srcs = [
+        "id_test.go",
+        "lease_test.go",
+        "spec_document_test.go",
+        "state_internal_test.go",
+    ],
+    embed = [":workload"],
+    visibility = [
+        "//:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
 )

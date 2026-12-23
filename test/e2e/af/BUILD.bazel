@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+go_test(
+    name = "af_test",
+    srcs = ["af_test.go"],
+    data = ["//cmd/af"],  # keep: scripts are embedded
+    embedsrcs = [
+        "testdata/usage.txt",
+        "testdata/version.txt",
+        "testdata/pr-size.txt",
+    ],
+    env = {"AF_TEST_BINARY": "$(rootpath //cmd/af)"},
+    rundir = ".",
+    deps = [
+        "//internal/support/testkit",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+    ],
+)

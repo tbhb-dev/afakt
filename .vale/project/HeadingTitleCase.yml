@@ -9,6 +9,11 @@ level: warning
 scope: heading
 match: $sentence
 style: AP
+# A threat model label before a colon, such as "Phase 1: ", "R1: " or
+# "TA1: ", isn't part of the heading's sentence. The check starts after it, so
+# the next word takes a capital: "Phase 1: Business context". Other labels,
+# such as "Level 1: containers", stay part of the sentence.
+prefix: '^(?:Phase|R|TA) ?\d+(?: to (?:Phase|R|TA) ?\d+)?: '
 exceptions:
   - ascm
   - ops
@@ -150,6 +155,8 @@ exceptions:
   - SessionStart
   - SessionStop
   - TeammateIdle
+  # A security page ends its heading with its ID, such as "(C2)" or "(TB1)".
+  - "(?-i)(?:AF|TA|TB|[ACGRZ])\\d+"
   # A PascalCase code name, such as the `### ApprovalRequest` heading over each
   # props table. (?-i) keeps the match case-sensitive.
   - "(?-i)[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*"

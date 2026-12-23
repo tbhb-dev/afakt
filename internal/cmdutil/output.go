@@ -47,9 +47,11 @@ type OutputMode struct {
 }
 
 // Mode resolves output for a structured read from flags, environment and stdout.
-func (opts *OutputFlags) Mode(env map[string]string, stdoutTTY bool) (OutputMode, error) {
-	agent := env["AI_AGENT"] != "" || env["CLAUDECODE"] != ""
-	format, err := opts.resolveFormat(env["AFAKT_OUTPUT"], agent, stdoutTTY)
+func (opts *OutputFlags) Mode(getenv func(string) string, stdoutTTY bool) (OutputMode, error) {
+	agent := getenv("AI_AGENT") != "" ||
+		getenv("CLAUDECODE") != "" ||
+		getenv("CODEX_THREAD_ID") != ""
+	format, err := opts.resolveFormat(getenv("AFAKT_OUTPUT"), agent, stdoutTTY)
 
 	return OutputMode{Format: format, Agent: agent}, err
 }

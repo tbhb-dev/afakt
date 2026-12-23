@@ -6,7 +6,7 @@ title: TypeScript boundaries standard
 description: Acyclic TypeScript modules with a declared public surface and no leaked test code.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-22"
 ---
 
 # TypeScript boundaries standard
@@ -15,21 +15,18 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to keep TypeScript imports acyclic and each package's exports explicit. Test code never reaches a production bundle.
-Stable rule IDs (`typescript-boundaries-NNN`) let reviews, build briefs, and checks cite the same import contract as projects grow.
+Use this standard to keep TypeScript imports acyclic and each package's exports explicit. Test code never reaches a production bundle. Stable rule IDs (`typescript-boundaries-NNN`) let reviews, build briefs, and checks cite the same import contract as projects grow.
 
 ## Scope
 
-This standard applies to any TypeScript or web project in this repository.
-It covers imports between modules of one project and between packages.
-The [TypeScript layout standard](layout.md) covers where files live, and the [web standard](../web.md) covers browser concerns.
+This standard applies to any TypeScript or web project in this repository. It covers imports between modules of one project and between packages. The [TypeScript layout standard](layout.md) covers where files live, and the [web standard](../web.md) covers browser concerns.
 
 ## Rules
 
 | ID | Level | Rule | Reason | `enforced_by` |
 | --- | --- | --- | --- | --- |
-| `typescript-boundaries-001` | `must` | Keep a `.dependency-cruiser.cjs` at the project root that resolves imports through the project's `tsconfig.json` and stops at `node_modules`. | The check reads the same module graph as the compiler and ignores third-party internals. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md) | `depcruise_test` and pull request review |
-| `typescript-boundaries-002` | `must` | Forbid circular imports with a `no-circular` rule at `error` severity. | A cycle ties two modules together, so neither can change or load alone. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/main/doc/rules-reference.md) | `depcruise_test` |
+| `typescript-boundaries-001` | `must` | Keep a `.dependency-cruiser.cjs` at the project root that resolves imports through the project's `tsconfig.json` and stops at `node_modules`. | The check reads the same module graph as the compiler and ignores third-party internals. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/400553d9de8389be9c4eeb5fb962137c575cd88e/doc/rules-reference.md) | `depcruise_test` and pull request review |
+| `typescript-boundaries-002` | `must` | Forbid circular imports with a `no-circular` rule at `error` severity. | A cycle ties two modules together, so neither can change or load alone. [dependency-cruiser](https://github.com/sverweij/dependency-cruiser/blob/400553d9de8389be9c4eeb5fb962137c575cd88e/doc/rules-reference.md) | `depcruise_test` |
 | `typescript-boundaries-003` | `must` | Forbid production modules from importing a test file or a test helper module, such as `*.test.ts` or `testing.ts`, with a `no-test-imports` rule. | Fakes and fixtures stay out of the production bundle. | `depcruise_test` |
 | `typescript-boundaries-004` | `must` | Give each test helper module a filename that the test-import rule and the coverage and mutation excludes match by path. | One path pattern keeps the helper out of the bundle, the coverage count, and the mutation run alike. | Pull request review |
 | `typescript-boundaries-005` | `must` | Import another package by its package name through the `exports` map in its `package.json`, never by a relative path into its folder. | Each package keeps one public surface that its owner reviews. [Node packages](https://nodejs.org/api/packages.html#package-entry-points) | Pull request review |
@@ -42,9 +39,7 @@ The [TypeScript layout standard](layout.md) covers where files live, and the [we
 
 ## How it's checked
 
-Each project declares `depcruise_test` and `knip_test` from the shared `@afakt_rules_typescript` Bazel module. Both read the project's own configuration files.
-The targets run `depcruise src --config .dependency-cruiser.cjs` and `knip`.
-Reviewers check rules that cite pull request review against the changed imports and cite the rule ID in each finding.
+Each project declares `depcruise_test` and `knip_test` from the shared `@afakt_rules_typescript` Bazel module. Both read the project's own configuration files. The targets run `depcruise src --config .dependency-cruiser.cjs` and `knip`. Reviewers check rules that cite pull request review against the changed imports and cite the rule ID in each finding.
 
 ## Exceptions
 

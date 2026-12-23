@@ -10,11 +10,23 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/support/errs"
+)
+
+var (
+	errEscape      = errors.New("\x1b")
+	errColor       = errors.New("\x1b[31mred\x1b[0m")
+	errBell        = errors.New("\a")
+	errDelete      = errors.New("\x7f")
+	errCSI         = errors.New("\u009b")
+	errTab         = errors.New("a\tb")
+	errInvalidUTF8 = errors.New("a\xffb")
+	errPlain       = errors.New("café closed")
 )
 
 var errMulti = errors.New("bad\r\ninput\nagain")
@@ -37,6 +49,14 @@ func TestExit(t *testing.T) {
 	}{
 		{nil, 0, "", ""},
 		{errMulti, 1, "error: failure: bad input again\n", ""},
+		{errEscape, 1, "error: failure: \\x1b\n", ""},
+		{errColor, 1, "error: failure: \\x1b[31mred\\x1b[0m\n", ""},
+		{errBell, 1, "error: failure: \\x07\n", ""},
+		{errDelete, 1, "error: failure: \\x7f\n", ""},
+		{errCSI, 1, "error: failure: \\u009b\n", ""},
+		{errTab, 1, "error: failure: a\\x09b\n", ""},
+		{errInvalidUTF8, 1, "error: failure: a\ufffdb\n", ""},
+		{errPlain, 1, "error: failure: café closed\n", ""},
 		{cmdutil.FlagErrorFunc(root, errFlag), 1, "error: usage: bad flag\n", "af --help"},
 		{&cmdutil.CancelError{}, 2, "error: interrupted: interrupted\n", ""},
 		{context.Canceled, 2, "error: interrupted: context canceled\n", ""},
@@ -104,6 +124,8 @@ const agentKey = "AI_AGENT"
 
 const outputKey = "AFAKT_OUTPUT"
 
+const codexKey = "CODEX_THREAD_ID"
+
 func TestOutputFlags(t *testing.T) {
 	t.Parallel()
 
@@ -120,6 +142,8 @@ func TestOutputFlags(t *testing.T) {
 		{"", map[string]string{outputKey: "human", agentKey: "1"}, false, cmdutil.ModeHuman},
 		{"", map[string]string{agentKey: "1"}, true, cmdutil.ModeJSON},
 		{"", map[string]string{"CLAUDECODE": "1"}, false, cmdutil.ModeJSON},
+		{"", map[string]string{codexKey: "test"}, false, cmdutil.ModeJSON},
+		{"", map[string]string{codexKey: ""}, false, cmdutil.ModePlain},
 		{"", map[string]string{outputKey: cmdutil.ModePlain, agentKey: "1"}, true, cmdutil.ModePlain},
 		{"--json", map[string]string{outputKey: cmdutil.ModeHuman}, true, cmdutil.ModeJSON},
 		{"--plain", nil, true, cmdutil.ModePlain},
@@ -143,7 +167,8 @@ func TestOutputFlags(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		got, err := opts.Mode(testCase.env, testCase.tty)
+		getenv := func(key string) string { return testCase.env[key] }
+		got, err := opts.Mode(getenv, testCase.tty)
 
 		_, usage := errors.AsType[*cmdutil.FlagError](err)
 		if got.Format != testCase.want || (testCase.want == "" && !usage) ||
@@ -167,7 +192,9 @@ func TestSubcommandOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := opts.Mode(map[string]string{agentKey: "1"}, false)
+	env := map[string]string{agentKey: "1"}
+	got, err := opts.Mode(func(key string) string { return env[key] }, false)
+
 	if err != nil || !got.Agent || got.Format != cmdutil.ModeHuman {
 		t.Fatalf("Mode returned %+v, %v", got, err)
 	}
@@ -178,7 +205,9 @@ func TestInvalidOutputEnvironment(t *testing.T) {
 
 	opts := cmdutil.RegisterOutputFlags(new(cobra.Command))
 
-	_, err := opts.Mode(map[string]string{outputKey: "bad"}, false)
+	env := map[string]string{outputKey: "bad"}
+	_, err := opts.Mode(func(key string) string { return env[key] }, false)
+
 	if err == nil || !strings.Contains(err.Error(), outputKey) {
 		t.Fatalf("expected %s in error, got %v", outputKey, err)
 	}
@@ -235,5 +264,29 @@ func TestWrapArgs(t *testing.T) {
 	err = cmd.ValidateArgs(nil)
 	if _, ok := errors.AsType[*cmdutil.FlagError](err); !ok {
 		t.Fatalf("expected FlagError, got %T: %v", err, err)
+	}
+}
+
+// Each unit starts where the one below it is full.
+func TestAge(t *testing.T) {
+	t.Parallel()
+
+	const day = 24 * time.Hour
+
+	for _, item := range []struct {
+		since time.Duration
+		want  string
+	}{
+		{-time.Second, "0s"},
+		{59 * time.Second, "59s"},
+		{time.Minute, "1m"},
+		{time.Hour - time.Second, "59m"},
+		{time.Hour, "1h"},
+		{day - time.Second, "23h"},
+		{day, "1d"},
+	} {
+		if got := cmdutil.Age(item.since); got != item.want {
+			t.Errorf("Age(%s) = %q, want %q", item.since, got, item.want)
+		}
 	}
 }

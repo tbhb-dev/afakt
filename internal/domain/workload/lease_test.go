@@ -27,15 +27,15 @@ func TestTransition(t *testing.T) {
 		"unknown",
 	}
 	for _, row := range []struct {
-		from workload.State
-		want [9]workload.State
+		from workload.LeaseState
+		want [9]workload.LeaseState
 	}{
-		{workload.Requested, [9]workload.State{workload.Provisioning, "", "", "", "", end, end, end, ""}},
-		{workload.Provisioning, [9]workload.State{"", workload.Running, "", "", end, end, end, end, ""}},
-		{workload.Running, [9]workload.State{"", "", workload.Checkpointing, end, "", end, end, end, ""}},
-		{workload.Checkpointing, [9]workload.State{"", "", "", end, "", end, end, end, ""}},
-		{workload.Terminated, [9]workload.State{}},
-		{"unknown", [9]workload.State{}},
+		{workload.Requested, [9]workload.LeaseState{workload.Provisioning, "", "", "", "", end, end, end, ""}},
+		{workload.Provisioning, [9]workload.LeaseState{"", workload.Running, "", "", end, end, end, end, ""}},
+		{workload.Running, [9]workload.LeaseState{"", "", workload.Checkpointing, end, "", end, end, end, ""}},
+		{workload.Checkpointing, [9]workload.LeaseState{"", "", "", end, "", end, end, end, ""}},
+		{workload.Terminated, [9]workload.LeaseState{}},
+		{"unknown", [9]workload.LeaseState{}},
 	} {
 		for i, action := range actions {
 			original := workload.Lease{ID: "lease", Generation: 1, State: row.from}
@@ -54,5 +54,18 @@ func TestTransition(t *testing.T) {
 				t.Errorf("%s %s: got %v, %v, want %s", row.from, action, got, err, want)
 			}
 		}
+	}
+}
+
+func TestInvalidTransitionError(t *testing.T) {
+	t.Parallel()
+
+	var lease workload.Lease
+
+	lease.State = workload.Terminated
+
+	_, err := lease.Transition(workload.Booted)
+	if err == nil || err.Error() != "cannot booted from terminated" {
+		t.Fatalf("got %v", err)
 	}
 }

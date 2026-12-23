@@ -11,10 +11,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	configcmd "go.tbhb.dev/afakt/internal/cmd/afakt/config"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/server"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/version"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/workload"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
 )
@@ -43,6 +45,8 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 
 	cmd.AddCommand(server.NewCmdServer(deps))
 	cmd.AddCommand(worker.NewCmdWorker(deps))
+	cmd.AddCommand(configcmd.NewCmdConfig(deps))
+	cmd.AddCommand(workload.NewCmdWorkload(deps))
 	cmd.AddCommand(version.NewCmdVersion(deps, version.Run))
 
 	return cmd
@@ -54,9 +58,11 @@ var errCompletion = errors.New("shell completion is unavailable")
 func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 	var mode cmdutil.OutputMode
 
+	request := completionArgs(args)
+
 	// Cobra can skip leading flags and write completion errors directly to os.Stderr.
 	if len(args) > 0 && args[0] != "server" && args[0] != "worker" &&
-		(slices.Contains(args, cobra.ShellCompRequestCmd) || slices.Contains(args, cobra.ShellCompNoDescRequestCmd)) {
+		(slices.Contains(request, cobra.ShellCompRequestCmd) || slices.Contains(request, cobra.ShellCompNoDescRequestCmd)) {
 		return cmdutil.Exit(cmdutil.FlagErrorFunc(cmd, errCompletion), cmd.ErrOrStderr(), mode)
 	}
 
@@ -70,4 +76,16 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 	}
 
 	return cmdutil.Exit(err, cmd.ErrOrStderr(), mode)
+}
+
+// Guest arguments after the separator are passed through unchanged.
+func completionArgs(args []string) []string {
+	if len(args) > 1 && args[0] == "workload" &&
+		slices.Contains([]string{"create", "exec", "run"}, args[1]) {
+		if dash := slices.Index(args, "--"); dash >= 0 {
+			return args[:dash]
+		}
+	}
+
+	return args
 }

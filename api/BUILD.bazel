@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+
+# Every folder of schemas with Go types.
+_FOLDERS = ["guest/v1"]
+
+repo_files()
+
+exports_files(
+    [
+        "lint.json",
+        "oapi-codegen.yaml",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+# Writes every folder's generated files into the source tree, for the tools outside Bazel.
+write_source_files(
+    name = "generate",
+    additional_update_targets = ["//api/%s:generate" % folder for folder in _FOLDERS],
+    diff_test = False,
+)

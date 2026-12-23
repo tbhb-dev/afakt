@@ -702,6 +702,8 @@ def main(argv: list[str]) -> int:
     if found:
         print(f"mutmut_report: not cacheable: {', '.join(found)}", file=sys.stderr)
         sys.stderr.write(log.read_text())
+        # End long logs with the counts and each non-killed mutant.
+        sys.stderr.write(text)
         return 1
     return 0
 

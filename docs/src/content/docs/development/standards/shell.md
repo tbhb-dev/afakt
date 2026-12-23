@@ -6,7 +6,7 @@ title: Shell standard
 description: Where shell fits, strict mode, linting, portability, and operator scripts.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -23,8 +23,7 @@ generated:
 
 ## Purpose
 
-Use this standard to write shell scripts that are short, strict, linted, and portable.
-Stable rule IDs (`shell-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
+Use this standard to write shell scripts that are short, strict, linted, and portable. Stable rule IDs (`shell-NNN`) let reviews, build briefs, and checks cite the same obligation as wording evolves.
 
 ## Scope
 
@@ -45,8 +44,7 @@ This standard applies to every shell script in this repository: files named `*.s
 
 ## How it's checked
 
-The root `shellcheck_test` and `shfmt_test` targets find scripts by name and by shebang. Both targets check a new script without a build change.
-`@afakt_rules//repo/tests:mktemp_test` rejects a bare `mktemp` in tracked scripts and templates. Reviewers check the other rules against this page: where shell fits, strict mode, `trap` cleanup, portability, and the behavior of operator scripts.
+The root `shellcheck_test` and `shfmt_test` targets find scripts by name and by shebang. Both targets check a new script without a build change. `@afakt_rules//repo/tests:mktemp_test` rejects a bare `mktemp` in tracked scripts and templates. Reviewers check the other rules against this page: where shell fits, strict mode, `trap` cleanup, portability, and the behavior of operator scripts.
 
 ## Exceptions
 

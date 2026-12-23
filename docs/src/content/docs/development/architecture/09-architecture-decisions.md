@@ -1,7 +1,7 @@
 ---
 description: Where afakt's architecture decisions are recorded, and the decisions the destination design rests on.
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Architecture decisions
 type: Architecture Overview
@@ -22,15 +22,19 @@ afakt records each decision as its own file, as the [decision records standard](
 ## Execution
 
 - Temporal workflows run every stage from the start, with no stand-in loops.
-- Each agent launch runs in a microVM: vz on macOS and Host Compute Service (HCS) on Windows. The Linux VM provider is open.
+- Each agent launch runs in a microVM: vz on macOS, `cloud-hypervisor` on Linux, and Host Compute Service (HCS) on Windows. The driver interface and the shared amd64 kernel keep Firecracker possible later.
 - A workload supervisor, `afakt-workload`, runs each workload in its own process. The VM keeps running when a worker restarts.
+- The supervisor splits into `afakt-workload` and a confined child, `afakt-workload-proxy`, that reads everything the guest sends. macOS confines the child with a custom sandbox profile.
+- Only Windows worker hosts get a privileged helper. Linux workers run without root.
 - s6 is the guest's `PID 1`.
+- A workload is one microVM with one or more containers in it. The containers share its network and workspace, and they start and end with it.
+- The server's in-process worker enrolls and holds its identity like any remote worker.
 - A workspace parks once its workload has been idle for the park delay. Parking ends the workload, and resuming the workspace makes a new one.
 
 ## Network and credentials
 
 - A guest has no network device. Everything it sends leaves over the hop to its own supervisor.
-- Each workload's supervisor runs its own egress proxy and mediator, behind a fixed floor that no policy can lift.
+- Each workload's supervisor applies its own mediator behind a fixed egress floor that no policy can lift, and makes every connection itself.
 - No credential enters a guest. The LLM gateway and the Model Context Protocol (MCP) gateway hold model and tool credentials and bind each request to its running launch, and the forge token stays in the forge broker.
 - Interactive sessions use each harness's Agent Client Protocol (ACP) adapter. The server's session owner is the one process that runs the ACP client.
 
@@ -46,5 +50,5 @@ afakt records each decision as its own file, as the [decision records standard](
 ## Changes and releases
 
 - A guest doesn't push. Agents may make checkpoint commits in the workspace, and afakt makes the one signed commit outside the guest.
-- One `afakt` binary serves every server, worker, and client role. `afakt-workload` is its own binary, which runs the VMs and the egress proxy.
+- One `afakt` binary serves every server, worker, and client role. `afakt-workload` is its own binary. It runs the VMs and the egress floor, and starts `afakt-workload-proxy` beside each one.
 - afakt builds its own guest kernel.

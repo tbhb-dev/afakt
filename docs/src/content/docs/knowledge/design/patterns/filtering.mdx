@@ -1,0 +1,32 @@
+---
+type: Reference
+title: Filtering
+description: Narrow a known collection by host, state, owner, or another property.
+tags: [design-system, patterns]
+status: draft
+updated: "2026-12-20"
+---
+
+## Problem
+
+Narrow a known collection by host, state, owner, or another property.
+
+## Rules
+
+Show scope and result count. Use one choice for exclusive modes and checkboxes for sets. Match any selection within a property and require every selected property. Try showing queued or running work on the selected host.
+
+Apply cheap changes at once. Batch expensive changes behind Apply and let Cancel restore the applied set. Show removable active values and Clear filters. Show pending edits separately from applied results. Distinguish an empty result from a failed refresh.
+
+Keep grouping and sort when clearing filters. Mark changes to a saved view until the operator saves or resets them.
+
+### Across views
+
+Filter session links and factory rows locally. Keep full group counts alongside matches and preserve the global alarm strip.
+
+**Keyboard and speech.** Use labelled groups and Space to select. Name removal buttons by value. Speak the count after Apply and restore focus after removal.
+
+**Phone.** Show active count on Filters. Use a sheet with Apply and Cancel. Return to the list at the selected record if still present.
+
+## Components used
+
+[Data table](/knowledge/design/components/records/data-table/) · [Disclosure](/knowledge/design/components/disclosure/disclosure/) · [Web Content Accessibility Guidelines (WCAG) 2.2 AA](/knowledge/design/components/#common-contract)

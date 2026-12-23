@@ -57,10 +57,22 @@ type CancelError struct{}
 
 func (*CancelError) Error() string { return "interrupted" }
 
+// ToolError marks a failure of afakt itself in a command that otherwise passes a
+// child's status through.
+type ToolError struct{ Err error }
+
+func (e *ToolError) Error() string { return e.Err.Error() }
+func (e *ToolError) Unwrap() error { return e.Err }
+
 // NoResultsError reports a query that required a match.
 type NoResultsError struct{}
 
 func (*NoResultsError) Error() string { return "no results" }
+
+// FindingsError reports a completed check that found errors.
+type FindingsError struct{}
+
+func (*FindingsError) Error() string { return "the check found errors" }
 
 // ExitError passes through a child's status only when command help documents it.
 type ExitError struct{ ExitCode int }
@@ -103,7 +115,19 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 		return 0
 	}
 
+	if read, ok := errors.AsType[*ModeError](err); ok {
+		mode = read.Mode
+	}
+
 	exitCode, code := classify(err)
+	if _, ok := errors.AsType[*FindingsError](err); ok {
+		code = "findings"
+	}
+
+	if _, ok := errors.AsType[*ToolError](err); ok {
+		exitCode = exitTool
+	}
+
 	if _, silent := errors.AsType[*SilentError](err); exitCode != 0 && !silent {
 		message := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(err.Error())
 		if mode.Format == ModeJSON {
@@ -116,11 +140,28 @@ func Exit(err error, stderr io.Writer, mode OutputMode) int {
 				SchemaVersion: "v1",
 			})
 		} else {
-			_, _ = fmt.Fprintf(stderr, "error: %s: %s\n", code, message)
+			_, _ = fmt.Fprintf(stderr, "error: %s: %s\n", code, plainMessage(message))
 		}
 	}
 
 	return exitCode
+}
+
+func plainMessage(message string) string {
+	var out strings.Builder
+
+	for _, char := range message {
+		switch {
+		case char < 0x20 || char == 0x7f:
+			fmt.Fprintf(&out, "\\x%02x", char)
+		case char >= 0x80 && char <= 0x9f:
+			fmt.Fprintf(&out, "\\u%04x", char)
+		default:
+			out.WriteRune(char)
+		}
+	}
+
+	return out.String()
 }
 
 const (
@@ -128,6 +169,7 @@ const (
 	exitRefused     = 3
 	exitCredentials = 4
 	exitChanged     = 75
+	exitTool        = 125
 )
 
 func classify(err error) (int, string) {

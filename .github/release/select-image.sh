@@ -12,11 +12,20 @@ base-*)
 vm-base-*)
   set -- images/vm-base/{BUILD.bazel,build.sh,package.sh,init,load-modules.sh,services.sh} images/kernel \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
-    cmd/afakt-guest-init internal/guest internal/domain/workload \
+    cmd/afakt-guest-init cmd/afakt-launch internal/guest internal/domain/workload \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md'
+  # Skip the kernel configuration that only another host's image reads.
+  if [[ $IMAGE == vm-base-hyperv-amd64 ]]; then
+    set -- "$@" ':(exclude)images/kernel/virtio-amd64.config' ':(exclude)images/kernel/vz-arm64.config' \
+      ':(exclude)images/kernel/gpu-virtio.*'
+  else
+    set -- "$@" ':(exclude)images/kernel/hyperv-amd64.config'
+  fi
   ;;
 *) set -- "images/$IMAGE" ;;
 esac
+# A change to publishing or signing republishes every image, so latest carries a signature.
+set -- "$@" .github/release/{push-built,sign-image}.sh
 # Only a version carrying latest completed publication. A digest can carry
 # several development tags when rebuilding produced identical bytes.
 path="/orgs/tbhb-dev/packages/container/afakt-$IMAGE/versions"

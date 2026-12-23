@@ -10,9 +10,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"syscall"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	hostprocess "go.tbhb.dev/afakt/internal/support/process"
 )
 
 var _ error = (*exec.ExitError)(nil)
@@ -57,7 +57,7 @@ func startHost(
 			case workload.Kill:
 				return cmd.Process.Kill()
 			case workload.Terminate:
-				return cmd.Process.Signal(syscall.SIGTERM)
+				return hostprocess.Terminate(cmd.Process)
 			case workload.Interrupt:
 				return cmd.Process.Signal(os.Interrupt)
 			default:

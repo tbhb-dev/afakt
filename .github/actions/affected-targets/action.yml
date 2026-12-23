@@ -37,6 +37,12 @@ inputs:
       the step. Match the options of the tests that use the result.
     required: false
     default: --config=ci
+  build:
+    description: >-
+      "true" adds the affected targets that aren't tests and that no other
+      target names, so that building the selection builds them all.
+    required: false
+    default: 'false'
   timeout-minutes:
     description: >-
       Whole minutes the selection tools may run together before falling
@@ -87,11 +93,15 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         EVENT: ${{ github.event_name }}
-        BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || inputs.base }}
+        # Pull requests test a merge commit whose first parent is the tested base.
+        BASE_SHA: >-
+          ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
+          github.event.merge_group.base_sha || inputs.base }}
         HEAD_SHA: ${{ github.event.merge_group.head_sha || github.sha }}
         TD: ${{ steps.download.outputs.path }}
         QUERY: ${{ inputs.query }}
         BAZEL_OPTS: ${{ inputs.bazel-opts }}
+        BUILD_TARGETS: ${{ inputs.build }}
         TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
         # Only tests set it; a job's own value must not shorten the deadline.
         TIMEOUT_SECONDS: ""

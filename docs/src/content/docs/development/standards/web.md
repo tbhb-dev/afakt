@@ -6,7 +6,7 @@ title: Web standard
 description: Accessible, fast, and safely served browser apps and static sites.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Web standard
@@ -15,16 +15,11 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard for any page that a browser loads from a first-party build, whether an app, a static site, or a documentation or design site.
-It covers accessibility, budgets, security headers, forms, routing, error display, assets, and browser support.
-Stable rule IDs (`web-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
+Use this standard for any page that a browser loads from a first-party build, whether an app, a static site, or a documentation or design site. It covers accessibility, budgets, security headers, forms, routing, error display, assets, and browser support. Stable rule IDs (`web-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
 
 ## Scope
 
-This standard applies to any web project in this repository, including React apps, static sites that the shared static file server sends, Storybook, and documentation sites.
-Rules that name React, React Router, or Radix apply to browser apps. A static site without client-side routing follows the rest.
-An app whose browser code calls a same-origin backend for frontend also follows the [backend for frontend pattern](web-bff.md), which holds the session, token, and contract rules for that architecture. That pattern is one option, and an app without a backend follows this page alone.
-Localization doesn't apply yet: every page here is in English, and no project offers a second language. A project that adds one amends this page first.
+This standard applies to any web project in this repository, including React apps, static sites that the shared static file server sends, Storybook, and documentation sites. Rules that name React, React Router, or Radix apply to browser apps. A static site without client-side routing follows the rest. An app whose browser code calls a same-origin backend for frontend also follows the [backend for frontend pattern](web-bff.md), which holds the session, token, and contract rules for that architecture. That pattern is one option, and an app without a backend follows this page alone. Localization doesn't apply yet: every page here is in English, and no project offers a second language. A project that adds one amends this page first.
 
 ## Rules
 
@@ -65,10 +60,7 @@ Localization doesn't apply yet: every page here is in English, and no project of
 
 ## How it's checked
 
-Review the production build, the route byte report, and the browser tests. Check empty, pending, denied, and recovery states.
-Review keyboard and screen reader evidence. Fetch the built app or site through the server that sends it in production, then read the response headers for rules 022, 032, 033, and 035.
-`vite_build` and `eslint_test` come from the shared `@afakt_rules_typescript` Bazel module, and browser tests use the Chromium pinned by `@afakt_rules_playwright`. They run `vite build`, `eslint`, and Playwright.
-Sample vitals with route templates and release IDs, and correlate unexpected errors through safe request IDs. Follow the shared observability and security standards for data handling.
+Review the production build, the route byte report, and the browser tests. Check empty, pending, denied, and recovery states. Review keyboard and screen reader evidence. Fetch the built app or site through the server that sends it in production, then read the response headers for rules 022, 032, 033, and 035. `vite_build` and `eslint_test` come from the shared `@afakt_rules_typescript` Bazel module, and browser tests use the Chromium pinned by `@afakt_rules_playwright`. They run `vite build`, `eslint`, and Playwright. Sample vitals with route templates and release IDs, and correlate unexpected errors through safe request IDs. Follow the shared observability and security standards for data handling.
 
 ## Exceptions
 

@@ -6,20 +6,18 @@ title: Python performance standard
 description: Load fewer Python imports at start-up, lower test cost, and make each speed change with a measurement.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # Python performance standard
 
 ## Purpose
 
-Use this standard to make Python tools start fast and cheap to test, and to stop speed changes that nobody measured.
-Stable rule IDs (`python-performance-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
+Use this standard to make Python tools start fast and cheap to test, and to stop speed changes that nobody measured. Stable rule IDs (`python-performance-NNN`) let reviews and build briefs cite the same obligation as the wording evolves.
 
 ## Scope
 
-This standard covers start-up time, speed changes, and test cost in an afakt Python project.
-The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
+This standard covers start-up time, speed changes, and test cost in an afakt Python project. The [Python standard](index.md) sets the language version, typing, and lint rules that these rules build on.
 
 ## Rules
 

@@ -1,0 +1,12 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "brainpool",
+    srcs = [
+        "brainpool.go",
+        "rcurve.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/ProtonMail/go-crypto/brainpool",
+    importpath = "github.com/ProtonMail/go-crypto/brainpool",
+    visibility = ["//visibility:public"],
+)

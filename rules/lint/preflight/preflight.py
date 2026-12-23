@@ -6,7 +6,6 @@ import argparse
 import asyncio
 import errno
 import os
-import re
 import shlex
 import shutil
 import signal
@@ -16,48 +15,33 @@ import time
 from contextlib import suppress
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Literal, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 DEFAULT_BASE = "origin/main"
-SELECTION = "selection"
 RUN_ENV = "AFAKT_AGENT_RUN"  # Set by exec in every agent run's environment.
 RUN_REFUSAL = (
-    "Run only the affected tests: "
-    "bazelisk run //:preflight -- --check affected-tests. CI is the full check."
+    "Name one stage: bazelisk run //:preflight -- --check <stage>. To test a "
+    "change, use the Bazel server that is already running: bazelisk test "
+    "--config=ci with the tests of the changed packages, of the packages that "
+    "use them, and the lint tests. CI is the full check."
 )
-CLI_COVERAGE_INPUTS = {"factory/cli/BUILD.bazel", "factory/cli/combine_coverage.sh"}
-# A selected label under the CLI package; select.sh may spell the main
-# repository with a leading @@.
-CLI_TARGET = re.compile(r"(@@)?//factory/cli([:/]|$)")
 clock = time.monotonic
-AFFECTED = Path(".github/actions/affected-targets")
 DRAFT = Path(".github/PULL_REQUEST_DRAFT.md")
 BAZEL_TEST = ("bazelisk", "test", "--config=ci")
 BAZEL_RUN = ("bazelisk", "run", "--config=ci")
-BAZEL_SHUTDOWN_SECONDS = 30
-LOCAL_TEST_LIMIT = 300
 # Leave time in a 40-minute build for edits, Bazel startup and publication.
 AGENT_STAGE_SECONDS = {
-    "affected-tests": 720,
     "gazelle": 240,
     "prose": 240,
     "lint-baselines": 240,
 }
-# The selector has a watchdog of its own, including up to 60 s to stop tools.
-AGENT_SELECTION_SECONDS = 480
 GO_METRICS = "//factory/cli/cmd/gometrics:report"
 FIXED_COMMANDS = {
     "gazelle": ("bazelisk", "run", "//:gazelle", "--", "-mode=diff"),
     "actionlint": (*BAZEL_TEST, "//:actionlint_test"),
-    "gitleaks-history": (
-        *BAZEL_RUN,
-        "//:gitleaks_history",
-        "--",
-        "--log-opts=--diff-merges=first-parent HEAD",
-    ),
     "metrics-vulnerabilities": (
         *BAZEL_TEST,
         "//factory/metrics:govulncheck_test",
@@ -83,7 +67,6 @@ TYPE_CHECKS = {
 # The draft changes and advisories appear between runs, so these always run.
 LIVE = frozenset({"gitleaks-text", "agent-capacity-vulnerabilities"})
 AGENT_CHECKS = (
-    "affected-tests",
     "gazelle",
     "prose",
     "lint-baselines",
@@ -95,6 +78,7 @@ ROOT_MODULE_FILES = frozenset({"MODULE.bazel", "MODULE.bazel.lock"})
 ALWAYS = (
     *RANGE_TARGETS,
     *FIXED_COMMANDS,
+    "gitleaks-history",
     "pr-size",
     "design-report",
     "prose",
@@ -132,16 +116,15 @@ def agent_checks_for(paths: list[str]) -> tuple[str, ...]:
 
 
 def checks_for(paths: list[str], *, has_draft: bool) -> tuple[str, ...]:
-    affected = ("affected-tests", "cli-coverage") if paths else ()
+    coverage = ("cli-coverage",) if cli_paths_changed(paths) else ()
     text = ("gitleaks-text",) if has_draft else ()
     types = type_checks_for(paths)
-    return (*affected, *text, *types, *ALWAYS)
+    return (*coverage, *text, *types, *ALWAYS)
 
 
-# None means the stage was unaffected. Pending means the tests still need to run.
-PENDING: Final = "PENDING"
-Outcome = bool | Literal["PENDING"] | None
-STATUS = {True: "PASS", False: "FAIL", None: "SKIP", PENDING: PENDING}
+# None means the stage was unaffected.
+Outcome = bool | None
+STATUS = {True: "PASS", False: "FAIL", None: "SKIP"}
 
 
 def summary(results: list[tuple[str, Outcome]], base: str) -> str:
@@ -158,10 +141,6 @@ class CheckError(Exception):
     def __init__(self, message: str = "", returncode: int = 1) -> None:
         super().__init__(message)
         self.returncode = returncode
-
-
-class SelectionTooLargeError(Exception):
-    """The test selection exceeds the local preflight budget."""
 
 
 class Revisions(NamedTuple):
@@ -212,19 +191,6 @@ async def run(
 
 async def git(*args: str) -> str:
     return os.fsdecode(await run("git", *args, capture=True)).rstrip("\n")
-
-
-async def shutdown_bazel(workspace: Path) -> None:
-    try:
-        await run(
-            "bazelisk",
-            "shutdown",
-            seconds=BAZEL_SHUTDOWN_SECONDS,
-            cwd=workspace,
-        )
-    except (OSError, CheckError) as error:
-        message = str(error) or "timed out"
-        sys.stderr.write(f"Failed to stop Bazel server in {workspace}: {message}\n")
 
 
 def write_record(path: Path, text: str) -> None:
@@ -339,138 +305,17 @@ async def invalidate_passing_records(revisions: Revisions) -> None:
     await asyncio.to_thread(_clear)
 
 
-def selected_file(selection: str) -> str:
-    lines = selection.splitlines()
-    return next((line[5:] for line in lines if line.startswith("file=")), "")
-
-
-async def cli_tests_affected(scratch: Path, paths: list[str]) -> bool:
-    """Whether changed paths or the test selection require CLI coverage."""
-    if CLI_COVERAGE_INPUTS.intersection(paths):
-        return True
-    try:
-        selection = await asyncio.to_thread((scratch / SELECTION).read_text)
-        # A fallback selection lists patterns such as //... and not labels.
-        target_file = selected_file(selection)
-        if "all=false" not in selection.splitlines() or not target_file:
-            return True
-        targets = await asyncio.to_thread(Path(target_file).read_text)
-    except OSError, ValueError:
-        return True
-    return any(CLI_TARGET.match(line) for line in targets.splitlines())
-
-
-async def exclude_covered_cli_tests(targets: Path, scratch: Path) -> Path | None:
-    labels = await run(
-        "bazelisk",
-        "query",
-        'kind("^py_test rule$", //factory/cli/tests/...)',
-        capture=True,
-    )
-    covered = {label.removeprefix("@@") for label in os.fsdecode(labels).splitlines()}
-    contents = await asyncio.to_thread(targets.read_text, encoding="utf-8")
-    selected = [
-        label
-        for label in contents.splitlines()
-        if label.removeprefix("@@") not in covered
-    ]
-    if not selected:
-        return None
-    # Keep the original selection for the coverage stage's decision.
-    filtered = scratch / "preflight-targets.txt"
-    await asyncio.to_thread(
-        filtered.write_text, "\n".join(selected) + "\n", encoding="utf-8"
-    )
-    return filtered
-
-
-async def affected_tests(
-    base: str, head: str, scratch: Path, *, coverage_paths: list[str] | None = None
-) -> None:
-    determinator = scratch / "target-determinator"
-    output = scratch / SELECTION
-    try:
-        await run("bash", AFFECTED / "download.sh", determinator, seconds=90)
-    except CheckError, TimeoutError:
-        determinator = None
-    checkout = scratch / "checkout"
-    # A retry reuses the scratch directory: drop the earlier attempt's clone
-    # (a --shared clone is not a registered worktree).
-    await asyncio.to_thread(shutil.rmtree, checkout, ignore_errors=True)
-    # select.sh appends to GITHUB_OUTPUT, so a retry would otherwise read the
-    # first attempt's file= entry ahead of its own.
-    await asyncio.to_thread(output.unlink, missing_ok=True)
-    await run("git", "clone", "--quiet", "--shared", "--no-checkout", ".", checkout)
-    await run("git", "checkout", "--quiet", "--detach", head, cwd=checkout)
-    managed = bool(os.environ.get(RUN_ENV))
-    try:
-        await run(
-            "bash",
-            AFFECTED / "select.sh",
-            seconds=1020,
-            cwd=checkout,
-            env={
-                **os.environ,
-                "EVENT": "pull_request",
-                "BASE_SHA": base,
-                "HEAD_SHA": head,
-                "TD": str(determinator or ""),
-                "RUNNER_TEMP": str(scratch),
-                "GITHUB_OUTPUT": str(output),
-                "BAZEL_OPTS": "--config=ci",
-                **(
-                    {"TIMEOUT_SECONDS": str(AGENT_SELECTION_SECONDS)} if managed else {}
-                ),
-            },
-        )
-    finally:
-        await shutdown_bazel(checkout)
-    selection = await asyncio.to_thread(output.read_text)
-    lines = selection.splitlines()
-    if "all=true" in lines:
-        reason = next(
-            (line[7:] for line in lines if line.startswith("reason=")),
-            "no reason reported",
-        )
-        if managed and " timed out after " in reason:
-            raise TimeoutError(reason)
-        message = f"Affected test selection fell back to all targets: {reason}"
-        raise SelectionTooLargeError(message)
-    target_file = selected_file(selection)
-    if not target_file:
-        raise OSError(errno.EIO, "affected-targets did not report a target file")
-    targets = Path(target_file)
-    contents = await asyncio.to_thread(targets.read_text, encoding="utf-8")
-    count = len(contents.splitlines())
-    if count > LOCAL_TEST_LIMIT:
-        message = (
-            f"Affected test selection has {count} targets, "
-            f"above the local limit of {LOCAL_TEST_LIMIT}"
-        )
-        raise SelectionTooLargeError(message)
-    if not count:
-        return
-    if coverage_paths is not None and await cli_tests_affected(scratch, coverage_paths):
-        filtered = await exclude_covered_cli_tests(targets, scratch)
-        if filtered is None:
-            return
-        targets = filtered
+async def prose() -> None:
     await run(
         *BAZEL_TEST,
-        # Parallel actions are capped by the host's Bazel settings (~/.bazelrc);
-        # this flag caps parallel local tests.
-        "--local_test_jobs=4",
-        "--test_tag_filters=-slow-external,-ci-only,-rules-smoke",
-        "--build_tests_only",
-        f"--target_pattern_file={targets}",
+        "//:vale_test",
+        "//:rumdl_test",
+        "//:markdown_wrap_test",
+        "//:cspell_test",
     )
 
 
-async def prose() -> None:
-    await run(*BAZEL_TEST, "//:vale_test", "//:rumdl_test", "//:cspell_test")
-
-
-async def pr_size(revisions: Revisions, checkout: Path) -> None:
+async def pr_size(revisions: Revisions) -> None:
     policy_base, _merge_base, head, ref = revisions
     base = policy_base
     if ref != DEFAULT_BASE:
@@ -496,14 +341,9 @@ async def pr_size(revisions: Revisions, checkout: Path) -> None:
             head = await git(
                 *commit, f"{head}^{{tree}}", "-p", base, "-m", "Pull request head tree"
             )
-    branch = await git("branch", "--show-current")
-    env = {
-        **os.environ,
-        "PR_SIZE_HEAD_BRANCH": branch,
-        "PR_SIZE_POLICY_BASE": policy_base,
-    }
-    target = "@afakt_rules//lint:pr_size"
-    await run(*BAZEL_RUN, target, "--", base, head, cwd=checkout, env=env)
+    here = f"--run_under=cd {shlex.quote(str(Path.cwd()))} &&"
+    command = ("//cmd/af", "--", "pr", "size", base, head)
+    await run(*BAZEL_RUN, here, *command)
 
 
 async def go_metrics(workspace: Path, report: Path) -> None:
@@ -541,17 +381,11 @@ async def design_report(checkout: Path, scratch: Path) -> None:
     await asyncio.to_thread(output.write_bytes, report + audit)
 
 
-async def check_with_base(name: str, revisions: Revisions, scratch: Path) -> None:
+async def check_design_report(revisions: Revisions, scratch: Path) -> None:
     checkout = scratch / "base"
     await run("git", "worktree", "add", "--quiet", "--detach", checkout, revisions.base)
     try:
-        if name == "pr-size":
-            try:
-                await pr_size(revisions, checkout)
-            finally:
-                await shutdown_bazel(checkout)
-        else:
-            await design_report(checkout, scratch)
+        await design_report(checkout, scratch)
     finally:
         await run("git", "worktree", "remove", "--force", checkout)
 
@@ -571,20 +405,7 @@ def fixed_command(name: str) -> tuple[str, ...]:
     return FIXED_COMMANDS[name]
 
 
-async def run_type_checks(paths: list[str]) -> None:
-    await run(*fixed_command("pyrefly-cli"))
-    for type_check in type_checks_for(paths):
-        await run(*BAZEL_TEST, TYPE_CHECKS[type_check][1])
-
-
-async def check(
-    name: str,
-    revisions: Revisions,
-    scratch: Path,
-    *,
-    coverage_paths: list[str] | None = None,
-    type_check_paths: list[str] | None = None,
-) -> None:
+async def check(name: str, revisions: Revisions, scratch: Path) -> None:
     merge_base, head = revisions.merge_base, revisions.head
     if name in FIXED_COMMANDS:
         await run(*fixed_command(name))
@@ -596,17 +417,18 @@ async def check(
         await run(*BAZEL_RUN, RANGE_TARGETS[name], "--", merge_base, head)
         return
     match name:
-        case "affected-tests":
-            await affected_tests(
-                merge_base, head, scratch, coverage_paths=coverage_paths
-            )
-            if type_check_paths is not None:
-                await run_type_checks(type_check_paths)
         case "cli-coverage":
             await run(*BAZEL_RUN, "//factory/cli:coverage")
         case "gitleaks-text":
             draft = await asyncio.to_thread(DRAFT.read_bytes)
             await run(*BAZEL_RUN, "@afakt_rules//lint:gitleaks_text", stdin=draft)
+        case "gitleaks-history":
+            # Only the commits of this branch. CI scans the full history on main.
+            await run(
+                *BAZEL_RUN,
+                "//:gitleaks_history",
+                env={**os.environ, "GITLEAKS_HISTORY_RANGE": f"{merge_base}..{head}"},
+            )
         case "module-tidy":
             await run("bazelisk", "mod", "tidy")
             await run(
@@ -618,8 +440,10 @@ async def check(
             target = "//factory/agent-capacity:govulncheck"
             report = scratch / "agent-capacity.sarif"
             await run(*BAZEL_RUN, target, "--", f"--sarif={report}")
-        case "pr-size" | "design-report":
-            await check_with_base(name, revisions, scratch)
+        case "pr-size":
+            await pr_size(revisions)
+        case "design-report":
+            await check_design_report(revisions, scratch)
         case _:
             raise OSError(errno.EINVAL, "unknown check", name)
 
@@ -650,9 +474,6 @@ async def check_stage(
             if limit is not None or attempt:
                 raise
             say(f"Retrying {name} once")
-        except SelectionTooLargeError as error:
-            say(str(error))
-            return PENDING
         except (OSError, CheckError) as error:
             say(str(error) or f"{name} failed")
             return False
@@ -662,17 +483,9 @@ async def check_stage(
 
 
 async def stage(
-    name: str,
-    revisions: Revisions,
-    scratch: Path,
-    explicit: str | None,
-    paths: list[str],
+    name: str, revisions: Revisions, scratch: Path, paths: list[str]
 ) -> Outcome:
-    if name == "cli-coverage" and not (
-        cli_paths_changed(paths)
-        if explicit
-        else await cli_tests_affected(scratch, paths)
-    ):
+    if name == "cli-coverage" and not cli_paths_changed(paths):
         say(f"Skipping {name}: no CLI test affected")
         return None
     say(f"Running {name}")
@@ -680,14 +493,7 @@ async def stage(
     limit = AGENT_STAGE_SECONDS.get(name) if os.environ.get(RUN_ENV) else None
     if limit is not None:
         record_stage_status(name, "started")
-    operation = partial(
-        check,
-        name,
-        revisions,
-        scratch,
-        coverage_paths=paths if explicit is None else None,
-        type_check_paths=paths if explicit is not None else None,
-    )
+    operation = partial(check, name, revisions, scratch)
     try:
         outcome = await check_stage(name, limit, operation)
     except TimeoutError as error:
@@ -716,7 +522,7 @@ async def run_checks(
             say(f"Skipping {name}: passed earlier at this head")
             results.append((name, True))
             continue
-        outcome = await stage(name, revisions, scratch, explicit, paths)
+        outcome = await stage(name, revisions, scratch, paths)
         results.append((name, outcome))
         if outcome is not None:
             recorded = await record_stage(revisions, name, passed=outcome is True)
@@ -731,9 +537,7 @@ async def finalize_records(
     paths: list[str],
 ) -> None:
     """Record or invalidate the passing preflight results after a run."""
-    if any(outcome == PENDING for _, outcome in results):
-        await invalidate_passing_records(revisions)
-    elif not check:
+    if not check:
         await record_result(revisions, results)
     elif False in (outcome for _, outcome in results):
         await invalidate_passing_records(revisions)
@@ -753,15 +557,18 @@ async def main() -> int:
     parser.add_argument("base", nargs="?", default=DEFAULT_BASE)
     parser.add_argument(
         "--check",
-        choices=(*checks_for(["BUILD.bazel"], has_draft=True), *TYPE_CHECKS),
+        choices=(*checks_for(["factory/cli/BUILD"], has_draft=True), *TYPE_CHECKS),
     )
     args = parser.parse_args()
     if os.environ.get(RUN_ENV) and not args.check:
         say(RUN_REFUSAL)
         return 1
     os.chdir(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
-    # Keep the Bazel Python launcher's import policy scoped to this process.
-    os.environ.pop("PYTHONSAFEPATH", None)
+    # Keep the Bazel Python launcher's settings scoped to this process. A nested
+    # Bazel call must see the environment of a direct one, or it fetches the
+    # Python repositories again and fails where uv may not download.
+    for name in ("PYTHONSAFEPATH", "UV_PYTHON", "UV_PYTHON_DOWNLOADS"):
+        os.environ.pop(name, None)
     if await git("status", "--porcelain", "--untracked-files=no"):
         parser.error("commit tracked changes before checking the branch head")
     head = await git("rev-parse", "HEAD")
@@ -784,8 +591,8 @@ async def main() -> int:
     results, recorded = await run_checks(checks, revisions, scratch, args.check, paths)
     sys.stdout.write(summary(results, args.base) + "\n")
     outcomes = dict(results).values()
-    word = "fail" if False in outcomes else "pending" if PENDING in outcomes else "pass"
-    passed = word == "pass"
+    passed = False not in outcomes
+    word = "pass" if passed else "fail"
     await finalize_records(revisions, results, args.check, recorded, paths)
     say(f"Preflight finished in {clock() - started:.0f} s: {word}")
     reports = {"design-report.md", "agent-capacity.sarif"}

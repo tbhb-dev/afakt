@@ -12,10 +12,12 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/root",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/cmd/afakt/config",
         "//internal/cmd/afakt/factory",
         "//internal/cmd/afakt/server",
         "//internal/cmd/afakt/version",
         "//internal/cmd/afakt/worker",
+        "//internal/cmd/afakt/workload",
         "//internal/cmdutil",
         "//internal/config",
         "//vendor/github.com/spf13/cobra",
@@ -24,12 +26,19 @@ go_library(
 
 go_test(
     name = "root_test",
-    srcs = ["root_test.go"],
+    srcs = [
+        "pages_test.go",
+        "root_test.go",
+        "workload_test.go",
+    ],
+    data = ["//docs:command_pages"],
     visibility = ["//:__pkg__"],
     deps = [
         ":root",
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil/cmdutiltest",
         "//internal/config",
+        "//internal/domain/workload",
+        "//vendor/github.com/spf13/cobra",
     ],
 )

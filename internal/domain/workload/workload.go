@@ -1,21 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package workload models guest resources, leases and execution.
+// Package workload models guest resources, leases and execution. A decoded
+// caller specification isn't checked for meaning.
 package workload
 
 import "time"
 
-// Workload binds a guest specification to its lease.
+// Workload is a guest resource with its own lifecycle and lease generation.
 type Workload struct {
-	ID    string
-	Spec  WorkloadSpec
-	Lease Lease
+	ID, WorkspaceID string
+	Spec            WorkloadSpec
+	State           State
+	Generation      uint64
+}
+
+// Resource holds a workload and its persistent resource identity.
+type Resource struct {
+	Workload        Workload
+	ProjectID, Type string
+	Revision        int64
+}
+
+// NewWorkload constructs a workload in its initial provisioning state.
+func NewWorkload(id, workspaceID string, spec WorkloadSpec, generation uint64) Workload {
+	return Workload{
+		ID: id, WorkspaceID: workspaceID, Spec: spec,
+		State: WorkloadProvisioning, Generation: generation,
+	}
+}
+
+// Owner returns the fence for this workload's current lease generation.
+func (w Workload) Owner() Owner {
+	return Owner{WorkloadID: w.ID, Generation: w.Generation}
 }
 
 // Owner identifies the worker authority on the private supervisor socket.
 type Owner struct {
-	LaunchID   string `json:"launch"`
+	WorkloadID string `json:"workload"`
 	Generation uint64 `json:"generation"`
 }
 
@@ -29,6 +51,9 @@ type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain 
 	DeclaredPorts    []uint16
 	TTL, IdleTimeout time.Duration // Zero disables the corresponding deadline.
 	Labels           map[string]string
+	// Command is the main process of a local workload. It may hold secrets, so
+	// it's never logged. Empty keeps the workload running until it's deleted.
+	Command []string `json:"command,omitempty"`
 }
 
 // Workspace seeds a disk from a warm artifact and Git ref.
@@ -89,11 +114,15 @@ type (
 	LeaseExpired struct{ LeaseID string }
 )
 
+// TerminalSize gives the dimensions of a newly opened terminal.
+type TerminalSize struct{ Rows, Columns uint16 }
+
 // Command specifies argv, environment overrides and working directory.
 type Command struct {
 	TTY       bool
 	Args, Env []string
 	Dir       string
+	Size      *TerminalSize
 }
 
 // Signal identifies a guest process signal.
@@ -116,4 +145,5 @@ const (
 	ErrStopped         Error = "workload stopped"
 	ErrArchiveTooLarge Error = "archive exceeds byte limit"
 	ErrUnsupported     Error = "unsupported workload operation"
+	ErrUnsaved         Error = "guest stopped before it saved its disks: unwritten data is lost"
 )

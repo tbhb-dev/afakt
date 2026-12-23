@@ -21,7 +21,7 @@ worker -> supervisor: claim a warm guest, attach disks
 supervisor -> guest: workspace.hydrate
 launcher -> worker: RunHarness
 worker -> supervisor: start the harness
-supervisor -> guest: run in the workload container
+supervisor -> guest: run in a workload container
 guest -> supervisor: model and tool requests over the hop
 launcher -> worker: Collect, then Cleanup
 caller -> api: read the result

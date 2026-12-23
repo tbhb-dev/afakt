@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/conventions.json",
+  "title": "Definitions that several methods share",
+  "$defs": {
+    "RequestId": {
+      "description": "A request's id: c_ from the host or g_ from the guest, then a ULID.",
+      "type": "string",
+      "maxLength": 28,
+      "pattern": "^[cg]_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "Meta": {
+      "description": "Trace context and the time limit. The params of each request may carry it as _meta.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "traceparent": {
+          "description": "W3C trace context.",
+          "type": "string",
+          "maxLength": 55
+        },
+        "tracestate": {
+          "description": "W3C trace context.",
+          "type": "string",
+          "maxLength": 512
+        },
+        "timeout_ms": {
+          "description": "Time allowed for the request, from its arrival. 0 or absent means the method's default.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600000
+        }
+      }
+    },
+    "ContainerName": {
+      "description": "A container's name, unique in the workload. A DNS label.",
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "TaskId": {
+      "description": "The id that the host gave a command.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "Path": {
+      "description": "An absolute path in the container.",
+      "type": "string",
+      "maxLength": 4096,
+      "pattern": "^/"
+    },
+    "EnvVar": {
+      "description": "One environment variable, NAME=value.",
+      "type": "string",
+      "maxLength": 32768,
+      "pattern": "^[^=]+="
+    },
+    "TtySize": {
+      "description": "The size of a terminal. It's also each message on a tunnel's window size channel.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": {"description": "Columns.", "type": "integer", "minimum": 1, "maximum": 65535},
+        "height": {"description": "Rows.", "type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "TunnelId": {
+      "description": "A stream's id: t_, then a ULID. The host picks it.",
+      "type": "string",
+      "maxLength": 28,
+      "pattern": "^t_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "ExecTunnel": {
+      "description": "The two streams that the guest opens for a task. One carries both directions badly, so input has its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "input_id"],
+      "properties": {
+        "id": {"$ref": "#/$defs/TunnelId"},
+        "input_id": {"$ref": "#/$defs/TunnelId"},
+        "offset": {
+          "description": "The position in the log of the first byte of output to send, counted across both outputs. Absent means 0.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    }
+  }
+}

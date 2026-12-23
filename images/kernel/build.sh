@@ -26,7 +26,7 @@ vz-arm64)
   image=Image
   kernel=arch/arm64/boot/Image
   ;;
-firecracker-amd64 | hyperv-amd64)
+virtio-amd64 | hyperv-amd64)
   export ARCH=x86_64
   image=vmlinux
   kernel=vmlinux

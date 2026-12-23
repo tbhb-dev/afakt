@@ -3,10 +3,7 @@
 
 package postgres
 
-import _ "embed"
+import "embed"
 
-//go:embed migrations/001_events.sql
-var createEvents string
-
-//go:embed migrations/002_agent.sql
-var createAgent string
+//go:embed migrations/*.up.sql
+var migrations embed.FS

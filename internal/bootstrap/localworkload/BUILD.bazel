@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "localworkload",
+    srcs = [
+        "doc.go",
+        "exec.go",
+        "local_darwin.go",
+        "local_other.go",
+        "shell_darwin.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/bootstrap/localworkload",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/port",
+        "//internal/domain/workload",
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/vmprovider",
+            "//internal/config",
+            "//internal/support/files",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/vmprovider",
+            "//internal/config",
+            "//internal/support/files",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "localworkload_test",
+    srcs = [
+        "exec_test.go",
+        "local_darwin_test.go",
+        "local_other_test.go",
+        "shell_darwin_test.go",
+    ],
+    embed = [":localworkload"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/adapter/outbound/vmprovider/vmprovidertest",
+        "//internal/domain/port",
+        "//internal/domain/workload",
+    ] + select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/vmprovider",
+            "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/vmprovider",
+            "//vendor/github.com/creack/pty",
+            "//vendor/golang.org/x/sys/unix",
+            "//vendor/golang.org/x/term",
+        ],
+        "//conditions:default": [],
+    }),
+)

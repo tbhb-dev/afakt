@@ -5,8 +5,9 @@ package vmprovider
 
 import (
 	"bytes"
+	"cmp"
 	"context"
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,13 +16,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -29,7 +31,6 @@ import (
 const (
 	workDisk    = "work"
 	baseDisk    = "base"
-	doneFrame   = "done"
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second
@@ -40,34 +41,55 @@ var _ error = syscall.Errno(0)
 // Provider keeps one private control socket per workload generation.
 type Provider struct {
 	Binary, Assets, State string
-	NAT                   bool
+	Cache, Logs, Sockets  string
+
+	// Progress gets the progress of image fetches, for a person. Nil keeps quiet.
+	Progress io.Writer
+	images   source // Set only by tests.
+
+	//exhaustruct:optional
+	client *Client // Set for a command that waits for the main process.
+	//exhaustruct:optional
+	life *os.File // That command's pipe, which the supervisor reads.
 }
 type guest struct {
 	owner    workload.Owner
-	stopping atomic.Bool
-	child    *os.Process
+	stops    atomic.Int32 // Stops in progress, or that ended the guest.
+	mu       sync.Mutex
+	shutdown func() error // The shutdown in progress.
+	child    *os.Process  // Set only for a supervisor this worker started.
 	dir      string
+	logPath  string
+	socket   string
+	key      []byte
 	done     chan struct{}
+	dialed   func()      // Set only by tests, to delay a request.
+	keep     atomic.Bool // A supervisor that ends unasked leaves its folder.
 }
 
 // Launch adopts a matching live supervisor or boots a new guest.
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error) {
+	if spec.Egress == workload.EgressOpen {
+		return nil, fmt.Errorf("open egress on macOS: %w", workload.ErrUnsupported)
+	}
+
 	err := os.MkdirAll(p.State, privateDir)
 	if err != nil {
 		return nil, errors.Join(err)
 	}
 
-	id := spec.Labels["afakt.workload"]
-	if id == "" {
-		id = randomID()
+	workloadID, err := workloadIDFor(spec)
+	if err != nil {
+		return nil, err
 	}
 
-	dir := filepath.Join(p.State, fmt.Sprintf("%x", sha256.Sum256([]byte(id)))[:24])
+	dir := p.Folder(workloadID)
 
 	handle := new(guest)
 	handle.dir = dir
+	handle.logPath = p.supervisorLog(dir)
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
 
@@ -96,41 +118,66 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	return handle, nil
 }
 
-// Running reads the launch records held by live supervisors after a worker restart.
-func (p Provider) Running() ([]workload.WorkloadSpec, error) {
-	paths, err := filepath.Glob(filepath.Join(p.State, "*", "owner"))
-	if err != nil {
-		return nil, errors.Join(err)
+func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
+	workloadID := spec.Labels["afakt.workload"]
+	if spec.Owner.Generation != 0 && (workloadID == "" || spec.Owner.WorkloadID != workloadID) {
+		return "", workload.ErrStopped
+	}
+
+	if workloadID == "" {
+		workloadID = randomID()
+	}
+
+	return workloadID, nil
+}
+
+// Running reads the boot records held by live supervisors after a worker restart.
+// It marks each folder whose supervisor is gone as lost. It fails only when it
+// can't read the state folder, not a workload's.
+func (p Provider) Running() ([]workload.WorkloadSpec, []Stranded, error) {
+	entries, err := os.ReadDir(p.State)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, nil, errors.Join(err)
 	}
 
 	var specs []workload.WorkloadSpec
 
-	for _, path := range paths {
-		live, err := liveSupervisor(filepath.Dir(path))
-		if err != nil {
-			return nil, err
-		}
+	var stranded []Stranded
 
-		if !live {
+	for _, entry := range entries {
+		if !entry.IsDir() {
 			continue
 		}
 
-		var record boot
+		record, left := inspect(filepath.Join(p.State, entry.Name()))
+		if left != nil {
+			left.mark()
 
-		data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "spec"))
-		if err == nil {
-			//nolint:musttag // Private launch schema shared with the supervisor.
-			err = json.Unmarshal(data, &record)
+			stranded = append(stranded, *left)
 		}
 
-		if err != nil {
-			return nil, fmt.Errorf("live supervisor %s: %w", path, err)
+		if record != nil {
+			specs = append(specs, record.Spec)
 		}
-
-		specs = append(specs, record.Spec)
 	}
 
-	return specs, nil
+	return specs, stranded, nil
+}
+
+func (p Provider) controlSocket(dir string) string {
+	if p.Sockets != "" {
+		return filepath.Join(p.Sockets, filepath.Base(dir), "control")
+	}
+
+	return ""
+}
+
+func (p Provider) supervisorLog(dir string) string {
+	if p.Logs == "" {
+		return filepath.Join(dir, "supervisor.log")
+	}
+
+	return filepath.Join(p.Logs, filepath.Base(dir)+".log")
 }
 
 func liveSupervisor(dir string) (bool, error) {
@@ -161,9 +208,11 @@ func liveSupervisor(dir string) (bool, error) {
 		return false, errors.Join(err)
 	}
 
-	// A managed disk may be the only copy after an unexpected exit.
-	_, err = os.Stat(filepath.Join(dir, "managed"))
-	if !errors.Is(err, os.ErrNotExist) {
+	// A managed disk may be the only copy. So may one with an unreadable record.
+	record, recordErr := readBoot(dir)
+
+	_, err = os.Lstat(filepath.Join(dir, "managed"))
+	if recordErr != nil || record.Managed || !errors.Is(err, os.ErrNotExist) {
 		return false, workload.ErrStopped
 	}
 	// Keep the exclusive lock until the abandoned disks are gone.
@@ -172,8 +221,32 @@ func liveSupervisor(dir string) (bool, error) {
 
 func (handle *guest) Done() <-chan struct{} { return handle.done }
 
-func (handle *guest) Shutdown(ctx context.Context) error { return handle.stop(ctx, 'S') }
-func (handle *guest) Kill(ctx context.Context) error     { return handle.stop(ctx, 'K') }
+// Shutdown joins a shutdown that's already running and returns its result.
+func (handle *guest) Shutdown(ctx context.Context) error {
+	handle.mu.Lock()
+
+	run := handle.shutdown
+	if run == nil {
+		run = sync.OnceValue(func() error {
+			defer func() {
+				handle.mu.Lock()
+				defer handle.mu.Unlock()
+
+				handle.shutdown = nil
+			}()
+
+			return handle.stop(ctx, 'S')
+		})
+		handle.shutdown = run
+	}
+
+	handle.mu.Unlock()
+
+	return run()
+}
+
+// Kill forces the guest to stop, even while a shutdown is running.
+func (handle *guest) Kill(ctx context.Context) error { return handle.stop(ctx, 'K') }
 
 func (handle *guest) ready(ctx context.Context) error {
 	timeout := time.NewTimer(launchLimit)
@@ -201,22 +274,39 @@ func (handle *guest) ready(ctx context.Context) error {
 }
 
 func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
+	if len(handle.key) != control.KeySize {
+		return nil, workload.ErrStopped
+	}
+
 	select {
 	case <-handle.done:
 		return nil, workload.ErrStopped
 	default:
 	}
 
-	conn, err := new(net.Dialer).DialContext(ctx, "unix", filepath.Join(handle.dir, "control"))
+	path := cmp.Or(handle.socket, filepath.Join(handle.dir, "control"))
+
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", path)
 	if err != nil {
-		return nil, workload.ErrStopped
+		// Only a free owner lock, which closes done, means gone. A live
+		// supervisor that doesn't listen is silent.
+		return nil, errors.Join(workload.ErrStopped, errUnheard)
 	}
 
-	_, err = conn.Write([]byte{operation})
+	if handle.dialed != nil {
+		handle.dialed()
+	}
+
+	request := make([]byte, control.KeySize+1)
+	copy(request, handle.key)
+	request[control.KeySize] = operation
+
+	_, err = conn.Write(request)
 	if err != nil {
 		_ = conn.Close()
 
-		return nil, errors.Join(err)
+		// The supervisor closed or reset the connection, which refuses the request.
+		return nil, errors.Join(errRefused, err)
 	}
 
 	return conn, nil
@@ -225,17 +315,37 @@ func (handle *guest) connect(ctx context.Context, operation byte) (net.Conn, err
 // authorize uses only the private host socket. A rejected or unanswered
 // request must never fall back to a signal against a managed supervisor.
 func (handle *guest) authorize(ctx context.Context, operation byte) error {
-	conn, err := handle.connect(ctx, 'F')
+	conn, err := handle.ask(ctx, operation, stopLimit)
 	if err != nil {
-		return err
+		if ctx.Err() != nil { // A cancelled launch still ends its guest.
+			_ = handle.Kill(context.WithoutCancel(ctx))
+		}
+
+		return workload.ErrStopped
 	}
-	defer func() { _ = conn.Close() }()
 
-	_ = conn.SetDeadline(time.Now().Add(stopLimit))
+	return errors.Join(conn.Close())
+}
 
-	_, err = conn.Write([]byte{operation})
-	if err == nil {
-		err = json.NewEncoder(conn).Encode(handle.owner)
+// ask sends one operation. The supervisor has until limit to accept it.
+func (handle *guest) ask(ctx context.Context, kind byte, limit time.Duration) (net.Conn, error) {
+	opcode := kind
+	if handle.owner.Generation != 0 {
+		opcode = 'F'
+	}
+
+	conn, err := handle.connect(ctx, opcode)
+	if err != nil {
+		return nil, err
+	}
+
+	_ = conn.SetDeadline(time.Now().Add(limit))
+
+	if handle.owner.Generation != 0 {
+		_, err = conn.Write([]byte{kind})
+		if err == nil {
+			err = json.NewEncoder(conn).Encode(handle.owner)
+		}
 	}
 
 	var ack [1]byte
@@ -243,13 +353,21 @@ func (handle *guest) authorize(ctx context.Context, operation byte) error {
 		_, err = io.ReadFull(conn, ack[:])
 	}
 
-	if err != nil || ack[0] != operation {
-		return workload.ErrStopped
+	if !errors.Is(err, os.ErrDeadlineExceeded) && (err != nil || ack[0] != kind) {
+		err = errRefused
 	}
 
-	return nil
+	if err != nil {
+		_ = conn.Close()
+
+		return nil, err
+	}
+
+	return conn, nil
 }
 
+// stop ends the guest. An unconfirmed shutdown is [workload.ErrUnsaved] and keeps disks.
+// Once begun it runs to its end, whatever the caller does: every wait has a limit.
 func (handle *guest) stop(ctx context.Context, operation byte) error {
 	select {
 	case <-handle.done:
@@ -257,32 +375,66 @@ func (handle *guest) stop(ctx context.Context, operation byte) error {
 	default:
 	}
 
-	if handle.owner.Generation != 0 {
-		return handle.stopManaged(ctx, operation)
-	}
+	handle.stops.Add(1)
 
-	handle.stopping.Store(true)
-
-	conn, err := handle.connect(ctx, operation)
-	if err == nil {
-		_ = conn.Close()
-	}
-
-	select {
-	case <-handle.done:
-		return nil
-	case <-ctx.Done():
-		return errors.Join(ctx.Err())
-	case <-time.After(stopLimit):
-		e := handle.child.Kill()
-		if e != nil && !errors.Is(e, os.ErrProcessDone) {
-			return errors.Join(e)
+	defer func() {
+		if !handle.exited(0) {
+			handle.stops.Add(-1)
 		}
+	}()
 
-		<-handle.done
+	var result [1]byte
 
+	own, cancel := context.WithTimeout(context.WithoutCancel(ctx), answerLimit)
+	defer cancel()
+
+	conn, err := handle.askStop(own, operation)
+	if err == nil {
+		defer func() { _ = conn.Close() }()
+
+		if operation == 'S' {
+			_ = conn.SetDeadline(time.Now().Add(resultLimit))
+			_, _ = io.ReadFull(conn, result[:])
+		}
+	}
+
+	err = handle.await(err)
+
+	switch {
+	case err != nil:
+		return err
+	case operation == 'S' && result[0] != savedResult:
+		return workload.ErrUnsaved
+	case handle.owner.Generation != 0:
+		return errors.Join(os.RemoveAll(handle.dir))
+	}
+
+	return nil
+}
+
+// askStop redials until ctx ends, because a queue can be full for a moment.
+func (handle *guest) askStop(ctx context.Context, operation byte) (net.Conn, error) {
+	for {
+		conn, err := handle.ask(ctx, operation, answerLimit)
+		if !errors.Is(err, errUnheard) || ctx.Err() != nil || handle.exited(retryDelay) {
+			return conn, err
+		}
+	}
+}
+
+// await waits for the guest to end, and ends a supervisor that's silent or slow.
+// It never signals one that refused.
+func (handle *guest) await(asked error) error {
+	switch {
+	case asked == nil && handle.exited(stopLimit):
+		return nil
+	case asked == nil || errors.Is(asked, os.ErrDeadlineExceeded):
+		return handle.end()
+	case handle.exited(answerLimit):
 		return nil
 	}
+
+	return workload.ErrStopped
 }
 
 func (p Provider) start(ctx context.Context, handle *guest, spec workload.WorkloadSpec) error {
@@ -299,18 +451,17 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		}
 	}()
 
-	//nolint:musttag // Private supervisor schema uses shared workload types.
-	data, err := json.Marshal(
-		boot{spec.Owner.Generation != 0, p.Assets, spec, p.NAT},
-	)
-	if err != nil {
-		return errors.Join(err)
+	handle.socket = p.controlSocket(dir)
+	plan := boot{
+		Managed: spec.Owner.Generation != 0, Assets: p.Assets, Cache: p.Cache,
+		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
+	plan.Client = p.client
 
 	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 	switch {
 	case errors.Is(err, unix.EWOULDBLOCK):
-		err = handle.adopt(dir, data)
+		err = handle.adoptKey(dir, plan)
 		if err != nil {
 			return err
 		}
@@ -321,7 +472,16 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	case err != nil:
 		return errors.Join(err)
 	default:
-		err = p.spawn(ctx, handle, lock, data)
+		plan.Key = make([]byte, control.KeySize)
+
+		_, err = rand.Read(plan.Key)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		handle.key = plan.Key
+
+		err = p.spawn(ctx, handle, lock, plan)
 		if err != nil {
 			return err
 		}
@@ -334,11 +494,14 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 
 // release removes the boot assets, and the whole directory for generation zero.
 func (handle *guest) release(dir string) {
-	if handle.owner.Generation != 0 {
-		dir = filepath.Join(dir, bootDir)
+	if handle.owner.Generation == 0 {
+		_ = removeLocal(dir, handle.logPath, handle.socket)
+
+		return
 	}
 
-	_ = os.RemoveAll(dir)
+	_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it.
+	_ = os.RemoveAll(filepath.Join(dir, bootDir))
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
@@ -356,65 +519,55 @@ func (handle *guest) monitor(dir string, lock *os.File) {
 func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *os.File) {
 	_ = cmd.Wait()
 
-	handle.release(dir)
+	if !handle.keep.Load() || handle.stops.Load() > 0 {
+		handle.release(dir)
+	}
 
 	_ = lock.Close()
 
 	close(handle.done)
 }
 
-func (handle *guest) adopt(dir string, spec []byte) error {
+func (handle *guest) adoptKey(dir string, plan boot) error {
 	//nolint:gosec // Same private directory as the owner lock.
 	existing, err := os.ReadFile(filepath.Join(dir, "spec"))
+
+	var record boot
+
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	if err != nil || json.Unmarshal(existing, &record) != nil ||
+		len(record.Key) != control.KeySize {
+		return os.ErrExist
+	}
+
+	plan.Key = record.Key
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	spec, err := json.Marshal(plan)
 	if err != nil || !bytes.Equal(existing, spec) {
 		return os.ErrExist
 	}
 
-	if handle.owner.Generation != 0 {
-		return nil
-	}
-	//nolint:gosec // Written by the supervisor under the private owner lock.
-	data, err := os.ReadFile(filepath.Join(dir, "pid"))
-	if err != nil {
-		return errors.Join(err)
-	}
+	handle.key = plan.Key
 
-	pid, err := strconv.Atoi(string(data))
-	if err != nil || pid <= 1 {
-		return os.ErrInvalid
-	}
-
-	// spawn starts a new session. Never signal an unrelated process group.
-	sid, err := unix.Getsid(pid)
-	if err != nil || sid != pid {
-		return workload.ErrStopped
-	}
-
-	handle.child, err = os.FindProcess(pid)
-
-	return errors.Join(err)
+	return nil
 }
 
-func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data []byte) error {
+func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, plan boot) error {
 	dir := handle.dir
 
-	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	err := refuseLost(dir)
+	if err != nil {
+		return err
+	}
+
+	err = os.RemoveAll(filepath.Join(dir, bootDir))
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	_, statErr := os.Stat(filepath.Join(dir, "managed"))
-	if !errors.Is(statErr, os.ErrNotExist) {
-		return workload.ErrStopped
-	}
-
-	for _, name := range []string{workDisk, "scratch", "control", "pid"} {
-		_ = os.Remove(filepath.Join(dir, name))
-	}
-
-	err = os.WriteFile(filepath.Join(dir, "spec"), data, privateFile)
+	err = handle.stageBoot(ctx, dir, plan, p.imageSource())
 	if err != nil {
-		return errors.Join(err)
+		return err
 	}
 
 	//nolint:gosec // Operator-selected sibling executable.
@@ -422,7 +575,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 		context.WithoutCancel(ctx),
 		p.Binary,
 	)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, supervisorEnv()
 	// Pass an inherited file. A pipe writer dies with the worker at Start.
 	//nolint:gosec // Private boot record just written under the owner lock.
 	spec, err := os.Open(filepath.Join(dir, "spec"))
@@ -433,13 +586,25 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 
 	cmd.Stdin = spec
 	cmd.Stderr = os.Stderr
-	cmd.ExtraFiles = []*os.File{lock}
+	cmd.ExtraFiles = p.inherited(lock)
+
+	if handle.owner.Generation == 0 {
+		output, err := handle.openSupervisorLog()
+		if err != nil {
+			return err
+		}
+		defer func() { _ = output.Close() }()
+
+		cmd.Stdout, cmd.Stderr = output, output
+	}
 
 	cmd.SysProcAttr = new(syscall.SysProcAttr)
 	cmd.SysProcAttr.Setsid = true
 
 	err = cmd.Start()
 	if err != nil {
+		_ = os.Remove(handle.logPath)
+
 		_ = os.RemoveAll(dir)
 
 		return errors.Join(err)
@@ -451,20 +616,89 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *os.File, data 
 	return nil
 }
 
-func (handle *guest) stopManaged(ctx context.Context, operation byte) error {
-	err := handle.authorize(ctx, operation)
+// inherited is what a supervisor gets: the owner lock, and then the pipe of a
+// command that waits for it.
+func (p Provider) inherited(lock *os.File) []*os.File {
+	if p.client == nil {
+		return []*os.File{lock}
+	}
+
+	return []*os.File{lock, p.life}
+}
+
+// imageSource is where a boot gets its images, with progress for the caller.
+func (p Provider) imageSource() source {
+	images := p.images
+	images.fetcher.Progress = p.Progress
+
+	return images
+}
+
+// reset removes a previous boot's files and names a managed guest's first
+// owner.
+func (handle *guest) reset(dir string) error {
+	for _, name := range []string{
+		workDisk, scratchDisk, "control", "pid", processRecord, exitedRecord,
+		imageFile, vmImageFile,
+	} {
+		_ = os.Remove(filepath.Join(dir, name))
+	}
+
+	if handle.owner.Generation == 0 {
+		return nil
+	}
+
+	return writeFence(filepath.Join(dir, fenceRecord), handle.owner)
+}
+
+// stageBoot replaces the last boot's records and fetches the images for a new supervisor.
+func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, images source) error {
+	err := handle.reset(dir)
+	// The record precedes the fetch: the owner lock already reads as live.
+	if err == nil {
+		err = writeBoot(dir, plan)
+	}
+
 	if err != nil {
-		return err
+		return errors.Join(err)
 	}
 
-	handle.stopping.Store(true)
-
-	select {
-	case <-handle.done:
-		return errors.Join(os.RemoveAll(handle.dir))
-	case <-ctx.Done():
-		return errors.Join(ctx.Err())
-	case <-time.After(stopLimit):
-		return context.DeadlineExceeded
+	err = provision(ctx, dir, plan, images)
+	if err != nil {
+		handle.release(dir)
 	}
+
+	return err
+}
+
+func writeBoot(dir string, plan boot) error {
+	file, err := os.CreateTemp(dir, "spec-*")
+	if err != nil {
+		return errors.Join(err)
+	}
+	defer func() { _ = file.Close(); _ = os.Remove(file.Name()) }()
+
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	data, err := json.Marshal(plan)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	_, err = file.Write(data)
+	if err != nil {
+		return errors.Join(err)
+	}
+
+	return errors.Join(os.Rename(file.Name(), filepath.Join(dir, "spec")))
+}
+
+// A local supervisor outlives the invoking CLI and its output pipes.
+func (handle *guest) openSupervisorLog() (*os.File, error) {
+	output, err := os.OpenFile(
+		handle.logPath,
+		os.O_CREATE|os.O_WRONLY|os.O_APPEND|unix.O_NOFOLLOW,
+		privateFile,
+	)
+
+	return output, errors.Join(err)
 }

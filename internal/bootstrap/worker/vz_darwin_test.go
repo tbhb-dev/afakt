@@ -5,14 +5,18 @@ package worker_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -23,6 +27,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+var _ error = syscall.Errno(0)
 
 func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 	t.Helper()
@@ -42,15 +48,46 @@ func vzFixture(t *testing.T) (vmprovider.Provider, workload.WorkloadSpec) {
 	spec.Labels = map[string]string{"afakt.workload": t.Name()}
 
 	return vmprovider.Provider{
+		Cache: filepath.Join(t.TempDir(), "cache"), Logs: "", Sockets: "",
 		Assets: assets,
 		Binary: filepath.Join(assets, "afakt-workload"),
 		State:  filepath.Join(assets, "run"),
-		NAT:    true,
+		// A test has nobody to tell.
+		Progress: nil,
 	}, spec
 }
 
 func shell(spec string) workload.Command {
-	return workload.Command{TTY: false, Env: nil, Dir: "", Args: []string{"sh", "-c", spec}}
+	return workload.Command{
+		TTY:  false,
+		Size: nil,
+		Env:  nil,
+		Dir:  "",
+		Args: []string{"sh", "-c", spec},
+	}
+}
+
+func TestOpenEgressUnsupported(t *testing.T) {
+	t.Parallel()
+	state := filepath.Join(t.TempDir(), "run")
+
+	var provider vmprovider.Provider
+
+	var spec workload.WorkloadSpec
+
+	provider.State = state
+	spec.Egress = workload.EgressOpen
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if guest != nil || !errors.Is(err, workload.ErrUnsupported) ||
+		!strings.Contains(err.Error(), "open egress on macOS") {
+		t.Fatalf("expected unsupported open egress, got %v, %v", guest, err)
+	}
+
+	_, err = os.Stat(state)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("launch created state: %v", err)
+	}
 }
 
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
@@ -63,7 +100,7 @@ func TestTrial(t *testing.T) {
 	now := time.Now()
 	step := func(name string) { t.Log(name, time.Since(now)); now = time.Now() }
 
-	guest, err := provider.Launch(ctx, spec)
+	guest, err := launchWithControlCheck(ctx, t, provider, spec)
 	if err != nil || guest == nil {
 		t.Errorf("launch failed: %v", err)
 
@@ -76,9 +113,27 @@ func TestTrial(t *testing.T) {
 	check(t, guest.Health(ctx))
 	step("health")
 
-	var buf bytes.Buffer
+	// Virtio bus devices are visible even when the guest lacks their drivers.
+	var devices bytes.Buffer
 
 	exit, err := guest.Exec(
+		ctx,
+		shell(`devices=$(cat /sys/bus/virtio/devices/*/device) && printf '%s\n' "$devices" | sort`),
+		nil,
+		&devices,
+		os.Stderr,
+	)
+	check(t, err)
+	t.Logf("guest virtio device types:\n%s", devices.String())
+
+	// Three block devices (base, scratch, workspace), entropy, and socket.
+	if exit.Code != 0 || devices.String() != "0x0002\n0x0002\n0x0002\n0x0004\n0x0013\n" {
+		t.Fatal("expected only block, entropy, and socket devices", exit, devices.String())
+	}
+
+	var buf bytes.Buffer
+
+	exit, err = guest.Exec(
 		ctx,
 		shell("echo ok >/workspace/test && cp /workspace/test /result/test"),
 		nil,
@@ -96,6 +151,61 @@ func TestTrial(t *testing.T) {
 	step("extract")
 	check(t, guest.Shutdown(ctx))
 	step("shutdown")
+}
+
+//nolint:ireturn // The fixture uses the Guest port returned by Provider.
+func launchWithControlCheck(ctx context.Context, t *testing.T, provider vmprovider.Provider,
+	spec workload.WorkloadSpec,
+) (port.Guest, error) {
+	t.Helper()
+
+	probeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	checked := make(chan error, 1)
+
+	go func() { checked <- checkControlDuringBoot(probeCtx, provider.State) }()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err == nil {
+		result := <-checked
+		if !errors.Is(result, io.EOF) {
+			t.Error("connection without key was not refused during boot", result)
+		}
+	}
+
+	return guest, errors.Join(err)
+}
+
+func checkControlDuringBoot(ctx context.Context, state string) error {
+	for ctx.Err() == nil {
+		paths, err := filepath.Glob(filepath.Join(state, "*", "control"))
+		if err != nil || len(paths) > 1 {
+			return os.ErrInvalid
+		}
+
+		if len(paths) == 1 {
+			conn, err := new(net.Dialer).DialContext(ctx, "unix", paths[0])
+			if err == nil {
+				defer func() { _ = conn.Close() }()
+
+				err = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+				if err != nil {
+					return errors.Join(err)
+				}
+
+				var reply [1]byte
+
+				_, err = conn.Read(reply[:])
+
+				return errors.Join(err)
+			}
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	return errors.Join(ctx.Err())
 }
 
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
@@ -129,7 +239,7 @@ func TestContract(t *testing.T) {
 
 type ledger struct {
 	action workload.Action
-	state  workload.State
+	state  workload.LeaseState
 }
 
 func (record *ledger) RecordLease(
@@ -216,12 +326,15 @@ func TestRestart(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRestart$")
 
 	cmd.Env = append(os.Environ(), "AFAKT_FIRST_PARENT=1")
-	cmd.Stdout = os.Stdout
+
+	var first bytes.Buffer
+
+	cmd.Stdout = io.MultiWriter(os.Stdout, &first)
 	cmd.Stderr = os.Stderr
 	check(t, cmd.Run())
 	child := supervisor(t, provider)
 
-	specs, err := provider.Running()
+	specs, _, err := provider.Running()
 	if err != nil || specs == nil || len(specs) != 1 {
 		t.Errorf("discover: %v, %v", specs, err)
 
@@ -237,16 +350,10 @@ func TestRestart(t *testing.T) {
 
 	defer func() { _ = guest.Kill(context.Background()) }()
 
-	exit, err := guest.Exec(
-		t.Context(),
-		shell("cmp /proc/sys/kernel/random/boot_id /workspace/id"),
-		nil,
-		io.Discard,
-		os.Stderr,
-	)
-	check(t, err)
+	id := bootID(t, guest)
+	sameBoot := strings.Contains(first.String(), "boot_id="+id+"\n")
 
-	if exit.Code != 0 || child.Pid != supervisor(t, provider).Pid {
+	if !sameBoot || child.Pid != supervisor(t, provider).Pid {
 		t.Fatal("rebooted")
 	}
 
@@ -284,10 +391,8 @@ func TestStaleDisks(t *testing.T) {
 
 	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_EX))
 
-	specs, err := provider.Running()
-	if err == nil {
-		t.Fatal("unreadable live inventory accepted")
-	}
+	specs, _, err := provider.Running()
+	check(t, err)
 
 	if len(specs) != 0 {
 		t.Fatal(specs)
@@ -298,9 +403,10 @@ func TestStaleDisks(t *testing.T) {
 
 	check(t, syscall.Flock(int(owner.Fd()), syscall.LOCK_UN))
 
-	_, err = provider.Running()
+	_, _, err = provider.Running()
 	check(t, err)
-	checkEmptyState(t, provider)
+	_, err = os.Stat(filepath.Join(dir, "work"))
+	check(t, err)
 }
 
 func checkEmptyState(t *testing.T, provider vmprovider.Provider) {
@@ -324,25 +430,40 @@ func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.Workl
 		return
 	}
 
+	// The parent process reads this line to compare boots.
+	_, err = io.WriteString(os.Stdout, "boot_id="+bootID(t, guest)+"\n")
+	check(t, err)
+}
+
+// bootID reads the guest kernel's identifier for this boot. It needs no
+// writable workspace, which nothing prepares on this launch path.
+func bootID(t *testing.T, guest port.Guest) string {
+	t.Helper()
+
+	var out bytes.Buffer
+
 	exit, err := guest.Exec(
 		t.Context(),
-		shell("cat /proc/sys/kernel/random/boot_id >/workspace/id"),
+		shell("cat /proc/sys/kernel/random/boot_id"),
 		nil,
-		io.Discard,
+		&out,
 		os.Stderr,
 	)
 	check(t, err)
 
-	if exit.Code != 0 {
-		t.Fatal(exit)
+	id := strings.TrimSpace(out.String())
+	if exit.Code != 0 || id == "" {
+		t.Fatal("no boot ID", exit)
 	}
+
+	return id
 }
 
 //nolint:paralleltest // Uses the shared signed VZ fixture.
 func TestReleaseFence(t *testing.T) {
 	provider, spec := vzFixture(t)
 	ctx := t.Context()
-	spec.Owner = workload.Owner{LaunchID: "first", Generation: 1}
+	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
 
 	old, err := provider.Launch(ctx, spec)
 	if err != nil || old == nil {
@@ -351,8 +472,18 @@ func TestReleaseFence(t *testing.T) {
 		return
 	}
 
+	defer func() { _ = old.Kill(context.Background()) }()
+
 	pid := supervisor(t, provider).Pid
-	spec.Owner = workload.Owner{LaunchID: "second", Generation: 2}
+
+	spec.Owner = workload.Owner{WorkloadID: "other", Generation: 2}
+
+	_, err = provider.Launch(ctx, spec)
+	if err == nil {
+		t.Fatal("adopted a different workload")
+	}
+
+	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 2}
 
 	next, err := provider.Launch(ctx, spec)
 	if err != nil || next == nil {
@@ -375,4 +506,499 @@ func TestReleaseFence(t *testing.T) {
 
 	check(t, next.Shutdown(ctx))
 	checkEmptyState(t, provider)
+}
+
+// TestKeylessKill sends a kill to a running guest with no key and with a wrong
+// one. Both connections get nothing back, and the guest keeps running.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestKeylessKill(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	child := supervisor(t, provider)
+
+	sockets, err := filepath.Glob(filepath.Join(provider.State, "*", "control"))
+	check(t, err)
+
+	if sockets == nil || len(sockets) != 1 {
+		t.Errorf("expected one control socket, got %v", sockets)
+
+		return
+	}
+
+	// The wrong key is as long as a real one, so the supervisor compares it.
+	requests := []struct {
+		name string
+		data []byte
+	}{
+		{name: "no key", data: []byte("K")},
+		{name: "wrong key", data: append(bytes.Repeat([]byte{'x'}, 32), 'K')},
+	}
+	for _, request := range requests {
+		reply, err := sendControl(ctx, sockets[0], request.data)
+		// Closing with unread bytes can reset the connection instead of ending it.
+		if len(reply) != 0 || (err != nil && !errors.Is(err, syscall.ECONNRESET)) {
+			t.Fatalf("%s: got %q, %v", request.name, reply, err)
+		}
+
+		t.Logf("%s: closed with %d reply bytes, error %v", request.name, len(reply), err)
+	}
+
+	check(t, guest.Health(ctx))
+
+	if supervisor(t, provider).Pid != child.Pid {
+		t.Fatal("supervisor replaced")
+	}
+
+	t.Log("guest still healthy under supervisor", child.Pid)
+	check(t, guest.Shutdown(ctx))
+	checkEmptyState(t, provider)
+}
+
+func sendControl(ctx context.Context, socket string, request []byte) ([]byte, error) {
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", socket)
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	err = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	if err == nil {
+		_, err = conn.Write(request)
+	}
+
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	reply, err := io.ReadAll(conn)
+
+	return reply, errors.Join(err)
+}
+
+// TestRepeatedDial covers a workload that dials the host port over and over.
+// The supervisor must keep answering on its control socket and keep its VM.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestRepeatedDial(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+	defer cancel()
+
+	helper := dialHelper(ctx, t)
+
+	defer func() { _ = helper.Close() }()
+
+	guest, err := provider.Launch(ctx, spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	child := supervisor(t, provider)
+
+	var out bytes.Buffer
+
+	script := "cat >/tmp/dial && chmod +x /tmp/dial && /tmp/dial"
+
+	exit, err := guest.Exec(ctx, shell(script), helper, &out, os.Stderr)
+	check(t, err)
+
+	if exit.Code != 0 {
+		t.Fatal(exit, out.String())
+	}
+
+	t.Log("guest dials:", strings.TrimSpace(out.String()))
+
+	// The supervisor answers on its control socket and still owns the VM.
+	sockets, err := filepath.Glob(filepath.Join(provider.State, "*", "control"))
+	check(t, err)
+
+	if sockets == nil || len(sockets) != 1 {
+		t.Errorf("expected one control socket, got %v", sockets)
+
+		return
+	}
+
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", sockets[0])
+	if err != nil || conn == nil {
+		t.Errorf("control socket: %v", err)
+
+		return
+	}
+
+	check(t, conn.Close())
+	check(t, guest.Health(ctx))
+
+	if supervisor(t, provider).Pid != child.Pid {
+		t.Fatal("supervisor replaced")
+	}
+
+	check(t, guest.Shutdown(ctx))
+	checkEmptyState(t, provider)
+}
+
+// dialHelper builds the guest-side program that dials the host port repeatedly.
+func dialHelper(ctx context.Context, t *testing.T) *os.File {
+	t.Helper()
+
+	dial := filepath.Join(t.TempDir(), "dial")
+	//nolint:gosec // Fixed arguments build a helper from this repository.
+	build := exec.CommandContext(
+		ctx, "go", "build", "-mod=vendor", "-o", dial, "./testdata/dial",
+	)
+
+	build.Env = append(os.Environ(), "GOOS=linux", "GOARCH=arm64", "CGO_ENABLED=0")
+	build.Stderr = os.Stderr
+	check(t, build.Run())
+
+	//nolint:gosec // The path is inside this test's temporary directory.
+	helper, err := os.Open(dial)
+	check(t, err)
+
+	return helper
+}
+
+// TestSandboxedSupervisor boots a managed guest while the supervisor runs under
+// a profile that lets it fork nothing and execute only its own binary. The
+// images come from the registry, fetched by this process.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestSandboxedSupervisor(t *testing.T) {
+	provider, spec := vzFixture(t)
+	spec.ImageRef = "alpine"
+	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
+
+	binary, err := filepath.EvalSymlinks(provider.Binary)
+	check(t, err)
+
+	profile := `(version 1)(allow default)(deny process-fork)(deny process-exec*)` +
+		`(allow process-exec (literal ` + strconv.Quote(binary) + `))`
+
+	// The profile is in force: a shell under it can't even be executed.
+	//nolint:gosec // Fixed arguments around the test's own profile.
+	control := exec.CommandContext(t.Context(), "/usr/bin/sandbox-exec", "-p", profile,
+		"/bin/sh", "-c", ":")
+
+	output, err := control.CombinedOutput()
+	if err == nil {
+		t.Fatal("profile allowed another program")
+	}
+
+	t.Logf("control: %s%v", output, err)
+
+	// sandbox-exec execs the supervisor, keeping its process and descriptors.
+	provider.Binary = filepath.Join(t.TempDir(), "sandboxed")
+	script := "#!/bin/sh\nexec /usr/bin/sandbox-exec -p '" + profile + "' '" + binary + "'\n"
+	//nolint:gosec // A wrapper in the test directory.
+	check(t, os.WriteFile(provider.Binary, []byte(script), 0o700))
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Errorf("launch failed: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	var out bytes.Buffer
+
+	exit, err := guest.Exec(t.Context(), shell("cat /etc/os-release"), nil, &out, os.Stderr)
+	check(t, err)
+
+	if exit.Code != 0 {
+		t.Fatal(exit)
+	}
+
+	t.Logf("profile: %s", profile)
+	t.Logf("guest under supervisor %d:\n%s", supervisor(t, provider).Pid, out.String())
+	check(t, guest.Shutdown(t.Context()))
+	checkEmptyState(t, provider)
+}
+
+// progress keeps what a workload has printed.
+type progress struct {
+	mu  sync.Mutex
+	out bytes.Buffer
+}
+
+func (p *progress) Write(data []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	n, err := p.out.Write(data)
+
+	return n, errors.Join(err)
+}
+
+// read returns the number of big files written and the last number saved.
+func (p *progress) read() (int, int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	var files, saved int
+
+	for line := range strings.Lines(p.out.String()) {
+		number, err := strconv.Atoi(strings.TrimSpace(line))
+
+		switch {
+		case !strings.HasSuffix(line, "\n"):
+		case err == nil:
+			saved = number
+		default:
+			files++
+		}
+	}
+
+	return files, saved
+}
+
+// TestShutdownWhileWriting shuts down a guest in the middle of writing a lot of
+// data, while a command appends to a file without a pause. Each save must be
+// confirmed, and the file the workload never synced must be on the disk
+// afterward without a zero byte. Every second run ignores TERM.
+// AFAKT_SAVE_RUNS sets the number of runs.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestShutdownWhileWriting(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	runs, err := strconv.Atoi(cmp.Or(os.Getenv("AFAKT_SAVE_RUNS"), "1"))
+	check(t, err)
+
+	for run := 1; run <= runs; run++ {
+		trap := ""
+		if run%2 == 0 {
+			trap = `trap "" TERM; `
+		}
+
+		saveWhileWriting(t, provider, spec, fmt.Sprintf("run %d/%d %s", run, runs, trap), trap)
+	}
+}
+
+func saveWhileWriting(
+	t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec, name, trap string,
+) {
+	t.Helper()
+
+	const script = `(n=0; while :; do n=$((n+1)); echo $n >>/workspace/saved; done) &
+(while :; do tail -n 1 /workspace/saved; sleep 0.1; done) &
+i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 && echo written; done`
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Fatalf("launch: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	var written progress
+
+	_, err = guest.Start(t.Context(), shell(trap+script), &written, io.Discard)
+	check(t, err)
+
+	waitForWrites(t, &written)
+
+	log := keep(t, provider)
+
+	_, saved := written.read()
+	start := time.Now()
+	err = guest.Shutdown(t.Context())
+	took := time.Since(start).Round(time.Millisecond)
+
+	if err != nil {
+		output, readErr := io.ReadAll(log)
+		check(t, readErr)
+		t.Errorf("%s: %v after %v, supervisor log:\n%s", name, err, took, output)
+		check(t, guest.Kill(context.Background()))
+	}
+
+	found := lastSaved(t, provider, spec)
+	if found < saved {
+		t.Errorf("%s: the saved file ends at %d, not %d", name, found, saved)
+	} else if err == nil {
+		t.Logf("%s: save confirmed in %v, file read back to %d of %d", name, took, found, saved)
+	}
+
+	checkEmptyState(t, provider)
+}
+
+// keep links the workspace disk and opens the supervisor's log. Both outlast the
+// folder that a shutdown removes.
+func keep(t *testing.T, provider vmprovider.Provider) *os.File {
+	t.Helper()
+
+	disks, err := filepath.Glob(filepath.Join(provider.State, "*", "work"))
+	check(t, err)
+
+	if disks == nil || len(disks) != 1 {
+		t.Fatalf("workspace disks: %v", disks)
+
+		return nil
+	}
+
+	kept := filepath.Join(provider.Assets, "workspaces", "kept.ext4")
+	_ = os.Remove(kept) // The last run's.
+	check(t, os.Link(disks[0], kept))
+	t.Cleanup(func() { _ = os.Remove(kept) })
+
+	log, err := os.Open(filepath.Join(filepath.Dir(disks[0]), "supervisor.log"))
+	check(t, err)
+	t.Cleanup(func() { _ = log.Close() })
+
+	return log
+}
+
+// waitForWrites waits until two big files are down, so a third is being written.
+func waitForWrites(t *testing.T, written *progress) {
+	t.Helper()
+
+	deadline := time.Now().Add(time.Minute)
+
+	for files, saved := written.read(); files < 2 || saved == 0; files, saved = written.read() {
+		if time.Now().After(deadline) {
+			t.Fatal("the workload wrote nothing")
+		}
+
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// lastSaved boots a guest on the kept disk, fails on a zero byte in the saved
+// file and reads the last number in it.
+func lastSaved(t *testing.T, provider vmprovider.Provider, spec workload.WorkloadSpec) int {
+	t.Helper()
+
+	const read = `tr -dc '\000' </workspace/saved | wc -c
+grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1`
+
+	var space workload.Workspace
+
+	space.ArtifactDigest = "kept"
+	spec.Workspace = &space
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Fatalf("launch on the kept disk: %v", err)
+
+		return 0
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	var out bytes.Buffer
+
+	exit, err := guest.Exec(t.Context(), shell(read), nil, &out, os.Stderr)
+	check(t, err)
+
+	var zeros, found int
+
+	_, err = fmt.Sscan(out.String(), &zeros, &found)
+	if exit.Code != 0 || err != nil {
+		t.Errorf("read the saved file: exit %d, %q", exit.Code, out.String())
+	}
+
+	if zeros != 0 {
+		t.Errorf("the saved file holds %d zero bytes", zeros)
+	}
+
+	return found
+}
+
+// TestEmptyInput ends each command's input at once and sends no signal, as a
+// managed workload's exec does. Every command must end.
+//
+//nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
+func TestEmptyInput(t *testing.T) {
+	provider, spec := vzFixture(t)
+
+	guest, err := provider.Launch(t.Context(), spec)
+	if err != nil || guest == nil {
+		t.Fatalf("launch: %v", err)
+
+		return
+	}
+
+	defer func() { _ = guest.Kill(context.Background()) }()
+
+	start := time.Now()
+
+	var slowest time.Duration
+
+	for run := range 100 {
+		took, err := catNothing(t.Context(), guest)
+		if err != nil {
+			t.Fatalf("run %d: %v", run+1, err)
+		}
+
+		slowest = max(slowest, took)
+	}
+
+	t.Logf("100 ended in %v, slowest %v", time.Since(start), slowest)
+
+	// The main command holds one of the guest's 16 calls.
+	const together = 15
+
+	results := make(chan error, together)
+	for range together {
+		go func() { _, err := catNothing(t.Context(), guest); results <- err }()
+	}
+
+	for range together {
+		check(t, <-results)
+	}
+
+	t.Logf("%d started together ended", together)
+	check(t, guest.Shutdown(t.Context()))
+}
+
+func catNothing(ctx context.Context, guest port.Guest) (time.Duration, error) {
+	start := time.Now()
+
+	proc, err := guest.Start(ctx, shell("exec cat"), io.Discard, io.Discard)
+	if err != nil {
+		return 0, errors.Join(err)
+	}
+
+	err = proc.Stdin().Close()
+	if err != nil {
+		return 0, errors.Join(err)
+	}
+
+	ended := make(chan error, 1)
+
+	go func() {
+		exit, err := proc.Wait()
+		if err == nil && exit.Code != 0 {
+			err = fmt.Errorf("exit status %d: %w", exit.Code, os.ErrInvalid)
+		}
+
+		ended <- err
+	}()
+
+	select {
+	case err = <-ended:
+		return time.Since(start), errors.Join(err)
+	case <-time.After(10 * time.Second):
+		return 0, fmt.Errorf("still running: %w", context.DeadlineExceeded)
+	}
 }

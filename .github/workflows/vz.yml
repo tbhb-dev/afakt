@@ -44,18 +44,24 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Test af in both arm64 workload bases
+      - name: Test the arm64 workload bases
         run: >-
           timeout -k 30s 10m bazel test --stamp --embed_label="v0.0.0-test+$GITHUB_SHA"
           //images/base-alpine:af_arm64_v8_test
           //images/base-ubuntu:af_arm64_v8_test
+          //images/base-alpine:user_arm64_v8_test
       - name: Build vm-base, the workspace disk and the workload image
         run: |
           go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
-          .github/release/build-vm-base.sh arm64
+          # The guest kernel loads only signed modules. Trust a throwaway key.
+          .github/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
+          .github/release/with-btf-tools.sh arm64 build //images/vm-base:arm64
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
+          openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
+          PATH=$openssl:$PATH .github/release/sign-test-vm-base.sh sign \
+            "$RUNNER_TEMP/test-key" "$RUNNER_TEMP/vz-inputs/arm64.tar"
       - name: Upload the guest inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -93,11 +99,31 @@ jobs:
         env:
           VZ_INPUTS: ${{ runner.temp }}/vz-inputs
         run: |
-          bazelisk build //images/vm-base:vm-base
-          root=$(bazelisk info execution_root)
-          worker=$(bazelisk cquery --output=files //images/vm-base:vm-base)
-          bash images/vm-base/boot.sh "$root/$worker" images/vm-base/vz.plist \
+          worker=$(bash images/vm-base/built.sh //images/vm-base:vm-base)
+          bash images/vm-base/boot.sh "$worker" images/vm-base/vz.plist \
             "$VZ_INPUTS/arm64.tar" images/vm-base/boot.swift | tee "$RUNNER_TEMP/boot.log"
+      - name: Run the workload supervisor tests
+        # A failed boot step must not hide what these tests find.
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        env:
+          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
+        run: |
+          outputs=$(bash images/vm-base/built.sh --jobs=2 \
+            //cmd/afakt-workload:signed //internal/bootstrap/worker:worker_test \
+            //internal/bootstrap/localworkload:localworkload_test)
+          { read -r supervisor && read -r tests && read -r local_tests; } <<<"$outputs"
+          bash images/vm-base/supervisor-test.sh "$VZ_INPUTS" "$supervisor" "$tests" \
+            "$local_tests"
+      - name: Boot vm-base through the Mac VM driver alone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          VZ_INPUTS: ${{ runner.temp }}/vz-inputs
+        run: |
+          binary=$(bash images/vm-base/built.sh --jobs=2 \
+            //internal/adapter/outbound/vz/boottest:boottest_test)
+          bash images/vm-base/driver-test.sh "$VZ_INPUTS" "$binary"
       - name: Record the boot time
         if: always()
         run: |
@@ -109,6 +135,6 @@ jobs:
             echo '| Boot | Socket (s) | Health |'
             echo '| --- | --- | --- |'
             awk '$1 == "Socket" && $2 != "" {s[++i] = $2} $1 == "Health" && $2 != "" {h[++j] = $2}
-              END {for (n = 1; n <= i; n++) printf "| %s | %s | %s |\n", n == 1 ? "user" : "root", s[n], h[n]}' \
+              END {for (n = 1; n <= i; n++) printf "| %s | %s | %s |\n", (n == 1 ? "user" : "root"), s[n], h[n]}' \
               "$RUNNER_TEMP/boot.log"
           } >> "$GITHUB_STEP_SUMMARY"

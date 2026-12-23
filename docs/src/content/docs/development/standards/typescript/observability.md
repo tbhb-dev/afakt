@@ -6,7 +6,7 @@ title: TypeScript observability standard
 description: Bounded metrics, safe diagnostics, and version reporting for TypeScript Workers and browser code.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 ---
 
 # TypeScript observability standard
@@ -15,16 +15,13 @@ updated: "2026-12-17"
 
 ## Purpose
 
-Use this standard to make TypeScript programs report what they did with bounded metrics and safe diagnostics, without letting telemetry change a response.
-Stable rule IDs (`typescript-observability-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
+Use this standard to make TypeScript programs report what they did with bounded metrics and safe diagnostics, without letting telemetry change a response. Stable rule IDs (`typescript-observability-NNN`) let reviews and build briefs cite the same obligation as wording evolves.
 
 ## Scope
 
-This standard applies to any TypeScript or web project in this repository. It covers Workers and browser code.
-The language-neutral [observability standard](../observability.md) sets the signal policy, such as where logs go, how the OpenTelemetry Protocol (OTLP) exports them, and which label values a metric may take. This page adds the TypeScript practice.
+This standard applies to any TypeScript or web project in this repository. It covers Workers and browser code. The language-neutral [observability standard](../observability.md) sets the signal policy, such as where logs go, how the OpenTelemetry Protocol (OTLP) exports them, and which label values a metric may take. This page adds the TypeScript practice.
 
-A TypeScript project that adds an OpenTelemetry SDK follows the observability standard for export and naming, and amends this page in the same pull request.
-Browser diagnostics follow `web-026` in the [web standard](../web.md).
+A TypeScript project that adds an OpenTelemetry SDK follows the observability standard for export and naming, and amends this page in the same pull request. Browser diagnostics follow `web-026` in the [web standard](../web.md).
 
 ## Rules
 
@@ -44,10 +41,7 @@ Browser diagnostics follow `web-026` in the [web standard](../web.md).
 
 ## How it's checked
 
-Unit tests pass a fake binding that records its calls, and another that throws, then assert the stored points and the unchanged response.
-After a deploy, check one scrape and one query in the metrics backend, as the project README shows with a hit-ratio query.
-The checks are the shared `tsc_test` and `vitest_test` targets, which run `tsc --noEmit` and `vitest run`.
-Reviewers check the naming and data rules against changed files and cite the rule ID in each finding.
+Unit tests pass a fake binding that records its calls, and another that throws, then assert the stored points and the unchanged response. After a deploy, check one scrape and one query in the metrics backend, as the project README shows with a hit-ratio query. The checks are the shared `tsc_test` and `vitest_test` targets, which run `tsc --noEmit` and `vitest run`. Reviewers check the naming and data rules against changed files and cite the rule ID in each finding.
 
 ## Exceptions
 

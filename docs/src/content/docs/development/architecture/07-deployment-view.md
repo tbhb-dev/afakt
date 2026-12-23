@@ -2,14 +2,11 @@
 description: Where afakt's processes run in embedded and hosted mode, on each host OS, and how they receive releases.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T17:00:41Z"
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-22T05:04:25Z"
 status: draft
-updated: "2026-12-20"
+updated: "2026-12-22"
 tags: [afakt, architecture]
 title: Deployment view
 type: Architecture Overview
@@ -19,7 +16,7 @@ type: Architecture Overview
 
 ## Embedded mode
 
-One machine runs one `afakt server`. It runs a worker in process and embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. A workload supervisor runs beside it for each workload. Embedded mode is always one server.
+One machine runs one `afakt server`. It runs a worker in process, which enrolls like any remote worker, and embeds SQLite, Temporal, and NATS. The API listens on loopback and on a local socket. A workload supervisor runs beside it for each workload. Embedded mode is always one server.
 
 ## Hosted mode
 
@@ -34,19 +31,27 @@ One machine runs one `afakt server`. It runs a worker in process and embeds SQLi
 
 ## Worker hosts
 
-Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process. A worker restart leaves it running. How to install supervisors as services and hand them over in a worker upgrade is open.
+Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. A worker restart leaves the supervisor running. How to install supervisors as services and hand them over in a worker upgrade is open.
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | Architecture | arm64 | amd64 | amd64 |
-| VM provider | vz, inside `afakt-workload` | Open. The recommendation is Firecracker. | Host Compute Service |
-| Disk hot-attach | USB mass storage | Depends on the VM provider | Small Computer System Interface (SCSI) |
-| Guest socket | vsock | Depends on the VM provider | hvsock |
+| VM provider | vz, inside `afakt-workload` | `cloud-hypervisor`, started without root | Host Compute Service, through a privileged VM service |
+| Disk hot-attach | USB mass storage | Proposed: VirtIO block, added over the API socket | Small Computer System Interface (SCSI) |
+| Guest socket | vsock | Proposed: vsock, through a Unix socket | hvsock |
 | Copy-on-write clone | `clonefile` | `FICLONE`, falling back to `copy_file_range` | ReFS block clone |
 | Secret store | Keychain | Secret Service. A file store for daemons is open. | Credential Manager |
 | Service manager | launchd | systemd | Windows service manager |
 
 A worker keeps verified Open Container Initiative (OCI) artifacts in its own cache and doesn't run a registry. It enrolls with a single-use join token, then keeps an enrollment key and renews its certificate over the worker link.
+
+On amd64, one guest kernel boots under `cloud-hypervisor` and Firecracker alike, through Advanced Configuration and Power Interface (ACPI) tables and Peripheral Component Interconnect (PCI) devices. CI boots it on both, so a later Firecracker driver can reuse it.
+
+As a direction, `afakt workload` commands with `--local` start `afakt-workload` on this machine directly. The server, a worker, Temporal, and the database take no part.
+
+## Inference servers
+
+As a direction, with its design open, inference servers run models on hosts with GPU compute. Only the server calls them, over gRPC, behind its model APIs.
 
 ## Environments
 

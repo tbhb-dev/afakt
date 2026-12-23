@@ -1,11 +1,8 @@
 # Bazel rules
 
-This directory contains shared Bazel rules for repository checks, builds, and
-tests. Each module declares its own dependencies. Local overrides let projects keep
-using existing repository names.
+This directory contains shared Bazel rules for repository checks, builds, and tests. Each module declares its own dependencies. Local overrides let projects keep using existing repository names.
 
-Rules modules depend on each other and on third-party Bazel modules. See
-the module files for their dependencies and [OWNERS](OWNERS) for ownership.
+Rules modules depend on each other and on third-party Bazel modules. See the module files for their dependencies and [OWNERS](OWNERS) for ownership.
 
 The shared rules provide whole-tree lint tests with pinned tools, formatters, quality gates, and the plumbing around them. The root module, `afakt_rules`, holds the checks every repository uses, with one package per family:
 
@@ -35,10 +32,7 @@ Load only the `defs.bzl` files. Everything under `private/` is internal and can 
 
 ## Use
 
-At the root, `MODULE.bazel` binds the repository labels to local directories.
-For a standalone repository, pin the shared rules to a commit
-in `MODULE.bazel`. The Python module is in the same archive, with its own
-`strip_prefix`.
+At the root, `MODULE.bazel` binds the repository labels to local directories. For a standalone repository, pin the shared rules to a commit in `MODULE.bazel`. The Python module is in the same archive, with its own `strip_prefix`.
 
 ```starlark
 bazel_dep(name = "afakt_rules")
@@ -61,8 +55,7 @@ archive_override(
 )
 ```
 
-Use the full commit SHA in the URL and `strip_prefix`. Compute the `integrity`
-value from the downloaded archive.
+Use the full commit SHA in the URL and `strip_prefix`. Compute the `integrity` value from the downloaded archive.
 
 ```bash
 curl --fail --location \
@@ -71,15 +64,15 @@ curl --fail --location \
 printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base64 -A)"
 ```
 
-Run rules tests from the afakt root with `bazel test --build_tests_only
-@afakt_rules//...` or use the corresponding repository name for a nested
-module. Find the harness in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
+Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_rules//...` or use the corresponding repository name for a nested module. Find the harness in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
 
 ### Whole-tree checks
 
 `glob()` stops at package boundaries, so a check over the whole repository needs every package to contribute its files. Call `repo_files()` in every `BUILD.bazel`, root included. Each call collects its package's files plus the `repo_files` target of each direct subpackage, so a package that forgets the call breaks analysis of its parent instead of dropping out of the checks unnoticed.
 
 List directories without source files, such as `.git`, `.bazel-*` (and the old `bazel-*` links), `.venv`, and tool caches, in `ignore_directories` in `REPO.bazel`, and no glob enters them. `repo_files` takes an `exclude` list for loose files such as `.DS_Store`.
+
+Each call also declares `go_targets`, which gathers the package's Go rules and the `go_targets` of its direct subpackages. Give `//:go_targets` to `golangci_lint_test`, `go_fix_test` or `go_arch_lint_test` in place of a list of packages, and a new Go package needs no entry outside its own directory. Tag a `go_binary` with `go-lint` to lint it under its own `goos` or `pure`, and a rule that the checks can't load with `no-go-lint`. The [`repo_files` docstring](repo/private/repo_files.bzl) says which rules it lists.
 
 ```starlark
 load("@afakt_rules//lint:defs.bzl", "gitleaks_test", "ryl_test")
@@ -109,14 +102,14 @@ Notes on individual tools:
 - `tombi_test` creates `<name>.format` and `<name>.lint`, with a `<name>` suite. tombi runs offline, and some of its embedded schemas refer to others by URL. Pass pinned copies in `schemas = {url: label}`, such as an `http_file` with a `sha256`. Otherwise those references become warnings, which fail the lint.
 - `actionlint_test` puts the pinned shellcheck on PATH, so the `run:` block checks can't silently vanish.
 - `zizmor_test` runs the offline audits only. The online audits need the network and a token, so they belong outside the test graph.
-- `gitleaks_test` scans the working tree. `gitleaks_history_test` scans the commits of `GITLEAKS_HISTORY_RANGE` (`BASE..HEAD`, full commit IDs): pass the range with `bazel test --test_env=GITLEAKS_HISTORY_RANGE=<base>..<head>`, and a rerun on the same range reuses the cached result. `gitleaks_history` scans the Git history of every branch, with `bazel run` (in CI, after a full-depth checkout). `bazel run //:gitleaks_history -- --log-opts=HEAD` scans the full checked-out history. The private config (`GITLEAKS_CONFIG_TOML`) changes out of band. The next full scan (push to main) applies its changes to old history, the same accepted limit as a rules version bump. The history check fails if gitleaks scans zero commits and the checked-out history has added content. `bazel run @afakt_rules//lint:gitleaks_text < file` scans text, such as a pull request's body, under the workspace's `.gitleaks.toml`. A failing scan also prints `gitleaks_text: rule=<id> line=<n>` for each finding to stderr, never the matched text.
+- `gitleaks_test` scans the working tree. `gitleaks_history_test` scans the commits of `GITLEAKS_HISTORY_RANGE` (`BASE..HEAD`, full commit IDs): pass the range with `bazel test --test_env=GITLEAKS_HISTORY_RANGE=<base>..<head>`, and a rerun on the same range reuses the cached result. `gitleaks_history` scans the Git history of every branch, with `bazel run` (in CI, after a full-depth checkout). With `GITLEAKS_HISTORY_RANGE=<base>..<head>` set, it scans only those commits. `bazel run //:gitleaks_history -- --log-opts=HEAD` scans the full checked-out history. The private config (`GITLEAKS_CONFIG_TOML`) changes out of band. The next full scan (push to main) applies its changes to old history, the same accepted limit as a rules version bump. The history check fails if gitleaks scans zero commits and the checked-out history has added content. `bazel run @afakt_rules//lint:gitleaks_text < file` scans text, such as a pull request's body, under the workspace's `.gitleaks.toml`. A failing scan also prints `gitleaks_text: rule=<id> line=<n>` for each finding to stderr, never the matched text.
 - `bazel run @afakt_rules//lint:commit_identity -- BASE HEAD` skips merge commits and checks the author and committer of every other commit in `BASE..HEAD` against `ALLOWED_PAIRS` in `lint/private/commit_identity.bzl`. Commits with `agent@tonyburns.net` as either email also require valid `Generated-by` or `Assisted-by` identity trailers and forbid sign-off and co-author lines. `Merged-by` is valid only on merge commits. Read the trailer grammar in [Commit identity](https://github.com/tbhb-dev/afakt/blob/main/docs/src/content/docs/development/standards/commit-identity.md).
 
 Run `bazelisk run @afakt_rules//lint:pr_merge_base -- main HEAD` to fetch the base branch from `origin` and print its merge base with `HEAD`. The command stops if the fetch fails. To use an exact revision already in your checkout, pass `--ref` before the base commit hash.
 
 ### Test tags
 
-Agent preflight filters out `slow-external` tests that depend on slow external services, `ci-only` tests that need the CI runner image or job setup, and `rules-smoke` tests that exercise the published rules in separate workspaces. CI continues to run tests carrying `ci-only`.
+To test a change, use the Bazel server that's already running. Run `bazelisk test --config=ci` on the tests of the changed packages, of the packages that use them, and on the lint tests. CI selects and runs the affected tests for each push. Leave these to CI: `slow-external` tests that depend on slow external services, `ci-only` tests that need the CI runner image or job setup, and `rules-smoke` tests that exercise the published rules in separate workspaces.
 
 ### Shared vocabulary
 
@@ -225,24 +218,6 @@ Run the commands with `cd` from `rules`.
 
 ### Lock cooldown
 
-Maintained pnpm and uv projects, including the E2E consumers, apply the same
-five-day cooldown as Renovate version bumps: `minimumReleaseAge: 7200` in
-`pnpm-workspace.yaml` and `exclude-newer = "5 days"` in `[tool.uv]`.
-Refresh locks with the pinned pnpm (`bazelisk run @pnpm//:pnpm -- --dir "$PWD" install --lockfile-only`)
-or uv (`uv lock`). Bazel pins pnpm in `MODULE.bazel`. The Python environment rules pin uv.
-Python workspace members inherit the root lock's cooldown. Planted projects
-and mutation source-path fixtures have no independent lock to refresh and
-keep their deliberate dependency and configuration inputs.
-The historical lock in `tools/testdata/lock_cooldown` stays byte-stable.
-Renovate skips it so the clock regression retains its original resolution.
-Only E2E modules with pnpm or uv locks need these settings.
+Maintained pnpm and uv projects, including the E2E consumers, apply the same five-day cooldown as Renovate version bumps: `minimumReleaseAge: 7200` in `pnpm-workspace.yaml` and `exclude-newer = "5 days"` in `[tool.uv]`. Refresh locks with the pinned pnpm (`bazelisk run @pnpm//:pnpm -- --dir "$PWD" install --lockfile-only`) or uv (`uv lock`). Bazel pins pnpm in `MODULE.bazel`. The Python environment rules pin uv. Python workspace members inherit the root lock's cooldown. Planted projects and mutation source-path fixtures have no independent lock to refresh and keep their deliberate dependency and configuration inputs. The historical lock in `tools/testdata/lock_cooldown` stays byte-stable. Renovate skips it so the clock regression retains its original resolution. Only E2E modules with pnpm or uv locks need these settings.
 
-uv 0.13.7 documents that [advancing time alone doesn't update a relative cooldown lock](https://github.com/astral-sh/uv/blob/0.13.7/docs/concepts/resolution.md#dependency-cooldowns).
-Its [lock comparison ignores timestamp changes when the span is unchanged](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-configuration/src/exclude_newer.rs),
-and `uv.lock` stores the duration as `exclude-newer-span = "P5D"`.
-`//tools:lock_cooldown_test` checks a fixture locked at 2024-05-01 with
-`uv lock --check --offline` and `uv lock --offline` at that date, the next day,
-the next month and the next year, comparing the lock bytes after every run.
-It uses uv's [own test clock](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-distribution-types/src/exclude_newer.rs)
-(`UV_INTERNAL__TEST_CURRENT_TIMESTAMP`), verifies that uv honors the override,
-and proves that changing the span to six days fails `--check`.
+uv 0.13.7 documents that [advancing time alone doesn't update a relative cooldown lock](https://github.com/astral-sh/uv/blob/0.13.7/docs/concepts/resolution.md#dependency-cooldowns). Its [lock comparison ignores timestamp changes when the span is unchanged](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-configuration/src/exclude_newer.rs), and `uv.lock` stores the duration as `exclude-newer-span = "P5D"`. `//tools:lock_cooldown_test` checks a fixture locked at 2024-05-01 with `uv lock --check --offline` and `uv lock --offline` at that date, the next day, the next month and the next year, comparing the lock bytes after every run. It uses uv's [own test clock](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-distribution-types/src/exclude_newer.rs) (`UV_INTERNAL__TEST_CURRENT_TIMESTAMP`), verifies that uv honors the override, and proves that changing the span to six days fails `--check`.

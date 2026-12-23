@@ -1,0 +1,38 @@
+---
+type: Asset
+title: "Workload disks (AF3)"
+sidebar:
+  order: 3
+description: "The workspace disk and scratch disk of a workload."
+tags: [afakt, security, threat-model]
+status: draft
+updated: "2026-12-22"
+x-afakt-id: 01mafc4gsxen9rhpkqghszdwjk
+x-afakt-label: AF3
+x-afakt-asset-class: internal
+x-afakt-relations:
+  boundaries:
+    - ../boundaries/guest-to-virtual-machine-process.md
+  protected_by:
+    - ../controls/separate-disks.md
+---
+
+# Workload disks (AF3)
+
+The workspace disk and scratch disk of a workload.
+
+| Class | Crosses |
+| --- | --- |
+| Internal | [TB1](../boundaries/guest-to-virtual-machine-process.md) |
+
+## Location
+
+The workload's folder under `~/Library/Application Support/dev.afakt/state/` by default. afakt doesn't encrypt them.
+
+## When it's destroyed
+
+With the workload. After a crash, they stay until the user runs `delete`.
+
+## Controls
+
+Each workload has its own copies, which the host doesn't mount ([C3](../controls/separate-disks.md)).

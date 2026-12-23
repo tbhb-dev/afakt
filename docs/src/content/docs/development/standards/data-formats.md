@@ -6,7 +6,7 @@ title: Data formats standard
 description: Language-neutral rules for atomic state writes, append-only JSON Lines ledgers, locking, and schema versions.
 status: active
 owner: tools
-updated: "2026-12-17"
+updated: "2026-12-21"
 generated:
   - role: generated
     harness: codex:0.177.4
@@ -21,13 +21,11 @@ generated:
 
 ## Purpose
 
-Use this standard to keep state files and ledgers readable after a crash or a format change, and when two writers meet.
-It covers state file replacement, ledger appends, writer locks, and layout versions.
+Use this standard to keep state files and ledgers readable after a crash or a format change, and when two writers meet. It covers state file replacement, ledger appends, writer locks, and layout versions.
 
 ## Scope
 
-This standard applies to every file that the repository's tools write and read again, in any language. It doesn't cover files that a person edits by hand, such as configuration.
-Rule IDs use the prefix `data-formats`.
+This standard applies to every file that the repository's tools write and read again, in any language. It doesn't cover files that a person edits by hand, such as configuration. Rule IDs use the prefix `data-formats`.
 
 ## Rules
 

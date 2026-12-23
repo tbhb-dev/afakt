@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "io",
+    srcs = ["ctxio.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/jbenet/go-context/io",
+    importpath = "github.com/jbenet/go-context/io",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/net/context"],
+)

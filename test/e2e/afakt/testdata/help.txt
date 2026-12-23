@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+afakt --help
+stdout '^  server +Start '
+stdout '^  worker +Start '
+stdout '^  version +Print '
+! stderr .
+
+afakt server --help
+stdout '^  start +Start '
+! stdout 'healthcheck'
+! stderr .
+
+afakt version
+cmp stdout label
+! stderr .
+
+afakt --version
+cmp stdout label
+! stderr .
+
+afakt workload --help
+stdout '^  create +Create '
+stdout '^  exec +Run '
+stdout '^  delete +Delete '
+stdout '^  shell +Open '
+stdout '^  list +List '
+stdout '^  view +Show '
+! stderr .
+
+afakt workload list --help
+stdout 'Print only the IDs'
+stdout 'Exit status'
+! stderr .
+
+afakt workload view --help
+stdout 'show-command'
+stdout 'Exit status'
+! stderr .
+
+afakt workload delete --help
+stdout 'This deletes the data'
+! stderr .
+
+afakt workload shell --help
+stdout 'Window resizing is not supported'
+! stderr .

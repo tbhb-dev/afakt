@@ -19,7 +19,12 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 )
 
-const server = "server"
+const (
+	help            = "--help"
+	server          = "server"
+	serverPortEnv   = "AFAKT_SERVER_PORT"
+	noUserConfigEnv = "AFAKT_NO_USER_CONFIG"
+)
 
 func TestDiagnostics(t *testing.T) {
 	t.Parallel()
@@ -94,7 +99,7 @@ func TestRedaction(t *testing.T) {
 		var deps factory.Factory
 
 		deps.Stdout, deps.Stderr, deps.Version = &stdout, &stderr, "dev"
-		settings := map[string]string{"AFAKT_PORT": "0"}
+		settings := map[string]string{serverPortEnv: "0"}
 		settings[env] = value
 		deps.LookupEnv = lookup(settings)
 		deps.ServerRun = func(context.Context, *slog.Logger, config.Config) error { return nil }
@@ -124,10 +129,10 @@ func TestRedaction(t *testing.T) {
 		}
 
 		for _, env := range []string{
-			"CONFIG", "PORT", "NO_USER_CONFIG", "POSTGRES_URL", "NATS_URL",
-			"TEMPORAL_ADDRESS", "TEMPORAL_NAMESPACE", "POSTGRES_PASSWORD_FILE", "NATS_CREDS_FILE",
+			"AFAKT_CONFIG", serverPortEnv, noUserConfigEnv, "AFAKT_POSTGRES_URL", "AFAKT_NATS_URL",
+			"AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMPORAL_NAMESPACE", "AFAKT_POSTGRES_PASSWORD_FILE", "AFAKT_NATS_CREDENTIALS_FILE",
 		} {
-			check(path, "AFAKT_"+env, "")
+			check(path, env, "")
 		}
 	}
 
@@ -151,11 +156,11 @@ func checkErrors(check func(string, string, string), marker, value string) {
 
 	for _, start := range []string{"server --", "worker --", "server start --", "worker start --"} {
 		check(start+"postgres-url="+value, "", postgresHint)
-		check(start+"nats-url=nats://user:"+marker+"@bus", "", "AFAKT_NATS_CREDS_FILE")
-		check(start+"nats-url=nats://"+marker+"@bus", "", "AFAKT_NATS_CREDS_FILE")
+		check(start+"nats-url=nats://user:"+marker+"@bus", "", "AFAKT_NATS_CREDENTIALS_FILE")
+		check(start+"nats-url=nats://"+marker+"@bus", "", "AFAKT_NATS_CREDENTIALS_FILE")
 		check(start+"postgres-url="+value+" --postgres-url=", "", postgresHint)
 		check(start+"postgres-url=postgres://db?%70assword="+marker, "", postgresHint)
-		check(start+"nats-url=nats://"+marker+"@bus --nats-url=", "", "AFAKT_NATS_CREDS_FILE")
+		check(start+"nats-url=nats://"+marker+"@bus --nats-url=", "", "AFAKT_NATS_CREDENTIALS_FILE")
 	}
 }
 
@@ -183,7 +188,7 @@ func TestHealthcheck(t *testing.T) {
 
 			deps.Stdout, deps.Stderr = &out, &out
 			port := strings.TrimPrefix(srv.URL, "http://127.0.0.1:")
-			settings := map[string]string{"AFAKT_PORT": port, "AFAKT_NO_USER_CONFIG": "true"}
+			settings := map[string]string{serverPortEnv: port, noUserConfigEnv: "true"}
 			deps.LookupEnv = lookup(settings)
 
 			args := []string{server, "healthcheck"}
@@ -199,7 +204,7 @@ func TestHealthcheck(t *testing.T) {
 func TestHelp(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range []string{"", "--help", "server --help", "worker --help"} {
+	for _, args := range []string{"", help, "server --help", "worker --help"} {
 		var stdout, stderr strings.Builder
 
 		var deps factory.Factory
@@ -212,7 +217,7 @@ func TestHelp(t *testing.T) {
 			t.Fatalf("%q: %s %s", args, &stdout, &stderr)
 		}
 
-		want := []string{server, "worker", "version"}
+		want := []string{"config", server, "worker", "version"}
 		if strings.Contains(args, " ") {
 			want = []string{
 				"start", "--port", "--no-user-config", "--postgres-url (AFAKT_POSTGRES_URL)",
@@ -253,7 +258,7 @@ nats_url="nats://file"`
 func checkPrecedence(t *testing.T, service, path string) {
 	t.Helper()
 
-	env := map[string]string{"AFAKT_NO_USER_CONFIG": "true"}
+	env := map[string]string{noUserConfigEnv: "true"}
 
 	var deps factory.Factory
 
@@ -298,7 +303,7 @@ func checkPrecedence(t *testing.T, service, path string) {
 
 	check("", "file", 42)
 
-	env["AFAKT_PORT"], env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "43", "env", "env"
+	env[serverPortEnv], env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "43", "env", "env"
 	env["AFAKT_POSTGRES_URL"], env["AFAKT_NATS_URL"] = "postgres://env", "nats://env"
 
 	check("", "env", 43)

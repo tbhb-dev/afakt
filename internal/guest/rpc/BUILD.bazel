@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "rpc",
     srcs = [
+        "container.go",
         "doc.go",
         "frame.go",
         "limits.go",
@@ -26,7 +27,12 @@ go_library(
 
 go_test(
     name = "rpc_test",
-    srcs = ["frame_test.go"],
+    srcs = [
+        "container_test.go",
+        "frame_test.go",
+        "fuzz_test.go",
+    ],
+    data = glob(["testdata/**"]),
     visibility = ["//:__pkg__"],
     deps = [":rpc"],
 )

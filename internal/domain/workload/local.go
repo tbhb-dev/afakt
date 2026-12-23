@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+//nolint:tagliatelle // The CLI output uses snake case JSON fields.
+package workload
+
+import "time"
+
+// LocalState says whether a local workload's supervisor and main process are there.
+type LocalState string
+
+// States of a local workload.
+const (
+	LocalRunning LocalState = "running"          // A process holds the workload, even while it boots.
+	LocalExited  LocalState = LocalState(Exited) // It's held, and its main process has ended.
+	LocalLost    LocalState = "lost"             // The supervisor is gone and the disks remain.
+	LocalUnknown LocalState = "unknown"          // The records don't say.
+)
+
+// Local describes a workload on this machine.
+type Local struct {
+	ID        string     `json:"id"`
+	State     LocalState `json:"state"`
+	ExitCode  *int       `json:"exit_code,omitempty"` // Set only when State is LocalExited.
+	Image     string     `json:"image,omitempty"`     // Empty only when a record is damaged.
+	CreatedAt time.Time  `json:"created_at,omitzero"` // Zero only when a record is damaged.
+}
+
+// LocalView describes one workload on this machine in detail. A field that no
+// record gives is left empty.
+type LocalView struct {
+	Local
+
+	ImageDigest string      `json:"image_digest,omitempty"`
+	VMImage     string      `json:"vm_image,omitempty"` // With its digest.
+	HasCommand  *bool       `json:"has_command,omitempty"`
+	Command     []string    `json:"command,omitempty"` // May hold something private.
+	Disks       []LocalDisk `json:"disks"`
+	Folder      string      `json:"folder"`
+	Damaged     []Damage    `json:"damaged,omitempty"`
+}
+
+// LocalDisk is one disk of a local workload.
+type LocalDisk struct {
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
+	UsedBytes int64  `json:"used_bytes"` // The blocks that it has on this machine.
+}
+
+// Damage names a record that couldn't be read.
+type Damage struct {
+	Record string `json:"record"` // Its path in the workload's folder.
+	Reason string `json:"reason"`
+}

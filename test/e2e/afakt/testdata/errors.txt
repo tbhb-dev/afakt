@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+! afakt unknown
+! stdout .
+stderr '^error: usage:'
+
+! afakt --unknown
+! stdout .
+stderr '^error: usage:'
+
+! afakt version extra
+! stdout .
+stderr '^error: usage:'
+
+! afakt completion
+! stdout .
+stderr '^error: usage:'
+
+! afakt __complete server ''
+! stdout .
+stderr '^error: usage: shell completion is unavailable'
+
+! afakt workload create
+! stdout .
+stderr '^error: usage: --local is required; server workloads are not available yet'
+
+! afakt workload exec ID -- uname -a
+! stdout .
+stderr '^error: usage: --local is required; server workloads are not available yet'
+
+! afakt workload delete ID
+! stdout .
+stderr '^error: usage: --local is required; server workloads are not available yet'
+
+! afakt workload exec --local ID
+! stdout .
+stderr '^error: usage:'
+
+[!darwin] ! afakt workload create --local
+[!darwin] ! stdout .
+[!darwin] stderr 'local workloads require macOS'
+
+[!darwin] ! afakt workload exec --local ID -- uname -a
+[!darwin] ! stdout .
+[!darwin] stderr 'local workloads require macOS'
+
+[!darwin] ! afakt workload delete --local ID
+[!darwin] ! stdout .
+[!darwin] stderr 'local workloads require macOS'
+
+# No supervisor or signed helper is needed to report an unknown ID.
+[darwin] env AFAKT_STORAGE_ASSETS=$WORK/assets
+
+[darwin] ! afakt workload exec --local missing -- uname -a
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "missing"'
+
+[darwin] ! afakt workload delete --local missing
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "missing"'
+
+! afakt workload list
+! stdout .
+stderr '^error: usage: --local is required'
+
+[!darwin] ! afakt workload list --local
+[!darwin] ! stdout .
+[!darwin] stderr 'local workloads require macOS'
+
+[darwin] afakt workload list --local
+[darwin] ! stdout .
+[darwin] stderr '^No local workloads.$'
+
+[darwin] afakt workload list --local -q
+[darwin] ! stdout .
+[darwin] ! stderr .
+
+[darwin] afakt workload list --local --json
+[darwin] stdout '^{"schema_version":"v1","workloads":\[\]}$'
+[darwin] ! stderr .
+
+# A lost workload with a newline in its ID, and an escape, a bidirectional
+# override and a C1 control in its image.
+[darwin] mkdir $WORK/assets/local/d9aa292fb86b1b3fbd3650b0
+[darwin] cp hostile $WORK/assets/local/d9aa292fb86b1b3fbd3650b0/spec
+
+[darwin] afakt workload list --local
+[darwin] stdout '^ID +STATE +EXIT +IMAGE +AGE$'
+[darwin] stdout '^id\\nnext +lost +- +a\\x1b\]0;x\\u202e\\u009bb +\d+s$'
+[darwin] ! stderr .
+
+[darwin] afakt workload list --local -q
+[darwin] stdout '^id\\nnext$'
+
+[darwin] afakt workload list --local --json
+[darwin] stdout '"id":"id\\nnext","state":"lost","image":"a\\u001b]0;x\\u202e\\u009bb","created_at":"'
+
+! afakt workload list --local -q --json
+! stdout .
+stderr '^error: usage: --quiet prints only IDs'
+
+! afakt workload list --local --limit 0
+! stdout .
+stderr '^error: usage: --limit must be at least 1'
+
+[darwin] mkdir $WORK/assets/local/16367aacb67a4a017c8da8ab
+[darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
+# Its command ended before it lost its supervisor, so it's lost.
+[darwin] exec printf 7
+[darwin] cp stdout $WORK/assets/local/16367aacb67a4a017c8da8ab/exited
+
+[darwin] afakt workload list --local
+[darwin] stdout '^second +lost +- +alpine +\d+s$'
+
+[darwin] afakt workload list --local --json
+[darwin] stdout '"id":"second","state":"lost","image":"alpine","created_at":"'
+[darwin] ! stdout 'exit_code'
+
+[darwin] afakt workload list --local -q --limit 1
+[darwin] stderr '^Showing 1 of 2 workloads. Use --limit 2 to show all.$'
+
+! afakt workload view --local
+stderr '^error: usage: accepts 1 arg'
+
+! afakt workload view second
+stderr '^error: usage: --local is required'
+
+[darwin] ! afakt workload view --local missing
+[darwin] ! stdout .
+[darwin] stderr '^error: failure: no such local workload "missing"'
+
+# "second" is the lost workload above.
+[darwin] afakt workload view --local second
+[darwin] stdout '^State: +lost$'
+[darwin] stdout 'only delete works: afakt workload delete --local second$'
+[darwin] ! stdout 'Exit status'
+[darwin] stdout '^Command: +hidden: add --show-command'
+[darwin] ! stdout 'hunter2'
+
+[darwin] afakt workload view --local --show-command second
+[darwin] stdout '^Command: +"sh" "-c" "hunter2"$'
+
+[darwin] afakt workload view --local --json second
+[darwin] stdout '^{"schema_version":"v1","workload":{"id":"second","state":"lost","image":"alpine","created_at":"'
+[darwin] stdout '"has_command":true,"disks":\[\]'
+[darwin] ! stdout 'exit_code|hunter2'
+
+[darwin] afakt workload view --local --json --show-command second
+[darwin] stdout '"command":\["sh","-c","hunter2"\]'
+
+# A damaged boot record is named, and the disk is still shown.
+[darwin] cp damaged $WORK/assets/local/16367aacb67a4a017c8da8ab/spec
+[darwin] cp second $WORK/assets/local/16367aacb67a4a017c8da8ab/work
+[darwin] afakt workload view --local second
+[darwin] stdout '^State: +lost$'
+[darwin] stdout '^Command: +unknown$'
+[darwin] stdout '^Disk work: +[0-9.]+ (B|KiB) used of \d+ B$'
+[darwin] stdout '^Damaged: +spec: boot record: '
+
+! afakt workload shell ID
+! stdout .
+stderr '^error: usage: --local is required; server workloads are not available yet'
+
+! afakt workload shell --local ID
+! stdout .
+stderr 'shell requires a terminal on stdin; use workload exec'
+
+-- hostile --
+{"Spec":{"ImageRef":"a\u001b]0;x\u202e\u009bb","Labels":{"afakt.workload":"id\nnext"}}}
+-- damaged --
+{
+-- second --
+{"Spec":{"ImageRef":"alpine","Command":["sh","-c","hunter2"],"Labels":{"afakt.workload":"second"}}}

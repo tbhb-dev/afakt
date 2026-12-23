@@ -2,24 +2,40 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
 go_library(
     name = "port",
     srcs = [
-        "agentstore.go",
         "doc.go",
         "eventbus.go",
-        "store.go",
+        "modellink.go",
+        "modelprovider.go",
+        "outbox.go",
+        "secretaudit.go",
+        "secretauditreader.go",
+        "secrets.go",
+        "secretstore.go",
+        "vmdriver.go",
         "vmprovider.go",
+        "workloadstore.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/execution",
-        "//internal/domain/llm",
+        "//internal/domain/secret",
         "//internal/domain/workload",
     ],
+)
+
+go_test(
+    name = "port_test",
+    srcs = ["secretstore_test.go"],
+    visibility = [
+        "//:__pkg__",
+        "//internal/domain:__pkg__",
+    ],
+    deps = [":port"],
 )

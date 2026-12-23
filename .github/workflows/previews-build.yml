@@ -2,15 +2,20 @@
 # Copyright Tony Burns
 
 ---
-# Builds the static sites a pull request changes and uploads each one as an
-# artifact. This job runs pull request code, so it gets no Cloudflare secret:
+# Builds the static sites a branch changes against main and uploads each one as
+# an artifact. This job runs pull request code, so it gets no Cloudflare secret:
 # previews-deploy.yml deploys the artifacts from main (tbhb-dev/afakt#305).
+# A pull request event builds its branch. GitHub starts no such run while the
+# pull request conflicts with main, so a push builds a branch that conflicts, and
+# no other (tbhb-dev/afakt#697). Fork pull requests get no preview.
 name: Previews build
 
 on:
+  push:
+    # A merge group's branch holds code that its pull request's push built.
+    branches: ["**", "!main", "!gh-readonly-queue/**"]
   pull_request:
-    types: [opened, synchronize, reopened]
-    # previews-cleanup.yml deletes Previews for pull requests into main alone.
+    types: [opened, reopened, synchronize]
     branches: [main]
 
 permissions:
@@ -18,14 +23,16 @@ permissions:
 
 # A new push cancels the older build, so an older head can't deploy last.
 concurrency:
-  group: previews-build-${{ github.event.pull_request.number }}
+  group: previews-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build ${{ matrix.site }}
-    # Fork pull requests get no preview yet.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # A fork that enables Actions gets this workflow too, and nothing to deploy to.
+    if: >-
+      github.repository == 'tbhb-dev/afakt' && (github.event_name == 'push' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     strategy:
@@ -42,18 +49,24 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          # The branch itself, not its merge with main.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Decide whether the change reaches ${{ matrix.site }}
         id: affected
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
           TARGET: ${{ matrix.target }}
         run: |
+          if [[ $EVENT == push ]] && git merge-tree --write-tree origin/main HEAD >/dev/null; then
+            echo "::notice::no conflict with main; the pull request's own run builds the preview"
+            echo "affected=false" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Compare with where the branch left main, so main's own changes don't
+          # count. This needs no trial merge, so a conflict doesn't matter.
+          BASE_SHA=$(git merge-base origin/main HEAD)
           # The site's own sources and BUILD files count, and so do the
           # toolchain, the lockfile and the preview setup.
           affected=false
@@ -75,7 +88,7 @@ jobs:
         env:
           SITE: ${{ matrix.site }}
           TARGET: ${{ matrix.target }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           # CI downloads no outputs by default (--remote_download_outputs=minimal); fetch the site.
           bazel build --config=ci --remote_download_outputs=toplevel "$TARGET"
