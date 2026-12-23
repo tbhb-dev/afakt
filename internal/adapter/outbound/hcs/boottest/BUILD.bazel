@@ -12,10 +12,7 @@ repo_files()
 go_test(
     name = "boottest_test",
     size = "medium",
-    srcs = [
-        "boot_test.go",
-        "guest_test.go",
-    ],
+    srcs = ["boot_test.go"],
     tags = [
         "local",
         "manual",

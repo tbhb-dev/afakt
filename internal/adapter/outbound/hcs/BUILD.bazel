@@ -21,11 +21,11 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/workload",
-        "//vendor/github.com/Microsoft/go-winio/pkg/guid",
     ] + select({
         "@rules_go//go/platform:windows": [
             "//internal/domain/port",
             "//vendor/github.com/Microsoft/go-winio",
+            "//vendor/github.com/Microsoft/go-winio/pkg/guid",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
@@ -43,11 +43,9 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/domain/workload",
-        "//vendor/github.com/Microsoft/go-winio/pkg/guid",
     ] + select({
         "@rules_go//go/platform:windows": [
             "//vendor/github.com/Microsoft/go-winio",
-            "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
     }),

@@ -27,9 +27,7 @@ import (
 // its own copies, the kernel and the initrd too. Each disk must be a fixed VHD,
 // which [AddFooter] makes from a raw disk, in a file whose name ends in .vhd.
 type Driver struct {
-	// Console gets the guest's console, and must limit what it keeps. Without
-	// one, the output is dropped.
-	Console io.Writer
+	Console io.Writer // Gets the guest's console. It must limit what it keeps.
 }
 
 type machineVM struct {
@@ -74,12 +72,7 @@ func (d Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, e
 	made.name = "afakt-" + rand.Text()
 	made.done, made.exited = make(chan struct{}), make(chan workload.VMExit, 1)
 
-	console := d.Console
-	if console == nil {
-		console = io.Discard
-	}
-
-	err = made.start(ctx, machine, console)
+	err = made.start(ctx, machine, d.Console)
 	if err != nil {
 		// Closing the handle ends a VM that was created.
 		return nil, errors.Join(err, made.release())

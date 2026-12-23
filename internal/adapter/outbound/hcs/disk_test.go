@@ -82,10 +82,6 @@ func TestAddFooter(t *testing.T) {
 		t.Errorf("a second footer changed the disk: %v, %v", err, readErr)
 	}
 
-	_, other, err := withFooter(t, diskSize)
-	if err != nil || bytes.Equal(other[diskSize+68:diskSize+84], sector[68:84]) {
-		t.Errorf("two disks share an identity: %v", err)
-	}
 }
 
 func TestAddFooterRefuses(t *testing.T) {

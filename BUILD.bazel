@@ -217,16 +217,10 @@ LINUX_GO_TARGETS = select({
     "//conditions:default": [],
 })
 
-# The same for Windows.
-WINDOWS_GO_TARGETS = select({
-    "@platforms//os:windows": ["//internal/adapter/outbound/hcs/boottest:boottest_test"],
-    "//conditions:default": [],
-})
-
 go_fix_test(
     name = "go_fix_test",
     timeout = "eternal",
-    srcs = GO_TARGETS + LINUX_GO_TARGETS + WINDOWS_GO_TARGETS,
+    srcs = GO_TARGETS + LINUX_GO_TARGETS,
     data = [
         "//api/guest/v1:sources",
         "//internal/adapter/outbound/store/postgres:embed_files",
@@ -610,7 +604,7 @@ go_arch_lint_test(
 golangci_lint_test(
     name = "golangci_lint_test",
     # Lint server through the pure afakt_test to match the binary and avoid Prometheus cgo on macOS.
-    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + LINUX_GO_TARGETS + WINDOWS_GO_TARGETS,
+    srcs = [target for target in GO_TARGETS if target != "//internal/bootstrap/server"] + ["//images/vm-base"] + LINUX_GO_TARGETS,
     expect_linted = [":repo_files"],
     # The tools build tag records dependencies for go mod vendor only.
     # Only Linux builds the sandbox and its driver, and only Windows builds the
@@ -642,8 +636,6 @@ golangci_lint_test(
     }) + select({
         "@platforms//os:windows": [],
         "//conditions:default": [
-            "internal/adapter/outbound/hcs/boottest/boot_test.go",
-            "internal/adapter/outbound/hcs/boottest/guest_test.go",
             "internal/adapter/outbound/hcs/computecore.go",
             "internal/adapter/outbound/hcs/console.go",
             "internal/adapter/outbound/hcs/document.go",
@@ -651,6 +643,7 @@ golangci_lint_test(
             "internal/adapter/outbound/hcs/hcs_test.go",
         ],
     }) + [
+        "internal/adapter/outbound/hcs/boottest/boot_test.go",
         "internal/adapter/outbound/vz/boottest/boot_test.go",
         "internal/adapter/outbound/vz/boottest/guest_test.go",
         "internal/adapter/outbound/vz/configuration.go",

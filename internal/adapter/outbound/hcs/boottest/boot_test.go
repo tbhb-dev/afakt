@@ -26,6 +26,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/hcs"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/guest/rpc"
 )
 
 const (
@@ -33,7 +34,45 @@ const (
 
 	memory      = 2 << 30
 	scratchSize = 2 << 30
+	guestPort   = 29173 // The port that the published guest dials.
 )
+
+// connect waits for the guest to dial in and answer its first call.
+func connect(t *testing.T, listener net.Listener) rpc.Session {
+	t.Helper()
+
+	// The listener has no deadline, so closing it is what ends the wait.
+	timer := time.AfterFunc(bootLimit, func() { _ = listener.Close() })
+	defer timer.Stop()
+
+	conn, err := listener.Accept()
+	if err != nil {
+		t.Fatalf("the guest didn't connect: %v", err)
+	}
+
+	session, err := rpc.New(conn, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = session.Close() })
+
+	var empty rpc.Request
+
+	health, err := session.Call("Health", empty, bootLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = health.Close() }()
+
+	frame, err := rpc.Read(health)
+	if err != nil || frame.Kind != "done" {
+		t.Fatalf("health: %s: %s: %v", frame.Kind, frame.Data, err)
+	}
+
+	return session
+}
 
 // machine copies the published files into a new folder, and makes the disks.
 func machine(t *testing.T) workload.Machine {
@@ -171,7 +210,7 @@ func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
 // boot starts a VM and waits for its guest.
 //
 //nolint:ireturn // The VMDriver port returns the VM port.
-func boot(t *testing.T) (port.VM, guest) {
+func boot(t *testing.T) (port.VM, rpc.Session) {
 	t.Helper()
 
 	began := time.Now()
@@ -223,7 +262,7 @@ func TestBootAndShutdown(t *testing.T) {
 	running, connected := boot(t)
 	began := time.Now()
 
-	err := connected.shutdown()
+	err := connected.Shutdown(rpc.SaveLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
