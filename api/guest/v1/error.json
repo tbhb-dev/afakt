@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/error.json",
+  "title": "Why a request failed",
+  "$defs": {
+    "Error": {
+      "description": "Why a request failed. The host acts on code and data.reason, never on message.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "data"],
+      "properties": {
+        "code": {"$ref": "#/$defs/ErrorCode"},
+        "message": {
+          "description": "Text for people.",
+          "type": "string",
+          "maxLength": 2048
+        },
+        "data": {"$ref": "#/$defs/ErrorData"}
+      }
+    },
+    "ErrorCode": {
+      "description": "The kind of failure, by its JSON-RPC code.",
+      "type": "integer",
+      "enum": [-32700, -32600, -32601, -32602, -32603, -32800, -32001, -32002, -32003, -32004, -32005, -32006],
+      "x-enum-varnames": [
+        "ParseError",
+        "InvalidRequest",
+        "MethodNotFound",
+        "InvalidParams",
+        "Internal",
+        "Cancelled",
+        "NotFound",
+        "AlreadyExists",
+        "FailedPrecondition",
+        "ResourceExhausted",
+        "DeadlineExceeded",
+        "Unavailable"
+      ]
+    },
+    "ErrorData": {
+      "description": "The part of an error that code may act on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason"],
+      "properties": {
+        "reason": {
+          "description": "A stable name for the cause.",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      }
+    }
+  }
+}
