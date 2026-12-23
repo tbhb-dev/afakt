@@ -68,7 +68,12 @@ func TestWindowsAssetsOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	lookup := func(name string) (string, bool) { return path, name == configEnv }
+	lookup := func(name string) (string, bool) {
+		if name == configEnv {
+			return path, true
+		}
+		return "", false
+	}
 
 	cfg, err := LoadFlags(nil, lookup, 8080, io.Discard)
 	if err != nil {

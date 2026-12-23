@@ -43,6 +43,7 @@ components:
   afakt_workload_list: {in: internal/cmd/afakt/workload/list}
   afakt_workload_run: {in: internal/cmd/afakt/workload/run}
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
+  afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
@@ -182,7 +183,7 @@ deps:
   in_guestconn: {mayDependOn: [in_guestconn]}
 
   out_temporalserver: {mayDependOn: [s_errs, domain], canUse: [temporal_server]}
-  out_imagedisk: {mayDependOn: [out_imagedisk], canUse: [erofs, compress, oci_registry]}
+  out_imagedisk: {mayDependOn: [out_imagedisk, guest, s_files], canUse: [erofs, compress, oci_registry]}
   out_sqlite:
     mayDependOn: [s_errs, domain, out_records, out_sqlite, out_storetest]
     canUse: [sqlite, migrate]
@@ -241,7 +242,8 @@ deps:
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
   afakt_workload:
     mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
-                  afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell]
+                  afakt_workload_exec, afakt_workload_list, afakt_workload_run, afakt_workload_shell,
+                  afakt_workload_view]
     canUse: [cobra]
   afakt_workload_create: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_delete: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
@@ -251,6 +253,9 @@ deps:
     canUse: [cobra]
   afakt_workload_run: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
+  afakt_workload_view:
+    mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_view]
+    canUse: [cobra]
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}

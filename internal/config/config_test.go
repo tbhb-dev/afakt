@@ -84,9 +84,10 @@ func TestLoadFlags(t *testing.T) {
 func TestConfigReadErrorOmitsPath(t *testing.T) {
 	t.Parallel()
 
+	path := filepath.Join(t.TempDir(), "SECRET.toml")
 	lookup := func(key string) (string, bool) {
 		if key == configEnv {
-			return "postgres://u:SECRET@db", true
+			return path, true
 		}
 
 		return "", false
@@ -352,8 +353,15 @@ func TestFileLayers(t *testing.T) {
 
 func TestServerBinds(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "config.toml")
-	lookup := func(key string) (string, bool) { return path, key == configEnv }
+	root := t.TempDir()
+	path := filepath.Join(root, "config.toml")
+	socket := filepath.Join(root, "api.sock")
+	lookup := func(key string) (string, bool) {
+		if key == configEnv {
+			return path, true
+		}
+		return "", false
+	}
 	load := func(body string) config.Server {
 		t.Helper()
 
@@ -369,7 +377,7 @@ func TestServerBinds(t *testing.T) {
 
 		return cfg.Server
 	}
-	defaults := load("[server]\nsocket='/tmp/api.sock'")
+	defaults := load("[server]\nsocket='" + socket + "'")
 
 	checkListeners(t, defaults)
 
@@ -385,7 +393,7 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 		t.Fatal(err)
 	}
 
-	custom.Socket = "/tmp/api.sock"
+	custom.Socket = socket
 	if !errors.Is(custom.Validate(), config.ErrBind) {
 		t.Error("accepted unlisted socket")
 	}
