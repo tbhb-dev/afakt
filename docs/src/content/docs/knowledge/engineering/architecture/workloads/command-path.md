@@ -114,7 +114,7 @@ The process doesn't depend on the stream. If `afakt` goes away, the process goes
 
 - **A signal is a call of its own.** `Signal` runs `ctr tasks kill` with the ID of the process. It retries for up to a second, because `ctr` may not have created the process yet.
 - **On Ctrl-C or `SIGTERM`,** `exec` passes the signal on and waits 3 seconds. Then it sends `SIGKILL`, and waits 1 more second.
-- **The end of the input waits for the process.** `ctr` loses an end that arrives before the process starts. After `eof`, the guest sends `SIGCONT` until it succeeds, which shows that the process is running, and only then closes the input. Guests from older images don't wait, so `exec` does the same check before it sends `eof`.
+- **The end of the input waits for the process.** `ctr` loses an end that arrives before the process starts. After `eof`, the guest sends `SIGCONT` until it succeeds, which shows that the process is running, and only then closes the input.
 
 ## Limits
 
