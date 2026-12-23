@@ -7,7 +7,8 @@
 # reads, and the other systems' jobs and the kernel boot run when the diff
 # reaches them. .github/choose-jobs.sh decides. A push to main checks
 # everything, to catch what a narrow choice missed and what only other systems
-# show, except the macOS job when the merge queue passed it on the same commit.
+# show, except the macOS job when it completed successfully in the merge queue
+# on the same commit.
 # A merge needs `conclusion` alone.
 #
 # A new push to a pull request cancels the run before it. On main, a run that's
@@ -324,6 +325,7 @@ jobs:
       os: ${{ steps.matrix.outputs.os }}
       agents: ${{ steps.choose.outputs.agents }}
       binary: ${{ steps.choose.outputs.binary }}
+      mac: ${{ steps.choose.outputs.mac }}
       kernel: ${{ steps.choose.outputs.kernel }}
     steps:
       - name: Check out the repository
@@ -343,7 +345,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash .github/choose-jobs.sh agents binary kernel
+        run: bash .github/choose-jobs.sh agents binary kernel mac
       # GitHub lends five macOS runners at a time, and the queue needs them.
       - name: Choose the binary jobs' runners
         id: matrix
@@ -365,9 +367,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Pull requests and merge groups need macOS only when the change can
+        # behave differently there. A push to main runs macOS unless the merge
+        # group's macOS job completed successfully on that commit.
         os: >-
-          ${{ fromJSON(needs.choose.outputs.os ||
-          '["ubuntu-26.04","macos-latest","windows-latest"]') }}
+          ${{ fromJSON(needs.choose.outputs.mac == 'false' && '["ubuntu-26.04","windows-latest"]' ||
+          needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     # Choosing can take 15 minutes. Leave five minutes for the conclusion
     # before the merge queue's 60-minute check timeout.
@@ -408,15 +413,22 @@ jobs:
             # Automatic platform configs expand before its build options.
             ${{ runner.os == 'Windows' && 'build --workspace_status_command=' || '' }}
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+            # Most jobs wait for the remote cache, so make more lookups at once.
+            # Bazel still runs no more local actions than CPU and memory allow.
+            build:macos --jobs=32
+            build:windows --jobs=32
       - name: Configure the remote cache
         uses: ./.github/actions/remote-cache
         with:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Build the workload supervisor and check cache keys
+      - name: Build the workload supervisor
         if: runner.os == 'macOS'
+        run: bazel build --config=ci //cmd/afakt-workload:signed
+      # Not on a push alone: main skips macOS when the merge group passed it.
+      - name: Check workload supervisor cache keys
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         run: |
-          bazel build --config=ci //cmd/afakt-workload:signed
           bazel aquery --config=ci --output=text \
             'mnemonic("Genrule|GoCompilePkg", deps(//cmd/afakt-workload:signed))' > "$RUNNER_TEMP/actions"
           grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
@@ -449,22 +461,15 @@ jobs:
           //internal/adapter/outbound/cow:cow_test
           //internal/support/process:process_test
           ${{ runner.os == 'Windows' && '//internal/adapter/outbound/hcs:hcs_test' || '' }}
+          ${{ runner.os == 'macOS' && '//:macos_sign_test' || '' }}
       - name: Set up cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
       - name: Build, sign and verify afakt
         if: runner.os != 'Windows'
-        env:
-          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         run: >-
           bazel test --config=ci --nozip_undeclared_test_outputs
           --test_env=PATH --test_env=FORK_PR --test_env=RUNNER_TEMP --test_env=GITHUB_WORKFLOW_REF
           --test_env=ACTIONS_ID_TOKEN_REQUEST_TOKEN --test_env=ACTIONS_ID_TOKEN_REQUEST_URL
-          --test_env=APPLE_CERTIFICATE --test_env=APPLE_CERTIFICATE_PASSWORD
-          --test_env=APPLE_ID --test_env=APPLE_PASSWORD --test_env=APPLE_TEAM_ID
           //:signature_test
       # Fit both attempts and diagnostics within the existing ten-minute limit.
       - name: Build, sign and verify afakt
@@ -611,7 +616,10 @@ jobs:
               (.main.compare.status | IN("AHEAD", "DIVERGED"))' <<<"$answer")
             [[ $dropped == true ]] || continue
             echo "Cancelling run $id of $branch"
-            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" || failed=1
+            # A run that ended since the list was read needs no cancelling.
+            said=$(gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" 2>&1) ||
+              [[ $said == *"Cannot cancel a workflow run that is completed. (HTTP 409)"* ]] || failed=1
+            echo "$said"
           done <<<"$older"
           exit "$failed"
 

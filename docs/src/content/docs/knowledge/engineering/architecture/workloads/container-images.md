@@ -302,7 +302,7 @@ The guest agent sets these variables for each task:
 | Layers, toolchain snapshots | None |
 | Certificates | Only the ones of the image. The host doesn't end encryption yet |
 
-[How local workloads work](../../../../explanation/workloads/index.md) describes the path of the image today.
+[How local workloads work](../../../../manual/explanation/workloads/index.md) describes the path of the image today.
 
 ## Open questions
 

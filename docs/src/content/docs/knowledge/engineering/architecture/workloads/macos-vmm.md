@@ -52,7 +52,7 @@ Its driver, `vz`, fits the [interface that all three systems share](supervision.
 
 - **The supervisor needs the entitlement** [`com.apple.security.virtualization`](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.virtualization). Without it, the framework refuses to create a virtual machine.
 - **Both programs build with cgo on macOS.** The supervisor calls Apple's framework, and each of them calls `sandbox_init`. For the proxy, that's a proposal. `afakt` itself builds without cgo.
-- **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** Test the profiles with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) before the first one, because nobody has combined them yet.
+- **A release has a Developer ID signature and Apple's [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).** It signs `afakt` as `dev.tbhb.afakt` and `afakt-workload` as `dev.tbhb.afakt-workload`, both with the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) and the entitlement. A local build has an ad hoc signature. Nobody has combined the profiles with the hardened runtime yet, so test that with the profiles.
 
 ## Confinement
 
@@ -267,7 +267,7 @@ The hostile program's first run without a sandbox can't use `/usr/bin/open` and 
 
 ## In the first iteration
 
-The first iteration is `--local`, and it starts on macOS. [How local workloads work](../../../../explanation/workloads/index.md) describes it.
+The first iteration is `--local`, and it starts on macOS. [How local workloads work](../../../../manual/explanation/workloads/index.md) describes it.
 
 - **There's no proxy.** The supervisor reads the guest's messages itself.
 - **The supervisor has no sandbox** until the code contains the profiles. A guest that takes it over has the rights of your account.

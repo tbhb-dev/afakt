@@ -6,12 +6,13 @@
 # Chooses which of the named CI checks the change from BASE_SHA to HEAD needs,
 # and writes CHECK=true or CHECK=false to GITHUB_OUTPUT. A push to main needs
 # every check. So does a change to the workflow or to this script, and a change
-# that the script can't read.
+# that the script can't read. The check `mac` is narrow on pull requests and
+# merge groups.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
 all=false
-if [[ ${GITHUB_EVENT_NAME:?} == push ]] ||
+if [[ ${GITHUB_EVENT_NAME:?} == push && ${GITHUB_REF:?} == refs/heads/main ]] ||
   ! git -c core.quotePath=false diff --raw --no-renames "${BASE_SHA:-}" HEAD >"$work/raw"; then
   all=true
   : >"$work/raw"
@@ -37,13 +38,17 @@ global() {
     '*.bazeliskrc' '*.bazelignore'
 }
 
+# paths QUERY: writes the files that the query names to $work/paths.
+paths() {
+  bazel query --config=ci --output=label "$1" >"$work/sources" &&
+    sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$work/sources" >"$work/paths"
+}
+
 # feeds TARGETS: the change reaches a file that the targets build from. A
 # failed query can't rule that out.
 feeds() {
   local path dir
-  bazel query --config=ci --output=label \
-    "let d = deps($1) in kind('source file', \$d) + buildfiles(\$d)" >"$work/sources" || return 0
-  sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$work/sources" >"$work/paths"
+  paths "let d = deps($1) in kind('source file', \$d) + buildfiles(\$d)" || return 0
   ! grep -Fxqf "$work/paths" "$work/changed" || return 0
   # The query can't name a deleted file, so its package counts.
   while IFS= read -r path; do
@@ -55,11 +60,81 @@ feeds() {
   return 1
 }
 
+# mac_package DIR: before or after the change, DIR holds a Go file that macOS
+# builds and Linux doesn't, by its name or its build constraint.
+mac_package() {
+  local rev status
+  for rev in "$BASE_SHA" HEAD; do
+    ! git ls-tree --name-only "$rev" "$1/" |
+      grep -E '_darwin(_[a-z0-9]+)?(_test)?\.[a-z]+$' >/dev/null || return 0
+    status=0
+    git grep -qE '^//go:build .*(darwin|cgo|!linux|!\()|^(import|[[:space:]]+)[[:space:]]*"C"' \
+      "$rev" -- ":(glob)$1/*.go" || status=$?
+    ((status == 1)) || return 0
+  done
+  return 1
+}
+
+# A changed file lies in such a package, or in a folder of one.
+mac_code() {
+  local path dir
+  while IFS= read -r path; do
+    dir=$(dirname "$path")
+    while [[ $dir != . && ! -f $dir/BUILD.bazel ]]; do
+      ! mac_package "$dir" || return 0
+      dir=$(dirname "$dir")
+    done
+    ! mac_package "$dir" || return 0
+  done <"$work/changed"
+  return 1
+}
+
+# signature_rule REV: how the root BUILD.bazel signs afakt. Most changes to that
+# file leave this alone, so the whole file doesn't count.
+signature_rule() {
+  git show "$1:BUILD.bazel" 2>/dev/null | awk -v RS= '/name = "signature_test"/'
+}
+
+# The change reaches what signs or packages a Mac program: the files that sign,
+# their rules and the programs' BUILD files. A failed query can't rule that out.
+mac_signing() {
+  local signed='//cmd/afakt-workload:signed + //cmd/afakt-workload:sign.sh' before after
+  # A revision without the file has no rule.
+  before=$(signature_rule "$BASE_SHA") || true
+  after=$(signature_rule HEAD) || true
+  [[ $before == "$after" ]] || return 0
+  paths "kind('source file', labels(srcs, //:signature_test + $signed)) +
+    buildfiles(//cmd/afakt:afakt + $signed)" || return 0
+  grep -Fxqf "$work/paths" "$work/changed"
+}
+
+# A changed file under rules/ that a build of mac, binary, agents or vz can
+# read. Markdown files, docs rules, test data and lint tests can't.
+rules_build() {
+  local path
+  while IFS= read -r path; do
+    [[ $path == rules/* ]] || continue
+    case $path in
+    *.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
+    *) return 0 ;;
+    esac
+  done <"$work/changed"
+  return 1
+}
+
 needs() {
   case $1 in
+  # The macOS entry of the binary job. Pull requests and merge groups take a
+  # macOS runner only for a change that can behave differently there.
+  mac)
+    [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
+      touches '.github/workflows/*' '.github/actions/*' .github/macos-cgo-test.sh \
+        '.github/release/macos-sign*' .github/hang-watchdog.ps1 '*.bzl' go.mod go.sum ||
+      rules_build || mac_code || mac_signing
+    ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
   binary)
-    global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum 'rules/*' ||
+    global || touches '.github/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
       feeds '//cmd/afakt + //cmd/afakt:afakt_test + //cmd/afakt-workload:signed +
         //internal/adapter/outbound/secretstore:secretstore_test +
         //internal/adapter/outbound/vmprovider:vmprovider_test +
@@ -72,13 +147,24 @@ needs() {
         //images/vm-base:arm64 + //images/vm-base:hyperv-amd64 +
         //internal/adapter/outbound/cloudhypervisor:all'
     ;;
+  # vz.yml's jobs: the guest, the Mac's supervisor and what the workflow runs.
+  vz)
+    global || touches .github/workflows/vz.yml '.github/release/*' 'images/vm-base/*' \
+      go.mod go.sum third_party/zig-downloader.cfg || rules_build ||
+      feeds '//images/vm-base:arm64 + //images/vm-base:vm-base + //cmd/afakt-workload:signed +
+        //internal/bootstrap/worker:worker_test +
+        //internal/bootstrap/localworkload:localworkload_test +
+        //internal/adapter/outbound/vz/boottest:boottest_test +
+        //images/base-alpine:af_arm64_v8_test + //images/base-ubuntu:af_arm64_v8_test +
+        //images/base-alpine:user_arm64_v8_test'
+    ;;
   hostile) global || feeds //internal/adapter/outbound/vmsandbox/hostile:hostile_test ;;
   # The Linux driver's boot test: the driver, the launcher and the pinned guest.
   boot) global || feeds //internal/adapter/outbound/cloudhypervisor/boottest:boottest_test ;;
   # The tests of the image with the coding agents. The query names its base
   # alone, because a query of the image itself would download the agents.
   agents)
-    global || touches 'images/workload-alpine/*' 'images/base-alpine/*' 'rules/*' ||
+    global || touches 'images/workload-alpine/*' 'images/base-alpine/*' || rules_build ||
       feeds '//images/base-alpine:unlinked_amd64 + //images/base-alpine:unlinked_arm64_v8'
     ;;
   vendor)
