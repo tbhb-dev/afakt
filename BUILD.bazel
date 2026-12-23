@@ -87,6 +87,8 @@ GO_TARGETS = [
     "//cmd/afakt-workload:afakt-workload_lib",
     "//internal/adapter/control:control_test",
     "//internal/adapter/inbound/httpapi",
+    "//internal/adapter/inbound/llmproxy",
+    "//internal/adapter/inbound/llmproxy:llmproxy_test",
     "//internal/adapter/inbound/otlp",
     "//internal/adapter/inbound/otlp:otlp_test",
     "//internal/adapter/inbound/webhook",
