@@ -39,4 +39,4 @@ Code in the guest becomes root and replaces the guest's side of the connection. 
 
 ## Residual
 
-Neither process has a sandbox. One exploitable bug gives an attacker the user's account, including the files, the credentials, and each other workload. The likelihood is low because the code that reads guest bytes is small and written in Go, which rules out most memory errors. No fuzz test or hostile guest exercises that code.
+Neither process has a sandbox. One exploitable bug gives an attacker the user's account, including the files, the credentials, and each other workload. The likelihood is low because the code that reads guest bytes is small and written in Go, which rules out most memory errors. Fuzz tests exercise some of that code with made-up bytes. No hostile guest exercises it.

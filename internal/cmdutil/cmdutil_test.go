@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -263,5 +264,29 @@ func TestWrapArgs(t *testing.T) {
 	err = cmd.ValidateArgs(nil)
 	if _, ok := errors.AsType[*cmdutil.FlagError](err); !ok {
 		t.Fatalf("expected FlagError, got %T: %v", err, err)
+	}
+}
+
+// Each unit starts where the one below it is full.
+func TestAge(t *testing.T) {
+	t.Parallel()
+
+	const day = 24 * time.Hour
+
+	for _, item := range []struct {
+		since time.Duration
+		want  string
+	}{
+		{-time.Second, "0s"},
+		{59 * time.Second, "59s"},
+		{time.Minute, "1m"},
+		{time.Hour - time.Second, "59m"},
+		{time.Hour, "1h"},
+		{day - time.Second, "23h"},
+		{day, "1d"},
+	} {
+		if got := cmdutil.Age(item.since); got != item.want {
+			t.Errorf("Age(%s) = %q, want %q", item.since, got, item.want)
+		}
 	}
 }

@@ -13,6 +13,8 @@ import (
 #Instant: string & time.Format("2006-01-02T15:04:05Z")
 
 #Path: =~"^[^/\\s#:][^\\s#:]*\\.mdx?$"
+// In a relation, a path of only dots is short for the index.md in that folder: "." or "..".
+#Target: #Path | =~"^(\\.|\\.\\.(/\\.\\.)*)$"
 
 // Who did something. The last form is OKF's own for an agent, used until an agent has an ID.
 #Human:   =~"^human:[a-z0-9][a-z0-9._-]*$"
@@ -74,7 +76,7 @@ import (
 	stale_after?:             #Instant
 	"x-afakt-superseded-by"?: [#Path, ...#Path] & list.UniqueItems()
 	"x-afakt-owner"?:         =~"^(human|duty):[a-z0-9][a-z0-9._-]*$"
-	"x-afakt-relations"?: [=~"^[a-z]+(_[a-z]+)*$"]: [#Path, ...#Path]
+	"x-afakt-relations"?: [=~"^[a-z]+(-[a-z]+)*$"]: [#Target, ...#Target]
 	"x-afakt-generated-from"~(generatedFrom)?: {source!: #OneLine, digest!: =~"^sha256:[0-9a-f]{64}$"}
 	sidebar?:                                  {label?: #OneLine, order?: int}
 
