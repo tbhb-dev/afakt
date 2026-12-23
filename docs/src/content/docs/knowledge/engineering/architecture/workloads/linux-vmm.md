@@ -335,7 +335,7 @@ A prototype passed these on one host, from a systemd service. The first, third, 
 
 ## In the first iteration
 
-The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Only its tests use it so far, and no command does.
+The first iteration is `--local`. Linux follows macOS there. On the main branch, [the driver](https://github.com/tbhb-dev/afakt/tree/4bdc63317f12c9eb92ae1d9ac41c3feac8862c0a/internal/adapter/outbound/cloudhypervisor) starts a virtual machine in the launcher's sandbox and destroys it. Before a start, it checks the hypervisor, the launcher, `bubblewrap`, user namespaces, Landlock, and `/dev/kvm`, and names the first that's missing. Only its tests use it so far, and no command does.
 
 - **The launcher exists,** with [`bubblewrap`, Landlock, and seccomp](https://github.com/tbhb-dev/afakt/tree/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/adapter/outbound/vmsandbox). It checks the version of Landlock, and that `bubblewrap` can make a user namespace. The two `--remount-ro` options are missing, and its filter allows `setns` and `pidfd_open`. Only the driver's tests start it.
 - **`afakt-workload check` doesn't exist yet.**

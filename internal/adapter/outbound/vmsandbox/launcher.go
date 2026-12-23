@@ -73,7 +73,7 @@ func LaunchHypervisor(ctx context.Context, paths HypervisorPaths, args []string)
 
 	paths.launcher = self
 
-	err = checkHypervisorLauncher(ctx)
+	err = CheckHost(ctx)
 	if err != nil {
 		return err
 	}
@@ -97,25 +97,41 @@ func LaunchHypervisor(ctx context.Context, paths HypervisorPaths, args []string)
 	return fmt.Errorf("bubblewrap: execute: %w", err)
 }
 
-// checkHypervisorLauncher checks that bubblewrap is trustworthy and can create
-// a user namespace, and that the kernel's Landlock is new enough. A successful
-// check does not imply that the confinement layers are applied.
-func checkHypervisorLauncher(ctx context.Context) error {
+// CheckHost checks that bubblewrap is trustworthy and can create a user
+// namespace, and that the kernel's Landlock is new enough. The error says what
+// to do, and the check changes nothing. A successful check does not imply that
+// the confinement layers are applied.
+func CheckHost(ctx context.Context) error {
 	err := checkBubblewrap(bubblewrap)
 	if err != nil {
 		return err
 	}
 
-	probe := exec.CommandContext(ctx, bubblewrap,
+	err = checkUserNamespace(ctx, bubblewrap)
+	if err != nil {
+		return err
+	}
+
+	return checkLandlock()
+}
+
+// checkUserNamespace has the bubblewrap at path try to create one, because no
+// single kernel setting says whether it can.
+func checkUserNamespace(ctx context.Context, path string) error {
+	const allow = "allow unprivileged user namespaces: set the user.max_user_namespaces " +
+		"sysctl above 0, and kernel.unprivileged_userns_clone to 1 if it exists; on " +
+		"Ubuntu, load an AppArmor profile that lets /usr/bin/bwrap create them"
+
+	probe := exec.CommandContext(ctx, path,
 		"--unshare-user", "--disable-userns", roBind, "/", "/", "--", "/bin/true")
 
 	output, err := probe.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("bubblewrap: create a user namespace: %s: %w",
-			strings.TrimSpace(string(output)), err)
+		return fmt.Errorf("bubblewrap: create a user namespace: %s: %w; %s",
+			strings.TrimSpace(string(output)), err, allow)
 	}
 
-	return checkLandlock()
+	return nil
 }
 
 // checkBubblewrap checks that only root can have written the program at path.
@@ -146,12 +162,15 @@ func checkRootProgram(mode, owner uint32) error {
 	return nil
 }
 
+// What to do about a kernel without a new enough Landlock.
+const enableLandlock = "run Linux 7.0 or later, with landlock in the lsm= boot option"
+
 func checkLandlock() error {
 	abi, _, errno := unix.Syscall(
 		unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION,
 	)
 	if errno != 0 {
-		return fmt.Errorf("landlock: query the ABI: %w", errno)
+		return fmt.Errorf("landlock: query the ABI: %w; %s", errno, enableLandlock)
 	}
 
 	return checkLandlockABI(abi)
@@ -160,10 +179,11 @@ func checkLandlock() error {
 func checkLandlockABI(abi uintptr) error {
 	if abi < MinimumLandlockABI {
 		return fmt.Errorf(
-			"landlock: unsupported ABI %d: need at least %d: %w",
+			"landlock: unsupported ABI %d: need at least %d: %w; %s",
 			abi,
 			MinimumLandlockABI,
 			unix.ENOTSUP,
+			enableLandlock,
 		)
 	}
 
