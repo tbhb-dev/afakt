@@ -34,8 +34,6 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 
 // RegisterAPI exposes the control room API alongside the service probes.
 func RegisterAPI(ctx context.Context, mux *http.ServeMux, checks Checks) {
-	mux.HandleFunc("GET /api/v1/version", jsonResponse(`{"version":"v1"}`))
-
 	if len(checks) > 0 {
 		mux.HandleFunc("GET /api/v1/health", checks.Health(ctx))
 

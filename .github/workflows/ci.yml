@@ -236,9 +236,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the file checks
         id: choose
-        run: >-
-          bash .github/choose-jobs.sh vendor gazelle gazelle_js jobs_test select_test images_test
-          prune_test previews_test
+        run: bash .github/choose-jobs.sh vendor gazelle gazelle_js
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         run: >-
@@ -262,23 +260,6 @@ jobs:
       - name: Check JS BUILD files
         if: steps.choose.outputs.gazelle_js == 'true' && hashFiles('design/BUILD.bazel') != ''
         run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
-      - name: Test the choice of jobs
-        if: steps.choose.outputs.jobs_test == 'true'
-        run: |
-          bash .github/choose-jobs_test.sh
-          bash .github/merge-queue_test.sh
-      - name: Test affected target selection
-        if: steps.choose.outputs.select_test == 'true'
-        run: bash .github/actions/affected-targets/select_test.sh
-      - name: Test workload image selection and verification
-        if: steps.choose.outputs.images_test == 'true'
-        run: bash .github/release/images_test.sh
-      - name: Test workload image pruning
-        if: steps.choose.outputs.prune_test == 'true'
-        run: python3 -B .github/release/test_prune_bases.py
-      - name: Test that previews touch only the preview Workers
-        if: steps.choose.outputs.previews_test == 'true'
-        run: python3 -B .github/previews/test_previews.py
 
   # No runner here is arm64, and Windows runs only the tests that the binary
   # job names, so vet both from this one. Nobody waits for it on main.

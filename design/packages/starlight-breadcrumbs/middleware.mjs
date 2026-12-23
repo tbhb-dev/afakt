@@ -22,17 +22,22 @@ function trail(entries, found) {
   }
 }
 
-// A page that isn't in the sidebar goes below the page above it, such as a record below its list.
-// Its link becomes the current one, so that the sidebar stays open there.
+// A page that isn't in the sidebar goes below the nearest page above it that is, such as a record below its list.
+// That link becomes the current one, so that the sidebar stays open there.
 function below(entries, path) {
-  const up = path.replace(/[^/]+\/?$/, "")
-  if (up === "/") return
-  const crumbs = trail(entries, item => {
-    if (item.href !== up) return false
-    item.isCurrent = true
-    return true
-  })
-  return crumbs && [...crumbs, { label: path.slice(up.length).replace(/\/$/, ""), href: path }]
+  const rest = []
+  for (let at = path; ; ) {
+    const up = at.replace(/[^/]+\/?$/, "")
+    if (up === "/" || up === at) return
+    rest.unshift({ label: at.slice(up.length).replace(/\/$/, ""), href: at })
+    const crumbs = trail(entries, item => {
+      if (item.href !== up) return false
+      item.isCurrent = true
+      return true
+    })
+    if (crumbs) return [...crumbs, ...rest]
+    at = up
+  }
 }
 
 export function onRequest({ locals, url }) {
