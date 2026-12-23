@@ -42,7 +42,6 @@ go_library(
 go_test(
     name = "localworkload_test",
     srcs = [
-        "attach_darwin_test.go",
         "exec_test.go",
         "local_darwin_test.go",
         "local_other_test.go",

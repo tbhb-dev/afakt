@@ -10,12 +10,14 @@ import (
 	"io"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/hashicorp/yamux"
+	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/guest/rpc"
@@ -110,7 +112,11 @@ func superviseGuest(t *testing.T, finish <-chan struct{}) *supervision {
 	var hostErr, guestErr error
 
 	s.host, hostErr = rpc.New(local, false)
-	s.guest, guestErr = rpc.New(s.conn, true)
+
+	// A paused VM runs no timers, so this guest runs no keepalive.
+	config := yamux.DefaultConfig()
+	config.EnableKeepAlive, config.LogOutput = false, io.Discard
+	s.guest.Session, guestErr = yamux.Client(s.conn, config)
 
 	if hostErr != nil || guestErr != nil {
 		t.Fatal(hostErr, guestErr)
@@ -278,20 +284,6 @@ func TestSuperviseEnds(t *testing.T) {
 func TestBridgeDropsAbandonedOpens(t *testing.T) {
 	t.Parallel()
 
-	dir, err := os.MkdirTemp("/tmp", "br") //nolint:usetesting // Keep Unix socket path short.
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-	listener, err := new(net.ListenConfig).Listen(t.Context(), "unix", filepath.Join(dir, "s"))
-	if err != nil || listener == nil {
-		t.Fatal(err)
-
-		return
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-
 	s := superviseGuest(t, nil)
 	s.conn.frozen.Lock()
 
@@ -299,13 +291,15 @@ func TestBridgeDropsAbandonedOpens(t *testing.T) {
 	// Use a buffered net.Conn pair via Unix sockets isn't needed: unbuffered
 	// net.Pipe blocks the 1st Write, so drive opens in goroutines and wait.
 	opens := make(chan struct{}, maxOpens)
+
+	var finished, filling sync.WaitGroup
 	for range maxOpens + 1 {
-		go func() {
+		filling.Go(func() {
 			remote, openErr := s.host.Open()
 			if openErr == nil {
 				_ = remote.Close()
 			}
-		}()
+		})
 	}
 
 	time.Sleep(100 * time.Millisecond)
@@ -315,45 +309,29 @@ func TestBridgeDropsAbandonedOpens(t *testing.T) {
 		shortLimit  = 200 * time.Millisecond
 	)
 
-	var finished sync.WaitGroup
+	// bridged returns the client's end of a bridge that waits at most limit.
+	bridged := func(limit time.Duration) net.Conn {
+		client, server := unixPair(t)
+
+		finished.Go(func() {
+			defer func() { _ = server.Close() }()
+
+			bridge(server, s.host, opens, limit)
+		})
+
+		return client
+	}
 
 	// Hang up 24 clients while sending a frame before closing, mirroring exec.
 	for range hungUpCount {
-		client, server := unixPair(t, listener)
-		if client == nil || server == nil {
-			t.Fatal("nil socket pair")
-
-			return
-		}
-		finished.Add(1)
-
-		go func() {
-			defer finished.Done()
-			defer func() { _ = server.Close() }()
-
-			bridge(server, s.host, opens, 5*time.Second)
-		}()
-
+		client := bridged(5 * time.Second)
 		_, _ = client.Write([]byte("pending-frame"))
 		_ = client.Close()
 	}
 
 	// Leave one client open past the limit.
-	waiter, waiterServer := unixPair(t, listener)
-	if waiter == nil || waiterServer == nil {
-		t.Fatal("nil socket pair")
-
-		return
-	}
+	waiter := bridged(shortLimit)
 	t.Cleanup(func() { _ = waiter.Close() })
-	finished.Add(1)
-
-	go func() {
-		defer finished.Done()
-		defer func() { _ = waiterServer.Close() }()
-
-		bridge(waiterServer, s.host, opens, shortLimit)
-	}()
 
 	done := make(chan struct{})
 	go func() { finished.Wait(); close(done) }()
@@ -366,20 +344,18 @@ func TestBridgeDropsAbandonedOpens(t *testing.T) {
 	}
 
 	s.conn.frozen.Unlock()
+	filling.Wait()
 
-	var empty rpc.Request
+	// Late streams hold the guest's 16 slots until both ends close them.
+	for start := time.Now(); len(opens) > 0 || s.host.NumStreams() > 0; {
+		if time.Since(start) > 5*time.Second {
+			t.Fatalf("%d streams never closed", s.host.NumStreams())
+		}
 
-	conn, err := s.host.Call("Health", empty, 5*time.Second)
-	if err != nil || conn == nil {
-		t.Fatal(err)
-
-		return
+		time.Sleep(10 * time.Millisecond)
 	}
-	defer func() { _ = conn.Close() }()
 
-	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-
-	frame, err := rpc.Read(conn)
+	frame, err := rpc.Read(s.call(t, "Health"))
 	if err != nil || frame.Kind != doneFrame {
 		t.Fatalf("health after thaw: %v, %v", frame, err)
 	}
@@ -388,34 +364,26 @@ func TestBridgeDropsAbandonedOpens(t *testing.T) {
 	<-s.done
 }
 
-func unixPair(t *testing.T, listener net.Listener) (net.Conn, net.Conn) {
+// unixPair returns two connected Unix sockets, which report a hangup.
+func unixPair(t *testing.T) (net.Conn, net.Conn) {
 	t.Helper()
 
-	type accepted struct {
-		conn net.Conn
-		err  error
-	}
-
-	ch := make(chan accepted, 1)
-	go func() {
-		conn, err := listener.Accept()
-		ch <- accepted{conn: conn, err: err}
-	}()
-
-	client, err := new(net.Dialer).DialContext(t.Context(), "unix", listener.Addr().String())
-	if err != nil || client == nil {
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err != nil {
 		t.Fatal(err)
-
-		return nil, nil
 	}
 
-	res := <-ch
-	if res.err != nil {
-		_ = client.Close()
-		t.Fatal(res.err)
+	var ends [2]net.Conn
 
-		return nil, nil
+	for i, fd := range fds {
+		file := os.NewFile(uintptr(fd), "socket")
+		ends[i], err = net.FileConn(file) // It takes a copy of the descriptor.
+		_ = file.Close()
+
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	return client, res.conn
+	return ends[0], ends[1]
 }

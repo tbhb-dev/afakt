@@ -29,10 +29,7 @@ var (
 	errWorkspaceOwner = errors.New("workspace owner was not set")
 )
 
-const (
-	chunkSize  = 32768
-	retryAsked = 100 * time.Millisecond
-)
+const chunkSize = 32768
 
 func randomID() string { return rand.Text() }
 
@@ -129,39 +126,6 @@ func (g *guest) Health(ctx context.Context) error {
 	var req rpc.Request
 
 	return g.request(ctx, "Health", req, io.Discard)
-}
-
-var errSilent = errors.New("the workload is running and doesn't answer: " +
-	"it's paused, or busy with other calls")
-
-// Await waits up to limit for the guest of a workload from [Provider.Adopt] to
-// answer, and never ends it. One call waits for the whole limit, so that a
-// paused guest gets few of them.
-func Await(ctx context.Context, running port.Guest, limit time.Duration) error {
-	handle, ok := running.(*guest)
-	if !ok {
-		return workload.ErrUnsupported
-	}
-
-	wait, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
-
-	for {
-		var req rpc.Request
-
-		if handle.request(wait, "Health", req, io.Discard) == nil {
-			return nil
-		}
-
-		// The guest closes a call that it has no room for, so ask again.
-		if handle.exited(retryAsked) {
-			return workload.ErrStopped
-		}
-
-		if wait.Err() != nil {
-			return errors.Join(ctx.Err(), errSilent)
-		}
-	}
 }
 
 func (g *guest) ExtractArchive(ctx context.Context, count int64, dest io.Writer) error {

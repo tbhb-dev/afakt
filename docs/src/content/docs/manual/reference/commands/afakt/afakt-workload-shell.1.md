@@ -37,7 +37,7 @@ Opens a login shell in the workload's container and connects it to your terminal
 
 `shell` needs a running workload. A lost workload can't run one, and the error names the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
-A running workload can stop answering for a while, such as when your Mac is under heavy load. `shell` waits up to 10 seconds for it, then fails and says that the workload is running and doesn't answer. The workload keeps running, so try again later. A workload runs at most 16 calls at once, so a busy one gives the same error.
+A running workload can stop answering for a while, such as when your Mac is under heavy load. `shell` then waits until it answers, and the workload keeps running. Ctrl-C goes to the shell, so it doesn't end the wait. Close the terminal to stop waiting.
 
 Standard input must be a terminal. In a script, use [`afakt workload exec`](afakt-workload-exec.1.md) instead.
 

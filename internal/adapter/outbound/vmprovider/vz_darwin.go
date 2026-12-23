@@ -617,10 +617,20 @@ func bridge(conn net.Conn, session rpc.Session, opens chan struct{}, limit time.
 
 	select {
 	case res := <-opened:
-		if res.err == nil {
-			cancel()
-			rpc.Bridge(conn, res.stream)
+		if res.err != nil {
+			return
 		}
+
+		// select picks either case when both are ready, so look again before
+		// the client's buffered bytes go to the guest.
+		if ctx.Err() != nil {
+			_ = res.stream.Close()
+
+			return
+		}
+
+		cancel()
+		rpc.Bridge(conn, res.stream)
 	case <-ctx.Done():
 		go func() {
 			if res := <-opened; res.err == nil {

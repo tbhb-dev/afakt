@@ -94,6 +94,8 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/guest/rpc",
+        # Gazelle doesn't read a cgo test's imports.
+        "//vendor/github.com/hashicorp/yamux",  # keep
     ] + select({
         "@rules_go//go/platform:android": [
             "//internal/adapter/outbound/vmimage/vmimagetest",

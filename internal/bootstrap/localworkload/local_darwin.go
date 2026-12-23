@@ -31,7 +31,6 @@ import (
 
 const (
 	workloadLabel = "afakt.workload"
-	answerWait    = 10 * time.Second // A running guest has this long to answer.
 
 	// The supervisor stops a command that nothing waits for.
 	stoppedWaiting = "stopped waiting, so the workload stops its command"
@@ -318,11 +317,6 @@ func live(ctx context.Context, workloadID string) (port.Guest, error) {
 
 	if local.Booting(workloadID) {
 		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
-	}
-
-	err = vmprovider.Await(ctx, guest, answerWait)
-	if err != nil {
-		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	return guest, nil

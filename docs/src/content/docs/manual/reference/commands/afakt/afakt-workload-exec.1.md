@@ -37,7 +37,7 @@ Runs `COMMAND` in the workload's container and waits for it to finish. Its stand
 
 `exec` needs a running workload. A lost workload can't run one, and the error names the `delete` command that removes it. A workload that's still booting can't either, so try again after it starts. See [afakt-workload-delete(1)](afakt-workload-delete.1.md).
 
-A running workload can stop answering for a while, such as when your Mac is under heavy load. `exec` waits up to 10 seconds for it, then fails and says that the workload is running and doesn't answer. The workload keeps running, so try again later. A workload runs at most 16 calls at once, so a busy one gives the same error.
+A running workload can stop answering for a while, such as when your Mac is under heavy load. `exec` then waits until it answers, and the workload keeps running. Press Ctrl-C to stop waiting.
 
 `COMMAND` runs directly, without a shell. To use pipes, variables, or redirection inside the workload, run `sh -c`.
 

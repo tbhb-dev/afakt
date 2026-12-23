@@ -31,7 +31,6 @@ go_test(
         "container_test.go",
         "frame_test.go",
         "fuzz_test.go",
-        "session_test.go",
     ],
     data = glob(["testdata/**"]),
     visibility = ["//:__pkg__"],
