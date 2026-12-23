@@ -88,7 +88,10 @@ One object with `schema_version` (`v1`), `pages_checked`, `errors`, `advice`, `f
 : The report contains errors, or the check failed. Read the findings or the diagnostic to see what to fix.
 
 `2`
-: The check was interrupted.
+: Reserved for interruption.
+
+`130`
+: The shell reports this status when the command terminates on `SIGINT`.
 
 ## Examples
 
