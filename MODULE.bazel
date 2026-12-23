@@ -140,6 +140,7 @@ single_version_override(
         "//:third_party/rules_go_cover.patch",
         "//:third_party/rules_go_nogo.patch",
     ],
+    version = "0.65.0",
 )
 
 bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")

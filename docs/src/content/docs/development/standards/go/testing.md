@@ -81,7 +81,7 @@ Run generated cases and native fuzz seeds in Bazel tests. Keep reduced failures 
 
 ### Changed line coverage
 
-CI runs the affected tests with `--config=cover` and then `af pr coverage`, which lists each block that no test ran. Run both locally to see the same list.
+CI runs the affected tests with `--config=cover` and then, where Go changes, `af pr coverage`, which lists each block that no test ran. Run both locally to see the same list.
 
 ### Domain coverage check
 
