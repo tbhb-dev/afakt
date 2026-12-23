@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: Something damages the saved image
-description: The copy of the virtual machine image on the Mac is incomplete or was changed.
+description: A saved part of an image on the Mac is incomplete or was changed.
 x-afakt-id: 01maff46vbefmt8y00hx13vpgs
 x-afakt-fault-status: draft
 generated:
@@ -10,22 +10,21 @@ generated:
 x-afakt-fault-area: workloads
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
-x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-response: recover
+x-afakt-fault-severity: 1
 x-afakt-fault-probability: 1
-x-afakt-fault-criticality: 2
+x-afakt-fault-criticality: 1
 x-afakt-fault-evidence: assumed
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/images_darwin_test.go#TestCorruptCacheStopsLaunch"
-    shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/images_test.go#TestCachedArchiveVerification"
+  - test: "internal/adapter/outbound/vmimage/cache_test.go#TestDamaged"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestHalfWrittenFolder"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestSupervisorRefusesIncompleteFolder"
     shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/images.sh
+  - file: internal/adapter/outbound/vmimage/cache.go
+    names: [Place, download]
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [prepareAssets, finished]
 ---
@@ -34,13 +33,13 @@ x-afakt-code:
 
 | Area | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| Workloads | Fail | 2 | 1 | 2 | Assumed | Stand in |
+| Workloads | Recover | 1 | 1 | 1 | Assumed | Stand in |
 
-afakt keeps the virtual machine image between workloads. A failing disk or another program can damage the saved copy, or cut it short.
+afakt keeps downloaded images between workloads. A failing disk or another program can damage a saved part, or cut it short.
 
 ## Effect
 
-`create` fails once. Severity is 2. If afakt used the image anyway, a workload could misbehave in confusing ways.
+`create` downloads the damaged part again, so it takes longer. Severity is 1. If afakt used the part anyway, a workload could misbehave in confusing ways.
 
 ## Cause
 
@@ -48,21 +47,21 @@ A failing disk, or another program that writes to the file. Probability is 1, a 
 
 ## Prevention
 
-`create` checks the saved image against the registry's digest each time.
+`create` checks each saved part against its digest each time.
 
 ## Detection
 
-`create` refuses and names the image that failed.
+None. A terminal shows the progress of the new download.
 
 ## Handling
 
 ### What afakt does
 
-`create` deletes the damaged copy and fails. The next `create` downloads it again.
+`create` replaces the damaged part with a new download. Without a connection, it fails.
 
 ### What to do
 
-Run `create` again.
+Nothing.
 
 ### Not built yet
 
