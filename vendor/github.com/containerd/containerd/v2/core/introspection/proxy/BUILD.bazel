@@ -1,0 +1,21 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "proxy",
+    srcs = ["remote.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/containerd/containerd/v2/core/introspection/proxy",
+    importpath = "github.com/containerd/containerd/v2/core/introspection/proxy",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/containerd/containerd/api/services/introspection/v1:introspection",
+        "//vendor/github.com/containerd/containerd/v2/core/introspection",
+        "//vendor/github.com/containerd/errdefs",
+        "//vendor/github.com/containerd/errdefs/pkg/errgrpc",
+        "//vendor/github.com/containerd/log",
+        "//vendor/github.com/containerd/ttrpc",
+        "//vendor/github.com/containerd/typeurl/v2:typeurl",
+        "//vendor/google.golang.org/grpc",
+        "//vendor/google.golang.org/protobuf/types/known/anypb",
+        "//vendor/google.golang.org/protobuf/types/known/emptypb",
+    ],
+)

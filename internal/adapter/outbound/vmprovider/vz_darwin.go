@@ -244,7 +244,7 @@ func (plan *boot) run(
 
 	defer func() { _ = session.Close() }()
 
-	go func() { _ = session.Serve(plan.incoming) }()
+	go func() { _ = session.Serve(refuse) }()
 
 	err = plan.prepare(*session, attached)
 	if err != nil {
@@ -495,6 +495,9 @@ func (plan boot) storage() ([]workload.Disk, string, error) {
 
 		disks = append(disks, workload.Disk{Name: serial, Path: path, ReadOnly: serial == baseDisk})
 	}
+
+	// The cache's own file: no VM writes to it, so workloads share it.
+	disks = append(disks, workload.Disk{Name: "image", Path: plan.Image.Disk, ReadOnly: true})
 
 	return disks, diskArgs.String(), nil
 }

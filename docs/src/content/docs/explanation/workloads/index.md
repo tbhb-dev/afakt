@@ -29,10 +29,14 @@ This page introduces the parts. [`afakt workload`](../../reference/commands/afak
 | `afakt-workload`, the supervisor | Runs one virtual machine, and connects `afakt` to it |
 | Virtual machine | Runs its own Linux kernel. It has 4 virtual CPUs, and 6 GiB of memory |
 | `afakt-guest-init`, the guest init | Runs as the first process in the virtual machine, and carries out the supervisor's requests |
-| containerd | Unpacks the container image, and starts the container and each command in it |
+| containerd | Starts the container and each command in it |
 | Container | Holds Alpine Linux, with bash and Git, and your commands |
 
 `afakt` runs for one command at a time. All the other parts run until you delete the workload.
+
+## How the image gets into the virtual machine
+
+Before the boot, `afakt` unpacks the container image on your Mac into a read-only disk. It keeps that disk in the cache, so the next workload with the same image starts without this step. The guest lays its scratch disk over the image disk, and starts the container there. Your command and its changes never touch the image disk.
 
 ## What happens when you run a command
 
