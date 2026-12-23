@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:08Z"
+  at: "2026-12-23T02:17:43Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T02:15:08Z"
+      effort: high
+      at: "2026-12-23T02:17:43Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -120,11 +120,11 @@ If a step fails, the task fails before its program runs. No task starts with few
 | Task | User | Working folder |
 | --- | --- | --- |
 | Main process | The container's `user`. Root is possible | `working_dir`, then the image's, then `/` |
-| Launch | The run user | `/workspace` |
+| Launch | The run user, or root if the agent's profile allows it | `/workspace` |
 | Command from `exec` or `shell` | The run user, never root | From `-w`, else `/workspace` |
 | afakt's own steps, such as collecting the output | What the step needs, root included | What the step needs |
 
-The run user has the user and group ID 1000. **The host enforces the rule against root.** In the guest, a person's command and one of afakt's own look the same. Because of that, the server refuses a request for root. For a local workload, the workload proxy does.
+The run user has the user and group ID 1000. **The host enforces the rule against root.** In the guest, a person's command and one of afakt's own look the same. Because of that, the server refuses a command as root. For a local workload, the workload proxy does.
 
 ### Environment
 

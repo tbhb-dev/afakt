@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt0f75r6q9fhvsjawvc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:08Z"
+  at: "2026-12-23T02:17:43Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T02:15:08Z"
+      effort: high
+      at: "2026-12-23T02:17:43Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -211,7 +211,7 @@ The rules only work with these settings of the guest, which come with the [guest
 
 ### Cost
 
-With `common`, Landlock adds about 1.3 milliseconds to the start of a task, and 85 KiB of memory. After that, the cost is too small to measure in normal work. Each 1,000 port rules add another 0.5 to 1 milliseconds.
+With `common`, Landlock adds about 1.3 milliseconds to the start of a task, and 85 KiB of memory. Each 1,000 port rules add another 0.5 to 1 milliseconds.
 
 ## Programs that need changes
 

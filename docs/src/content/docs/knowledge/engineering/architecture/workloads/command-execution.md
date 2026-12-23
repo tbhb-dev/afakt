@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:08Z"
+  at: "2026-12-23T02:17:43Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T02:15:08Z"
+      effort: high
+      at: "2026-12-23T02:17:43Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -73,7 +73,7 @@ With a server, the steps are:
 4. The guest agent gets it from there. It has `afakt-container-init` start the command.
 5. To send the output, the guest agent opens a stream to the proxy and begins with the first entry of the log. From the proxy, the output goes through the server to the client.
 
-With `--local`, `afakt` connects to the supervisor's control socket. The proxy behind it does the server's part: it creates the ID, and passes output on to the clients. The folder's permissions replace the check in step 1.
+With `--local`, `afakt` connects to the supervisor's control socket. The proxy behind it does the server's part: it creates the ID (proposed), and passes output on to the clients. The folder's permissions replace the check in step 1.
 
 **The host picks the ID,** and the guest uses it for the task and its log. If no answer arrives, the host sends the request again with the same ID. The guest then finds the task that already exists, and doesn't start a second one.
 

@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azsxexc9nrvc2c1bb06d
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:15:08Z"
+  at: "2026-12-23T02:17:43Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T02:15:08Z"
+      effort: high
+      at: "2026-12-23T02:17:43Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -166,7 +166,7 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 
 ## Order of mounts
 
-1. When the guest boots, it has the system disk. The other disks arrive when the workload starts, and the guest agent mounts them. It fills the workspace first.
+1. When the guest boots, it has the system disk and the disks of the images. The others can arrive later, when someone claims the virtual machine, and the guest agent mounts them. It fills the workspace first.
 2. For the default container, it fills the home disk, if it's new.
 3. For each container, it makes the folders on scratch, and fills the scratch volumes.
 4. containerd builds the container's tree. Parents come before children: the home folder first, then a volume in it.
@@ -177,7 +177,7 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 
 ### Access from outside
 
-**When afakt opens a file in a container from outside,** as `afakt workload cp` does, it can't trust the path. A symbolic link in the container could point to a file of the guest. The guest agent opens it with [`openat2`](https://man7.org/linux/man-pages/man2/openat2.2.html) and `RESOLVE_IN_ROOT`, and the kernel then treats the container's root as the top.
+**When afakt opens a file in a container from outside,** as `afakt workload fs` does, it can't trust the path. A symbolic link in the container could point to a file of the guest. The guest agent opens it with [`openat2`](https://man7.org/linux/man-pages/man2/openat2.2.html) and `RESOLVE_IN_ROOT`, and the kernel then treats the container's root as the top.
 
 ## Full disks
 
