@@ -22,5 +22,19 @@ rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 internal/guest/rpc/testdata/*.bin binary
 vendor/** -text linguist-vendored
 
+# `af pr size` skips paths with -pr-size.
+docs/src/content/docs/knowledge/engineering/architecture/** -pr-size
+docs/src/content/docs/knowledge/rfcs/** -pr-size
+third_party/** -pr-size
+**/testdata/** -pr-size
+**/fixtures/** -pr-size
+**/golden/** -pr-size
+**/goldens/** -pr-size
+**/snapshots/** -pr-size
+**/__snapshots__/** -pr-size
+*.golden -pr-size
+*.golden.* -pr-size
+*.snap -pr-size
+
 # Append-only list: keep both sides when two branches add words.
 .cspell-words.txt merge=union

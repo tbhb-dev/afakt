@@ -1,0 +1,27 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "go-gitignore",
+    srcs = [
+        "cache.go",
+        "doc.go",
+        "error.go",
+        "errors.go",
+        "exclude.go",
+        "gitignore.go",
+        "lexer.go",
+        "match.go",
+        "parser.go",
+        "pattern.go",
+        "position.go",
+        "repository.go",
+        "rune.go",
+        "token.go",
+        "tokenset.go",
+        "tokentype.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/boyter/gocodewalker/go-gitignore",
+    importpath = "github.com/boyter/gocodewalker/go-gitignore",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/github.com/danwakefield/fnmatch"],
+)

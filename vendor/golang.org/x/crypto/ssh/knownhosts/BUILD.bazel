@@ -1,0 +1,10 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "knownhosts",
+    srcs = ["knownhosts.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/golang.org/x/crypto/ssh/knownhosts",
+    importpath = "golang.org/x/crypto/ssh/knownhosts",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/golang.org/x/crypto/ssh"],
+)

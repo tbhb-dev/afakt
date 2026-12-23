@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// A process page holds a topic together. Its procedures and rules name it with part_of.
+// A process page holds a topic together. Its procedures and rules name it with part-of.
 package docs
 
 #ProcessPage: {
@@ -25,7 +25,7 @@ package docs
 	#Common...
 	#Validated...
 	#status:                     S
-	#needed:                     *(R.part_of != _|_) | false
+	#needed:                     *(R."part-of" != _|_) | false
 	type:                        "Rules"
 	"x-afakt-rules-status"~(S)!: #Approval
 	"x-afakt-relations"~(R)?:    _

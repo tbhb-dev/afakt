@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "fnmatch",
+    srcs = ["fnmatch.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/danwakefield/fnmatch",
+    importpath = "github.com/danwakefield/fnmatch",
+    visibility = ["//visibility:public"],
+)

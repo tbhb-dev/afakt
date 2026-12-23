@@ -1,0 +1,16 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "graphemes",
+    srcs = [
+        "ansi.go",
+        "ansi8.go",
+        "iterator.go",
+        "reader.go",
+        "splitfunc.go",
+        "trie.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/clipperhouse/uax29/v2/graphemes",
+    importpath = "github.com/clipperhouse/uax29/v2/graphemes",
+    visibility = ["//visibility:public"],
+)

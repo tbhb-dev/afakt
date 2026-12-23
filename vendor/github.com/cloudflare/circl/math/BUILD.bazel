@@ -1,0 +1,13 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "math",
+    srcs = [
+        "integer.go",
+        "primes.go",
+        "wnaf.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/cloudflare/circl/math",
+    importpath = "github.com/cloudflare/circl/math",
+    visibility = ["//visibility:public"],
+)

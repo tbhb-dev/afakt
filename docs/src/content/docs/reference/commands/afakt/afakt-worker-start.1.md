@@ -39,6 +39,8 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 With `--temporal-address`, the worker takes tasks from that Temporal service. Without it, the worker only answers health checks. The worker doesn't run workloads yet.
 
+With `--postgres-url`, the worker reads the database's version before it does anything else, and never changes the database. If the database is older than the worker, empty, or out of reach, the worker waits up to one minute for the server, then exits. It doesn't answer health checks while it waits. If the database is newer than the worker, or an update of it failed, the worker exits at once. Each error says what to do.
+
 The worker writes its log to standard error, one JSON object per line.
 
 ## Options
@@ -106,7 +108,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
-: Where to find the system and user configuration files. See [afakt.toml(5)](afakt.toml.5.md#files).
+: Where to find the system and user configuration files outside macOS. See [afakt.toml(5)](afakt.toml.5.md#files).
 
 `AFAKT_LINK_ADDRESS`
 : The address of the server's worker link. When you set it, the worker connects there as it starts. The worker then also needs the three files below.

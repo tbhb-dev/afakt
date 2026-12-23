@@ -12,7 +12,9 @@ import (
 
 #Instant: string & time.Format("2006-01-02T15:04:05Z")
 
-#Path: =~"^[^/\\s#:][^\\s#:]*\\.mdx?$"
+#Path: =~"^[^/\\s#:][^\\s#:]*\\.(mdx?|yaml)$"
+// In a relation, a path of only dots is short for the index.md in that folder: "." or "..".
+#Target: #Path | =~"^(\\.|\\.\\.(/\\.\\.)*)$"
 
 // Who did something. The last form is OKF's own for an agent, used until an agent has an ID.
 #Human:   =~"^human:[a-z0-9][a-z0-9._-]*$"
@@ -74,7 +76,7 @@ import (
 	stale_after?:             #Instant
 	"x-afakt-superseded-by"?: [#Path, ...#Path] & list.UniqueItems()
 	"x-afakt-owner"?:         =~"^(human|duty):[a-z0-9][a-z0-9._-]*$"
-	"x-afakt-relations"?: [=~"^[a-z]+(_[a-z]+)*$"]: [#Path, ...#Path]
+	"x-afakt-relations"?: [=~"^[a-z]+(-[a-z]+)*$"]: [#Target, ...#Target]
 	"x-afakt-generated-from"~(generatedFrom)?: {source!: #OneLine, digest!: =~"^sha256:[0-9a-f]{64}$"}
 	sidebar?:                                  {label?: #OneLine, order?: int}
 
@@ -119,4 +121,14 @@ states: {
 	if generated.by =~ "^agent:" {"x-afakt-validation"?: {by: !=generated.by}}
 	if #status == "approved" && #needed {"x-afakt-validation"!: _}
 	if #status == "wip" || #status == "draft" {"x-afakt-validation"?: null} // null, so the error names the key
+}
+
+// What every YAML record has. A type embeds this, then adds its own status key, its relations and any other keys it needs.
+// OKF's own keys keep their names, and every other key has the prefix, as on a page.
+#Record: {
+	type!:                    #OneLine
+	"x-afakt-id"!:            #Id
+	tags?:                    [#Slug, ...#Slug] & list.UniqueItems()
+	sources?:                 [#Source, ...#Source]
+	"x-afakt-superseded-by"?: [#Path, ...#Path] & list.UniqueItems()
 }

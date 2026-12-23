@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The fields of a requirement that hold prose. Every other field is left out: Vale reads only the fields listed here.
+# A wrong path checks nothing and gives no error, so tests/requirement.yaml has a word to find in each field.
+---
+engine: dasel
+scopes:
+  - name: where
+    expr: x-afakt-ears.property(where?)
+    type: md
+  - name: while
+    expr: x-afakt-ears.property(while?).all()
+    type: md
+  - name: when
+    expr: x-afakt-ears.property(when?)
+    type: md
+  - name: if
+    expr: x-afakt-ears.property(if?)
+    type: md
+  - name: shall
+    expr: x-afakt-ears.shall
+    type: md
+  - name: reason
+    expr: x-afakt-reason
+    type: md
+  - name: shows
+    expr: property(x-afakt-verification?).all().shows
+    type: md

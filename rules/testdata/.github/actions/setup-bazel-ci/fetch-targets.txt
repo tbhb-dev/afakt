@@ -18,4 +18,3 @@
 //tools:pip_audit
 //:pnpm_audit
 //tests/self:govulncheck
-@afakt_rules//lint:pr_size
