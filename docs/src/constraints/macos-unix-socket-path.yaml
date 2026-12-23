@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/apple-oss-distributions/xnu/blob/8d741a5de7ff4191bf97d57b9f54c2f6d4a15585/bsd/sys/un.h
+    title: 'XNU, bsd/sys/un.h: sun_path has 104 characters, and one ends the string'
+x-afakt-id: 01mafx7s8qf2p8dsyyenpv6tn1
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: macOS
+  fact: allows 103 bytes for the path of a Unix socket
+x-afakt-consequence: A longer path fails with "invalid argument", and the socket isn't created. Tried with 103, 104 and 105 bytes on macOS 27.2.
+x-afakt-platforms:
+  - macOS
+x-afakt-look-again: A new major version of macOS

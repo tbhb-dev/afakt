@@ -8,4 +8,5 @@ package docs
 	order?:   number
 	flatten?: bool
 	hidden?:  bool
+	link?:    bool // One link to the folder's own address, for pages that the site makes from data.
 }

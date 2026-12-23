@@ -108,6 +108,7 @@ components:
   out_vz: {in: internal/adapter/outbound/vz/**}
   out_releaselist: {in: internal/adapter/outbound/releaselist}
   out_releasebundle: {in: internal/adapter/outbound/releasebundle}
+  out_releasefeed: {in: internal/adapter/outbound/releasefeed}
   out_hcs_boot: {in: internal/adapter/outbound/hcs/boottest}
   out_hcs: {in: internal/adapter/outbound/hcs/**}
   # support, one each
@@ -255,6 +256,7 @@ deps:
   out_releasebundle:
     mayDependOn: [out_releasebundle, out_releaselist]
     canUse: [sigstore_go, tuf, grpc]
+  out_releasefeed: {mayDependOn: [out_releasefeed, out_releaselist], canUse: [tuf]}
   out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream: {mayDependOn: [out_llmupstream, domain]}
