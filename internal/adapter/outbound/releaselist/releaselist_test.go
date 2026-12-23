@@ -113,7 +113,7 @@ func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
 }
 
 func (f *fixture) renew(now time.Time) (bool, error) {
-	return releaselist.Renew(f.dir, f.root, f.key, now) //nolint:wrapcheck // As publish does.
+	return releaselist.Renew(f.dir, f.root, nil, f.key, now) //nolint:wrapcheck // As publish does.
 }
 
 // renewed renews the list, and checks whether every role was signed.
@@ -681,7 +681,8 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 	list, now := newFixture(t), time.Now().UTC().Truncate(time.Second)
 	dir := t.TempDir()
 	check(t, releaselist.CreateRoot(dir+"/1.root.json", list.rootKey, list.key, now.Add(-500*day)))
-	check(t, releaselist.RenewRoot(dir+"/1.root.json", list.rootKey, now))
+	_, err := releaselist.RenewRoot(dir+"/1.root.json", list.rootKey, nil, now)
+	check(t, err)
 
 	root, err := metadata.Root().FromFile(dir + "/2.root.json")
 	if err != nil || root == nil || root.Signed.Version != 2 ||
@@ -701,8 +702,119 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 	list.sign(root)
 	check(t, os.WriteFile(dir+"/odd.json", list.root, 0o600))
 
-	err = releaselist.RenewRoot(dir+"/odd.json", list.rootKey, now)
+	_, err = releaselist.RenewRoot(dir+"/odd.json", list.rootKey, nil, now)
 	if err == nil || !strings.Contains(err.Error(), "the online roles need one key") {
 		t.Fatal("renewed a root that release-list can't use:", err)
 	}
+}
+
+// next returns the root version after data, with a new online key, and that key.
+func (f *fixture) next(data []byte) ([]byte, ed25519.PrivateKey) {
+	f.t.Helper()
+
+	dir := f.t.TempDir()
+	_, online, err := ed25519.GenerateKey(nil)
+	root, rootErr := os.OpenRoot(dir)
+	check(f.t, errors.Join(err, rootErr))
+	check(f.t, errors.Join(root.WriteFile("old.json", data, 0o600), root.Close()))
+
+	path, err := releaselist.RenewRoot(dir+"/old.json", f.rootKey, online, time.Now())
+	check(f.t, err)
+
+	next, err := fs.ReadFile(os.DirFS(dir), filepath.Base(path))
+	check(f.t, err)
+
+	return next, online
+}
+
+// serve puts a root version where clients look for the one after theirs.
+func (f *fixture) serve(version int, data []byte) {
+	f.t.Helper()
+
+	dir, err := os.OpenRoot(f.dir)
+	check(f.t, err)
+
+	name := fmt.Sprintf("metadata/%d.root.json", version)
+	check(f.t, errors.Join(dir.WriteFile(name, data, 0o600), dir.Close()))
+}
+
+func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
+	t.Parallel()
+
+	list, now, history := newFixture(t), time.Now(), t.TempDir()
+	check(t, list.publish(now, 1, "a"))
+	check(t, os.CopyFS(history, os.DirFS(list.dir)))
+	// Whoever has the old key signs versions 300 days ahead of the clock.
+	check(t, list.publish(now.Add(300*day), 1000, "b"))
+	list.want("dev/latest.json", `"sequence":1000`)
+
+	first := list.root
+	second, online := list.next(first)
+	renew := func() error {
+		_, err := releaselist.Renew(list.dir, second, first, online, now)
+
+		return err //nolint:wrapcheck // Tests read the refusal as it is.
+	}
+
+	before := list.files(every)
+	list.refused("forged list", renew(), "far ahead of the clock", before, every)
+
+	list.dir = history
+
+	check(t, renew())
+	list.serve(2, second)
+	list.want("dev/latest.json", `"sequence":1,`)
+
+	list.root, list.key = second, online
+	check(t, list.publish(now, 2, "c"))
+
+	list.root = first
+	list.want("dev/latest.json", `"sequence":2,`)
+}
+
+func TestRenewTakesOnlyThePreviousRootThatTheRootKeySigned(t *testing.T) {
+	t.Parallel()
+
+	// The first root expired long ago, which doesn't matter for a previous one.
+	list, now, dir := newFixture(t), time.Now(), t.TempDir()
+	check(t, releaselist.CreateRoot(dir+"/1.root.json", list.rootKey, list.key, now.Add(-500*day)))
+
+	first, err := fs.ReadFile(os.DirFS(dir), "1.root.json")
+	check(t, err)
+	check(t, list.publish(now, 1, "a"))
+
+	second, online := list.next(first)
+	third, _ := list.next(second)
+	other := newFixture(t)
+	foreign, _ := other.next(other.root) // Version 2, of another root key.
+
+	for name, refused := range map[string]struct {
+		root, previous []byte
+		key            ed25519.PrivateKey
+		reason         string
+	}{
+		"no previous root":     {second, nil, online, "Verifying timestamp failed"},
+		"two versions back":    {third, first, online, "bad version number"},
+		"the root itself":      {second, second, online, "bad version number"},
+		"other root key":       {foreign, first, online, "doesn't follow the previous one"},
+		"broken previous root": {second, []byte("{}"), online, "verify previous root"},
+		"old key signs":        {second, first, list.key, "sign "},
+	} {
+		before := list.files(every)
+		_, err = releaselist.Renew(list.dir, refused.root, refused.previous, refused.key, now)
+		list.refused(name, err, refused.reason, before, every)
+	}
+
+	signed, err := releaselist.Renew(list.dir, second, first, online, now)
+	check(t, err)
+
+	if !signed {
+		t.Fatal("didn't sign every role")
+	}
+
+	// The list is signed again, so the previous root opens nothing.
+
+	before := list.files(every)
+	_, err = releaselist.Renew(list.dir, second, first, online, now)
+	list.refused("a second time", err, "Verifying timestamp failed", before, every)
 }

@@ -86,6 +86,84 @@ stdout '\Asigned timestamp\n\z'
 client got.json
 grep '"sequence":2' got.json
 
+# The online key is replaced. Only a pipe takes the new one, and no root is
+# left behind without it, or for a key that didn't sign the current root.
+cp got.json newest.json
+[!windows] ttyin empty
+[!windows] ! exec sh -c '"$ROOT_BINARY" renew --replace-online-key --root list/metadata/2.root.json >/dev/tty'
+[!windows] stderr 'standard output is not a pipe'
+[!windows] ! exec sh -c '"$ROOT_BINARY" renew --replace-online-key --root list/metadata/2.root.json >&-'
+[!windows] stderr 'standard output is not a pipe'
+[!windows] ! exec sh -c '"$ROOT_BINARY" renew --replace-online-key --root list/metadata/2.root.json >/dev/null'
+[!windows] stderr 'standard output is not a pipe'
+[!windows] ! exec sh -c '"$ROOT_BINARY" renew --replace-online-key --root list/metadata/2.root.json >renewed.txt'
+[!windows] stderr 'standard output is not a pipe'
+[!windows] ! grep . renewed.txt
+[!windows] ! exec sh -c 'exec 3<>gone 4>gone 3<&-; exec "$ROOT_BINARY" renew --replace-online-key --root list/metadata/2.root.json >&4'
+[!windows] stderr '\Aerror: failure: write keys: '
+[!windows] ! stderr 'PRIVATE KEY-'
+env RELEASE_ROOT_KEY=$ONLINE_KEY
+! release-root renew --replace-online-key --root list/metadata/2.root.json
+! stdout .
+stderr 'the key did not sign the current root'
+! exists list/metadata/3.root.json
+
+env RELEASE_ROOT_KEY=$ROOT_KEY
+env OLD_KEY=$ONLINE_KEY
+release-root renew --replace-online-key --root list/metadata/2.root.json
+cp stdout new.json
+stdout '\A\{"online":"-----BEGIN PRIVATE.KEY-----\\n[^"]+"\}\n\z'
+! stderr .
+keys new.json
+! grep 'PRIVATE KEY' list/metadata/3.root.json
+
+# The client refuses the new root beside the old list.
+! client got.json
+stderr 'Verifying timestamp failed'
+
+# The new key opens the old list only with the root right before the new one.
+env RELEASE_LIST_KEY=$ONLINE_KEY
+! release-list renew --dir list --root list/metadata/3.root.json
+stderr 'published list is incomplete'
+! release-list publish --dir list --root list/metadata/3.root.json --release third.json
+stderr 'published list is incomplete'
+! release-list renew --dir list --root list/metadata/3.root.json --previous-root list/metadata/1.root.json
+stderr 'the root doesn.t follow the previous one'
+! release-list renew --dir list --root list/metadata/3.root.json --previous-root none.json
+stderr 'read previous root: '
+! release-list publish --dir list --root list/metadata/3.root.json --release third.json --previous-root list/metadata/2.root.json
+stderr 'unknown flag: --previous-root'
+release-list renew --dir list --root list/metadata/3.root.json --previous-root list/metadata/2.root.json
+stdout '\Asigned dev, targets, snapshot and timestamp\n\z'
+
+# Nor does the client take the new list before the new root.
+mv list/metadata/3.root.json held.json
+! client got.json
+stderr 'Verifying timestamp failed'
+mv held.json list/metadata/3.root.json
+
+# With both there, it finds the same newest release, and then the next one.
+client got.json
+cmp got.json newest.json
+release-list publish --dir list --root list/metadata/3.root.json --release third.json
+client got.json
+grep '"sequence":3' got.json
+
+# Whoever has the old key signs a list, which the client and release-list refuse.
+env RELEASE_LIST_KEY=$OLD_KEY
+release-list publish --dir forged --root list/metadata/2.root.json --release forged.json
+cp list/metadata/2.root.json forged/metadata/2.root.json
+cp list/metadata/3.root.json forged/metadata/3.root.json
+! client got.json forged
+stderr 'Verifying timestamp failed'
+! release-list renew --dir forged --root list/metadata/3.root.json
+stderr 'renew: published list is incomplete'
+env RELEASE_LIST_KEY=$ONLINE_KEY
+! release-list renew --dir forged --root list/metadata/3.root.json
+stderr 'renew: published list is incomplete'
+! release-list publish --dir forged --root list/metadata/3.root.json --release third.json
+stderr 'publish: published list is incomplete'
+
 -- empty --
 nothing to type
 -- release.json --
@@ -98,6 +176,22 @@ nothing to type
 "windows_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","size":13}}}
 -- next.json --
 {"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":2,
+"identity":"https://example.test/release.yml@refs/heads/main",
+"platforms":{
+"linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
+"linux_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","size":11},
+"darwin_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":12},
+"windows_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","size":13}}}
+-- third.json --
+{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":3,
+"identity":"https://example.test/release.yml@refs/heads/main",
+"platforms":{
+"linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
+"linux_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","size":11},
+"darwin_arm64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":12},
+"windows_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","size":13}}}
+-- forged.json --
+{"version":"v0.1.0-dev.1+abcdef0","commit":"abcdef0","sequence":9,
 "identity":"https://example.test/release.yml@refs/heads/main",
 "platforms":{
 "linux_amd64":{"address":"ghcr.io/tbhb-dev/afakt-bundle@sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":10},
