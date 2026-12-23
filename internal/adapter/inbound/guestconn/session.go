@@ -111,11 +111,9 @@ func (s *session) reason() error {
 		return err
 	}
 
-	if why := s.why.Load(); why != nil {
-		return *why
-	}
+	s.end(ErrLost) // unless there's a reason already
 
-	return ErrLost
+	return *s.why.Load()
 }
 
 // Close closes the connection under TLS, so that it never waits for the guest.

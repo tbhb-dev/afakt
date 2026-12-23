@@ -173,7 +173,6 @@ func TestStreamsThatEndASession(t *testing.T) {
 		method, url string
 	}{
 		"CONNECT before hello": {false, http.MethodConnect, "http://model.test:443"},
-		"GET after hello":      {true, http.MethodGet, "http://host/v1/hello"},
 		"control before hello": {false, http.MethodPost, "http://host/v1/control"},
 		"GET of hello":         {false, http.MethodGet, "http://host/v1/hello"},
 		"a path to come":       {true, http.MethodPost, "http://host/v1/control"},

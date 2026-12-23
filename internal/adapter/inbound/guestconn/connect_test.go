@@ -154,11 +154,9 @@ func TestStalledTunnels(t *testing.T) {
 			t.Error("want the two stalled tunnels closed, and only them")
 		}
 
-		for _, stalled := range []tunnel{unread, blocked} {
-			_, err = io.Copy(io.Discard, stalled.down)
-			if err == nil {
-				t.Error("a stalled tunnel ended without a reset")
-			}
+		_, one := io.Copy(io.Discard, unread.down)
+		if _, other := io.Copy(io.Discard, blocked.down); one == nil || other == nil {
+			t.Error("a stalled tunnel ended without a reset")
 		}
 	})(t)
 }
@@ -168,14 +166,14 @@ func TestTunnelTargetsAndLimit(t *testing.T) {
 		machine := start(t)
 		conn := machine.session(t, "1")
 
-		for _, bad := range []string{"a", "a:0", "a:65536", "a$b:1", "[::1%25en0]:1", strings.Repeat("a", 254) + ":1"} {
-			if got := open(t.Context(), t, conn, bad).status; got != http.StatusBadRequest {
-				t.Errorf("%s: %d", bad, got)
+		for authority, want := range map[string]int{
+			"down.test:1": http.StatusBadGateway, "a": http.StatusBadRequest, "a:0": http.StatusBadRequest,
+			"a:65536": http.StatusBadRequest, "a$b:1": http.StatusBadRequest, "[::1%25en0]:1": http.StatusBadRequest,
+			strings.Repeat("a", 254) + ":1": http.StatusBadRequest,
+		} {
+			if got := open(t.Context(), t, conn, authority).status; got != want {
+				t.Errorf("%s: %d, want %d", authority, got, want)
 			}
-		}
-
-		if got := open(t.Context(), t, conn, "down.test:1").status; got != http.StatusBadGateway {
-			t.Errorf("a failed dial: %d", got)
 		}
 
 		broken := open(t.Context(), t, conn, "[::1]:8080")

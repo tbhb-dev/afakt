@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"regexp"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -21,7 +22,6 @@ const (
 	// tunnelWriteTimeout is how long one write of a tunnel may take, to the
 	// guest or to the other side.
 	tunnelWriteTimeout = 2 * time.Second
-	tunnelChunk        = maxFrameBytes
 	maxNameBytes       = 253
 )
 
@@ -105,25 +105,29 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 
 	var broken atomic.Bool
 
-	uploaded := make(chan struct{})
+	var uploading sync.WaitGroup
 
-	go func() {
-		defer close(uploaded)
-
+	uploading.Go(func() {
 		if upload(upstream, request.Body) != nil {
 			broken.Store(true) // before Close, which ends the download
 			_ = upstream.Close()
 		}
-	}()
+	})
 
-	err := download(writer, upstream)
+	out := stream{writer}
+
+	_, err := out.Write(nil) // the status, so the guest knows that the tunnel is open
+	if err == nil {
+		_, err = io.CopyBuffer(out, plain{upstream}, make([]byte, maxFrameBytes))
+	}
+
 	failed := err != nil || broken.Load()
 
 	// Both unblock the upload.
 	_ = upstream.Close()
 	_ = request.Body.Close()
 
-	<-uploaded
+	uploading.Wait()
 
 	if failed {
 		panic(http.ErrAbortHandler)
@@ -162,7 +166,7 @@ func (s stream) Write(data []byte) (int, error) {
 }
 
 func upload(upstream Conn, body io.Reader) error {
-	_, err := io.CopyBuffer(timed{upstream}, plain{body}, make([]byte, tunnelChunk))
+	_, err := io.CopyBuffer(timed{upstream}, plain{body}, make([]byte, maxFrameBytes))
 	if err == nil {
 		// If this fails, the other side is gone, and the download ends.
 		_ = upstream.SetWriteDeadline(time.Now().Add(tunnelWriteTimeout))
@@ -170,16 +174,4 @@ func upload(upstream Conn, body io.Reader) error {
 	}
 
 	return err //nolint:wrapcheck // only its being there matters
-}
-
-// download sends the answer, and returns nil at its end.
-func download(writer http.ResponseWriter, upstream io.Reader) error {
-	out := stream{writer}
-
-	_, err := out.Write(nil) // the status, so the guest knows that the tunnel is open
-	if err == nil {
-		_, err = io.CopyBuffer(out, plain{upstream}, make([]byte, tunnelChunk))
-	}
-
-	return err //nolint:wrapcheck // as above
 }
