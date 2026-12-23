@@ -27,6 +27,7 @@ go_library(
 go_test(
     name = "releasefeed_test",
     srcs = ["releasefeed_test.go"],
+    data = glob(["testdata/**"]),
     visibility = ["//:__pkg__"],
     deps = [
         ":releasefeed",

@@ -46,16 +46,15 @@ func repair(dir string) error {
 }
 
 // newestRoot returns the stored root if it is newer than the built-in one, and
-// the built-in root's key signed it. Else a list could go back to an older
-// root, and to an online key that was since replaced.
+// its own root key signed it. go-tuf checked the chain to it before storing it,
+// and after a new root key the built-in one can't check it.
 func newestRoot(dir string, builtIn []byte) []byte {
-	trusted, trustedErr := trustedmetadata.New(builtIn)
+	first, firstErr := trustedmetadata.New(builtIn)
 	data, readErr := os.ReadFile(filepath.Clean(dir + "/root.json"))
-	stored, err := metadata.Root().FromBytes(data)
+	stored, err := trustedmetadata.New(data)
 
-	if errors.Join(trustedErr, readErr, err) != nil || trusted == nil || stored == nil ||
-		trusted.Root.VerifyDelegate(metadata.ROOT, stored) != nil ||
-		stored.Signed.Version <= trusted.Root.Signed.Version {
+	if errors.Join(firstErr, readErr, err) != nil || first == nil || stored == nil ||
+		stored.Root.Signed.Version <= first.Root.Signed.Version {
 		return builtIn
 	}
 

@@ -5,6 +5,7 @@
 package releasefeed
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,16 +67,26 @@ func New(stateDir, baseURL string, root []byte, client *http.Client) (*Reader, e
 		return nil, errors.Join(errSetup, err)
 	}
 
-	var bounded http.Client
-	if client != nil {
-		bounded = *client
-	}
+	bounded := *cmp.Or(client, new(http.Client))
 
 	if bounded.Timeout <= 0 || bounded.Timeout > requestTimeout {
 		bounded.Timeout = requestTimeout
 	}
 
+	bounded.Transport = secure{cmp.Or(bounded.Transport, http.DefaultTransport)}
+
 	return &Reader{stateDir, baseURL, root, bounded}, nil
+}
+
+// secure refuses a request without TLS, which only a redirect can ask for.
+type secure struct{ next http.RoundTripper }
+
+func (s secure) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.URL.Scheme != "https" {
+		return nil, errSetup
+	}
+
+	return s.next.RoundTrip(request) //nolint:wrapcheck // As a transport does.
 }
 
 // Newest refreshes the list and returns the newest release of the channel dev.
