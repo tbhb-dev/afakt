@@ -111,6 +111,7 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 		_, err := io.CopyBuffer(timed{upstream}, plain{request.Body}, make([]byte, maxFrameBytes))
 		if err != nil {
 			broken.Store(true) // before Close, which ends the download
+
 			_ = upstream.Close()
 
 			return

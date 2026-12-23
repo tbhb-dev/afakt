@@ -129,6 +129,7 @@ func TestRawGuests(t *testing.T) {
 	oversized := frame(data, 0, 1, make([]byte, 16<<10+1))
 
 	const later = "frame of 16385 bytes"
+	//nolint:paralleltest,thelper // bubble runs each test in parallel
 	for name, raw := range map[string]struct {
 		send []byte
 		want string
@@ -159,6 +160,7 @@ func TestRawGuests(t *testing.T) {
 			// connection open after the host has closed it.
 			listener := newMemory()
 			served := serveOn(t, listener, stall)
+
 			conn, accepted := net.Pipe()
 			listener.conns <- accepted
 
@@ -209,6 +211,8 @@ func (buffer) Close() error                 { return nil }
 
 // Each 2 KiB that the host sends lets the guest send one more window update,
 // up to a connection window. The frames arrive one byte at a time.
+//
+//nolint:paralleltest // bubble runs the test in parallel
 func TestWindowUpdatesFollowWhatTheHostSent(t *testing.T) { bubble(windowUpdates)(t) }
 
 func windowUpdates(t *testing.T) {

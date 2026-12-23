@@ -65,12 +65,13 @@ func start(t *testing.T) *workload {
 		t.Fatal(err)
 	}
 
-	machine := &workload{
-		listener: newMemory(), guest: guest, upstream: make(chan *upstream, 1024), ended: make(chan error, 1024),
+	machine := &workload{ //nolint:exhaustruct_v5 // stop needs Serve to run
+		listener: newMemory(), guest: guest,
+		upstream: make(chan *upstream, 1024), ended: make(chan error, 1024),
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error)
-	config := guestconn.Config{Dial: machine.connectTo, Ended: func(reason error) { machine.ended <- reason }}
+	config := guestconn.Config{Dial: machine.connectTo, Ended: func(e error) { machine.ended <- e }}
 
 	go func() { done <- guestconn.Serve(ctx, machine.listener, host, config) }()
 
@@ -108,7 +109,7 @@ func (w *workload) connect(t *testing.T) *http.ClientConn {
 	transport := &http.Transport{
 		Protocols: h2c(),
 		// The guest agent's windows.
-		HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10, MaxReceiveBufferPerConnection: 9 << 20},
+		HTTP2:       &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10, MaxReceiveBufferPerConnection: 9 << 20},
 		DialContext: func(context.Context, string, string) (net.Conn, error) { return secured, nil },
 	}
 

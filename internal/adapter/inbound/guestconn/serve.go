@@ -51,7 +51,6 @@ type server struct {
 	// A tunnel takes a slot while it's open.
 	tunnels chan struct{}
 
-
 	host    *shared.Host
 	checker *wirecheck.Checker
 	// A send takes a slot, and a receive frees it.

@@ -45,7 +45,7 @@ type session struct {
 	// Each stream holds this to read while it's served. It's locked for good
 	// once the connection has ended.
 	streams sync.RWMutex
-	settle  func()      // frees the slot of an unready connection
+	settle  func() // frees the slot of an unready connection
 }
 
 // serve authenticates one connection and serves it until it closes.
@@ -102,18 +102,6 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 	s.config.Ended(current.reason())
 }
 
-// reason is why the connection closed. A limit comes first, then what the host
-// ended it for.
-func (s *session) reason() error {
-	if err := s.Err(); err != nil {
-		return err
-	}
-
-	s.end(ErrLost) // unless there's a reason already
-
-	return *s.why.Load()
-}
-
 // Close closes the connection under TLS, so that it never waits for the guest.
 func (s *session) Close() error {
 	s.close.Do(func() { close(s.closed) })
@@ -145,6 +133,19 @@ func (s *session) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 func (s *session) end(why error) {
 	s.why.CompareAndSwap(nil, &why)
 	_ = s.Close()
+}
+
+// reason is why the connection closed. A limit comes first, then what the host
+// ended it for.
+func (s *session) reason() error {
+	err := s.Err()
+	if err != nil {
+		return err
+	}
+
+	s.end(ErrLost) // unless there's a reason already
+
+	return *s.why.Load()
 }
 
 // hello accepts the first hello of a connection. After a bad one, the

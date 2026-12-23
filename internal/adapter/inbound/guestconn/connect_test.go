@@ -31,23 +31,30 @@ type upstream struct {
 	port    uint16
 }
 
-func (u *upstream) Write(p []byte) (int, error)        { return u.send.Write(p) }
-func (u *upstream) CloseWrite() error                  { return u.send.Close() }
+//nolint:wrapcheck // a fake
+func (u *upstream) Write(p []byte) (int, error) { return u.send.Write(p) }
+
+//nolint:wrapcheck // a fake
+func (u *upstream) CloseWrite() error { return u.send.Close() }
+
+//nolint:wrapcheck // a fake
 func (u *upstream) SetWriteDeadline(t time.Time) error { return u.send.SetWriteDeadline(t) }
 
 func (u *upstream) Close() error {
 	_ = u.send.Close()
 
-	return u.Conn.Close()
+	return u.Conn.Close() //nolint:wrapcheck // fake
 }
 
+//nolint:ireturn // a Dial returns the interface
 func (w *workload) connectTo(_ context.Context, name string, port uint16) (guestconn.Conn, error) {
 	if name == "down.test" {
-		return nil, errors.New("down")
+		return nil, errors.New("down") //nolint:err113 // only its being there matters
 	}
 
 	read, out := net.Pipe()
 	send, in := net.Pipe()
+
 	other := &upstream{Conn: read, send: send, in: in, out: out, name: name, port: port}
 	w.upstream <- other
 
@@ -64,7 +71,7 @@ type tunnel struct {
 func open(ctx context.Context, t *testing.T, conn *http.ClientConn, authority string) tunnel {
 	t.Helper()
 
-	body, up := io.Pipe()
+	body, upload := io.Pipe()
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodConnect, "http://host", body)
 	if err != nil || request == nil {
@@ -75,12 +82,12 @@ func open(ctx context.Context, t *testing.T, conn *http.ClientConn, authority st
 
 	response, err := conn.RoundTrip(request)
 	if err != nil {
-		return tunnel{up: up}
+		return tunnel{up: upload} //nolint:exhaustruct_v5 // no response
 	}
 
-	t.Cleanup(func() { _, _ = up.Close(), response.Body.Close() })
+	t.Cleanup(func() { _, _ = upload.Close(), response.Body.Close() })
 
-	return tunnel{response.StatusCode, up, response.Body}
+	return tunnel{response.StatusCode, upload, response.Body}
 }
 
 // tunnel opens a tunnel, and returns it with its other side.
@@ -101,6 +108,8 @@ func closed(other *upstream) bool {
 }
 
 // 100 MB goes to the other side, which sends each byte back.
+//
+//nolint:paralleltest,thelper // bubble runs the test in parallel
 func TestConnectMovesBytes(t *testing.T) {
 	bubble(func(t *testing.T) {
 		const size = 100 << 20
@@ -128,6 +137,7 @@ func TestConnectMovesBytes(t *testing.T) {
 	})(t)
 }
 
+//nolint:paralleltest,thelper // bubble runs the test in parallel
 func TestStalledTunnels(t *testing.T) {
 	bubble(func(t *testing.T) {
 		machine := start(t)
@@ -144,7 +154,9 @@ func TestStalledTunnels(t *testing.T) {
 		go func() { _, _ = third.out.Write([]byte("on")) }()
 
 		_, err := io.ReadFull(fine.down, make([]byte, 2))
-		if err != nil || hello(t, conn, `{"session_seq":1}`) != http.StatusConflict || time.Since(began) != 0 {
+		answer := hello(t, conn, `{"session_seq":1}`)
+
+		if err != nil || answer != http.StatusConflict || time.Since(began) != 0 {
 			t.Errorf("another stream was held up: %v after %v", err, time.Since(began))
 		}
 
@@ -155,12 +167,15 @@ func TestStalledTunnels(t *testing.T) {
 		}
 
 		_, one := io.Copy(io.Discard, unread.down)
-		if _, other := io.Copy(io.Discard, blocked.down); one == nil || other == nil {
+		_, two := io.Copy(io.Discard, blocked.down)
+
+		if one == nil || two == nil {
 			t.Error("a stalled tunnel ended without a reset")
 		}
 	})(t)
 }
 
+//nolint:paralleltest,thelper // bubble runs the test in parallel
 func TestTunnelTargetsAndLimit(t *testing.T) {
 	bubble(func(t *testing.T) {
 		machine := start(t)
@@ -194,6 +209,7 @@ func TestTunnelTargetsAndLimit(t *testing.T) {
 
 		_ = first.Conn.Close() // the other side breaks off in the middle
 		_, err := io.Copy(io.Discard, broken.down)
+
 		synctest.Wait()
 
 		if got := open(t.Context(), t, conn, "a:1").status; err == nil || got != http.StatusOK {
@@ -203,13 +219,14 @@ func TestTunnelTargetsAndLimit(t *testing.T) {
 }
 
 // Both sides close at once, many times over.
+//
+//nolint:paralleltest,thelper // bubble runs the test in parallel
 func TestBothSidesClose(t *testing.T) {
 	bubble(func(t *testing.T) {
 		machine := start(t)
 		conn := machine.session(t, "1")
 
-		for i := range 500 { // as many as the guard lets start at once
-
+		for range 500 { // as many as the guard lets start at once
 			tunnel, other := machine.tunnel(t, conn)
 
 			go func() { _ = other.out.Close() }()
@@ -219,19 +236,21 @@ func TestBothSidesClose(t *testing.T) {
 			_ = tunnel.down.Close()
 
 			if !closed(other) || conn.Err() != nil {
-				t.Fatalf("tunnel %d left its other side open: %v", i, conn.Err())
+				t.Fatalf("a tunnel left its other side open: %v", conn.Err())
 			}
 		}
 	})(t)
 }
 
+//nolint:paralleltest,thelper // bubble runs the test in parallel
 func TestEndReasons(t *testing.T) {
 	bubble(func(t *testing.T) {
 		machine := start(t)
 		expect := func(want error) {
 			t.Helper()
 
-			if got := <-machine.ended; !errors.Is(got, want) {
+			got := <-machine.ended
+			if !errors.Is(got, want) {
 				t.Errorf("ended with %v, want %v", got, want)
 			}
 		}
@@ -255,26 +274,32 @@ func TestEndReasons(t *testing.T) {
 		}
 
 		_ = machine.dial().Close()
+
 		expect(io.EOF) // during the handshake
 
 		_ = machine.connect(t)
+
 		expect(guestconn.ErrNoHello)
 
 		send(t, machine.session(t, "2"), http.MethodPost, "http://host/nothing", http.NoBody)
+
 		expect(guestconn.ErrStream)
 
 		_ = machine.session(t, "3").Close()
+
 		expect(guestconn.ErrLost)
 
 		_ = machine.session(t, "4")
 		last := machine.session(t, "5")
+
 		expect(guestconn.ErrSuperseded)
 
 		// The listener closes while a session and its tunnel live.
 		_, other := machine.tunnel(t, last)
 		_ = machine.listener.Close()
 
-		if err := machine.stop(); err != nil || !closed(other) {
+		err := machine.stop()
+		if err != nil || !closed(other) {
 			t.Errorf("Serve returned %v, and left the tunnel's other side open", err)
 		}
 
