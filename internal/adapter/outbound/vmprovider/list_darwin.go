@@ -82,7 +82,7 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 		return item, errMisfiled
 	}
 
-	lost, err := p.Lost(item.ID)
+	item.State, item.ExitCode, err = p.state(item.ID)
 	if err != nil {
 		return item, err
 	}
@@ -93,23 +93,20 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 		return item, errors.Join(err)
 	}
 
-	// Lost wins, even when the main process had ended before.
-	item.State = workload.LocalLost
-	if !lost {
-		item.State, item.ExitCode, err = p.held(item.ID)
-		if err != nil {
-			return item, err
-		}
-	}
-
 	item.Image, _, _ = strings.Cut(record.Spec.ImageRef, "@")
 	item.CreatedAt = info.ModTime().UTC().Truncate(time.Second)
 
 	return item, nil
 }
 
-// held returns the state of a workload that still has its supervisor.
-func (p Provider) held(workloadID string) (workload.LocalState, *int, error) {
+// state returns lost for a workload without its supervisor, even when its main
+// process had ended before.
+func (p Provider) state(workloadID string) (workload.LocalState, *int, error) {
+	lost, err := p.Lost(workloadID)
+	if lost || err != nil {
+		return workload.LocalLost, nil, err
+	}
+
 	status, ended, err := p.Exited(workloadID)
 	if ended {
 		return workload.LocalExited, &status, nil
