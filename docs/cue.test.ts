@@ -171,6 +171,55 @@ for (const [from, to, message] of [
   assert.throws(() => vet("bad-threat.md", threat.replace(from, to)), message)
 }
 
+const control = `---
+type: Security Control
+title: "Example (C1)"
+description: A sample control.
+tags: [security]
+status: draft
+updated: "2026-12-22"
+sidebar:
+  order: 1
+x-afakt-id: 01maf7ecn2erj8sr8ez3xdmwkb
+x-afakt-label: C1
+x-afakt-tested: automated
+x-afakt-code:
+  - file: internal/example.go
+    names: [limit]
+x-afakt-requirements:
+  - id: closes
+    text: It closes.
+    evidence:
+      - test: internal/example_test.go#TestCloses
+        shows: stand-in
+x-afakt-relations:
+  mitigates: [../threats/example.md]
+---
+# Example (C1)
+
+A summary.
+
+## How it works
+
+## Requirements
+
+## Limits
+
+## Source files
+`
+vet("control.md", control)
+for (const [from, to, message] of [
+  ["x-afakt-tested: automated", "x-afakt-tested: yes", /x-afakt-tested/],
+  ["internal/example.go", "../example.go", /x-afakt-code/],
+  ["example_test.go#TestCloses", "example_test.go", /x-afakt-requirements/],
+  ["shows: stand-in", "shows: nothing", /x-afakt-requirements/],
+  ["../threats/example.md", "../guarantees/example.md", /relations"\.mitigates/],
+  ["## Requirements\n", "", /outline\.sections/],
+] as const) {
+  assert.ok(control.includes(from))
+  assert.throws(() => vet("bad-control.md", control.replace(from, to)), message)
+}
+
 const term = (more = "", description = "One thing.", state = "approved") => `---
 type: Term
 title: one
@@ -283,6 +332,13 @@ generated:
       harness: codex
       model: openai:gpt-6.3-astra
       at: "2026-12-22T19:00:00Z"
+    - role: assisted
+      agent: agent_01maf7ecn2erj8sr8ez3xdmwka
+      launch: agent_launch_01maf7ecn2erj8sr8ez3xdmwka
+      for: Example
+      harness: codex
+      model: openai:gpt-6.3-astra
+      at: "2026-12-22T19:00:00Z"
 sources:
   - resource: index.md
 verified:
@@ -302,9 +358,10 @@ for (const type of ["Process", "Procedure", "Rules"]) {
     vet("doc.md", page)
     const lines = page.split("\n")
     lines.forEach((line, i) => {
-      const next = /^( +(?:- )?)\w/.exec(lines[i + 1] ?? "")
-      if (!/^ *[\w-]+:$/.test(line) || !next) return
-      const bad = lines.with(i + 1, `${next[1]}zzz: 1\n${lines[i + 1].replace("- ", "  ")}`).join("\n")
+      // The first key of each list item and each nested mapping.
+      const start = /^( +- )\w/.exec(line) ?? (/^ *[\w-]+:$/.test(lines[i - 1] ?? "") && /^( +)\w/.exec(line))
+      if (!start) return
+      const bad = lines.with(i, `${start[1]}zzz: 1\n${line.replace("- ", "  ")}`).join("\n")
       assert.throws(() => vet("doc.md", bad), /zzz.*not allowed/, `${type} by ${by}: ${line.trim()}`)
     })
   }

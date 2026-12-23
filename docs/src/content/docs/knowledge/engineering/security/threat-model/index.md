@@ -38,11 +38,11 @@ Lightweight depth can skip phases 3 to 5. This model includes short versions of 
 | --- | --- | --- |
 | 1 Business context | [Business context](01-business-context.md) | Drafted |
 | 2 Architecture | [Architecture](02-architecture.md) | Drafted |
-| 3 Threat actors | [Threat actors](03-threat-actors.md) | Drafted |
+| 3 Threat actors | [Threat actors](../actors/) | Drafted |
 | 4 Trust boundaries | [Trust boundaries](04-trust-boundaries.md) | Drafted |
-| 5 Asset flows | [Asset flows](05-asset-flows.md) | Drafted |
-| 6 Threat identification | [Threat register](06-threat-register.md) | Drafted |
-| 7 Risk assessment | [Threat register](06-threat-register.md) | Provisional ratings |
+| 5 Asset flows | [Assets](../assets/) | Drafted |
+| 6 Threat identification | [Threats](../threats/) | Drafted |
+| 7 Risk assessment | [Threats](../threats/) | Provisional ratings |
 | 8 Code validation | [Controls](../controls/) | Each control read in the code, with the tests that check it |
 | 9 Mitigation | [Controls](../controls/) | Drafted |
 | 10 Monitoring and review | | Not started |
