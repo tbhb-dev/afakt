@@ -81,9 +81,14 @@ jobs:
         name: Build release binaries
         run: |
           trap 'echo "$RUNNER_OS build time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
-          .github/release/build.sh "$VERSION" "$RUNNER_TEMP/server-image"
+          .github/release/build.sh "$VERSION"
           if [[ $RUNNER_OS == Linux ]]; then
-            echo "server-image=$(<"$RUNNER_TEMP/server-image.digest")" >> "$GITHUB_OUTPUT"
+            # A call of its own, without --platforms, so .bazel-bin holds the image.
+            bazel test --config=ci --remote_download_outputs=toplevel --stamp --embed_label="$VERSION" \
+              //cmd/afakt:server_index //cmd/afakt:server_index.digest //cmd/afakt:image_test
+            # Copy what Bazel's links point at into an OCI layout of plain files.
+            cp -RL --no-preserve=mode .bazel-bin/cmd/afakt/server_index "$RUNNER_TEMP/server-image"
+            echo "server-image=$(<.bazel-bin/cmd/afakt/server_index.json.sha256)" >> "$GITHUB_OUTPUT"
           fi
         env:
           VERSION: ${{ needs.version.outputs.version }}

@@ -11,8 +11,8 @@ package(default_visibility = ["//:__pkg__"])
 
 repo_files()
 
-# The binary, test binary and layer blobs in the tar and index exceed
-# the bazel-r2-cache 64 MiB upload limit. Keep remote reads enabled.
+# The binary and test binary exceed the bazel-r2-cache 64 MiB upload limit,
+# and the layer and index carry the binary. Keep remote reads enabled.
 go_binary(
     name = "afakt",
     embed = [":afakt_lib"],
@@ -54,6 +54,7 @@ pkg_tar(
     name = "server_layer",
     srcs = [":afakt"],
     empty_dirs = ["var/lib/afakt"],
+    extension = "tar.gz",
     mode = "0700",
     owner = "65532.65532",
     tags = ["no-remote-cache-upload"],
