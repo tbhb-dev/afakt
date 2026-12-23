@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/klauspost/compress/zstd"
+
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
@@ -51,7 +52,8 @@ func Blob(ctx context.Context, name string, desc ocispec.Descriptor, diffID stri
 		}
 
 		blob := &blobReader{ctx, file, nil, nil, sha256.New(), sha256.New(), 0, desc, diffID}
-		blob.packed = io.TeeReader(io.LimitReader(file, desc.Size+1), io.MultiWriter(blob.sum, &blob.size))
+		blob.packed = io.TeeReader(io.LimitReader(file, desc.Size+1),
+			io.MultiWriter(blob.sum, &blob.size))
 
 		blob.stream, err = decompress(desc.MediaType, blob.packed)
 		if err != nil {
@@ -68,7 +70,8 @@ func decompress(mediaType string, packed io.Reader) (io.ReadCloser, error) {
 	case strings.HasSuffix(mediaType, "gzip"):
 		return gzip.NewReader(packed)
 	case strings.HasSuffix(mediaType, "zstd"):
-		decoder, err := zstd.NewReader(packed, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(zstdWindow))
+		decoder, err := zstd.NewReader(packed,
+			zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(zstdWindow))
 		if err != nil {
 			return nil, err
 		}
@@ -82,14 +85,14 @@ func decompress(mediaType string, packed io.Reader) (io.ReadCloser, error) {
 }
 
 //nolint:wrapcheck // A reader passes io.EOF on as it is.
-func (b *blobReader) Read(p []byte) (int, error) {
+func (b *blobReader) Read(into []byte) (int, error) {
 	err := b.ctx.Err()
 	if err != nil {
 		return 0, err
 	}
 
-	n, err := b.stream.Read(p)
-	b.unpackedSum.Write(p[:n])
+	n, err := b.stream.Read(into)
+	b.unpackedSum.Write(into[:n])
 
 	return n, err
 }
@@ -98,9 +101,11 @@ func (b *blobReader) Close() error {
 	// What the decompressor left is part of the blob too.
 	_, err := io.Copy(io.Discard, b.packed)
 
-	if int64(b.size) != b.desc.Size || fmt.Sprintf("sha256:%x", b.sum.Sum(nil)) != b.desc.Digest.String() ||
-		fmt.Sprintf("sha256:%x", b.unpackedSum.Sum(nil)) != b.diffID {
-		err = errors.Join(err, fmt.Errorf("%w: layer %s doesn't match its digest or size", errRefused, b.desc.Digest))
+	packed, unpacked := fmt.Sprintf("sha256:%x", b.sum.Sum(nil)),
+		fmt.Sprintf("sha256:%x", b.unpackedSum.Sum(nil))
+	if int64(b.size) != b.desc.Size || packed != b.desc.Digest.String() || unpacked != b.diffID {
+		err = errors.Join(err,
+			fmt.Errorf("%w: layer %s doesn't match its digest or size", errRefused, b.desc.Digest))
 	}
 
 	return errors.Join(err, b.stream.Close(), b.file.Close())

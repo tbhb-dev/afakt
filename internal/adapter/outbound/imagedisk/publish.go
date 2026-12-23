@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 )
 
+const diskMode = 0o400 // Nothing changes a disk.
+
 // Publish writes the disk of the layers to name, read-only. It writes under a temporary name in the
 // same folder and renames, so two runs at once are safe, and only a whole disk ever has the name.
 func Publish(name string, layers ...Layer) error {
@@ -25,7 +27,7 @@ func Publish(name string, layers ...Layer) error {
 
 	err = Write(file, dir, layers...)
 	if err == nil {
-		err = errors.Join(file.Chmod(0o400), file.Sync())
+		err = errors.Join(file.Chmod(diskMode), file.Sync())
 	}
 
 	err = errors.Join(err, file.Close())

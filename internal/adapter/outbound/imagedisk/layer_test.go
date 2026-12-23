@@ -15,10 +15,13 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/opencontainers/go-digest"
+
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 )
+
+const gzipped, zstded = "gzip", "zstd"
 
 // blob packs a layer as kind says, and returns its file, its descriptor and its diff ID.
 func blob(t *testing.T, kind string, entries []entry) (string, ocispec.Descriptor, string) {
@@ -34,9 +37,9 @@ func blob(t *testing.T, kind string, entries []entry) (string, ocispec.Descripto
 	)
 
 	switch kind {
-	case "gzip":
+	case gzipped:
 		writer = gzip.NewWriter(&packed)
-	case "zstd":
+	case zstded:
 		writer, err = zstd.NewWriter(&packed)
 	default:
 		packed.Write(plain)
@@ -85,7 +88,7 @@ func TestBlobReadsEachCompression(t *testing.T) {
 	layers, merged := fixture()
 	want, err := os.ReadFile(write(t, merged))
 
-	for _, kind := range []string{"", "gzip", "zstd"} {
+	for _, kind := range []string{"", gzipped, zstded} {
 		opened := make([]imagedisk.Layer, 0, len(layers))
 
 		for _, entries := range layers {
@@ -104,14 +107,18 @@ func TestBlobRefusesALyingLayer(t *testing.T) {
 	t.Parallel()
 
 	// Each change makes the word about the layer wrong.
-	for name, lie := range map[string]func(desc *ocispec.Descriptor, diffID *string){
-		"smaller than the file": func(desc *ocispec.Descriptor, _ *string) { desc.Size-- },
-		"larger than the file":  func(desc *ocispec.Descriptor, _ *string) { desc.Size++ },
-		"another digest":        func(desc *ocispec.Descriptor, _ *string) { desc.Digest = digest.FromString("x") },
-		"another diff ID":       func(_ *ocispec.Descriptor, diffID *string) { *diffID = digest.FromString("x").String() },
-		"an unknown type":       func(desc *ocispec.Descriptor, _ *string) { desc.MediaType = "layer.tar+xz" },
+	other := digest.FromString("x")
+
+	type claim = ocispec.Descriptor
+
+	for name, lie := range map[string]func(desc *claim, diffID *string){
+		"smaller than the file": func(desc *claim, _ *string) { desc.Size-- },
+		"larger than the file":  func(desc *claim, _ *string) { desc.Size++ },
+		"another digest":        func(desc *claim, _ *string) { desc.Digest = other },
+		"another diff ID":       func(_ *claim, diffID *string) { *diffID = other.String() },
+		"an unknown type":       func(desc *claim, _ *string) { desc.MediaType = "layer.tar+xz" },
 	} {
-		for _, kind := range []string{"", "gzip", "zstd"} {
+		for _, kind := range []string{"", gzipped, zstded} {
 			path, desc, diffID := blob(t, kind, []entry{file("name", "data")})
 			lie(&desc, &diffID)
 

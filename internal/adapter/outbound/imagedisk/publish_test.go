@@ -17,7 +17,7 @@ func TestPublishLeavesOnlyAWholeDisk(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	path, desc, diffID := blob(t, "gzip", []entry{file("name", "data")})
+	path, desc, diffID := blob(t, gzipped, []entry{file("name", "data")})
 	good := imagedisk.Blob(t.Context(), path, desc, diffID)
 	desc.Size++
 	lying := imagedisk.Blob(t.Context(), path, desc, diffID)

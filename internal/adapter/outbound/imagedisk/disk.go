@@ -48,7 +48,8 @@ type tree struct {
 	entries, text, bytes int64
 }
 
-// Write applies the layers in order and writes the disk to out. The same layers give the same bytes.
+// Write applies the layers in order and writes the disk to out. The same layers give the same
+// bytes.
 // File contents wait in an unnamed file in tempDir.
 func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 	// A fixed build time, because the clock would change the bytes.
@@ -56,7 +57,7 @@ func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 	image := &tree{writer, 0, 0, 0}
 	left := int64(maxBytes)
 
-	for i, layer := range layers {
+	for number, layer := range layers {
 		var size int64
 
 		// Whiteouts go first: they hide only what earlier layers added.
@@ -65,7 +66,7 @@ func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 
 			size, err = read(layer, left, apply)
 			if err != nil {
-				return fmt.Errorf("layer %d: %w", i, err)
+				return fmt.Errorf("layer %d: %w", number, err)
 			}
 		}
 
@@ -81,7 +82,9 @@ func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 }
 
 // read passes each entry of a layer to apply, and returns the layer's size, which limit bounds.
-func read(layer Layer, limit int64, apply func(*tar.Header, io.Reader) error) (size int64, err error) {
+func read(
+	layer Layer, limit int64, apply func(*tar.Header, io.Reader) error,
+) (size int64, err error) {
 	content, err := layer()
 	if err != nil {
 		return 0, fmt.Errorf("open: %w", err)
@@ -93,7 +96,8 @@ func read(layer Layer, limit int64, apply func(*tar.Header, io.Reader) error) (s
 		// Close judges the whole layer, and tar stops before its end.
 		_, drainErr := io.Copy(io.Discard, bounded)
 		if bounded.N == 0 {
-			drainErr = fmt.Errorf("%w: the layers unpack to more than %d bytes", errRefused, int64(maxBytes))
+			drainErr = fmt.Errorf("%w: the layers unpack to more than %d bytes",
+				errRefused, int64(maxBytes))
 		}
 
 		size, err = limit+1-bounded.N, errors.Join(err, drainErr, content.Close())
@@ -123,6 +127,8 @@ func read(layer Layer, limit int64, apply func(*tar.Header, io.Reader) error) (s
 
 // locate turns a name from a layer into the path that it means in the image. It follows the links
 // in the folders as a process inside the image would, so neither a link nor ".." leads outside.
+//
+//nolint:cyclop // One loop over the components, with a case for each kind.
 func (t *tree) locate(name string) (string, error) {
 	if len(name) > maxPath {
 		return "", fmt.Errorf("%w: a path is longer than %d bytes", errRefused, maxPath)

@@ -156,6 +156,7 @@ func TestWriteRefusesWhatIsTooLarge(t *testing.T) {
 		var packed bytes.Buffer
 
 		writer := tar.NewWriter(&packed)
+
 		for _, header := range entries {
 			header.Uname, header.Format = "", tar.FormatPAX
 			if writer.WriteHeader(&header) != nil {
@@ -163,7 +164,9 @@ func TestWriteRefusesWhatIsTooLarge(t *testing.T) {
 			}
 		}
 
-		open := func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(packed.Bytes())), nil }
+		open := func() (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(packed.Bytes())), nil
+		}
 
 		out, err := os.CreateTemp(t.TempDir(), "")
 		if err != nil {
@@ -208,6 +211,7 @@ func FuzzWrite(f *testing.F) {
 		var packed bytes.Buffer
 
 		writer := tar.NewWriter(&packed)
+
 		for _, header := range layer[:8] {
 			header.Uname, header.Size = "", 0
 			_ = writer.WriteHeader(&header)
