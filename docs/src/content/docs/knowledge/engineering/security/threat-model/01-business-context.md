@@ -3,7 +3,7 @@ type: Threat Model
 title: "Business context"
 sidebar:
   order: 1
-description: What local workloads are for, who uses them, the data they handle, the risks accepted and the assumptions the model rests on.
+description: What local workloads are for, who uses them, the data they handle, and the risks accepted.
 tags: [afakt, security, threat-model, maestro]
 status: draft
 updated: "2026-12-22"
@@ -44,12 +44,7 @@ This phase follows MAESTRO's business context analysis (playbook 06, phase 1).
 
 ## Assumptions
 
-| ID | Assumption | Impact if wrong |
-| --- | --- | --- |
-| A1 | One person uses the Mac account that runs afakt | Someone else could control that person's workloads |
-| A2 | The user doesn't paste secrets into a guest | Hostile code in that guest can read them, though it has no network to send them over |
-| A3 | Apple's hypervisor isolates a guest from the Mac and from other guests | A guest can take over Apple's virtual machine process. That process's sandbox alone then protects the Mac |
-| A4 | GitHub's container registry serves what afakt's CI published | A guest boots from an image that someone else built (R4) |
+The model rests on [seven assumptions](../assumptions/index.md).
 
 ---
 

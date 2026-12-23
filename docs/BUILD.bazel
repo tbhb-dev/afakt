@@ -34,7 +34,7 @@ SITE = glob(["src/**"]) + [
     "//docs/src/content/docs/development/architecture:pages",
     "//docs/src/content/docs/development/standards:pages",
     "//docs/src/content/docs/development/design:pages",
-    "//docs/src/content/docs/development/security:pages",
+    "//docs/src/content/docs/knowledge/engineering/security:pages",
 ]
 
 astro_build(
@@ -81,7 +81,7 @@ PAGES = glob(
 ) + [
     "//docs/src/content/docs/development/architecture:pages",
     "//docs/src/content/docs/development/design:pages",
-    "//docs/src/content/docs/development/security:pages",
+    "//docs/src/content/docs/knowledge/engineering/security:pages",
     "//docs/src/content/docs/development/standards:pages",
 ]
 
@@ -169,6 +169,24 @@ js_test(
         ":node_modules/yaml",
     ],
     entry_point = "sidebar.test.mjs",
+)
+
+# The code and tests that the control pages name.
+CONTROL_CODE = [
+    "//images/vm-base:repo_files",
+    "//internal/adapter/control:repo_files",
+    "//internal/adapter/outbound/vmprovider:repo_files",
+    "//internal/bootstrap/localworkload:repo_files",
+    "//internal/bootstrap/worker:repo_files",
+    "//internal/guest/rpc:repo_files",
+]
+
+js_test(
+    name = "security_test",
+    size = "small",
+    data = PAGES + [":node_modules/yaml"] + CONTROL_CODE,
+    entry_point = "security.test.mjs",
+    no_copy_to_bin = CONTROL_CODE,
 )
 
 js_test(
