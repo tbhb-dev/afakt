@@ -10,7 +10,7 @@ updated: "2026-12-22"
 x-afakt-id: 01mafd76exfgpr9kfdq368drq2
 x-afakt-label: A6
 x-afakt-relations:
-  boundaries:
+  relied-on-by:
     - ../boundaries/command-to-registry.md
 ---
 

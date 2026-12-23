@@ -11,9 +11,9 @@ x-afakt-id: 01mafc4gsxfm6t9errhah4ejzt
 x-afakt-label: AF5
 x-afakt-asset-class: internal
 x-afakt-relations:
-  boundaries:
+  crosses:
     - ../boundaries/command-to-registry.md
-  protected_by:
+  protected-by:
     - ../controls/image-digests.md
 ---
 
