@@ -83,6 +83,19 @@ fixture_lint_test(
     srcs = [FIXTURE + "/clean"],
 )
 
+# Given a package's go_targets, the test needs no list. The files it is told
+# another platform builds are not expected.
+fixture_lint_test(
+    name = "go_targets_test",
+    srcs = [FIXTURE + "/clean:go_targets"],
+    expect_linted = [FIXTURE + ":repo_files"],
+    expect_linted_exclude_files = [
+        FIXTURE + "/a:repo_files",
+        FIXTURE + "/b:repo_files",
+        FIXTURE + "/targets:repo_files",
+    ],
+)
+
 # Proofs. Each wrapped test is manual and must fail for the stated reason.
 PROOF_TAGS = ["manual"]
 

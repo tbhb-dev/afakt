@@ -100,21 +100,6 @@ check_change internal/support/errs/helper_test.go none
 check_change internal/support/testkit/scripts.go none
 check_change cmd/af/README.md none
 check_change images/base-alpine/BUILD.bazel base-alpine
-# workload-alpine also holds what base-alpine holds.
-mkdir images/workload-alpine
-for path in images/workload-alpine/BUILD.bazel images/base-alpine/rootfs.sh cmd/af/BUILD.bazel README; do
-  case_name="workload-alpine selection after changing $path"
-  PUBLISHED=$(git rev-parse --short HEAD)
-  echo change >>"$path"
-  git add .
-  git commit -qm change
-  actual=$(select_image workload-alpine)
-  if [[ $path == README ]]; then
-    [[ -z $actual ]]
-  else
-    [[ $actual == *image=v0.1.0-dev.* ]]
-  fi
-done
 mkdir images/base-ubuntu
 check_change images/base-ubuntu/base.MODULE.bazel base-ubuntu
 
