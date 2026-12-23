@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package rules_test
+
+import (
+	"reflect"
+	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/kb"
+	"go.tbhb.dev/afakt/internal/domain/kblint"
+	"go.tbhb.dev/afakt/internal/domain/kblint/rules"
+)
+
+const (
+	root            = "docs/src/content/docs/"
+	permanentID     = "one"
+	idKey           = "x-afakt-id"
+	missingMarkdown = "missing.md"
+	missingMDX      = "missing.mdx"
+)
+
+func problems(t *testing.T, name kblint.Name, page *kb.Page, peers ...*kb.Page) []kblint.Problem {
+	t.Helper()
+
+	set, err := kblint.NewSet(rules.All()...)
+	if err != nil || set == nil {
+		t.Fatal(err)
+
+		return nil
+	}
+
+	rule, found := set.Get(name)
+	if !found || rule.Level != kblint.Error {
+		t.Fatalf("missing error rule %s", name)
+	}
+
+	check, ok := rule.Check.(kblint.CorpusCheck)
+	if !ok {
+		t.Fatal("expected corpus check")
+	}
+
+	var result []kblint.Problem
+
+	check(
+		page,
+		&kb.Corpus{Pages: append(peers, page)},
+		func(p kblint.Problem) { result = append(result, p) },
+	)
+
+	return result
+}
+
+//nolint:exhaustruct_v5 // These fixtures contain only the metadata under inspection.
+func TestDuplicateID(t *testing.T) {
+	t.Parallel()
+
+	first := &kb.Page{
+		Path:   "a.md",
+		Data:   map[string]any{idKey: permanentID},
+		Fields: map[string]kb.Span{idKey: {Start: 4, End: 8}},
+	}
+	second := &kb.Page{
+		Path:   "b.md",
+		Data:   first.Data,
+		Fields: map[string]kb.Span{idKey: {Start: 9, End: 13}},
+	}
+	third := &kb.Page{Path: "c.md", Data: first.Data}
+	other := &kb.Page{Path: "d.md", Data: map[string]any{idKey: "two"}}
+	legacy := &kb.Page{Path: "e.md", Data: map[string]any{"id": permanentID}}
+	unnamed := &kb.Page{Path: "f.md"}
+	got := problems(t, "id.duplicate", second, first, third, other, legacy, unnamed)
+
+	want := []kblint.Problem{
+		{
+			At:      second.Place(idKey),
+			Key:     idKey,
+			Got:     permanentID,
+			Message: "ID also declared in a.md.",
+			Related: []kblint.Related{
+				{Page: first.Path, At: first.Place(idKey), Note: "Duplicate declaration"},
+			},
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("duplicate evidence: %+v", got)
+	}
+
+	if got := problems(t, "id.duplicate", third, first, second); len(got) != 2 {
+		t.Fatalf("three-way duplicate: %+v", got)
+	}
+
+	for _, page := range []*kb.Page{first, other, legacy, unnamed} {
+		if got := problems(t, "id.duplicate", page, second, third, legacy, unnamed); len(got) != 0 {
+			t.Fatalf("%s: %+v", page.Path, got)
+		}
+	}
+}
+
+//nolint:exhaustruct_v5 // The fixtures contain paths and links only.
+func TestBrokenLink(t *testing.T) {
+	t.Parallel()
+
+	peers := []*kb.Page{
+		{Path: root + "index.md"},
+		{Path: root + "guide/index.mdx"},
+		{Path: root + "guide/read(me).md"},
+		{Path: root + "guide/what?#.md"},
+		{Path: root + "guide/file.yaml"},
+		{Path: root + "guide/redirect.mdx", Data: map[string]any{"slug": "custom"}},
+		{Path: "README.md"},
+	}
+	for _, row := range []struct {
+		target string
+		broken bool
+	}{
+		{missingMarkdown, true},
+		{missingMDX, true},
+		{"missing.yaml", true},
+		{"file.yaml", false},
+		{"index.mdx?query#heading", false},
+		{`read\(me\).md`, false},
+		{"read%28me%29.md", false},
+		{"what%3F%23.md", false},
+		{"/guide/", false},
+		{"/", false},
+		{"/guide/read%28me%29/", false},
+		{"/custom", false},
+		{"/guide/redirect/", true},
+		{"/absent.1/", true},
+		{"/absent", true},
+		{"#unknown", false},
+		{"missing.png", false},
+		{"/image.svg", false},
+		{"../../../../missing.md", false},
+		{"//example.invalid/missing.md", false},
+		{"mailto:missing.md", false},
+		{"bad%zz.md", false},
+	} {
+		page := &kb.Page{
+			Path:  root + "guide/source.md",
+			Links: []kb.Link{{Target: row.target, At: kb.Span{Start: 2, End: 3}}},
+		}
+
+		got := problems(t, "link.broken", page, peers...)
+		if (len(got) != 0) != row.broken {
+			t.Errorf("%s: %+v", row.target, got)
+		} else if len(got) == 1 && (got[0].At != page.Links[0].At || got[0].Got != row.target) {
+			t.Errorf("link evidence: %+v", got)
+		}
+	}
+}
+
+//nolint:exhaustruct_v5 // The fixtures contain relation metadata only.
+func TestBrokenRelation(t *testing.T) {
+	t.Parallel()
+
+	const key = "x-afakt-relations"
+
+	page := &kb.Page{Path: root + "guide/sub/source.md", Data: map[string]any{key: map[string]any{
+		"z-last": []any{
+			"absent.md",
+			"present.yaml",
+			3,
+			nil,
+			"https://example.invalid/page.md",
+			"invalid.txt",
+		},
+		"a-first":   []any{".", "..", "../..", missingMDX},
+		"malformed": missingMarkdown,
+	}}, Fields: map[string]kb.Span{key + ".a-first[3]": {Start: 10, End: 20}}}
+	peers := []*kb.Page{
+		{Path: root + "guide/sub/index.md"},
+		{Path: root + "guide/index.md"},
+		{Path: root + "index.md"},
+		{Path: root + "guide/sub/present.yaml"},
+	}
+	got := problems(t, "relation.broken", page, peers...)
+
+	if len(got) != 2 || got[0].Key != key+".a-first[3]" || got[1].Key != key+".z-last[0]" ||
+		got[0].At != page.Place(key+".a-first[3]") ||
+		got[0].Got != missingMDX ||
+		len(got[0].Related) != 1 ||
+		got[0].Related[0].Page != root+"guide/sub/missing.mdx" {
+		t.Fatalf("relation evidence: %+v", got)
+	}
+
+	page.Data[key] = []any{missingMarkdown}
+	if got := problems(t, "relation.broken", page); len(got) != 0 {
+		t.Fatalf("malformed relations: %+v", got)
+	}
+}

@@ -192,6 +192,7 @@ func Stamp(findings []Finding, corpus *kb.Corpus) {
 			cmp.Compare(left.Key, right.Key),
 			cmp.Compare(left.Got, right.Got),
 			cmp.Compare(left.At.End, right.At.End),
+			cmp.Compare(left.Message, right.Message),
 		)
 	})
 
