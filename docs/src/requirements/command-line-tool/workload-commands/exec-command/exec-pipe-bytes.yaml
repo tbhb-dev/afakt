@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zkef7r98hytr208ye3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "`exec` prints to a pipe or a file"
+  system: exec command
+  shall: pass each byte unchanged
+x-afakt-reason: The next program needs exactly what the command wrote, such as a compressed file.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  every-byte:
+    method: test
+    level: part
+    shows: Output with all 256 byte values arrives unchanged.

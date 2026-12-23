@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3yxewqv9b5qc95xbr0h
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload fails to start
+  system: create command
+  shall: name a log of the failed start in the error
+x-afakt-reason: Without the log, nobody can find out what went wrong.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  holds-the-cause:
+    method: test
+    level: whole
+    shows: After a start that fails, the log exists and holds the cause.

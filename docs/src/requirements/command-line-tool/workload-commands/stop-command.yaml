@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zmfq3t9kfns0znfm7d
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person names a running command of a workload
+  system: workload commands
+  shall: stop the command
+x-afakt-reason: Otherwise a person has to delete the whole workload to stop a forgotten command.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/stop-anything.yaml"
+x-afakt-verification:
+  after-a-disconnect:
+    method: test
+    level: whole
+    shows: A command whose terminal closed stops.
+  frees-the-place:
+    method: test
+    level: part
+    shows: The stopped command no longer counts toward the limit on commands.

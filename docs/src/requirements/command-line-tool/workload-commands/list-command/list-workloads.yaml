@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zpf2m9jx7hbkz3w0k8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person lists workloads
+  system: list command
+  shall: show the ID, state, image, and age of each workload
+x-afakt-reason: A workload that nobody can find goes on using memory and disk.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  running-and-crashed:
+    method: test
+    level: whole
+    shows: The list has two running workloads and one that crashed, each with its state.

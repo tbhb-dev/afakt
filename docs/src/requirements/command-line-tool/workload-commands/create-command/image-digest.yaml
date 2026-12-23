@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z4e70sc0gfcfc0nw9w
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an image doesn't match the expected digest
+  system: create command
+  shall: refuse to start a workload from the image
+x-afakt-reason: A damaged or swapped image could fail in ways that look like the person's own mistake, or change the results of their work.
+x-afakt-relations:
+  derived-from:
+    - "../../../../content/docs/knowledge/engineering/security/threats/unpublished-image.md"
+    - "../../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  vm-image:
+    method: test
+    level: part
+    shows: A stored VM image that has changed is refused, and the error names the digest.
+  container-image:
+    method: test
+    level: part
+    shows: A container image that has changed is refused.

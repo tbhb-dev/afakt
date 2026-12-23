@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zned6seam14f8f249z
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "`exec` or `shell` can't connect to a workload"
+  system: workload commands
+  shall: leave the workload running
+x-afakt-reason: Looking at a workload has to be safe, also when the workload is busy.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  interrupted:
+    method: test
+    level: part
+    shows: An interrupted `exec` leaves a workload that doesn't answer running.

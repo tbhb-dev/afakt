@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z8edbv1f4xfb1rzmey
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a command runs
+  system: exec command
+  shall: pass input and output without a time limit
+x-afakt-reason: Builds and copies can take hours. A copy that stops early can look like a success.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  after-an-hour:
+    method: test
+    level: part
+    shows: Input and output both arrive after more than an hour of simulated time.

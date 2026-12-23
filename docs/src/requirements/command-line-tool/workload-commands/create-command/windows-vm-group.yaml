@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3yvff19j5e83qf4zm10
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a person on Windows isn't allowed to start virtual machines
+  system: create command
+  shall: fail with an error that says how to get permission
+x-afakt-reason: An ordinary Windows account can't start one, and the system's own error doesn't say what to do.
+x-afakt-relations:
+  derived-from:
+    - "../../../../constraints/windows-vm-permission.yaml"
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  says-how:
+    method: test
+    level: whole
+    platforms:
+      - Windows
+    shows: From an account outside the Hyper-V Administrators group, `create` fails and says how to join.

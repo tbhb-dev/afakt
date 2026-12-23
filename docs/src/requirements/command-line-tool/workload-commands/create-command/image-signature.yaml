@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z4f8mb5vexez528ms3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a published VM image has no valid signature from afakt
+  system: create command
+  shall: refuse the image
+x-afakt-reason: Someone who takes over the image registry could otherwise give each new workload a system of their own.
+x-afakt-relations:
+  derived-from:
+    - "../../../../content/docs/knowledge/engineering/security/threats/unpublished-image.md"
+x-afakt-verification:
+  missing:
+    method: test
+    level: part
+    shows: An image without a signature is refused before a virtual machine starts.
+  changed:
+    method: test
+    level: part
+    shows: An image that was changed after signing is refused.

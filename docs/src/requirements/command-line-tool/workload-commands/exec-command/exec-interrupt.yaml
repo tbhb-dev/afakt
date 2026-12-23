@@ -1,0 +1,32 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zhf0hbk02kvbaqvs2h
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person interrupts `exec` with Ctrl-C
+  system: exec command
+  shall: end the command in the workload
+x-afakt-reason: Someone who presses Ctrl-C expects the work to stop, not to go on out of sight.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/stop-anything.yaml"
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  ends:
+    method: test
+    level: whole
+    shows: After Ctrl-C, the command is no longer in the workload's process list.
+  ignores-interrupt:
+    method: test
+    level: whole
+    shows: A command that ignores the interrupt ends too.
+  started-programs:
+    method: test
+    level: whole
+    shows: Programs that the command started end too.
+  full-workload:
+    method: test
+    level: part
+    shows: It works in a workload that runs as many commands as it can.

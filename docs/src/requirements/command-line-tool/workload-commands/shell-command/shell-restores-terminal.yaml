@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zkeqj8frtyz5xb3qqr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "`shell` ends"
+  system: shell command
+  shall: restore the settings of the person's terminal
+x-afakt-reason: A terminal that doesn't show typing looks broken, and many people don't know how to repair it.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  normal-end:
+    method: test
+    level: part
+    shows: The settings are the same before and after.
+  workload-stops:
+    method: test
+    level: part
+    shows: The settings are the same after the workload stops during `shell`.
+  internal-error:
+    method: test
+    level: part
+    shows: The settings are the same after `shell` ends on an error of its own.

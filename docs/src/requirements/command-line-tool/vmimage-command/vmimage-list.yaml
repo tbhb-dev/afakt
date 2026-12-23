@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z4fs48qgx5v9f646ac
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person lists VM images
+  system: vmimage command
+  shall: show each VM image on the computer with the workloads that use it
+x-afakt-reason: Nobody can decide which images to remove without knowing which ones are in use.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  two-images:
+    method: test
+    level: part
+    shows: With two images, one of them in use, the list has both and names the workload.

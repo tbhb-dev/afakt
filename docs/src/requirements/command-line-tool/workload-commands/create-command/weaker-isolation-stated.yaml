@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3yxectb0szbrjenm3h0
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload starts with weaker isolation than afakt normally gives
+  system: create command
+  shall: say what's weaker
+x-afakt-reason: The person has to know what they accept. On Windows, one way to start a workload needs an account that controls every virtual machine on the computer.
+x-afakt-relations:
+  derived-from:
+    - "../../../../constraints/windows-vm-group-reach.yaml"
+    - "../../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  windows-group:
+    method: test
+    level: whole
+    platforms:
+      - Windows
+    shows: Without the VM service, `create` prints which protection is missing.

@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3z6fv5tamz14qbmtcen
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives `run` a command
+  system: run command
+  shall: carry out the command in a new workload
+x-afakt-reason: 'The most common use is one command in a new workload, and this covers it in one line.'
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  output-and-status:
+    method: test
+    level: whole
+    shows: "`run` with a command that prints `hi` and exits 7 prints `hi` and exits 7."
