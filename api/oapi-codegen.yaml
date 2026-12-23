@@ -4,6 +4,9 @@
 # The rule in defs.bzl gives the package and the output file.
 generate:
   models: true
+compatibility:
+  # Each constant starts with its type's name, so a later enum with the same value renames nothing.
+  always-prefix-enum-values: true
 output-options:
   # The folders have no paths, so every type would count as unused.
   skip-prune: true
