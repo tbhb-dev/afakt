@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: People create a workload once, and then run many commands in it.
 x-afakt-relations:
   derived-from:
-    - "../needs/easy-to-run.yaml"
+    - "../../needs/easy-to-run.yaml"
 x-afakt-verification:
   second-process:
     method: test

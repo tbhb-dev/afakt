@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mafxg3zxfeqr2bk5409wc46w
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a workload runs
+  system: supervisor
+  shall: hold the memory for data from the workload under a fixed limit
+x-afakt-reason: A hostile workload can otherwise use up the computer's memory from inside. Today the data is mostly the output of the workload's main program. Network traffic joins it once workloads have a network.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/engineering/security/threats/mac-exhaustion.md"
+    - "../../content/docs/knowledge/engineering/security/threats/host-process-takeover.md"
+x-afakt-verification:
+  endless-streams:
+    method: test
+    level: part
+    shows: Many streams that never end stay under the limit together, all at the same time.
+  random-input:
+    method: test
+    level: part
+    shows: Random input to each reader stays under the limit.

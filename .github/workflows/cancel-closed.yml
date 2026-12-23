@@ -32,7 +32,7 @@ jobs:
       group: ci-refs/pull/${{ github.event.pull_request.number }}/merge
       cancel-in-progress: true
     steps:
-      - name: Cancel older run
+      - name: Report cancellation of the older CI run
         run: echo "Requested cancellation."
 
   previews-build:
@@ -47,7 +47,7 @@ jobs:
       group: previews-build-refs/pull/${{ github.event.pull_request.number }}/merge
       cancel-in-progress: true
     steps:
-      - name: Cancel older run
+      - name: Report cancellation of the older preview pull request run
         run: echo "Requested cancellation."
 
   previews-build-push:
@@ -64,7 +64,7 @@ jobs:
       group: previews-build-refs/heads/${{ github.event.pull_request.head.ref }}
       cancel-in-progress: true
     steps:
-      - name: Cancel older run
+      - name: Report cancellation of the older preview push run
         run: echo "Requested cancellation."
 
   vz:
@@ -81,5 +81,5 @@ jobs:
       group: vz-refs/heads/${{ github.event.pull_request.head.ref }}
       cancel-in-progress: true
     steps:
-      - name: Cancel older run
+      - name: Report cancellation of the older vz run
         run: echo "Requested cancellation."
