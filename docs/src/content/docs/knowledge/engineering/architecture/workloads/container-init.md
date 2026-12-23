@@ -6,13 +6,13 @@ x-afakt-id: 01mag7azstfpp8ytb3ckkgzjt7
 x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-23T02:17:43Z"
+  at: "2026-12-23T02:25:46Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
       effort: high
-      at: "2026-12-23T02:17:43Z"
+      at: "2026-12-23T02:25:46Z"
 tags: [afakt, workloads, architecture]
 ---
 
@@ -47,7 +47,7 @@ A program such as `tini` can do some of that. afakt needs more, because a contai
 
 `afakt-container-init` is a static Go binary without cgo, and it doesn't need a file from the image. Any Linux image works with it. That includes Ubuntu, Alpine, and an image that contains one static program.
 
-Its version always matches the guest agent. The build puts both in the [guest image](vm-images.md). At boot, the guest agent copies the binary to `/run/afakt/bin`, and each container has that folder as `/.afakt/bin`, read-only.
+Its version always matches the guest agent. The host adds both to the boot files of each workload, because the [guest image](vm-images.md) has a version of its own. In the guest, the binary is in `/run/afakt/bin`, and each container has that folder as `/.afakt/bin`, read-only.
 
 ## A container's life
 
