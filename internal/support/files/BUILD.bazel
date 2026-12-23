@@ -58,7 +58,18 @@ go_library(
 
 go_test(
     name = "files_test",
-    srcs = ["files_test.go"],
+    srcs = [
+        "files_test.go",
+        "private_unix_test.go",
+        "private_windows_test.go",
+    ],
     visibility = ["//:__pkg__"],
-    deps = [":files"],
+    deps = [
+        ":files",
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
