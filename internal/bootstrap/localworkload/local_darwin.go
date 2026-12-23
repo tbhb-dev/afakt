@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -238,6 +239,21 @@ func lookup(ctx context.Context, workloadID string) (vmprovider.Provider, bool, 
 	}
 
 	return local, lost, nil
+}
+
+// List describes the local workloads, newest first.
+func (Workloads) List(ctx context.Context) ([]workload.Local, error) {
+	local, err := provider(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	found, skipped, err := local.List()
+	for _, left := range skipped {
+		slog.Warn("local workload folder not listed", "folder", left.Dir, "reason", left.Reason)
+	}
+
+	return found, errors.Join(err)
 }
 
 // Exec runs argv in a live local workload. A nil stdin gives it an empty input.

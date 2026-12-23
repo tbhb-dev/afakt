@@ -32,6 +32,7 @@ components:
   afakt_workload_create: {in: internal/cmd/afakt/workload/create}
   afakt_workload_delete: {in: internal/cmd/afakt/workload/delete}
   afakt_workload_exec: {in: internal/cmd/afakt/workload/exec}
+  afakt_workload_list: {in: internal/cmd/afakt/workload/list}
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
   afakt_worker: {in: internal/cmd/afakt/worker}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
@@ -60,6 +61,7 @@ components:
   out_oci: {in: internal/adapter/outbound/oci/**}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot/**}
   out_egress: {in: internal/adapter/outbound/egress/**}
+  out_vmimagetest: {in: internal/adapter/outbound/vmimage/vmimagetest}
   out_vmimage: {in: internal/adapter/outbound/vmimage/**}
   out_vmprovidertest: {in: internal/adapter/outbound/vmprovider/vmprovidertest}
   out_guestprobe: {in: internal/adapter/outbound/vmsandbox/testdata/guestprobe}
@@ -71,6 +73,7 @@ components:
   s_files: {in: internal/support/files}
   s_testkit: {in: internal/support/testkit}
   s_muxconn: {in: internal/support/muxconn}
+  s_process: {in: internal/support/process}
   # guest
   guest: {in: internal/guest/**}
   # composition roots
@@ -93,7 +96,7 @@ vendors:
   vsock: {in: github.com/mdlayher/vsock}
   hcsshim: {in: [github.com/Microsoft/hcsshim/**, github.com/Microsoft/go-winio/**]}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
-  pgx: {in: github.com/jackc/pgx/v5/**}
+  pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]}
   migrate: {in: [github.com/golang-migrate/migrate/v4, github.com/golang-migrate/migrate/v4/**]}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
   oci_registry:
@@ -102,6 +105,7 @@ vendors:
       - oras.land/oras-go/v2/**
       - github.com/distribution/distribution/v3/**
       - github.com/opencontainers/image-spec/**
+      - github.com/opencontainers/go-digest
       - github.com/sirupsen/logrus
   netlink: {in: github.com/vishvananda/netlink/**}
   xsys: {in: golang.org/x/sys/**}
@@ -143,9 +147,10 @@ deps:
   out_oci: {mayDependOn: [out_oci, s_errs, domain], canUse: [oci_registry]}
   out_gitsnapshot: {mayDependOn: [out_gitsnapshot]}
   out_egress: {mayDependOn: [out_egress, s_errs, domain, s_muxconn]}
-  out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest]}
+  out_vmprovidertest: {mayDependOn: [domain, out_vmprovidertest, s_process]}
   out_guestprobe: {mayDependOn: [out_vmsandbox], canUse: [vsock, xsys]}
-  out_vmimage: {mayDependOn: [out_vmimage], canUse: [oci_registry, xsys]}
+  out_vmimagetest: {canUse: [oci_registry]}
+  out_vmimage: {mayDependOn: [out_vmimage, out_vmimagetest], canUse: [oci_registry, xsys]}
   out_vmprovider:
     mayDependOn: [out_vmprovider, control, s_errs, domain, s_muxconn, guest]
     canUse: [vz, hcsshim, vsock, xsys]
@@ -157,6 +162,7 @@ deps:
   s_files: {mayDependOn: [s_files], canUse: [xsys]}
   s_testkit: {mayDependOn: [s_errs, s_testkit], canUse: [testscript]}
   s_muxconn: {mayDependOn: [s_errs, s_muxconn], canUse: [yamux, vsock]}
+  s_process: {mayDependOn: [s_process], canUse: [xsys]}
 
   guest:
     mayDependOn: [s_errs, domain, guest, s_muxconn]
@@ -167,19 +173,22 @@ deps:
   afakt: {mayDependOn: [afakt_factory, afakt_root, boot_server, boot_worker, boot_localworkload, afakt]}
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_server, afakt_worker, afakt_version, afakt_workload,
-                  afakt_root, config, cmdutil, cmdutiltest]
+                  afakt_root, config, cmdutil, cmdutiltest, domain]
     canUse: [cobra]
-  afakt_factory: {mayDependOn: [config, cmdutil], canUse: [cobra]}
+  afakt_factory: {mayDependOn: [config, cmdutil, domain], canUse: [cobra, term]}
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}
   afakt_workload:
     mayDependOn: [afakt_factory, cmdutil, afakt_workload_create, afakt_workload_delete,
-                  afakt_workload_exec, afakt_workload_shell]
+                  afakt_workload_exec, afakt_workload_list, afakt_workload_shell]
     canUse: [cobra]
   afakt_workload_create: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_delete: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_workload_exec: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
+  afakt_workload_list:
+    mayDependOn: [afakt_factory, cmdutil, domain, afakt_workload_list]
+    canUse: [cobra]
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra, term]}
   afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_start], canUse: [cobra]}
   afakt_worker_start: {mayDependOn: [afakt_factory], canUse: [cobra]}

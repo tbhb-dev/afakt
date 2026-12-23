@@ -39,6 +39,8 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 With `--temporal-address`, the worker takes tasks from that Temporal service. Without it, the worker only answers health checks. The worker doesn't run workloads yet.
 
+With `--postgres-url`, the worker reads the database's version before it does anything else, and never changes the database. If the database is older than the worker, empty, or out of reach, the worker waits up to one minute for the server, then exits. It doesn't answer health checks while it waits. If the database is newer than the worker, or an update of it failed, the worker exits at once. Each error says what to do.
+
 The worker writes its log to standard error, one JSON object per line.
 
 ## Options

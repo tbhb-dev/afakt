@@ -4,16 +4,15 @@ title: afakt-workload(1)
 sidebar:
   label: afakt workload
   order: 6
-description: Create, use, and delete workloads.
+description: Create, use, list, and delete workloads.
 tags: [afakt, cli, workloads]
 status: stable
 updated: "2026-12-22"
 generated:
   - role: generated
-    harness: claude-code:2.1.354
-    model: anthropic:claude-opus-5-6
-    surface: cli
-    at: "2026-12-22T16:10:00Z"
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-22T21:36:08Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -23,7 +22,7 @@ generated:
 
 ## Name
 
-afakt-workload - create, use, and delete workloads
+afakt-workload - create, use, list, and delete workloads
 
 ## Synopsis
 
@@ -31,6 +30,7 @@ afakt-workload - create, use, and delete workloads
 afakt workload create --local [-- COMMAND [ARG...]]
 afakt workload exec --local ID -- COMMAND [ARG...]
 afakt workload shell --local ID
+afakt workload list --local
 afakt workload delete --local ID
 ```
 
@@ -53,7 +53,7 @@ Network
 
 When the main process ends, the workload is `exited`. Its virtual machine and files stay until you delete it, but `exec` and `shell` no longer work on it.
 
-No command lists workloads yet, so keep the ID that `create` prints.
+If you lose the ID that `create` printed, `list` shows it again.
 
 ## Commands
 
@@ -65,6 +65,9 @@ No command lists workloads yet, so keep the ID that `create` prints.
 
 [`afakt workload shell`](afakt-workload-shell.1.md)
 : Open an interactive shell in a workload.
+
+[`afakt workload list`](afakt-workload-list.1.md)
+: List the workloads on this Mac.
 
 [`afakt workload delete`](afakt-workload-delete.1.md)
 : Stop a workload and delete its files.

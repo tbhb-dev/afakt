@@ -31,7 +31,6 @@ import (
 const (
 	workDisk    = "work"
 	baseDisk    = "base"
-	doneFrame   = "done"
 	retryDelay  = 20 * time.Millisecond
 	launchLimit = 90 * time.Second
 	stopLimit   = 4 * time.Second

@@ -32,6 +32,8 @@ Set the Temporal endpoint and namespace to poll the compute queue. PostgreSQL an
 | `AFAKT_POSTGRES_URL` | `--postgres-url` | PostgreSQL URL |
 | `AFAKT_NATS_URL` | `--nats-url` | Message bus URL |
 
+With PostgreSQL, start or update the server first. Only the server migrates the database, and a worker that needs a newer version waits one minute, then exits.
+
 Keep credentials out of URLs and arguments. Use `AFAKT_POSTGRES_PASSWORD_FILE` and `AFAKT_NATS_CREDS_FILE` for absolute paths to protected files. Restart after changing settings.
 
 ## Linux and WSL2
